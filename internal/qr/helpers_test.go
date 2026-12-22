@@ -223,7 +223,9 @@ func (a *archived) service(t *testing.T) *Service {
 			return checkedread.NewStores(place.Opener{Values: dirRoots(a.root)},
 				func(context.Context, string) (string, error) { return "T0000000000001", nil }, p, "lab")
 		},
-		Settings: func(tenant.Pipeline) Settings { return fakeSettings{matches: cmp.Or(a.maxMatches, 100), retrieves: 1} },
+		Settings: func(tenant.Pipeline) Settings {
+			return fakeSettings{matches: cmp.Or(a.maxMatches, 100), retrieves: 1, headerLimit: a.headerLimit}
+		},
 		NewID: func() string {
 			n++
 			return "id" + strconv.Itoa(n)

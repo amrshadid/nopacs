@@ -83,7 +83,7 @@ func (k Sending) UndoEdit(ctx context.Context, u tenant.EditUndo) (tenant.Correc
 			restored[row.UID] = row.RestoreLine
 		}
 		for seriesID, l := range lines {
-			if err := writeInstanceLines(ctx, tx, seriesID, l); err != nil {
+			if err := writeInstanceLines(ctx, tx, seriesID, l, u.InstanceSearch); err != nil {
 				return err
 			}
 		}

@@ -41,8 +41,12 @@ func studySearchOf(conds []keyCond) (query.Node, bool) {
 	used := false
 	var parts []query.Node
 	for _, c := range conds {
-		used = used || studyIndexedKey(c.key.Tag)
+		used = used || studyIndexedKey(c.key.Tag) || instanceKey(c.key)
 		if c.node == nil {
+			continue
+		}
+		if instanceKey(c.key) {
+			parts = append(parts, &query.Has{Level: query.LevelInstance, Child: c.node})
 			continue
 		}
 		n, _, ok := search.KeyCondition(query.LevelStudy, uint32(c.key.Tag), c.node)

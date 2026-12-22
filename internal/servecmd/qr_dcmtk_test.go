@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/naming"
+	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
@@ -235,8 +237,77 @@ func checkQueryRetrieve(t *testing.T, python, scu, corpus, tenantFields string) 
 			t.Errorf("the server's log names a Study Instance UID")
 		}
 	}
+	checkQRLongHeader(t, hc, tenantName, scu, filepath.Join(filepath.Dir(scu), "findscu"), port, corpus, work, child)
 	checkQRChanges(t, hc, tenantName, filepath.Join(filepath.Dir(scu), "findscu"), port)
 	checkQRTLS(t, hc, dataDir, tenantName, filepath.Join(filepath.Dir(scu), "findscu"), tlsPort)
+}
+
+// checkQRLongHeader guards an image-level C-FIND over an instance whose data
+// set is longer than a series' metadata file keeps: dcmtk's storescu sends
+// one (a public ultrasound file given a per-frame functional groups sequence
+// of 6,000 items), and findscu asks its image's SOP Class UID and Instance
+// Number, which only the instance's own file holds. The answer must carry
+// the values pydicom reads from the file the long one was made of.
+func checkQRLongHeader(t *testing.T, hc *http.Client, tenantName, storescu, findscu string, port int, corpus, work string, c *child) {
+	t.Helper()
+	const name = "examples_palette.dcm"
+	b, err := os.ReadFile(filepath.Join(corpus, name)) // #nosec G304 G703 -- a file of the public corpus the operator names.
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := header.Read(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := testkit.LongHeader(t, b, 6000)
+	file := filepath.Join(work, "long-"+name)
+	if err := os.WriteFile(file, long, 0o600); err != nil { // #nosec G703 -- the test's own directory.
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	before := archivedFiles(t, hc, tenantName)
+	if out, err := exec.CommandContext(ctx, storescu, "-aet", "STORESCU", "-aec", "ARCHIVE", "127.0.0.1", strconv.Itoa(port), file).CombinedOutput(); err != nil { //nolint:gosec // G204: a test's own tool and file.
+		t.Fatalf("storescu of the long header: %v\n%s", err, out)
+	}
+	waitArchived(t, hc, tenantName, before+1, c)
+	study, _ := h.Lookup(naming.Tag(0x0020000D))
+	series, _ := h.Lookup(naming.Tag(0x0020000E))
+	out, err := exec.CommandContext(ctx, findscu, "-S", "-aet", "FINDSCU", "-aec", "ARCHIVE", "-v", "-k", "QueryRetrieveLevel=IMAGE", //nolint:gosec // G204: a test's own tool.
+		"-k", "StudyInstanceUID="+strings.TrimSpace(study), "-k", "SeriesInstanceUID="+strings.TrimSpace(series),
+		"-k", "SOPClassUID", "-k", "InstanceNumber", "127.0.0.1", strconv.Itoa(port)).CombinedOutput()
+	if err != nil {
+		t.Fatalf("findscu of the long header's image: %v\n%s", err, out)
+	}
+	// The values pydicom reads from the file, as dcmtk prints them: Ultrasound Image Storage and
+	// Instance Number 24.
+	for _, want := range []string{"=UltrasoundImageStorage", "[24]"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("findscu's answer for the long header's image lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// archivedFiles returns how many files the tenant's receptions have
+// archived so far.
+func archivedFiles(t *testing.T, hc *http.Client, tenantName string) int {
+	t.Helper()
+	var list struct {
+		Receptions []struct {
+			Counts struct {
+				FilesArchived string `json:"filesArchived"`
+			} `json:"counts"`
+		} `json:"receptions"`
+	}
+	if err := json.Unmarshal(post(t, hc, "/nopacs.v1.ReceptionService/ListReceptions", `{"tenant":"`+tenantName+`"}`), &list); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, r := range list.Receptions {
+		k, _ := strconv.Atoi(r.Counts.FilesArchived)
+		n += k
+	}
+	return n
 }
 
 // checkQRChanges guards that a change of the running receiver's block

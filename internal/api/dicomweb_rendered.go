@@ -484,7 +484,7 @@ func (x *webRequest) planThumbnail(ctx context.Context, t target, ls *lines, bud
 		if err != nil {
 			return nil, false, err
 		}
-		line, err := sl.line(ctx, row.held.SOPInstanceUID)
+		line, err := sl.lineWithImage(ctx, row.held)
 		if err != nil {
 			return nil, false, err
 		}

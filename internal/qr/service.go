@@ -80,6 +80,10 @@ type Settings interface {
 	QRCallerAssociations(ctx context.Context) (int, error)
 	// QRCallerFindsPerMinute is qr.caller-finds-per-minute.
 	QRCallerFindsPerMinute(ctx context.Context) (int, error)
+	// HeaderLimit is receiver.header-limit in bytes: the most one file's
+	// header is read at, when an answer needs a value its series' metadata
+	// line omitted for its length.
+	HeaderLimit(ctx context.Context) (int64, error)
 }
 
 // Config is what a Service is made from.

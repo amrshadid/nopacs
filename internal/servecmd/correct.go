@@ -172,6 +172,7 @@ func newCorrections(d Deps, reg *registry.Registry, sup *supervise.Supervisor, l
 			storages := newTenantStorages(opener, d.Master, name, p)
 			return correct.Config{
 				Judge:       judge,
+				HeaderLimit: values.HeaderLimit,
 				TenantID:    row.ID,
 				Keys:        d.Keys,
 				OpenStorage: storages.Open,

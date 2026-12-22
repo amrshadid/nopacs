@@ -36,6 +36,7 @@ func (qrSettings) FailuresKept(context.Context) (int, error)   { return 10, nil 
 func (qrSettings) QRCallerAssociations(context.Context) (int, error) {
 	return 64, nil
 }
+func (qrSettings) HeaderLimit(context.Context) (int64, error) { return 256 << 20, nil }
 func (qrSettings) QRCallerFindsPerMinute(context.Context) (int, error) {
 	return 10000, nil
 }

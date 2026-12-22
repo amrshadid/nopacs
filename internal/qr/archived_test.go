@@ -11,6 +11,8 @@ import (
 	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/matching"
 
+	"github.com/amrshadid/nopacs/internal/core/naming"
+	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -197,5 +199,79 @@ func TestARetrieveReadsAReplicaWhenThePrimaryCannot(t *testing.T) {
 	var r *Refusal
 	if !errors.As(err, &r) || r.Status != StatusUnableToProcess {
 		t.Errorf("no copy anywhere: %v, want C000", err)
+	}
+}
+
+// TestAnImageIsAnsweredItsClassAndNumberFromItsFile guards the image level
+// for an instance whose line of the series' metadata omitted its data set
+// for its length (an enhanced multi-frame image's header, which the line does
+// not keep): the answer holds the SOP Class UID and Instance Number its file's
+// header holds, where it held none (PS3.4 C.4.1.2). The series' file here
+// has such a line, so the values can only come from the instance's own file.
+func TestAnImageIsAnsweredItsClassAndNumberFromItsFile(t *testing.T) {
+	a := newArchived(t)
+	a.put(t, "main")
+	s := a.service(t)
+	var answers []*dataset.Dataset
+	err := s.Find(t.Context(), findRequest(t, "IMAGE", map[uint32]string{tagStudyInstanceUID: a.values["study.study_uid"][0],
+		tagSeriesInstanceUID: a.series.SeriesUID, tagSOPInstanceUID: "", tagSOPClassUID: "", tagInstanceNumber: ""}),
+		func(ds *dataset.Dataset, _ bool) error {
+			answers = append(answers, ds)
+			return nil
+		})
+	if err != nil || len(answers) != 1 {
+		t.Fatalf("%d answers, %v; want the one image", len(answers), err)
+	}
+	h, err := header.Read(bytes.NewReader(a.file), int64(len(a.file)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantNumber, _ := h.Lookup(naming.Tag(tagInstanceNumber))
+	if v, _ := textValue(answers[0], tagSOPClassUID); v != "1.2.840.10008.5.1.4.1.1.4" {
+		t.Errorf("the image's SOP Class UID is %q, want the MR Image Storage class its file holds", v)
+	}
+	if v, _ := textValue(answers[0], tagInstanceNumber); wantNumber == "" || strings.TrimSpace(v) != strings.TrimSpace(wantNumber) {
+		t.Errorf("the image's Instance Number is %q, want %q, the file's", v, wantNumber)
+	}
+
+	// A header past receiver.header-limit is not read, whatever else the
+	// library would bear: the image is answered with no class or number.
+	b := newArchived(t)
+	b.put(t, "main")
+	b.headerLimit = 64
+	answers = nil
+	err = b.service(t).Find(t.Context(), findRequest(t, "IMAGE", map[uint32]string{tagStudyInstanceUID: b.values["study.study_uid"][0],
+		tagSeriesInstanceUID: b.series.SeriesUID, tagSOPInstanceUID: "", tagSOPClassUID: "", tagInstanceNumber: ""}),
+		func(ds *dataset.Dataset, _ bool) error {
+			answers = append(answers, ds)
+			return nil
+		})
+	if err != nil || len(answers) != 1 {
+		t.Fatalf("with a low limit: %d answers, %v; want the one image", len(answers), err)
+	}
+	if v, _ := textValue(answers[0], tagSOPClassUID); v != "" {
+		t.Errorf("with the header past the limit the SOP Class UID is %q, want none", v)
+	}
+}
+
+// TestAHeaderPastTheLimitSpendsOnlyItsOwnShare guards the bound on the
+// headers one series' images are read from in all: a header that does not fit
+// receiver.header-limit takes that limit from what is left, no more, so the
+// series' later instances are still read; the whole of it was taken before.
+func TestAHeaderPastTheLimitSpendsOnlyItsOwnShare(t *testing.T) {
+	a := newArchived(t)
+	a.put(t, "main")
+	a.headerLimit = 64
+	s := a.service(t)
+	p, err := s.cfg.Store()
+	if err != nil {
+		t.Fatal(err)
+	}
+	budget := int64(1 << 20)
+	if _, err := s.completeLine(t.Context(), s.cfg.Stores(p), a.series, a.held, instanceLine{omitted: true}, 64, &budget); err != nil {
+		t.Fatal(err)
+	}
+	if want := int64(1<<20 - 64); budget != want {
+		t.Errorf("the budget after a header past the limit is %d, want %d", budget, want)
 	}
 }

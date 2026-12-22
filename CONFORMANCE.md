@@ -1270,7 +1270,9 @@ reference](docs/reference/settings.md).
 Each tenant serves QIDO-RS (PS3.18 10.6), WADO-RS (PS3.18 10.4: instances,
 series, studies, metadata, frames, bulk data, rendered resources and
 thumbnails) and STOW-RS (PS3.18 10.5) under `/tenants/<tenant>/dicom-web`,
-with the API's keys, roles and audit. Searches match as C-FIND does;
+with the API's keys, roles and audit. Searches match as C-FIND does; a
+search of series or studies also takes SOP Class UID and Instance Number,
+matched through the instance rows;
 instances are answered as stored, or converted without loss into a syntax
 the request names; one that cannot be (no lossless target, a header marking
 it lossy for a compressed target, its pixels decoded past
@@ -1282,7 +1284,13 @@ syntax carries Lossy Image Compression (0028,2110) 01 and, when absent, its
 method (PS3.3 C.7.6.1.1.5). Frames are
 answered as stored, or decoded to application/octet-stream in Explicit VR
 Little Endian when the request accepts only that; never encoded into
-another compressed syntax (406). Rendered resources of a study, a series,
+another compressed syntax (406). A video instance (an MPEG-2, MPEG-4 AVC/H.264 or
+HEVC/H.265 transfer syntax) holds one stream, its frame 1 (another number is
+404): answered video/mp4 (H.264), video/H265 (H.265, an Annex B stream) or
+video/mpeg (MPEG-2), per PS3.18 Table 8.7.3-5, put into that type without
+decoding, or as stored when the request accepts application/octet-stream;
+a stream of more than 2^20 fragments is 406 as video; no picture of a video
+is drawn. Rendered resources of a study, a series,
 an instance or a frame list (PS3.18 10.4.1.1.3) and thumbnails (PS3.18
 10.4.1.1.6) are image/jpeg or image/png, with the query parameters window,
 viewport, quality, iccprofile and annotation of PS3.18 8.3.5.1 (annotation

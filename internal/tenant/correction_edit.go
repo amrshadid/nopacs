@@ -11,6 +11,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/search"
 )
 
 // MaxEditInstances is the most instances one edit changes. Every one of
@@ -182,6 +183,10 @@ type EditUndo struct {
 	// revisions again, as CorrectionCommit's are (for AbandonEditUndo, the
 	// new revisions).
 	Manifests, Sidecars map[string]SHA256
+	// InstanceSearch is, by SOP Instance UID, the instance search row of each
+	// old revision whose line could not keep its data set, read by the
+	// caller from the old file's header, as CorrectionCommit's is.
+	InstanceSearch map[string]search.InstanceRow
 	// Audit is, for AbandonEditUndo, the server's entry that says the undo
 	// was taken back and why (no value of a file), written with it.
 	// Required there; UndoEdit takes none (BeginEditUndo wrote the entry).

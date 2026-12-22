@@ -237,7 +237,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 600 events.
+Every line the server can write, by message, with its level and the package that writes it. 603 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -355,6 +355,7 @@ Every line the server can write, by message, with its level and the package that
 | `api: a replace was abandoned` | warn | `internal/api` |
 | `api: a request reached its handler without an access decision and was refused` | error | `internal/api` |
 | `api: a tenant whose export failed could not be made ready again; reclaim it` | error | `internal/api` |
+| `api: a video stream cannot be put into its media type; answered 406` | warn | `internal/api` |
 | `api: an audit entry that must be written before the answer could not be; the call was refused` | error | `internal/api` |
 | `api: an edit was abandoned` | warn | `internal/api` |
 | `api: bytes found wrong by a read could not be recorded as damage` | warn | `internal/api` |
@@ -535,7 +536,9 @@ Every line the server can write, by message, with its level and the package that
 | `qr: a retrieve's progress could not be written` | warn | `internal/qr` |
 | `qr: a series' instances cannot be listed` | warn | `internal/qr` |
 | `qr: a series' metadata file cannot be read` | warn | `internal/qr` |
+| `qr: an instance's header cannot be read for an answer` | warn | `internal/qr` |
 | `qr: an operation failed` | warn | `internal/qr` |
+| `qr: receiver.header-limit cannot be read` | warn | `internal/qr` |
 | `qr: retrieves a stop cut short were failed` | info | `internal/qr` |
 | `qr: the receivers of running retrieves could not be read` | warn | `internal/qr` |
 | `qr: the retrieves a stop cut short could not be failed` | warn | `internal/qr` |

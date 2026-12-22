@@ -649,6 +649,13 @@ type CorrectionCommit struct {
 	// points to (SendRefusal), never the revision they replace; a replace
 	// published without it is Invalid. Nil for every other kind.
 	Replaced *InstanceProvenance
+	// InstanceSearch is, for an edit, by SOP Instance UID, the instance
+	// search row of each new revision whose line could not keep its data set
+	// (sidecar.MaxDataset), read by the caller from the new file's header and
+	// cut to the elements a search can name. The publish writes it in place
+	// of the row the line gives, which for such a line is empty: without it a
+	// correction would blank the values a long header's instance was found by.
+	InstanceSearch map[string]search.InstanceRow
 	// ReplacedSearch is, for a replace, what the instance search table holds
 	// of its new revision, read from the line written for it in the series'
 	// metadata file (search.ExtractInstanceJSON); the publish writes it over

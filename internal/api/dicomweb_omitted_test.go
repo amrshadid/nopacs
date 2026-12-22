@@ -3,12 +3,16 @@
 package api_test
 
 import (
+	"bytes"
 	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/api"
+	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 )
 
@@ -77,4 +81,96 @@ func TestExplainRouteOfAHeaderPastTheLineBound(t *testing.T) {
 		return
 	}
 	t.Fatal("the archive holds no series of the long header")
+}
+
+// TestThumbnailOfAHeaderPastTheLineBound guards the thumbnail of a series
+// whose only instance has a data set longer than a metadata file's line keeps
+// (1 MiB): its Rows, Columns and the other attributes that size the image are
+// read from the instance's file, so it is drawn at every level, where its
+// size was taken for none and no instance of the series could be drawn. The
+// frame it holds is the one pydicom reads from the corpus file.
+func TestThumbnailOfAHeaderPastTheLineBound(t *testing.T) {
+	t.Parallel()
+	f := newPlaceFixture(t)
+	long := hugeHeader(t, 17000, '5')
+	receiveArchive(t, f, [][]byte{long})
+	web := serveWeb(t, f.env)
+	u := uidsOfFile(t, long)
+	for _, rest := range []string{"studies/" + u.studyUID + "/thumbnail", "studies/" + u.studyUID + "/series/" + u.seriesUID + "/thumbnail", instancePath(u) + "/thumbnail"} {
+		decodedImage(t, web.get(t, http.MethodGet, webPath(rest), f.lab1Reader), "image/jpeg")
+	}
+}
+
+// TestDICOMwebSearchesSeriesAndStudiesByAnInstanceKeyOfAHeaderPastTheLineBound
+// guards a search of series or of studies that names an attribute only an
+// instance holds (its SOP Class UID, its Instance Number)
+// when the instance's data set is longer than a metadata file's line keeps:
+// the series and the study are found by the values of the instance's own
+// header, which its row holds, and one with another value is not. Before the
+// instance rows held them, such a key was refused (400) or matched against
+// the first line, which holds no data set.
+func TestDICOMwebSearchesSeriesAndStudiesByAnInstanceKeyOfAHeaderPastTheLineBound(t *testing.T) {
+	t.Parallel()
+	f := newPlaceFixture(t)
+	receiveArchive(t, f, [][]byte{hugeHeader(t, 30000, '5')})
+	s := serveWeb(t, f.env)
+	// The values pydicom reads from the corpus file the instance is made of.
+	for _, c := range []struct {
+		query string
+		want  int
+	}{
+		{"SOPClassUID=1.2.840.10008.5.1.4.1.1.4", 1},
+		{"SOPClassUID=1.2.840.10008.5.1.4.1.1.2", 0},
+		{"InstanceNumber=1", 1},
+		{"InstanceNumber=2", 0},
+		{"SOPClassUID=1.2.840.10008.5.1.4.1.1.4&InstanceNumber=2", 0},
+	} {
+		for _, level := range []string{"studies", "series"} {
+			resp := s.get(t, http.MethodGet, webPath(level+"?"+c.query), f.lab1Reader)
+			if resp.status != http.StatusOK {
+				t.Errorf("%s?%s: status %d (%s), want 200", level, c.query, resp.status, resp.body)
+				continue
+			}
+			if got := results(t, resp); len(got) != c.want {
+				t.Errorf("%s?%s: %d results, want %d", level, c.query, len(got), c.want)
+			}
+		}
+	}
+}
+
+// TestRetrieveOfAHeaderPastTheLineBoundIsJudgedByItsDecodedSize guards the
+// choice of how to answer a retrieve of an instance whose data set the
+// series' metadata file omitted for its length: the decoded size of its
+// pixels, read from its file, is what transcode.max-bytes judges, where the
+// size was taken as zero and the conversion was tried. The file's header
+// says 65,535 rows of 64 columns of 16 bits, 8.4 MB decoded, more than its
+// 1.2 MB file and than the 4 MiB the server converts, so an instance asked
+// in a syntax it is not stored in is refused as too large (PS3.18 10.4.1.1.1,
+// 413) without a place among the transcodes, which are all held here.
+func TestRetrieveOfAHeaderPastTheLineBoundIsJudgedByItsDecodedSize(t *testing.T) {
+	t.Parallel()
+	f := newPlaceFixture(t)
+	file := hugeHeader(t, 17000, '5')
+	rows := []byte{0x28, 0x00, 0x10, 0x00, 'U', 'S', 0x02, 0x00, 0x40, 0x00}
+	if bytes.Count(file, rows) != 1 {
+		t.Fatal("MR_small holds Rows other than once")
+	}
+	copy(file[bytes.Index(file, rows)+8:], []byte{0xFF, 0xFF})
+	receiveArchive(t, f, [][]byte{file})
+	slots := &checkedread.Slots{Decodes: func() (int64, int) { return 4 << 20, 1 }}
+	web := serveWebWith(t, f.env, slots)
+	// Every place among the transcodes is held: an instance the server
+	// would try to convert is answered 503 after the wait, where one it
+	// knows to be too large is refused without any place.
+	api.SetWebDecodeWait(web.h, 50*time.Millisecond)
+	give, err := slots.TakeDecode(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer give()
+	got := web.get(t, http.MethodGet, webPath(instancePath(uidsOfFile(t, file))), f.lab1Reader,
+		"Accept", `multipart/related; type="application/dicom"; transfer-syntax=1.2.840.10008.1.2`)
+	if got.status != http.StatusRequestEntityTooLarge || !bytes.Contains(got.body, []byte("larger than the server converts")) {
+		t.Errorf("status %d %s, want 413 saying the instances are larger than the server converts", got.status, clipBody(got.body))
+	}
 }

@@ -57,6 +57,23 @@ func (r *rig) seriesValues(cond string) string {
 	return strings.Join(lines, "\n")
 }
 
+// longUID is the SOP Instance UID of MR_small.dcm, the instance longFile
+// gives a long header.
+const longUID = "1.3.6.1.4.1.5962.1.1.4.1.1.20040826185059.5457"
+
+// withoutValues returns rows (instanceRows' text) with the values of the
+// instance uid blanked: its catalog's columns only.
+func withoutValues(rows, uid string) string {
+	lines := strings.Split(rows, "\n")
+	for i, l := range lines {
+		f := strings.Fields(l)
+		if len(f) > 2 && f[0] == uid {
+			lines[i] = uid + " - - - - - - - - - " + f[len(f)-1]
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 // TestRebuildOfAHeaderPastTheLineBound guards the search rows of a series
 // whose metadata file omitted the data set its values are read from, longer
 // than a line keeps: a rebuild reads them from the instance's file, so the
@@ -75,7 +92,7 @@ func TestRebuildOfAHeaderPastTheLineBound(t *testing.T) {
 		}
 		catalog := r.catalogText()
 		var writes atomic.Int64
-		replace := func(limit int64) {
+		replace := func(limit int64, wantRows string) {
 			t.Helper()
 			r.forgetCatalog()
 			cfg := r.config(&writes)
@@ -86,15 +103,20 @@ func TestRebuildOfAHeaderPastTheLineBound(t *testing.T) {
 			if got := r.catalogText(); strings.Count(got, "\n") != strings.Count(catalog, "\n") {
 				t.Errorf("the catalog after the replace is\n%s\nwant the rows of\n%s", got, catalog)
 			}
-			if got := r.instanceRows(); got != instances {
-				t.Errorf("the instance rows are\n%s\nthe archive wrote\n%s", got, instances)
+			if got := r.instanceRows(); got != wantRows {
+				t.Errorf("the instance rows are\n%s\nwant\n%s", got, wantRows)
 			}
 		}
-		replace(0)
+		// The archive wrote the values of the long header into its instance
+		// row; a rebuild reads them from the same file.
+		replace(0, instances)
 		if got := r.seriesValues(byName); got != want {
 			t.Errorf("the rebuilt row is %q, the archive wrote %q", got, want)
 		}
-		replace(1 << 20)
+		// A header past the limit, or a file gone, has no values to read: its
+		// instance keeps the catalog's columns only.
+		valueless := withoutValues(instances, longUID)
+		replace(1<<20, valueless)
 		if got := r.seriesValues(byName); got != "" {
 			t.Errorf("a header past the limit gave the row %q", got)
 		}
@@ -109,6 +131,6 @@ func TestRebuildOfAHeaderPastTheLineBound(t *testing.T) {
 				}
 			}
 		}
-		replace(0)
+		replace(0, valueless)
 	})
 }

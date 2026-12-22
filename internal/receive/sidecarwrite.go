@@ -175,7 +175,7 @@ func (p *Pipeline) sidecarLine(ctx context.Context, meta sidecarMeta, wr written
 	if js, err := header.DatasetJSON(ds); err == nil {
 		in.Dataset = js
 	}
-	return in, h, instanceRow(in, ds), nil
+	return in, h, instanceRow(ds), nil
 }
 
 // readLine reads what a file's sidecar line holds from the bytes it put

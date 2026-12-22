@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/amrshadid/go-dicom/video"
 )
 
 // The media types of the answers (PS3.18 8.7.3).
@@ -230,13 +232,11 @@ func FrameMedia(ts string) string {
 		return "image/jxl"
 	case "1.2.840.10008.1.2.5":
 		return "image/dicom-rle"
-	case "1.2.840.10008.1.2.4.100", "1.2.840.10008.1.2.4.101":
-		return "video/mpeg2"
-	case "1.2.840.10008.1.2.4.102", "1.2.840.10008.1.2.4.103", "1.2.840.10008.1.2.4.104",
-		"1.2.840.10008.1.2.4.105", "1.2.840.10008.1.2.4.106":
-		return "video/mp4"
-	case "1.2.840.10008.1.2.4.107", "1.2.840.10008.1.2.4.108":
-		return "video/H265"
+	}
+	// The video syntaxes, fragmentable ones included: video/mpeg, video/mp4
+	// or video/H265 (PS3.18 Table 8.7.3-5), which is what the library names.
+	if m := video.MediaType(ts); m != "" {
+		return m
 	}
 	return MediaOctetStream
 }

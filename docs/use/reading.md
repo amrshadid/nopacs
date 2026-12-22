@@ -31,6 +31,16 @@ nopacs dataset download lab1 PATIENT/STUDY/SERIES --out ./downloaded
 A series description given as a prefix to the catalog (`--description-prefix`) is
 folded as search folds it (case and accents) and is at most 64 characters.
 
+A video instance (MPEG-2, MPEG-4 AVC/H.264 or HEVC/H.265) holds one stream, so
+its frame 1 is the whole video, in the media type PS3.18 Table 8.7.3-5 gives it:
+`video/mp4` for H.264, `video/H265` for H.265 and `video/mpeg` for MPEG-2. An H.264 or
+H.265 stream stored in a transport stream is put into that type as it is sent, its
+pictures copied and none decoded; a request that takes `application/octet-stream` and
+not the video's type is sent the stored stream. The instance's file is read and
+checked against its checksum before the first byte goes out, so a video is read twice.
+No picture of a video is drawn. A video cut into more than about a million fragments is refused 406 as a video
+stream, saying so; the instance and its bulk data are still served.
+
 ## How a read goes
 
 After the [path every request takes](../develop/architecture.md#the-path-of-a-request), a

@@ -12,6 +12,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
 	"github.com/amrshadid/nopacs/internal/receive/storedheader"
 	"github.com/amrshadid/nopacs/internal/search"
@@ -252,6 +253,14 @@ func (r *Runner) read(ctx context.Context, sts Storages, s tenant.SearchBackfill
 	var row search.Row
 	var lines []tenant.SearchBackfillInstance
 	found := false
+	// What the series' omitted data sets may take of storage reads, in all.
+	var limit int64
+	if r.cfg.HeaderLimit != nil {
+		if limit, err = r.cfg.HeaderLimit(ctx); err != nil {
+			return search.Row{}, nil, false, err
+		}
+	}
+	budget := headerBudget(limit)
 	for {
 		line, _, err := rd.Next()
 		switch {
@@ -277,9 +286,51 @@ func (r *Runner) read(ctx context.Context, sts Storages, s tenant.SearchBackfill
 			}
 		}
 		if instances {
-			lines = append(lines, tenant.SearchBackfillInstance{UID: line.SOPInstanceUID, Key: line.Key, Row: search.ExtractInstanceJSON(line.Dataset)})
+			ir := search.ExtractInstanceJSON(line.Dataset)
+			if line.DatasetOmitted {
+				if ir, err = r.longInstanceRow(ctx, st, line, &budget); err != nil {
+					return search.Row{}, nil, false, err
+				}
+			}
+			lines = append(lines, tenant.SearchBackfillInstance{UID: line.SOPInstanceUID, Key: line.Key, Row: ir})
 		}
 	}
+}
+
+// longInstanceRow returns the instance row of a line that omitted its data
+// set for its length (sidecar.MaxDataset), read from the instance's file as
+// the archive step read it, so a search by the instance's attribute finds it
+// after a fill. Each read is charged to budget by the header bytes it gave,
+// not by the file, whose pixels are never read. A file that gives no header
+// (storedheader.Unreadable), or one that finds the budget spent, gives the
+// catalog's columns only. A storage that does not answer is an error.
+func (r *Runner) longInstanceRow(ctx context.Context, st blob.Store, line sidecar.Instance, budget *int64) (search.InstanceRow, error) {
+	if *budget <= 0 {
+		return search.InstanceRow{}, nil
+	}
+	bound := *budget
+	if r.cfg.HeaderLimit != nil {
+		limit, err := r.cfg.HeaderLimit(ctx)
+		if err != nil {
+			return search.InstanceRow{}, err
+		}
+		if limit > 0 {
+			bound = min(limit, bound)
+		}
+	}
+	js, err := storedheader.Dataset(ctx, st, line.Key, line.Size, bound)
+	var tooLarge *header.TooLargeError
+	switch {
+	case err == nil:
+		*budget -= int64(len(js))
+		return search.ExtractInstanceJSON(js), nil
+	case errors.As(err, &tooLarge):
+		*budget -= bound
+		return search.InstanceRow{}, nil
+	case storedheader.Unreadable(err):
+		return search.InstanceRow{}, nil
+	}
+	return search.InstanceRow{}, err
 }
 
 // rowOf returns the search row of the series read from line, the line of the
@@ -311,3 +362,9 @@ func (r *Runner) rowOf(ctx context.Context, st blob.Store, s tenant.SearchBackfi
 		"patient", s.Path.Patient, "study", s.Path.Study, "series", s.Path.Series, "kind", fault.KindOf(err).String())
 	return search.Row{}, true, nil
 }
+
+// headerBudget is the bytes of headers one series' reads may take together:
+// the reader's own bound (header.MaxHeader), or receiver.header-limit when
+// that is raised past it, so a header the archive step let through is read
+// again by a fill.
+func headerBudget(limit int64) int64 { return max(limit, int64(header.MaxHeader)) }

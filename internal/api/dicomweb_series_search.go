@@ -43,6 +43,21 @@ func indexedKey(k dicomweb.Key) bool {
 	return ok && col.Level == query.LevelSeries
 }
 
+// instanceKey reports whether the search tables hold the attribute k names
+// for an instance only: its SOP Class UID, its Instance Number. A search of
+// series or of studies that names one matches the series
+// or the study that holds an instance with the value, through the instance
+// rows ("has instance"), which an instance's row holds whatever the length
+// of its header.
+func instanceKey(k dicomweb.Key) bool {
+	f, err := query.ParseField(k.Keyword)
+	if err != nil {
+		return false
+	}
+	col, ok := search.Registry().ColumnNear(f, query.LevelSeries)
+	return ok && col.Level == query.LevelInstance
+}
+
 // seriesSearch is the part of a search of series the search tables serve.
 type seriesSearch struct {
 	// cond is the condition of the keys the tables index, nil for none.
@@ -67,6 +82,14 @@ func seriesSearchOf(q dicomweb.Query, conds []keyCond) seriesSearch {
 		k := c.key
 		switch {
 		case k.Tag == dicomweb.TagStudyInstanceUID, k.Tag == dicomweb.TagSeriesInstanceUID:
+			continue
+		case instanceKey(k):
+			// An instance's attribute: the series that holds an instance
+			// with the value.
+			if c.node != nil {
+				parts = append(parts, &query.Has{Level: query.LevelInstance, Child: c.node})
+			}
+			out.extended = true
 			continue
 		case !indexedKey(k):
 			return seriesSearch{}

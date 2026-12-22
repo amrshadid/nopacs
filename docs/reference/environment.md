@@ -94,6 +94,7 @@ These are for people who change the code. A test that needs an outside tool or a
 | `NOPACS_DICOMWEB_KEY` | The key `scripts/check/dicomweb-client.py` sends, as `Authorization: Bearer`; given in the script's environment so it never appears on a command line. |
 | `NOPACS_E2E` | When set, runs the real program end to end (about fifty processes). |
 | `NOPACS_E2E_ARGS` | The arguments of a command the end-to-end test runs as one of the two programs |
+| `NOPACS_FFMPEG` | A directory holding ffmpeg and ffprobe, used instead of the `PATH`: the video test makes a six-frame H.264 stream with ffmpeg and counts the frames served back with ffprobe. |
 | `NOPACS_HEADER_QUIET_CHILD` | Makes the child read damaged files so the test can check nothing reaches standard error |
 | `NOPACS_INCOMING_CRASH_HIT` | The area's root, the step to stop at and on which hit |
 | `NOPACS_INCOMING_CRASH_POINT` | The area's root, the step to stop at and on which hit |

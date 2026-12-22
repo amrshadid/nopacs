@@ -56,6 +56,9 @@ func (x *webRequest) frames(ctx context.Context) error {
 	if err != nil {
 		return x.fail(err)
 	}
+	if videoSyntax(line.TransferSyntax) {
+		return x.videoFrames(ctx, t, sl, line)
+	}
 	ts, plan, err := sl.src.planFrames(ctx, in, line, x.res.FrameNumbers)
 	if perr := (*dicomweb.Error)(nil); errors.As(err, &perr) {
 		return x.refuse(perr)

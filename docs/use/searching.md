@@ -20,6 +20,10 @@ nopacs search lab1 'Manufacturer = "siemens"' --facet ManufacturerModelName
 The same search is `SearchService.Search` of the API, and a reader's grant on
 the tenant is all it needs. Series-level QIDO-RS searches the same index, and
 study-level QIDO-RS does for the patient's and the study's attributes.
+Either level also takes an attribute of an instance, its `SOPClassUID` or its
+`InstanceNumber`, and answers the series or the study that holds an instance with
+the value, even an instance whose header is too long for its series' metadata
+file (an enhanced multi-frame image's).
 
 A [topic](#topics) a person put on a row is a field too: `topic == "to-check"`
 finds the rows marked so, and [`nopacs topic change`](#topics) adds or removes
