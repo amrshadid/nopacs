@@ -116,6 +116,10 @@ type PixelWork struct {
 	// an overlay embedded in native pixels that the profile removes; nil
 	// when none.
 	OverlayBits []int
+	// OverlaysCleared are the overlay groups whose embedded overlay was
+	// cleared, each with its bit, in the order of the groups; two groups
+	// of one bit are both listed. Nil when none.
+	OverlaysCleared []OverlayCleared
 
 	// pixel is the Pixel Data element as the work leaves it, with the
 	// elements of group 0028 it rewrote and the transfer syntax it

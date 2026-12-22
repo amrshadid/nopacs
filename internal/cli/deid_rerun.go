@@ -34,7 +34,9 @@ the original, which de-identified data does not keep); an element the newer
 version would shift or look up that the older one left, or would hash or remap
 when the older one did not keep it as received (deid_failed/rerun_needs_original;
 a value kept as received is hashed or remapped under the tenant's keys); a
-version with pixel rules; a file a hold covers (held_by_hold); a file another
+version with pixel rules; a version that would change an image's pixels, such
+as one that clears an overlay embedded in them which the older version kept
+(deid_failed/rerun_pixel_changed); a file a hold covers (held_by_hold); a file another
 correction not ended holds (held_by_correction): a relabel or an edit keeps its
 target until it is purged, so a re-run straight after one rewrites none of its
 files and ends partial; purge it ("correction purge", or wait for its grace

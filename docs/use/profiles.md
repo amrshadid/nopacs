@@ -337,13 +337,60 @@ rule's selector and VRs, not from a file: an element's own decision is
 
 ### Structured reports: text a person typed
 
-`annex-e/clean-structured-content:2026d` works by element, as PS3.15 Table E.1-1
-lists them: it replaces the names and the UIDs in a structured report's content
-items. It does not read what each item is about (the concepts of Table E.3.4-1),
-so text a person typed into an item (Text Value, (0040,A160)) stays under this
-option alone, whatever it says. A file made under it therefore does not record
-the option's code (113104) in (0012,0064). For a receiver of reports, build on
-`nopacs/strict:1`, which removes that text, or add a rule of your own:
+A structured report's content is a tree of content items, each named by a
+concept (a code) and holding a value of its type: a text, a name, a date, a UID,
+a code, a measurement. Over a version built on `annex-e/basic:2026d`, each item
+of a concept that PS3.15 Table E.3.4-1 lists is treated by its row: the basic
+profile's code, or an option's where the version is built on one that gives a
+code (Retain Device Identity keeps a Device Observer Name, Clean Descriptors
+cleans a Comment). X removes the item and what it holds; D replaces its value
+by a dummy (a UID is remapped, a reference's UIDs are remapped as any UID is);
+K keeps the value; C cleans the text, or shifts a date under Retain
+Longitudinal Temporal Information with Modified Dates. The rest of each item,
+and the items inside it, follow the profile's rules.
+
+- With `annex-e/clean-structured-content:2026d`, the report keeps its items. An
+  item of a concept the table does not list (a site's own template) is treated
+  by its value type, at any depth: a text is cleaned, so the names the file
+  holds elsewhere leave it; a name is given a dummy; a date or a time is a
+  dummy, kept under Retain Longitudinal Temporal Information with Full Dates
+  and shifted under Modified Dates; a UID is remapped, and kept under Retain
+  UIDs. A code, a measurement, coordinates and references follow the profile's
+  rules. The file records the option's code (113104) in (0012,0064).
+- The value of an item the table removes that names a person, an
+  organization, a device or a place, or identifies (an accession number, a
+  serial number, a UID), is searched for in what the file keeps, as the
+  attribute of the same meaning is (Institution Name for an organization):
+  Clean Descriptors cuts it out of a description, and the check after refuses
+  a file that still holds it. A value the file keeps whole at its top level
+  (an organization that is also the Manufacturer) is not searched for, so once
+  a value is kept there, a copy of it in a description is kept too. A
+  comment, a finding, a conclusion or a Device Description is removed with no
+  search, so an ordinary
+  word ("Normal") the report's codes repeat does not hold it.
+- The meaning of an unlisted container's concept, a text its template's author
+  wrote, is given a dummy.
+- With the basic profile alone, Table E.1-1 gives Content Sequence (0040,A730) a
+  dummy: each item becomes a dummy of itself by the table's basic column, and
+  an item of a concept the table does not list is removed, since PS3.15 E.3.4
+  lets a report's content stay only under the option. A container of such a
+  concept stays as the frame of the items it holds, the meaning of its concept
+  name (a text its template's author wrote) given a dummy. A report all of
+  whose items go keeps an empty Content Sequence.
+- A rule of your own version that names an item's value (a `contentItem`
+  selector, a path, or a tag such as Text Value) stands over the table: it
+  keeps, replaces or holds as it says. A rule over a whole VR, a group or a
+  value pattern does not keep an item the table removes: it was not written for
+  that item. A version that removes every element no rule
+  names (`nopacs/strict:1`) keeps removing a text the table would only clean.
+- The table's codes are matched by Code Value and Coding Scheme Designator as
+  the edition the DICOM library holds writes them; a retired code (an SRT or
+  99SDM code PS3.16 replaced) is not matched and counts as not listed.
+
+Cleaning takes out the names and identifiers the file holds elsewhere, not
+every kind of text a person may type (a telephone number, an address). To take
+out what a person typed into items of concepts the table does not list, add a
+rule of your own:
 
 ```
 {"name": "report-text", "selector": {"keyword": "TextValue"}, "action": {"remove": {}},
@@ -689,6 +736,10 @@ A file is not written, and `job failures` lists it with a fixed detail, when:
 - the file's character set would not be kept by a rewrite
   (`deid_failed/rerun_charset`), or the newer version has pixel rules
   (`deid_failed/rerun_pixel_rules`);
+- the newer version would change the image's pixels, as when it clears an
+  overlay embedded in them (an overlay with no Overlay Data, in a bit of every
+  sample) that the older version kept (`deid_failed/rerun_pixel_changed`,
+  naming Pixel Data): a rewrite of the header does not change the pixels;
 - the newer version lets through more than the older one, or cannot be compared
   with it, by the layer rule of [the tenant's base profile](#a-tenants-base-profile-and-the-effective-profile-of-a-receiver)
   (`loosens_lower_layer`, `incomparable_actions`): a looser version would need the

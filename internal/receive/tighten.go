@@ -145,6 +145,11 @@ const (
 	// TightenPixelRules: the newer version has pixel rules, which a rewrite
 	// of the header does not apply.
 	TightenPixelRules = "rerun_pixel_rules"
+	// TightenPixelChanged: the newer version changes the image's own pixel
+	// data (Pixel Data, Float or Double Float Pixel Data at the top level),
+	// as when it clears an overlay embedded in the pixels that the older
+	// version kept; a rewrite of the header does not change the pixels.
+	TightenPixelChanged = "rerun_pixel_changed"
 )
 
 // tightening actions are those whose result does not depend on a key: what
@@ -248,6 +253,25 @@ func archiveOwnPatientID(olderAction, archived string, dummies []string) bool {
 // the engine's floor, so that action is the one recorded for those too.
 var labelWritingActions = map[string]bool{"remove": true, "empty": true, "dummy": true, "remove_unless_required": true}
 
+// staleActions are the actions whose change, made by the older version run
+// again over its own archived file, shows that the file holds what that
+// version takes out: an element or a content item removed, a value emptied
+// or a dummy over a value that is not one. The newer version doing the same
+// is then a change: what this build of the older version would no longer
+// let through goes from the file too.
+var staleActions = map[string]bool{"remove": true, "empty": true, "dummy": true}
+
+// archivedDummy reports whether the archived element at path holds one of
+// the dummy texts the engine writes, which a dummy over it leaves as it is.
+func archivedDummy(ds *dataset.Dataset, path string, dummies []string) bool {
+	parent, at, ok := locate(ds, path)
+	if !ok {
+		return true
+	}
+	v := dsUID(parent, at)
+	return v == "" || slices.Contains(dummies, v)
+}
+
 // rerunRecord are the elements the engine writes of itself; a rewrite takes
 // them from the newer version's run and they are never a tightening.
 var rerunRecord = map[uint32]bool{0x00120062: true, 0x00120063: true, 0x00120064: true, 0x00280303: true}
@@ -316,10 +340,17 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	// (ruleWritesOwn): what the archived file holds there is not a value
 	// received.
 	wroteOwn := map[string]bool{}
+	// stale are the paths where older, run again, takes out what the archived
+	// file still holds (staleActions): an earlier build of the same version
+	// let it through, so the archived file is not what older makes of it.
+	stale := map[string]bool{}
 	for _, e := range oldRec.Entries {
 		was[e.Path] = e.Action
 		if templateActions[e.Action] && ruleWritesOwn(o.OlderRules, e.Rule) {
 			wroteOwn[e.Path] = true
+		}
+		if e.Changed && staleActions[e.Action] && (e.Action != "dummy" || !archivedDummy(ds, e.Path, oldRec.Written.Dummies)) {
+			stale[e.Path] = true
 		}
 	}
 	newRec, err := newer.Apply(ctx, scratch, rec)
@@ -340,10 +371,15 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 		if labelWrite {
 			relabeled[e.Path] = true
 		}
-		if !e.Changed || was[e.Path] == e.Action && !labelWrite || rerunRecord[e.Tag] && !strings.Contains(e.Path, "/") {
+		if !e.Changed || was[e.Path] == e.Action && !labelWrite && !stale[e.Path] || rerunRecord[e.Tag] && !strings.Contains(e.Path, "/") {
 			continue
 		}
 		switch {
+		case e.Tag>>16 == 0x7FE0 && !strings.Contains(e.Path, "/"):
+			// The image's pixels would change: an overlay embedded in them
+			// cleared (PS3.5 8.1.2), which a rewrite of the header does not
+			// make.
+			return held(tenant.QuarantineDeidFailed, map[string]string{"cause": TightenPixelChanged, "path": e.Path})
 		case catalogElements[e.Tag] || e.Tag>>16 == 0x7FE0 || e.Tag>>16 == 0x0002:
 			details := map[string]string{"cause": TightenCatalogElement}
 			if tenant.ValidElementPath(e.Path) {
@@ -384,18 +420,37 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 		return t, nil
 	}
 	t.Changes = withStaleLabel(t.Changes, newRec.Entries, was[patientIDPath], archivedID, newID, hadID && hasID, o.PatientLabel, dummies)
+	// A content item newer removes from its sequence (PS3.15 Table E.3.4-1)
+	// is a change whose path ends in the item's index. The newer run's file
+	// no longer holds it, so the items after it there are found one place
+	// earlier (compacted); the archived file's items are removed last, the
+	// last first, so every other path still finds its element.
+	var removed []string
 	for _, c := range t.Changes {
+		if removedItem(c.Path) {
+			removed = append(removed, c.Path)
+		}
+	}
+	for _, c := range t.Changes {
+		if removedItem(c.Path) {
+			continue
+		}
 		parent, at, ok := locate(ds, c.Path)
 		if !ok {
 			continue
 		}
 		parent.Remove(at)
-		if sp, sat, sok := locate(scratch, c.Path); sok {
+		if sp, sat, sok := locate(scratch, compacted(c.Path, removed)); sok {
 			if elem, has := sp.Get(sat); has {
 				if err := parent.Add(elem); err != nil {
 					return t, fault.Wrap(fault.Internal, err, "a tightened element cannot be set")
 				}
 			}
+		}
+	}
+	for i := len(removed) - 1; i >= 0; i-- {
+		if err := removeItemAt(ds, removed[i]); err != nil {
+			return held(tenant.QuarantineDeidFailed, map[string]string{"cause": "unwritable"})
 		}
 	}
 	// A Patient ID no change touched but archived empty or a dummy (a label
@@ -558,4 +613,71 @@ func locate(ds *dataset.Dataset, path string) (*dataset.Dataset, tag.Tag, bool) 
 		ds = next
 	}
 	return nil, 0, false
+}
+
+// removedItem reports whether a change's path names an item of a sequence,
+// not an element: a content item the newer version removes whole.
+func removedItem(path string) bool { return strings.HasSuffix(path, "]") }
+
+// itemIndex splits the last level of an item's path, "<sequence>[n]",
+// into the sequence's path and n; false for a path that names no item.
+func itemIndex(path string) (string, int, bool) {
+	j := strings.LastIndexByte(path, '[')
+	if j < 0 || !removedItem(path) {
+		return "", 0, false
+	}
+	n, err := strconv.Atoi(path[j+1 : len(path)-1])
+	if err != nil || n < 0 {
+		return "", 0, false
+	}
+	return path[:j], n, true
+}
+
+// compacted returns path, an element's in the file as archived, as it is
+// in the newer run's file, from which the items removed (their paths in
+// the file as archived) are gone: each item's index less the items removed
+// before it from the same sequence.
+func compacted(path string, removed []string) string {
+	if len(removed) == 0 {
+		return path
+	}
+	segs := strings.Split(path, "/")
+	out := make([]string, len(segs))
+	for i, seg := range segs {
+		seq, n, ok := itemIndex(strings.Join(append(slices.Clone(segs[:i]), seg), "/"))
+		if !ok {
+			out[i] = seg
+			continue
+		}
+		k := n
+		for _, r := range removed {
+			if rs, m, ok := itemIndex(r); ok && rs == seq && m < n {
+				k--
+			}
+		}
+		out[i] = seg[:strings.IndexByte(seg, '[')] + "[" + strconv.Itoa(k) + "]"
+	}
+	return strings.Join(out, "/")
+}
+
+// removeItemAt removes the item at path ("<sequence>[n]") from its sequence
+// in ds.
+func removeItemAt(ds *dataset.Dataset, path string) error {
+	seqPath, n, ok := itemIndex(path)
+	if !ok {
+		return errors.New("receive: not the path of an item")
+	}
+	parent, at, ok := locate(ds, seqPath)
+	if !ok {
+		return errors.New("receive: the item's sequence is not in the file")
+	}
+	elem, ok := parent.Get(at)
+	if !ok {
+		return errors.New("receive: the item's sequence is not in the file")
+	}
+	seq, ok := elem.GetValue().(*sequence.Sequence)
+	if !ok || n >= seq.Length() {
+		return errors.New("receive: the item is not in its sequence")
+	}
+	return seq.Remove(n)
 }

@@ -213,6 +213,10 @@ type Engine struct {
 	// temporal is what Longitudinal Temporal Information Modified
 	// (0028,0303) says by the profile's dates option, empty for none.
 	temporal string
+	// content is PS3.15 Table E.3.4-1 in the columns of the version's
+	// bases, which decides a structured report's content items
+	// (content.go); nil for a version not built on the basic profile.
+	content *contentTable
 	// received are the top-level elements templates read, as received.
 	received []uint32
 	// readsLabels is set when a template writes a label or a visit number
@@ -274,6 +278,7 @@ func New(e *v1.ExpandedProfile, keys Keys, opts Options) (*Engine, error) {
 	if !weakened {
 		en.codes = profile.MethodCodes(bases)
 	}
+	en.content = newContentTable(bases)
 	en.safeVRs = slices.Contains(bases, profile.AnnexE("retain-safe-private")) && profile.HoldsAnnexERows(anonymize.SafePrivateEdition)
 	// PS3.15 E.3.6: under the Retain Longitudinal Temporal Information
 	// with Full Dates option, Longitudinal Temporal Information Modified
@@ -444,6 +449,7 @@ func (en *Engine) apply(ctx context.Context, ds *dataset.Dataset, rec Reception,
 	if err := r.planSets(); err != nil {
 		return nil, err
 	}
+	r.keptItemNeedles()
 	if err := r.finishCleans(); err != nil {
 		return nil, err
 	}

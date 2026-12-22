@@ -167,10 +167,10 @@ func TestWhatDeidentifiersOftenMiss(t *testing.T) {
 			if got, _ := text(item(t, ds, 0x0040A730, 1), 0x0040A124); got != RemapUID(testKeys.UID, "1.2.3.77") {
 				t.Errorf("the device's UID became %q, want it remapped", got)
 			}
-			// The option's rules do not clean what a person typed, so the
-			// file does not say they did.
-			if codes := readCodes(ds); len(codes) != 1 || codes[0].Value != "113100" {
-				t.Errorf("the file records the codes %v, want the basic profile's alone", codes)
+			// Each item is treated by its concept (PS3.15 Table E.3.4-1),
+			// so the file says the option was applied.
+			if codes := readCodes(ds); len(codes) != 2 || codes[0].Value != "113100" || codes[1].Value != "113104" {
+				t.Errorf("the file records the codes %v, want the basic profile's and the option's", codes)
 			}
 		}},
 		{"text typed into a structured report, the strict base", []string{"nopacs/strict:1"}, nil, reportText(t, seriesNote), noNote(seriesNote)},

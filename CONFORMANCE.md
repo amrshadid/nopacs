@@ -1394,11 +1394,15 @@ audited and reported as an event.
   Structured Content, Retain Device Identity, Retain Institution Identity,
   Retain Longitudinal Temporal Information with Full or Modified Dates,
   Retain Patient Characteristics, Retain Safe Private, Retain UIDs), and a
-  person's own rules. Clean Structured Content is applied by element, not by
-  the concept of each content item (Table E.3.4-1): the names and UIDs in a
-  structured report's items are replaced, the text a person typed in one
-  stays, and the option's code (113104) is not recorded; `nopacs/strict:1`
-  or a rule for Text Value (0040,A160) removes that text. UIDs are remapped by a key of the tenant (`2.25.`
+  person's own rules. Clean Structured Content Option: the Content Sequence
+  items are processed by concept name per Table E.3.4-1 on top of the basic
+  profile, items of concepts it does not list by their value type (a text
+  cleaned, a name a dummy, a date by the date option, a UID remapped); the
+  value of a removed item that names a person, an organization, a device or
+  a place, or identifies, is searched for in what the file keeps; code 113104
+  is recorded beside 113100. Under the basic profile alone, a report's items
+  are kept as dummies of themselves and an item the table does not list is
+  removed unless it is a container. UIDs are remapped by a key of the tenant (`2.25.`
   UIDs). The result is read again for every name, identifier, date and UID
   the profile removed; a file in which one is found again, which the
   profile cannot process, whose pixels may carry burned-in text no rule
@@ -1440,7 +1444,8 @@ that de-identifies: the data set as the profile left it, with
 Patient Identity Removed (0012,0062) `YES`, De-identification Method
 (0012,0063) naming the profile's bases, the profile version and the versions
 of nopacs and go-dicom, De-identification Method Code Sequence (0012,0064)
-with the codes of CID 7050 for each base but Clean Structured Content, and
+with the codes of CID 7050, one for each base, Clean Structured Content's only
+beside the basic profile's, and
 Clean Pixel Data's only where a pixel rule filled the image (checked with
 pydicom on an instance retrieved by C-GET), and, when dates are kept or shifted,
 Longitudinal Temporal Information Modified (0028,0303) saying which.
@@ -1472,7 +1477,8 @@ rule keeps them.
 ### 8.3 Coded terminology and templates
 
 De-identification Method Code Sequence (0012,0064) holds codes of CID 7050
-(PS3.16), one for each base of the profile but Clean Structured Content, and
+(PS3.16), one for each base of the profile, Clean Structured Content's only
+beside the basic profile's, and
 113102 for a defaced image. No template is created.
 
 ### 8.4 Grayscale image consistency

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/amrshadid/go-dicom/dataset"
+
+	"github.com/amrshadid/nopacs/internal/deid/profile"
 )
 
 // TestARemovedPrivateValueOfUnknownKindIsNoNeedle guards the needles of
@@ -144,5 +146,26 @@ func TestAGeneralizedDateAlreadyGeneralIsNoNeedle(t *testing.T) {
 		if n.Value == "19500101" {
 			t.Errorf("the unchanged birth date is a needle at %s", n.Path)
 		}
+	}
+}
+
+// TestANameInAReportIsANeedle guards the needles of a structured report
+// under the basic profile alone, whose Content Sequence is a dummy of
+// itself item by item (PS3.15 Table E.3.4-1): the observer's name the
+// report's item held is a needle, and so is the organization's name of the
+// item the table removes (X), so clean takes their copies out of a
+// description the profile cleans, and the check after searches for them.
+func TestANameInAReportIsANeedle(t *testing.T) {
+	en := reportEngine(t, []string{profile.AnnexE("basic")}, rule("desc", kw("StudyDescription"), aClean))
+	ds := describedReport(t, "report read by "+srObserver+" of "+srOrganization)
+	rec := apply(t, en, ds)
+	if !hasNeedle(rec, NeedleName, srObserver) {
+		t.Fatal("the observer's name of the report is not a needle")
+	}
+	if !hasNeedle(rec, NeedleText, srOrganization) {
+		t.Fatal("the organization's name the report removes is not a needle")
+	}
+	if got := mustText(t, ds, tStudyDesc); strings.Contains(got, "Reader") || strings.Contains(got, "Saint") || !strings.HasPrefix(got, "report read by") {
+		t.Errorf("the description is %q, want the observer's and the organization's names cut and the rest kept", got)
 	}
 }

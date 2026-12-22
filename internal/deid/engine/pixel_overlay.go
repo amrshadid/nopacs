@@ -4,6 +4,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/amrshadid/go-dicom/compress"
 	"github.com/amrshadid/go-dicom/dataelem"
@@ -33,6 +34,14 @@ const (
 	lastOverlayGroup  = 0x601E
 	lastGroup60xx     = 0x60FE
 )
+
+// OverlayCleared is an overlay embedded in native pixels (PS3.5 8.1.2)
+// that the engine cleared: its group and the bit of every sample that held
+// it.
+type OverlayCleared struct {
+	Group uint16
+	Bit   int
+}
 
 // isOverlayGroup reports whether g is the group of an overlay plane, one
 // outside the groups the standard defines included.
@@ -150,6 +159,9 @@ func (r *run) embeddedOverlays(info *dataset.PixelDataInfo) ([]int, error) {
 		case ActQuarantine:
 			return nil, &Failure{Cause: CauseRuleQuarantine, Path: formatTag(data), Rule: ruleLabel(dec)}
 		}
+		if w := r.record.Pixels; w != nil {
+			w.OverlaysCleared = append(w.OverlaysCleared, OverlayCleared{Group: g, Bit: int(position)})
+		}
 		if cleared[int(position)] {
 			continue
 		}
@@ -158,6 +170,9 @@ func (r *run) embeddedOverlays(info *dataset.PixelDataInfo) ([]int, error) {
 		r.record.Entries = append(r.record.Entries, Entry{Path: formatTag(tagPixelData), Tag: tagPixelData, VR: "OW",
 			Action: "clean", Rule: dec.Rule, RuleName: dec.Name, Origin: dec.Origin, Changed: true,
 			Reason: fmt.Sprintf("bit %d of every sample held the overlay of group %04X, embedded in the pixels (PS3.5 8.1.2), and the profile does not keep that overlay's data (%04X,3000): the bit is cleared", position, g, g)})
+	}
+	if w := r.record.Pixels; w != nil {
+		slices.SortFunc(w.OverlaysCleared, func(a, b OverlayCleared) int { return int(a.Group) - int(b.Group) })
 	}
 	return bits, nil
 }

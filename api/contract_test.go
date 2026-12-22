@@ -918,6 +918,8 @@ var textFields = []string{
 	"nopacs.v1.TrialPixels.origin",
 	"nopacs.v1.TrialPixels.action",
 	"nopacs.v1.TrialPixels.segments_removed",
+	// An overlay group cleared: four hexadecimal digits of a group number.
+	"nopacs.v1.TrialOverlayCleared.group",
 	"nopacs.v1.TrialCount.key",
 	"nopacs.v1.ExplainProfileRequest.tenant",
 	"nopacs.v1.ExplainProfileRequest.quarantine_record",

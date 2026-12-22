@@ -8,6 +8,9 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- Under the Clean Structured Content option, the items of a structured report's Content Sequence are removed, kept, replaced or cleaned by their concept name as PS3.15 Table E.3.4-1 says; an item of a concept the table does not list is treated by its value type (a text cleaned, a name a dummy, a date by the date option, a UID remapped); the value of a removed item that names a person, an organization, a device or a place, or identifies, is searched for in what the file keeps (not when the file keeps the same value at its top level); and the method code 113104 is recorded beside the basic profile's 113100.
+- Under the basic profile alone, a structured report's Content Sequence is kept as a dummy of itself, item by item; an item the table does not list is removed unless it is a container; the meaning of a kept container's concept is a dummy, under the option too.
+- A re-run also takes out what an earlier build of the older version let through and the older version now removes, empties or replaces by a dummy.
 - A C-GET or C-MOVE whose identifier carries Accession Number, as Orthanc sends it with a C-GET, is answered: an empty one is ignored, and one with another study's number is refused A900. Orthanc's C-GET now retrieves every file.
 - An IMAGE C-FIND key on an attribute with several values, such as Image Type, matches an image when one of its values does, and is answered with all of them instead of FF01.
 - A retrieve whose UID key lists more than 10,000 UIDs is refused C000 before anything is read.
@@ -92,6 +95,8 @@ All notable changes to nopacs are written here. The form is
 
 ### Added
 
+- A trial's pixel answer lists each overlay group whose embedded overlay was cleared, with its bit (`overlays_cleared`).
+- A re-run holds a file whose newer version would change its Pixel Data (deid_failed, cause `rerun_pixel_changed`), and removes the content items the newer version removes.
 - Receivers take two new negotiation choices, off by default: `accept_unknown_classes` and `accept_unknown_syntaxes` (`--accept-unknown-classes`, `--accept-unknown-syntaxes`, and the receiver's form). They take a vendor's private storage class or transfer syntax and keep the file as sent; a file in an unknown syntax is never de-identified, and a masked key cannot turn them on at a receiver that archives as received.
 - The program's rules editor writes private-element, content-item and
   value-pattern selectors and several or negated conditions; a rule whose
