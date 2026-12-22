@@ -264,7 +264,7 @@ var reasonDetails = map[QuarantineReason]map[string]func(string) bool{
 	QuarantineWasRejected:       {"correction": func(v string) bool { return ValidateCorrectionID(v) == nil }},
 	QuarantineRecordRefused:     {},
 	QuarantineLandingUnfinished: {"cause": oneOf(LandingCauseNoPixelData)},
-	QuarantineDefaceFailed:      {"cause": oneOf(DefaceCauses...)},
+	QuarantineDefaceFailed:      {"cause": oneOf(DefaceCauses...), "series_instance_uid": isUID},
 }
 
 // rawPlaces are where outside any element a residual value can be found,
@@ -654,6 +654,33 @@ func ReleaseAllowed(q QuarantinedFile, rel Release, deidentifies bool) error {
 	}
 	if !rel.Profile.IsZero() && !deidentifies {
 		return Precondition("a release names a profile version only through a receiver that de-identifies")
+	}
+	if rel.Undefaced && q.Reason != QuarantineDefaceFailed {
+		// Archiving undefaced lifts a hold of defacing; any other hold is
+		// decided by its own release.
+		return Precondition("a release archives a file undefaced only when defacing holds it (deface_failed)")
+	}
+	if rel.Undefaced && !q.JoinsAt(deidentifies) {
+		// A file that lands again is checked as one that just arrived, and
+		// the mark would not go with it: the release would say undefaced
+		// of a file the archive step defaces or holds again.
+		return Precondition("a release archives a file undefaced only into a reception it joins as held; through this receiver it would land again")
+	}
+	return nil
+}
+
+// RepeatAllowed decides a release repeated on a file already released. A
+// plain repeat is allowed. One that asks the file archived undefaced
+// (Release.Undefaced) is allowed only when marked: the reception its
+// release joined keeps the file's key among those released undefaced, so
+// it repeats a release undefaced that was made (an answer lost to a client
+// that asks again), and is answered as it stands with nothing written. Any
+// other is a precondition failure: the mark is made only while defacing
+// holds the file, so a repeat is never recorded as a release undefaced it
+// did not make.
+func RepeatAllowed(rel Release, marked bool) error {
+	if rel.Undefaced && !marked {
+		return Precondition("the file was already released; a release archives a file undefaced only while defacing holds it (deface_failed)")
 	}
 	return nil
 }

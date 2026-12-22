@@ -65,10 +65,12 @@ func (e *env) sendAll(files [][]byte) {
 	}
 }
 
-// archivedFile is a file the archive holds, read whole.
+// archivedFile is a file the archive holds, read whole: its data set, its
+// content and its bytes.
 type archivedFile struct {
-	ds *dataset.Dataset
-	c  *header.Content
+	ds  *dataset.Dataset
+	c   *header.Content
+	raw []byte
 }
 
 // archivedFiles reads every instance file the env's main storage holds, by
@@ -95,7 +97,7 @@ func (e *env) archivedFiles() map[string]archivedFile {
 			e.t.Fatalf("%s: %v", key, err)
 		}
 		ds := c.Dataset()
-		out[dsUID(ds, dsSOPInstanceUID)] = archivedFile{ds: ds, c: c}
+		out[dsUID(ds, dsSOPInstanceUID)] = archivedFile{ds: ds, c: c, raw: buf.Bytes()}
 	}
 	return out
 }

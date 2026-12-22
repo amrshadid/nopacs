@@ -476,6 +476,11 @@ var rules = map[string]rule{
 			// request rather than a person's receiver or route.
 			need = need.KeepsIdentified()
 		}
+		if r.GetReleaseUndefaced() {
+			// A file archived with its face: never a masked key's choice
+			// (PS3.15 E.1, the Clean Pixel Data intent kept for volumes).
+			need = need.KeepsIdentified()
+		}
 		return need, access.Request{Object: r.GetId(), Details: releaseDetails(r, "")}
 	}),
 	nopacsv1connect.QuarantineServiceRejectQuarantinedFileProcedure: byMessage(func(r *v1.RejectQuarantinedFileRequest) (access.Requirement, access.Request) {

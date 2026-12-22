@@ -68,6 +68,9 @@ type rig struct {
 	seq     atomic.Int64
 	// keys authenticate the correction records the rig writes.
 	keys *secret.Keys
+	// deface, when set, is the tenant's setting deface the pipeline of
+	// archive reads.
+	deface tenant.DefaceMode
 }
 
 // rigTenantID is the rig's tenant's id, which its records are written for.
@@ -149,11 +152,15 @@ func (r *rig) archiveOn(store blob.Store, names ...string) {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	p, err := receive.New(receive.Config{Tenant: "lab", Store: r.p, Hasher: hasher, Clock: r.clock,
+	cfg := receive.Config{Tenant: "lab", Store: r.p, Hasher: hasher, Clock: r.clock,
 		OpenStorage: func(context.Context, string) (blob.Store, error) { return store, nil },
 		TenantID:    rigTenantID, Keys: r.keys,
 		IncomingRoot: filepath.Join(r.dataDir, "incoming"), Workers: 2, Lease: 30 * time.Second, PollInterval: time.Second,
-		BatchInterval: time.Second, RetryInterval: 5 * time.Second})
+		BatchInterval: time.Second, RetryInterval: 5 * time.Second}
+	if mode := r.deface; mode != "" {
+		cfg.Deface = func(context.Context) (tenant.DefaceMode, error) { return mode, nil }
+	}
+	p, err := receive.New(cfg)
 	if err != nil {
 		r.t.Fatal(err)
 	}

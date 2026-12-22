@@ -310,7 +310,10 @@ const (
 	// Defacing is required for the series (DefaceMode REQUIRED) and could
 	// not be done; the detail names why in a fixed word (fit_too_poor,
 	// mask_outside_head, mask_in_brain, tilt, gap, partial_head, ...), or
-	// contours_reference_defaced for an RT Structure Set.
+	// contours_reference_defaced for an RT Structure Set drawn on a defaced
+	// series, contours_unreadable for one whose references cannot be checked,
+	// awaiting_referenced_series for one whose series is not archived yet,
+	// that series' Series Instance UID under series_instance_uid.
 	QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED QuarantineReason = 23
 	// The file was found at the server's start under the name it had while
 	// being written, on a system where a power loss can undo the rename made
@@ -1635,9 +1638,26 @@ type ReleaseQuarantinedFileRequest struct {
 	// file that joins no reception keeps it through its new landing. The
 	// version is recorded with the record (QuarantinedFile.release_profile)
 	// and in the release's audit entry.
-	Profile       *ProfileVersionRef `protobuf:"bytes,7,opt,name=profile,proto3" json:"profile,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Profile *ProfileVersionRef `protobuf:"bytes,7,opt,name=profile,proto3" json:"profile,omitempty"`
+	// Archive the file as it came, its face kept, where defacing holds it: a
+	// file held QUARANTINE_REASON_DEFACE_FAILED (a short series where
+	// defacing is required, one the engine cannot deface, an RT Structure
+	// Set drawn on a defaced series) is released to be archived undefaced.
+	// Optional. When set, only an admin of the installation, with a key that
+	// is not masked, may ask it (permission denied otherwise, recorded as a
+	// refusal), since only they set the tenant's setting deface; reason is
+	// required; and a file held for another reason is a precondition
+	// failure. The reception the file joins keeps its SOP Instance UID and
+	// defaces none of the files so released; its other files are defaced as
+	// they would be, so a series of which only some files are released so is
+	// recorded partly defaced. Release each file of a series so to archive
+	// the series undefaced: the series is then recorded not defaced, with
+	// the reason released_undefaced. A file that joins no reception lands
+	// again, and defacing holds it again. The choice and its reason are
+	// recorded in the release's audit entry (details: undefaced).
+	ReleaseUndefaced bool `protobuf:"varint,8,opt,name=release_undefaced,json=releaseUndefaced,proto3" json:"release_undefaced,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ReleaseQuarantinedFileRequest) Reset() {
@@ -1717,6 +1737,13 @@ func (x *ReleaseQuarantinedFileRequest) GetProfile() *ProfileVersionRef {
 		return x.Profile
 	}
 	return nil
+}
+
+func (x *ReleaseQuarantinedFileRequest) GetReleaseUndefaced() bool {
+	if x != nil {
+		return x.ReleaseUndefaced
+	}
+	return false
 }
 
 // ReleaseQuarantinedFileResponse is the record after the release.
@@ -1975,7 +2002,7 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"\x04file\x18\x01 \x01(\v2\x1a.nopacs.v1.QuarantinedFileR\x04file\x12\x1f\n" +
 	"\vheader_json\x18\x02 \x01(\tR\n" +
 	"headerJson\x12(\n" +
-	"\x10header_too_large\x18\x03 \x01(\bR\x0eheaderTooLarge\"\xf9\x01\n" +
+	"\x10header_too_large\x18\x03 \x01(\bR\x0eheaderTooLarge\"\xa6\x02\n" +
 	"\x1dReleaseQuarantinedFileRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12*\n" +
@@ -1983,7 +2010,8 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"\breceiver\x18\x04 \x01(\tR\breceiver\x12\x16\n" +
 	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x18\n" +
 	"\astorage\x18\x06 \x01(\tR\astorage\x126\n" +
-	"\aprofile\x18\a \x01(\v2\x1c.nopacs.v1.ProfileVersionRefR\aprofile\"P\n" +
+	"\aprofile\x18\a \x01(\v2\x1c.nopacs.v1.ProfileVersionRefR\aprofile\x12+\n" +
+	"\x11release_undefaced\x18\b \x01(\bR\x10releaseUndefaced\"P\n" +
 	"\x1eReleaseQuarantinedFileResponse\x12.\n" +
 	"\x04file\x18\x01 \x01(\v2\x1a.nopacs.v1.QuarantinedFileR\x04file\"^\n" +
 	"\x1cRejectQuarantinedFileRequest\x12\x16\n" +

@@ -183,6 +183,13 @@ func (u *upgrader) series(ctx context.Context, sc tenant.CatalogSeries) error {
 		return nil
 	}
 	n, err := u.rewrite(ctx, sc.Storage, path, key)
+	return u.settle(ctx, sc.Storage, path, key, n, err)
+}
+
+// settle counts a rewrite of a series' sidecar that wrote n lines or failed
+// with err: a failure that is a fact of the series leaves it for the next
+// pass, its digest recorded again; any other is the pass's.
+func (u *upgrader) settle(ctx context.Context, storage string, path label.Path, key string, n int64, err error) error {
 	switch {
 	case errors.Is(err, errDisagree) || errors.Is(err, sidecar.ErrFormat) || errors.Is(err, sidecar.ErrOrder) || errors.Is(err, sidecar.ErrIncomplete) ||
 		errors.Is(err, errNotSealed):
@@ -191,7 +198,7 @@ func (u *upgrader) series(ctx context.Context, sc tenant.CatalogSeries) error {
 			"study", path.Study, "series", path.Series, "reason", err.Error())
 		// The digest dropped before the put that did not land is the file's
 		// still: recorded again.
-		return u.settleDigest(ctx, u.cat, sc.Storage, path, key)
+		return u.settleDigest(ctx, u.cat, storage, path, key)
 	case err != nil:
 		return err
 	case n > 0:
@@ -327,6 +334,15 @@ func (u *upgrader) header(ctx context.Context, sc tenant.CatalogSeries, path lab
 		Visit: se.VisitNumber, Run: sidecar.RunOf(sc.Run)}
 	if labels.Study != nil {
 		h.Route = sidecar.RouteOf(labels.Study.Route)
+	}
+	// The series' defacing, from a catalog that keeps it, so the header a
+	// rebuild reads holds it as one the archive step wrote does.
+	if d, ok := u.cat.(tenant.SeriesDefacings); ok {
+		got, err := d.SeriesDefacing(ctx, sc.SeriesUID)
+		if err != nil {
+			return sidecar.SeriesHeader{}, u.catalogError(err)
+		}
+		h.Defacing = sidecar.DefacingOf(got)
 	}
 	if err := h.Validate(); err != nil {
 		return sidecar.SeriesHeader{}, fmt.Errorf("%w: %w", errDisagree, err)

@@ -57,6 +57,7 @@ var shadowOwnTables = []string{
 		content    text NOT NULL
 	)`,
 	shadowInstancesTable,
+	shadowDefacingTable,
 }
 
 // shadowInstancesTable holds what the instance search table holds of each
@@ -186,8 +187,9 @@ func (h shadowHost) mark(ctx context.Context, tx sqlkit.SendingTx, scratch strin
 }
 
 // Open implements sqlkit.ShadowHost: the schema must be there. A shadow
-// whose tables are made but lack the instance rows' table, which an earlier
-// release did not make, is given it, private as the others, so a build or
+// whose tables are made but lack the instance rows' table or the series'
+// defacing table, which an earlier release did not make, is given them,
+// private as the others, so a build or
 // an activation that began before an upgrade goes on.
 func (h shadowHost) Open(ctx context.Context, scratch string) error {
 	var lacks bool
@@ -199,8 +201,8 @@ func (h shadowHost) Open(ctx context.Context, scratch string) error {
 		if !there {
 			return tenant.Precondition("the scratch schema does not exist")
 		}
-		_, err := tx.QueryRow(ctx, `SELECT to_regclass(?) IS NOT NULL AND to_regclass(?) IS NULL`,
-			[]any{h.Prefix(scratch) + "rebuild_state", h.Prefix(scratch) + "search_shadow_instances"}, &lacks)
+		_, err := tx.QueryRow(ctx, `SELECT to_regclass(?) IS NOT NULL AND (to_regclass(?) IS NULL OR to_regclass(?) IS NULL)`,
+			[]any{h.Prefix(scratch) + "rebuild_state", h.Prefix(scratch) + "search_shadow_instances", h.Prefix(scratch) + "rebuild_defacing"}, &lacks)
 		return err
 	})
 	if err != nil || !lacks {
@@ -214,8 +216,10 @@ func (h shadowHost) Open(ctx context.Context, scratch string) error {
 		if err != nil || !found || !made {
 			return err
 		}
-		if _, err := tx.Exec(ctx, strings.Replace(shadowInstancesTable, "%s", h.Prefix(scratch), 1)); err != nil {
-			return err
+		for _, table := range []string{shadowInstancesTable, shadowDefacingTable} {
+			if _, err := tx.Exec(ctx, strings.Replace(table, "%s", h.Prefix(scratch), 1)); err != nil {
+				return err
+			}
 		}
 		return revokeOthers(ctx, tx, scratch)
 	})

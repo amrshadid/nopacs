@@ -154,6 +154,13 @@ type Measures struct {
 	// VoxelsInBrain is how many masked voxels the template calls brain:
 	// anything but zero turns the series down.
 	VoxelsInBrain int64
+	// SliceDepth is how far along the stack a slice reaches, in
+	// millimeters: the distance between slices, or their median Slice
+	// Thickness when more. It sets the CT clearance and the ears of thick
+	// slices. Clearance is the distance kept from the template's brain, in
+	// its millimeters, from each voxel's center: the modality's clearance
+	// and the voxel's reach.
+	SliceDepth, Clearance float64
 	// VolumeScale is how much the fit scales the template's volume, and
 	// Stretch how much more it stretches one direction than another.
 	VolumeScale, Stretch float64

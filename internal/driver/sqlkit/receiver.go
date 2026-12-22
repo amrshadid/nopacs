@@ -263,6 +263,7 @@ type receptionRouteConfig struct {
 	ReleasedStorage string                `json:"released_storage,omitempty"`
 	ReleasedProfile string                `json:"released_profile,omitempty"`
 	ReleasedVersion int32                 `json:"released_version,omitempty"`
+	Undefaced       []string              `json:"released_undefaced,omitempty"`
 	RuleSet         int32                 `json:"rule_set,omitempty"`
 	Route           string                `json:"route,omitempty"`
 	Profile         string                `json:"profile,omitempty"`
@@ -291,7 +292,7 @@ func ReceptionRouteText(r tenant.ReceptionRoute) (string, error) {
 		return "", nil
 	}
 	c := receptionRouteConfig{ReleasedStorage: r.ReleasedStorage, ReleasedProfile: r.ReleasedProfile.Name,
-		ReleasedVersion: r.ReleasedProfile.Version, RuleSet: r.RuleSet, Route: r.Route, Profile: r.Profile.Name,
+		ReleasedVersion: r.ReleasedProfile.Version, Undefaced: r.ReleasedUndefaced, RuleSet: r.RuleSet, Route: r.Route, Profile: r.Profile.Name,
 		Version: r.Profile.Version, Deface: string(r.Deface), DefaceByInst: r.DefaceByInstallation, ForwardRuleSet: r.ForwardRuleSet,
 		CallingAE: r.CallingAE, CalledAE: r.CalledAE}
 	for _, f := range r.Forwards {
@@ -312,7 +313,7 @@ func ReadReceptionRoute(text string) (tenant.ReceptionRoute, error) {
 		return tenant.ReceptionRoute{}, err
 	}
 	out := tenant.ReceptionRoute{ReleasedStorage: c.ReleasedStorage,
-		ReleasedProfile: tenant.ProfileRef{Name: c.ReleasedProfile, Version: c.ReleasedVersion}, RuleSet: c.RuleSet, Route: c.Route,
+		ReleasedProfile: tenant.ProfileRef{Name: c.ReleasedProfile, Version: c.ReleasedVersion}, ReleasedUndefaced: c.Undefaced, RuleSet: c.RuleSet, Route: c.Route,
 		Profile: tenant.ProfileRef{Name: c.Profile, Version: c.Version}, Deface: tenant.DefaceMode(c.Deface), DefaceByInstallation: c.DefaceByInst,
 		ForwardRuleSet: c.ForwardRuleSet, CallingAE: c.CallingAE, CalledAE: c.CalledAE}
 	for _, f := range c.Forwards {
@@ -344,13 +345,46 @@ func StudyRoute(receptionRoute string) (StudyRouting, error) {
 	return StudyRouting{Text: text, CallingAE: r.CallingAE, CalledAE: r.CalledAE}, err
 }
 
+// UndefacedUID returns the key of the held file q a release asks archived
+// undefaced (tenant.Release.Undefaced), its SOP Instance UID and checksum
+// as the reception it joins keeps them (tenant.UndefacedKey); "" for a
+// release that does not ask it.
+func UndefacedUID(rel tenant.Release, q tenant.QuarantinedFile) string {
+	if !rel.Undefaced {
+		return ""
+	}
+	return tenant.UndefacedKey(q.SOPInstanceUID, q.SHA256)
+}
+
+// MarkedUndefaced reports whether the route text a reception keeps names
+// the released file q among the files released undefaced into it
+// (tenant.UndefacedKey): a release undefaced repeated on q then repeats one
+// that was made (tenant.RepeatAllowed).
+func MarkedUndefaced(routeText string, q tenant.QuarantinedFile) (bool, error) {
+	r, err := ReadReceptionRoute(routeText)
+	if err != nil {
+		return false, err
+	}
+	return slices.Contains(r.ReleasedUndefaced, tenant.UndefacedKey(q.SOPInstanceUID, q.SHA256)), nil
+}
+
 // ReleasedRoute returns the route a reception still receiving keeps once a
 // release into it names storage and profile (tenant.Release), each "" or
-// zero for none, and whether it changed. A reception that keeps another
-// storage or profile version a release named is a precondition failure:
-// two people's decisions differ, and the later is not taken silently.
-func ReleasedRoute(r tenant.ReceptionRoute, storage string, profile tenant.ProfileRef) (tenant.ReceptionRoute, bool, error) {
+// zero for none, and asks the file whose key is undefaced
+// (tenant.UndefacedKey) archived undefaced ("" for a release that does
+// not), and whether it changed. A
+// reception that keeps another storage or profile version a release named
+// is a precondition failure: two people's decisions differ, and the later
+// is not taken silently. So is a file past tenant.MaxReleasedUndefaced.
+func ReleasedRoute(r tenant.ReceptionRoute, storage string, profile tenant.ProfileRef, undefaced string) (tenant.ReceptionRoute, bool, error) {
 	changed := false
+	if undefaced != "" && !slices.Contains(r.ReleasedUndefaced, undefaced) {
+		if len(r.ReleasedUndefaced) >= tenant.MaxReleasedUndefaced {
+			return r, false, tenant.Precondition("the reception this file joins holds as many files released undefaced as one may; " +
+				"release it again once that reception is archived")
+		}
+		r.ReleasedUndefaced, changed = append(slices.Clone(r.ReleasedUndefaced), undefaced), true
+	}
 	if storage != "" {
 		switch r.ReleasedStorage {
 		case storage:

@@ -135,6 +135,15 @@ type Release struct {
 	// keeps it when it lands again. That the version exists and can
 	// de-identify a receiver's files is the caller's to check.
 	Profile ProfileRef
+	// Undefaced says the file is archived as it came where defacing would
+	// hold it (QuarantineDefaceFailed): the reception it joins keeps its SOP
+	// Instance UID (ReceptionRoute.ReleasedUndefaced) and the archive step
+	// does not deface it. Only for a file held deface_failed (a precondition
+	// failure otherwise), and only an admin of the installation, who sets
+	// the tenant's setting deface, may ask it: that is the caller's to check,
+	// in the guard. A file that joins no reception is not kept so: it lands
+	// again, and defacing holds it again.
+	Undefaced bool
 	// Now is when the release is made.
 	Now time.Time
 }
@@ -347,14 +356,19 @@ const (
 	// PassUpgrade is the pass that rewrites metadata files of the form
 	// before the series' header with the catalog's values.
 	PassUpgrade = "upgrade"
+	// PassDefacing is the pass that writes each series' defacing record
+	// into the header of a metadata file written before the header held
+	// it, so a rebuild from the storage keeps the record.
+	PassDefacing = "defacing"
 	// MaxUnrecordedPage is the most series one SidecarsUnrecorded call
 	// answers.
 	MaxUnrecordedPage = 1000
 )
 
 // PassMarks keeps which of the passes over every series a start runs
-// (PassFrames, PassUpgrade) has ended once with every series done: every
-// series archived after a pass starts is written in the form it gives, so a
+// (PassFrames, PassUpgrade, PassDefacing) has ended once with every series
+// done: every series archived after a pass starts is written in the form it
+// gives, so a
 // pass that ended so has nothing left to find, and a start need not read
 // each series' metadata again on its storage (one request a series, many on
 // S3). A catalog made anew by a rebuild or a restore names series whose
@@ -378,8 +392,8 @@ type PassMarks interface {
 // ValidatePass returns an Invalid error unless pass names one of the
 // passes PassMarks keeps.
 func ValidatePass(pass string) error {
-	if pass != PassFrames && pass != PassUpgrade {
-		return invalid("a pass is frames or upgrade")
+	if pass != PassFrames && pass != PassUpgrade && pass != PassDefacing {
+		return invalid("a pass is frames, upgrade or defacing")
 	}
 	return nil
 }

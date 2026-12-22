@@ -8,6 +8,11 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A rebuild of the catalog lost each series' defacing record; it now keeps them, and a catalog rebuilt by an earlier release gets them back once.
+- A defaced series received in a lossless compressed syntax was archived in Explicit VR Little Endian; it now keeps its syntax (checked against pydicom).
+- A defaced head sent again was archived as a second copy; it is now a duplicate of the copy already held.
+- An RT Structure Set drawn on a head defaced only in part is held, as one drawn on a defaced head is.
+- Slices thicker than 2.5 mm (by spacing or by the median Slice Thickness) get the fill around the ears 10 mm further, and a CT a clearance from the brain of 12 mm plus 0.85 mm for each mm beyond 3 mm (13.7 mm at 5 mm); an MR keeps its clearance whatever its header says.
 - A FHIR server webhook whose credential an import left out could be resumed and then call its server with no credential; it is now held, and the resume is refused until the credential is given again or removed.
 - `nopacs-server key rotate` exited 0 when it only finished an earlier rotation and added no version; it now exits 11.
 - An import over a storage this installation's own stopped import had taken said another installation took it; it now names the stopped import and what to move aside.
@@ -126,6 +131,9 @@ All notable changes to nopacs are written here. The form is
 
 ### Added
 
+- An admin of the installation can release one file held as `deface_failed` to be archived with its face (`nopacs quarantine release --undefaced --reason TEXT`, `release_undefaced` in the API). The file is named by its SOP Instance UID and checksum and joins its own reception, the release is audited with `undefaced=true`, a refusal is written in the installation's audit log, and the same release asked again is answered as it stands.
+- Under `required`, an RT Structure Set received before the series it is drawn on is held as `awaiting_referenced_series`, and the reception that brings the series decides it after the series. One whose references cannot be checked is held as `contours_unreadable`.
+- Defacing refuses a series whose slices at both ends look alike while a block between them moved, and the face-removal check renders each head from both sides as well as from the front.
 - `nopacs mcp rotate-key` adds a new version to the HTTPS gateway's key file and seals its table of approvals again; assistants stay signed in, a stopped rotation is finished by the next run (exit 11 when that is all it did), and a gateway started during a rotation is refused.
 - `nopacs-server key rotate --json` prints what the rotation did (`addedVersion`, `finishedEarlier`, `version`, `resealed`, `keyFile`, `valuesOlder`, `tenantsLeft`); a failure is one JSON error line on standard error.
 - A caller can name the run its requests belong to with the header `Nopacs-Client-Run` (1 to 128 bytes of printable ASCII, allowed by the API's CORS rules), or `nopacs mcp --client-run`; each audit entry carries it as `client_run`, shown in `nopacs audit list`. It is the caller's own claim and is never used for access.

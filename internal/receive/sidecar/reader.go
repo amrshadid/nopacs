@@ -65,6 +65,18 @@ func parseHead(h []byte) (int, *SeriesHeader, error) {
 	return 0, nil, fmt.Errorf("%w: header", ErrFormat)
 }
 
+// Head reads only the first line of the sidecar r holds and returns its
+// version and, for version 3, its series' header, for a caller that asks
+// what the header says without reading the instances' lines.
+func Head(r io.Reader) (int, *SeriesHeader, error) {
+	h, err := NewReader(r).line()
+	if err != nil {
+		// A read that failed is the read's, never the file's form.
+		return 0, nil, err
+	}
+	return parseHead(h)
+}
+
 // NewReader returns a reader of the sidecar r holds.
 func NewReader(r io.Reader) *Reader {
 	return &Reader{r: bufio.NewReaderSize(r, 64<<10)}

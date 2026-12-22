@@ -302,6 +302,7 @@ func (t *Tenant) StepReception(ctx context.Context, step tenant.ReceptionStep, h
 			// what it is.
 			chosen = step.Route
 			chosen.ReleasedStorage, chosen.ReleasedProfile = before.Route.ReleasedStorage, before.Route.ReleasedProfile
+			chosen.ReleasedUndefaced = before.Route.ReleasedUndefaced
 			if routeText, err = sqlkit.ReceptionRouteText(chosen); err != nil {
 				return err
 			}

@@ -62,11 +62,18 @@ func templateSeries(t *testing.T, modality string, yaw, lowest float64) ([]*data
 // pixels and 4 mm axial slices.
 func viewOfTemplate(t *testing.T, modality string, toTemplate Affine, lo, hi [3]float64) []*dataset.Dataset {
 	t.Helper()
+	return viewOfTemplateAt(t, modality, toTemplate, lo, hi, 4)
+}
+
+// viewOfTemplateAt is viewOfTemplate with its axial slices spacing
+// millimeters apart.
+func viewOfTemplateAt(t *testing.T, modality string, toTemplate Affine, lo, hi [3]float64, spacing float64) []*dataset.Dataset {
+	t.Helper()
 	tpl, err := Embedded()
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := seriesSpec{modality: modality, pixel: 2, spacing: 4, ctIntercept: -1024, origin: [3]float64{lo[0] + 1, lo[1] + 1, lo[2]}}
+	s := seriesSpec{modality: modality, pixel: 2, spacing: spacing, ctIntercept: -1024, origin: [3]float64{lo[0] + 1, lo[1] + 1, lo[2]}}
 	s.cols, s.rows, s.slices = int((hi[0]-lo[0])/s.pixel), int((hi[1]-lo[1])/s.pixel), int((hi[2]-lo[2])/s.spacing)
 	series := make([]*dataset.Dataset, s.slices)
 	for k := range series {

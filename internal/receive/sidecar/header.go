@@ -65,6 +65,12 @@ type SeriesHeader struct {
 	// before they were kept.
 	Visit int64 `json:"visit,omitempty"`
 	Run   *Run  `json:"run,omitempty"`
+	// Defacing is what removing the face did to the series
+	// (tenant.SeriesDefacing), as the catalog holds it after the commit that
+	// wrote this header; nil when the catalog holds none. A catalog made
+	// again from the storage alone keeps it, so a series archived defaced
+	// is never read as one that was not.
+	Defacing *Defacing `json:"defacing,omitempty"`
 	// Created is when the series' first file was archived; Updated when a
 	// file was last archived into it. They are the times of the commits
 	// that archived them.
@@ -92,6 +98,35 @@ func (r *Run) Tenant() tenant.SeriesRun {
 		return tenant.SeriesRun{}
 	}
 	return tenant.SeriesRun{Base: r.Base, Number: r.Number}
+}
+
+// Defacing is a series' defacing as a header holds it
+// (tenant.SeriesDefacing).
+type Defacing struct {
+	Defaced       bool    `json:"defaced"`
+	Reason        string  `json:"reason,omitempty"`
+	Method        string  `json:"method"`
+	HeadOverlap   float64 `json:"head_overlap"`
+	MaskInView    float64 `json:"mask_in_view"`
+	VoxelsChanged int64   `json:"voxels_changed"`
+}
+
+// DefacingOf returns the defacing as a header holds it, nil for none.
+func DefacingOf(d *tenant.SeriesDefacing) *Defacing {
+	if d == nil {
+		return nil
+	}
+	return &Defacing{Defaced: d.Defaced, Reason: d.Reason, Method: d.Method, HeadOverlap: d.HeadOverlap, MaskInView: d.MaskInView,
+		VoxelsChanged: d.VoxelsChanged}
+}
+
+// Tenant returns the defacing as the catalog keeps it, nil for nil.
+func (d *Defacing) Tenant() *tenant.SeriesDefacing {
+	if d == nil {
+		return nil
+	}
+	return &tenant.SeriesDefacing{Defaced: d.Defaced, Reason: d.Reason, Method: d.Method, HeadOverlap: d.HeadOverlap, MaskInView: d.MaskInView,
+		VoxelsChanged: d.VoxelsChanged}
 }
 
 // IDs are a series' stable ids and its study's and patient's, as the
@@ -175,16 +210,13 @@ func (v Values) Tenant() tenant.SeriesValues {
 // RouteOf returns the route of the study as the sidecar holds it, or nil
 // for a routing that chose nothing of its own.
 func RouteOf(r tenant.ReceptionRoute) *Route {
+	// A study's forwards were its first reception's own, never the
+	// study's: the sidecar keeps its archive choice. So were the files
+	// released to be archived with their face, which the series' defacing
+	// record says for the series.
+	r.Forwards, r.ForwardRuleSet, r.ReleasedUndefaced = nil, 0, nil
 	if r.IsZero() {
 		return nil
-	}
-	// A study's forwards were its first reception's own, never the
-	// study's: the sidecar keeps its archive choice.
-	if len(r.Forwards) > 0 || r.ForwardRuleSet != 0 {
-		r.Forwards, r.ForwardRuleSet = nil, 0
-		if r.IsZero() {
-			return nil
-		}
 	}
 	out := &Route{ReleasedStorage: r.ReleasedStorage, RuleSet: r.RuleSet, Name: r.Route, CallingAE: r.CallingAE, CalledAE: r.CalledAE}
 	if !r.ReleasedProfile.IsZero() {
@@ -254,6 +286,9 @@ func (h SeriesHeader) Validate() error {
 	}
 	if h.Run != nil && (h.Run.Tenant().IsZero() || h.Run.Tenant().Validate() != nil) {
 		return fmt.Errorf("%w: series.run is a base and a number from 1, or left out", ErrFormat)
+	}
+	if d := h.Defacing.Tenant(); d != nil && d.Validate() != nil {
+		return fmt.Errorf("%w: series.defacing is a defacing the catalog keeps, or left out", ErrFormat)
 	}
 	if r := h.Route; r != nil {
 		if r.IsZero() {

@@ -243,10 +243,10 @@ data set cannot be read, or it is longer than 1 MiB; the output says which.`,
 // newQuarantineRelease builds "quarantine release".
 func (a *app) newQuarantineRelease() *cobra.Command {
 	var receiver, reason, storage, profileArg string
-	var all, yes bool
+	var all, yes, undefaced bool
 	var f quarantineFilter
 	cmd := &cobra.Command{
-		Use:   "release <tenant> (<id> | --all [filters]) [--receiver NAME] [--storage NAME] [--profile NAME@VERSION] [--reason TEXT] [--yes]",
+		Use:   "release <tenant> (<id> | --all [filters]) [--receiver NAME] [--storage NAME] [--profile NAME@VERSION] [--undefaced] [--reason TEXT] [--yes]",
 		Short: "Run a held file through the pipeline again",
 		Long: `Run a held file through the pipeline again, as if it arrived now at the
 receiver it first came to, or at the one --receiver names, which is needed when
@@ -319,6 +319,9 @@ goes on. Exit 5 when a file was refused. At most 100000 files at once.`,
 					return err
 				}
 			}
+			if undefaced && reason == "" {
+				return fault.New(fault.Invalid, "--undefaced archives a file with its face: give the reason for it with --reason")
+			}
 			var version *v1.ProfileVersionRef
 			if cmd.Flags().Changed("profile") {
 				ref, err := profile.ParseRef(profileArg)
@@ -332,7 +335,7 @@ goes on. Exit 5 when a file was refused. At most 100000 files at once.`,
 				// but for a release naming a storage or a profile version,
 				// which its bulk call does not take: one call a file then.
 				server := v1.QuarantineDecision_QUARANTINE_DECISION_RELEASE
-				if storage != "" || version != nil {
+				if storage != "" || version != nil || undefaced {
 					server = v1.QuarantineDecision_QUARANTINE_DECISION_UNSPECIFIED
 				}
 				return a.quarantineAll(ctx, cmd, args[0], &f, yes, bulkKind{verb: "release", done: "released", server: server, reason: reason,
@@ -346,6 +349,7 @@ goes on. Exit 5 when a file was refused. At most 100000 files at once.`,
 						_, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ReleaseQuarantinedFileResponse, error) {
 							return c.Quarantine.ReleaseQuarantinedFile(ctx, &v1.ReleaseQuarantinedFileRequest{
 								Tenant: args[0], Id: id, Mode: v1.ReleaseMode_RELEASE_MODE_AS_IS, Reason: reason, Storage: storage, Profile: version,
+								ReleaseUndefaced: undefaced,
 							})
 						})
 						return err
@@ -359,7 +363,7 @@ goes on. Exit 5 when a file was refused. At most 100000 files at once.`,
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ReleaseQuarantinedFileResponse, error) {
 				return c.Quarantine.ReleaseQuarantinedFile(ctx, &v1.ReleaseQuarantinedFileRequest{
 					Tenant: args[0], Id: args[1], Mode: v1.ReleaseMode_RELEASE_MODE_AS_IS, Receiver: receiver, Reason: reason, Storage: storage,
-					Profile: version,
+					Profile: version, ReleaseUndefaced: undefaced,
 				})
 			})
 			if err != nil {
@@ -375,6 +379,7 @@ goes on. Exit 5 when a file was refused. At most 100000 files at once.`,
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "release every held file the filters select, in place of one file named by its id")
 	cmd.Flags().BoolVar(&yes, "yes", false, "with --all, do not ask for the tenant's name to be typed")
+	cmd.Flags().BoolVar(&undefaced, "undefaced", false, "archive a file held because its face could not be removed as it came, with its face (deface_failed only; admin on the installation; --reason required)")
 	f.add(cmd)
 	cmd.Flags().StringVar(&receiver, "receiver", "", "the receiver whose storage and naming rule the file runs by (default: the receiver it first came to)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why the file is released, kept with its record (1 to 1024 bytes, not only spaces)")

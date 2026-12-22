@@ -148,10 +148,10 @@ func (n nextSteps) words() (string, bool) {
 			"): it is checked as a file just received, archived when it passes and held again when it does not, an image whose pixel data never arrived among them. A file that is not an image, or one cut after its pixels, passes that check, so a release is your judgment that the file is whole: look first. If it is cut short, reject it (" + n.reject() + ") and have the sender send it again.", true
 	case v1.QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED:
 		return "Its series must have the face removed (deface required) and could not (" + orWord(n.detail("cause"), "no cause recorded") +
-			"); contours_reference_defaced is an RT Structure Set drawn on a defaced series, whose outline draws the face; awaiting_series is a part too short to be a volume, " +
-			"defaced with the rest of its series when the rest arrives. A release runs defacing again, with the other held parts of its series, and holds them again if it still cannot. " +
-			"To archive it as it came, an admin of the installation lowers the receiver's defacing (`nopacs receiver update " + n.tenant + " " + orWord(n.receiver, "<receiver>") +
-			" --deface on`), then release it (" + n.release() + "); otherwise reject it (" + n.reject() + ").", true
+			"); contours_reference_defaced is an RT Structure Set drawn on a defaced series, whose outline draws the face; contours_unreadable is an RT Structure Set whose references to its series cannot be checked, so it is held as if drawn on a defaced one; awaiting_series is a part too short to be a volume, " +
+			"defaced with the rest of its series when the rest arrives; awaiting_referenced_series is an RT Structure Set whose series is not archived yet, decided when that series comes. A release runs defacing again, with the other held parts of its series, and holds them again if it still cannot. " +
+			"To archive it as it came, with its face, an admin of the installation releases it with `--undefaced --reason TEXT` (`nopacs quarantine release " + n.tenant + " " + n.id +
+			" --undefaced --reason TEXT`), which is audited; otherwise reject it (" + n.reject() + ").", true
 	}
 	return "This client does not know this reason. Read the details above, then release the file (" + n.release() + ") once the cause is mended, or reject it (" + n.reject() + ").", true
 }

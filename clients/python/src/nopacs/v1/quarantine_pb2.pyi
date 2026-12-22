@@ -277,7 +277,7 @@ class GetQuarantinedFileResponse(_message.Message):
     def __init__(self, file: _Optional[_Union[QuarantinedFile, _Mapping]] = ..., header_json: _Optional[str] = ..., header_too_large: _Optional[bool] = ...) -> None: ...
 
 class ReleaseQuarantinedFileRequest(_message.Message):
-    __slots__ = ("tenant", "id", "mode", "receiver", "reason", "storage", "profile")
+    __slots__ = ("tenant", "id", "mode", "receiver", "reason", "storage", "profile", "release_undefaced")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
     MODE_FIELD_NUMBER: _ClassVar[int]
@@ -285,6 +285,7 @@ class ReleaseQuarantinedFileRequest(_message.Message):
     REASON_FIELD_NUMBER: _ClassVar[int]
     STORAGE_FIELD_NUMBER: _ClassVar[int]
     PROFILE_FIELD_NUMBER: _ClassVar[int]
+    RELEASE_UNDEFACED_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     id: str
     mode: ReleaseMode
@@ -292,7 +293,8 @@ class ReleaseQuarantinedFileRequest(_message.Message):
     reason: str
     storage: str
     profile: _receiver_pb2.ProfileVersionRef
-    def __init__(self, tenant: _Optional[str] = ..., id: _Optional[str] = ..., mode: _Optional[_Union[ReleaseMode, str]] = ..., receiver: _Optional[str] = ..., reason: _Optional[str] = ..., storage: _Optional[str] = ..., profile: _Optional[_Union[_receiver_pb2.ProfileVersionRef, _Mapping]] = ...) -> None: ...
+    release_undefaced: bool
+    def __init__(self, tenant: _Optional[str] = ..., id: _Optional[str] = ..., mode: _Optional[_Union[ReleaseMode, str]] = ..., receiver: _Optional[str] = ..., reason: _Optional[str] = ..., storage: _Optional[str] = ..., profile: _Optional[_Union[_receiver_pb2.ProfileVersionRef, _Mapping]] = ..., release_undefaced: _Optional[bool] = ...) -> None: ...
 
 class ReleaseQuarantinedFileResponse(_message.Message):
     __slots__ = ("file",)

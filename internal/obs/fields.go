@@ -230,6 +230,7 @@ var fields = []Field{
 	{"until", KindTime, "Until when an access event holds."},
 	{"wait", KindDuration, "How long a step waits before it is tried again."},
 	{"waiting_for_frame_tables", KindCount, "Series whose metadata waits for frame tables."},
+	{"waiting_for_upgrade", KindCount, "Series whose metadata waits for the rewrite to the current form before it is given its defacing record."},
 	{"webhook", KindLabel, "The name of a webhook."},
 	{"work", KindProgramText, "Which background work a step is."},
 	{"write", KindProgramText, "Which write of a unit a line is about."},

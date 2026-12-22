@@ -566,9 +566,10 @@ their parents' labels, so a list reads one table; a move or a merge changes thos
 publishing transaction. A commit whose ids are not those of the rows it meets is refused, so
 each series' metadata file names the ids its rows have, and a rebuild reads them back from it.
 `passes_ended` names the passes over every series' metadata that a start runs and that have
-ended once with every series done (`frames`, `upgrade`): for a pass named there a start reads
-only the series whose digest the catalog lost. A catalog a rebuild or a restore activates clears
-every row.
+ended once with every series done (`frames`, `upgrade`, `defacing`, the last writing each
+series' defacing record into a header written before headers held it): for a pass named there a
+start reads only the series whose digest the catalog lost. A catalog a rebuild or a restore
+activates clears every row.
 
 Naming counters: `visit_counters` holds, by `patient_folded`, the highest visit number given
 (`last_visit`) and its row serializes that patient's reservations; `study_visits` holds the

@@ -86,8 +86,15 @@ func (p *Pipeline) sameAsHeld(ctx context.Context, r tenant.Reception, store blo
 		return nil, nil, err
 	}
 	defer p.dropMade(ready)
+	skip, err := p.defacedAsHeld(ctx, r, files[0].SeriesUID, ready)
+	if err != nil {
+		return nil, nil, err
+	}
 	headerLimit, decodeLimit := p.headerLimit(ctx), crossSyntaxLimit(p.pixelLimit(ctx))
-	for _, wr := range ready {
+	for i, wr := range ready {
+		if skip[i] {
+			continue
+		}
 		held, err := p.store.HeldInstance(ctx, path, wr.f.SOPInstanceUID)
 		if fault.KindOf(err) == fault.NotFound {
 			continue
@@ -104,6 +111,48 @@ func (p *Pipeline) sameAsHeld(ctx context.Context, r tenant.Reception, store blo
 		}
 	}
 	return same, holds, nil
+}
+
+// defacedAsHeld makes the files of ready the bytes the archive holds of a
+// series whose record says it was archived defaced: their images defaced
+// as the archive step defaced them (defaceImages), whose engine reads no
+// clock and no random source, so the same images give the same copy. A
+// re-sent head is then compared with its defaced copy rather than with its
+// face, and is a duplicate when it is the same instance. The images are
+// defaced as one volume, so a series sent again whole matches; a part sent
+// again alone, which the engine turns down as too short, is compared as it
+// came and stays a different file. It returns the indexes of ready not to
+// compare: those the check after refused once defaced.
+//
+// Comparing a recorded checksum instead would need the checksum of each
+// file as prepared before it was defaced, which the catalog does not keep,
+// and would still miss the same instance sent in another transfer syntax.
+func (p *Pipeline) defacedAsHeld(ctx context.Context, r tenant.Reception, seriesUID string, ready []written) (map[int]bool, error) {
+	if p.cfg.Deface == nil || len(ready) == 0 {
+		return nil, nil
+	}
+	record, err := p.store.SeriesDefacing(ctx, seriesUID)
+	if err != nil || record == nil || !record.Defaced {
+		return nil, err
+	}
+	var images []int
+	for i, wr := range ready {
+		if defaceImageClasses[wr.f.SOPClassUID] && !releasedUndefaced(r, wr.f) {
+			images = append(images, i)
+		}
+	}
+	if len(images) == 0 {
+		return nil, nil
+	}
+	plan, err := p.defaceImages(ctx, r, ready, images)
+	if err != nil {
+		return nil, err
+	}
+	skip := map[int]bool{}
+	for i := range plan.held {
+		skip[i] = true
+	}
+	return skip, nil
 }
 
 // sameAsCatalog reports whether a file recorded as received, which the

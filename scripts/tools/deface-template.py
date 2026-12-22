@@ -31,7 +31,7 @@ def main(argv):
                     help="the directory the embedded files are written to")
     args = ap.parse_args(argv)
     archive = defacetemplate.download(args.cache)
-    raw, (intensity, face, brain) = defacetemplate.build(archive)
+    raw, (intensity, face, brain, ears) = defacetemplate.build(archive)
     packed = defacetemplate.compress(raw)
     os.makedirs(args.out, exist_ok=True)
     path = os.path.join(args.out, "icbm152-2009c-2mm.gz")
@@ -39,9 +39,10 @@ def main(argv):
         f.write(packed)
     with open(os.path.join(args.out, "NOTICE"), "w") as f:
         f.write(defacetemplate.notice(archive))
-    print("grid %d x %d x %d at 2 mm; face voxels (share >= 1/2): %d; brain voxels: %d; both: %d"
+    print("grid %d x %d x %d at 2 mm; face voxels (share >= 1/2): %d; brain voxels: %d; both: %d; "
+          "ear voxels for thick slices: %d"
           % (intensity.shape + (int((face >= 128).sum()), int((brain >= 128).sum()),
-                                int(((face >= 128) & (brain >= 128)).sum()))))
+                                int(((face >= 128) & (brain >= 128)).sum()), int((ears >= 128).sum()))))
     print("%s: %d bytes, SHA-256 %s" % (path, len(packed), hashlib.sha256(packed).hexdigest()))
 
 

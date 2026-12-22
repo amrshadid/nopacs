@@ -210,6 +210,7 @@ down before a line can carry it. The kinds are below the table.
 | `until` | time | Until when an access event holds. |
 | `wait` | duration | How long a step waits before it is tried again. |
 | `waiting_for_frame_tables` | count | Series whose metadata waits for frame tables. |
+| `waiting_for_upgrade` | count | Series whose metadata waits for the rewrite to the current form before it is given its defacing record. |
 | `webhook` | label | The name of a webhook. |
 | `work` | program text | Which background work a step is. |
 | `write` | program text | Which write of a unit a line is about. |
@@ -237,7 +238,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 605 events.
+Every line the server can write, by message, with its level and the package that writes it. 611 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -422,6 +423,8 @@ Every line the server can write, by message, with its level and the package that
 | `corrections: the tenants could not be listed; the pass tries again` | warn | `internal/correct` |
 | `corrections: what a stop left could not all be taken up; the pass tries again` | warn | `internal/correct` |
 | `corrections: whether a rebuild runs could not be read; background work waits` | warn | `internal/correct` |
+| `defacing: a series has no metadata on its storage` | warn | `internal/receive/frames` |
+| `defacing: a series' metadata is not in a form this version reads; it is left as it is` | warn | `internal/receive/frames` |
 | `deid coverage: a job ended` | info | `internal/servecmd` |
 | `deid coverage: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `deid jobs: a batch of revisions was refused; its instances are published one by one` | info | `internal/deidjob` |
@@ -740,6 +743,7 @@ Every line the server can write, by message, with its level and the package that
 | `senders: the units a stopped process held could not be taken back; their leases run out` | warn | `internal/send` |
 | `senders: units a stopped process held were taken back` | info | `internal/send` |
 | `series archived before the catalog's values were kept in their metadata were rewritten with them` | info | `internal/receive` |
+| `series defaced before their metadata kept the defacing record were rewritten with it` | info | `internal/receive` |
 | `server: a listener failed; stopping` | error | `internal/servecmd` |
 | `server: a local socket connection from another user was closed` | warn | `internal/server` |
 | `server: closing a part failed` | error | `internal/server` |
@@ -755,6 +759,7 @@ Every line the server can write, by message, with its level and the package that
 | `server: the TLS certificate was loaded again from its files` | info | `internal/server` |
 | `server: the access settings could not be read; the last ones read are kept` | warn | `internal/server` |
 | `server: the audit entry of the server's own start or stop could not be written` | warn | `internal/servecmd` |
+| `some defaced series' metadata was left without its defacing record` | warn | `internal/receive` |
 | `some series' metadata was left as it is` | warn | `internal/receive` |
 | `study link sweep: a tenant could not be swept` | warn | `internal/servecmd` |
 | `study link sweep: ended links were removed` | info | `internal/servecmd` |
@@ -811,6 +816,7 @@ Every line the server can write, by message, with its level and the package that
 | `the rewrite of older metadata stopped; it passes again later` | warn | `internal/receive` |
 | `the swap was not made; the drain goes on` | warn | `internal/storageswitch` |
 | `the tenants cannot be reconciled with the master` | warn | `internal/registry` |
+| `the writing of defacing records into older metadata stopped; it passes again later` | warn | `internal/receive` |
 | `topics by search: a change ended` | info | `internal/servecmd` |
 | `topics by search: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `transfer: a job stopped: the key that made it may no longer run it` | warn | `internal/transfer` |
@@ -839,6 +845,7 @@ Every line the server can write, by message, with its level and the package that
 | `what a correction wrote could not be undone; it is undone at the next start` | error | `internal/correct` |
 | `whether the pass of frame tables ended before cannot be read; it passes over every series` | warn | `internal/receive` |
 | `whether the rewrite of older metadata ended before cannot be read; it passes over every series` | warn | `internal/receive` |
+| `whether the writing of defacing records into older metadata ended before cannot be read; it passes over every series` | warn | `internal/receive` |
 | `work a stopped process held was taken back` | info | `internal/receive` |
 | `work could not be claimed` | warn | `internal/receive` |
 | `worklist: a refusal's event could not be written` | warn | `internal/worklist` |

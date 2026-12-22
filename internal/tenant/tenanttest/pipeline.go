@@ -59,6 +59,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"DeidentifiedRows", testDeidentifiedRows},
 		{"MustDeidentifyRows", testMustDeidentifyRows},
 		{"ReleasedProfile", testReleasedProfile},
+		{"ReleasedUndefaced", testReleasedUndefaced},
 		{"EndpointSpelling", testEndpointSpelling},
 		{"ConfigPagingWithDeletes", testConfigPagingWithDeletes},
 		{"OpenReception", testOpenReception},

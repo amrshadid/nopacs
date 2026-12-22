@@ -301,6 +301,21 @@ func (s quarantineService) ReleaseQuarantinedFile(ctx context.Context, req *v1.R
 			return nil, c.failIn(d, st, err)
 		}
 	}
+	if req.GetReleaseUndefaced() {
+		// Archiving a face where defacing holds it lowers the tenant's
+		// setting deface for the file: the installation's admin's choice,
+		// as that setting is, made with its reason (PS3.15 E.1: removing
+		// recognizable features is a choice the archive records).
+		// Who asks is checked before what is asked, so a caller who may not
+		// is refused as such, in the installation's log, whatever else the
+		// request lacks.
+		if err := mayMark(d, messageUndefacedNotAdmin); err != nil {
+			return nil, c.markRefused(d, req.GetTenant(), err)
+		}
+		if req.GetReason() == "" {
+			return nil, c.failIn(d, st, invalid("reason", "is required with release_undefaced: why the face is kept is recorded with the release"))
+		}
+	}
 	profile, err := releaseProfile(req)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -329,9 +344,17 @@ func (s quarantineService) ReleaseQuarantinedFile(ctx context.Context, req *v1.R
 		return nil, c.failIn(d, st, fault.New(fault.Internal, "api: the id source made a reception id that is not valid"))
 	}
 	facts := access.Facts{Details: releaseDetails(req, before.Receiver)}
+	entry, guard := changeEntry(d, facts), c.roleGuard(d, releaseRole(req))
+	if req.GetReleaseUndefaced() {
+		// The entry keeps the reason, and the guard checks the
+		// installation's admin again in the release's transaction, so a
+		// grant revoked meanwhile refuses it.
+		entry = d.Entry(master.OutcomeDone, req.GetReason(), facts)
+		guard = c.undefacedGuard(d, guard)
+	}
 	f, err := c.incoming.Release(ctx, req.GetTenant(), p, tenant.Release{ID: req.GetId(), Mode: tenant.ReleaseAsIs, Receiver: req.GetReceiver(),
-		ReceptionID: receptionID, Reason: req.GetReason(), Storage: req.GetStorage(), Profile: profile, Now: c.now()}, changeEntry(d, facts),
-		c.roleGuard(d, releaseRole(req)))
+		ReceptionID: receptionID, Reason: req.GetReason(), Storage: req.GetStorage(), Profile: profile, Undefaced: req.GetReleaseUndefaced(),
+		Now: c.now()}, entry, guard)
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoFile)
 	}
@@ -382,6 +405,9 @@ func releaseDetails(req *v1.ReleaseQuarantinedFileRequest, first string) map[str
 		d[detailReceiver] = clip(req.GetReceiver(), 64)
 	case first != "":
 		d[detailReceiver] = first
+	}
+	if req.GetReleaseUndefaced() {
+		d[detailUndefaced] = "true"
 	}
 	return d
 }

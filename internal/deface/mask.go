@@ -31,7 +31,10 @@ func (t *Template) headOutline() []bool {
 func overlaps(h *head, seriesHead []bool, tpl *Template, m Affine, out *Measures) {
 	tplHead := tpl.headOutline()
 	toTemplate := h.working.toPatient.then(m).then(tpl.intensity.toIndex)
-	clearance := brainClearance(h.modality)
+	// The fit is judged at the clearance of thin slices the gate's
+	// thresholds were measured with, and over the face alone, whatever the
+	// stack's slices fill.
+	clearance := brainClearance(h.modality, 0)
 	var both, series, template int
 	var faceBoth, faceSeries, faceTemplate int
 	n := h.working.n
@@ -52,7 +55,7 @@ func overlaps(h *head, seriesHead []bool, tpl *Template, m Affine, out *Measures
 		if inTemplate {
 			template++
 		}
-		if tpl.faceAt(q, clearance) {
+		if tpl.faceAt(q, clearance, false) {
 			if inSeries && inTemplate {
 				faceBoth++
 			}
@@ -93,7 +96,7 @@ func dice(both, a, b int) float64 {
 func maskInView(h *head, tpl *Template, inverse Affine) float64 {
 	tplHead := tpl.headOutline()
 	distance := tpl.clearance().data
-	clearance := brainClearance(h.modality)
+	clearance := brainClearance(h.modality, 0)
 	toStack := tpl.face.toPatient.then(inverse)
 	var face, inView int
 	n := tpl.face.n
@@ -115,18 +118,18 @@ func maskInView(h *head, tpl *Template, inverse Affine) float64 {
 }
 
 // frameMask is the runs of one frame's pixels that the face mask covers (the
-// drawn mask less what lies within clearance millimeters of the template's
-// brain, Template.faceAt), and the counts of masked pixels and of those in
-// the template's brain. toTemplate maps a pixel of the stack to the
-// template's voxel indexes.
-func frameMask(tpl *Template, toTemplate Affine, clearance float64, slice, rows, cols int) (
+// drawn mask, with the ears grown when thick, less what lies within
+// clearance millimeters of the template's brain, Template.faceAt), and the
+// counts of masked pixels and of those in the template's brain. toTemplate
+// maps a pixel of the stack to the template's voxel indexes.
+func frameMask(tpl *Template, toTemplate Affine, clearance float64, thick bool, slice, rows, cols int) (
 	runs []dataset.PixelRun, masked, inBrain int64) {
 	step := [3]float64{toTemplate[0][0], toTemplate[1][0], toTemplate[2][0]}
 	for j := range rows {
 		q := toTemplate.Apply([3]float64{0, float64(j), float64(slice)})
 		start := -1
 		for i := range cols {
-			if tpl.faceAt(q, clearance) {
+			if tpl.faceAt(q, clearance, thick) {
 				masked++
 				if brain, _ := tpl.brain.read(q); brain >= brainShare {
 					inBrain++

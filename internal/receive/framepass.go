@@ -33,7 +33,9 @@ const framePassRetry = time.Minute
 // reading one small range of each.
 // When it has ended the sidecars of the form before the series' header and
 // the catalog's values are rewritten from the catalog (upgradePass), in the
-// same goroutine, so a sidecar has its tables before it is rewritten.
+// same goroutine, so a sidecar has its tables before it is rewritten, and
+// then the version 3 headers written before they held the series' defacing
+// record are given it (defacingPass).
 // It runs while the workers run and ends with them.
 func (p *Pipeline) framePass() {
 	defer p.wg.Done()
@@ -41,6 +43,9 @@ func (p *Pipeline) framePass() {
 	p.frameTables(ctx)
 	if ctx.Err() == nil {
 		p.upgradePass(ctx)
+	}
+	if ctx.Err() == nil {
+		p.defacingPass(ctx)
 	}
 }
 
@@ -194,6 +199,61 @@ func (p *Pipeline) upgradePass(ctx context.Context) {
 			return
 		}
 		p.log.Warn("the rewrite of older metadata stopped; it passes again later", "reason", fault.Message(err))
+		select {
+		case <-ctx.Done():
+			return
+		case <-p.cfg.Clock.After(framePassRetry):
+		}
+	}
+}
+
+// defacingPass writes each series' defacing record into the header of a
+// version 3 sidecar written before the header held it (frames.FillDefacing),
+// after upgradePass and as that pass is run: a rebuild reads the record from
+// the header alone, and what defacing still guards (the structure sets drawn
+// on a defaced series, a file sent again) is decided from it. The archive
+// step writes the record into every header it writes, so a pass that ends
+// leaves none to do; one that ends with no series left or waiting is marked
+// in the catalog (tenant.PassDefacing), and no later start runs it again.
+func (p *Pipeline) defacingPass(ctx context.Context) {
+	cfg := frames.UpgradeConfig{
+		Catalog: p.store,
+		OpenStorage: func(ctx context.Context, name string) (blob.Store, error) {
+			return p.cfg.OpenStorage(ctx, name)
+		},
+		Enter:  p.enterWrite,
+		Lock:   p.passLock,
+		Busy:   p.busy,
+		Clock:  p.cfg.Clock,
+		Logger: p.log,
+		Sealer: p.sealer(),
+	}
+	if ended, err := p.store.PassEnded(ctx, tenant.PassDefacing); err != nil {
+		p.log.Warn("whether the writing of defacing records into older metadata ended before cannot be read; it passes over every series",
+			"reason", fault.Message(err))
+	} else if ended {
+		return
+	}
+	for ctx.Err() == nil {
+		rep, err := frames.FillDefacing(ctx, cfg)
+		if err == nil && rep.SeriesLeft == 0 && rep.SeriesWaiting == 0 {
+			p.markPass(ctx, tenant.PassDefacing)
+		}
+		if rep.SeriesDone > 0 {
+			p.log.Info("series defaced before their metadata kept the defacing record were rewritten with it",
+				"series_done", rep.SeriesDone, "instances", rep.InstancesDone, "checked", rep.SeriesChecked)
+		}
+		if rep.SeriesLeft > 0 || rep.SeriesWaiting > 0 {
+			p.log.Warn("some defaced series' metadata was left without its defacing record", "disagreeing", rep.SeriesLeft,
+				"waiting_for_upgrade", rep.SeriesWaiting)
+		}
+		if err == nil {
+			return
+		}
+		if ctx.Err() != nil || errors.Is(err, context.Canceled) {
+			return
+		}
+		p.log.Warn("the writing of defacing records into older metadata stopped; it passes again later", "reason", fault.Message(err))
 		select {
 		case <-ctx.Done():
 			return

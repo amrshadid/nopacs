@@ -41,7 +41,7 @@ func TestQuarantineNextCoversEveryReason(t *testing.T) {
 		"WAS_REJECTED":           {"cannot be released", "rejection undo lab1", "reject lab1 q1"},
 		"REPAIRS_DAMAGED":        {"correction replace lab1 q1", "reject lab1 q1"},
 		"RECORD_REFUSED":         {"refused", "release lab1 q1"},
-		"DEFACE_FAILED":          {"face removed", "receiver update lab1 rcv --deface on", "release lab1 q1", "reject lab1 q1"},
+		"DEFACE_FAILED":          {"face removed", "contours_unreadable", "awaiting_referenced_series", "release lab1 q1 --undefaced --reason TEXT", "reject lab1 q1"},
 		"LANDING_UNFINISHED":     {"quarantine show lab1 q1 --header", "Pixel Data", "release lab1 q1", "reject lab1 q1"},
 	}
 	details := map[string]string{

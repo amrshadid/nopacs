@@ -355,6 +355,11 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 	if details := cat.clash(r.StudyUID, g.uid); details != nil {
 		return res, p.holdWritten(ctx, w, r, puts, tenant.QuarantineLabelConflict, details)
 	}
+	keptDefacing, err := p.keptDefacing(ctx, g.uid, defacing)
+	if err != nil {
+		return res, err
+	}
+	cat.defacing = keptDefacing
 	// Labels or UIDs a correction not ended holds (a delete in its grace, a
 	// relabel's old tree) are not the catalog's to give: a put there would
 	// replace the manifest and sidecar the correction still owns, so the
@@ -522,6 +527,7 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 			if details := cat.clash(r.StudyUID, g.uid); details != nil {
 				return res, p.holdWritten(ctx, w, r, puts, tenant.QuarantineLabelConflict, details)
 			}
+			cat.defacing = keptDefacing
 			ids = cat.ids()
 			if sidecarSum, err = p.putSidecar(ctx, store, metadataKey, cat, g.uid, r, at, puts, drop, ids, &values, &searched, instanceRows, vouch); err != nil {
 				return res, err

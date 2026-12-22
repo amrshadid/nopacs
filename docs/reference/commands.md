@@ -1860,7 +1860,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_quarantine`.
 
 Run a held file through the pipeline again
 
-Usage: `nopacs quarantine release <tenant> (<id> | --all [filters]) [--receiver NAME] [--storage NAME] [--profile NAME@VERSION] [--reason TEXT] [--yes] [flags]`
+Usage: `nopacs quarantine release <tenant> (<id> | --all [filters]) [--receiver NAME] [--storage NAME] [--profile NAME@VERSION] [--undefaced] [--reason TEXT] [--yes] [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): the tool `manage_quarantine`.
 
@@ -1882,6 +1882,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_quarantine`.
 | `--station` | string |  | only the files of this station (Station Name, compared as --manufacturer) |
 | `--storage` | string |  | the storage the study is archived to, in place of what the receiver's routes choose |
 | `--study-uid` | string |  | only the files of this Study Instance UID, as received (needs the operator role) |
+| `--undefaced` | bool |  | archive a file held because its face could not be removed as it came, with its face (deface_failed only; admin on the installation; --reason required) |
 | `--until` | string |  | only files quarantined before this time, written like --since |
 | `--yes` | bool |  | with --all, do not ask for the tenant's name to be typed |
 

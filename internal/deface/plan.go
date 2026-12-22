@@ -235,15 +235,20 @@ func masks(ctx context.Context, h *head, series []*dataset.Dataset, tpl *Templat
 	byKey := map[key]*Edit{}
 	var order []key
 	// The clearance from the brain is kept from each voxel's nearest point:
-	// its center is what is tested, and a thick slice reaches farther.
-	clearance := brainClearance(h.modality) + voxelReach(toTemplate, tpl.face.spacing())
+	// its center is what is tested, and a thick slice reaches farther. The
+	// reach is the voxel's box, by the distance between slices; a thickness
+	// declared beyond it only sets the CT clearance and the ears, so a
+	// header's thickness never moves an MR's fill away from the face.
+	clearance := brainClearance(h.modality, h.depth) + voxelReach(toTemplate, tpl.face.spacing())
+	thick := h.depth > thickSlice
+	m.SliceDepth, m.Clearance = h.depth, clearance
 	placed := make([]placedMask, len(v.Frames))
 	var wg sync.WaitGroup
 	for worker := range maskWorkers {
 		wg.Go(func() {
 			for k := worker; k < len(placed) && ctx.Err() == nil; k += maskWorkers {
 				f := &placed[k]
-				f.runs, f.masked, f.inBrain = frameMask(tpl, toTemplate, clearance, k, v.Rows, v.Columns)
+				f.runs, f.masked, f.inBrain = frameMask(tpl, toTemplate, clearance, thick, k, v.Rows, v.Columns)
 			}
 		})
 	}

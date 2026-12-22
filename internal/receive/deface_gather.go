@@ -21,7 +21,8 @@ const gatherReason = "released by the pipeline to be defaced with the rest of it
 // gatherDefaceParts releases into r, a reception still receiving whose
 // sender has gone quiet, every file held deface_failed at r's receiver for
 // a series r holds files of, under a cause a later part could change
-// (tenant.DefaceGathers), and returns how many it released. The archive
+// (tenant.DefaceGathers), and every RT Structure Set held there awaiting a
+// series r holds files of, and returns how many it released. The archive
 // step then decides on the series' parts as one volume: defaced together,
 // or held again together.
 //
@@ -55,16 +56,29 @@ func (p *Pipeline) gatherDefaceParts(ctx context.Context, r tenant.Reception) (i
 	if err != nil {
 		return 0, err
 	}
-	series := map[string]bool{}
+	// A series r holds a file of released to be archived as it came takes no
+	// other part in: the admin released that file alone, and parts gathered
+	// with it would only be held again, as short as they were.
+	series, undefaced := map[string]bool{}, map[string]bool{}
 	if err := p.eachReceived(ctx, r.ID, func(f tenant.ReceivedFile) error {
 		series[f.SeriesUID] = true
+		if releasedUndefaced(r, f) {
+			undefaced[f.SeriesUID] = true
+		}
 		return nil
 	}); err != nil {
 		return 0, err
 	}
 	n := 0
 	for _, q := range candidates {
-		if !series[q.SeriesUID] || !q.JoinsAt(rcv.Deidentifies()) {
+		// Contours held awaiting the series they are drawn on join the
+		// reception of that series, which the archive step decides first
+		// (contoursLast); a held part of a series joins one of its own.
+		of := q.SeriesUID
+		if q.Cause() == tenant.DefaceCauseAwaitingReferenced {
+			of = q.Details["series_instance_uid"]
+		}
+		if !series[of] || undefaced[of] || !q.JoinsAt(rcv.Deidentifies()) {
 			continue
 		}
 		joined, err := p.gatherOne(ctx, r, q)
