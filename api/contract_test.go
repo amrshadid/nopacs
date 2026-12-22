@@ -1975,6 +1975,7 @@ var textFields = []string{
 	"nopacs.v1.CreateTenantRequest.idempotency_key",
 	"nopacs.v1.RestoreTenantRequest.idempotency_key",
 	"nopacs.v1.CreatePixelTemplatesRequest.idempotency_key",
+	"nopacs.v1.CreateDatasetRequest.idempotency_key",
 	"nopacs.v1.Storage.etag",
 	"nopacs.v1.UpdateStorageRequest.etag",
 	"nopacs.v1.Receiver.etag",

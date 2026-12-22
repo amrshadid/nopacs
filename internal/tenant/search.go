@@ -88,6 +88,12 @@ type SearchQuery struct {
 	// and refuses a search of more; the later pages count nothing again. It
 	// is at least one.
 	SortRows int64
+	// OrderCheck asks only whether the tenant can sort by Order: the order is
+	// resolved and the fields it names are checked as a search checks them
+	// (an unknown or multi-valued field, one still being filled), and
+	// nothing is counted, sorted or read, so a search of any number of
+	// matches passes. The result holds no row.
+	OrderCheck bool
 	// Fields, when not empty, asks for the values the search tables hold
 	// of each row of the page: the fields (as a condition names them) held
 	// at Level or at a level above it. They come back in SearchResult.Values.

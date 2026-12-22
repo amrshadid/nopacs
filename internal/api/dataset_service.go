@@ -42,8 +42,15 @@ func (c *core) oneDataset(tenantName string) (func(), error) {
 	return func() { c.makingDatasets.Delete(tenantName) }, nil
 }
 
-// CreateDataset makes a snapshot.
+// CreateDataset makes a snapshot; one sent again with its idempotency key is
+// answered the snapshot the first made.
 func (s datasetService) CreateDataset(ctx context.Context, req *v1.CreateDatasetRequest) (*v1.CreateDatasetResponse, error) {
+	return racing(ctx, req.GetIdempotencyKey(), req, s.serveCreateDataset)
+}
+
+// serveCreateDataset serves CreateDataset once; racing serves it again after a
+// race lost to another request with its idempotency key.
+func (s datasetService) serveCreateDataset(ctx context.Context, req *v1.CreateDatasetRequest) (*v1.CreateDatasetResponse, error) {
 	c := s.c
 	d, err := c.changing(ctx, nopacsv1connect.DatasetServiceCreateDatasetProcedure)
 	if err != nil {
@@ -57,7 +64,21 @@ func (s datasetService) CreateDataset(ctx context.Context, req *v1.CreateDataset
 	if err != nil {
 		return nil, err
 	}
+	// A request sent again with its key is answered the snapshot the first
+	// made, before anything is read or counted again.
+	var first string
+	if d, first, err = c.keyedCreate(ctx, d, st, req, req.GetIdempotencyKey(), false); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	fail := func(err error) error { return c.failIn(d, st, err) }
+	if first != "" {
+		got, withheld, err := datasetFor(ctx, d, p, first)
+		if err != nil {
+			return nil, fail(err)
+		}
+		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
+		return &v1.CreateDatasetResponse{Dataset: datasetMessage(got, withheld)}, nil
+	}
 	if err := checkDescription(req.GetDescription()); err != nil {
 		return nil, fail(err)
 	}
@@ -95,6 +116,22 @@ func (s datasetService) CreateDataset(ctx context.Context, req *v1.CreateDataset
 	}
 	release, err := c.oneDataset(req.GetTenant())
 	if err != nil {
+		// A request that carries a key and meets the snapshot another is
+		// making may be that request's repeat: it waits for the claim of
+		// the key and is answered what the first made. A refusal for a
+		// request with no key, or with a key nobody claims, stands.
+		if req.GetIdempotencyKey() != "" && c.claimAppears(ctx, d, st) {
+			if first, rerr := c.repeatOf(ctx, d, st, req); rerr != nil {
+				return nil, fail(rerr)
+			} else if first != "" {
+				got, withheld, derr := datasetFor(ctx, d, p, first)
+				if derr != nil {
+					return nil, fail(derr)
+				}
+				c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
+				return &v1.CreateDatasetResponse{Dataset: datasetMessage(got, withheld)}, nil
+			}
+		}
 		return nil, fail(err)
 	}
 	defer release()

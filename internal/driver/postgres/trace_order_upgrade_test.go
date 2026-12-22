@@ -10,10 +10,12 @@ import (
 )
 
 // undoTraceOrder takes away what the schemas from the one that keeps the
-// order of the traces' writes on added: the columns of a rejection caller's
+// order of the traces' writes on added: the indexes of the rows archived as
+// received, the columns of a rejection caller's
 // certificate, then the trigger and its function, then the order's columns,
 // whose defaults name the sequence, then the sequence.
-var undoTraceOrder = []string{`ALTER TABLE received_files DROP COLUMN caller_certificate`,
+var undoTraceOrder = []string{`DROP INDEX series_by_as_received`, `DROP INDEX studies_by_as_received`,
+	`ALTER TABLE received_files DROP COLUMN caller_certificate`,
 	`ALTER TABLE rejections DROP COLUMN caller_certificate`, `ALTER TABLE quarantine DROP COLUMN caller_certificate`,
 	`DROP TRIGGER quarantine_decided_order ON quarantine`, `DROP FUNCTION quarantine_decided_order()`,
 	`ALTER TABLE quarantine DROP COLUMN trace_order, DROP COLUMN decided_order`,

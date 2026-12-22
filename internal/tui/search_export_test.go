@@ -7,10 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	connect "connectrpc.com/connect/v2"
+
+	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 )
 
 // TestSearchExportThroughTheScreenWritesTheProvedRows guards the export of a
@@ -38,7 +42,7 @@ func TestSearchExportThroughTheScreenWritesTheProvedRows(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "rows.csv")
 	r.key("ctrl+u")
 	r.typeText(file)
-	r.key("enter", "enter")
+	r.key("enter", "enter", "enter")
 	r.expect("exported 1 row (readable by you only) to")
 	if !strings.Contains(query, "level=series") || !strings.Contains(query, "format=csv") {
 		t.Errorf("the export asked %q, want the level and format of the search", query)
@@ -55,7 +59,7 @@ func TestSearchExportThroughTheScreenWritesTheProvedRows(t *testing.T) {
 	r.key("E")
 	r.key("ctrl+u")
 	r.typeText(file)
-	r.key("enter", "enter")
+	r.key("enter", "enter", "enter")
 	r.expect("exists: name a")
 }
 
@@ -179,7 +183,7 @@ func TestExportNoteKeepsTheReadableByYouOnlyWordsAtEightyColumns(t *testing.T) {
 	file := filepath.Join(dir, "rows.csv")
 	r.key("ctrl+u")
 	r.typeText(file)
-	r.key("enter", "enter")
+	r.key("enter", "enter", "enter")
 	r.expect("exported 1 row (readable by you only) to ", "rows.csv")
 	for _, l := range r.lines() {
 		if w := width(l); w > 80 {
@@ -248,5 +252,91 @@ func TestSearchExportOfASortedSearchKeepsOrChangesTheOrder(t *testing.T) {
 		if has := strings.Contains(queries[i], "order="); has == pickArchived {
 			t.Errorf("export %d asked %q: order present = %v, want %v", i, queries[i], has, !pickArchived)
 		}
+	}
+}
+
+// exportRows makes the fake answer an export with one row, and returns where
+// the order the export asked for is kept.
+func exportRows(r *rig) *string {
+	asked := new(string)
+	r.fake.ExportHandler = func(w http.ResponseWriter, req *http.Request) {
+		*asked = req.URL.Query().Get("order")
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8; header=present")
+		w.Header().Set("Trailer", "Nopacs-Rows, Nopacs-Complete")
+		_, _ = w.Write([]byte("patient,study,series\r\npat-a,stu-1,ser-three\r\n"))
+		w.Header().Set("Nopacs-Rows", "1")
+		w.Header().Set("Nopacs-Complete", "true")
+	}
+	return asked
+}
+
+// TestSearchExportOffersTheServersSortFields guards the order of an export:
+// the form asks the server for the fields the level sorts by when it opens
+// and offers each as a picked choice, smallest first and largest first, the
+// search's own order first; a field picked reaches the command line shown and
+// the export's request, and a field the server did not name is no choice.
+func TestSearchExportOffersTheServersSortFields(t *testing.T) {
+	r := newRig(t, 140, 40, orderSetup)
+	asked := exportRows(r)
+	r.key("enter", "enter", "m")
+	r.addOrder("SeriesNumber", "largest first")
+	r.key("s")
+	r.key("enter", "enter", "enter", "enter")
+	r.expect("Search of t000: series", "sorted by SeriesNumber desc")
+	r.key("E")
+	r.expect("Order of rows", "as sorted: SeriesNumber desc")
+	f := r.formOnTop()
+	i := f.index(lblExportOrder)
+	if i < 0 || f.fields[i].choices[0] != "as sorted: SeriesNumber desc" || f.fields[i].choices[1] != exportAsArchived {
+		t.Fatalf("the order field offers %v, want the search's own order, then the rows as archived", f.fields[i].choices)
+	}
+	for _, want := range []string{"Modality", "Modality desc", "SeriesNumber"} {
+		if !slices.Contains(f.fields[i].choices, want) {
+			t.Errorf("the order field offers %v, want it to offer %q, a field the server sorts by", f.fields[i].choices, want)
+		}
+	}
+	if slices.Contains(f.fields[i].choices, "ImageType") || slices.Contains(f.fields[i].choices, "SeriesNumber desc") {
+		t.Errorf("the order field offers %v: a field the server cannot sort by, or the search's own order twice", f.fields[i].choices)
+	}
+	r.pick(lblExportOrder, "Modality desc")
+	r.expect("--order 'Modality desc'")
+	file := filepath.Join(t.TempDir(), "rows.csv")
+	r.focus("File")
+	r.key("ctrl+u")
+	r.typeText(file)
+	r.submit()
+	r.expect("exported 1 row (readable by you only) to")
+	if *asked != "Modality desc" {
+		t.Errorf("the export asked for the order %q, want the field picked, Modality desc", *asked)
+	}
+}
+
+// TestSearchExportKeepsTheSearchOrderWhenTheFieldsCannotBeRead guards a
+// server that refuses the read of the sort fields: the form says why, offers
+// the search's order and the rows as archived only, and the export carries
+// the search's order.
+func TestSearchExportKeepsTheSearchOrderWhenTheFieldsCannotBeRead(t *testing.T) {
+	r := newRig(t, 140, 40, orderSetup)
+	asked := exportRows(r)
+	r.key("enter", "enter", "m")
+	r.addOrder("SeriesNumber", "largest first")
+	r.key("s")
+	r.key("enter", "enter", "enter", "enter")
+	r.expect("Search of t000: series", "sorted by SeriesNumber desc")
+	r.fake.FailWith(nopacsv1connect.SearchServiceListSearchAttributesProcedure, connect.CodeUnavailable, "the search tables are busy")
+	r.key("E")
+	r.expect("Order of rows", "could not be read", "the search tables are busy", "the rows keep the search's order")
+	f := r.formOnTop()
+	if got := f.fields[f.index(lblExportOrder)].choices; !slices.Equal(got, []string{"as sorted: SeriesNumber desc", exportAsArchived}) {
+		t.Errorf("the order field offers %v, want the search's order and the rows as archived only", got)
+	}
+	file := filepath.Join(t.TempDir(), "rows.csv")
+	r.focus("File")
+	r.key("ctrl+u")
+	r.typeText(file)
+	r.submit()
+	r.expect("exported 1 row (readable by you only) to")
+	if *asked != "SeriesNumber desc" {
+		t.Errorf("the export asked for the order %q, want the search's, SeriesNumber desc", *asked)
 	}
 }

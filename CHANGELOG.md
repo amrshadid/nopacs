@@ -8,6 +8,8 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A saved search's order is checked as a search runs it, so an order the database cannot sort is refused when the search is saved (`search.sort-rows` still applies only when it runs); the holder shown with a saved search is the owner key's holder now.
+- A search of the series of one study no longer reads the whole search table on SQLite, and a masked key's search on Postgres no longer reads the series and study tables whole to find the rows archived as received (new indexes, tenant schema 21; built in 0.04 s at 200,000 series).
 - A tenant restored from a backup links each rejection to its deletes again by the note id every record carries, instead of ending its targets `not_found`, so the instances it hid stay hidden and purge as before.
 - A hand purge of an instance delete while its series' delete stands beside it starts that series delete's purge first when it is the same note's or its grace has ended, and answers with its id; another note's delete still in its grace, or waiting for a person's purge, is never purged for you: the purge is refused, naming it.
 - A person's correction reason may not begin with `rejected: `, which marks the deletes a rejection note makes.
@@ -102,6 +104,8 @@ All notable changes to nopacs are written here. The form is
 
 ### Added
 
+- A snapshot made with `CreateDataset` takes an `idempotency_key`, as every other create does (`dataset snapshot create --idempotency-key`; the program's snapshot form sends one per request): sent again with the key, even while the first is still being made, it answers the first snapshot and makes none; another request under the key is refused as `IDEMPOTENCY_KEY_REUSED`.
+- The program's export form offers the fields the server sorts the level by, beside the search's own order and the order of archiving.
 - A DIMSE receiver's rejection policy can name a caller by the SHA-256 of the client certificate it proves itself with over mutual TLS (`TITLE+sha256:DIGEST` or `+sha256:DIGEST`); the receiver needs a TLS client CA file, the certificate is recorded with the note, kept through quarantine and release, and named in its audit entry, and a note sent with any other certificate, or none, is stored as an ordinary instance.
 - A trial's pixel answer lists each overlay group whose embedded overlay was cleared, with its bit (`overlays_cleared`).
 - A re-run holds a file whose newer version would change its Pixel Data (deid_failed, cause `rerun_pixel_changed`), and removes the content items the newer version removes.

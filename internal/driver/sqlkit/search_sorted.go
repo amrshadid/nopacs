@@ -259,6 +259,9 @@ func (r SearchReader[T]) sortedPage(ctx context.Context, q tenant.SearchQuery, s
 	if err != nil {
 		return nil, "", searchError(err)
 	}
+	if q.OrderCheck {
+		return nil, "", nil
+	}
 	binding := r.Run.Binding(append(slices.Clone(parts), "order", query.PrintOrder(order))...)
 	ix, byIndex := indexOrder(q, s)
 	kase := sortBounded
@@ -328,20 +331,33 @@ func (r SearchReader[T]) boundedPage(ctx context.Context, q tenant.SearchQuery, 
 				" rows, which an order is not made of; narrow the search, sort by the field the condition names, or ask the tenant's admin to raise search.sort-rows")
 		}
 	}
+	p, err := BoundedPart(sq, s, r.Dialect, r.bound(after))
+	if err != nil {
+		return nil, err
+	}
+	return r.sortedRows(ctx, p.Read(sq, s, q.Page.Limit+1), s)
+}
+
+// BoundedPart returns the statement of a page of a search the database sorts,
+// after the row at after (the first page when nil): the search's condition and,
+// for a later page, the keyset condition of the rows that come after that row
+// in the order, so the rows already served are filtered before the sort and
+// are never sorted again, whatever the page's number. The values of after are
+// bound as they are: a timestamp in the form the driver's columns hold a time.
+func BoundedPart(sq query.SQL, s query.Sort, d query.Dialect, after *SortPosition) (SortPart, error) {
 	args := slices.Clone(sq.Args)
 	where := "(" + sq.Where + ")"
 	if after != nil {
-		cond, err := s.After(r.bound(after).Values, after.ID, func(v any) string {
+		cond, err := s.After(after.Values, after.ID, func(v any) string {
 			args = append(args, v)
-			return r.Dialect.Placeholder(len(args))
+			return d.Placeholder(len(args))
 		})
 		if err != nil {
-			return nil, errBadCursor()
+			return SortPart{}, errBadCursor()
 		}
 		where += " AND " + cond
 	}
-	p := SortPart{Where: where, Args: args, OrderBy: s.OrderBy()}
-	return r.sortedRows(ctx, p.Read(sq, s, q.Page.Limit+1), s)
+	return SortPart{Where: where, Args: args, OrderBy: s.OrderBy()}, nil
 }
 
 // sortedRows runs a read of SortPart.Read and scans each row's id and sort

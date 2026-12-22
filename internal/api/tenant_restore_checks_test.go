@@ -428,7 +428,8 @@ func TestRestoreOfATenantRemovedByAnEarlierVersion(t *testing.T) {
 	// certificate, the order of the traces' writes (the trigger first, which
 	// names its columns), the owner rows' previous and tried columns, and the
 	// datasets' tables.
-	for _, q := range []string{`ALTER TABLE received_files DROP COLUMN caller_certificate`,
+	for _, q := range []string{`DROP INDEX series_by_as_received`, `DROP INDEX studies_by_as_received`,
+		`ALTER TABLE received_files DROP COLUMN caller_certificate`,
 		`ALTER TABLE rejections DROP COLUMN caller_certificate`, `ALTER TABLE quarantine DROP COLUMN caller_certificate`,
 		`DROP TRIGGER quarantine_decided_order`, `ALTER TABLE quarantine DROP COLUMN trace_order`,
 		`ALTER TABLE quarantine DROP COLUMN decided_order`, `ALTER TABLE received_files DROP COLUMN trace_order`,

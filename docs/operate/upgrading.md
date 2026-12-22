@@ -77,6 +77,16 @@ On Postgres, a session of your own that holds a table (an open transaction in
 `psql`, say) makes the migration wait; end it, and the tenant opens at the next
 try.
 
+The migration that remakes the search indexes of a Postgres tenant holds the
+`series_search` table while it runs, so a file received meanwhile waits for it.
+Measured on an Apple silicon laptop (10 cores, 32 GB), on a tenant of 200,000 series
+(no instances) whose search rows hold a value in every column, it took 2.9 seconds, so it is not split into
+one migration for each index. The migration of the index of the rows archived as
+received reads each of two catalog tables once, and builds an index of the rows
+that hold the flag (none, in a tenant that archives nothing as received). On the
+same laptop, on 200,000 series in 35,000 studies (no instances, one series in fifty
+holding the flag), the two indexes took 0.04 seconds together.
+
 ## If it is interrupted
 
 A server killed while it migrates (`kill -9`) leaves each database at a whole

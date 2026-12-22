@@ -12,6 +12,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/newfile"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -26,11 +27,71 @@ import (
 // person who typed it reads the command they could run.
 
 // lblExportOrder is the export form's order field; exportAsArchived is the
-// choice that leaves the rows in the order they were archived in.
+// choice that leaves the rows in the order they were archived in, and
+// exportAsSorted begins the choice that keeps the search's own order.
 const (
 	lblExportOrder   = "Order of rows"
 	exportAsArchived = "as archived"
+	exportAsSorted   = "as sorted: "
 )
+
+// exportOrderUnreadMsg is the failure of the read of the fields the server
+// sorts a level by, which the export form answers with a note and not with a
+// refusal: the rows keep the search's order and the export goes on.
+type exportOrderUnreadMsg struct{ err error }
+
+// exportOrderFieldsCall reads the fields the server sorts the rows of a level
+// by, for the export form: the form is usable while it runs, and a read that
+// fails comes back as exportOrderUnreadMsg.
+func exportOrderFieldsCall(c *ctx, owner int, tenant string, level v1.SearchLevel) tea.Cmd {
+	cl := c.client
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		fields, err := readOrderFields(ctx, cl, tenant, level)
+		if err != nil {
+			return exportOrderUnreadMsg{err}
+		}
+		return orderFieldsMsg{fields: fields}
+	})
+}
+
+// exportOrderField is the order field of the export form: the search's own
+// order first, if it has one, then the rows as archived, then each field the
+// server sorts the level by, smallest first and largest first. A choice's word
+// is what the command line's --order takes (a field, then " desc" for the
+// largest first), so a field the server did not name is never a choice.
+func exportOrderField(own []*v1.SearchOrder, fields []orderChoice, hint string) formField {
+	f := formField{label: lblExportOrder, hint: hint}
+	if len(own) > 0 {
+		f.choices = append(f.choices, exportAsSorted+clean(orderWords(own)))
+		f.labels = append(f.labels, exportAsSorted+clean(orderWords(own)))
+	}
+	f.choices = append(f.choices, exportAsArchived)
+	f.labels = append(f.labels, exportAsArchived)
+	for _, ch := range fields {
+		for _, dir := range []struct{ suffix, words string }{{"", "smallest first"}, {" desc", "largest first"}} {
+			if len(own) == 1 && own[0].GetField() == ch.field && own[0].GetDescending() == (dir.suffix != "") {
+				continue
+			}
+			f.choices = append(f.choices, ch.field+dir.suffix)
+			f.labels = append(f.labels, orderLabel(ch.field, ch.meaning)+", "+dir.words)
+		}
+	}
+	return f
+}
+
+// exportOrderOf returns the order a value of the export form's order field
+// stands for: the search's own order, none for the rows as archived, or the
+// one field of a choice the server named.
+func exportOrderOf(value string, own []*v1.SearchOrder) []*v1.SearchOrder {
+	switch {
+	case value == exportAsArchived:
+		return nil
+	case value == "" || strings.HasPrefix(value, exportAsSorted):
+		return own
+	}
+	field, desc := strings.CutSuffix(value, " desc")
+	return []*v1.SearchOrder{{Field: field, Descending: desc}}
+}
 
 // exportedMsg is the answer of an export that was written whole.
 type exportedMsg struct {
@@ -55,8 +116,10 @@ func exportCommand(tenant string, p searchParams, format, path string) string {
 }
 
 // newSearchExportForm asks where to write the rows of a search and in which
-// format.
-func newSearchExportForm(c *ctx, tenant string, p searchParams) screen {
+// format, and in which order. It returns, with the form, the read of the
+// fields the server sorts the level by, which the form offers as a picked
+// choice when the answer comes.
+func newSearchExportForm(c *ctx, tenant string, p searchParams) (screen, tea.Cmd) {
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Export the rows of the search of " + clean(tenant),
@@ -73,22 +136,16 @@ func newSearchExportForm(c *ctx, tenant string, p searchParams) screen {
 		topic:   topicSearch,
 	}
 	// A search that is sorted exports in that order unless the person picks
-	// the order the rows were archived in: the choice is made here, where the
-	// file is named, not found afterwards in a file sorted another way.
+	// the order the rows were archived in or another field: the choice is made
+	// here, where the file is named, not found afterwards in a file sorted
+	// another way. A search that is not sorted gets the field when the server
+	// has fields to offer.
 	asked := p
 	if len(p.order) > 0 {
-		f.fields = append(f.fields, formField{
-			label:   lblExportOrder,
-			choices: []string{"as sorted: " + clean(orderWords(p.order)), exportAsArchived},
-			hint:    "the order of the rows in the file",
-		})
+		f.fields = append(f.fields, exportOrderField(p.order, nil, "reading the fields the server sorts by; until they come the rows keep the search's order"))
 	}
 	pick := func(f formScreen) searchParams {
-		if len(p.order) > 0 && f.valueOf(lblExportOrder) == exportAsArchived {
-			asked.order = nil
-		} else {
-			asked.order = p.order
-		}
+		asked.order = exportOrderOf(f.valueOf(lblExportOrder), p.order)
 		return asked
 	}
 	f.cmdOf = func(f formScreen) string {
@@ -105,11 +162,46 @@ func newSearchExportForm(c *ctx, tenant string, p searchParams) screen {
 		return runSearchExport(c, f.id, tenant, pick(f), f.valueOf("Format"), path), nil
 	}
 	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
-		m, ok := msg.(exportedMsg)
-		if !ok {
-			return nil, nil, false
+		switch m := msg.(type) {
+		case exportedMsg:
+			return f, backThen(1, exportedNote(c.w, m.rows, m.path), nil), true
+		case orderFieldsMsg:
+			return f.withOrderFields(p.order, m.fields), nil, true
+		case exportOrderUnreadMsg:
+			why := "the fields the server sorts by could not be read (" + refusalLine(m.err) + "): the rows keep " +
+				map[bool]string{true: "the search's order", false: "the order they were archived in"}[len(p.order) > 0]
+			if i := f.index(lblExportOrder); i >= 0 {
+				f.fields = append([]formField{}, f.fields...)
+				f.fields[i].hint = why
+			} else {
+				f.msg = why
+			}
+			return f, nil, true
 		}
-		return f, backThen(1, exportedNote(c.w, m.rows, m.path), nil), true
+		return nil, nil, false
+	}
+	return f, exportOrderFieldsCall(c, f.id, tenant, p.level)
+}
+
+// withOrderFields returns the form with its order field offering the fields
+// the server sorts the level by, the choice picked so far kept when it is
+// still offered. Without a field to offer and no order of the search's own,
+// the form is left as it is.
+func (f formScreen) withOrderFields(own []*v1.SearchOrder, fields []orderChoice) formScreen {
+	if len(fields) == 0 && len(own) == 0 {
+		return f
+	}
+	f.fields = append([]formField{}, f.fields...)
+	next := exportOrderField(own, fields, "the order of the rows in the file: the search's, the archive's, or one field the server sorts by")
+	if i := f.index(lblExportOrder); i >= 0 {
+		for j, w := range next.choices {
+			if w == f.value(i) {
+				next.sel = j
+			}
+		}
+		f.fields[i] = next
+	} else {
+		f.fields = append(f.fields, next)
 	}
 	return f
 }

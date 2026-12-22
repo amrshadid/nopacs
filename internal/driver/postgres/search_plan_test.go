@@ -31,6 +31,20 @@ func searchSeqFault(plan string) string {
 	return ""
 }
 
+// asReceivedScanFault returns the first node of a plan that ran and read the
+// series or studies table whole to find the rows archived as received (the
+// masked key's restriction's probe, aliased xs and xe), or "": the index of
+// those rows serves it, so the probe reads that index and no table.
+func asReceivedScanFault(plan string) string {
+	for _, line := range strings.Split(plan, "\n") {
+		l := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "->"))
+		if (strings.HasPrefix(l, "Seq Scan on series xs") || strings.HasPrefix(l, "Seq Scan on studies xe")) && !strings.Contains(line, "(never executed)") {
+			return l
+		}
+	}
+	return ""
+}
+
 // TestSearchHasPlans guards that a search whose "has" or "every" reaches a
 // patient or a study above the rows listed reads no table whole: the
 // statements of a first page, a later page and a count, as the search
@@ -127,6 +141,80 @@ func TestSearchTopicPlans(t *testing.T) {
 	}
 }
 
+// TestSearchStudyScopePlans guards that a search of series kept to one
+// study (the DICOMweb series of a study) reads no table whole, with no other
+// condition, with one an index serves and with a masked key's restriction:
+// the statements of a first page, a later page and a count, run (EXPLAIN
+// ANALYZE) on an analyzed tenant of 30,000 series, hold no Seq Scan that
+// ran, and the series found are the study's own.
+func TestSearchStudyScopePlans(t *testing.T) {
+	if testing.Short() {
+		t.Skip("tens of thousands of rows: skipped under -short")
+	}
+	address := newSchema(t)
+	p := openTenantAt(t, address, "scopeplans")
+	conn := admin(t, address)
+	fillCatalog(t, conn, 1000)
+	mustExec(t, conn,
+		`INSERT INTO series_search (series_id, source_uid, modality, modality_folded) SELECT id, '1.2.' || id, modality, lower(modality) FROM series`)
+	mustExec(t, conn, `ANALYZE`)
+	const study = "2.25.1.2500"
+	for _, c := range []struct {
+		cond string
+		hide bool
+	}{{"", false}, {"", true}, {`Modality == "PT"`, false}, {`Modality == "PT"`, true}} {
+		var n query.Node
+		if c.cond != "" {
+			var err error
+			if n, err = query.Parse(c.cond); err != nil {
+				t.Fatal(err)
+			}
+		}
+		comp := query.Compiler{Registry: search.Registry(), Dialect: query.Postgres, Now: time.Now()}
+		if c.hide {
+			comp.Restrict, comp.Concealed = sqlkit.Hidden, sqlkit.Concealed
+		}
+		sq, err := comp.Compile(n, query.LevelSeries)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sq = sqlkit.StudyScoped(sq, query.Postgres, study)
+		key := sq.Alias + ".series_id"
+		for _, text := range []string{
+			"SELECT " + key + " FROM " + sq.From + " WHERE " + sq.Where + " ORDER BY " + key + " LIMIT 101",
+			"SELECT " + key + " FROM " + sq.From + " WHERE (" + sq.Where + ") AND " + key + " > 2500 ORDER BY " + key + " LIMIT 101",
+			"SELECT count(*) FROM (SELECT 1 FROM " + sq.From + " WHERE " + sq.Where + " LIMIT 1001) AS counted",
+		} {
+			plan := planOf(t, connQuerier{conn}, false, text, sq.Args...)
+			if testing.Verbose() {
+				t.Logf("%q (masked %v):\n%s\n%s", c.cond, c.hide, text, plan)
+			}
+			if l := searchSeqFault(plan); l != "" {
+				t.Errorf("%q kept to a study (masked %v) reads a table whole: %s\n%s\n%s", c.cond, c.hide, l, text, plan)
+			}
+		}
+	}
+	want := catalogRefs(t, conn, `SELECT c.ref FROM series AS c JOIN studies AS s ON s.id = c.study_id WHERE s.study_uid = '`+study+`'`)
+	q := tenant.SearchQuery{Level: query.LevelSeries, StudyUID: study, Page: master.Page{Limit: 4}, Now: time.Now()}
+	var got []string
+	for range 10 {
+		r, err := p.Search(context.Background(), q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range r.Series {
+			got = append(got, c.ID)
+		}
+		if r.Next == "" {
+			break
+		}
+		q.Page.Cursor = r.Next
+	}
+	if len(want) != 6 || !slices.Equal(slices.Sorted(slices.Values(got)), want) {
+		t.Errorf("the search kept to study %s answers %v, the catalog %v", study, got, want)
+	}
+}
+
 // checkSearchPlans runs (EXPLAIN ANALYZE) the statements a search of cond
 // at level sends (a first page, a later page and a count), with a masked
 // key's restriction when hide, fails t on one that reads a table whole
@@ -164,6 +252,9 @@ func checkSearchPlans(t *testing.T, conn *pgx.Conn, cond string, level query.Lev
 		fail := t.Logf
 		if strict {
 			fail = t.Errorf
+		}
+		if l := asReceivedScanFault(plan); hide && l != "" {
+			t.Errorf("%s at %s (masked %v) reads a catalog table whole to find the rows archived as received: %s\n%s\n%s", cond, level, hide, l, text, plan)
 		}
 		if l := searchSeqFault(plan); l != "" {
 			fail("%s at %s (masked %v) reads a table whole: %s\n%s\n%s", cond, level, hide, l, text, plan)

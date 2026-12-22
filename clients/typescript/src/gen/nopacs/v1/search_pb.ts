@@ -792,7 +792,11 @@ export type SavedSearch = Message<"nopacs.v1.SavedSearch"> & {
   ownerKeyId: string;
 
   /**
-   * The holder of the key that made it, as the key named it then.
+   * The holder of the key that made it, as the installation holds it now: a
+   * holder the key was given since the search was saved is the one shown.
+   * The holder the key named when it made the search is shown only when the
+   * installation no longer holds the key, and for a search the local operator
+   * made.
    *
    * @generated from field: string owner_holder = 9;
    */

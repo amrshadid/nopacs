@@ -200,7 +200,7 @@ DONE, OK, NOT OK, REMAINING and CREATED.
 - **Running a create again.** Every command that makes something (`storage`,
   `receiver`, `sender`, `node`, `webhook`, `tenant`, `key`, `job`, `transfer` and
   `worklist create`, `route create`, `retention rule create`, `hold place`,
-  `deid template create` and `import`) takes `--idempotency-key KEY` (1 to 64 of
+  `dataset snapshot create`, `deid template create` and `import`) takes `--idempotency-key KEY` (1 to 64 of
   `A-Z a-z 0-9 . _ : -`, of your choosing). Run again with the same key from the
   same caller within a day, after a lost answer or a timeout, the command answers
   what the first run made instead of making it twice. A key's or a webhook's

@@ -430,9 +430,11 @@ narrow the search, sort by the field the condition names, or ask the tenant's ad
 to raise search.sort-rows
 ```
 
-Each later page of such a search sorts the rows after its cursor again, so walking
-all of them costs more than walking the same rows by id; the bound keeps that in
-reach.
+A later page of such a search resumes after the row its cursor names: the
+database drops the rows already served before it sorts, and sorts only the rows that
+remain to read the next page from them. Walking all of the rows still costs more than
+walking the same rows by id, since each page sorts what is left; the bound keeps that
+in reach.
 
 **Page tokens.** The page token of an ordered search holds the sort values of the
 page's last row, which come from the files (a sort by `PatientID` would put a
@@ -454,7 +456,11 @@ The program picks the order instead of typing it: on the search screen, `a` list
 fields the server marks sortable at the level being searched and, with left and right,
 the direction; up to three, `d` removes the last. The screen says the order and the
 command line that does the same, the rows come in it, and the results and the export
-carry it.
+carry it. The export form asks the server for the same fields when it opens and offers
+the search's own order first, the rows as archived, and each field, smallest first and
+largest first, as a choice to pick: one field only, and only a field the server named.
+While the answer is awaited, or when the server refuses it, the form says so and the
+rows keep the search's order.
 
 ## Saved searches
 
@@ -484,6 +490,11 @@ of the tenant sees every saved search and may remove any, but never changes anot
 key's private one: its owner alone decides what it holds. A tenant holds at most
 1,000 saved searches and a key at most 100.
 
+The holder shown with a saved search is the holder the installation keeps of its
+owner's key now (`ownerHolder`), read when the search is shown; the holder the key
+named when it made the search is shown only when the installation no longer holds
+the key, and for a search the local operator made.
+
 **A run is under your own key.** It uses your grants and your mask, never its
 author's, so a saved search shows nobody a row their own key could not find. A search
 another person made may therefore give you different rows than it gave them.
@@ -509,8 +520,11 @@ sealed: once the search is replaced or removed, a token of an earlier page no
 longer opens and the run starts again from its first page.
 
 **What a save checks.** The condition is checked as a search checks it, against the
-tenant's search tables as they are: a condition no index serves, or an order no
-field can sort, is refused at save with the message a search would give. The
+tenant's search tables as they are, and its order is run as a search runs it, on one
+row: a condition no index serves, an order no field can sort, or a field still being
+filled is refused at save with the message a search would give. The bound
+`search.sort-rows` applies when the search runs, not at save, so a search that
+matches many rows can be saved. The
 condition is kept in its canonical form (an alias is written as its field), so a
 saved search reads the same however it was typed. A saved search is kept in the
 tenant's database, not in storage: a rebuild of the catalog from storage does not

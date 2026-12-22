@@ -1252,7 +1252,11 @@ type SavedSearch struct {
 	Shared bool `protobuf:"varint,7,opt,name=shared,proto3" json:"shared,omitempty"`
 	// The id of the key that made it.
 	OwnerKeyId string `protobuf:"bytes,8,opt,name=owner_key_id,json=ownerKeyId,proto3" json:"owner_key_id,omitempty"`
-	// The holder of the key that made it, as the key named it then.
+	// The holder of the key that made it, as the installation holds it now: a
+	// holder the key was given since the search was saved is the one shown.
+	// The holder the key named when it made the search is shown only when the
+	// installation no longer holds the key, and for a search the local operator
+	// made.
 	OwnerHolder string `protobuf:"bytes,9,opt,name=owner_holder,json=ownerHolder,proto3" json:"owner_holder,omitempty"`
 	// When it was made.
 	Created *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created,proto3" json:"created,omitempty"`

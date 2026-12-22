@@ -618,6 +618,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_datasets`.
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--description` | string |  | what the snapshot is for, in words that hold no patient's name (at most 256 bytes) |
+| `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 | `--level` | string |  | the level --search lists: series (the default), study, patient or instance; each is taken whole |
 | `--search` | string |  | the instances of what this condition finds, written as in the search command |
 | `--uids-file` | string |  | a file of Study, Series or SOP Instance UIDs, one per line, blank lines and lines starting with # ignored; - reads standard input |

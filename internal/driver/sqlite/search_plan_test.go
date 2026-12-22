@@ -143,6 +143,88 @@ func TestSearchTopicPlans(t *testing.T) {
 	}
 }
 
+// TestSearchStudyScopePlans guards that a search of series kept to one
+// study (the DICOMweb series of a study) reads no table or index whole on
+// SQLite, with no other condition, with one an index serves and with a masked
+// key's restriction: the statements of a first page, a later page and a
+// count, planned on an analyzed tenant of 30,000 series, hold no SCAN, and
+// the series found are the study's own.
+// Skipped under the race detector: a plan does not change with it.
+func TestSearchStudyScopePlans(t *testing.T) {
+	if raceDetector {
+		t.Skip("plans do not change under the race detector; run without it")
+	}
+	s, db := searchTenant(t, 1000)
+	const study = "2.25.1.2500"
+	for _, c := range []struct {
+		cond string
+		hide bool
+	}{{"", false}, {"", true}, {`Modality == "PT"`, false}, {`Modality == "PT"`, true}, {`SeriesDescription nocase prefix "t1"`, false}} {
+		var n query.Node
+		if c.cond != "" {
+			var err error
+			if n, err = query.Parse(c.cond); err != nil {
+				t.Fatal(err)
+			}
+		}
+		comp := query.Compiler{Registry: search.Registry(), Dialect: query.SQLite, Now: time.Now()}
+		if c.hide {
+			comp.Restrict, comp.Concealed = sqlkit.Hidden, sqlkit.Concealed
+		}
+		sq, err := comp.Compile(n, query.LevelSeries)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sq = sqlkit.StudyScoped(sq, query.SQLite, study)
+		key := sq.Alias + ".series_id"
+		for _, text := range []string{
+			"SELECT " + key + " FROM " + sq.From + " WHERE " + sq.Where + " ORDER BY " + key + " LIMIT 101",
+			"SELECT " + key + " FROM " + sq.From + " WHERE (" + sq.Where + ") AND " + key + " > 2500 ORDER BY " + key + " LIMIT 101",
+			"SELECT count(*) FROM (SELECT 1 FROM " + sq.From + " WHERE " + sq.Where + " LIMIT 1001) AS counted",
+		} {
+			plan := explainSQLite(t, db, text, sq.Args...)
+			if testing.Verbose() {
+				t.Logf("%q (masked %v):\n%s\n%s", c.cond, c.hide, text, plan)
+			}
+			if line := searchScanFault(plan); line != "" {
+				t.Errorf("%q kept to a study (masked %v) reads a table whole: %s\n%s\n%s", c.cond, c.hide, line, text, plan)
+			}
+		}
+	}
+	// The answer: the series of the study, the six the catalog gives it.
+	var want []string
+	rows, err := db.Query(`SELECT c.ref FROM series AS c JOIN studies AS s ON s.id = c.study_id WHERE s.study_uid = ? ORDER BY c.ref`, study)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var ref string
+		if err := rows.Scan(&ref); err != nil {
+			t.Fatal(err)
+		}
+		want = append(want, ref)
+	}
+	_ = rows.Close()
+	q := tenant.SearchQuery{Level: query.LevelSeries, StudyUID: study, Page: master.Page{Limit: 4}, Now: time.Now()}
+	var got []string
+	for range 10 {
+		r, err := s.Search(context.Background(), q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range r.Series {
+			got = append(got, c.ID)
+		}
+		if r.Next == "" {
+			break
+		}
+		q.Page.Cursor = r.Next
+	}
+	if len(want) != 6 || !slices.Equal(slices.Sorted(slices.Values(got)), want) {
+		t.Errorf("the search kept to study %s answers %v, the catalog %v", study, got, want)
+	}
+}
+
 // checkSearchPlans plans the statements a search of cond at level sends (a
 // first page, a later page and a count), with a masked key's restriction
 // when hide, fails t on one that reads a table whole, and returns the

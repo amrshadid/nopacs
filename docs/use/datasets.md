@@ -57,8 +57,12 @@ silently lacks what was asked for. The refusal names the UID's place in your lis
 **The set is one moment of the catalog.** What is archived, replaced or deleted
 while the snapshot is made is wholly in or wholly out, and the moment is written
 down as its time. A create that is cut off leaves nothing behind. One whose answer
-was lost may have been made: look at `nopacs dataset snapshot list lab1` before
-trying again, which would make a second one.
+was lost may have been made. Send the request with an `idempotency_key` (the API's
+field; 1 to 64 of A-Z, a-z, 0-9, `.`, `_`, `:` and `-`) and send it again with the same key:
+within 24 hours the second request is answered the snapshot the first made, and
+another request under the key is refused as `IDEMPOTENCY_KEY_REUSED`
+([idempotency keys](../api/overview.md#idempotency-keys)). Without a key, look at
+`nopacs dataset snapshot list lab1` before trying again, which would make a second one.
 
 The description is shown to every reader of the tenant: put no patient's name
 in it.

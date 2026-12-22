@@ -111,9 +111,18 @@ type CreateDatasetRequest struct {
 	Level SearchLevel `protobuf:"varint,4,opt,name=level,proto3,enum=nopacs.v1.SearchLevel" json:"level,omitempty"`
 	// Study, Series and SOP Instance UIDs as archived, at most 60,000: each
 	// adds the instances it names.
-	Uids          []string `protobuf:"bytes,5,rep,name=uids,proto3" json:"uids,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Uids []string `protobuf:"bytes,5,rep,name=uids,proto3" json:"uids,omitempty"`
+	// A key the caller chooses for the request so it may send it again after a
+	// lost answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for
+	// none. The same key from the same caller within 24 hours answers the
+	// snapshot the first request made instead of making a second. The key is
+	// kept with the audit entry. The same key with another request (one whose
+	// fields, the key aside, differ) is refused as FAILED_PRECONDITION with the
+	// reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+	// answered what the first made.
+	IdempotencyKey string `protobuf:"bytes,6,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreateDatasetRequest) Reset() {
@@ -179,6 +188,13 @@ func (x *CreateDatasetRequest) GetUids() []string {
 		return x.Uids
 	}
 	return nil
+}
+
+func (x *CreateDatasetRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
 }
 
 // CreateDatasetResponse is the snapshot made.
@@ -1204,13 +1220,14 @@ var File_nopacs_v1_dataset_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_dataset_proto_rawDesc = "" +
 	"\n" +
-	"\x17nopacs/v1/dataset.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16nopacs/v1/search.proto\"\xaa\x01\n" +
+	"\x17nopacs/v1/dataset.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16nopacs/v1/search.proto\"\xd3\x01\n" +
 	"\x14CreateDatasetRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x16\n" +
 	"\x06search\x18\x03 \x01(\tR\x06search\x12,\n" +
 	"\x05level\x18\x04 \x01(\x0e2\x16.nopacs.v1.SearchLevelR\x05level\x12\x12\n" +
-	"\x04uids\x18\x05 \x03(\tR\x04uids\"E\n" +
+	"\x04uids\x18\x05 \x03(\tR\x04uids\x12'\n" +
+	"\x0fidempotency_key\x18\x06 \x01(\tR\x0eidempotencyKey\"E\n" +
 	"\x15CreateDatasetResponse\x12,\n" +
 	"\adataset\x18\x01 \x01(\v2\x12.nopacs.v1.DatasetR\adataset\"\x8b\x02\n" +
 	"\aDataset\x12\x0e\n" +
