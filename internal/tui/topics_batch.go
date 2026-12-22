@@ -9,6 +9,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/fault"
+	tenantrules "github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // Labels of the change-by-search form's fields.
@@ -155,7 +156,10 @@ func newTopicsBatchConfirm(c *ctx, m topicsBatchPreviewMsg) screen {
 	tenant := m.req.GetTenant()
 	rows := m.prev.GetRows()
 	var first []string
-	for _, t := range m.prev.GetFirst() {
+	// The preview names the first rows only; the job reads the rest from the
+	// server in pages. A screen keeps at most the bound the server names, so
+	// a preview that answered more holds no more of them here.
+	for _, t := range m.prev.GetFirst()[:min(len(m.prev.GetFirst()), tenantrules.MaxTopicsBatchPreview)] {
 		first = append(first, clean(topicTargetPath(t)))
 	}
 	intro := []string{

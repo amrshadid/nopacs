@@ -125,8 +125,17 @@ type Transfers interface {
 	// the job's instances and bytes to what its items hold; leaving the step
 	// before the end is refused while an item is in a state that step must
 	// settle (a listed item before copying ends, a copied item before
-	// confirming ends). A job already at to is answered as it is.
+	// confirming ends). A step started is progress: the job no longer waits
+	// (its WaitingSince is cleared). A job already at to is answered as it
+	// is.
 	StartTransferStep(ctx context.Context, id string, to TransferStep, now time.Time) (TransferJob, error)
+	// MarkTransferWaiting records that the job waits, on refusals that pass
+	// by themselves, since now, unless it waits already, and answers since
+	// when it waits. The time is kept with the job, so a restart of the
+	// server goes on counting from the first pass that waited; the next step
+	// started, or an item copied or confirmed, clears it. A job ended is
+	// answered as it is.
+	MarkTransferWaiting(ctx context.Context, id string, now time.Time) (time.Time, error)
 	// TransferItems returns at most limit (1 to MaxTransferItemPage) items of
 	// the job in state, in order of their series labels and UID, after the
 	// item named (the zero key for the first).
@@ -134,8 +143,11 @@ type Transfers interface {
 	// RecordTransferItem moves one item forward (listed to copied, listed or
 	// copied to failed, copied to confirmed) and counts it: a confirmed item
 	// counts its instance and bytes sent, a failed one refused with its
-	// failure listed. An item already in the state asked is left as it is; a
-	// job ended refuses it (ErrTransferEnded) and its counts stay final.
+	// failure listed. An item copied or confirmed is progress: the job no
+	// longer waits (its WaitingSince is cleared), so a long copy that goes on
+	// through refusals that pass is never ended by transfer.wait. An item
+	// already in the state asked is left as it is; a job ended refuses it
+	// (ErrTransferEnded) and its counts stay final.
 	RecordTransferItem(ctx context.Context, r TransferRecord) error
 	// RecordTransferDelete records the correction a move's delete made, at
 	// the step deleting, so a restart does not make a second.
@@ -170,6 +182,53 @@ type TransferTargets interface {
 	// ListTransferProvenance returns a page of the provenance rows of one
 	// source job, in UID order.
 	ListTransferProvenance(ctx context.Context, sourceJob string, page master.Page) ([]TransferProvenance, string, error)
+	// CarryTransferTopics gives each row named the topics the source's
+	// matching row holds, in one transaction under the configuration lock,
+	// as a change of topics is made: a name the row holds already is left,
+	// each name added is recorded added at now by the key that made the
+	// transfer (by), and each row that gained a name gets topics_changed
+	// events in the same transaction. A topic is a tenant's own name, so a
+	// name the tenant does not use yet is made by its first row. A row may
+	// pass MaxTopicsPerRow, as a merge's may: a refusal would stop the
+	// transfer for good over a label. A row the catalog no longer holds is
+	// left out and answered in missing, so the caller does not confirm what
+	// lands in it: a correction moved it after it was found. Carried again,
+	// nothing changes and no event is written.
+	CarryTransferTopics(ctx context.Context, rows []TransferTopics, by string, now time.Time) (missing []label.Path, err error)
+}
+
+// MaxTransferTopicRows is the most rows one CarryTransferTopics call names:
+// a patient, a study and a series for each item of a page of items.
+const MaxTransferTopicRows = 3 * MaxTransferItemPage
+
+// TransferTopics is one row of the target and the topics carried to it.
+type TransferTopics struct {
+	// Path names the row in the target by its labels, to its level.
+	Path label.Path
+	// Names are the topics the source's row holds.
+	Names []string
+}
+
+// ValidateTransferTopics returns an Invalid error unless rows can be
+// carried by by.
+func ValidateTransferTopics(rows []TransferTopics, by string) error {
+	if len(rows) > MaxTransferTopicRows {
+		return invalid("at most " + strconv.Itoa(MaxTransferTopicRows) + " rows are given topics at once")
+	}
+	if !validKeyID(by) {
+		return invalid("a topic's author is a key's id")
+	}
+	for _, r := range rows {
+		if err := ValidateTopicPath(r.Path); err != nil {
+			return err
+		}
+		for _, n := range r.Names {
+			if err := ValidateTopicName(n); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // TransferQueue is a transfer job to make.
@@ -245,6 +304,9 @@ type TransferJob struct {
 	// DeleteCorrection is the correction a move's delete made, empty for
 	// none.
 	DeleteCorrection string
+	// WaitingSince is when the job began to wait on refusals that pass by
+	// themselves (MarkTransferWaiting), zero while it does not wait.
+	WaitingSince time.Time
 	// Items counts its items in each state.
 	Items TransferItemCounts
 }
@@ -387,6 +449,21 @@ type TransferFound struct {
 	SHA256 SHA256
 	// Path is its series' labels in the target.
 	Path label.Path
+	// Profile is the profile version the target recorded for the instance
+	// as the one that de-identified it, zero for an instance archived as
+	// received.
+	Profile ProfileRef
+	// Chosen is the profile version the target's routing chose for the
+	// instance's reception in place of its receiver's (a release's or an
+	// archive rule's, ReceptionRoute.ProfileFor), zero when it chose none
+	// and the receiver's applied.
+	Chosen ProfileRef
+	// Receiver is the receiver of the reception that archived the instance.
+	// The target gives an instance the same UID and keyed checksum through
+	// any of its receivers, so a copy the target already held from another
+	// one is found as this one; only its receiver says the copy was made by
+	// the transfer's receiver, under the profile Chosen and Profile name.
+	Receiver string
 }
 
 // TransferProvenance is where one instance of the target came from: the
@@ -449,14 +526,19 @@ func ValidateTransferUIDs(uids []string) error {
 // TransferFailureDetail phrases, fixed words that name a fact of the
 // catalog or of the target, never a value of a file.
 const (
-	TransferDetailChanged   = "the instance changed in the source after the job listed it"
-	TransferDetailGone      = "the instance is no longer in the source"
-	TransferDetailRefused   = "the target's receiver did not take the file"
-	TransferDetailNotFound  = "the target does not hold the instance; it may be in the target's quarantine"
-	TransferDetailMismatch  = "the target holds the instance with another checksum than the source's bytes give"
-	TransferDetailAsRecv    = "the source archived it as received and the target's receiver does not de-identify"
-	TransferDetailNoProfile = "the source records its profile version only in part"
-	TransferDetailPixels    = "a pixel rule of the source accepted its image at risk of burned-in text and the target does not de-identify"
-	TransferDetailDamaged   = "the source's bytes are not what the catalog records"
-	TransferDetailOffline   = "the source's storage does not hold the object online"
+	TransferDetailChanged    = "the instance changed in the source after the job listed it"
+	TransferDetailGone       = "the instance is no longer in the source"
+	TransferDetailRefused    = "the target's receiver did not take the file"
+	TransferDetailNotFound   = "the target does not hold the instance; it may be in the target's quarantine"
+	TransferDetailMismatch   = "the target holds the instance with another checksum than the source's bytes give"
+	TransferDetailAsRecv     = "the source archived it as received and the target's receiver does not de-identify"
+	TransferDetailNoProfile  = "the source records its profile version only in part"
+	TransferDetailPixels     = "a pixel rule of the source accepted its image at risk of burned-in text and the target does not de-identify"
+	TransferDetailDamaged    = "the source's bytes are not what the catalog records"
+	TransferDetailOffline    = "the source's storage does not hold the object online"
+	TransferDetailNotDeid    = "the target archived as received an instance it was to de-identify"
+	TransferDetailProfile    = "the target recorded another profile version for the instance than its routing chose"
+	TransferDetailRcvProfile = "the target recorded another profile version for the instance than its receiver's profile now names, or the receiver no longer de-identifies"
+	TransferDetailReceiver   = "the target holds the instance from another of its receivers than the transfer's"
+	TransferDetailMoved      = "the target's row of the instance moved before its topics were carried"
 )

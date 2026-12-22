@@ -8,6 +8,12 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A transfer's confirmation accepts a copy only when the target archived it through the transfer's receiver, de-identified it when it had to, and recorded the profile version its routing chose, or the receiver's own when the routing chose none. A copy the target already held from another receiver, under that one's profile, was confirmed before, and a move then deleted the source; now such a copy fails and a move keeps the source.
+- A transfer does not confirm an instance whose row in the target a correction moved before its topics were carried.
+- A transfer's `transfer.wait` is counted from the first pass that waited even across a restart, and each instance copied or confirmed starts the count again; it was counted again from zero after a restart, and a long copy through refusals now and then could be ended by it.
+- A merge of patients and its undo write `topics_changed` for the patient that gained names.
+- The assistant's `add_topics` and `remove_topics` take up to 32 names a call (were 6).
+- The program's topic forms offer every name in use, read page after page up to 1000 names or 10 pages (only the first 100 were offered).
 - Prepared copies of a package count in the tenant quota: a prepared package that would take the tenant past `quota.bytes` ends as gone, and a package converted to a compressed syntax is refused at the request only when the tenant is already at its quota (its copies' size is known only as they are made).
 - A storage switch while packages are prepared or removed ends them as gone with the reason "the storage was switched"; a copy or a removal recorded against the storage the package no longer names is refused, and a copy whose record is refused is removed from the storage it was written to.
 - A changed file of a frozen download set is named and counted once, not at each resume; a converted copy only touched since it was made is kept on a rerun, and one whose bytes changed is fetched again.
@@ -107,6 +113,7 @@ All notable changes to nopacs are written here. The form is
 
 ### Added
 
+- A transfer carries the topics of the patient, its studies and its series: as each instance is confirmed, the rows it lands in in the target get the names of the rows it came from, added by the key that made the transfer, each with a `topics_changed` event in the target.
 - A download sends `Nopacs-Download` with one id kept in its selection file across resumes; the audit entries of its reads record it as detail `download`.
 - A resumed download moves the files of a relabeled series on disk instead of fetching them again.
 - `--media-syntax explicit` converts a few instances at a time, and a rerun keeps the copies already made and asks only for the rest.

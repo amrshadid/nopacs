@@ -151,7 +151,7 @@ func (k Sending) CommitCorrection(ctx context.Context, cc tenant.CorrectionCommi
 				err = moveHeld(holds[0])
 			}
 			if err == nil {
-				err = k.publishMove(ctx, tx, *c, cc.Manifests, cc.Snapshots)
+				err = k.publishMove(ctx, tx, *c, cc.Manifests, cc.Snapshots, cc.Now)
 			}
 		}
 		if err != nil {

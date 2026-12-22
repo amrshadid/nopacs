@@ -311,9 +311,10 @@ func (k Sending) prepareMove(ctx context.Context, tx SendingTx, p tenant.Correct
 // destination at once, the keys the catalog holds whole under the old
 // labels, the manifests it wrote, both patients' counts, a merge's emptied
 // patient hidden. What it owns (the old tree, as the catalog and the
-// snapshots name it) is fixed first.
+// snapshots name it) is fixed first. now is the publish's time, which the
+// events it writes carry.
 func (k Sending) publishMove(ctx context.Context, tx SendingTx, c tenant.Correction, manifests map[string]tenant.SHA256,
-	snapshots map[string]tenant.SeriesSnapshot) error {
+	snapshots map[string]tenant.SeriesSnapshot, now time.Time) error {
 	if err := checkUnchanged(ctx, tx, c); err != nil {
 		return err
 	}
@@ -388,7 +389,7 @@ func (k Sending) publishMove(ctx context.Context, tx SendingTx, c tenant.Correct
 	if _, err := tx.Exec(ctx, `INSERT INTO merged_refs (ref, into_ref, correction_id) VALUES (?, ?, ?)`, absorbed, dest.ref, c.ID); err != nil {
 		return err
 	}
-	if err := k.mergeTopicsIn(ctx, tx, c.ID, r.patientID, dest); err != nil {
+	if err := k.mergeTopicsIn(ctx, tx, c.ID, r.patientID, dest, now); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM patients WHERE id = ?`, r.patientID); err != nil {
@@ -489,7 +490,7 @@ func (k Sending) undoMoveIn(ctx context.Context, tx SendingTx, c *tenant.Correct
 		return err
 	}
 	if c.Level == corr.LevelPatient {
-		if err := undoMergeTopicsIn(ctx, tx, c.ID, src); err != nil {
+		if err := undoMergeTopicsIn(ctx, tx, c.ID, src, now); err != nil {
 			return err
 		}
 	}

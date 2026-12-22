@@ -34,9 +34,8 @@ const (
 
 // Runner runs the transfer jobs of one source tenant.
 type Runner struct {
-	cfg   Config
-	log   *slog.Logger
-	waits *Waiting
+	cfg Config
+	log *slog.Logger
 }
 
 // New returns a runner over cfg.
@@ -60,11 +59,7 @@ func New(cfg Config) (*Runner, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	waits := cfg.Waiting
-	if waits == nil {
-		waits = NewWaiting()
-	}
-	return &Runner{cfg: cfg, log: log, waits: waits}, nil
+	return &Runner{cfg: cfg, log: log}, nil
 }
 
 // Result is what one pass did.
@@ -124,10 +119,8 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 			return r.holdUp(ctx, tj, next, err)
 		}
 		if next.Ended {
-			r.waits.clear(jobID)
 			return next, nil
 		}
-		r.waits.clear(jobID)
 		if tj, err = r.cfg.Source.TransferJob(ctx, jobID); err != nil {
 			return next, err
 		}
@@ -187,7 +180,7 @@ func (r *Runner) step(ctx context.Context, tj tenant.TransferJob, tgt Target, rc
 		}
 		return Result{Step: tenant.TransferConfirming}, nil
 	case tenant.TransferConfirming:
-		return r.confirmAll(ctx, tj, tgt)
+		return r.confirmAll(ctx, tj, tgt, rcv)
 	case tenant.TransferDeleting:
 		return r.deleteSource(ctx, tj, tgt)
 	}
@@ -301,7 +294,13 @@ func (r *Runner) listSeries(ctx context.Context, jobID string, path label.Path) 
 // holdUp answers a pass that did not go on, for refusals that pass by
 // themselves or an error: the job keeps waiting, until it has waited longer
 // than transfer.wait, when it ends failed so its patient is free again. The
-// end of ctx is not a wait.
+// end of ctx is not a wait. Since when it waits is the job's own record
+// (MarkTransferWaiting), written by its first pass that waited and cleared by
+// progress (the next step it starts, an item copied or confirmed), so a
+// restart of the server, or a new runner, counts on from that pass rather
+// than from its own first, and a pass that copied some items before a
+// refusal starts the count again. It is read from the record each time: the
+// job as this pass read it may hold a wait its own progress has cleared.
 //
 // A move at its deleting step is never ended by transfer.wait: from the
 // first pass of that step its delete may have been made (prepared and not yet
@@ -315,7 +314,6 @@ func (r *Runner) holdUp(ctx context.Context, tj tenant.TransferJob, res Result, 
 		return res, err
 	}
 	if tj.Step == tenant.TransferDeleting {
-		r.waits.clear(tj.Job.ID)
 		return res, err
 	}
 	wait := DefaultWait
@@ -324,9 +322,12 @@ func (r *Runner) holdUp(ctx context.Context, tj tenant.TransferJob, res Result, 
 			wait = w
 		}
 	}
-	since := r.waits.mark(tj.Job.ID, r.now())
+	since, merr := r.cfg.Source.MarkTransferWaiting(ctx, tj.Job.ID, r.now())
+	if merr != nil {
+		// The wait is not counted from this pass; the next one records it.
+		return res, errors.Join(err, merr)
+	}
 	if r.now().Sub(since) > wait {
-		r.waits.clear(tj.Job.ID)
 		return r.end(ctx, tj, tenant.JobFailed, reasonWaited)
 	}
 	return res, err

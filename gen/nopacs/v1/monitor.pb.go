@@ -243,7 +243,8 @@ const (
 	EventType_EVENT_TYPE_RECEPTION_PROGRESS EventType = 44
 	// Topics were added to or removed from a patient, a study or a series
 	// (TopicsChanged, TopicService): once for each change that added or
-	// removed any.
+	// removed any, and for the patient kept by a merge or an undo that gave it
+	// names, and for each row a transfer gave names in its target.
 	EventType_EVENT_TYPE_TOPICS_CHANGED EventType = 45
 	// A rejection note from a listed caller was archived (RejectionChanged).
 	EventType_EVENT_TYPE_REJECTION_RECEIVED EventType = 46

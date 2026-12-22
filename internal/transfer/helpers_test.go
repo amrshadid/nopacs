@@ -345,6 +345,12 @@ type fakeTarget struct {
 	// afterProvenance, when set, is called with the lock held after
 	// provenance rows are recorded.
 	afterProvenance func()
+	// profiles are what the catalog records of the profile versions
+	// (topics_test.go); topics are the rows' topics it was given.
+	profiles profileRig
+	topics   map[label.Path][]string
+	// gone are the rows a correction moved after the copy was found.
+	gone map[label.Path]bool
 }
 
 // newFakeTarget returns a target with an enabled receiver of type job.
@@ -354,7 +360,7 @@ func newFakeTarget(deid bool) *fakeTarget {
 		rcv.Profile = tenant.ProfileRef{Name: "target", Version: 1}
 	}
 	return &fakeTarget{rcv: rcv, deid: deid, accepted: map[string]int{}, held: map[string]tenant.TransferFound{}, prov: map[string]tenant.TransferProvenance{},
-		bodies: map[string][]byte{}, finds: map[string]int{}, wrongSum: map[string]bool{}}
+		bodies: map[string][]byte{}, finds: map[string]int{}, wrongSum: map[string]bool{}, topics: map[label.Path][]string{}}
 }
 
 // Receiver answers the receiver.
@@ -411,6 +417,7 @@ func (t *fakeTarget) AcceptTransfer(ctx context.Context, a receive.Arrival) rece
 	defer t.mu.Unlock()
 	t.accepted[uid]++
 	f := tenant.TransferFound{SHA256: row.SHA256, Path: label.Path{Patient: "t-sub", Study: "t-ses", Series: "t-series"}}
+	f.Profile, f.Chosen, f.Receiver = t.profiles.recorded(t.rcv)
 	if t.wrongSum[uid] {
 		f.SHA256[0] ^= 0xff
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/checkedread"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/correct"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/receive"
@@ -27,6 +28,9 @@ type Source interface {
 	// ListCorrections lists corrections newest first; a move that finds its
 	// source gone looks there for its own delete.
 	ListCorrections(ctx context.Context, filter tenant.CorrectionFilter, page master.Page) ([]tenant.Correction, string, error)
+	// TopicsOf answers the topics of a row, which the confirmation carries
+	// to the target's row (tenant.Topics.TopicsOf).
+	TopicsOf(ctx context.Context, p label.Path, masked bool) (tenant.TopicRow, error)
 }
 
 // Storages reads the source's archived objects, as package checkedread's
@@ -98,12 +102,10 @@ type Config struct {
 	ConfirmWait time.Duration
 	// Wait returns transfer.wait as it applies on the source tenant now: how
 	// long a job may wait on refusals that pass by themselves before it ends
-	// failed. Nil, or an error, is DefaultWait.
+	// failed. Nil, or an error, is DefaultWait. Since when a job waits is
+	// kept with the job (tenant.Transfers.MarkTransferWaiting), so a restart
+	// counts on from its first wait.
 	Wait func(ctx context.Context) (time.Duration, error)
-	// Waiting remembers since when each job has been waiting, across the
-	// passes of one server; nil keeps it in the runner, which a pass that
-	// makes its runner anew then forgets.
-	Waiting *Waiting
 	// Now is the clock.
 	Now func() time.Time
 	// Log takes what a pass reports; nil for none.

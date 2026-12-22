@@ -27,6 +27,7 @@ func runRestoring(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"AdoptedKeepsCatalogIDs", testAdoptedKeepsCatalogIDs},
 		{"ChangeMarkRises", testChangeMarkRises},
 		{"RestoredRejectionDeletes", testRestoredRejectionDeletes},
+		{"RestoreKeepsTopics", testRestoreKeepsTopics},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

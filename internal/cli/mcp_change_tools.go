@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
 	"github.com/amrshadid/nopacs/internal/mcp"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // The tools that change things, one per kind of thing the archive is
@@ -92,9 +94,9 @@ var mcpChangeTools = []mcpChangeTool{
 		[]string{"job", "transfer"}, true, false},
 	{toolSavedSearches, "Saved searches", "Keep a search by name in a tenant, list the saved searches this key may see (or show one), and remove one. A saved search is a name, a level, a condition, an order and a description; it is private to the key that made it unless shared, and every run is under the caller's own key, with its grants and mask. A key that may not see original values is not shown the condition or description of a search no masked key wrote: queryWithheld and descriptionWithheld are true and the text is empty. To run one, call search with saved_search set to its name.",
 		nil, true, false},
-	{toolAddTopics, "Add topics to a row", "Add topics to a patient, a study or a series by its labels: short names (1 to 64 of a-z, 0-9, \".\", \"_\" and \"-\", at most 32 on a row) that mark a record so it can be found again. Give the tenant, the row as patient, patient/study or patient/study/series, then each topic, as args: [\"lab1\", \"pat-01/stu-01\", \"to-check\"] (at most 6 topics a call). A topic grants nothing and changes no file, route, retention or hold; a name the row has already is left as it is. Use read_topics (view names) to reuse a name in use and read_topics (view row) to see a row's.",
+	{toolAddTopics, "Add topics to a row", "Add topics to a patient, a study or a series by its labels: short names (1 to 64 of a-z, 0-9, \".\", \"_\" and \"-\", at most 32 on a row) that mark a record so it can be found again. Give the tenant, the row as patient, patient/study or patient/study/series, then each topic, as args: [\"lab1\", \"pat-01/stu-01\", \"to-check\"] (at most " + strconv.Itoa(tenant.MaxTopicsPerChange) + " topics a call, as many as a row holds). A topic grants nothing and changes no file, route, retention or hold; a name the row has already is left as it is. Use read_topics (view names) to reuse a name in use and read_topics (view row) to see a row's.",
 		nil, false, true},
-	{toolRemoveTopics, "Remove topics from a row", "Remove topics from a patient, a study or a series by its labels. Give the tenant, the row as patient, patient/study or patient/study/series, then each topic, as args: [\"lab1\", \"pat-01/stu-01\", \"to-check\"] (at most 6 topics a call). Only the names on the row change; a name the row does not hold is left out. Nothing archived is touched.",
+	{toolRemoveTopics, "Remove topics from a row", "Remove topics from a patient, a study or a series by its labels. Give the tenant, the row as patient, patient/study or patient/study/series, then each topic, as args: [\"lab1\", \"pat-01/stu-01\", \"to-check\"] (at most " + strconv.Itoa(tenant.MaxTopicsPerChange) + " topics a call, as many as a row holds). Only the names on the row change; a name the row does not hold is left out. Nothing archived is touched.",
 		nil, true, true},
 	{toolChangeTopicsBySearch, "Change topics by search", "Add or remove topics on every patient, study or series a search finds, as a job. Give action \"topic change\", args [tenant], and flags: level (patient, study or series), query (the search, as the search tool reads it; empty for every row of the level), add and remove (topic names, 1 to 64 of a-z, 0-9, \".\", \"_\" and \"-\"). The first call answers a preview: how many rows the search finds (at most 100000) and the first 20 by their labels, with a confirm token; show it to the person, and only if they approve call again with the token. The job then changes each row as add_topics and remove_topics do: a name a row holds already is left, a row that would hold more than 32 is left as it is. One runs at a time in a tenant; follow it with the jobs tool. A masked key changes only the rows it may see. A topic grants nothing and changes no file, route, retention or hold.",
 		nil, true, true},
@@ -367,7 +369,7 @@ func (t *mcpTools) changeTool(spec mcpChangeTool) mcp.Tool {
 	enum, _ := json.Marshal(actions)
 	props := []string{
 		`"` + selector + `": {"type": "string", "enum": ` + string(enum) + `, "description": "The command to run, as the command line names it after \"nopacs\"."}`,
-		`"args": {"type": "array", "items": {"type": "string"}, "maxItems": 8, "description": "The command's arguments, in the order of its usage. Example: [\"lab1\", \"scanner1\"]."}`,
+		`"args": {"type": "array", "items": {"type": "string"}, "maxItems": ` + strconv.Itoa(mcpArgsBound(spec.name)) + `, "description": "The command's arguments, in the order of its usage. Example: [\"lab1\", \"scanner1\"]."}`,
 		`"flags": {"type": "object", "maxProperties": 64, "additionalProperties": {"type": ["string", "number", "boolean", "array"]}, "description": "The command's flags by name without dashes: a string, a number, true or false, or an array of strings for a flag that repeats. Example: {\"tenant\": \"lab1\", \"quiet-period\": \"2m\"}."}`,
 	}
 	if document {

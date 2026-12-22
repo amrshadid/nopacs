@@ -60,16 +60,19 @@ Bytes:                      34490
 Through the receiver:       from-lab1
 The receiver de-identifies: yes
 Instances it would refuse:  0
-Topics:                     not carried: the rows in the target start with none
+Topics:                     carried: the rows in the target get the topics of the rows they come from
 Dataset snapshots:          not carried: they stay in the source and, after a move, name these instances as withdrawn
 ```
 
-[Topics](searching.md#topics) are not carried. The patient, studies and series
-the target makes start with none, and a move deletes the source's rows with
-theirs. Read them first with `nopacs topic show`, or take them in an
-[export](export.md), and add them again in the target.
+[Topics](searching.md#topics) are carried. As each instance is confirmed in the
+target, its patient, study and series there get the names their rows in the
+source hold: a name the target's row lacks is added, by the key that made the
+transfer, and a name it already holds is left with its own date and author.
+Each row that gains a name writes one `topics_changed` event in the target
+([events](../reference/events.md)). A copy leaves the source's topics as they
+are; a move deletes the source's rows with theirs, once the target holds them.
 
-[Dataset snapshots](datasets.md) are not carried either: the target gives its
+[Dataset snapshots](datasets.md) are not carried: the target gives its
 instances revisions, and often UIDs, of its own. A snapshot stays in the source,
 and after a move it answers the moved instances as withdrawn.
 
@@ -157,6 +160,30 @@ instance changed or went after the job listed it), `peer_refused` (the target's
 receiver did not take the file, or its catalog holds another checksum) and
 `peer_unaccounted` (the target does not hold it).
 
+The confirmation also checks how the copy was made. The target records, for
+each instance, the receiver of the reception that archived it, the profile
+version that de-identified it, and the one its routing chose for that
+reception when it was not the receiver's (an archive rule's own profile, or
+one a release named). A copy is confirmed only when all of these hold:
+
+- it was archived through the transfer's receiver. The target gives an
+  instance the same UID and checksum through any of its receivers, so an
+  instance it already held from another receiver, under that one's profile,
+  is found as the transfer's copy; it is failed instead.
+- it was de-identified when it had to be: the source archived it as received,
+  or the receiver de-identifies.
+- its profile version is the one its routing chose or, when the routing chose
+  none, the receiver's profile version as it is at the confirmation. A
+  receiver whose profile moved to another version while the job ran fails the
+  copies made before the change.
+
+A copy that fails one of these is failed `peer_refused`, and a move deletes
+nothing of the source for it
+([PS3.15 Annex E](https://dicom.nema.org/medical/dicom/current/output/chtml/part15/chapter_E.html):
+a de-identified copy answers for the profile it was made under). A copy whose
+row in the target a correction moved before its topics were carried is failed
+`peer_unaccounted` and not confirmed either.
+
 ## Provenance
 
 For each instance it confirms, the job records in the target, keyed by the
@@ -178,15 +205,23 @@ does not replace it.
   and does not send again; only a file still in the target's incoming area at that
   moment can arrive twice, and the target's catalog keeps one of two files of one UID
   and checksum.
-- The confirmation compares what the target's receiver gives, not a routing rule that
-  would de-identify with another profile than the receiver's: a route that does is
-  not followed in the comparison, and its instances are failed as unaccounted.
+- A move into a target that already holds the instances from another of its
+  receivers, or whose receiver's profile moved to a new version while the job ran,
+  keeps the source and ends partial: the confirmation cannot tell such a copy from
+  one made under another profile, so it refuses it. Transfer again once the
+  target's receivers are as they should be.
+- A topic added in the source after its instances were confirmed and before a
+  move's delete is not carried: the delete removes it with the source's rows.
+- A topic carried is added by the key that made the transfer, with the time of the
+  copy: the target does not keep who added it in the source, nor when.
 - The provenance rows stay when an instance is later deleted or relabeled in the
   target.
 - A moved or fenced tenant, a target whose reception pipeline does not run, a target
   that is busy or over its quota, make the job wait. It waits at most `transfer.wait`
   (24 hours by default, [settings](../operate/settings.md)), counted from the first
-  pass that waited and forgotten when the server restarts; past it the job ends
+  pass that waited, a time the job keeps in the database so a restart counts on
+  from it, and that each item copied or confirmed clears, so a long copy that goes
+  on through refusals now and then is not ended by it; past it the job ends
   failed and its patient is free for another. A move's last step, the delete of the
   source, is never ended by `transfer.wait`, however long it waits: every copy is
   confirmed by then, and the delete may already be in the making (prepared and not

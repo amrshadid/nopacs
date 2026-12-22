@@ -36,7 +36,10 @@ func TestMoveReadsTheTargetAgainBeforeDeleting(t *testing.T) {
 // TestReceiverChangedMidCopyTakesNoMoreAsReceived guards what leaves the
 // source when the target's receiver is changed while the job copies: once it
 // archives as received, an instance the source archived as received is
-// refused by the receiver itself (nothing lands) and failed as as_received.
+// refused by the receiver itself (nothing lands) and failed as as_received;
+// and the one copy made before the change, de-identified under a profile the
+// receiver no longer names, is not confirmed either, so nothing of the
+// source counts as in the target under a receiver that does not de-identify.
 func TestReceiverChangedMidCopyTakesNoMoreAsReceived(t *testing.T) {
 	r := newRig(t, true)
 	r.cfg.Workers = 1
@@ -52,12 +55,26 @@ func TestReceiverChangedMidCopyTakesNoMoreAsReceived(t *testing.T) {
 	if n := r.tgt.timesAccepted(); n != 1 {
 		t.Fatalf("the target took %d files, want only the one before the change", n)
 	}
-	if tj.Job.State != tenant.JobPartial || tj.Items.Confirmed != 1 || tj.Items.Failed != 2 {
-		t.Fatalf("the job ended %+v, want partial with one confirmed and two failed", tj)
+	if tj.Job.State != tenant.JobPartial || tj.Items.Confirmed != 0 || tj.Items.Failed != 3 {
+		t.Fatalf("the job ended %+v, want partial with none confirmed and three failed", tj)
 	}
 	fails, _, err := r.src.ListJobFailures(r.src.ctx, id, true, master.Page{Limit: 10})
-	if err != nil || len(fails) != 2 || fails[0].Code != tenant.FailureAsReceived {
+	if err != nil || len(fails) != 3 {
 		t.Fatalf("failures: %+v, %v", fails, err)
+	}
+	asReceived, profile := 0, 0
+	for _, f := range fails {
+		switch {
+		case f.Code == tenant.FailureAsReceived:
+			asReceived++
+		case f.Code == tenant.FailurePeerRefused && f.Detail == tenant.TransferDetailRcvProfile:
+			profile++
+		default:
+			t.Errorf("a failure %+v, want as_received, or peer_refused for the receiver's profile", f)
+		}
+	}
+	if asReceived != 2 || profile != 1 {
+		t.Errorf("%d failed as received and %d for the profile, want two and one: %+v", asReceived, profile, fails)
 	}
 }
 

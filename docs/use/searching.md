@@ -557,6 +557,12 @@ is not inherited: a study's topic is not its series'. Adding or removing needs
 the writer role on the tenant; reading needs the reader role. A change that adds
 or removes any writes one `topics_changed` event and one audit entry.
 
+Topics follow the rows they are on. A [correction](correcting.md) that merges
+one patient into another gives the patient kept the names the other held, and
+its undo gives them back; each writes a `topics_changed` event for the patient
+that gained names. A [transfer](transferring.md) gives the target's rows the
+names of the rows they come from.
+
 ```sh
 nopacs topic add lab1 pat-0017/stu-01 to-check batch-3
 nopacs topic show lab1 pat-0017/stu-01

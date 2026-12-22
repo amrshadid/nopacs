@@ -38,9 +38,12 @@ for each instance, the source tenant, its labels there (left out for an
 instance archived as received), its revision there and the job; never a UID of
 the source and never an original identifier. A masked key never makes one.
 
-The topics of the patient, its studies and its series are not carried: the rows
-in the target start with none. A move deletes the source's rows with theirs, so
-note them first with "topic show".
+The topics of the patient, its studies and its series are carried: as each
+instance is confirmed, the rows it lands in in the target get the topics of the
+rows it came from, each at its own level, added by the key that made the
+transfer. A name the target does not use yet is made there; a name a row holds
+already is left. A copy leaves the source's topics as they are; a move deletes
+the source's rows with theirs.
 
 The dataset snapshots of the source stay in it: the target has none of them, and
 after a move they name the instances as withdrawn. A snapshot's list that should
@@ -53,10 +56,10 @@ func transferStepText(s v1.TransferStep) string {
 	return strings.ToLower(strings.TrimPrefix(s.String(), "TRANSFER_STEP_"))
 }
 
-// transferTopics is what a transfer's preview and result say of topics: the
-// target's rows start with none, and a person must learn it before a move
-// deletes the source's.
-const transferTopics = "not carried: the rows in the target start with none"
+// transferTopics is what a transfer's preview and result say of topics: they
+// go with the instances, so a person learns before a move that the target's
+// rows will hold them.
+const transferTopics = "carried: the rows in the target get the topics of the rows they come from"
 
 // transferDatasets is what a transfer's preview and result say of dataset
 // snapshots: the target gives its instances revisions, and often UIDs, of its

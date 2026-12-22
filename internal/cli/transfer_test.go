@@ -15,7 +15,7 @@ import (
 // nothing (exit 2), and with --yes starts; a second transfer of the patient
 // while one runs is refused (exit 5); show and list answer what was made, in
 // a table and as JSON. The preview, the answer and show each say that topics
-// are not carried.
+// are carried.
 func TestTransferCommands(t *testing.T) {
 	r := newRig(t)
 	r.must("tenant", "create", "lab1")
@@ -38,9 +38,9 @@ func TestTransferCommands(t *testing.T) {
 	if res.code != 0 || !strings.Contains(res.stdout, "Instances") || !strings.Contains(res.stdout, "xfer") || !strings.Contains(res.stdout, "de-identifies") {
 		t.Errorf("a preview: %+v", res)
 	}
-	const topics = "not carried: the rows in the target start with none"
-	if !strings.Contains(res.stdout, topics) {
-		t.Errorf("a preview does not say that topics are not carried: %s", res.stdout)
+	const topics = "carried: the rows in the target get the topics of the rows they come from"
+	if !strings.Contains(res.stdout, "Topics:") || !strings.Contains(res.stdout, topics) || strings.Contains(res.stdout, "start with none") {
+		t.Errorf("a preview does not say that topics are carried: %s", res.stdout)
 	}
 	if !strings.Contains(res.stdout, "Dataset snapshots:") || !strings.Contains(res.stdout, "not carried: they stay in the source") {
 		t.Errorf("a preview does not say that dataset snapshots are not carried: %s", res.stdout)

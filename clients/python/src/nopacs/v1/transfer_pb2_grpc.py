@@ -37,9 +37,11 @@ class TransferServiceStub:
     profile, its naming rule and its checks apply, its labels are its own, and
     its storage quota admits each file as any other. What the target archives
     is the target's: nothing of the source's identity is carried but the
-    provenance row below. Topics are not carried either: the target's patient,
-    studies and series start with none, and a move deletes the source's rows
-    with theirs. The source's dataset snapshots (DatasetService) stay in it,
+    provenance row below and the topics: as each instance is confirmed, the
+    target's patient, study and series get the names their source rows hold
+    (a name missing is added, by the key that made the transfer; a name held
+    is left as it is), so a move that deletes the source's rows loses none.
+    The source's dataset snapshots (DatasetService) stay in it,
     and after a move they name its instances as withdrawn.
 
     A transfer is one job, of the source tenant, that JobService shows with
@@ -126,9 +128,11 @@ class TransferServiceServicer:
     profile, its naming rule and its checks apply, its labels are its own, and
     its storage quota admits each file as any other. What the target archives
     is the target's: nothing of the source's identity is carried but the
-    provenance row below. Topics are not carried either: the target's patient,
-    studies and series start with none, and a move deletes the source's rows
-    with theirs. The source's dataset snapshots (DatasetService) stay in it,
+    provenance row below and the topics: as each instance is confirmed, the
+    target's patient, study and series get the names their source rows hold
+    (a name missing is added, by the key that made the transfer; a name held
+    is left as it is), so a move that deletes the source's rows loses none.
+    The source's dataset snapshots (DatasetService) stay in it,
     and after a move they name its instances as withdrawn.
 
     A transfer is one job, of the source tenant, that JobService shows with
@@ -287,9 +291,11 @@ class TransferService:
     profile, its naming rule and its checks apply, its labels are its own, and
     its storage quota admits each file as any other. What the target archives
     is the target's: nothing of the source's identity is carried but the
-    provenance row below. Topics are not carried either: the target's patient,
-    studies and series start with none, and a move deletes the source's rows
-    with theirs. The source's dataset snapshots (DatasetService) stay in it,
+    provenance row below and the topics: as each instance is confirmed, the
+    target's patient, study and series get the names their source rows hold
+    (a name missing is added, by the key that made the transfer; a name held
+    is left as it is), so a move that deletes the source's rows loses none.
+    The source's dataset snapshots (DatasetService) stay in it,
     and after a move they name its instances as withdrawn.
 
     A transfer is one job, of the source tenant, that JobService shows with

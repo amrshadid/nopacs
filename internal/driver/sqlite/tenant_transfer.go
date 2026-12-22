@@ -6,6 +6,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -38,6 +39,11 @@ func (t *Tenant) AddTransferItems(ctx context.Context, id string, items []tenant
 // StartTransferStep implements tenant.Transfers.
 func (t *Tenant) StartTransferStep(ctx context.Context, id string, to tenant.TransferStep, now time.Time) (tenant.TransferJob, error) {
 	return t.sending().StartTransferStep(ctx, id, to, now)
+}
+
+// MarkTransferWaiting implements tenant.Transfers.
+func (t *Tenant) MarkTransferWaiting(ctx context.Context, id string, now time.Time) (time.Time, error) {
+	return t.sending().MarkTransferWaiting(ctx, id, now)
 }
 
 // TransferItems implements tenant.Transfers.
@@ -79,4 +85,9 @@ func (t *Tenant) TransferProvenanceOf(ctx context.Context, uid string) (tenant.T
 // ListTransferProvenance implements tenant.TransferTargets.
 func (t *Tenant) ListTransferProvenance(ctx context.Context, sourceJob string, page master.Page) ([]tenant.TransferProvenance, string, error) {
 	return t.sending().ListTransferProvenance(ctx, sourceJob, page)
+}
+
+// CarryTransferTopics implements tenant.TransferTargets.
+func (t *Tenant) CarryTransferTopics(ctx context.Context, rows []tenant.TransferTopics, by string, now time.Time) ([]label.Path, error) {
+	return t.sending().CarryTransferTopics(ctx, rows, by, now)
 }

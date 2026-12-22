@@ -773,7 +773,7 @@ its `action` is the command's own name:
 | `manage_datasets` | `dataset snapshot create` (from a search or UIDs; previewed, then made of what the key may read), `delete`; `show`, `list`, `members` and `resolve` ([dataset snapshots](datasets.md)) |
 | `manage_jobs` | `job cancel`, `pause`, `resume`, `retry`, `scrub`, `rebuild`, `import`; `deid check`, `dry-run`; `search backfill` |
 | `saved_searches` | `search saved` (list, or show one); `search save`; `search unsave` |
-| `add_topics` | `topic add`: put [topics](searching.md#topics) on a patient, study or series (at most 6 names a call) |
+| `add_topics` | `topic add`: put [topics](searching.md#topics) on a patient, study or series (at most 32 names a call, as many as a row holds) |
 | `remove_topics` | `topic remove`: take topics off a row |
 | `verify_audit` | `audit verify` |
 
