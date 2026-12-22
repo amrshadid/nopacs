@@ -253,12 +253,15 @@ func newDeletePreview(c *ctx, m deletePreviewMsg, typed string) screen {
 // newDeleteConfirm asks for the target to be typed again, then deletes with
 // the preview's token.
 func newDeleteConfirm(c *ctx, m deletePreviewMsg, typed string) screen {
-	n := m.prev.GetCounts().GetInstances()
+	what := itoa(m.prev.GetCounts().GetInstances()) + " instances"
+	if m.prev.GetCountsWithheld() {
+		what = "every instance of the target (their count withheld)"
+	}
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Delete " + clean(targetWord(m.req.GetTarget())),
 		intro: []string{
-			"This hides " + itoa(n) + " instances from every read. Their bytes are purged from every storage when the grace period ends.",
+			"This hides " + what + " from every read. Their bytes are purged from every storage when the grace period ends.",
 			"If anything changed since the preview, the server refuses and you preview again.",
 		},
 		fields:   []formField{{label: lblTypeTarget, hint: typed}},
@@ -402,13 +405,22 @@ func correctionPanels(c *ctx, cr *v1.Correction, more ...pair) []panelSpec {
 		{"Instances", countAndBytes(n.GetInstances(), n.GetBytes())},
 		{"Removed", num(n.GetObjectsRemoved()) + " objects, " + output.Human(n.GetBytesRemoved())},
 	}
+	withheld := cr.GetCountsWithheld()
+	if withheld {
+		// Cleared counts read 0: said withheld, never a change of nothing.
+		touched = []pair{{"Instances", "counts withheld"}, {"Removed", "counts withheld"}}
+	}
 	var stores []pair
 	for _, d := range cr.GetDispositions() {
 		label := "On " + d.GetStorage()
 		if d.GetReplicaOf() != "" {
 			label += " (replica of " + d.GetReplicaOf() + ")"
 		}
-		stores = append(stores, pair{label, output.PurgeClaim(d)})
+		claim := output.PurgeClaim(d)
+		if withheld {
+			claim = "its counts withheld"
+		}
+		stores = append(stores, pair{label, claim})
 	}
 	if len(cr.GetCopiesAbandoned()) > 0 {
 		stores = append(stores, pair{"Abandoned", strings.Join(cr.GetCopiesAbandoned(), ", ") +

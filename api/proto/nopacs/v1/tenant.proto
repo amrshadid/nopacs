@@ -360,6 +360,13 @@ message TenantQuota {
 
   // Those files, counted in used_instances.
   int64 purge_instances = 8;
+
+  // True when used_bytes, used_instances, purge_bytes and purge_instances
+  // are 0 because this answer leaves them out: set in a tenant's status
+  // (MonitorService.GetStatus) for a masked key while the tenant's mask is
+  // off (or cannot be read), as for TenantCounts, since they count every
+  // file, those archived as received too. The bounds and state are given.
+  bool counts_withheld = 9;
 }
 
 // CreateTenantRequest is the tenant to create.

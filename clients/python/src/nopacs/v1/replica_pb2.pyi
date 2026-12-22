@@ -164,7 +164,7 @@ class SwitchStorageRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ..., primary: _Optional[str] = ..., replica: _Optional[str] = ..., validate_only: _Optional[bool] = ..., drain_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., confirm: _Optional[str] = ..., skip_verification: _Optional[bool] = ..., skip_reason: _Optional[str] = ...) -> None: ...
 
 class SwitchStorageResponse(_message.Message):
-    __slots__ = ("ready", "blockers", "series_pending", "receivers", "primary", "replica", "pause", "associations_refused", "switch_time", "confirm", "switch_generation")
+    __slots__ = ("ready", "blockers", "series_pending", "receivers", "primary", "replica", "pause", "associations_refused", "switch_time", "confirm", "switch_generation", "counts_withheld")
     READY_FIELD_NUMBER: _ClassVar[int]
     BLOCKERS_FIELD_NUMBER: _ClassVar[int]
     SERIES_PENDING_FIELD_NUMBER: _ClassVar[int]
@@ -176,6 +176,7 @@ class SwitchStorageResponse(_message.Message):
     SWITCH_TIME_FIELD_NUMBER: _ClassVar[int]
     CONFIRM_FIELD_NUMBER: _ClassVar[int]
     SWITCH_GENERATION_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     ready: bool
     blockers: _containers.RepeatedScalarFieldContainer[str]
     series_pending: int
@@ -187,7 +188,8 @@ class SwitchStorageResponse(_message.Message):
     switch_time: _timestamp_pb2.Timestamp
     confirm: str
     switch_generation: int
-    def __init__(self, ready: _Optional[bool] = ..., blockers: _Optional[_Iterable[str]] = ..., series_pending: _Optional[int] = ..., receivers: _Optional[_Iterable[str]] = ..., primary: _Optional[_Union[_storage_pb2.Storage, _Mapping]] = ..., replica: _Optional[_Union[_storage_pb2.Storage, _Mapping]] = ..., pause: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., associations_refused: _Optional[int] = ..., switch_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., confirm: _Optional[str] = ..., switch_generation: _Optional[int] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, ready: _Optional[bool] = ..., blockers: _Optional[_Iterable[str]] = ..., series_pending: _Optional[int] = ..., receivers: _Optional[_Iterable[str]] = ..., primary: _Optional[_Union[_storage_pb2.Storage, _Mapping]] = ..., replica: _Optional[_Union[_storage_pb2.Storage, _Mapping]] = ..., pause: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., associations_refused: _Optional[int] = ..., switch_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., confirm: _Optional[str] = ..., switch_generation: _Optional[int] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class VerifySampleRequest(_message.Message):
     __slots__ = ("tenant", "storage", "count", "seed")
@@ -224,9 +226,11 @@ class SampledObject(_message.Message):
     def __init__(self, key: _Optional[str] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., instance_id: _Optional[str] = ..., revision: _Optional[int] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., withheld: _Optional[bool] = ...) -> None: ...
 
 class VerifySampleResponse(_message.Message):
-    __slots__ = ("objects", "population")
+    __slots__ = ("objects", "population", "counts_withheld")
     OBJECTS_FIELD_NUMBER: _ClassVar[int]
     POPULATION_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     objects: _containers.RepeatedCompositeFieldContainer[SampledObject]
     population: int
-    def __init__(self, objects: _Optional[_Iterable[_Union[SampledObject, _Mapping]]] = ..., population: _Optional[int] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, objects: _Optional[_Iterable[_Union[SampledObject, _Mapping]]] = ..., population: _Optional[int] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...

@@ -75,3 +75,55 @@ func testWebhookFHIR(e *eenv) {
 		e.Error("no audit entry names the FHIR webhook's format, mode and credential")
 	}
 }
+
+// testWebhookHeldForCredential guards a FHIR server webhook held for a
+// credential an import left out: held, it is paused for that reason, a
+// second hold changes nothing, and a resume is refused as a precondition;
+// a change that names nothing of what it is sent with keeps it held; one
+// that gives the credential again, or one that leaves the FHIR server mode,
+// makes it a person's pause, which a resume ends.
+func testWebhookHeldForCredential(e *eenv) {
+	holds, ok := e.ev.(tenant.WebhookCredentialHolds)
+	if !ok {
+		e.Fatal("the store does not hold a webhook for its credential")
+	}
+	for i, name := range []string{"given", "left"} {
+		_, err := e.ev.AddWebhook(e.ctx, tenant.NewWebhook{Name: name, URL: "https://fhir.example/" + name, Format: tenant.WebhookFormatFHIRImagingStudy,
+			Mode: tenant.WebhookModeFHIRServer, Cursor: e.now(), Sealed: sealedOf(i + 1), Now: at(0)}, e.audit(), nil)
+		e.ok("AddWebhook", err)
+		w, err := holds.HoldWebhookCredential(e.ctx, name, at(1), e.audit())
+		e.ok("HoldWebhookCredential", err)
+		if w.State != tenant.WebhookPaused || w.Reason != tenant.WebhookReasonCredentialLeftOut {
+			e.Errorf("held, %s stands %s for %q", name, w.State, w.Reason)
+		}
+		again, err := holds.HoldWebhookCredential(e.ctx, name, at(2), e.audit())
+		e.ok("HoldWebhookCredential again", err)
+		if !again.Updated.Equal(w.Updated) {
+			e.Errorf("a second hold of %s changed it at %v", name, again.Updated)
+		}
+		_, err = e.ev.ResumeWebhook(e.ctx, name, "", at(3), e.audit(), nil)
+		e.wantKind("a resume of "+name+" held for its credential", err, fault.Precondition)
+		_, err = e.ev.SetWebhook(e.ctx, tenant.WebhookChange{Name: name, Fields: []tenant.WebhookField{tenant.WebhookFieldEventTypes},
+			EventTypes: []tenant.EventType{tenant.EventStudySettled}, Now: at(4)}, e.audit(), nil)
+		e.ok("SetWebhook", err)
+		if w := e.webhook(name); w.Reason != tenant.WebhookReasonCredentialLeftOut {
+			e.Errorf("a change of its types released %s: %q", name, w.Reason)
+		}
+	}
+	_, err := e.ev.SetWebhook(e.ctx, tenant.WebhookChange{Name: "given", Fields: []tenant.WebhookField{tenant.WebhookFieldCredential},
+		SealedCredential: bytes.Repeat([]byte{0xC6}, 60), Now: at(5)}, e.audit(), nil)
+	e.ok("SetWebhook credential", err)
+	_, err = e.ev.SetWebhook(e.ctx, tenant.WebhookChange{Name: "left", Fields: []tenant.WebhookField{tenant.WebhookFieldMode},
+		Mode: tenant.WebhookModeNotify, Now: at(5)}, e.audit(), nil)
+	e.ok("SetWebhook mode", err)
+	for _, name := range []string{"given", "left"} {
+		if w := e.webhook(name); w.State != tenant.WebhookPaused || w.Reason != tenant.WebhookReasonRequested {
+			e.Errorf("released, %s stands %s for %q, want a person's pause", name, w.State, w.Reason)
+		}
+		w, err := e.ev.ResumeWebhook(e.ctx, name, "", at(6), e.audit(), nil)
+		e.ok("ResumeWebhook "+name, err)
+		if w.State != tenant.WebhookActive {
+			e.Errorf("resumed, %s stands %s", name, w.State)
+		}
+	}
+}

@@ -328,6 +328,7 @@ var writesValues = map[string]bool{
 var deletesInBulk = map[string]bool{
 	nopacsv1connect.CorrectionServiceDeleteBatchProcedure:            true,
 	nopacsv1connect.QuarantineServiceDecideQuarantinedFilesProcedure: true,
+	nopacsv1connect.RetentionServiceDisposeProcedure:                 true,
 }
 
 // norm returns r as marked to answer original values, to choose a

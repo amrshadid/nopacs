@@ -53,7 +53,7 @@ func targetWord(t *v1.CorrectionTarget) string {
 // correctionRow is a correction as the cells of a row.
 func correctionRow(cr *v1.Correction, loc *time.Location) row {
 	return row{cells: []string{cr.GetId(), correctionWord(cr.GetKind().String(), correctionKindPrefix), correctionWord(cr.GetState().String(), correctionStatePrefix),
-		targetWord(cr.GetTarget()), itoa(cr.GetCounts().GetInstances()), listDate(cr.GetCreateTime(), loc, "-")}, ref: cr}
+		targetWord(cr.GetTarget()), output.Count(cr.GetCounts().GetInstances(), cr.GetCountsWithheld()), listDate(cr.GetCreateTime(), loc, "-")}, ref: cr}
 }
 
 // correctionsPage asks for one page of a tenant's corrections, newest first.
@@ -159,9 +159,14 @@ func purgeCorrection(c *ctx, owner int, tenant, id string) tea.Cmd {
 func previewLines(c *ctx, ref any) []pair {
 	m, _ := ref.(deletePreviewMsg)
 	p, n := m.prev, m.prev.GetCounts()
+	removes := itoa(n.GetPatients()) + " patients, " + itoa(n.GetStudies()) + " studies, " + itoa(n.GetSeries()) + " series, " + itoa(n.GetInstances()) + " instances, " + output.Bytes(n.GetBytes())
+	if p.GetCountsWithheld() {
+		// Cleared counts read 0: said withheld, never a delete of nothing.
+		removes = "the target whole; its counts withheld"
+	}
 	ps := []pair{
 		{"Target", targetWord(m.req.GetTarget())},
-		{"Removes", itoa(n.GetPatients()) + " patients, " + itoa(n.GetStudies()) + " studies, " + itoa(n.GetSeries()) + " series, " + itoa(n.GetInstances()) + " instances, " + output.Bytes(n.GetBytes())},
+		{"Removes", removes},
 		{"Storages", output.Dash(strings.Join(p.GetStorages(), ", "))},
 		{"Purged after", output.Time(p.GetPurgeTime(), c.loc)},
 	}
@@ -169,7 +174,11 @@ func previewLines(c *ctx, ref any) []pair {
 		ps = append(ps, pair{"On " + sp.GetStorage(), correctionWord(sp.GetExpected().String(), "OBJECT_DISPOSITION_") + " (" + sp.GetWhy() + ")"})
 	}
 	for _, s := range p.GetSentTo() {
-		ps = append(ps, pair{"Sent to " + s.GetSender(), itoa(s.GetInstances()) + " instances, out of reach: ask the peer to delete them"})
+		sent := itoa(s.GetInstances()) + " instances"
+		if p.GetCountsWithheld() {
+			sent = "its sends withheld"
+		}
+		ps = append(ps, pair{"Sent to " + s.GetSender(), sent + ", out of reach: ask the peer to delete them"})
 	}
 	if m.req.GetOverrideRetention() {
 		ps = append(ps, pair{"Retention", "overridden: " + m.req.GetOverrideReason()})

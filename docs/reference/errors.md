@@ -80,7 +80,8 @@ the retry delays some carry: [Reasons and retry delays](../api/errors.md).
 ## Exit statuses of `nopacs`
 
 Every status the command can return, whether an API error gives it or not. A job followed with `job watch` or
-`--wait` that ended partial is status 11, which no error kind carries.
+`--wait` that ended partial, and a `mcp rotate-key` that only finished an earlier rotation, are status 11, which no
+error kind carries.
 
 | Exit status | What it means |
 |---|---|
@@ -95,4 +96,4 @@ Every status the command can return, whether an API error gives it or not. A job
 | 8 | already exists, or clashes with what is there (with --exists-ok: exists with other values) |
 | 9 | unavailable: the server, or a database or storage it needs, does not answer now; a retry may help |
 | 10 | data loss: archived data found missing or damaged; a person mends it, a retry does not |
-| 11 | a job ended partial (job watch, --wait): what it could do was done and the rest was refused or failed; read the job's failures |
+| 11 | a job ended partial (job watch, --wait): what it could do was done and the rest was refused or failed; read the job's failures; or mcp rotate-key only finished an earlier rotation and added no version |

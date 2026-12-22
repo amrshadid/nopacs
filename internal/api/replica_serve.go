@@ -53,7 +53,7 @@ func (s replicaService) BackfillReplica(ctx context.Context, req *v1.BackfillRep
 	if err != nil {
 		return nil, c.failWith(d, st, facts, storageNotFound(err))
 	}
-	return &v1.BackfillReplicaResponse{Job: c.newJobViews(p, req.GetTenant()).message(ctx, job)}, nil
+	return &v1.BackfillReplicaResponse{Job: c.newJobViews(d, p, req.GetTenant()).message(ctx, job)}, nil
 }
 
 // reasonReplicaNotAnswering is why a replicate job is not moving: the last
@@ -126,13 +126,26 @@ func (s replicaService) VerifySample(ctx context.Context, req *v1.VerifySampleRe
 			return nil, c.failWith(d, st, facts, err)
 		}
 	}
-	got, population, err := drawSample(ctx, rs, req.GetStorage(), int(req.GetCount()), seed)
+	w := withholderFor(ctx, d, p)
+	// While the totals are withheld from a masked key, the draw is made
+	// from the objects it may read alone: a sample that held the others,
+	// even marked withheld, would tell by its length how many the storage
+	// holds, and name their series and sizes.
+	withheld := c.maskedTotals(ctx, d, st)
+	var readable func(tenant.StoredObject) bool
+	if withheld {
+		readable = func(o tenant.StoredObject) bool { return !w.withholdsInstance(o.Path, o.SOPInstanceUID) }
+	}
+	got, population, err := drawSample(ctx, rs, req.GetStorage(), int(req.GetCount()), seed, readable)
 	if err != nil {
 		return nil, c.failWith(d, st, facts, storageNotFound(err))
 	}
 	c.record(d, st, master.OutcomeDone, "", facts)
 	out := &v1.VerifySampleResponse{Population: population, Objects: make([]*v1.SampledObject, 0, len(got))}
-	w := withholderFor(ctx, d, p)
+	if withheld {
+		// The storage's objects count those archived as received too.
+		out.Population, out.CountsWithheld = 0, true
+	}
 	for _, o := range got {
 		out.Objects = append(out.Objects, w.sampled(o))
 	}
@@ -153,8 +166,9 @@ func newSeed() (int64, error) {
 // Algorithm R) from a generator seeded with seed: the same seed over the
 // same population, in the same order, keeps the same sample, so a check
 // can be repeated. It answers the sample ordered by key, and the
-// population.
-func drawSample(ctx context.Context, rs tenant.Replication, storage string, count int, seed int64) ([]tenant.StoredObject, int64, error) {
+// population. A keep that is not nil leaves out every object it refuses,
+// from the sample and the population alike.
+func drawSample(ctx context.Context, rs tenant.Replication, storage string, count int, seed int64, keep func(tenant.StoredObject) bool) ([]tenant.StoredObject, int64, error) {
 	rng := mrand.New(mrand.NewPCG(uint64(seed), sampleStream)) // #nosec G115,G404 -- a repeatable draw, not a secret.
 	kept := make([]tenant.StoredObject, 0, min(count, master.MaxPageLimit))
 	var seen int64
@@ -165,6 +179,9 @@ func drawSample(ctx context.Context, rs tenant.Replication, storage string, coun
 			return nil, 0, err
 		}
 		for _, o := range objs {
+			if keep != nil && !keep(o) {
+				continue
+			}
 			if len(kept) < count {
 				kept = append(kept, o)
 			} else if j := rng.Int64N(seen + 1); j < int64(count) {

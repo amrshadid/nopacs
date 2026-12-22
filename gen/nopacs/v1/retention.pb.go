@@ -308,9 +308,12 @@ type RetentionRule struct {
 	NoticeUntil *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=notice_until,json=noticeUntil,proto3" json:"notice_until,omitempty"`
 	// The studies due now under it, held ones included. Answered by the
 	// server; ignored in a request.
-	StudiesDue    int64 `protobuf:"varint,9,opt,name=studies_due,json=studiesDue,proto3" json:"studies_due,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	StudiesDue int64 `protobuf:"varint,9,opt,name=studies_due,json=studiesDue,proto3" json:"studies_due,omitempty"`
+	// True when studies_due is 0 because this answer leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts,
+	// since the studies due count those archived as received too.
+	CountsWithheld bool `protobuf:"varint,11,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RetentionRule) Reset() {
@@ -411,6 +414,13 @@ func (x *RetentionRule) GetStudiesDue() int64 {
 		return x.StudiesDue
 	}
 	return 0
+}
+
+func (x *RetentionRule) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // DueStudy is one study due under a rule.
@@ -588,9 +598,16 @@ type RetentionStatus struct {
 	// after this time, at most an hour later. Absent before the first pass,
 	// when the next hourly check makes the pass, and while retention is
 	// paused, when no pass runs until an admin confirms the time.
-	NextPassTime  *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=next_pass_time,json=nextPassTime,proto3" json:"next_pass_time,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	NextPassTime *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=next_pass_time,json=nextPassTime,proto3" json:"next_pass_time,omitempty"`
+	// True when studies_due, studies_due_review and studies_due_held are 0
+	// and next_due_time absent because this answer leaves them out: set in a
+	// tenant's status (MonitorService.GetStatus) for a masked key while the
+	// tenant's mask is off (or cannot be read), as for TenantCounts, since
+	// they count studies archived as received too. The rules, the pass, its
+	// clock and the holds are still given.
+	CountsWithheld bool `protobuf:"varint,13,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RetentionStatus) Reset() {
@@ -705,6 +722,13 @@ func (x *RetentionStatus) GetNextPassTime() *timestamppb.Timestamp {
 		return x.NextPassTime
 	}
 	return nil
+}
+
+func (x *RetentionStatus) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // HoldTarget names what a hold covers: a patient, a study of it, a series
@@ -1129,9 +1153,15 @@ type RetentionRulePreview struct {
 	StudiesHeldBack int64 `protobuf:"varint,8,opt,name=studies_held_back,json=studiesHeldBack,proto3" json:"studies_held_back,omitempty"`
 	// Until when the notice would hold them back: the change's time plus
 	// retention.shorten-notice. Absent when none is held back.
-	NoticeUntil   *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=notice_until,json=noticeUntil,proto3" json:"notice_until,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	NoticeUntil *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=notice_until,json=noticeUntil,proto3" json:"notice_until,omitempty"`
+	// True when the counts of studies and bytes, here and in months, are 0
+	// because this answer leaves them out, and studies lists only the
+	// studies the caller may read: set for a masked key while the tenant's
+	// mask is off (or cannot be read), as for TenantCounts, since they count
+	// studies archived as received too.
+	CountsWithheld bool `protobuf:"varint,10,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RetentionRulePreview) Reset() {
@@ -1225,6 +1255,13 @@ func (x *RetentionRulePreview) GetNoticeUntil() *timestamppb.Timestamp {
 		return x.NoticeUntil
 	}
 	return nil
+}
+
+func (x *RetentionRulePreview) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // RetentionDueMonth is the studies that would become due in one month.
@@ -2720,9 +2757,15 @@ type HoldPreview struct {
 	// The instances in those series.
 	Instances int64 `protobuf:"varint,2,opt,name=instances,proto3" json:"instances,omitempty"`
 	// The bytes of those instances' files.
-	Bytes         int64 `protobuf:"varint,3,opt,name=bytes,proto3" json:"bytes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Bytes int64 `protobuf:"varint,3,opt,name=bytes,proto3" json:"bytes,omitempty"`
+	// True when series, instances and bytes are 0 because this answer leaves
+	// them out: set for a masked key while the tenant's mask is off (or
+	// cannot be read), for a hold of the whole tenant or of a row the
+	// catalog withholds the counts of, as for TenantCounts, since they count
+	// what was archived as received.
+	CountsWithheld bool `protobuf:"varint,4,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *HoldPreview) Reset() {
@@ -2774,6 +2817,13 @@ func (x *HoldPreview) GetBytes() int64 {
 		return x.Bytes
 	}
 	return 0
+}
+
+func (x *HoldPreview) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // ReleaseHoldRequest names the hold to release, and why.
@@ -3153,7 +3203,7 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\x11RetentionSelector\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x12\x14\n" +
 	"\x05route\x18\x02 \x01(\tR\x05route\x12\x18\n" +
-	"\astorage\x18\x03 \x01(\tR\astorage\"\x80\x04\n" +
+	"\astorage\x18\x03 \x01(\tR\astorage\"\xa9\x04\n" +
 	"\rRetentionRule\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x128\n" +
 	"\bselector\x18\x02 \x01(\v2\x1c.nopacs.v1.RetentionSelectorR\bselector\x12>\n" +
@@ -3168,7 +3218,8 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	" \x01(\tR\x04etag\x12=\n" +
 	"\fnotice_until\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\vnoticeUntil\x12\x1f\n" +
 	"\vstudies_due\x18\t \x01(\x03R\n" +
-	"studiesDue\"\xea\x02\n" +
+	"studiesDue\x12'\n" +
+	"\x0fcounts_withheld\x18\v \x01(\bR\x0ecountsWithheld\"\xea\x02\n" +
 	"\bDueStudy\x12#\n" +
 	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
 	"\vstudy_label\x18\x02 \x01(\tR\n" +
@@ -3182,7 +3233,7 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\tinstances\x18\b \x01(\x03R\tinstances\x12\x14\n" +
 	"\x05bytes\x18\t \x01(\x03R\x05bytes\x12\x16\n" +
 	"\x06undone\x18\n" +
-	" \x01(\bR\x06undone\"\xa8\x04\n" +
+	" \x01(\bR\x06undone\"\xd1\x04\n" +
 	"\x0fRetentionStatus\x12\x14\n" +
 	"\x05rules\x18\x01 \x01(\x03R\x05rules\x12\x1f\n" +
 	"\vstudies_due\x18\x02 \x01(\x03R\n" +
@@ -3198,7 +3249,8 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\factive_holds\x18\n" +
 	" \x01(\x03R\vactiveHolds\x12*\n" +
 	"\x11hold_records_owed\x18\v \x01(\x03R\x0fholdRecordsOwed\x12@\n" +
-	"\x0enext_pass_time\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\fnextPassTime\"\xa8\x01\n" +
+	"\x0enext_pass_time\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\fnextPassTime\x12'\n" +
+	"\x0fcounts_withheld\x18\r \x01(\bR\x0ecountsWithheld\"\xa8\x01\n" +
 	"\n" +
 	"HoldTarget\x12#\n" +
 	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
@@ -3229,7 +3281,7 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\"\x86\x01\n" +
 	"\x1bCreateRetentionRuleResponse\x12,\n" +
 	"\x04rule\x18\x01 \x01(\v2\x18.nopacs.v1.RetentionRuleR\x04rule\x129\n" +
-	"\apreview\x18\x02 \x01(\v2\x1f.nopacs.v1.RetentionRulePreviewR\apreview\"\xcd\x03\n" +
+	"\apreview\x18\x02 \x01(\v2\x1f.nopacs.v1.RetentionRulePreviewR\apreview\"\xf6\x03\n" +
 	"\x14RetentionRulePreview\x12&\n" +
 	"\x0fstudies_due_now\x18\x01 \x01(\x03R\rstudiesDueNow\x12\"\n" +
 	"\rbytes_due_now\x18\x02 \x01(\x03R\vbytesDueNow\x123\n" +
@@ -3239,7 +3291,9 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\x0fstudies_changed\x18\x06 \x01(\x03R\x0estudiesChanged\x129\n" +
 	"\astudies\x18\a \x03(\v2\x1f.nopacs.v1.RetentionStudyChangeR\astudies\x12*\n" +
 	"\x11studies_held_back\x18\b \x01(\x03R\x0fstudiesHeldBack\x12=\n" +
-	"\fnotice_until\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\vnoticeUntil\"\xff\x01\n" +
+	"\fnotice_until\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\vnoticeUntil\x12'\n" +
+	"\x0fcounts_withheld\x18\n" +
+	" \x01(\bR\x0ecountsWithheld\"\xff\x01\n" +
 	"\x11RetentionDueMonth\x129\n" +
 	"\n" +
 	"start_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
@@ -3341,11 +3395,12 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\rvalidate_only\x18\x05 \x01(\bR\fvalidateOnly\"j\n" +
 	"\x11PlaceHoldResponse\x12#\n" +
 	"\x04hold\x18\x01 \x01(\v2\x0f.nopacs.v1.HoldR\x04hold\x120\n" +
-	"\apreview\x18\x02 \x01(\v2\x16.nopacs.v1.HoldPreviewR\apreview\"Y\n" +
+	"\apreview\x18\x02 \x01(\v2\x16.nopacs.v1.HoldPreviewR\apreview\"\x82\x01\n" +
 	"\vHoldPreview\x12\x16\n" +
 	"\x06series\x18\x01 \x01(\x03R\x06series\x12\x1c\n" +
 	"\tinstances\x18\x02 \x01(\x03R\tinstances\x12\x14\n" +
-	"\x05bytes\x18\x03 \x01(\x03R\x05bytes\"T\n" +
+	"\x05bytes\x18\x03 \x01(\x03R\x05bytes\x12'\n" +
+	"\x0fcounts_withheld\x18\x04 \x01(\bR\x0ecountsWithheld\"T\n" +
 	"\x12ReleaseHoldRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x16\n" +

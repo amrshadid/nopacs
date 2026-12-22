@@ -51,6 +51,10 @@ without attaching it.
 - The audit log: a change or a read that leaves no entry, or an entry that can
   be altered without detection.
 
+The threat model (assets, actors, trust boundaries, and each STRIDE threat
+with its control and its test) is in
+[docs/concepts/threat-model.md](docs/concepts/threat-model.md).
+
 ## Out of scope
 
 - Problems that need a person who already holds an administrator key, or

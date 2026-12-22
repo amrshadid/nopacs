@@ -529,7 +529,11 @@ func jobProgressLines(c *ctx, j *v1.Job) func(inner int) []string {
 		if j.GetTopicsBatch() != nil {
 			words = "no row counted yet"
 		}
-		if cn.GetInstances() > 0 {
+		switch {
+		case cn.GetCountsWithheld():
+			// Cleared counts read 0: said withheld, never as none counted.
+			words = "counts withheld"
+		case cn.GetInstances() > 0:
 			words = num(output.JobDone(cn)) + " of " + num(cn.GetInstances()) + " " + unit + " answered"
 		}
 		meters := []meter{{"Answered", percentBar(output.JobDone(cn), cn.GetInstances(), barCells), words, t}}

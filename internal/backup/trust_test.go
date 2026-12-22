@@ -385,6 +385,36 @@ func TestTakeOwnerChecksTheMAC(t *testing.T) {
 	}
 }
 
+// TestImportNamesItsOwnStoppedImport guards the refusal an import meets on a
+// storage whose owner record this installation signed for the same tenant,
+// as an import stopped half way after it took the storage leaves it: the
+// refusal names that import as the likely cause and what to move aside, not
+// another installation, and --take-over still takes it.
+func TestImportNamesItsOwnStoppedImport(t *testing.T) {
+	r := newRig(t, false)
+	written := time.Now().UTC().Truncate(time.Microsecond)
+	signed, err := record.EncodeOwner(record.Owner{Format: record.Format, Installation: r.id, Tenant: tenantID, Generation: 2, Written: written}, r.keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.storage.Put(r.ctx, layout.OwnerKey, bytes.NewReader(signed)); err != nil {
+		t.Fatal(err)
+	}
+	claim := ownerClaim{installation: r.id, tenantID: tenantID, storage: "main", keys: r.keys, from: "inst-exporting", what: "the export",
+		again: "run the import again with --take-over, so this installation owns it",
+		row:   tenant.StorageOwner{Storage: "main", Generation: 1, Written: written}}
+	_, err = takeOwner(r.ctx, r.storage, claim, time.Now())
+	msg := fault.Message(err)
+	if fault.KindOf(err) != fault.Conflict || !strings.Contains(msg, "this installation wrote it") || !strings.Contains(msg, "stopped half way") ||
+		!strings.Contains(msg, "--take-over") || strings.Contains(msg, "another installation") {
+		t.Fatalf("an import over its own stopped import answered %v", err)
+	}
+	claim.takeOver = true
+	if gen, err := takeOwner(r.ctx, r.storage, claim, time.Now()); err != nil || gen != 3 {
+		t.Fatalf("with --take-over: generation %d, %v", gen, err)
+	}
+}
+
 // TestRestoreTakesTheDataDirectoryLock guards that a restore takes the
 // lock a server takes, so a second restore into the same directory (or a
 // server on it) is refused while the first holds it, writing nothing.

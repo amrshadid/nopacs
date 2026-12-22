@@ -165,7 +165,7 @@ func (a *Access) actFor(d Decision, needAdmin bool, object string, details map[s
 		e.Object = object
 	}
 	if details != nil {
-		e.Details = details
+		e.Details = withClientRun(details, d.clientRun)
 		if d.requestID != "" {
 			e.Details[master.DetailClientRequestID] = d.requestID
 		}

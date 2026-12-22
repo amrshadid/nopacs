@@ -1400,6 +1400,7 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this comp
 |---|---|---|---|
 | `--allow-origin` | stringArray |  | an Origin a browser-based client may send, such as https://app.example.org; repeat for more (requests without an Origin, as from a provider's servers, are not checked) |
 | `--allow-unmasked` | bool |  | also accept a key that is not masked, which can read original values and would hand them to the assistant's provider; refused by default |
+| `--client-run` | string |  | a name for this run, such as the assistant's session, sent with every call as the header Nopacs-Client-Run and written into each audit entry (audit list's CLIENT RUN); your own label, which grants nothing and proves nothing, 1 to 128 printable ASCII characters |
 | `--folder` | string |  | the one folder of this computer the assistant may read a disc from (upload a DICOMDIR's records through dicomdir_tree and upload_selection) and download into (a new subfolder, through download_data), opened once at start; nothing outside it is read or written, no link is followed, and no name, ID, description, UID, date or path on the disc is answered; without it those three tools answer that no folder was named |
 | `--gateway-key-file` | string |  | path of the gateway's own key, which seals its tokens (not a key of the archive); made, private to you, on first start (default: mcp-gateway.key beside the contexts file); a new file signs every assistant out |
 | `--links-dir` | string |  | the folder the links of download packages and the study links made through the assistant are written to, one new private file each, never answered into the conversation (default: package-links beside the contexts file) |
@@ -1421,6 +1422,18 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this comp
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--format` | string |  | the shape to print: servers-json, entry-json, toml, command |
+
+#### `nopacs mcp rotate-key`
+
+Add a new version to the HTTPS gateway's key file, which seals its tokens
+
+Usage: `nopacs mcp rotate-key [--gateway-key-file FILE] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--gateway-key-file` | string |  | path of the gateway's own key file, as given to nopacs mcp --listen (default: mcp-gateway.key beside the contexts file) |
 
 ### `nopacs node`
 
@@ -2495,7 +2508,7 @@ Delete the studies due under a rule, exactly as a preview listed them
 
 Usage: `nopacs retention dispose <tenant> --rule NAME --reason TEXT (--preview | --confirm TOKEN) [--study PATIENT/STUDY ...] [--max-studies N] [--wait] [flags]`
 
-In an assistant ([over MCP](../use/mcp.md)): the tool `manage_retention`.
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (acts in bulk); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -3871,7 +3884,8 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.
 Exit codes: 0 done, 1 failed, 2 wrong usage, 3 refused, 4 not found, 5 a state
 that forbids the change, 8 already exists, 9 unavailable (a database or a
 storage does not answer; a retry may help), 10 data loss (archived data found
-missing or damaged).
+missing or damaged), 11 key rotate only finished an earlier rotation and added
+no version.
 
 Flags every command takes:
 
@@ -3947,6 +3961,7 @@ Usage: `nopacs-server key rotate [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--json` | bool |  | print one JSON document of what the rotation did instead of the text, for a script |
 | `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
 
 #### `nopacs-server key status`

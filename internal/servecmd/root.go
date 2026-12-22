@@ -83,7 +83,8 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.
 Exit codes: 0 done, 1 failed, 2 wrong usage, 3 refused, 4 not found, 5 a state
 that forbids the change, 8 already exists, 9 unavailable (a database or a
 storage does not answer; a retry may help), 10 data loss (archived data found
-missing or damaged).`,
+missing or damaged), 11 key rotate only finished an earlier rotation and added
+no version.`,
 		Version:       version.Get().String(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -204,6 +205,10 @@ func report(cmd *cobra.Command, env Env, err error) int {
 		return fault.Invalid.ExitCode()
 	}
 	err = re.err
+	if st, ok := errors.AsType[*exitStatus](err); ok {
+		// The command did its work and printed it; only its status differs.
+		return st.code
+	}
 	kind := fault.KindOf(err)
 	switch {
 	case kind == fault.Invalid && cmd != nil:

@@ -228,6 +228,7 @@ var textFields = []string{
 	"nopacs.v1.AuditEntry.request_id",
 	"nopacs.v1.AuditEntry.details",
 	"nopacs.v1.AuditEntry.reason",
+	"nopacs.v1.AuditEntry.client_run",
 	"nopacs.v1.ListAuditEntriesRequest.key_id",
 	"nopacs.v1.ListAuditEntriesRequest.page_token",
 	"nopacs.v1.ListAuditEntriesRequest.request_id",

@@ -154,6 +154,7 @@ const groups = [
     pages: [
       'concepts/lifecycle',
       'concepts/security',
+      'concepts/threat-model',
       'concepts/deidentification',
       'reference/deidentification-support',
       'concepts/originals',

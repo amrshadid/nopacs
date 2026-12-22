@@ -1039,8 +1039,13 @@ type SwitchStorageResponse struct {
 	// The primary's switch_generation after the switch (Storage); with
 	// validate_only, the one the token holds.
 	SwitchGeneration int64 `protobuf:"varint,11,opt,name=switch_generation,json=switchGeneration,proto3" json:"switch_generation,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// True when series_pending is 0 because this answer leaves it out, and a
+	// blocker of series not in step names no count: set for a masked key
+	// while the tenant's mask is off (or cannot be read), as for
+	// ReplicaStatus, since the series count those archived as received too.
+	CountsWithheld bool `protobuf:"varint,12,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SwitchStorageResponse) Reset() {
@@ -1148,6 +1153,13 @@ func (x *SwitchStorageResponse) GetSwitchGeneration() int64 {
 		return x.SwitchGeneration
 	}
 	return 0
+}
+
+func (x *SwitchStorageResponse) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // VerifySampleRequest names the storage to sample and how many objects.
@@ -1358,9 +1370,12 @@ type VerifySampleResponse struct {
 	Objects []*SampledObject `protobuf:"bytes,1,rep,name=objects,proto3" json:"objects,omitempty"`
 	// How many instances the sample was drawn from: every instance of the
 	// storage, or, for a replica, of its series in step.
-	Population    int64 `protobuf:"varint,2,opt,name=population,proto3" json:"population,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Population int64 `protobuf:"varint,2,opt,name=population,proto3" json:"population,omitempty"`
+	// True when population is 0 because this answer leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts,
+	// since the storage's objects count those archived as received too.
+	CountsWithheld bool `protobuf:"varint,3,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *VerifySampleResponse) Reset() {
@@ -1405,6 +1420,13 @@ func (x *VerifySampleResponse) GetPopulation() int64 {
 		return x.Population
 	}
 	return 0
+}
+
+func (x *VerifySampleResponse) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 var File_nopacs_v1_replica_proto protoreflect.FileDescriptor
@@ -1477,7 +1499,7 @@ const file_nopacs_v1_replica_proto_rawDesc = "" +
 	"\aconfirm\x18\x06 \x01(\tR\aconfirm\x12+\n" +
 	"\x11skip_verification\x18\a \x01(\bR\x10skipVerification\x12\x1f\n" +
 	"\vskip_reason\x18\b \x01(\tR\n" +
-	"skipReason\"\xd2\x03\n" +
+	"skipReason\"\xfb\x03\n" +
 	"\x15SwitchStorageResponse\x12\x14\n" +
 	"\x05ready\x18\x01 \x01(\bR\x05ready\x12\x1a\n" +
 	"\bblockers\x18\x02 \x03(\tR\bblockers\x12%\n" +
@@ -1491,7 +1513,8 @@ const file_nopacs_v1_replica_proto_rawDesc = "" +
 	"switchTime\x12\x18\n" +
 	"\aconfirm\x18\n" +
 	" \x01(\tR\aconfirm\x12+\n" +
-	"\x11switch_generation\x18\v \x01(\x03R\x10switchGeneration\"\x7f\n" +
+	"\x11switch_generation\x18\v \x01(\x03R\x10switchGeneration\x12'\n" +
+	"\x0fcounts_withheld\x18\f \x01(\bR\x0ecountsWithheld\"\x7f\n" +
 	"\x13VerifySampleRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x18\n" +
 	"\astorage\x18\x02 \x01(\tR\astorage\x12\x14\n" +
@@ -1510,12 +1533,13 @@ const file_nopacs_v1_replica_proto_rawDesc = "" +
 	"\vstudy_label\x18\a \x01(\tR\n" +
 	"studyLabel\x12!\n" +
 	"\fseries_label\x18\b \x01(\tR\vseriesLabel\x12\x1a\n" +
-	"\bwithheld\x18\t \x01(\bR\bwithheld\"j\n" +
+	"\bwithheld\x18\t \x01(\bR\bwithheld\"\x93\x01\n" +
 	"\x14VerifySampleResponse\x122\n" +
 	"\aobjects\x18\x01 \x03(\v2\x18.nopacs.v1.SampledObjectR\aobjects\x12\x1e\n" +
 	"\n" +
 	"population\x18\x02 \x01(\x03R\n" +
-	"population2\xae\x05\n" +
+	"population\x12'\n" +
+	"\x0fcounts_withheld\x18\x03 \x01(\bR\x0ecountsWithheld2\xae\x05\n" +
 	"\x0eReplicaService\x12T\n" +
 	"\fListReplicas\x12\x1e.nopacs.v1.ListReplicasRequest\x1a\x1f.nopacs.v1.ListReplicasResponse\"\x03\x90\x02\x01\x12W\n" +
 	"\rAttachReplica\x12\x1f.nopacs.v1.AttachReplicaRequest\x1a .nopacs.v1.AttachReplicaResponse\"\x03\x90\x02\x02\x12W\n" +

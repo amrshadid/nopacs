@@ -274,12 +274,7 @@ archive rule chose.`,
 			return messageOut(a, res, func(w io.Writer) error {
 				rows := make([][]string, 0, len(res.GetHits()))
 				for _, h := range res.GetHits() {
-					rule := h.GetRule()
-					if rule == "" {
-						rule = "(default)"
-					}
-					rows = append(rows, []string{strconv.Itoa(int(h.GetVersion())), phaseWord(h.GetPhase()), rule,
-						strconv.FormatInt(h.GetReceptions(), 10), strconv.FormatInt(h.GetSeries(), 10), a.when(h.GetLastTime())})
+					rows = append(rows, a.routeHitRow(h))
 				}
 				return output.Table(w, a.style(), []string{"VERSION", "PHASE", "RULE", "RECEPTIONS", "SERIES", "LAST"}, rows)
 			})
@@ -287,4 +282,15 @@ archive rule chose.`,
 	}
 	versionFlag(cmd, &version, "the version to count; 0, the default, for every version")
 	return cmd
+}
+
+// routeHitRow is the row of h in "route hits": counts the server withheld
+// (counts_withheld) read "withheld", never 0.
+func (a *app) routeHitRow(h *v1.RouteHit) []string {
+	rule := h.GetRule()
+	if rule == "" {
+		rule = "(default)"
+	}
+	return []string{strconv.Itoa(int(h.GetVersion())), phaseWord(h.GetPhase()), rule,
+		output.Count(h.GetReceptions(), h.GetCountsWithheld()), output.Count(h.GetSeries(), h.GetCountsWithheld()), a.when(h.GetLastTime())}
 }

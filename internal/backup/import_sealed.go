@@ -74,7 +74,7 @@ var dropRules = map[master.SealedKind]dropRule{ //nolint:gosec // G101: command 
 	master.SealedNodeCredential: {done: "the node keeps its sign-in and has no credential, so every retrieve from it is refused", again: func(t string, r []string) string {
 		return "nopacs node update " + t + " " + r[0] + " --credential-file FILE"
 	}},
-	master.SealedWebhookCredential: {end: pauseWebhook, done: "the webhook is paused", again: func(t string, r []string) string {
+	master.SealedWebhookCredential: {end: holdWebhook, done: "the webhook is paused, and is not resumed until its credential is given again or removed", again: func(t string, r []string) string {
 		return "nopacs webhook update " + t + " " + r[0] + " --credential-file FILE"
 	}},
 	master.SealedWebhookSecret: {fresh: freshWebhookSecret, end: pauseWebhook, done: "the webhook is paused, its secret replaced by one nobody holds", again: func(t string, r []string) string {
@@ -113,6 +113,19 @@ func pauseWebhook(ctx context.Context, p tenant.Pipeline, row []string, now time
 		return fault.New(fault.Internal, "backup: this database type keeps no webhooks")
 	}
 	_, err := hooks.PauseWebhook(ctx, row[0], now, audit, nil)
+	return err
+}
+
+// holdWebhook pauses a webhook whose FHIR server credential was left out, in
+// whatever state it was, so that it is not resumed before its credential is
+// given again or removed (tenant.WebhookCredentialHolds): resumed before, it
+// would call its server with none.
+func holdWebhook(ctx context.Context, p tenant.Pipeline, row []string, now time.Time, audit master.AuditEntry) error {
+	hooks, ok := p.(tenant.WebhookCredentialHolds)
+	if !ok {
+		return fault.New(fault.Internal, "backup: this database type cannot hold a webhook for its credential")
+	}
+	_, err := hooks.HoldWebhookCredential(ctx, row[0], now, audit)
 	return err
 }
 

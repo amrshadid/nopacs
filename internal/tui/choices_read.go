@@ -122,7 +122,7 @@ func readMoreChoices(ctx context.Context, cl *client.Client, tenant string, want
 			})
 			var out []pickItem
 			for _, r := range res.GetRules() {
-				out = append(out, pickItem{word: r.GetName(), desc: output.RetentionAction(r.GetAction()) + ", " + num(r.GetStudiesDue()) + " due"})
+				out = append(out, pickItem{word: r.GetName(), desc: output.RetentionAction(r.GetAction()) + ", " + output.Count(r.GetStudiesDue(), r.GetCountsWithheld()) + " due"})
 			}
 			return out, len(res.GetRules()), res.GetNextPageToken(), err
 		}},

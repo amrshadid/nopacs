@@ -1460,14 +1460,15 @@ imports the tenant without those values, and nothing that held one runs without 
 |---|---|---|
 | A sender's credential | turns the sender off | `nopacs sender update TENANT NAME --credential-file FILE --enabled` |
 | A node's credential | keeps the node and its sign-in; a retrieve from it is refused | `nopacs node update TENANT NAME --credential-file FILE` |
-| A webhook's credential | pauses the webhook | `nopacs webhook update TENANT NAME --credential-file FILE`, then `nopacs webhook resume` |
+| A webhook's credential | pauses the webhook, as `credential left out`: a resume is refused until the credential is given again or removed | `nopacs webhook update TENANT NAME --credential-file FILE` (or `--no-credential`), then `nopacs webhook resume` |
 | A webhook's secret | pauses the webhook and puts a secret nobody holds in its place | `nopacs webhook rotate TENANT NAME --overlap 0s`, then `nopacs webhook resume` |
 | A retrieve's selection | cancels the retrieve | `nopacs node retrieve` with the studies |
 | A commitment request | ends it as undelivered | the device asks again |
 | A worklist step | removes the step | `nopacs worklist create TENANT --file STEP.json` |
 
-A webhook that lost both is resumed only after both are given: resumed without its credential,
-it calls the FHIR server without one. The output names each value with its command, the import's
+A webhook that lost both is resumed only after both are given. A resume before its credential is
+given again, or removed with `--no-credential`, or the webhook taken out of the FHIR server mode,
+is refused (`FAILED_PRECONDITION`), so it never calls the FHIR server without one. The output names each value with its command, the import's
 audit entry lists them, and the tenant's own log holds an entry for each. The tenant's naming, UID
 and date secrets and the credentials of its storages are never left out: an export in which one of
 them does not open is refused with the flag too.

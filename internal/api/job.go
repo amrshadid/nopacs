@@ -47,16 +47,36 @@ type jobViews struct {
 	// quota, read once (quotaRead) for the jobs of one answer.
 	quota     string
 	quotaRead bool
+	// masked says the answer is a masked key's; withheld, read once
+	// (withheldRead) for the jobs of one answer, whether the tenant's
+	// totals are withheld from it (countsWithheld).
+	masked, withheld, withheldRead bool
 }
 
 // newJobViews returns the views of the jobs of the tenant named tenantName,
-// whose pipeline is p.
-func (c *core) newJobViews(p tenant.Pipeline, tenantName string) *jobViews {
-	return &jobViews{c: c, p: p, tenantName: tenantName, held: map[string]string{}}
+// whose pipeline is p, for the caller of d.
+func (c *core) newJobViews(d access.Decision, p tenant.Pipeline, tenantName string) *jobViews {
+	return &jobViews{c: c, p: p, tenantName: tenantName, held: map[string]string{}, masked: d.Masked()}
 }
 
-// message returns j as the contract writes it.
+// message returns j as the contract writes it, its counts withheld from a
+// masked key when they may count what it may not read (withholdJobCounts).
 func (v *jobViews) message(ctx context.Context, j tenant.Job) *v1.Job {
+	m := v.view(ctx, j)
+	if v.masked && !jobCountsReadable(j) {
+		if !v.withheldRead {
+			v.withheld, v.withheldRead = v.c.countsWithheld(ctx, v.p), true
+		}
+		if v.withheld {
+			withholdJobCounts(m)
+		}
+	}
+	return m
+}
+
+// view returns j as the contract writes it, with what its kind's own rows
+// add.
+func (v *jobViews) view(ctx context.Context, j tenant.Job) *v1.Job {
 	if j.Kind == tenant.JobDispose {
 		m := jobMessage(j, "")
 		if dp, ok := v.p.(tenant.Disposal); ok {
@@ -193,7 +213,7 @@ func (s jobService) serveCreateJob(ctx context.Context, req *v1.CreateJobRequest
 	if first, err := c.repeatOf(ctx, d, st, req); err != nil {
 		return nil, c.failIn(d, st, err)
 	} else if first != "" && req.GetSendBatch() != nil {
-		out, err := s.repeatedBatch(ctx, p, req.GetTenant(), first)
+		out, err := s.repeatedBatch(ctx, d, p, req.GetTenant(), first)
 		if err != nil {
 			return nil, c.failIn(d, st, err)
 		}
@@ -205,7 +225,7 @@ func (s jobService) serveCreateJob(ctx context.Context, req *v1.CreateJobRequest
 			return nil, c.failIn(d, st, err)
 		}
 		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
-		return &v1.CreateJobResponse{Job: hideImportPaths(d, c.newJobViews(p, req.GetTenant()).message(ctx, out))}, nil
+		return &v1.CreateJobResponse{Job: hideImportPaths(d, c.newJobViews(d, p, req.GetTenant()).message(ctx, out))}, nil
 	}
 	if req.GetImportJob() != nil {
 		return s.createImportJob(ctx, d, p, st, req)
@@ -259,7 +279,7 @@ func (s jobService) serveCreateJob(ctx context.Context, req *v1.CreateJobRequest
 		return nil, c.failIn(d, st, err)
 	}
 	c.sendersChanged(req.GetTenant())
-	return &v1.CreateJobResponse{Job: c.newJobViews(p, req.GetTenant()).message(ctx, out)}, nil
+	return &v1.CreateJobResponse{Job: c.newJobViews(d, p, req.GetTenant()).message(ctx, out)}, nil
 }
 
 // GetJob answers one job, with its counts now.
@@ -290,13 +310,17 @@ func (s jobService) GetJob(ctx context.Context, req *v1.GetJobRequest) (*v1.GetJ
 			return nil, c.failIn(d, st, err)
 		}
 	}
-	m := hideImportPaths(d, c.newJobViews(p, req.GetTenant()).message(ctx, out))
+	m := hideImportPaths(d, c.newJobViews(d, p, req.GetTenant()).message(ctx, out))
 	if err := s.withImportMap(ctx, d, p, out, m); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
 	for _, t := range tallies {
 		m.Tallies = append(m.Tallies, &v1.JobTally{Key: t.Key, Count: t.Count})
+	}
+	if m.GetCounts().GetCountsWithheld() {
+		// The tallies count the same work as the counts withheld.
+		withholdJobCounts(m)
 	}
 	return &v1.GetJobResponse{Job: m}, nil
 }
@@ -360,7 +384,7 @@ func (s jobService) ListJobs(ctx context.Context, req *v1.ListJobsRequest) (*v1.
 		return nil, c.failIn(d, st, listError(err, page.Cursor))
 	}
 	c.done(d, st)
-	views := c.newJobViews(p, req.GetTenant())
+	views := c.newJobViews(d, p, req.GetTenant())
 	out := &v1.ListJobsResponse{Jobs: make([]*v1.Job, 0, len(items)), NextPageToken: next}
 	for _, it := range items {
 		out.Jobs = append(out.Jobs, hideImportPaths(d, views.message(ctx, it)))
@@ -399,7 +423,7 @@ func (s jobService) CancelJob(ctx context.Context, req *v1.CancelJobRequest) (*v
 		// are told at once, not at the supervisor's next round.
 		c.receiversChanged(req.GetTenant())
 	}
-	return &v1.CancelJobResponse{Job: c.newJobViews(p, req.GetTenant()).message(ctx, out)}, nil
+	return &v1.CancelJobResponse{Job: c.newJobViews(d, p, req.GetTenant()).message(ctx, out)}, nil
 }
 
 // RetryJob makes a new job of what an ended job did not send; a job
@@ -450,7 +474,7 @@ func (s jobService) RetryJob(ctx context.Context, req *v1.RetryJobRequest) (*v1.
 		return nil, c.failIn(d, st, err)
 	}
 	c.sendersChanged(req.GetTenant())
-	views := c.newJobViews(p, req.GetTenant())
+	views := c.newJobViews(d, p, req.GetTenant())
 	return &v1.RetryJobResponse{Job: views.message(ctx, ended), Retry: views.message(ctx, retry)}, nil
 }
 

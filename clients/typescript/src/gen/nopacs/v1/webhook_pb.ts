@@ -1538,8 +1538,11 @@ export const WebhookService: GenService<{
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant; also a
    * masked key), invalid, not found (the tenant has no webhook with that
-   * name), precondition (an expired webhook without from_now), unavailable
-   * (the tenant's database does not answer, or the tenant is not ready).
+   * name), precondition (an expired webhook without from_now; a webhook
+   * paused for a credential its tenant's import left out,
+   * WEBHOOK_REASON_CREDENTIAL_LEFT_OUT, until UpdateWebhook gives it again
+   * or removes it), unavailable (the tenant's database does not answer, or
+   * the tenant is not ready).
    *
    * @generated from rpc nopacs.v1.WebhookService.ResumeWebhook
    */

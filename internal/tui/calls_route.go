@@ -212,9 +212,7 @@ func routeHitsPage(c *ctx, owner, gen int, tenant, receiver string, version int3
 		return answer(res, err, func(r *v1.GetRouteHitsResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetHits()))
 			for _, h := range r.GetHits() {
-				rule := whenOr(h.GetRule(), "(default)")
-				rows = append(rows, row{cells: []string{strconv.Itoa(int(h.GetVersion())), rulePhaseWord(h.GetPhase()), rule, itoa(h.GetReceptions()), itoa(h.GetSeries()),
-					listTime(h.GetLastTime(), loc)}, ref: h})
+				rows = append(rows, routeHitRow(h, loc))
 			}
 			return pageMsg{gen: gen, rows: rows}
 		})
@@ -350,4 +348,12 @@ func dryRunLines(c *ctx, ref any) []pair {
 			", would go by " + would + ", would forward by " + output.Dash(fwd)})
 	}
 	return ps
+}
+
+// routeHitRow is the row of h in the route hits list: counts the server
+// withheld (counts_withheld) read "withheld", never 0.
+func routeHitRow(h *v1.RouteHit, loc *time.Location) row {
+	rule := whenOr(h.GetRule(), "(default)")
+	return row{cells: []string{strconv.Itoa(int(h.GetVersion())), rulePhaseWord(h.GetPhase()), rule, output.Count(h.GetReceptions(), h.GetCountsWithheld()), output.Count(h.GetSeries(), h.GetCountsWithheld()),
+		listTime(h.GetLastTime(), loc)}, ref: h}
 }

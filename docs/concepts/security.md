@@ -2,7 +2,7 @@
 
 <!-- description: Keys, grants and roles, the audit log, network rules and encrypted secrets: who may do what in nopacs, and what the record proves. -->
 
-[Documentation index](../README.md) · [What an archive is made of](archive.md) · [Running nopacs](../operate/running.md) · [De-identification](deidentification.md)
+[Documentation index](../README.md) · [What an archive is made of](archive.md) · [Running nopacs](../operate/running.md) · [De-identification](deidentification.md) · [The threat model](threat-model.md)
 
 Who may do what, how that is recorded, and what the record can and cannot prove.
 The commands are in [the command line](../use/command-line.md); the contract of
@@ -10,6 +10,9 @@ every method says which role it needs. nopacs is built to meet the technical
 requirements of HIPAA and GDPR (access control, audit, de-identification,
 encryption of its own secrets and backups); it makes no legal claim, and whether a
 deployment is compliant is its institution's to say.
+
+What is protected from whom, at which boundaries, and the test or proof of each
+control, threat by threat, is in [the threat model](threat-model.md).
 
 ## Keys
 
@@ -126,6 +129,33 @@ from its files (the study and series UIDs, the study date, the modality, the
 series description and number): they are empty, `values_withheld` is true, and the
 command line prints "withheld". A filter on such a value never matches a
 study or series archived as received, and an order by one lists them last.
+While the tenant's mask is off, it is also answered no total of what the tenant
+holds, since a total counts what was archived as received and the difference
+would tell how much there is: the status's counts, storages, replicas, quota and
+retention; a storage's use, a replica's series and a sample's population; a
+retention rule's studies due; a search attribute's series skipped; the
+coverage report's series and instances; route hits of a receiver that does not
+de-identify; the counts of every job but a change of topics by search it made
+itself; and, for an admin's key, the counts of a change of retention rules'
+preview, of a hold of the whole tenant or of a row the catalog withholds, of a
+delete of a patient or a study that holds such a row, and the series a storage
+switch finds not in step; and the counts of a correction (its answer,
+GetCorrection and ListCorrections), and of a batch delete's target
+(ListDeleteBatchTargets), when a place it touched holds such a row or the
+catalog no longer holds any of them, as after a delete. Each is answered as 0 with
+`counts_withheld` true, and the command line and the program print "withheld"
+in its place. Lists leave such rows out rather than mark them, since their
+length would count them: a sample of a storage is drawn from the objects the
+key may read alone, and the studies due, like the studies a rule change would
+move, name only those the catalog answers it; a page of the studies due is
+read on past the studies left out, up to 100 reads of the store a call, so it
+comes back short only at the end of the list or past that bound. Its event stream carries the same
+events with those counts cleared and marked: a storage's space, the quota, a
+replica behind, a storage switched, a catalog rebuilt, a storage commitment,
+another key's download package, and a job's steps and progress; its own
+packages keep their counts, as the downloads service answers them. The counts
+of quarantine and of the incoming area stay, as do bounds, settings and the
+counts of the audit log, which an admin's key reads whole.
 In the interactive program a masked key's holder who opens such a series is told
 why it has no instances list and no download ("a masked key is never answered an
 original value"), instead of meeting an empty list or a failed download.
@@ -164,7 +194,8 @@ senders its masked keys may make a send job to (empty by default, so none), a
 listed sender marked `--allow-identified` is still refused, and only a person
 changes the list ([Sending](../use/sending.md#sending-with-a-masked-key)). A send job's retry and
 resume are held to the same list. Nor does it delete in
-bulk: a batch delete, its preview and the resume of one are refused to it
+bulk: a batch delete, its preview and the resume of one, and a retention
+disposal and its preview, are refused to it
 (`PERMISSION_DENIED`, "a masked key may not delete in bulk; a person does"); how
 much of the archive goes at once is a person's choice too.
 
@@ -313,6 +344,15 @@ interactive program does, on every call) has an identical read that succeeds
 within a minute of the last one written counted instead of written; the next
 entry written carries `repeated_reads` with the count. Changes, refusals and
 failures are always written.
+
+A caller may name the run its requests belong to, an assistant's session or a
+pipeline's run, in the header `Nopacs-Client-Run` (1 to 128 bytes of printable
+ASCII; any other value is refused as invalid before the request runs; `nopacs mcp
+--client-run` sends it). Each entry of the request carries it as `client_run`,
+shown in `nopacs audit list`'s CLIENT RUN column, unless the method's own details
+fill the entry. **It is the caller's claim**: nothing checks it, it is never used to
+judge access, a grant or the mask, and it proves nothing of who made the request,
+which the key does.
 
 `nopacs audit list` reads the log; `--exclude-reads` leaves out the reads that
 succeeded, `--request-id` lists one request's entries, `--object` lists the

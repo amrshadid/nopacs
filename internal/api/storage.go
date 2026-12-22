@@ -397,6 +397,11 @@ func (s storageService) GetStorage(ctx context.Context, req *v1.GetStorageReques
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
+	if c.maskedTotals(ctx, d, st) {
+		// What is archived on it counts every series, those archived as
+		// received too.
+		uses.ArchivedBytes, uses.ArchivedSeries, uses.CountsWithheld = 0, 0, true
+	}
 	return &v1.GetStorageResponse{Storage: storageMessage(out), Uses: uses}, nil
 }
 

@@ -4,13 +4,17 @@ package servecmd
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/amrshadid/nopacs/internal/api/codes"
 	"github.com/amrshadid/nopacs/internal/backup"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/driver"
@@ -78,9 +82,78 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.`,
 	return cmd
 }
 
+// ExitFinishedEarlier is the status "key rotate" exits with when it only
+// finished an earlier rotation: every value it found left under an older
+// version is sealed under the newest, and no version was added. A script that
+// rotates because the key file may have been seen tells it from 0 (a version
+// was added) without reading the output, and runs the command again.
+const ExitFinishedEarlier = 11
+
+// exitStatus ends a command that did its work with a status other than 0,
+// and prints no error line: what it did is already printed.
+type exitStatus struct{ code int }
+
+// Error says which status it is, for a log.
+func (e *exitStatus) Error() string { return "exit status " + strconv.Itoa(e.code) }
+
+// rotationJSON is what "key rotate --json" prints.
+type rotationJSON struct {
+	// AddedVersion says the key file got a new version; FinishedEarlier
+	// that the run only finished an earlier rotation and added none.
+	AddedVersion    bool `json:"addedVersion"`
+	FinishedEarlier bool `json:"finishedEarlier"`
+	// Version is the key version that seals now, and Resealed how many
+	// values this run sealed again under it.
+	Version  uint32 `json:"version"`
+	Resealed int64  `json:"resealed"`
+	// KeyFile is the key file's path; Older counts the values left under an
+	// older version, and TenantsLeft names the tenants whose database could
+	// not be read.
+	KeyFile     string   `json:"keyFile"`
+	Older       int64    `json:"valuesOlder"`
+	TenantsLeft []string `json:"tenantsLeft"`
+}
+
+// rotationFailed is what "key rotate --json" writes on standard error when
+// the rotation fails or leaves a tenant: the error document of the command
+// line's --json (nopacs), so a script reads both programs' failures alike.
+type rotationFailed struct {
+	Error rotationError `json:"error"`
+}
+
+// rotationError is the error itself: the line the command writes without
+// --json, the exit status, the API code and general reason of its kind.
+type rotationError struct {
+	Message  string `json:"message"`
+	ExitCode int    `json:"exitCode"`
+	Code     string `json:"code"`
+	Reason   string `json:"reason"`
+	Domain   string `json:"domain"`
+}
+
+// printRotationFailed writes err as the error document of rotationFailed,
+// and returns the status the command exits with, which it carries.
+func printRotationFailed(w io.Writer, err error) error {
+	code := codes.Code(fault.KindOf(err))
+	status := fault.ExitCodeOf(err)
+	doc := rotationFailed{Error: rotationError{Message: output.Clean(fault.Message(err)), ExitCode: status, Code: code.String(),
+		Reason: codes.General(code), Domain: codes.Domain}}
+	b, jerr := json.Marshal(doc)
+	if jerr != nil {
+		return jerr
+	}
+	if _, werr := fmt.Fprintf(w, "{\"schemaVersion\":%d,%s\n", output.SchemaVersion, b[1:]); werr != nil {
+		return werr
+	}
+	return &exitStatus{code: status}
+}
+
 // keyRotate returns "key rotate".
 func keyRotate(opts Options) *cobra.Command {
-	var masterEnv string
+	var (
+		masterEnv string
+		asJSON    bool
+	)
 	cmd := &cobra.Command{
 		Use:   "rotate",
 		Short: "Add a new version to the installation key file and seal every secret again under it",
@@ -132,29 +205,66 @@ replica. Each is previewed again.
 If a value does not open, the command prints its tenant and place, and what to
 do about it with the server started.
 
+It exits 0 when it added a version, and 11 when it only finished an earlier
+rotation and added none: run it again then if you rotate because someone may
+have seen the key file. With --json it prints one JSON document of what it did
+instead of the text (schemaVersion, addedVersion, finishedEarlier, version,
+resealed, keyFile, valuesOlder, tenantsLeft), with the same exit status, as
+nopacs's --json names its fields; a rotation that fails, or leaves a tenant,
+writes its error as one JSON line on standard error instead of the line, in
+the shape nopacs --json gives its errors (schemaVersion, then error with
+message, exitCode, code, reason and domain).
+
 The data directory is --data-dir, or NOPACS_DATA_DIR.`,
-		Example: `  nopacs-server key rotate --data-dir /var/lib/nopacs`,
-		Args:    cobra.NoArgs,
+		Example: `  nopacs-server key rotate --data-dir /var/lib/nopacs
+  nopacs-server key rotate --data-dir /var/lib/nopacs --json`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return withStopped(cmd, opts, masterEnv, func(ctx context.Context, cfg keyrotate.Config) error {
+			err := withStopped(cmd, opts, masterEnv, func(ctx context.Context, cfg keyrotate.Config) error {
 				res, err := keyrotate.Rotate(ctx, cfg)
 				if err != nil {
-					if len(res.After.Unopened) > 0 {
+					if len(res.After.Unopened) > 0 && !asJSON {
 						if perr := printKeyReport(opts.Stdout, res.After); perr != nil {
 							return perr
 						}
 					}
 					return err
 				}
-				if err := printRotation(opts.Stdout, cfg.KeyFile, res); err != nil {
+				if asJSON {
+					err = printRotationJSON(opts.Stdout, cfg.KeyFile, res)
+				} else {
+					err = printRotation(opts.Stdout, cfg.KeyFile, res)
+				}
+				if err != nil {
 					return err
 				}
-				return tenantsLeft(res.After, "was left under an older version; bring its database back and run key rotate again")
+				if err := tenantsLeft(res.After, "was left under an older version; bring its database back and run key rotate again"); err != nil {
+					return err
+				}
+				if !res.Added {
+					return &exitStatus{code: ExitFinishedEarlier}
+				}
+				return nil
 			})
+			if _, done := errors.AsType[*exitStatus](err); err != nil && asJSON && !done {
+				return printRotationFailed(opts.Stderr, err)
+			}
+			return err
 		},
 	}
 	masterEnvFlag(cmd, &masterEnv)
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print one JSON document of what the rotation did instead of the text, for a script")
 	return cmd
+}
+
+// printRotationJSON prints what a rotation did as one JSON document.
+func printRotationJSON(w io.Writer, keyFile string, res keyrotate.Result) error {
+	left := res.After.Left()
+	if left == nil {
+		left = []string{}
+	}
+	return output.JSONValue(w, rotationJSON{AddedVersion: res.Added, FinishedEarlier: !res.Added, Version: res.Version, Resealed: res.Resealed,
+		KeyFile: keyFile, Older: res.After.Older(), TenantsLeft: left})
 }
 
 // masterEnvFlag adds --master-env to cmd.

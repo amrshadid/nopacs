@@ -120,7 +120,7 @@ func (s jobService) createSendBatch(ctx context.Context, d access.Decision, p te
 		return nil, c.failIn(d, st, err)
 	}
 	c.sendersChanged(req.GetTenant())
-	views := c.newJobViews(p, req.GetTenant())
+	views := c.newJobViews(d, p, req.GetTenant())
 	out := &v1.CreateJobResponse{Jobs: make([]*v1.Job, 0, len(made))}
 	for _, j := range made {
 		out.Jobs = append(out.Jobs, views.message(ctx, j))
@@ -242,15 +242,15 @@ func (s jobService) searchTargets(ctx context.Context, d access.Decision, p tena
 	}
 }
 
-// repeatedBatch answers a batch send sent again with its request id: the
+// repeatedBatch answers, for the caller of d, a batch send sent again with its request id: the
 // jobs the first made, whose ids are the first's base followed by "-1",
 // "-2" and so on, read in turn until one is not there.
-func (s jobService) repeatedBatch(ctx context.Context, p tenant.Pipeline, tenantName, first string) (*v1.CreateJobResponse, error) {
+func (s jobService) repeatedBatch(ctx context.Context, d access.Decision, p tenant.Pipeline, tenantName, first string) (*v1.CreateJobResponse, error) {
 	base, ok := strings.CutSuffix(first, "-1")
 	if !ok {
 		return nil, fault.New(fault.Internal, "api: a batch send's first job has no batch id")
 	}
-	views := s.c.newJobViews(p, tenantName)
+	views := s.c.newJobViews(d, p, tenantName)
 	out := &v1.CreateJobResponse{}
 	for i := 1; i <= tenant.MaxSendBatch; i++ {
 		j, err := p.Job(ctx, base+"-"+strconv.Itoa(i))

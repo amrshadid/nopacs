@@ -81,16 +81,20 @@ func coverageSummary(c *ctx, m coveragePageMsg) string {
 	if rep == nil {
 		return text + "No coverage report yet; tab, then refresh, builds one."
 	}
+	withheld := rep.GetCountsWithheld()
 	made := "complete"
-	if rep.GetSeriesSkipped() > 0 {
+	switch {
+	case withheld:
+		made = "its counts of series and instances withheld"
+	case rep.GetSeriesSkipped() > 0:
 		made = "partial: " + itoa(rep.GetSeriesSkipped()) + " series could not be read"
 	}
 	when := listTime(rep.GetEndTime(), c.loc)
 	if len(when) > 16 {
 		when = when[:16]
 	}
-	text += "Made " + when + ", " + made + "; " + itoa(rep.GetSeriesRead()) + " series read, " +
-		itoa(rep.GetInstances()) + " instances (" + itoa(rep.GetInstancesRecorded()) + " with a record), " + itoa(rep.GetDistinctElements()) + " elements"
+	text += "Made " + when + ", " + made + "; " + output.Count(rep.GetSeriesRead(), withheld) + " series read, " +
+		output.Count(rep.GetInstances(), withheld) + " instances (" + itoa(rep.GetInstancesRecorded()) + " with a record), " + itoa(rep.GetDistinctElements()) + " elements"
 	if rep.GetInstancesCapped() > 0 || rep.GetElementsNotListed() > 0 {
 		text += "; " + itoa(rep.GetElementsNotListed()) + " occurrences not listed"
 	}
@@ -109,12 +113,18 @@ func coveragePairs(c *ctx, m coveragePageMsg) []pair {
 	if rep == nil {
 		return append(ps, pair{"Report", "none yet; tab, then refresh, builds one"})
 	}
+	withheld := rep.GetCountsWithheld()
 	made := "complete"
-	if rep.GetSeriesSkipped() > 0 {
+	switch {
+	case withheld:
+		made = "its counts of series and instances withheld"
+	case rep.GetSeriesSkipped() > 0:
 		made = "partial: " + num(rep.GetSeriesSkipped()) + " series could not be read"
 	}
 	seriesList := num(rep.GetSeriesRead()) + " read"
-	if total := rep.GetSeriesRead() + rep.GetSeriesSkipped(); total > 0 {
+	if withheld {
+		seriesList = output.Withheld
+	} else if total := rep.GetSeriesRead() + rep.GetSeriesSkipped(); total > 0 {
 		seriesList = percentBar(rep.GetSeriesRead(), total, barCells) + "  " + num(rep.GetSeriesRead()) + " of " + num(total) + " read"
 	}
 	elements := num(rep.GetDistinctElements()) + " without a rule"
@@ -124,7 +134,7 @@ func coveragePairs(c *ctx, m coveragePageMsg) []pair {
 	return append(ps,
 		pair{"Report", "made " + listTime(rep.GetEndTime(), c.loc) + ", " + made},
 		pair{"Series", seriesList},
-		pair{"Instances", num(rep.GetInstances()) + " (" + num(rep.GetInstancesRecorded()) + " with a record)"},
+		pair{"Instances", output.Count(rep.GetInstances(), withheld) + " (" + num(rep.GetInstancesRecorded()) + " with a record)"},
 		pair{"Elements", elements})
 }
 

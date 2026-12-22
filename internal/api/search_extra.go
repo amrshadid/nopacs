@@ -127,7 +127,7 @@ func (s searchService) AddSearchAttribute(ctx context.Context, req *v1.AddSearch
 	out := &v1.AddSearchAttributeResponse{Attribute: extraAttributeMessage(x.Extra)}
 	if job.ID != "" {
 		c.sendersChanged(req.GetTenant()) // a quiet tenant's job loops start the fill now
-		out.Job = c.newJobViews(p, req.GetTenant()).message(ctx, job)
+		out.Job = c.newJobViews(d, p, req.GetTenant()).message(ctx, job)
 	}
 	return out, nil
 }
@@ -165,7 +165,7 @@ func (s searchService) RemoveSearchAttribute(ctx context.Context, req *v1.Remove
 		return nil, c.failWith(d, st, facts, err)
 	}
 	c.sendersChanged(req.GetTenant()) // a quiet tenant's job loops start the removal now
-	return &v1.RemoveSearchAttributeResponse{Job: c.newJobViews(p, req.GetTenant()).message(ctx, job)}, nil
+	return &v1.RemoveSearchAttributeResponse{Job: c.newJobViews(d, p, req.GetTenant()).message(ctx, job)}, nil
 }
 
 // extraAttributeMessage returns an extra attribute as ListSearchAttributes

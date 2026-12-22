@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -98,7 +97,7 @@ func (a *app) ruleDetails(r *v1.RetentionRule) []output.Pair {
 		{Label: "Keep at least", Value: output.RetentionPeriod(r.GetKeepAtLeast())},
 		{Label: "Due after", Value: output.RetentionPeriod(r.GetDisposeAfter())},
 		{Label: "Action", Value: output.RetentionAction(r.GetAction())},
-		{Label: "Studies due now", Value: strconv.FormatInt(r.GetStudiesDue(), 10)},
+		{Label: "Studies due now", Value: output.Count(r.GetStudiesDue(), r.GetCountsWithheld())},
 		{Label: "Created", Value: a.when(r.GetCreateTime())},
 		{Label: "Changed", Value: a.when(r.GetUpdateTime())},
 	}
@@ -371,7 +370,7 @@ its action and how many studies are due under it now.`,
 				rows := make([][]string, 0, len(rules))
 				for _, r := range rules {
 					rows = append(rows, []string{output.Clean(r.GetName()), output.Clean(output.RetentionSelector(r.GetSelector())), output.RetentionPeriod(r.GetKeepAtLeast()),
-						output.RetentionPeriod(r.GetDisposeAfter()), output.RetentionAction(r.GetAction()), strconv.FormatInt(r.GetStudiesDue(), 10)})
+						output.RetentionPeriod(r.GetDisposeAfter()), output.RetentionAction(r.GetAction()), output.Count(r.GetStudiesDue(), r.GetCountsWithheld())})
 				}
 				return a.write(func(w io.Writer) error {
 					return output.Table(w, a.style(), []string{"NAME", "MATCHES", "KEEP AT LEAST", "DUE AFTER", "ACTION", "DUE NOW"}, rows)

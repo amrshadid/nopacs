@@ -84,7 +84,7 @@ func (s correctionService) ListCorrections(ctx context.Context, req *v1.ListCorr
 		if err != nil {
 			return nil, c.failIn(d, st, listError(err, page.Cursor))
 		}
-		w := withholderFor(ctx, d, p)
+		w := c.correctionWithholder(ctx, d, p, st)
 		for _, it := range items {
 			out.Corrections = append(out.Corrections, w.correction(it, false))
 		}
@@ -120,7 +120,7 @@ func (s correctionService) GetCorrection(ctx context.Context, req *v1.GetCorrect
 		return nil, c.failIn(d, st, correctionError(err))
 	}
 	c.done(d, st)
-	return &v1.GetCorrectionResponse{Correction: withholderFor(ctx, d, p).correction(out, true)}, nil
+	return &v1.GetCorrectionResponse{Correction: c.correctionWithholder(ctx, d, p, st).correction(out, true)}, nil
 }
 
 // ListScrubFindings answers a page of what scrubs found in a tenant.

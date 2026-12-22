@@ -41,7 +41,7 @@ func (s deidService) GetCoverage(ctx context.Context, req *v1.GetCoverageRequest
 	if running, ok, err := p.DeidCoverageInProgress(ctx); err != nil {
 		return nil, c.failIn(d, st, err)
 	} else if ok {
-		out.Refreshing = c.newJobViews(p, req.GetTenant()).message(ctx, running)
+		out.Refreshing = c.newJobViews(d, p, req.GetTenant()).message(ctx, running)
 	}
 	rep, found, err := p.DeidCoverageReport(ctx)
 	if err != nil {
@@ -77,6 +77,11 @@ func (s deidService) GetCoverage(ctx context.Context, req *v1.GetCoverageRequest
 		JobId: rep.JobID, EndTime: timestamppb.New(rep.Ended), SeriesRead: rep.Series, SeriesSkipped: rep.SeriesSkipped,
 		Instances: rep.Instances, InstancesRecorded: rep.Recorded, InstancesCapped: rep.Capped, ElementsNotListed: rep.NotListed,
 		DistinctElements: rep.Elements,
+	}
+	if c.maskedTotals(ctx, d, st) {
+		// These count every instance, those archived as received too.
+		r := out.Report
+		r.SeriesRead, r.SeriesSkipped, r.Instances, r.InstancesCapped, r.CountsWithheld = 0, 0, 0, 0, true
 	}
 	out.Elements = make([]*v1.CoverageElement, len(items))
 	for i, e := range items {
@@ -154,5 +159,5 @@ func (s deidService) RefreshCoverage(ctx context.Context, req *v1.RefreshCoverag
 		return nil, c.failWith(d, st, facts, err)
 	}
 	c.sendersChanged(req.GetTenant()) // a quiet tenant's job loops build the report now
-	return &v1.RefreshCoverageResponse{Job: c.newJobViews(p, req.GetTenant()).message(ctx, job)}, nil
+	return &v1.RefreshCoverageResponse{Job: c.newJobViews(d, p, req.GetTenant()).message(ctx, job)}, nil
 }

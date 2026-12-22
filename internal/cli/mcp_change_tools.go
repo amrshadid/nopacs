@@ -84,7 +84,7 @@ var mcpChangeTools = []mcpChangeTool{
 		[]string{"profile", "deid"}, false, true},
 	{toolRoutes, "Routing rule sets", "Store a receiver's routing rule set from a document, dry-run it over archived studies, explain how an archived instance is routed. Activating a version is left to a person, as it may start forwards.",
 		[]string{"route"}, false, false},
-	{toolRetention, "Retention and holds", "Create, update and delete retention rules (--test-only first shows what the change would make due, by month, saving nothing); dispose of what a rule makes due, or of exactly the studies named with --study (--preview first, then --confirm with the server's token); confirm the clock after a jump; place and release holds.",
+	{toolRetention, "Retention and holds", "Create, update and delete retention rules (--test-only first shows what the change would make due, by month, saving nothing); confirm the clock after a jump; place and release holds.",
 		[]string{"retention", "hold"}, true, false},
 	{toolQuarantine, "Quarantine and receptions", "Release or reject a held file, one at a time; retry or discard a failed reception.",
 		[]string{"quarantine", "reception"}, true, false},

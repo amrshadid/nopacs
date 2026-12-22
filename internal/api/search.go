@@ -234,6 +234,7 @@ func (s searchService) ListSearchAttributes(ctx context.Context, req *v1.ListSea
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
+	withheld := c.maskedTotals(ctx, d, st)
 	out := &v1.ListSearchAttributesResponse{}
 	described := map[string]search.Description{}
 	for _, d := range search.Descriptions() {
@@ -248,6 +249,12 @@ func (s searchService) ListSearchAttributes(ctx context.Context, req *v1.ListSea
 		out.Attributes = append(out.Attributes, &v1.SearchAttribute{Field: a.Field, Ready: a.Ready, SeriesSkipped: a.SeriesSkipped,
 			Description: d.Text, Kind: d.Kind, Example: d.Example, Multi: d.Multi, Aliases: d.Aliases, AliasLevel: d.AliasLevel,
 			Sortable: sortable(a.Field, query.LevelSeries), State: state})
+		if withheld {
+			// The series a backfill could not read count those archived as
+			// received too.
+			last := out.Attributes[len(out.Attributes)-1]
+			last.SeriesSkipped, last.CountsWithheld = 0, true
+		}
 	}
 	for _, x := range extras {
 		out.Attributes = append(out.Attributes, extraAttributeMessage(x.Extra))

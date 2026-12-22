@@ -66,12 +66,19 @@ const (
 	// MaxWebhookBody: it is never cut, so the webhook waits for a person to
 	// skip it.
 	WebhookReasonBodyTooLarge WebhookReason = "body_too_large"
+	// WebhookReasonCredentialLeftOut is a webhook to a FHIR server whose
+	// bearer credential an import left out, since the export's transfer key
+	// did not open it (WebhookCredentialHolds). It is not resumed until a
+	// change names its credential, given again or removed, or takes it out
+	// of the FHIR server mode (WebhookChange.Apply): resumed before, it
+	// would call its server with no credential at all.
+	WebhookReasonCredentialLeftOut WebhookReason = "credential_left_out" //nolint:gosec // G101: the name of a reason, not a credential.
 )
 
 // webhookReasons maps each state that is not active to the reasons it may
 // carry.
 var webhookReasons = map[WebhookState][]WebhookReason{
-	WebhookPaused:   {WebhookReasonRequested, WebhookReasonAttemptsRanOut, WebhookReasonBodyTooLarge},
+	WebhookPaused:   {WebhookReasonRequested, WebhookReasonAttemptsRanOut, WebhookReasonBodyTooLarge, WebhookReasonCredentialLeftOut},
 	WebhookExpired:  {WebhookReasonCursorExpired},
 	WebhookDisabled: {WebhookReasonGone},
 }
@@ -385,6 +392,30 @@ type WebhookControls interface {
 	// refuses; its attempts and failures start again, its state stays.
 	// The store adds the detail DetailWebhookSkipped.
 	SkipWebhookEvent(ctx context.Context, name, from, to string, skipped EventType, now time.Time, audit master.AuditEntry, guard Guard) (Webhook, error)
+}
+
+// WebhookCredentialHolds is what an import uses on a webhook whose bearer
+// credential it left out, since the export's transfer key did not open it:
+// HoldWebhookCredential pauses it, whatever its state, with
+// WebhookReasonCredentialLeftOut, which ResumeWebhook refuses
+// (Webhook.ResumeRefusal) until a change names the credential, given again
+// or removed, or takes the webhook out of the FHIR server mode. Its
+// webhook_health event is written in its transaction when its state or
+// reason changes.
+type WebhookCredentialHolds interface {
+	HoldWebhookCredential(ctx context.Context, name string, now time.Time, audit master.AuditEntry) (Webhook, error)
+}
+
+// ResumeRefusal returns why w may not be resumed now, nil when it may: a
+// webhook whose credential an import left out would call its FHIR server
+// with none, so it waits for its credential (WebhookReasonCredentialLeftOut).
+func (w Webhook) ResumeRefusal() error {
+	if w.Reason != WebhookReasonCredentialLeftOut {
+		return nil
+	}
+	return Precondition("the webhook's FHIR server credential was left out when its tenant was imported, and resumed it would call the server " +
+		"with none: give the credential again (nopacs webhook update TENANT " + w.Name + " --credential-file FILE), or remove it " +
+		"(--no-credential), then resume it")
 }
 
 // WebhookDeliveries are the delivery worker's reads and writes.

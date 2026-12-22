@@ -153,6 +153,10 @@ type Decision struct {
 	// requestID is the id the caller gave the request (WithClientRequestID),
 	// carried by every entry made from d.
 	requestID string
+	// clientRun is the run the caller said the request belongs to
+	// (WithClientRun), carried by every entry made from d where there is
+	// room (withClientRun); never used to judge anything.
+	clientRun string
 	// fingerprint is the keyed digest of the request requestID came with
 	// (WithClientRequestFingerprint), carried by every entry made from d
 	// for its store to keep with the claim, never in the log.
@@ -257,6 +261,10 @@ func (d Decision) Entry(outcome master.Outcome, reason string, facts Facts) mast
 	e.Outcome = outcome
 	e.Reason = auditText(reason, master.MaxAuditReasonLength)
 	e = facts.apply(e)
+	if facts.Details != nil {
+		// The handler's details took the check's place, the run with them.
+		e.Details = withClientRun(e.Details, d.clientRun)
+	}
 	if d.requestID != "" {
 		e = e.WithDetails(master.DetailClientRequestID, d.requestID)
 		e.ClaimFingerprint = d.fingerprint

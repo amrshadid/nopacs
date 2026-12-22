@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"slices"
 	"strconv"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -59,6 +60,35 @@ func rulePreviewMessage(p tenant.RetentionPreview) *v1.RetentionRulePreview {
 		}
 		m.Studies = append(m.Studies, sc)
 	}
+	return m
+}
+
+// rulePreviewFor returns the preview p as the caller of d is answered it.
+// While the tenant's totals are withheld from a masked key
+// (maskedTotals), its counts of studies and bytes, now and by month, are
+// 0 and marked, since they count studies archived as received too, and
+// the studies it lists are those the catalog answers that key (withholds),
+// so no label of another is named; a store that cannot vouch for them
+// lists none.
+func (c *core) rulePreviewFor(ctx context.Context, d access.Decision, st tenant.Store, p tenant.RetentionPreview) *v1.RetentionRulePreview {
+	m := rulePreviewMessage(p)
+	if !c.maskedTotals(ctx, d, st) {
+		return m
+	}
+	m.StudiesDueNow, m.BytesDueNow, m.StudiesDueNowBefore, m.BytesDueNowBefore = 0, 0, 0, 0
+	m.StudiesChanged, m.StudiesHeldBack, m.CountsWithheld = 0, 0, true
+	for _, mo := range m.Months {
+		mo.Studies, mo.Bytes, mo.StudiesBefore, mo.BytesBefore = 0, 0, 0, 0
+	}
+	places, ok := st.(catalogPlaces)
+	if !ok {
+		m.Studies = nil
+		return m
+	}
+	w := withholderFor(ctx, d, places)
+	m.Studies = slices.DeleteFunc(m.Studies, func(s *v1.RetentionStudyChange) bool {
+		return w.withholds(label.Path{Patient: s.GetPatientLabel(), Study: s.GetStudyLabel()})
+	})
 	return m
 }
 

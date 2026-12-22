@@ -145,8 +145,12 @@ func flowPanel(c *ctx, st *v1.TenantStatus) panelSpec {
 			return strconv.FormatFloat(files, 'f', 1, 64) + " files/s, " + output.Human(int64(bytes)) + "/s"
 		}
 		tp := st.GetThroughput()
-		lines := labelRow(c, "Received", 8, rate(tp.GetFilesReceivedPerSecond(), tp.GetBytesReceivedPerSecond()), inner)
-		lines = append(lines, labelRow(c, "Archived", 8, rate(tp.GetFilesArchivedPerSecond(), tp.GetBytesArchivedPerSecond()), inner)...)
+		received, archived := rate(tp.GetFilesReceivedPerSecond(), tp.GetBytesReceivedPerSecond()), rate(tp.GetFilesArchivedPerSecond(), tp.GetBytesArchivedPerSecond())
+		if tp.GetCountsWithheld() {
+			received, archived = output.Withheld, output.Withheld
+		}
+		lines := labelRow(c, "Received", 8, received, inner)
+		lines = append(lines, labelRow(c, "Archived", 8, archived, inner)...)
 		in := st.GetCounts().GetIncomingBytes()
 		if limit := st.GetIncomingLimitBytes(); limit > 0 {
 			return append(lines, meterRows(c, "Incoming", 8, percentBar(in, limit, barCells), output.Human(in)+" of the "+output.Human(limit)+" limit", toneNone, inner)...)
@@ -169,7 +173,11 @@ func carePanel(c *ctx, st *v1.TenantStatus) panelSpec {
 			lines = append(lines, replicaMeter(c, r, nameW, inner)...)
 		}
 		if rs := st.GetRetention(); rs != nil {
-			v := num(rs.GetRules()) + " rule(s), " + num(rs.GetStudiesDue()) + " studies due, " + num(rs.GetActiveHolds()) + " hold(s)"
+			due := num(rs.GetStudiesDue()) + " studies due"
+			if rs.GetCountsWithheld() {
+				due = "studies due " + output.Withheld
+			}
+			v := num(rs.GetRules()) + " rule(s), " + due + ", " + num(rs.GetActiveHolds()) + " hold(s)"
 			if rs.GetPaused() {
 				v += ", " + c.st.bad("paused") + ": " + rs.GetPauseReason()
 			}
@@ -182,6 +190,9 @@ func carePanel(c *ctx, st *v1.TenantStatus) panelSpec {
 // replicaMeter draws a replica as a bar of its series in step out of all it
 // should hold, with the numbers under it.
 func replicaMeter(c *ctx, r *v1.ReplicaStatus, nameW, inner int) []string {
+	if r.GetCountsWithheld() {
+		return meterRows(c, trunc(clean(r.GetReplica()), nameW), nameW, "", "copy of "+clean(r.GetPrimary())+", series "+output.Withheld, toneNone, inner)
+	}
 	total := r.GetSeriesInStep() + r.GetSeriesPending() + r.GetSeriesCopying()
 	t := toneGood
 	if r.GetSeriesPending()+r.GetSeriesCopying() > 0 {

@@ -224,6 +224,14 @@ message TenantCounts {
   // jobs it may read are counted (a change of topics by search an unmasked
   // key made is not); when they cannot be counted, the field is left empty.
   repeated JobStateCount jobs_in_progress = 9;
+
+  // True when patients, studies, series and instances are 0 because this
+  // answer leaves them out: set for a masked key while the tenant's mask is
+  // off (or cannot be read), as its catalog reads withhold the counts of
+  // what was archived as received (Patient.counts_withheld): these totals
+  // count those series too, so the difference would tell what is there.
+  // While the mask is on the counts are given.
+  bool counts_withheld = 10;
 }
 
 // JobStateCount is how many jobs are in one state.
@@ -262,6 +270,12 @@ message Throughput {
 
   // Bytes archived per second.
   double bytes_archived_per_second = 4;
+
+  // True when the four rates are 0 because this answer leaves them out:
+  // set for a masked key while the tenant's mask is off (or cannot be
+  // read), as for TenantCounts, since they count the files of every
+  // receiver and storage, those archived as received too.
+  bool counts_withheld = 5;
 }
 
 // StorageStatus is a storage's space now.
@@ -337,6 +351,15 @@ message StorageStatus {
   // How much of it scrubs have read whole within the tenant's
   // scrub.interval (ScrubJob). Absent when the server does not compute it.
   ScrubCoverage coverage = 15;
+
+  // True when used_bytes is 0, and free_bytes and coverage are absent,
+  // because this answer leaves them out: set for a masked key while the
+  // tenant's mask is off (or cannot be read), as for TenantCounts. They count
+  // every series on the storage, those archived as received too, which such
+  // a key's catalog reads withhold; free_bytes is derived from used_bytes
+  // under a capacity, and coverage counts the storage's objects. Its
+  // capacity and nearly_full are still given.
+  bool counts_withheld = 16;
 }
 
 // ScrubCoverage is how far scrubs keep up with one storage: of the objects
@@ -386,6 +409,12 @@ message RecallCounts {
 
   // Job units waiting for a recall, with the reason "recalling".
   int64 units_waiting = 5;
+
+  // True when the five counts are 0 because this answer leaves them out:
+  // set for a masked key while the tenant's mask is off (or cannot be
+  // read), as for TenantCounts, since they count objects archived as
+  // received too.
+  bool counts_withheld = 6;
 }
 
 // StorageVersioning is an S3 bucket's versioning, as the bucket answered
@@ -530,6 +559,18 @@ message TenantStatus {
   // What it holds against its storage quota. Absent when its database did
   // not answer.
   TenantQuota quota = 23;
+
+  // True when this answer leaves out the totals of what the tenant holds:
+  // set for a masked key while the tenant's mask is off (or cannot be
+  // read), as such a key's catalog reads withhold what was archived as
+  // received (Patient.counts_withheld), and these totals count it too, so
+  // the difference would tell what is there. pending_deletions,
+  // pending_deletion_bytes, unresolved_corrections and the findings of
+  // open_findings and last_scrub are then 0; each other part says what it
+  // leaves out by its own counts_withheld. The tenant's state, its
+  // configuration, its quarantine, its receptions and jobs in progress
+  // (counted for a masked key as TenantCounts says) are still given.
+  bool counts_withheld = 24;
 }
 
 // QuarantineWarnings is what a tenant holds in quarantine against its two
@@ -1251,6 +1292,11 @@ message StorageSpaceChanged {
 
   // Its free bytes then. Absent when unknown.
   optional int64 free_bytes = 4;
+
+  // True when used_bytes is 0 and free_bytes absent because this event
+  // leaves them out: set for a masked key while the tenant's mask is off
+  // (or cannot be read), as for StorageStatus. The state is still given.
+  bool counts_withheld = 5;
 }
 
 // FramesAdded is the progress of the pass that gives frame tables (where
@@ -1454,6 +1500,11 @@ message ReplicaBehind {
 
   // Set on the event that says the lag fell back under the alert.
   bool recovered = 5;
+
+  // True when series_behind is 0 because this event leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts,
+  // since the series behind count those archived as received too. The lag
+  // and recovered are still given.
+  bool counts_withheld = 6;
 }
 
 // StorageSwitched is a switch's end: a replica made the primary in one
@@ -1491,6 +1542,11 @@ message StorageSwitched {
   // The primary's switch_generation after the event: raised by one for a
   // switch made (the replica's is raised too), unchanged for one refused.
   int64 switch_generation = 8;
+
+  // True when series_drained is 0 because this event leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts,
+  // since the series drained count those archived as received too. The
+  // rest is still given.
+  bool counts_withheld = 9;
 }
 
 // HoldChanged is a hold placed, released, or found on a storage and made
@@ -1773,6 +1829,12 @@ message QuotaChanged {
 
   // The setting quota.instances then; 0 for no bound.
   int64 instances_bound = 5;
+
+  // True when used_bytes and used_instances are 0 because this event
+  // leaves them out: set for a masked key while the tenant's mask is off
+  // (or cannot be read), as for TenantQuota. The state and bounds are
+  // still given.
+  bool counts_withheld = 6;
 }
 
 // CatalogRebuilt is a catalog made again from the storages and put in use
@@ -1790,6 +1852,11 @@ message CatalogRebuilt {
 
   // Whether it begins a new history of the feed.
   bool new_history = 3;
+
+  // True when instances is 0 because this event leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts,
+  // since a rebuilt catalog counts every instance, those archived as
+  // received too.
+  bool counts_withheld = 4;
 }
 
 // Event is one thing that happened in a tenant.
@@ -2286,6 +2353,13 @@ enum WebhookReason {
   // An event's request body would pass 64 KiB; it is never cut, so the
   // webhook waits for a person to skip the event (SkipWebhookEvent).
   WEBHOOK_REASON_BODY_TOO_LARGE = 5;
+
+  // An import of its tenant left out its FHIR server credential, which
+  // the export's key did not open (paused). ResumeWebhook refuses it, as a
+  // precondition, until UpdateWebhook gives the credential again, removes
+  // it, or leaves the FHIR server mode: resumed, it would call the server
+  // with no credential.
+  WEBHOOK_REASON_CREDENTIAL_LEFT_OUT = 6;
 }
 
 // WebhookHealthChanged is a webhook's state changing: its name, its state
@@ -2349,6 +2423,11 @@ message CommitmentRequested {
   // The sender its report goes to on a new association; empty for one
   // answered on the request's own association only.
   string sender = 5;
+
+  // True when instances is 0 because this event leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts,
+  // since a commitment counts instances a modality sent, which a receiver
+  // may have archived as received.
+  bool counts_withheld = 6;
 }
 
 // CommitmentAnswered is a storage commitment ended, written with its end.
@@ -2374,6 +2453,10 @@ message CommitmentAnswered {
 
   // How many instances were reported failed, each with its Failure Reason.
   int64 failed = 7;
+
+  // True when committed and failed are 0 because this event leaves them
+  // out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts, as for CommitmentRequested.
+  bool counts_withheld = 8;
 }
 
 // CommitmentRefused is a storage commitment request a DIMSE receiver

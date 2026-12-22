@@ -1482,6 +1482,12 @@ const (
 	// An event's request body would pass 64 KiB; it is never cut, so the
 	// webhook waits for a person to skip the event (SkipWebhookEvent).
 	WebhookReason_WEBHOOK_REASON_BODY_TOO_LARGE WebhookReason = 5
+	// An import of its tenant left out its FHIR server credential, which
+	// the export's key did not open (paused). ResumeWebhook refuses it, as a
+	// precondition, until UpdateWebhook gives the credential again, removes
+	// it, or leaves the FHIR server mode: resumed, it would call the server
+	// with no credential.
+	WebhookReason_WEBHOOK_REASON_CREDENTIAL_LEFT_OUT WebhookReason = 6
 )
 
 // Enum value maps for WebhookReason.
@@ -1493,14 +1499,16 @@ var (
 		3: "WEBHOOK_REASON_CURSOR_EXPIRED",
 		4: "WEBHOOK_REASON_GONE",
 		5: "WEBHOOK_REASON_BODY_TOO_LARGE",
+		6: "WEBHOOK_REASON_CREDENTIAL_LEFT_OUT",
 	}
 	WebhookReason_value = map[string]int32{
-		"WEBHOOK_REASON_UNSPECIFIED":      0,
-		"WEBHOOK_REASON_REQUESTED":        1,
-		"WEBHOOK_REASON_ATTEMPTS_RAN_OUT": 2,
-		"WEBHOOK_REASON_CURSOR_EXPIRED":   3,
-		"WEBHOOK_REASON_GONE":             4,
-		"WEBHOOK_REASON_BODY_TOO_LARGE":   5,
+		"WEBHOOK_REASON_UNSPECIFIED":         0,
+		"WEBHOOK_REASON_REQUESTED":           1,
+		"WEBHOOK_REASON_ATTEMPTS_RAN_OUT":    2,
+		"WEBHOOK_REASON_CURSOR_EXPIRED":      3,
+		"WEBHOOK_REASON_GONE":                4,
+		"WEBHOOK_REASON_BODY_TOO_LARGE":      5,
+		"WEBHOOK_REASON_CREDENTIAL_LEFT_OUT": 6,
 	}
 )
 
@@ -1618,6 +1626,13 @@ type TenantCounts struct {
 	// jobs it may read are counted (a change of topics by search an unmasked
 	// key made is not); when they cannot be counted, the field is left empty.
 	JobsInProgress []*JobStateCount `protobuf:"bytes,9,rep,name=jobs_in_progress,json=jobsInProgress,proto3" json:"jobs_in_progress,omitempty"`
+	// True when patients, studies, series and instances are 0 because this
+	// answer leaves them out: set for a masked key while the tenant's mask is
+	// off (or cannot be read), as its catalog reads withhold the counts of
+	// what was archived as received (Patient.counts_withheld): these totals
+	// count those series too, so the difference would tell what is there.
+	// While the mask is on the counts are given.
+	CountsWithheld bool `protobuf:"varint,10,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -1713,6 +1728,13 @@ func (x *TenantCounts) GetJobsInProgress() []*JobStateCount {
 		return x.JobsInProgress
 	}
 	return nil
+}
+
+func (x *TenantCounts) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // JobStateCount is how many jobs are in one state.
@@ -1847,8 +1869,13 @@ type Throughput struct {
 	FilesArchivedPerSecond float64 `protobuf:"fixed64,3,opt,name=files_archived_per_second,json=filesArchivedPerSecond,proto3" json:"files_archived_per_second,omitempty"`
 	// Bytes archived per second.
 	BytesArchivedPerSecond float64 `protobuf:"fixed64,4,opt,name=bytes_archived_per_second,json=bytesArchivedPerSecond,proto3" json:"bytes_archived_per_second,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// True when the four rates are 0 because this answer leaves them out:
+	// set for a masked key while the tenant's mask is off (or cannot be
+	// read), as for TenantCounts, since they count the files of every
+	// receiver and storage, those archived as received too.
+	CountsWithheld bool `protobuf:"varint,5,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Throughput) Reset() {
@@ -1907,6 +1934,13 @@ func (x *Throughput) GetBytesArchivedPerSecond() float64 {
 		return x.BytesArchivedPerSecond
 	}
 	return 0
+}
+
+func (x *Throughput) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // StorageStatus is a storage's space now.
@@ -1968,9 +2002,17 @@ type StorageStatus struct {
 	EncryptionAlgorithm string `protobuf:"bytes,14,opt,name=encryption_algorithm,json=encryptionAlgorithm,proto3" json:"encryption_algorithm,omitempty"`
 	// How much of it scrubs have read whole within the tenant's
 	// scrub.interval (ScrubJob). Absent when the server does not compute it.
-	Coverage      *ScrubCoverage `protobuf:"bytes,15,opt,name=coverage,proto3" json:"coverage,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Coverage *ScrubCoverage `protobuf:"bytes,15,opt,name=coverage,proto3" json:"coverage,omitempty"`
+	// True when used_bytes is 0, and free_bytes and coverage are absent,
+	// because this answer leaves them out: set for a masked key while the
+	// tenant's mask is off (or cannot be read), as for TenantCounts. They count
+	// every series on the storage, those archived as received too, which such
+	// a key's catalog reads withhold; free_bytes is derived from used_bytes
+	// under a capacity, and coverage counts the storage's objects. Its
+	// capacity and nearly_full are still given.
+	CountsWithheld bool `protobuf:"varint,16,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *StorageStatus) Reset() {
@@ -2108,6 +2150,13 @@ func (x *StorageStatus) GetCoverage() *ScrubCoverage {
 	return nil
 }
 
+func (x *StorageStatus) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
+}
+
 // ScrubCoverage is how far scrubs keep up with one storage: of the objects
 // the catalog places on it (for a replica, those of its series in step), the
 // share read whole within the tenant's scrub.interval, the oldest one
@@ -2221,9 +2270,14 @@ type RecallCounts struct {
 	// Recalls the store refused or did not complete, not yet asked again.
 	Failed int64 `protobuf:"varint,4,opt,name=failed,proto3" json:"failed,omitempty"`
 	// Job units waiting for a recall, with the reason "recalling".
-	UnitsWaiting  int64 `protobuf:"varint,5,opt,name=units_waiting,json=unitsWaiting,proto3" json:"units_waiting,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	UnitsWaiting int64 `protobuf:"varint,5,opt,name=units_waiting,json=unitsWaiting,proto3" json:"units_waiting,omitempty"`
+	// True when the five counts are 0 because this answer leaves them out:
+	// set for a masked key while the tenant's mask is off (or cannot be
+	// read), as for TenantCounts, since they count objects archived as
+	// received too.
+	CountsWithheld bool `protobuf:"varint,6,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RecallCounts) Reset() {
@@ -2289,6 +2343,13 @@ func (x *RecallCounts) GetUnitsWaiting() int64 {
 		return x.UnitsWaiting
 	}
 	return 0
+}
+
+func (x *RecallCounts) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // ReceiverStatus is a receiver's state now.
@@ -2437,9 +2498,20 @@ type TenantStatus struct {
 	Quarantine *QuarantineWarnings `protobuf:"bytes,22,opt,name=quarantine,proto3" json:"quarantine,omitempty"`
 	// What it holds against its storage quota. Absent when its database did
 	// not answer.
-	Quota         *TenantQuota `protobuf:"bytes,23,opt,name=quota,proto3" json:"quota,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Quota *TenantQuota `protobuf:"bytes,23,opt,name=quota,proto3" json:"quota,omitempty"`
+	// True when this answer leaves out the totals of what the tenant holds:
+	// set for a masked key while the tenant's mask is off (or cannot be
+	// read), as such a key's catalog reads withhold what was archived as
+	// received (Patient.counts_withheld), and these totals count it too, so
+	// the difference would tell what is there. pending_deletions,
+	// pending_deletion_bytes, unresolved_corrections and the findings of
+	// open_findings and last_scrub are then 0; each other part says what it
+	// leaves out by its own counts_withheld. The tenant's state, its
+	// configuration, its quarantine, its receptions and jobs in progress
+	// (counted for a masked key as TenantCounts says) are still given.
+	CountsWithheld bool `protobuf:"varint,24,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *TenantStatus) Reset() {
@@ -2631,6 +2703,13 @@ func (x *TenantStatus) GetQuota() *TenantQuota {
 		return x.Quota
 	}
 	return nil
+}
+
+func (x *TenantStatus) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // QuarantineWarnings is what a tenant holds in quarantine against its two
@@ -3620,9 +3699,13 @@ type StorageSpaceChanged struct {
 	// Its used bytes then.
 	UsedBytes int64 `protobuf:"varint,3,opt,name=used_bytes,json=usedBytes,proto3" json:"used_bytes,omitempty"`
 	// Its free bytes then. Absent when unknown.
-	FreeBytes     *int64 `protobuf:"varint,4,opt,name=free_bytes,json=freeBytes,proto3,oneof" json:"free_bytes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	FreeBytes *int64 `protobuf:"varint,4,opt,name=free_bytes,json=freeBytes,proto3,oneof" json:"free_bytes,omitempty"`
+	// True when used_bytes is 0 and free_bytes absent because this event
+	// leaves them out: set for a masked key while the tenant's mask is off
+	// (or cannot be read), as for StorageStatus. The state is still given.
+	CountsWithheld bool `protobuf:"varint,5,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *StorageSpaceChanged) Reset() {
@@ -3681,6 +3764,13 @@ func (x *StorageSpaceChanged) GetFreeBytes() int64 {
 		return *x.FreeBytes
 	}
 	return 0
+}
+
+func (x *StorageSpaceChanged) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // FramesAdded is the progress of the pass that gives frame tables (where
@@ -4378,9 +4468,13 @@ type ReplicaBehind struct {
 	// The series not in step then: pending, copying or damaged.
 	SeriesBehind int64 `protobuf:"varint,4,opt,name=series_behind,json=seriesBehind,proto3" json:"series_behind,omitempty"`
 	// Set on the event that says the lag fell back under the alert.
-	Recovered     bool `protobuf:"varint,5,opt,name=recovered,proto3" json:"recovered,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Recovered bool `protobuf:"varint,5,opt,name=recovered,proto3" json:"recovered,omitempty"`
+	// True when series_behind is 0 because this event leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts,
+	// since the series behind count those archived as received too. The lag
+	// and recovered are still given.
+	CountsWithheld bool `protobuf:"varint,6,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ReplicaBehind) Reset() {
@@ -4448,6 +4542,13 @@ func (x *ReplicaBehind) GetRecovered() bool {
 	return false
 }
 
+func (x *ReplicaBehind) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
+}
+
 // StorageSwitched is a switch's end: a replica made the primary in one
 // step, after which the primary's name names the replica's former place
 // and the replica's name the primary's former place, as a replica of the
@@ -4477,8 +4578,12 @@ type StorageSwitched struct {
 	// The primary's switch_generation after the event: raised by one for a
 	// switch made (the replica's is raised too), unchanged for one refused.
 	SwitchGeneration int64 `protobuf:"varint,8,opt,name=switch_generation,json=switchGeneration,proto3" json:"switch_generation,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// True when series_drained is 0 because this event leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts,
+	// since the series drained count those archived as received too. The
+	// rest is still given.
+	CountsWithheld bool `protobuf:"varint,9,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *StorageSwitched) Reset() {
@@ -4565,6 +4670,13 @@ func (x *StorageSwitched) GetSwitchGeneration() int64 {
 		return x.SwitchGeneration
 	}
 	return 0
+}
+
+func (x *StorageSwitched) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // HoldChanged is a hold placed, released, or found on a storage and made
@@ -5535,6 +5647,11 @@ type QuotaChanged struct {
 	BytesBound int64 `protobuf:"varint,4,opt,name=bytes_bound,json=bytesBound,proto3" json:"bytes_bound,omitempty"`
 	// The setting quota.instances then; 0 for no bound.
 	InstancesBound int64 `protobuf:"varint,5,opt,name=instances_bound,json=instancesBound,proto3" json:"instances_bound,omitempty"`
+	// True when used_bytes and used_instances are 0 because this event
+	// leaves them out: set for a masked key while the tenant's mask is off
+	// (or cannot be read), as for TenantQuota. The state and bounds are
+	// still given.
+	CountsWithheld bool `protobuf:"varint,6,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -5604,6 +5721,13 @@ func (x *QuotaChanged) GetInstancesBound() int64 {
 	return 0
 }
 
+func (x *QuotaChanged) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
+}
+
 // CatalogRebuilt is a catalog made again from the storages and put in use
 // in one transaction. When it begins a new history (after a restore, an
 // import or a load), it is that history's first event, and a consumer that
@@ -5617,9 +5741,13 @@ type CatalogRebuilt struct {
 	// The instances the new catalog holds.
 	Instances int64 `protobuf:"varint,2,opt,name=instances,proto3" json:"instances,omitempty"`
 	// Whether it begins a new history of the feed.
-	NewHistory    bool `protobuf:"varint,3,opt,name=new_history,json=newHistory,proto3" json:"new_history,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	NewHistory bool `protobuf:"varint,3,opt,name=new_history,json=newHistory,proto3" json:"new_history,omitempty"`
+	// True when instances is 0 because this event leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts,
+	// since a rebuilt catalog counts every instance, those archived as
+	// received too.
+	CountsWithheld bool `protobuf:"varint,4,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CatalogRebuilt) Reset() {
@@ -5669,6 +5797,13 @@ func (x *CatalogRebuilt) GetInstances() int64 {
 func (x *CatalogRebuilt) GetNewHistory() bool {
 	if x != nil {
 		return x.NewHistory
+	}
+	return false
+}
+
+func (x *CatalogRebuilt) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
 	}
 	return false
 }
@@ -7356,9 +7491,13 @@ type CommitmentRequested struct {
 	Instances int64 `protobuf:"varint,4,opt,name=instances,proto3" json:"instances,omitempty"`
 	// The sender its report goes to on a new association; empty for one
 	// answered on the request's own association only.
-	Sender        string `protobuf:"bytes,5,opt,name=sender,proto3" json:"sender,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Sender string `protobuf:"bytes,5,opt,name=sender,proto3" json:"sender,omitempty"`
+	// True when instances is 0 because this event leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts,
+	// since a commitment counts instances a modality sent, which a receiver
+	// may have archived as received.
+	CountsWithheld bool `protobuf:"varint,6,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CommitmentRequested) Reset() {
@@ -7426,6 +7565,13 @@ func (x *CommitmentRequested) GetSender() string {
 	return ""
 }
 
+func (x *CommitmentRequested) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
+}
+
 // CommitmentAnswered is a storage commitment ended, written with its end.
 type CommitmentAnswered struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -7443,9 +7589,12 @@ type CommitmentAnswered struct {
 	// How many instances were reported committed.
 	Committed int64 `protobuf:"varint,6,opt,name=committed,proto3" json:"committed,omitempty"`
 	// How many instances were reported failed, each with its Failure Reason.
-	Failed        int64 `protobuf:"varint,7,opt,name=failed,proto3" json:"failed,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Failed int64 `protobuf:"varint,7,opt,name=failed,proto3" json:"failed,omitempty"`
+	// True when committed and failed are 0 because this event leaves them
+	// out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts, as for CommitmentRequested.
+	CountsWithheld bool `protobuf:"varint,8,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CommitmentAnswered) Reset() {
@@ -7525,6 +7674,13 @@ func (x *CommitmentAnswered) GetFailed() int64 {
 		return x.Failed
 	}
 	return 0
+}
+
+func (x *CommitmentAnswered) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // CommitmentRefused is a storage commitment request a DIMSE receiver
@@ -8450,7 +8606,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x04step\x18\x01 \x01(\x0e2\x18.nopacs.v1.ReceptionStepR\x04step\x12\x1e\n" +
 	"\n" +
 	"receptions\x18\x02 \x01(\x03R\n" +
-	"receptions\"\x94\x03\n" +
+	"receptions\"\xbd\x03\n" +
 	"\fTenantCounts\x12\x1a\n" +
 	"\bpatients\x18\x01 \x01(\x03R\bpatients\x12\x18\n" +
 	"\astudies\x18\x02 \x01(\x03R\astudies\x12\x16\n" +
@@ -8460,20 +8616,23 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x11quarantined_bytes\x18\x06 \x01(\x03R\x10quarantinedBytes\x12S\n" +
 	"\x16receptions_in_progress\x18\a \x03(\v2\x1d.nopacs.v1.ReceptionStepCountR\x14receptionsInProgress\x12%\n" +
 	"\x0eincoming_bytes\x18\b \x01(\x03R\rincomingBytes\x12B\n" +
-	"\x10jobs_in_progress\x18\t \x03(\v2\x18.nopacs.v1.JobStateCountR\x0ejobsInProgress\"N\n" +
+	"\x10jobs_in_progress\x18\t \x03(\v2\x18.nopacs.v1.JobStateCountR\x0ejobsInProgress\x12'\n" +
+	"\x0fcounts_withheld\x18\n" +
+	" \x01(\bR\x0ecountsWithheld\"N\n" +
 	"\rJobStateCount\x12)\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x13.nopacs.v1.JobStateR\x05state\x12\x12\n" +
 	"\x04jobs\x18\x02 \x01(\x03R\x04jobs\"\x84\x01\n" +
 	"\fSenderStatus\x12\x16\n" +
 	"\x06sender\x18\x01 \x01(\tR\x06sender\x12/\n" +
 	"\x06health\x18\x02 \x01(\v2\x17.nopacs.v1.SenderHealthR\x06health\x12+\n" +
-	"\x11open_associations\x18\x03 \x01(\x05R\x10openAssociations\"\xf8\x01\n" +
+	"\x11open_associations\x18\x03 \x01(\x05R\x10openAssociations\"\xa1\x02\n" +
 	"\n" +
 	"Throughput\x129\n" +
 	"\x19files_received_per_second\x18\x01 \x01(\x01R\x16filesReceivedPerSecond\x129\n" +
 	"\x19bytes_received_per_second\x18\x02 \x01(\x01R\x16bytesReceivedPerSecond\x129\n" +
 	"\x19files_archived_per_second\x18\x03 \x01(\x01R\x16filesArchivedPerSecond\x129\n" +
-	"\x19bytes_archived_per_second\x18\x04 \x01(\x01R\x16bytesArchivedPerSecond\"\xb2\x05\n" +
+	"\x19bytes_archived_per_second\x18\x04 \x01(\x01R\x16bytesArchivedPerSecond\x12'\n" +
+	"\x0fcounts_withheld\x18\x05 \x01(\bR\x0ecountsWithheld\"\xdb\x05\n" +
 	"\rStorageStatus\x12\x18\n" +
 	"\astorage\x18\x01 \x01(\tR\astorage\x12\x1d\n" +
 	"\n" +
@@ -8497,7 +8656,8 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x11switch_generation\x18\f \x01(\x03R\x10switchGeneration\x12I\n" +
 	"\x12encryption_at_rest\x18\r \x01(\x0e2\x1b.nopacs.v1.EncryptionAtRestR\x10encryptionAtRest\x121\n" +
 	"\x14encryption_algorithm\x18\x0e \x01(\tR\x13encryptionAlgorithm\x124\n" +
-	"\bcoverage\x18\x0f \x01(\v2\x18.nopacs.v1.ScrubCoverageR\bcoverageB\r\n" +
+	"\bcoverage\x18\x0f \x01(\v2\x18.nopacs.v1.ScrubCoverageR\bcoverage\x12'\n" +
+	"\x0fcounts_withheld\x18\x10 \x01(\bR\x0ecountsWithheldB\r\n" +
 	"\v_free_bytes\"\xe2\x01\n" +
 	"\rScrubCoverage\x12\x18\n" +
 	"\aobjects\x18\x01 \x01(\x03R\aobjects\x12\x1a\n" +
@@ -8505,19 +8665,20 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x05share\x18\x03 \x01(\x01R\x05share\x12#\n" +
 	"\rpresence_only\x18\x04 \x01(\x03R\fpresenceOnly\x12F\n" +
 	"\x11oldest_unverified\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\x10oldestUnverified\x12\x18\n" +
-	"\aoverdue\x18\x06 \x01(\x03R\aoverdue\"\xa2\x01\n" +
+	"\aoverdue\x18\x06 \x01(\x03R\aoverdue\"\xcb\x01\n" +
 	"\fRecallCounts\x12\x1c\n" +
 	"\trequested\x18\x01 \x01(\x03R\trequested\x12\x1f\n" +
 	"\vin_progress\x18\x02 \x01(\x03R\n" +
 	"inProgress\x12\x16\n" +
 	"\x06online\x18\x03 \x01(\x03R\x06online\x12\x16\n" +
 	"\x06failed\x18\x04 \x01(\x03R\x06failed\x12#\n" +
-	"\runits_waiting\x18\x05 \x01(\x03R\funitsWaiting\"~\n" +
+	"\runits_waiting\x18\x05 \x01(\x03R\funitsWaiting\x12'\n" +
+	"\x0fcounts_withheld\x18\x06 \x01(\bR\x0ecountsWithheld\"~\n" +
 	"\x0eReceiverStatus\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x121\n" +
 	"\x06health\x18\x02 \x01(\v2\x19.nopacs.v1.ReceiverHealthR\x06health\x12\x1d\n" +
 	"\n" +
-	"any_caller\x18\x03 \x01(\bR\tanyCaller\"\xc0\t\n" +
+	"any_caller\x18\x03 \x01(\bR\tanyCaller\"\xe9\t\n" +
 	"\fTenantStatus\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12=\n" +
 	"\x0edatabase_state\x18\x02 \x01(\x0e2\x16.nopacs.v1.TenantStateR\rdatabaseState\x12J\n" +
@@ -8548,7 +8709,8 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\n" +
 	"quarantine\x18\x16 \x01(\v2\x1d.nopacs.v1.QuarantineWarningsR\n" +
 	"quarantine\x12,\n" +
-	"\x05quota\x18\x17 \x01(\v2\x16.nopacs.v1.TenantQuotaR\x05quota\"\xce\x01\n" +
+	"\x05quota\x18\x17 \x01(\v2\x16.nopacs.v1.TenantQuotaR\x05quota\x12'\n" +
+	"\x0fcounts_withheld\x18\x18 \x01(\bR\x0ecountsWithheld\"\xce\x01\n" +
 	"\x12QuarantineWarnings\x128\n" +
 	"\n" +
 	"oldest_age\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\toldestAge\x12\x1d\n" +
@@ -8632,14 +8794,15 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"held_bytes\x18\x06 \x01(\x03R\theldBytes\"f\n" +
 	"\x15ReceiverHealthChanged\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x121\n" +
-	"\x06health\x18\x02 \x01(\v2\x19.nopacs.v1.ReceiverHealthR\x06health\"\xb5\x01\n" +
+	"\x06health\x18\x02 \x01(\v2\x19.nopacs.v1.ReceiverHealthR\x06health\"\xde\x01\n" +
 	"\x13StorageSpaceChanged\x12\x18\n" +
 	"\astorage\x18\x01 \x01(\tR\astorage\x122\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1c.nopacs.v1.StorageSpaceStateR\x05state\x12\x1d\n" +
 	"\n" +
 	"used_bytes\x18\x03 \x01(\x03R\tusedBytes\x12\"\n" +
 	"\n" +
-	"free_bytes\x18\x04 \x01(\x03H\x00R\tfreeBytes\x88\x01\x01B\r\n" +
+	"free_bytes\x18\x04 \x01(\x03H\x00R\tfreeBytes\x88\x01\x01\x12'\n" +
+	"\x0fcounts_withheld\x18\x05 \x01(\bR\x0ecountsWithheldB\r\n" +
 	"\v_free_bytes\"\xcf\x02\n" +
 	"\vFramesAdded\x12#\n" +
 	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
@@ -8706,13 +8869,14 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\n" +
 	"patient_id\x18\v \x01(\tR\tpatientId\x12\x19\n" +
 	"\bstudy_id\x18\f \x01(\tR\astudyId\x12\x1b\n" +
-	"\tseries_id\x18\r \x01(\tR\bseriesId\"\xb3\x01\n" +
+	"\tseries_id\x18\r \x01(\tR\bseriesId\"\xdc\x01\n" +
 	"\rReplicaBehind\x12\x18\n" +
 	"\areplica\x18\x01 \x01(\tR\areplica\x12\x18\n" +
 	"\aprimary\x18\x02 \x01(\tR\aprimary\x12+\n" +
 	"\x03lag\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x03lag\x12#\n" +
 	"\rseries_behind\x18\x04 \x01(\x03R\fseriesBehind\x12\x1c\n" +
-	"\trecovered\x18\x05 \x01(\bR\trecovered\"\xb1\x02\n" +
+	"\trecovered\x18\x05 \x01(\bR\trecovered\x12'\n" +
+	"\x0fcounts_withheld\x18\x06 \x01(\bR\x0ecountsWithheld\"\xda\x02\n" +
 	"\x0fStorageSwitched\x12\x18\n" +
 	"\aprimary\x18\x01 \x01(\tR\aprimary\x12\x18\n" +
 	"\areplica\x18\x02 \x01(\tR\areplica\x12%\n" +
@@ -8721,7 +8885,8 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x05pause\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\x05pause\x12\x18\n" +
 	"\arefused\x18\x06 \x01(\bR\arefused\x12\x18\n" +
 	"\arefusal\x18\a \x01(\tR\arefusal\x12+\n" +
-	"\x11switch_generation\x18\b \x01(\x03R\x10switchGeneration\"\x83\x02\n" +
+	"\x11switch_generation\x18\b \x01(\x03R\x10switchGeneration\x12'\n" +
+	"\x0fcounts_withheld\x18\t \x01(\bR\x0ecountsWithheld\"\x83\x02\n" +
 	"\vHoldChanged\x12\x12\n" +
 	"\x04hold\x18\x01 \x01(\tR\x04hold\x12*\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x14.nopacs.v1.HoldStateR\x05state\x12#\n" +
@@ -8813,7 +8978,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	" \x01(\tR\aretryOf\x12\x1d\n" +
 	"\n" +
 	"patient_id\x18\v \x01(\tR\tpatientId\x12\x19\n" +
-	"\bstudy_id\x18\f \x01(\tR\astudyId\"\xcb\x01\n" +
+	"\bstudy_id\x18\f \x01(\tR\astudyId\"\xf4\x01\n" +
 	"\fQuotaChanged\x12+\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x15.nopacs.v1.QuotaStateR\x05state\x12\x1d\n" +
 	"\n" +
@@ -8821,12 +8986,14 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x0eused_instances\x18\x03 \x01(\x03R\rusedInstances\x12\x1f\n" +
 	"\vbytes_bound\x18\x04 \x01(\x03R\n" +
 	"bytesBound\x12'\n" +
-	"\x0finstances_bound\x18\x05 \x01(\x03R\x0einstancesBound\"a\n" +
+	"\x0finstances_bound\x18\x05 \x01(\x03R\x0einstancesBound\x12'\n" +
+	"\x0fcounts_withheld\x18\x06 \x01(\bR\x0ecountsWithheld\"\x8a\x01\n" +
 	"\x0eCatalogRebuilt\x12\x10\n" +
 	"\x03job\x18\x01 \x01(\tR\x03job\x12\x1c\n" +
 	"\tinstances\x18\x02 \x01(\x03R\tinstances\x12\x1f\n" +
 	"\vnew_history\x18\x03 \x01(\bR\n" +
-	"newHistory\"\x92!\n" +
+	"newHistory\x12'\n" +
+	"\x0fcounts_withheld\x18\x04 \x01(\bR\x0ecountsWithheld\"\x92!\n" +
 	"\x05Event\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x16\n" +
@@ -8944,7 +9111,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x06caller\x18\x02 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x124\n" +
 	"\toperation\x18\x03 \x01(\x0e2\x16.nopacs.v1.QrOperationR\toperation\x12.\n" +
 	"\arefusal\x18\x04 \x01(\x0e2\x14.nopacs.v1.QrRefusalR\arefusal\x12\x14\n" +
-	"\x05count\x18\x05 \x01(\x03R\x05count\"\xb2\x01\n" +
+	"\x05count\x18\x05 \x01(\x03R\x05count\"\xdb\x01\n" +
 	"\x13CommitmentRequested\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x12\x1e\n" +
 	"\n" +
@@ -8952,7 +9119,8 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"commitment\x12)\n" +
 	"\x06caller\x18\x03 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x12\x1c\n" +
 	"\tinstances\x18\x04 \x01(\x03R\tinstances\x12\x16\n" +
-	"\x06sender\x18\x05 \x01(\tR\x06sender\"\xfd\x01\n" +
+	"\x06sender\x18\x05 \x01(\tR\x06sender\x12'\n" +
+	"\x0fcounts_withheld\x18\x06 \x01(\bR\x0ecountsWithheld\"\xa6\x02\n" +
 	"\x12CommitmentAnswered\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x12\x1e\n" +
 	"\n" +
@@ -8962,7 +9130,8 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x0eon_association\x18\x04 \x01(\bR\ronAssociation\x12\x16\n" +
 	"\x06sender\x18\x05 \x01(\tR\x06sender\x12\x1c\n" +
 	"\tcommitted\x18\x06 \x01(\x03R\tcommitted\x12\x16\n" +
-	"\x06failed\x18\a \x01(\x03R\x06failed\"\x92\x01\n" +
+	"\x06failed\x18\a \x01(\x03R\x06failed\x12'\n" +
+	"\x0fcounts_withheld\x18\b \x01(\bR\x0ecountsWithheld\"\x92\x01\n" +
 	"\x11CommitmentRefused\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x12)\n" +
 	"\x06caller\x18\x02 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x126\n" +
@@ -9214,14 +9383,15 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x14WEBHOOK_STATE_ACTIVE\x10\x01\x12\x18\n" +
 	"\x14WEBHOOK_STATE_PAUSED\x10\x02\x12\x19\n" +
 	"\x15WEBHOOK_STATE_EXPIRED\x10\x03\x12\x1a\n" +
-	"\x16WEBHOOK_STATE_DISABLED\x10\x04*\xd1\x01\n" +
+	"\x16WEBHOOK_STATE_DISABLED\x10\x04*\xf9\x01\n" +
 	"\rWebhookReason\x12\x1e\n" +
 	"\x1aWEBHOOK_REASON_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18WEBHOOK_REASON_REQUESTED\x10\x01\x12#\n" +
 	"\x1fWEBHOOK_REASON_ATTEMPTS_RAN_OUT\x10\x02\x12!\n" +
 	"\x1dWEBHOOK_REASON_CURSOR_EXPIRED\x10\x03\x12\x17\n" +
 	"\x13WEBHOOK_REASON_GONE\x10\x04\x12!\n" +
-	"\x1dWEBHOOK_REASON_BODY_TOO_LARGE\x10\x052\xa0\x01\n" +
+	"\x1dWEBHOOK_REASON_BODY_TOO_LARGE\x10\x05\x12&\n" +
+	"\"WEBHOOK_REASON_CREDENTIAL_LEFT_OUT\x10\x062\xa0\x01\n" +
 	"\x0eMonitorService\x12K\n" +
 	"\tGetStatus\x12\x1b.nopacs.v1.GetStatusRequest\x1a\x1c.nopacs.v1.GetStatusResponse\"\x03\x90\x02\x01\x12A\n" +
 	"\x05Watch\x12\x17.nopacs.v1.WatchRequest\x1a\x18.nopacs.v1.WatchResponse\"\x03\x90\x02\x010\x01B\x96\x01\n" +

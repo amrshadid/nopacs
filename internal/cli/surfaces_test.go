@@ -206,7 +206,7 @@ var surfaces = map[string]surface{
 	"RetentionService.UpdateRetentionRule": {Command: "retention rule update", Screen: "tenant/retention/change", MCPTool: "manage_retention"},
 	"RetentionService.DeleteRetentionRule": {Command: "retention rule delete", Screen: "tenant/retention/remove", MCPTool: "manage_retention"},
 	"RetentionService.ListDueStudies":      {Command: "retention due", Screen: "tenant/retention/due"},
-	"RetentionService.Dispose":             {Command: "retention dispose", Screen: "tenant/retention/dispose", MCPTool: "manage_retention"},
+	"RetentionService.Dispose":             {Command: "retention dispose", Screen: "tenant/retention/dispose"},
 	"RetentionService.ConfirmClock":        {Command: "retention clock --confirm", Screen: "clocks", MCPTool: "manage_retention"},
 	"RetentionService.PlaceHold":           {Command: "hold place", Screen: "tenant/hold/place", MCPTool: "manage_retention"},
 	"RetentionService.ReleaseHold":         {Command: "hold release", Screen: "tenant/hold/release", MCPTool: "manage_retention"},

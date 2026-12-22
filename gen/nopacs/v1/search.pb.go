@@ -1000,9 +1000,13 @@ type SearchAttribute struct {
 	// removed; a search naming it is refused as naming no attribute). Set for
 	// an extra attribute; for a built-in one "ready" or "building", as ready
 	// says.
-	State         string `protobuf:"bytes,12,opt,name=state,proto3" json:"state,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	State string `protobuf:"bytes,12,opt,name=state,proto3" json:"state,omitempty"`
+	// True when series_skipped is 0 because this answer leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts,
+	// since the series a backfill could not read count those archived as
+	// received too.
+	CountsWithheld bool `protobuf:"varint,13,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SearchAttribute) Reset() {
@@ -1117,6 +1121,13 @@ func (x *SearchAttribute) GetState() string {
 		return x.State
 	}
 	return ""
+}
+
+func (x *SearchAttribute) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // SearchCatalogField is a field of the catalog a condition can name, beside
@@ -1949,7 +1960,7 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"attributes\x18\x01 \x03(\v2\x1a.nopacs.v1.SearchAttributeR\n" +
 	"attributes\x12D\n" +
 	"\x0ecatalog_fields\x18\x02 \x03(\v2\x1d.nopacs.v1.SearchCatalogFieldR\rcatalogFields\x12K\n" +
-	"\x13instance_attributes\x18\x03 \x03(\v2\x1a.nopacs.v1.SearchAttributeR\x12instanceAttributes\"\xcd\x02\n" +
+	"\x13instance_attributes\x18\x03 \x03(\v2\x1a.nopacs.v1.SearchAttributeR\x12instanceAttributes\"\xf6\x02\n" +
 	"\x0fSearchAttribute\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
 	"\x05ready\x18\x02 \x01(\bR\x05ready\x12%\n" +
@@ -1964,7 +1975,8 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	" \x01(\tR\n" +
 	"aliasLevel\x12\x14\n" +
 	"\x05extra\x18\v \x01(\bR\x05extra\x12\x14\n" +
-	"\x05state\x18\f \x01(\tR\x05state\"\xc6\x01\n" +
+	"\x05state\x18\f \x01(\tR\x05state\x12'\n" +
+	"\x0fcounts_withheld\x18\r \x01(\bR\x0ecountsWithheld\"\xc6\x01\n" +
 	"\x12SearchCatalogField\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
 	"\x05level\x18\x02 \x01(\tR\x05level\x12 \n" +

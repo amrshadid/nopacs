@@ -1438,8 +1438,17 @@ audited and reported as an event.
   labels, the archived Study Instance UID when readable, key id and holder,
   AE titles as `AETITLES=`, address) and never an original identifier,
   secret, disk path or query value. Differences: the Query participant
-  carries the keys of the search as text, not the encoded query data set;
-  a retrieve by DICOM names no study. Delivery over syslog and TLS (the
+  carries the keys of the search as text, not the encoded query data set.
+  Per A.5.3: a DIMSE C-MOVE or C-GET names each study it planned as a
+  Participant Object (the Study Instance UID label, then its patient), at
+  most what one detail holds, with the total; a STOW-RS request is DICOM
+  Instances Transferred (EV 110104, action C), the key and its network
+  address as the source and the receiver as the destination; a
+  de-identifying receiver's gathering of a held file for defacing is DICOM
+  Instances Accessed (EV 110103, action U), with the application as the
+  participant; a batch send is Begin Transferring DICOM Instances
+  (EV 110102). The STOW-RS and defacing messages name no Study or Patient
+  object. Delivery over syslog and TLS (the
   ATNA transport) is not provided; an administrator exports the files.
 
 ## 8 Annexes

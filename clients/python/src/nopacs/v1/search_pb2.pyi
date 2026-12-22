@@ -152,7 +152,7 @@ class ListSearchAttributesResponse(_message.Message):
     def __init__(self, attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ..., catalog_fields: _Optional[_Iterable[_Union[SearchCatalogField, _Mapping]]] = ..., instance_attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ...) -> None: ...
 
 class SearchAttribute(_message.Message):
-    __slots__ = ("field", "ready", "series_skipped", "description", "kind", "example", "multi", "sortable", "aliases", "alias_level", "extra", "state")
+    __slots__ = ("field", "ready", "series_skipped", "description", "kind", "example", "multi", "sortable", "aliases", "alias_level", "extra", "state", "counts_withheld")
     FIELD_FIELD_NUMBER: _ClassVar[int]
     READY_FIELD_NUMBER: _ClassVar[int]
     SERIES_SKIPPED_FIELD_NUMBER: _ClassVar[int]
@@ -165,6 +165,7 @@ class SearchAttribute(_message.Message):
     ALIAS_LEVEL_FIELD_NUMBER: _ClassVar[int]
     EXTRA_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     field: str
     ready: bool
     series_skipped: int
@@ -177,7 +178,8 @@ class SearchAttribute(_message.Message):
     alias_level: str
     extra: bool
     state: str
-    def __init__(self, field: _Optional[str] = ..., ready: _Optional[bool] = ..., series_skipped: _Optional[int] = ..., description: _Optional[str] = ..., kind: _Optional[str] = ..., example: _Optional[str] = ..., multi: _Optional[bool] = ..., sortable: _Optional[bool] = ..., aliases: _Optional[_Iterable[str]] = ..., alias_level: _Optional[str] = ..., extra: _Optional[bool] = ..., state: _Optional[str] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, field: _Optional[str] = ..., ready: _Optional[bool] = ..., series_skipped: _Optional[int] = ..., description: _Optional[str] = ..., kind: _Optional[str] = ..., example: _Optional[str] = ..., multi: _Optional[bool] = ..., sortable: _Optional[bool] = ..., aliases: _Optional[_Iterable[str]] = ..., alias_level: _Optional[str] = ..., extra: _Optional[bool] = ..., state: _Optional[str] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class SearchCatalogField(_message.Message):
     __slots__ = ("field", "level", "description", "kind", "example", "sortable", "aliases")

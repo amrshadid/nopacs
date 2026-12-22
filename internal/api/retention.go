@@ -16,6 +16,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -301,7 +302,7 @@ func (s retentionService) serveCreateRetentionRule(ctx context.Context, req *v1.
 		if err != nil {
 			return nil, err
 		}
-		return &v1.CreateRetentionRuleResponse{Rule: ruleMessage(pv.Rule), Preview: rulePreviewMessage(pv)}, nil
+		return &v1.CreateRetentionRuleResponse{Rule: ruleMessage(pv.Rule), Preview: c.rulePreviewFor(ctx, d, st, pv)}, nil
 	}
 	out, err := rs.CreateRetentionRule(ctx, r, ch, changeEntry(d, facts), c.roleGuard(d, master.RoleAdmin))
 	if err != nil {
@@ -333,7 +334,11 @@ func (s retentionService) GetRetentionRule(ctx context.Context, req *v1.GetReten
 		return nil, c.failIn(d, st, ruleError(err))
 	}
 	c.done(d, st)
-	return &v1.GetRetentionRuleResponse{Rule: ruleMessage(out)}, nil
+	m := ruleMessage(out)
+	if c.maskedTotals(ctx, d, st) {
+		withholdRule(m)
+	}
+	return &v1.GetRetentionRuleResponse{Rule: m}, nil
 }
 
 // ListRetentionRules answers a page of a tenant's rules, by name.
@@ -360,9 +365,14 @@ func (s retentionService) ListRetentionRules(ctx context.Context, req *v1.ListRe
 		return nil, c.failIn(d, st, listError(err, page.Cursor))
 	}
 	c.done(d, st)
+	withheld := c.maskedTotals(ctx, d, st)
 	out := &v1.ListRetentionRulesResponse{Rules: make([]*v1.RetentionRule, 0, len(items)), NextPageToken: next}
 	for _, it := range items {
-		out.Rules = append(out.Rules, ruleMessage(it))
+		m := ruleMessage(it)
+		if withheld {
+			withholdRule(m)
+		}
+		out.Rules = append(out.Rules, m)
 	}
 	return out, nil
 }
@@ -456,7 +466,7 @@ func (s retentionService) UpdateRetentionRule(ctx context.Context, req *v1.Updat
 		if err != nil {
 			return nil, err
 		}
-		return &v1.UpdateRetentionRuleResponse{Rule: ruleMessage(pv.Rule), Preview: rulePreviewMessage(pv)}, nil
+		return &v1.UpdateRetentionRuleResponse{Rule: ruleMessage(pv.Rule), Preview: c.rulePreviewFor(ctx, d, st, pv)}, nil
 	}
 	out, err := rs.UpdateRetentionRule(ctx, r, tenant.RetentionChange{Now: now, Notice: notice}, changeEntry(d, facts), c.roleGuard(d, master.RoleAdmin))
 	if err != nil {
@@ -494,7 +504,7 @@ func (s retentionService) DeleteRetentionRule(ctx context.Context, req *v1.Delet
 		if err != nil {
 			return nil, err
 		}
-		return &v1.DeleteRetentionRuleResponse{Rule: ruleMessage(pv.Rule), Preview: rulePreviewMessage(pv)}, nil
+		return &v1.DeleteRetentionRuleResponse{Rule: ruleMessage(pv.Rule), Preview: c.rulePreviewFor(ctx, d, st, pv)}, nil
 	}
 	out, err := rs.DeleteRetentionRule(ctx, req.GetName(), tenant.RetentionChange{Now: c.now(), Notice: notice}, changeEntry(d, access.Facts{}),
 		c.roleGuard(d, master.RoleAdmin))
@@ -522,7 +532,7 @@ func (s retentionService) ListDueStudies(ctx context.Context, req *v1.ListDueStu
 	if req.GetDueBefore() != nil {
 		facts.Details[detailDueBefore] = req.GetDueBefore().AsTime().UTC().Format(time.RFC3339)
 	}
-	_, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
+	p, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
 	if err != nil {
 		return nil, err
 	}
@@ -552,17 +562,47 @@ func (s retentionService) ListDueStudies(ctx context.Context, req *v1.ListDueStu
 			return nil, c.failWith(d, st, facts, ruleError(err))
 		}
 	}
-	items, next, err := rs.DueStudies(ctx, tenant.DueFilter{Rule: req.GetRule(), IncludeHeld: req.GetIncludeHeld(), Now: now, Before: before}, page)
+	filter := tenant.DueFilter{Rule: req.GetRule(), IncludeHeld: req.GetIncludeHeld(), Now: now, Before: before}
+	items, next, err := rs.DueStudies(ctx, filter, page)
 	if err != nil {
 		return nil, c.failWith(d, st, facts, listError(err, page.Cursor))
 	}
-	c.record(d, st, master.OutcomeDone, "", facts)
-	out := &v1.ListDueStudiesResponse{Studies: make([]*v1.DueStudy, 0, len(items)), NextPageToken: next}
-	for _, it := range items {
-		out.Studies = append(out.Studies, dueMessage(it))
+	out := &v1.ListDueStudiesResponse{Studies: make([]*v1.DueStudy, 0, len(items))}
+	// A masked key is not listed a study the catalog leaves out of its
+	// answers (one holding an instance archived as received, or one it
+	// cannot vouch for): its labels, counts and dates would name it. A page
+	// short of what was asked would count it too (one empty page with a
+	// token per study left out), so the store is read on, for only as many
+	// studies as the page still lacks, until the page is full or the list
+	// ends. The reads are bounded (maxDueStudyReads) so one call over a
+	// tenant of studies all left out stays a bounded amount of work; past
+	// the bound the page is answered short, with the token that goes on.
+	w := withholderFor(ctx, d, p)
+	for reads := 1; ; reads++ {
+		left := false
+		for _, it := range items {
+			if w.withholds(label.Path{Patient: it.PatientLabel, Study: it.StudyLabel}) {
+				left = true
+				continue
+			}
+			out.Studies = append(out.Studies, dueMessage(it))
+		}
+		if !left || next == "" || len(out.Studies) >= page.Limit || reads >= maxDueStudyReads {
+			break
+		}
+		more := master.Page{Cursor: next, Limit: page.Limit - len(out.Studies)}
+		if items, next, err = rs.DueStudies(ctx, filter, more); err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
 	}
+	out.NextPageToken = next
+	c.record(d, st, master.OutcomeDone, "", facts)
 	return out, nil
 }
+
+// maxDueStudyReads bounds the store's pages one ListDueStudies call reads
+// for a masked key whose page loses studies the catalog leaves out.
+const maxDueStudyReads = 100
 
 // disposeTokenPrefix starts every token a disposal's preview answers, so
 // a token of another kind (a delete's, a switch's) is told apart at once.
@@ -738,7 +778,7 @@ func (s retentionService) Dispose(ctx context.Context, req *v1.DisposeRequest) (
 		return nil, c.failWith(d, st, facts, ruleError(err))
 	}
 	_ = made
-	return &v1.DisposeResponse{Preview: disposalMessage(pv, ""), Job: c.newJobViews(p, req.GetTenant()).message(ctx, job)}, nil
+	return &v1.DisposeResponse{Preview: disposalMessage(pv, ""), Job: c.newJobViews(d, p, req.GetTenant()).message(ctx, job)}, nil
 }
 
 // retentionStatusMessage returns where a tenant's retention stands, as the
@@ -998,4 +1038,11 @@ func (s retentionService) ListHolds(ctx context.Context, req *v1.ListHoldsReques
 		out.Holds = append(out.Holds, holdMessage(it))
 	}
 	return out, nil
+}
+
+// withholdRule clears a rule's studies due, which count studies archived
+// as received too, marking it counts_withheld, for a masked key the
+// tenant's totals are withheld from (maskedTotals).
+func withholdRule(m *v1.RetentionRule) {
+	m.StudiesDue, m.CountsWithheld = 0, true
 }

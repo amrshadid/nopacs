@@ -623,6 +623,11 @@ message SearchAttribute {
   // an extra attribute; for a built-in one "ready" or "building", as ready
   // says.
   string state = 12;
+
+  // True when series_skipped is 0 because this answer leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts,
+  // since the series a backfill could not read count those archived as
+  // received too.
+  bool counts_withheld = 13;
 }
 
 // SearchCatalogField is a field of the catalog a condition can name, beside

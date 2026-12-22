@@ -44,10 +44,12 @@ func finishCoverage(t *testing.T, d *catalogData, id string, elements []tenant.C
 
 // testRefreshCoverage guards RefreshCoverage: the operator on the tenant
 // makes a queued deid_coverage job over the tenant's series, a masked key may
-// too (the job writes the database only), a reader is refused as is a key of
-// another tenant, a second request while the job has not ended is a
-// precondition failure, GetJob answers the job, and every attempt is audited
-// with the job's id and no value.
+// too (the job writes the database only), though it is answered the job's
+// counts withheld while the tenant's mask is off, as the pass counts every
+// series; a reader is refused as is a key of another tenant, a second
+// request while the job has not ended is a precondition failure, GetJob
+// answers the job with its counts to a plain reader, and every attempt is
+// audited with the job's id and no value.
 func testRefreshCoverage(t *testing.T) {
 	d := newCatalogData(t)
 	d.refusals(t, "RefreshCoverage", func(c clients, tenantName string) outcome {
@@ -59,12 +61,12 @@ func testRefreshCoverage(t *testing.T) {
 	})
 	r := mustCall[*v1.RefreshCoverageResponse](t, "RefreshCoverage", refreshCoverage()(d.f.as(masked)))
 	j := r.GetJob()
-	if j.GetState() != v1.JobState_JOB_STATE_QUEUED || j.GetDeidCoverage() == nil || j.GetCounts().GetInstances() != int64(len(d.seriesList)) {
-		t.Errorf("the job is %v, want queued, of kind deid_coverage, over %d series", j, len(d.seriesList))
+	if j.GetState() != v1.JobState_JOB_STATE_QUEUED || j.GetDeidCoverage() == nil || !j.GetCounts().GetCountsWithheld() || j.GetCounts().GetInstances() != 0 {
+		t.Errorf("the masked key is answered the job %v, want queued, of kind deid_coverage, its counts withheld", j)
 	}
 	got := mustCall[*v1.GetJobResponse](t, "GetJob", call(d.f.as(d.f.lab1Reader).jobs.GetJob, &v1.GetJobRequest{Tenant: "lab1", Id: j.GetId()}))
-	if got.GetJob().GetDeidCoverage() == nil || got.GetJob().GetId() != j.GetId() {
-		t.Errorf("GetJob answers %v, want the coverage job", got.GetJob())
+	if got.GetJob().GetDeidCoverage() == nil || got.GetJob().GetId() != j.GetId() || got.GetJob().GetCounts().GetInstances() != int64(len(d.seriesList)) {
+		t.Errorf("GetJob answers %v, want the coverage job over %d series", got.GetJob(), len(d.seriesList))
 	}
 	d.f.run(t, []tcase{
 		{name: "a second job while the first has not ended", as: d.f.lab1Operator, call: refreshCoverage(), code: connect.CodeFailedPrecondition, msg: "one runs at a time",
@@ -81,8 +83,10 @@ func testRefreshCoverage(t *testing.T) {
 // ended in order of tag, creator and VR, paged by a token that holds only
 // while that report stands, each with its VR and counts; a creator the job
 // withheld is answered withheld, with no name; a masked key reads it as an
-// operator does, and a reader may not; and no value of any file is in the
-// answer, which holds tags, VRs, vendor names and counts.
+// operator does but for the report's counts of series and instances, which
+// count those archived as received too and are withheld from it while the
+// tenant's mask is off; a reader may not; and no value of any file is in
+// the answer, which holds tags, VRs, vendor names and counts.
 func testGetCoverage(t *testing.T) {
 	d := newCatalogData(t)
 	get := func(token string, size int32) func(clients) outcome {
@@ -117,7 +121,12 @@ func testGetCoverage(t *testing.T) {
 	})
 	for _, as := range []caller{d.f.lab1Operator, masked} {
 		r := mustCall[*v1.GetCoverageResponse](t, "GetCoverage", get("", 0)(d.f.as(as)))
-		if r.GetReport().GetJobId() != first.GetId() || r.GetReport().GetSeriesRead() != int64(len(d.seriesList)) || r.GetReport().GetInstances() != int64(len(d.seriesList)) ||
+		counted := int64(len(d.seriesList))
+		if as == masked {
+			counted = 0
+		}
+		if r.GetReport().GetJobId() != first.GetId() || r.GetReport().GetSeriesRead() != counted || r.GetReport().GetInstances() != counted ||
+			r.GetReport().GetCountsWithheld() != (as == masked) ||
 			r.GetReport().GetInstancesRecorded() != int64(len(d.seriesList)) || r.GetReport().GetDistinctElements() != 4 || r.GetReport().GetEndTime() == nil || r.GetRefreshing() != nil {
 			t.Fatalf("the report is %v", r)
 		}

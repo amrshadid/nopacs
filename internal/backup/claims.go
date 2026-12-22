@@ -84,6 +84,14 @@ func (c ownerClaim) judge(r ownerRead) (gen int64, other bool, err error) {
 		return 0, true, fault.New(fault.Conflict, names+": that installation took the storage over (a hand-off, or a restore of its "+
 			"own) and writes it now. Leave the storage to it; only if you know its claim is stale (that installation is gone and will never "+
 			"write the storage again), run "+command+" again with --take-over")
+	case o.Installation == c.installation && from != c.installation && o.Tenant == c.tenantID && forged == "":
+		// A load of another installation's export into this one finds a
+		// record this installation wrote for the same tenant: the record
+		// of an earlier load of it, almost always one stopped half way
+		// after it took the storage, whose database is left beside.
+		return 0, false, fault.New(fault.Conflict, names+": this installation wrote it, most likely in an import of this tenant that stopped "+
+			"half way after it took the storage. Move aside the tenant's database file that import left in the data directory (or remove the "+
+			"tenant, if that import finished), then "+again)
 	case o.Installation != from || o.Tenant != c.tenantID || o.Generation > c.row.Generation || forged != "":
 		return 0, false, fault.New(fault.Conflict, names+": another installation, or a restore made since, took it over. Stop whatever "+
 			"uses it now, then "+again)

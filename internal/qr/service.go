@@ -261,6 +261,13 @@ const (
 	detailTranscoded  = "transcoded"
 	detailDestination = "destination"
 	detailJob         = "job"
+	// detailStudies names the studies a retrieve planned by the archive's
+	// labels, "patient/study" joined by commas in the order planned, as many
+	// as one detail holds; detailStudiesTotal counts them all. The DICOM
+	// audit message of the retrieve names each as a Study participant
+	// (PS3.15 A.5.3.7): labels, never an original UID.
+	detailStudies      = "studies"
+	detailStudiesTotal = "studies_total"
 )
 
 // entry returns the audit entry of an operation of r: the receiver as its

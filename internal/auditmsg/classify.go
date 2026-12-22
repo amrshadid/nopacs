@@ -44,6 +44,12 @@ const (
 	// classAppStart and classAppStop are Application Activity (A.5.3.1).
 	classAppStart
 	classAppStop
+	// classStored is DICOM Instances Transferred, Create, for a STOW-RS
+	// request, its key the source with its address.
+	classStored
+	// classGathered is DICOM Instances Accessed, Update, for a held part of
+	// a series the server released to be defaced with the rest of it.
+	classGathered
 )
 
 // rule is how one method maps.
@@ -82,6 +88,8 @@ var rules = map[string]rule{
 	"dimse.CGet":                            {class: classTransferEnd, action: actRead},
 	"TransferService/CreateTransfer":        {class: classTransferBegin, action: actExecute},
 	reception.AuditMethodEnded:              {class: classReceptionEnded, action: actCreate},
+	routeStore:                              {class: classStored, action: actCreate},
+	methodDefaceGathered:                    {class: classGathered, action: actUpdate},
 	"NodeService/Retrieve":                  {class: classImport, action: actCreate},
 	"BackupService/ExportTenant":            {class: classExport, action: actRead},
 	"BackupService/CreateBackup":            {class: classExport, action: actRead},
@@ -142,7 +150,13 @@ const (
 	routeExport   = "GET /tenants/{tenant}/export"
 	routeWeb      = "GET /tenants/{tenant}/dicom-web/{rest...}"
 	routeLinkWeb  = "GET /study-links/{tenant}/{token}/dicom-web/{rest...}"
+	routeStore    = "POST /tenants/{tenant}/dicom-web/{rest...}"
 )
+
+// methodDefaceGathered is the method of the entry the reception pipeline
+// writes when it releases a held part of a series into the reception of the
+// rest of it, so the series is defaced as one volume.
+const methodDefaceGathered = "reception.deface_gathered"
 
 // securitySettings are the prefixes of the settings whose change is a change
 // of security configuration: who may reach the server, and the audit itself.
@@ -150,7 +164,7 @@ var securitySettings = []string{"access.", "audit.", "key.", "download.", "study
 
 // classify returns the rule an entry maps by, and false when it has none. The
 // shape of a DICOMweb request tells a search from a read; a job's kind, a
-// job's.
+// job's (jobKinds).
 func classify(method string, e *v1.AuditEntry) (rule, bool) {
 	switch method {
 	case routeWeb, routeLinkWeb:
@@ -159,15 +173,8 @@ func classify(method string, e *v1.AuditEntry) (rule, bool) {
 		}
 		return rule{class: classAccessed, action: actRead}, true
 	case "JobService/CreateJob":
-		switch e.GetDetails()["kind"] {
-		case "send":
-			return rule{class: classTransferBegin, action: actExecute, fromTarget: true}, true
-		case "import":
-			return rule{class: classImport, action: actCreate}, true
-		case "export", "bagit":
-			return rule{class: classExport, action: actRead}, true
-		}
-		return rule{}, false
+		r, ok := jobKinds[e.GetDetails()["kind"]]
+		return r, ok
 	case "SettingsService/SetSetting", "SettingsService/UnsetSetting":
 		for _, p := range securitySettings {
 			if strings.HasPrefix(e.GetObject(), p) {
@@ -177,6 +184,19 @@ func classify(method string, e *v1.AuditEntry) (rule, bool) {
 	}
 	r, ok := rules[method]
 	return r, ok
+}
+
+// jobKinds maps a job's kind, as a CreateJob entry's detail "kind" names it,
+// to its message. A send, alone or in a batch, begins a transfer (A.5.3.3); an
+// import job brings files in from a directory (Data Import, A.5.3.5). A
+// de-identification check, a scrub and a rebuild read or judge what the
+// archive holds for its own upkeep, name no one study and move nothing out,
+// so they have no message, as a request that changes nothing of a patient's
+// data has none.
+var jobKinds = map[string]rule{
+	"send":       {class: classTransferBegin, action: actExecute, fromTarget: true},
+	"send_batch": {class: classTransferBegin, action: actExecute, fromTarget: true},
+	"import":     {class: classImport, action: actCreate},
 }
 
 // isCollection reports whether a DICOMweb resource shape (dicomweb.ShapeOf)

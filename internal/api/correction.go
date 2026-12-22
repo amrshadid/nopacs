@@ -201,7 +201,7 @@ func (s correctionService) Delete(ctx context.Context, req *v1.DeleteRequest) (*
 	}
 	if req.GetValidateOnly() {
 		c.record(d, st, master.OutcomeDone, "", facts)
-		return &v1.DeleteResponse{Preview: previewMessage(prev)}, nil
+		return &v1.DeleteResponse{Preview: c.deletePreviewFor(ctx, d, p, st, target, prev)}, nil
 	}
 	made, err := e.Delete(ctx, correct.DeleteRequest{Target: target, Reason: req.GetReason(), Confirm: req.GetConfirm(), KeyID: callerKeyID(d),
 		OverrideRetention: req.GetOverrideRetention(), OverrideReason: req.GetOverrideReason(), TargetID: req.GetTarget().GetId(),
@@ -214,7 +214,37 @@ func (s correctionService) Delete(ctx context.Context, req *v1.DeleteRequest) (*
 		return nil, c.failWith(d, st, facts, err)
 	}
 	prev.Confirm = ""
-	return &v1.DeleteResponse{Preview: previewMessage(prev), Correction: withholderFor(ctx, d, p).correction(made, true)}, nil
+	return &v1.DeleteResponse{Preview: c.deletePreviewFor(ctx, d, p, st, target, prev), Correction: c.correctionWithholder(ctx, d, p, st).correction(made, true)}, nil
+}
+
+// deletePreviewFor returns the preview of a delete of target as the caller
+// of d is answered it. While the tenant's totals are withheld from a
+// masked key (maskedTotals), a target that holds anything the catalog
+// withholds from it (a patient with a study archived as received, or a
+// study or series the catalog marks so) is previewed with every count 0
+// and marked, as the catalog answers that patient's, study's or series'
+// counts: the preview would otherwise count what the catalog hides. Its
+// token, storages, jobs and holds are kept, so the delete can be made. A
+// target that cannot be judged is withheld.
+func (c *core) deletePreviewFor(ctx context.Context, d access.Decision, p tenant.Pipeline, st tenant.Store, target tenant.CorrectionTarget,
+	prev correct.Preview) *v1.DeletePreview {
+	m := previewMessage(prev)
+	if !c.maskedTotals(ctx, d, st) {
+		return m
+	}
+	withheld := true
+	if target.Study == "" {
+		if held, err := holdsAsReceived(ctx, p, target.Patient); err == nil {
+			withheld = held
+		}
+	} else {
+		withheld = withholderFor(ctx, d, p).withholds(label.Path{Patient: target.Patient, Study: target.Study, Series: target.Series})
+	}
+	if withheld {
+		clearCounts(m.ProtoReflect())
+		m.CountsWithheld = true
+	}
+	return m
 }
 
 // overrideGuard returns the check a delete that lifts retention makes of
@@ -284,7 +314,7 @@ func (s correctionService) Relabel(ctx context.Context, req *v1.RelabelRequest) 
 			return err
 		})
 	}
-	return &v1.RelabelResponse{Correction: withholderFor(ctx, d, p).correction(made, true)}, nil
+	return &v1.RelabelResponse{Correction: c.correctionWithholder(ctx, d, p, st).correction(made, true)}, nil
 }
 
 // Replace puts a held quarantined file in place of the archived instance
@@ -318,7 +348,7 @@ func (s correctionService) Replace(ctx context.Context, req *v1.ReplaceRequest) 
 				return nil, c.failWith(d, st, facts, err)
 			}
 			c.record(d, st, master.OutcomeDone, "", access.Facts{Object: made.ID, Details: facts.Details})
-			return &v1.ReplaceResponse{Correction: withholderFor(ctx, d, p).correction(made, true)}, nil
+			return &v1.ReplaceResponse{Correction: c.correctionWithholder(ctx, d, p, st).correction(made, true)}, nil
 		}
 	}
 	src, err := c.replaceSources.ReplaceSource(ctx, req.GetTenant(), q)
@@ -354,7 +384,7 @@ func (s correctionService) Replace(ctx context.Context, req *v1.ReplaceRequest) 
 	case err != nil:
 		return nil, c.failWith(d, st, facts, err)
 	}
-	return &v1.ReplaceResponse{Correction: withholderFor(ctx, d, p).correction(made, true)}, nil
+	return &v1.ReplaceResponse{Correction: c.correctionWithholder(ctx, d, p, st).correction(made, true)}, nil
 }
 
 // archivedSum returns the checksum of an instance's archived bytes.
@@ -410,7 +440,7 @@ func (s correctionService) UndoCorrection(ctx context.Context, req *v1.UndoCorre
 	if err != nil {
 		return nil, c.failWith(d, st, facts, correctionError(err))
 	}
-	return &v1.UndoCorrectionResponse{Correction: withholderFor(ctx, d, p).correction(out, true)}, nil
+	return &v1.UndoCorrectionResponse{Correction: c.correctionWithholder(ctx, d, p, st).correction(out, true)}, nil
 }
 
 // PurgeCorrection starts a committed correction's purge now and leaves the
@@ -458,7 +488,7 @@ func (s correctionService) PurgeCorrection(ctx context.Context, req *v1.PurgeCor
 			return err
 		})
 	}
-	return &v1.PurgeCorrectionResponse{Correction: withholderFor(ctx, d, p).correction(out, true)}, nil
+	return &v1.PurgeCorrectionResponse{Correction: c.correctionWithholder(ctx, d, p, st).correction(out, true)}, nil
 }
 
 // heldValueOf returns the value AllowArrivals names, checked.
@@ -513,11 +543,11 @@ func (s correctionService) AllowArrivals(ctx context.Context, req *v1.AllowArriv
 	}
 	if cur.Kind == record.KindDelete && cur.State == record.StatePurged && cur.ArrivalsAllowed {
 		c.record(d, st, master.OutcomeDone, "", facts)
-		return &v1.AllowArrivalsResponse{Correction: withholderFor(ctx, d, p).correction(cur, true)}, nil
+		return &v1.AllowArrivalsResponse{Correction: c.correctionWithholder(ctx, d, p, st).correction(cur, true)}, nil
 	}
 	out, err := cs.AllowArrivals(ctx, req.GetId(), value, req.GetReason(), c.now(), changeEntry(d, facts), c.roleGuard(d, master.RoleAdmin))
 	if err != nil {
 		return nil, c.failWith(d, st, facts, correctionError(err))
 	}
-	return &v1.AllowArrivalsResponse{Correction: withholderFor(ctx, d, p).correction(out, true)}, nil
+	return &v1.AllowArrivalsResponse{Correction: c.correctionWithholder(ctx, d, p, st).correction(out, true)}, nil
 }

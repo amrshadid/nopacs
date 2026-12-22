@@ -71,7 +71,7 @@ end, with every value already sealed again, does the next run add one more versi
 no harm.
 
 A tenant whose database does not answer, or is of another version of nopacs, is named and left
-as it was, and the command exits with status 9. Its secrets open as before. Bring the
+as it was, and the command exits with status 9 (status 9 wins over 11, below). Its secrets open as before. Bring the
 database back and run `key rotate` again. Until then the command adds no further version,
 since it cannot tell what that tenant's values are under.
 
@@ -90,6 +90,29 @@ run key rotate again now: it adds version 3, which that file does not hold.
 If you are rotating because someone may have seen the key file, **this run did not replace what
 they saw**. Run `key rotate` again now, before you start the server: every value is under the
 newest version, so the second run adds one.
+
+Such a run exits with **status 11**, not 0, so a script can tell it from a rotation that added a
+version. With `--json` it prints one document instead of the text, its fields named as `nopacs
+--json` names them, and exits 0 when it added a version and 11 when it did not:
+
+```json
+{
+  "schemaVersion": 2,
+  "addedVersion": false,
+  "finishedEarlier": true,
+  "version": 2,
+  "resealed": 3,
+  "keyFile": "/var/lib/nopacs/key",
+  "valuesOlder": 0,
+  "tenantsLeft": []
+}
+```
+
+`version` is the version that seals from now on, `resealed` how many values were sealed again,
+`valuesOlder` how many are still under an older version, and `tenantsLeft` the tenants the run
+could not reach (then the exit status is 9). A rotation that fails, or leaves a tenant, writes its
+error on standard error as one JSON line instead of the sentence, in the shape `nopacs --json`
+gives its errors: `{"schemaVersion":2,"error":{"message":...,"exitCode":9,"code":"unavailable","reason":"UNAVAILABLE","domain":"nopacs"}}`.
 
 ## When a value does not open
 
@@ -151,7 +174,8 @@ such a tenant. Do one of these, on the server's machine:
 - **It does not change what people see.** Labels, remapped UIDs, shifted dates, and the dates a
   masked key is shown stay the same.
 - **It does not reach the assistants' gateway.** `nopacs mcp --listen` keeps a
-  [key file of its own](../use/mcp.md).
+  [key file of its own](../use/mcp.md), rotated by its own command:
+  [the gateway's key file](#the-gateways-key-file).
 - **The old bytes may stay on the disk for a while.** Postgres keeps replaced rows until
   `VACUUM`, and its log and any replica as long as they are kept.
 
@@ -178,6 +202,40 @@ its studies may be fetched twice.
 
 A link to a whole study, an API key and a masked key stay as they are: none is made from the
 key file.
+
+## The gateway's key file
+
+The HTTPS gateway for AI assistants (`nopacs mcp --listen`, [MCP](../use/mcp.md)) seals its
+access tokens, refresh tokens, client ids and table of approvals with a key file of its own,
+`mcp-gateway.key` beside the contexts file unless `--gateway-key-file` names another. It is in
+the same format as the installation's and is rotated the same way, on the machine the gateway
+runs on:
+
+1. Stop the gateway. The command refuses while one holds the file's table of approvals.
+2. Rotate:
+
+   ```sh
+   nopacs mcp rotate-key --gateway-key-file ~/nopacs/mcp-gateway.key
+   ```
+
+   It adds a version to the file, then seals the table of approvals again under it.
+3. Start the gateway.
+
+**Nobody is signed out.** The older versions stay in the file, so an access token (one hour), a
+refresh token (30 days at most) or a client id issued before still opens until it expires. Every
+one issued after the gateway starts again is sealed under the new version, and a refresh token
+moves to it at its next refresh.
+
+**A rotation does not answer a key file someone may have seen.** No version is ever retired: a
+copy of the old file still opens the tokens issued before, and can make new ones the gateway
+takes, for as long as the approval they name stands. For that case, **replace the file** instead:
+stop the gateway, remove the file and its `.approvals` beside it, and start the gateway, which
+makes a new file. Every assistant then signs in again.
+
+A gateway started while a rotation runs is refused, before it reads the file. A rotation stopped
+after the file took its new version is finished by the next run: it seals the table again, adds
+no version and exits 11, as `nopacs-server key rotate` does (`"addedVersion": false,
+"finishedEarlier": true` with `--json`).
 
 ## What is recorded
 

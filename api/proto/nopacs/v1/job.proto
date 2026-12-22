@@ -982,6 +982,15 @@ message JobCounts {
   // instances and bytes are too, but for an archive that ended after its
   // series was listed.
   bool listed = 13;
+
+  // True when every count here, and those of the job's kind (its
+  // deid_coverage, search_backfill, import, dispose, retrieve, delete_batch
+  // and QR counts), are 0 because this answer leaves them out: set for a
+  // masked key while the tenant's mask is off (or cannot be read), as for
+  // TenantCounts, on a job a key that is not masked made or the server
+  // runs, whose work may count what was archived as received. A job a
+  // masked key made is counted for it.
+  bool counts_withheld = 14;
 }
 
 // SendJob is a job that sends archived instances to one sender: those of a

@@ -549,6 +549,12 @@ message CoverageReport {
 
   // How many distinct elements the report lists, all pages together.
   int64 distinct_elements = 9;
+
+  // True when series_read, series_skipped, instances and instances_capped
+  // are 0 because this answer leaves them out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts, since they count the
+  // instances archived as received too. What the elements count, which
+  // only de-identified instances add to, is still given.
+  bool counts_withheld = 10;
 }
 
 // CoverageElement is one element no rule named, in files of the tenant.

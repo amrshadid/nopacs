@@ -197,5 +197,5 @@ func (s topicService) ChangeTopicsBySearch(ctx context.Context, req *v1.ChangeTo
 		return nil, c.failWith(d, st, facts, err)
 	}
 	c.sendersChanged(req.GetTenant()) // a quiet tenant's job loops start the change now
-	return &v1.ChangeTopicsBySearchResponse{Rows: job.Counts.Series, Job: c.newJobViews(p, req.GetTenant()).message(ctx, job)}, nil
+	return &v1.ChangeTopicsBySearchResponse{Rows: job.Counts.Series, Job: c.newJobViews(d, p, req.GetTenant()).message(ctx, job)}, nil
 }

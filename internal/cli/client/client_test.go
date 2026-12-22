@@ -576,3 +576,30 @@ func TestDownloadHeaderMarksEveryKindOfRead(t *testing.T) {
 		}
 	}
 }
+
+// TestClientRunHeader guards Config.ClientRun: every call of a client made
+// with one carries it as Nopacs-Client-Run, a client made without one sends
+// none, and New refuses a run the server would refuse (empty is none; past
+// 128 bytes, or not printable ASCII, is invalid) before any call.
+func TestClientRunHeader(t *testing.T) {
+	fake := fakeserver.New()
+	dir := fake.ServeUnix(t)
+	for _, run := range []string{"session 7", ""} {
+		c, err := client.New(client.Config{DataDir: dir, ClientRun: run})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := listTenants(c); err != nil {
+			t.Fatal(err)
+		}
+		c.Close()
+	}
+	if h := fake.ClientRuns(); len(h) != 2 || h[0] != "session 7" || h[1] != "" {
+		t.Errorf("Nopacs-Client-Run headers = %q, want [\"session 7\" \"\"]", h)
+	}
+	for _, bad := range []string{strings.Repeat("r", 129), "s\u00e9ance", "a\tb"} {
+		if _, err := client.New(client.Config{DataDir: dir, ClientRun: bad}); fault.KindOf(err) != fault.Invalid {
+			t.Errorf("a client run %q: %v, want it refused as invalid", bad, err)
+		}
+	}
+}

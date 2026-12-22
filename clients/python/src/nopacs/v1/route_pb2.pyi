@@ -343,17 +343,19 @@ class GetRouteHitsResponse(_message.Message):
     def __init__(self, hits: _Optional[_Iterable[_Union[RouteHit, _Mapping]]] = ...) -> None: ...
 
 class RouteHit(_message.Message):
-    __slots__ = ("version", "phase", "rule", "receptions", "series", "last_time")
+    __slots__ = ("version", "phase", "rule", "receptions", "series", "last_time", "counts_withheld")
     VERSION_FIELD_NUMBER: _ClassVar[int]
     PHASE_FIELD_NUMBER: _ClassVar[int]
     RULE_FIELD_NUMBER: _ClassVar[int]
     RECEPTIONS_FIELD_NUMBER: _ClassVar[int]
     SERIES_FIELD_NUMBER: _ClassVar[int]
     LAST_TIME_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     version: int
     phase: RulePhase
     rule: str
     receptions: int
     series: int
     last_time: _timestamp_pb2.Timestamp
-    def __init__(self, version: _Optional[int] = ..., phase: _Optional[_Union[RulePhase, str]] = ..., rule: _Optional[str] = ..., receptions: _Optional[int] = ..., series: _Optional[int] = ..., last_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, version: _Optional[int] = ..., phase: _Optional[_Union[RulePhase, str]] = ..., rule: _Optional[str] = ..., receptions: _Optional[int] = ..., series: _Optional[int] = ..., last_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...

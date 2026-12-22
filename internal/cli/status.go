@@ -82,9 +82,12 @@ func (a *app) tenantStatusText(w io.Writer, st *v1.TenantStatus, rd *readiness) 
 		if st.GetIncomingLimitBytes() > 0 {
 			incoming += " of " + output.Human(st.GetIncomingLimitBytes()) + " allowed"
 		}
+		catalog := fmt.Sprintf("%d patients, %d studies, %d series, %d instances", cn.GetPatients(), cn.GetStudies(), cn.GetSeries(), cn.GetInstances())
+		if cn.GetCountsWithheld() {
+			catalog = output.CountsWithheld
+		}
 		pairs = append(pairs,
-			output.Pair{Label: "Catalog", Value: fmt.Sprintf("%d patients, %d studies, %d series, %d instances",
-				cn.GetPatients(), cn.GetStudies(), cn.GetSeries(), cn.GetInstances())},
+			output.Pair{Label: "Catalog", Value: catalog},
 			output.Pair{Label: "Receptions", Value: orNone(receptions, "none in progress")},
 			output.Pair{Label: "Jobs", Value: orNone(jobs, "none in progress")},
 			output.Pair{Label: "Quarantined", Value: nounCount(cn.GetQuarantinedFiles(), "file", "files") + ", " + output.Human(cn.GetQuarantinedBytes())},
@@ -128,7 +131,11 @@ func (a *app) tenantStatusText(w io.Writer, st *v1.TenantStatus, rd *readiness) 
 		if s.GetCapacityBytes() > 0 {
 			capacity = output.Human(s.GetCapacityBytes())
 		}
-		storages = append(storages, []string{s.GetStorage(), output.Human(s.GetUsedBytes()), free, capacity, yesNo(s.GetNearlyFull())})
+		used := output.Human(s.GetUsedBytes())
+		if s.GetCountsWithheld() {
+			used, free = output.Withheld, output.Withheld
+		}
+		storages = append(storages, []string{s.GetStorage(), used, free, capacity, yesNo(s.GetNearlyFull())})
 	}
 	for _, s := range st.GetSenders() {
 		senders = append(senders, []string{s.GetSender(), output.SenderHealth(s.GetHealth()), strconv.Itoa(int(s.GetOpenAssociations()))})

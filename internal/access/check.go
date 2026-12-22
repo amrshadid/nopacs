@@ -125,6 +125,8 @@ var unknownKeyHash [sha256.Size]byte
 // Internal, never a refusal.
 func (a *Access) Check(ctx context.Context, cred Credential, req Requirement, facts Request) (Decision, error) {
 	entry := a.newEntry(facts)
+	run := clientRunFrom(ctx)
+	entry.Details = withClientRun(entry.Details, run)
 	entry.ID = a.newID()
 	if master.ValidateID("audit entry id", entry.ID) != nil {
 		// The id source is broken: no entry could be recorded, so the
@@ -176,7 +178,7 @@ func (a *Access) Check(ctx context.Context, cred Credential, req Requirement, fa
 		return Decision{}, denied()
 	}
 
-	d := Decision{newID: a.newID, clock: a.clock, entered: new(atomic.Bool), repeats: facts.RepeatedReads, done: ctx.Done()}
+	d := Decision{newID: a.newID, clock: a.clock, entered: new(atomic.Bool), repeats: facts.RepeatedReads, done: ctx.Done(), clientRun: run}
 	var tenantMissing bool
 	switch {
 	case p.isKey:
@@ -307,6 +309,7 @@ func (a *Access) Authenticate(ctx context.Context, cred Credential, facts Reques
 		return cred, nil
 	}
 	entry := a.newEntry(facts)
+	entry.Details = withClientRun(entry.Details, clientRunFrom(ctx))
 	entry.ID = a.newID()
 	if master.ValidateID("audit entry id", entry.ID) != nil {
 		return Credential{}, fault.New(fault.Internal, "internal error")

@@ -311,9 +311,21 @@ func (s routeService) GetRouteHits(ctx context.Context, req *v1.GetRouteHitsRequ
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
+	// A receiver that archives as received counts receptions a masked key's
+	// reads leave out while the mask is off; one that cannot be read is
+	// taken as one, as the rule fails closed.
+	withheld := false
+	if c.maskedTotals(ctx, d, st) {
+		r, err := p.Receiver(ctx, req.GetReceiver())
+		withheld = err != nil || !r.Deidentifies()
+	}
 	out := &v1.GetRouteHitsResponse{}
 	for _, h := range hits {
-		out.Hits = append(out.Hits, hitMessage(h))
+		m := hitMessage(h)
+		if withheld {
+			m.Receptions, m.Series, m.CountsWithheld = 0, 0, true
+		}
+		out.Hits = append(out.Hits, m)
 	}
 	return out, nil
 }

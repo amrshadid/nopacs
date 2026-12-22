@@ -345,7 +345,8 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 		m.Payload = &v1.Event_ReceiverHealth{ReceiverHealth: &v1.ReceiverHealthChanged{Receiver: p.Receiver, Health: h}}
 	case *tenant.StorageSpaceChanged:
 		m.Payload = &v1.Event_StorageSpace{StorageSpace: &v1.StorageSpaceChanged{Storage: p.Storage, UsedBytes: p.UsedBytes, FreeBytes: p.FreeBytes,
-			State: v1.StorageSpaceState(word("STORAGE_SPACE_STATE_", string(p.State), v1.StorageSpaceState_value))}}
+			State:          v1.StorageSpaceState(word("STORAGE_SPACE_STATE_", string(p.State), v1.StorageSpaceState_value)),
+			CountsWithheld: p.CountsWithheld}}
 	case *tenant.FramesAdded:
 		m.Payload = &v1.Event_FramesAdded{FramesAdded: &v1.FramesAdded{PatientLabel: p.PatientLabel, StudyLabel: p.StudyLabel,
 			SeriesLabel: p.SeriesLabel, Instances: p.Instances, SeriesDone: p.SeriesDone, InstancesDone: p.InstancesDone, Finished: p.Finished,
@@ -378,14 +379,14 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 			Instances: p.Instances, Revision: p.Revision, PatientId: p.PatientID, StudyId: p.StudyID, SeriesId: p.SeriesID,
 			Origin: v1.CorrectionOrigin(word("CORRECTION_ORIGIN_", p.Origin, v1.CorrectionOrigin_value))}}
 	case *tenant.CatalogRebuilt:
-		m.Payload = &v1.Event_CatalogRebuilt{CatalogRebuilt: &v1.CatalogRebuilt{Job: p.Job, Instances: p.Instances, NewHistory: p.NewHistory}}
+		m.Payload = &v1.Event_CatalogRebuilt{CatalogRebuilt: &v1.CatalogRebuilt{Job: p.Job, Instances: p.Instances, NewHistory: p.NewHistory, CountsWithheld: p.CountsWithheld}}
 	case *tenant.StorageSwitched:
 		m.Payload = &v1.Event_StorageSwitched{StorageSwitched: &v1.StorageSwitched{Primary: p.Primary, Replica: p.Replica,
 			SeriesDrained: p.SeriesDrained, AssociationsRefused: p.AssociationsRefused, Pause: durationpb.New(time.Duration(p.PauseMicros) * time.Microsecond),
-			Refused: p.Refused, Refusal: p.Refusal, SwitchGeneration: p.SwitchGeneration}}
+			Refused: p.Refused, Refusal: p.Refusal, SwitchGeneration: p.SwitchGeneration, CountsWithheld: p.CountsWithheld}}
 	case *tenant.ReplicaBehind:
 		m.Payload = &v1.Event_ReplicaBehind{ReplicaBehind: &v1.ReplicaBehind{Replica: p.Replica, Primary: p.Primary,
-			Lag: durationpb.New(time.Duration(p.LagMicros) * time.Microsecond), SeriesBehind: p.SeriesBehind, Recovered: p.Recovered}}
+			Lag: durationpb.New(time.Duration(p.LagMicros) * time.Microsecond), SeriesBehind: p.SeriesBehind, Recovered: p.Recovered, CountsWithheld: p.CountsWithheld}}
 	case *tenant.QuarantineAgingChanged:
 		m.Payload = &v1.Event_QuarantineAging{QuarantineAging: &v1.QuarantineAging{
 			OldestAge: durationpb.New(time.Duration(p.OldestAgeMicros) * time.Microsecond), HeldFiles: p.HeldFiles, HeldBytes: p.HeldBytes,
@@ -418,7 +419,7 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 			Summary: ingestSummaryMessage(p.IngestSummary), RetryOf: p.RetryOf, PatientId: p.PatientID, StudyId: p.StudyID}}
 	case *tenant.QuotaChanged:
 		m.Payload = &v1.Event_Quota{Quota: &v1.QuotaChanged{State: quotaStateMessage(p.State), UsedBytes: p.UsedBytes,
-			UsedInstances: p.UsedInstances, BytesBound: p.BytesBound, InstancesBound: p.InstancesBound}}
+			UsedInstances: p.UsedInstances, BytesBound: p.BytesBound, InstancesBound: p.InstancesBound, CountsWithheld: p.CountsWithheld}}
 	case *tenant.WebhookHealthChanged:
 		m.Payload = &v1.Event_WebhookHealth{WebhookHealth: &v1.WebhookHealthChanged{Webhook: p.Webhook,
 			State:    v1.WebhookState(word("WEBHOOK_STATE_", string(p.State), v1.WebhookState_value)),
@@ -460,5 +461,5 @@ func eventReceptionCounts(c tenant.EventCounts) *v1.ReceptionCounts {
 func eventJobCounts(c tenant.EventJobCounts) *v1.JobCounts {
 	return &v1.JobCounts{Instances: c.Instances, Bytes: c.Bytes, InstancesSent: c.InstancesSent, BytesSent: c.BytesSent,
 		InstancesWarned: c.InstancesWarned, BytesWarned: c.BytesWarned, InstancesRefused: c.InstancesRefused, BytesRefused: c.BytesRefused,
-		InstancesRemaining: c.InstancesRemaining, BytesRemaining: c.BytesRemaining, Series: c.Series, SeriesDone: c.SeriesDone, Listed: c.Listed}
+		InstancesRemaining: c.InstancesRemaining, BytesRemaining: c.BytesRemaining, Series: c.Series, SeriesDone: c.SeriesDone, Listed: c.Listed, CountsWithheld: c.CountsWithheld}
 }

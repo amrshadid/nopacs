@@ -52,7 +52,7 @@ func rulePanels(c *ctx, r *v1.RetentionRule) []panelSpec {
 		rowsPanel(c, "Rule", []pair{{"Matches", output.RetentionSelector(r.GetSelector())}, {"Action", output.RetentionAction(r.GetAction())}}),
 		rowsPanel(c, "Periods", []pair{{"Keep at least", periodWords(r.GetKeepAtLeast())}, {"Due after", periodWords(r.GetDisposeAfter())},
 			{"Held back", held}}),
-		rowsPanel(c, "Now", append([]pair{{"Due now", num(r.GetStudiesDue()) + " studies"}}, madePairs(c, r.GetCreateTime(), r.GetUpdateTime())...)),
+		rowsPanel(c, "Now", append([]pair{{"Due now", output.Count(r.GetStudiesDue(), r.GetCountsWithheld()) + " studies"}}, madePairs(c, r.GetCreateTime(), r.GetUpdateTime())...)),
 	}
 }
 
@@ -64,6 +64,9 @@ func retentionPanels(c *ctx, rs *v1.RetentionStatus) []panelSpec {
 		state = "paused: " + rs.GetPauseReason() + "; nothing becomes due until an admin confirms the time (choose confirm clock)"
 	}
 	due := func(inner int) []string {
+		if rs.GetCountsWithheld() {
+			return hangLines("", output.CountsWithheld, inner)
+		}
 		if rs.GetStudiesDue() == 0 {
 			return dotted(c, toneGood, "no study is due", inner)
 		}
@@ -85,9 +88,17 @@ func retentionPanels(c *ctx, rs *v1.RetentionStatus) []panelSpec {
 	}
 	return []panelSpec{
 		rowsPanel(c, "Clock", []pair{{"State", state}, {"Clock step", durationWords(rs.GetClockStep())},
-			{"Next due", whenText(c, rs.GetNextDueTime())}, {"Last pass", orWords(whenText(c, rs.GetLastPassTime()), "not yet")},
+			{"Next due", nextDueWords(c, rs)}, {"Last pass", orWords(whenText(c, rs.GetLastPassTime()), "not yet")},
 			{"Next pass", next}}),
 		rowsPanel(c, "Due", []pair{{"Rules", num(rs.GetRules())}}, due),
 		rowsPanel(c, "Holds", []pair{{"Active", num(rs.GetActiveHolds())}, {"Records owed", num(rs.GetHoldRecordsOwed())}}),
 	}
+}
+
+// nextDueWords is when the next study becomes due, or that it is withheld.
+func nextDueWords(c *ctx, rs *v1.RetentionStatus) string {
+	if rs.GetCountsWithheld() {
+		return output.Withheld
+	}
+	return whenText(c, rs.GetNextDueTime())
 }

@@ -87,7 +87,7 @@ func (s jobService) createRebuildJob(ctx context.Context, d access.Decision, p t
 		// once that stop is over.
 		c.receiversChanged(req.GetTenant())
 	}
-	return &v1.CreateJobResponse{Job: c.newJobViews(p, req.GetTenant()).message(ctx, out)}, nil
+	return &v1.CreateJobResponse{Job: c.newJobViews(d, p, req.GetTenant()).message(ctx, out)}, nil
 }
 
 // rebuildMessage returns a rebuild job's kind as the contract writes it.

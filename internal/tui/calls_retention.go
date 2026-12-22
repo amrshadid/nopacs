@@ -33,7 +33,7 @@ type disposePreviewMsg struct {
 // ruleRow is a retention rule as the cells of a row.
 func ruleRow(r *v1.RetentionRule) row {
 	return row{cells: []string{r.GetName(), output.RetentionSelector(r.GetSelector()), output.RetentionPeriod(r.GetKeepAtLeast()),
-		output.RetentionPeriod(r.GetDisposeAfter()), output.RetentionAction(r.GetAction()), itoa(r.GetStudiesDue())}, ref: r}
+		output.RetentionPeriod(r.GetDisposeAfter()), output.RetentionAction(r.GetAction()), output.Count(r.GetStudiesDue(), r.GetCountsWithheld())}, ref: r}
 }
 
 // rulesPage asks for one page of a tenant's retention rules.
@@ -240,7 +240,11 @@ func clockRow(t *v1.TenantStatus, loc *time.Location) row {
 	if rs.GetPaused() {
 		state = "PAUSED: " + rs.GetPauseReason()
 	}
-	return row{cells: []string{t.GetTenant(), state, itoa(rs.GetRules()), itoa(rs.GetStudiesDue()), listTime(rs.GetLastPassTime(), loc)}, ref: t}
+	due := itoa(rs.GetStudiesDue())
+	if rs.GetCountsWithheld() {
+		due = output.Withheld
+	}
+	return row{cells: []string{t.GetTenant(), state, itoa(rs.GetRules()), due, listTime(rs.GetLastPassTime(), loc)}, ref: t}
 }
 
 // clocksPage asks for one page of every tenant's retention state, from the

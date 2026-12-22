@@ -20,6 +20,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
+	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/api/codes"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/localsock"
@@ -199,6 +200,12 @@ func New(cfg Config) (*Client, error) {
 			interc = append(interc, bearer(key))
 		}
 	}
+	if cfg.ClientRun != "" {
+		if err := access.ValidateClientRun(cfg.ClientRun); err != nil {
+			return nil, err
+		}
+		interc = append(interc, clientRun(cfg.ClientRun))
+	}
 	transport := connecthttp.NewTransport(hc, base,
 		connecthttp.WithReadMaxBytes(maxMessage),
 		connecthttp.WithSendMaxBytes(maxMessage))
@@ -314,6 +321,22 @@ func repeatedReads(next connect.ClientFunc) connect.ClientFunc {
 			}
 		}
 		return next(ctx, spec)
+	}
+}
+
+// ClientRunHeader is the request header that names the run a call belongs
+// to (Config.ClientRun), written into the call's audit entries.
+const ClientRunHeader = "Nopacs-Client-Run"
+
+// clientRun sends run as ClientRunHeader on every call.
+func clientRun(run string) connect.ClientInterceptor {
+	return func(next connect.ClientFunc) connect.ClientFunc {
+		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
+			if info, ok := connect.CallInfoForClientContext(ctx); ok {
+				info.RequestHeader().Set(ClientRunHeader, run)
+			}
+			return next(ctx, spec)
+		}
 	}
 }
 

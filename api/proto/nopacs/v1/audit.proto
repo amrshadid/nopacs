@@ -160,6 +160,17 @@ message AuditEntry {
   // True when a signed checkpoint covers the entry, so a change to it would
   // be found by AuditSealService's verify.
   bool sealed = 15;
+
+  // The run the caller said the request belongs to, in the request header
+  // Nopacs-Client-Run (an assistant's session, a pipeline's run): 1 to 128
+  // bytes of printable ASCII, a request with any other value refused as
+  // invalid. It is the caller's claim, never checked and never used to
+  // judge access, a grant, the mask or a refusal: it helps an admin find
+  // a run's entries, and proves nothing of who made them, which key_id
+  // says. Empty when none was sent, and for an entry whose method's own
+  // details left it no room. It is kept among the entry's details as
+  // client_run, which details leaves out here.
+  string client_run = 16;
 }
 
 // ListAuditEntriesRequest asks for a page of one log.

@@ -299,7 +299,7 @@ reachable from the internet. So:
 | "this form was not sent from the page this gateway showed" | The page was open across a restart of the gateway, or cookies are blocked. Start the connection again from the assistant. |
 | 401 with `invalid_token` after it worked | The access token expired and the provider will refresh it; or the key was revoked; or the gateway's key file was replaced, which signs everyone out. Connect again. |
 | `429` with `Retry-After`, or "Too many keys were refused here lately" | Many keys the archive does not know were tried through the gateway in the last minute, so it stopped asking the archive to keep its own address from being blocked there. Wait the seconds it names. New keys and known keys have separate halves of the budget, so a flood of made-up keys does not hold back a key that worked in the last hour or a token the gateway issued. |
-| "another nopacs mcp --listen uses the table of approvals" | A gateway already runs with this key file. Stop it, or give the new one its own `--gateway-key-file` (its assistants then sign in to it apart). |
+| "another nopacs mcp --listen, or a nopacs mcp rotate-key, uses the table of approvals" | A gateway already runs with this key file, or its key file is being rotated. Stop the gateway or wait for the rotation to end, or give the new one its own `--gateway-key-file` (its assistants then sign in to it apart). |
 | Every assistant must sign in again after a restart | The approvals file beside the gateway's key file was lost, could not be read, or the key file was replaced. |
 | 403 `insufficient_scope` with a key sent as a header | The key is not masked. Use a masked key. |
 | A tool call answers `PERMISSION_DENIED` | The key lacks a grant for that tenant or that change. Change its grants; the gateway passes the archive's refusals on unchanged. |
@@ -365,7 +365,7 @@ instructions tell the assistant to pass it on to the person.
 | Chooses a destination (the archive refuses it to every masked key) | `correction merge`, `correction move`, `node create`, `node delete`, `node update`, `replica attach`, `replica backfill`, `route activate`, `sender create`, `sender update`, `storage create`, `storage update`, `transfer create`, `webhook create`, `webhook delete`, `webhook pause`, `webhook resume`, `webhook rotate`, `webhook skip`, `webhook test`, `webhook update` |
 | Answers or writes values that are not de-identified | `correction edit`, `deid code`, `node query`, `node retrieve`, `profile lookup import`, `worklist cancel`, `worklist create`, `worklist update` |
 | Answers a secret shown once | `key create`, `key rotate` |
-| Acts in bulk | `correction delete-batch` |
+| Acts in bulk | `correction delete-batch`, `retention dispose` |
 | Refused to masked keys by the archive | `correction allow`, `deid rerun`, `deid template create`, `deid template delete`, `deid template import`, `deid template update`, `key approve`, `key refuse`, `key requests`, `receiver try-profile`, `rejection undo`, `search attribute add`, `search attribute remove`, `tenant delete`, `tenant restore` |
 | Moves data itself | `search export` (its rows are the tool `export_search`), `series link`, `upload` (the disc tools above) |
 | Only the local operator may do it | `key reinstate`, `tenant reclaim` |
@@ -765,7 +765,7 @@ its `action` is the command's own name:
 | `manage_peers` | `sender test`, `delete`; `node echo` |
 | `manage_profiles` | `profile create`, `validate`, `describe`, `diff` |
 | `manage_routes` | `route create`, `dry-run`, `explain` |
-| `manage_retention` | `retention rule create`, `update`, `delete`; `retention clock`; `retention dispose`; `hold place`, `release` |
+| `manage_retention` | `retention rule create`, `update`, `delete`; `retention clock`; `hold place`, `release` |
 | `manage_quarantine` | `quarantine release`, `reject` (one file); `reception retry`, `discard` |
 | `manage_corrections` | `correction delete` (one target), `relabel`, `replace`, `undo`, `purge` |
 | `manage_packages` | `dataset package create` (previewed with its plan, then made; the link fetches without a key, and is written to a new private file in `--links-dir`, never answered), `revoke`; `show` and `list` |
@@ -816,8 +816,8 @@ arguments it was issued for: a second use, other arguments, a token past its
 time, or one from another run of `nopacs mcp` is refused with
 `INVALID_ARGUMENT` and the assistant previews again. The token is an HMAC
 under a key that each run of `nopacs mcp` draws at random and never writes
-down. Where the server's two steps are the command's own (`retention
-dispose`, `switch`), a call without `--confirm` answers the server's preview
+down. Where the server's two steps are the command's own (`replica
+switch`), a call without `--confirm` answers the server's preview
 and its token, and no `confirmToken`; the call with `--confirm` and that token
 is then previewed (the server's preview shown again) and confirmed as any
 other change. The tools' hints tell the host

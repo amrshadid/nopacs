@@ -153,6 +153,7 @@ func (s *Service) Run(ctx context.Context, rv *Retrieval, emit func(Item) error)
 	if t := transcoded(c.syntaxes); t != "" {
 		details[detailTranscoded] = t
 	}
+	rv.studies(details)
 	audit := s.entry(rv.r.Request, rv.r.op(), rv.level, auditOf(state), reason, details)
 	if _, err := rv.p.EndQRJob(end, tenant.QRJobEnd{ID: job.ID, State: state, Reason: reason, Now: s.cfg.Now()}, audit); err != nil {
 		s.log.Error("qr: a retrieve's job could not be ended; its receiver's next start fails it", "kind", fault.KindOf(err).String())
@@ -184,8 +185,36 @@ func (s *Service) Unreached(rv *Retrieval, err error) {
 	if errors.As(err, &r) {
 		reason = r.Comment
 	}
-	s.cfg.Audit(rv.p, s.entry(rv.r.Request, rv.r.op(), rv.level, master.OutcomeRefused, reason,
-		map[string]string{detailInstances: strconv.Itoa(rv.Count()), detailSent: "0", detailDestination: rv.Destination.Name}))
+	details := map[string]string{detailInstances: strconv.Itoa(rv.Count()), detailSent: "0", detailDestination: rv.Destination.Name}
+	rv.studies(details)
+	s.cfg.Audit(rv.p, s.entry(rv.r.Request, rv.r.op(), rv.level, master.OutcomeRefused, reason, details))
+}
+
+// studies sets in d the studies the retrieval planned, by their labels in
+// the order first met (detailStudies, as many as fit in one detail), and how
+// many there are (detailStudiesTotal); nothing for a plan of none.
+func (rv *Retrieval) studies(d map[string]string) {
+	seen := map[string]bool{}
+	var b strings.Builder
+	for _, it := range rv.items {
+		p := it.path.Patient + "/" + it.path.Study
+		if it.path.Patient == "" || it.path.Study == "" || seen[p] {
+			continue
+		}
+		seen[p] = true
+		if b.Len()+len(p)+1 > master.MaxAuditDetailValueLength {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(p)
+	}
+	if len(seen) == 0 {
+		return
+	}
+	d[detailStudies] = b.String()
+	d[detailStudiesTotal] = strconv.Itoa(len(seen))
 }
 
 // closeWait is the bound of the wait for the library's last outcomes.

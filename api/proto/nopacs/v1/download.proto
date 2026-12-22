@@ -591,4 +591,10 @@ message DownloadChanged {
 
   // How many parts its link serves.
   int64 parts = 4;
+
+  // True when files, bytes and parts are 0 because this event leaves them
+  // out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts, since a package another key made may hold what was
+  // archived as received. A masked key reads its own packages whole
+  // (DownloadService).
+  bool counts_withheld = 5;
 }

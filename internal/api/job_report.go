@@ -119,7 +119,7 @@ func (s jobService) GetJobReport(ctx context.Context, req *v1.GetJobReportReques
 		}
 		rep.Studies = append(rep.Studies, m)
 	}
-	jm := c.newJobViews(p, req.GetTenant()).message(ctx, j)
+	jm := c.newJobViews(d, p, req.GetTenant()).message(ctx, j)
 	c.done(d, st)
 	return &v1.GetJobReportResponse{Job: jm, Report: &v1.GetJobReportResponse_Retrieve{Retrieve: rep}, NextPageToken: next}, nil
 }
@@ -157,7 +157,7 @@ func (s jobService) sendReport(ctx context.Context, d access.Decision, st tenant
 		}
 		rep.Revisions = append(rep.Revisions, m)
 	}
-	jm := c.newJobViews(p, name).message(ctx, j)
+	jm := c.newJobViews(d, p, name).message(ctx, j)
 	c.done(d, st)
 	return &v1.GetJobReportResponse{Job: jm, Report: &v1.GetJobReportResponse_Send{Send: rep}, NextPageToken: next}, nil
 }

@@ -189,17 +189,14 @@ func TestMCPChangesPreviewThenConfirm(t *testing.T) {
 // TestMCPChangesActExactlyAsShown guards that a change acts on what its
 // preview showed and that the command line shown is the one run: a delete
 // is confirmed with the server's own token from the preview (one call to
-// the server, no fresh preview behind the person's back); a disposal
+// the server, no fresh preview behind the person's back); a switch
 // without --confirm answers the server's preview and no token of this
-// program, and its --confirm step shows the server's preview again; the
+// program, and its --confirm step shows the server's preview again; a
+// disposal is offered by no tool; the
 // command line shown puts the flags first and the arguments after "--"; and
 // a control character in an argument or a value is refused.
 func TestMCPChangesActExactlyAsShown(t *testing.T) {
 	r := changeRig(t)
-	if res := r.run("retention", "rule", "add", "lab1", "seven", "--keep-at-least", "7y"); res.code != 0 {
-		t.Fatalf("rule add: %s", res.stderr)
-	}
-	r.fake.AddDueStudy("lab1", &v1.DueStudy{PatientLabel: "pat-01", StudyLabel: "stu-01", Rule: "seven", Instances: 3})
 	m := startMCP(t, r.env)
 
 	del := `{"action":"correction delete","args":["lab1","pat-01"],"flags":{"reason":"consent withdrawn"}}`
@@ -220,19 +217,32 @@ func TestMCPChangesActExactlyAsShown(t *testing.T) {
 		t.Errorf("a stale token: exit %d, %s", res.code, res.stderr)
 	}
 
-	dispose := `{"action":"retention dispose","args":["lab1"],"flags":{"rule":"seven","reason":"period over"}}`
-	first := m.toolDoc("manage_retention", dispose)
-	if first["confirmToken"] != nil || first["preview"] != nil || !strings.Contains(fmt.Sprint(first["answer"]), "dp.seven.1") || first["next"] == nil {
-		t.Errorf("a disposal without --confirm: %v", first)
+	// A switch's two steps are the server's own: without --confirm the
+	// call answers the server's preview and its token, and no token of
+	// this program; the --confirm step shows the server's preview again.
+	r.fake.CreateStorage("lab1", &v1.Storage{Name: "copy", ReplicaOf: "main", Type: &v1.Storage_Directory{Directory: &v1.DirectoryStorage{Root: "slow", Path: "mri"}}})
+	sw := `{"action":"replica switch","args":["lab1","main","copy"]}`
+	first := m.toolDoc("manage_storages", sw)
+	if first["confirmToken"] != nil || first["preview"] != nil || !strings.Contains(fmt.Sprint(first["answer"]), "sw.main.copy.0") || first["next"] == nil {
+		t.Errorf("a switch without --confirm: %v", first)
 	}
-	confirmed := `{"action":"retention dispose","args":["lab1"],"flags":{"rule":"seven","reason":"period over","confirm":"dp.seven.1"}}`
-	p = m.toolDoc("manage_retention", confirmed)
-	if !strings.Contains(fmt.Sprint(p["serverPreview"]), "dp.seven.1") || p["confirmToken"] == nil ||
-		p["commandLine"] != "nopacs retention dispose --confirm=dp.seven.1 '--reason=period over' --rule=seven -- lab1" {
-		t.Errorf("a disposal's --confirm step: %v", p)
+	confirmed := `{"action":"replica switch","args":["lab1","main","copy"],"flags":{"confirm":"sw.main.copy.0"}}`
+	p = m.toolDoc("manage_storages", confirmed)
+	if !strings.Contains(fmt.Sprint(p["serverPreview"]), "sw.main.copy.0") || p["confirmToken"] == nil ||
+		p["commandLine"] != "nopacs replica switch --confirm=sw.main.copy.0 -- lab1 main copy" {
+		t.Errorf("a switch's --confirm step: %v", p)
 	}
-	if done := m.toolDoc("manage_retention", withToken(confirmed, p["confirmToken"].(string))); done["done"] != true {
-		t.Errorf("disposal confirmed: %v", done)
+	if done := m.toolDoc("manage_storages", withToken(confirmed, p["confirmToken"].(string))); done["done"] != true {
+		t.Errorf("switch confirmed: %v", done)
+	}
+	// A disposal deletes in bulk, which the server refuses to a masked key:
+	// no tool offers it.
+	if text, isErr := m.tool("manage_retention", `{"action":"retention dispose","args":["lab1"],"flags":{"rule":"seven","reason":"period over"}}`); !isErr ||
+		!strings.Contains(text, "is not an action of manage_retention") {
+		t.Errorf("a disposal through the assistant: %v %s", isErr, text)
+	}
+	if text, _ := m.tool("command_help", `{"command":"retention dispose"}`); !strings.Contains(text, "acts in bulk") {
+		t.Errorf("command_help of a disposal: %s", text)
 	}
 
 	for _, args := range []string{

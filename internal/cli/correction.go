@@ -105,6 +105,9 @@ func enumWord(name, prefix string) string {
 // correctionDetails lists one correction as labeled values.
 func (a *app) correctionDetails(c *v1.Correction) []output.Pair {
 	n := c.GetCounts()
+	// Counts the server withheld (counts_withheld) read 0: each is said
+	// withheld, never shown as a change of nothing.
+	w := c.GetCountsWithheld()
 	pairs := []output.Pair{
 		{Label: "ID", Value: c.GetId()},
 		{Label: "Kind", Value: enumWord(c.GetKind().String(), correctionKindPrefix)},
@@ -126,7 +129,7 @@ func (a *app) correctionDetails(c *v1.Correction) []output.Pair {
 	switch c.GetKind() {
 	case v1.CorrectionKind_CORRECTION_KIND_RELABEL:
 		pairs = append(pairs, output.Pair{Label: "New label", Value: output.Clean(c.GetToLabel())},
-			output.Pair{Label: "Objects copied", Value: strconv.FormatInt(n.GetObjectsCopied(), 10)})
+			output.Pair{Label: "Objects copied", Value: output.Count(n.GetObjectsCopied(), w)})
 		if c.GetState() == v1.CorrectionState_CORRECTION_STATE_ABANDONED {
 			pairs = append(pairs, output.Pair{Label: "Copies removed", Value: yesNo(c.GetSwept())})
 		}
@@ -138,18 +141,26 @@ func (a *app) correctionDetails(c *v1.Correction) []output.Pair {
 	if c.GetUndoReason() != "" {
 		pairs = append(pairs, output.Pair{Label: "Undo reason", Value: output.Clean(c.GetUndoReason())})
 	}
+	bytes, removed := output.Human(n.GetBytes()), strconv.FormatInt(n.GetObjectsRemoved(), 10)+" ("+output.Bytes(n.GetBytesRemoved())+")"
+	if w {
+		bytes, removed = output.Withheld, output.Withheld
+	}
 	pairs = append(pairs,
-		output.Pair{Label: "Instances", Value: strconv.FormatInt(n.GetInstances(), 10)},
-		output.Pair{Label: "Bytes", Value: output.Human(n.GetBytes())},
-		output.Pair{Label: "Objects owned", Value: strconv.FormatInt(n.GetObjectsOwned(), 10)},
-		output.Pair{Label: "Objects removed", Value: strconv.FormatInt(n.GetObjectsRemoved(), 10) + " (" + output.Bytes(n.GetBytesRemoved()) + ")"},
-		output.Pair{Label: "Objects kept", Value: strconv.FormatInt(n.GetObjectsKept(), 10)})
+		output.Pair{Label: "Instances", Value: output.Count(n.GetInstances(), w)},
+		output.Pair{Label: "Bytes", Value: bytes},
+		output.Pair{Label: "Objects owned", Value: output.Count(n.GetObjectsOwned(), w)},
+		output.Pair{Label: "Objects removed", Value: removed},
+		output.Pair{Label: "Objects kept", Value: output.Count(n.GetObjectsKept(), w)})
 	for _, d := range c.GetDispositions() {
 		label := "  " + output.Clean(d.GetStorage())
 		if d.GetReplicaOf() != "" {
 			label += " (replica of " + output.Clean(d.GetReplicaOf()) + ")"
 		}
-		pairs = append(pairs, output.Pair{Label: label, Value: a.purgeClaim(d)})
+		claim := a.purgeClaim(d)
+		if w {
+			claim = "its counts " + output.Withheld
+		}
+		pairs = append(pairs, output.Pair{Label: label, Value: claim})
 	}
 	if len(c.GetCopiesAbandoned()) > 0 {
 		pairs = append(pairs, output.Pair{Label: "Copies abandoned", Value: output.Clean(strings.Join(c.GetCopiesAbandoned(), ", ")) +
@@ -393,7 +404,7 @@ A STATE is one of: ` + strings.Join(enumNames(v1.CorrectionState_name, correctio
 				for _, it := range items {
 					rows = append(rows, []string{it.GetId(), enumWord(it.GetKind().String(), correctionKindPrefix),
 						enumWord(it.GetState().String(), correctionStatePrefix), targetText(it.GetTarget()),
-						strconv.FormatInt(it.GetCounts().GetInstances(), 10), a.when(it.GetCreateTime()), a.whenOr(it.GetPurgeTime(), "-")})
+						output.Count(it.GetCounts().GetInstances(), it.GetCountsWithheld()), a.when(it.GetCreateTime()), a.whenOr(it.GetPurgeTime(), "-")})
 				}
 				return a.write(func(w io.Writer) error {
 					return output.Table(w, a.style(), []string{"ID", "KIND", "STATE", "TARGET", "INSTANCES", "MADE", "PURGE AFTER"}, rows)

@@ -143,5 +143,5 @@ func (s jobService) createDeidJob(ctx context.Context, d access.Decision, p tena
 		return nil, c.failIn(d, st, err)
 	}
 	c.sendersChanged(req.GetTenant())
-	return &v1.CreateJobResponse{Job: c.newJobViews(p, req.GetTenant()).message(ctx, out)}, nil
+	return &v1.CreateJobResponse{Job: c.newJobViews(d, p, req.GetTenant()).message(ctx, out)}, nil
 }

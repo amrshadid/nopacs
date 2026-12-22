@@ -63,10 +63,12 @@ type maskedFeed struct {
 }
 
 // maskedTenant is what a stream knows of one tenant: whether each job it
-// met is hidden, and, for each event of a page read and not yet sent,
-// whether it is carried.
+// met is hidden, whether its counts are of rows a masked key may read (own,
+// jobCountsReadable, never withheld then), and, for each event of a page read
+// and not yet sent, whether it is carried.
 type maskedTenant struct {
 	jobs map[string]bool
+	own  map[string]bool
 	keep map[string]bool
 }
 
@@ -88,7 +90,7 @@ func newMaskedFeed(c *core, d access.Decision) *maskedFeed {
 func (f *maskedFeed) tenant(name string) *maskedTenant {
 	t := f.tenants[name]
 	if t == nil {
-		t = &maskedTenant{jobs: map[string]bool{}, keep: map[string]bool{}}
+		t = &maskedTenant{jobs: map[string]bool{}, own: map[string]bool{}, keep: map[string]bool{}}
 		f.tenants[name] = t
 	}
 	return t
@@ -155,6 +157,12 @@ func (f *maskedFeed) send(next events.Send) events.Send {
 			return next(ctx, m)
 		case maskedNever:
 			return nil
+		case maskedTotals:
+			told, ok := f.withheldTotals(ctx, m)
+			if !ok {
+				return nil
+			}
+			return next(ctx, told)
 		}
 		f.mu.Lock()
 		t := f.tenant(m.Tenant)
@@ -173,10 +181,137 @@ func (f *maskedFeed) send(next events.Send) events.Send {
 			return nil
 		}
 		told := *m.Event
-		told.Payload = maskedPayload(told.Payload)
+		told.Payload = f.withheldJobCounts(ctx, m.Tenant, maskedPayload(told.Payload))
 		m.Event = &told
 		return next(ctx, m)
 	}
+}
+
+// withheldJobCounts returns p, a job's step or progress with its counts
+// cleared and marked as a job's answer clears them (withholdJobCounts),
+// when the job's counts are not of rows a masked key may read
+// (jobCountsReadable) and the tenant's totals are withheld from the
+// stream's key; any other payload as it is. A job the stream did not judge,
+// whose kind and maker it does not know, has its counts withheld: the rule
+// fails closed.
+func (f *maskedFeed) withheldJobCounts(ctx context.Context, name string, p tenant.EventPayload) tenant.EventPayload {
+	var job string
+	switch q := p.(type) {
+	case *tenant.JobStepReached:
+		job = q.Job
+	case *tenant.JobProgressed:
+		job = q.Job
+	default:
+		return p
+	}
+	f.mu.Lock()
+	own, ok := f.tenant(name).own[job]
+	f.mu.Unlock()
+	if ok && own {
+		return p
+	}
+	if ok {
+		if st, err := f.c.reg.DataReader(name); err == nil && !f.c.countsWithheld(ctx, st) {
+			return p
+		}
+	}
+	withheld := tenant.EventJobCounts{CountsWithheld: true}
+	switch q := p.(type) {
+	case *tenant.JobStepReached:
+		c := *q
+		withheld.Listed = q.Counts.Listed
+		c.Counts = withheld
+		return &c
+	case *tenant.JobProgressed:
+		c := *q
+		withheld.Listed = q.Counts.Listed
+		c.Counts = withheld
+		return &c
+	}
+	return p
+}
+
+// withheldTotals returns m, its event's totals cleared and marked when the
+// key may not read them (countsWithheld): a tenant whose store cannot be
+// reached withholds them, as the rule fails closed. It reports false for
+// an event it cannot clear (a payload of another type, or one that could
+// not be read back), which the stream then leaves out.
+func (f *maskedFeed) withheldTotals(ctx context.Context, m events.Message) (events.Message, bool) {
+	st, err := f.c.reg.DataReader(m.Tenant)
+	if err == nil && !f.c.countsWithheld(ctx, st) {
+		return m, true
+	}
+	if err == nil && f.ownPackage(ctx, st, m.Event.Payload) {
+		return m, true
+	}
+	told := *m.Event
+	p, ok := withholdTotals(told.Payload)
+	if !ok {
+		return m, false
+	}
+	told.Payload = p
+	m.Event = &told
+	return m, true
+}
+
+// ownPackage reports whether p is the event of a download package the
+// stream's key made: its counts are of what that key asked for and was
+// let read, which DownloadService answers it whole, so its events carry
+// them too. A package that cannot be read, or another key's, is not.
+func (f *maskedFeed) ownPackage(ctx context.Context, st tenant.Store, p tenant.EventPayload) bool {
+	dc, ok := p.(*tenant.DownloadChanged)
+	if !ok {
+		return false
+	}
+	ps, ok := st.(tenant.Packages)
+	key := callerKeyID(f.d)
+	if !ok || key == "" {
+		return false
+	}
+	pk, err := ps.Package(ctx, dc.Package)
+	return err == nil && pk.OwnerKey == key
+}
+
+// withholdTotals returns a copy of the payload p, of an event of a type
+// whose totals a masked key may not read (maskedTotals), with those totals
+// cleared and marked; it reports false for a payload of any other type, or
+// nil, which has no copy to clear.
+func withholdTotals(p tenant.EventPayload) (tenant.EventPayload, bool) {
+	switch p := p.(type) {
+	case *tenant.StorageSpaceChanged:
+		c := *p
+		c.UsedBytes, c.FreeBytes, c.CountsWithheld = 0, nil, true
+		return &c, true
+	case *tenant.QuotaChanged:
+		c := *p
+		c.UsedBytes, c.UsedInstances, c.CountsWithheld = 0, 0, true
+		return &c, true
+	case *tenant.ReplicaBehind:
+		c := *p
+		c.SeriesBehind, c.CountsWithheld = 0, true
+		return &c, true
+	case *tenant.StorageSwitched:
+		c := *p
+		c.SeriesDrained, c.CountsWithheld = 0, true
+		return &c, true
+	case *tenant.CatalogRebuilt:
+		c := *p
+		c.Instances, c.CountsWithheld = 0, true
+		return &c, true
+	case *tenant.CommitmentRequested:
+		c := *p
+		c.Instances, c.CountsWithheld = 0, true
+		return &c, true
+	case *tenant.CommitmentAnswered:
+		c := *p
+		c.Committed, c.Failed, c.CountsWithheld = 0, 0, true
+		return &c, true
+	case *tenant.DownloadChanged:
+		c := *p
+		c.Files, c.Bytes, c.Parts, c.CountsWithheld = 0, 0, 0, true
+		return &c, true
+	}
+	return nil, false
 }
 
 // decide returns, by cursor, whether each of evs (events of judged types
@@ -255,6 +390,7 @@ func (f *maskedFeed) jobHidden(ctx context.Context, name string, p tenant.Pipeli
 	}
 	f.mu.Lock()
 	f.tenant(name).jobs[id] = hidden
+	f.tenant(name).own[id] = !hidden && jobCountsReadable(j)
 	f.mu.Unlock()
 	return hidden
 }

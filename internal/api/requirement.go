@@ -1116,8 +1116,12 @@ var rules = map[string]rule{
 	nopacsv1connect.RetentionServiceListDueStudiesProcedure: byMessage(func(r *v1.ListDueStudiesRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
 	}),
+	// A disposal deletes many studies at once, which a masked key may not
+	// (access.Requirement.DeletesInBulk); its preview is the same request,
+	// so it is refused the preview too, whose list and counts name studies
+	// archived as received.
 	nopacsv1connect.RetentionServiceDisposeProcedure: byMessage(func(r *v1.DisposeRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: r.GetRule(),
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).DeletesInBulk(), access.Request{Object: r.GetRule(),
 			Details: map[string]string{detailValidateOnly: strconv.FormatBool(r.GetValidateOnly()), detailChosen: strconv.Itoa(len(r.GetStudies()))}}
 	}),
 	nopacsv1connect.RetentionServiceConfirmClockProcedure: byMessage(func(r *v1.ConfirmClockRequest) (access.Requirement, access.Request) {

@@ -129,6 +129,10 @@ type QuotaChanged struct {
 	BytesBound int64 `json:"bytes_bound"`
 	// InstancesBound is quota.instances then, 0 for none.
 	InstancesBound int64 `json:"instances_bound"`
+	// CountsWithheld is set on the copy told to a key that may not read the
+	// totals, whose UsedBytes and UsedInstances were cleared. It is never
+	// stored: the event written holds the totals.
+	CountsWithheld bool `json:"-"`
 }
 
 // EventType implements EventPayload.

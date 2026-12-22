@@ -11,6 +11,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -246,4 +247,125 @@ func TestMaskedStatusCountsOnlyJobsItMayRead(t *testing.T) {
 		t.Errorf("with the masked key's own change queued, the reader counts %d queued and the masked key %d, want %d for both",
 			plain, masked, before+1)
 	}
+}
+
+// TestMaskedStatusWithholdsTheTotals guards the totals of what a tenant
+// holds against a key that may see only de-identified data, on a tenant
+// holding a series archived as received and one de-identified: while the
+// tenant's mask is off, GetStatus answers that key the counts of the
+// catalog, each storage's use and the quota's use as 0, each marked
+// counts_withheld; GetTenant answers its quota so; and its stream carries
+// a storage's space and the quota changed with their totals cleared and
+// marked, as an unmasked reader's carries them whole. With the mask on, the
+// masked key is answered them all.
+func TestMaskedStatusWithholdsTheTotals(t *testing.T) {
+	t.Parallel()
+	f, _, _, clean := mixedSeries(t)
+	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
+	maskedWriter, _ := f.maskedKey(f.onTenant("lab1", master.RoleWriter))
+	status := func(as caller) *v1.TenantStatus {
+		t.Helper()
+		return mustCall[*v1.GetStatusResponse](t, "GetStatus", call(f.as(as).monitor.GetStatus, &v1.GetStatusRequest{Scope: tenantScope("lab1")})).GetTenants()[0]
+	}
+	quota := func(as caller) *v1.TenantQuota {
+		t.Helper()
+		return mustCall[*v1.GetTenantResponse](t, "GetTenant", call(f.as(as).tenants.GetTenant, &v1.GetTenantRequest{Name: "lab1"})).GetTenant().GetQuota()
+	}
+	// totals appends a storage's space and the quota changed, then a
+	// change of topics the streams read until, and returns the two events
+	// each stream carried.
+	sctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cleanSeries := &v1.TopicTarget{PatientLabel: clean.Patient, StudyLabel: clean.Study, SeriesLabel: clean.Series}
+	round := 0
+	totals := func(as ...caller) [][2]*v1.Event {
+		t.Helper()
+		streams := make([]nopacsv1connect.MonitorServiceWatchClientStream, len(as))
+		for i, c := range as {
+			streams[i] = openLab1Watch(t, sctx, f.as(c), "")
+		}
+		free := int64(4096)
+		f.appendTo(t, "lab1",
+			&tenant.StorageSpaceChanged{Storage: "main", State: tenant.StorageNearlyFull, UsedBytes: 15016, FreeBytes: &free},
+			&tenant.QuotaChanged{State: tenant.QuotaWarned, UsedBytes: 15016, UsedInstances: 3, BytesBound: 20000})
+		round++
+		mustCall[*v1.AddTopicsResponse](t, "AddTopics", addTopicsReq(cleanSeries, endMarker+strings.Repeat("x", round))(f.as(maskedWriter)))
+		out := make([][2]*v1.Event, len(as))
+		for i, s := range streams {
+			for {
+				m, err := s.Receive()
+				if err != nil {
+					t.Fatalf("stream %d ended before the marker: %v", i, err)
+				}
+				e := m.GetEvent()
+				switch {
+				case e.GetStorageSpace() != nil:
+					out[i][0] = e
+				case e.GetQuota() != nil:
+					out[i][1] = e
+				}
+				if e.GetTopicsChanged() != nil && len(e.GetTopicsChanged().GetAdded()) > 0 && strings.HasPrefix(e.GetTopicsChanged().GetAdded()[0], endMarker) {
+					break
+				}
+			}
+			_ = s.Close()
+		}
+		return out
+	}
+	given := func(who string, ts *v1.TenantStatus, q *v1.TenantQuota, evs [2]*v1.Event) {
+		t.Helper()
+		n := ts.GetCounts()
+		if ts.GetCountsWithheld() || n.GetCountsWithheld() || n.GetPatients() == 0 || n.GetStudies() == 0 || n.GetSeries() == 0 || n.GetInstances() == 0 {
+			t.Errorf("%s is answered the counts %v", who, n)
+		}
+		if len(ts.GetStorages()) == 0 {
+			t.Fatalf("%s is answered no storage", who)
+		}
+		for _, s := range ts.GetStorages() {
+			if s.GetCountsWithheld() || s.GetUsedBytes() == 0 {
+				t.Errorf("%s is answered the storage %v", who, s)
+			}
+		}
+		if q := ts.GetQuota(); q.GetCountsWithheld() || q.GetUsedBytes() == 0 || q.GetUsedInstances() == 0 {
+			t.Errorf("%s is answered the quota %v", who, q)
+		}
+		if q.GetCountsWithheld() || q.GetUsedBytes() == 0 || q.GetUsedInstances() == 0 {
+			t.Errorf("%s is answered by GetTenant the quota %v", who, q)
+		}
+		if sp := evs[0].GetStorageSpace(); sp.GetCountsWithheld() || sp.GetUsedBytes() != 15016 || sp.GetFreeBytes() != 4096 {
+			t.Errorf("%s is carried the storage's space %v", who, sp)
+		}
+		if qc := evs[1].GetQuota(); qc.GetCountsWithheld() || qc.GetUsedBytes() != 15016 || qc.GetUsedInstances() != 3 {
+			t.Errorf("%s is carried the quota changed %v", who, qc)
+		}
+	}
+	evs := totals(f.lab1Reader, masked)
+	given("a plain reader", status(f.lab1Reader), quota(f.lab1Reader), evs[0])
+	ts := status(masked)
+	if !ts.GetCountsWithheld() {
+		t.Errorf("with the mask off, a masked key's status is not marked counts_withheld")
+	}
+	if n := ts.GetCounts(); !n.GetCountsWithheld() || n.GetPatients() != 0 || n.GetStudies() != 0 || n.GetSeries() != 0 || n.GetInstances() != 0 {
+		t.Errorf("with the mask off, a masked key is answered the counts %v", n)
+	}
+	for _, s := range ts.GetStorages() {
+		if !s.GetCountsWithheld() || s.GetUsedBytes() != 0 || s.FreeBytes != nil || s.GetCoverage() != nil {
+			t.Errorf("with the mask off, a masked key is answered the storage %v", s)
+		}
+	}
+	if q := ts.GetQuota(); !q.GetCountsWithheld() || q.GetUsedBytes() != 0 || q.GetUsedInstances() != 0 || q.GetPurgeBytes() != 0 {
+		t.Errorf("with the mask off, a masked key is answered the quota %v", q)
+	}
+	if q := quota(masked); !q.GetCountsWithheld() || q.GetUsedBytes() != 0 || q.GetUsedInstances() != 0 || q.GetBytesBound() != ts.GetQuota().GetBytesBound() {
+		t.Errorf("with the mask off, a masked key is answered by GetTenant the quota %v", q)
+	}
+	if sp := evs[1][0].GetStorageSpace(); !sp.GetCountsWithheld() || sp.GetUsedBytes() != 0 || sp.FreeBytes != nil ||
+		sp.GetState() != v1.StorageSpaceState_STORAGE_SPACE_STATE_NEARLY_FULL {
+		t.Errorf("with the mask off, a masked key is carried the storage's space %v, want its state alone", sp)
+	}
+	if qc := evs[1][1].GetQuota(); !qc.GetCountsWithheld() || qc.GetUsedBytes() != 0 || qc.GetUsedInstances() != 0 || qc.GetBytesBound() != 20000 {
+		t.Errorf("with the mask off, a masked key is carried the quota changed %v, want its state and bounds alone", qc)
+	}
+	f.setSetting(tenantScope("lab1"), settings.Mask, settings.MaskOn)
+	given("with the mask on, a masked key", status(masked), quota(masked), totals(masked)[0])
 }

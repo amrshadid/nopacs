@@ -276,6 +276,7 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"series link":        {c("series", "link", T, path(s)), c("series", "link", T, path(r)), c("series", "link", T, path(s), "--lifetime", "1m")},
 		"mcp":                {c("mcp")},
 		"mcp config":         {c("mcp", "config"), c("mcp", "config", "--format", "toml"), c("mcp", "config", "--context", "nosuch")},
+		"mcp rotate-key":     {c("mcp", "rotate-key", "--gateway-key-file", filepath.Join(f.out, "no-such-gateway.key"))},
 		"profile bases":      {c("profile", "bases")},
 		"node query":         {c("node", "query", T, "peer", "PatientName = X")},
 		"node retrieve":      {c("node", "retrieve", T, "peer", "--study", "1.2.3", "--reason", "x")},

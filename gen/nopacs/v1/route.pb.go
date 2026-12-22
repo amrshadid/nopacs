@@ -2095,9 +2095,14 @@ type RouteHit struct {
 	// forward of whole studies.
 	Series int64 `protobuf:"varint,5,opt,name=series,proto3" json:"series,omitempty"`
 	// When it last routed a reception.
-	LastTime      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_time,json=lastTime,proto3" json:"last_time,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	LastTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_time,json=lastTime,proto3" json:"last_time,omitempty"`
+	// True when receptions and series are 0 because this answer leaves them
+	// out: set for a masked key while the tenant's mask is off (or cannot be
+	// read), for a receiver that archives as received, whose receptions such
+	// a key's reads leave out (TenantCounts.counts_withheld).
+	CountsWithheld bool `protobuf:"varint,7,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RouteHit) Reset() {
@@ -2170,6 +2175,13 @@ func (x *RouteHit) GetLastTime() *timestamppb.Timestamp {
 		return x.LastTime
 	}
 	return nil
+}
+
+func (x *RouteHit) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 var File_nopacs_v1_route_proto protoreflect.FileDescriptor
@@ -2316,7 +2328,7 @@ const file_nopacs_v1_route_proto_rawDesc = "" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +
 	"\aversion\x18\x03 \x01(\x05R\aversion\"?\n" +
 	"\x14GetRouteHitsResponse\x12'\n" +
-	"\x04hits\x18\x01 \x03(\v2\x13.nopacs.v1.RouteHitR\x04hits\"\xd5\x01\n" +
+	"\x04hits\x18\x01 \x03(\v2\x13.nopacs.v1.RouteHitR\x04hits\"\xfe\x01\n" +
 	"\bRouteHit\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x05R\aversion\x12*\n" +
 	"\x05phase\x18\x02 \x01(\x0e2\x14.nopacs.v1.RulePhaseR\x05phase\x12\x12\n" +
@@ -2325,7 +2337,8 @@ const file_nopacs_v1_route_proto_rawDesc = "" +
 	"receptions\x18\x04 \x01(\x03R\n" +
 	"receptions\x12\x16\n" +
 	"\x06series\x18\x05 \x01(\x03R\x06series\x127\n" +
-	"\tlast_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\blastTime*n\n" +
+	"\tlast_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\blastTime\x12'\n" +
+	"\x0fcounts_withheld\x18\a \x01(\bR\x0ecountsWithheld*n\n" +
 	"\tRulePhase\x12\x1a\n" +
 	"\x16RULE_PHASE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12RULE_PHASE_ARCHIVE\x10\x01\x12\x16\n" +

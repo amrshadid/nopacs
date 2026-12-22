@@ -21,6 +21,11 @@ const (
 	// maskedJudged carries the event only when everything it names
 	// (maskedNamesOf) is something the key may read.
 	maskedJudged
+	// maskedTotals carries the event, its totals of what the tenant holds
+	// cleared and marked while the tenant's mask is off (withheldTotals):
+	// they count what was archived as received too, which the key's
+	// catalog reads withhold, as a status does (withholdStatusCounts).
+	maskedTotals
 )
 
 // maskedRules is the rule of every event type.
@@ -66,14 +71,14 @@ var maskedRules = map[tenant.EventType]maskedRule{
 	tenant.EventReceiverHealth:        maskedPlain,
 	tenant.EventSenderHealth:          maskedPlain,
 	tenant.EventWebhookHealth:         maskedPlain,
-	tenant.EventStorageSpace:          maskedPlain,
-	tenant.EventStorageSwitched:       maskedPlain,
-	tenant.EventReplicaBehind:         maskedPlain,
+	tenant.EventStorageSpace:          maskedTotals,
+	tenant.EventStorageSwitched:       maskedTotals,
+	tenant.EventReplicaBehind:         maskedTotals,
 	tenant.EventQuarantineAging:       maskedPlain,
 	tenant.EventRetentionClock:        maskedPlain,
-	tenant.EventQuota:                 maskedPlain,
+	tenant.EventQuota:                 maskedTotals,
 	tenant.EventSenderAllowIdentified: maskedPlain,
-	tenant.EventCatalogRebuilt:        maskedPlain,
+	tenant.EventCatalogRebuilt:        maskedTotals,
 	tenant.EventQRRefused:             maskedPlain,
 	tenant.EventWorklistRefused:       maskedPlain,
 	tenant.EventCommitmentRefused:     maskedPlain,
@@ -85,16 +90,16 @@ var maskedRules = map[tenant.EventType]maskedRule{
 	// What names a record of its own, by its id, with counts or words: a
 	// storage commitment, a worklist step, a download package, a study
 	// link. None says which rows the record is of.
-	tenant.EventCommitmentRequested:  maskedPlain,
-	tenant.EventCommitmentAnswered:   maskedPlain,
+	tenant.EventCommitmentRequested:  maskedTotals,
+	tenant.EventCommitmentAnswered:   maskedTotals,
 	tenant.EventWorklistStepCreated:  maskedPlain,
 	tenant.EventWorklistStepUpdated:  maskedPlain,
 	tenant.EventWorklistStepCanceled: maskedPlain,
 	tenant.EventWorklistStepRemoved:  maskedPlain,
-	tenant.EventDownloadReady:        maskedPlain,
-	tenant.EventDownloadExpired:      maskedPlain,
-	tenant.EventDownloadRevoked:      maskedPlain,
-	tenant.EventDownloadGone:         maskedPlain,
+	tenant.EventDownloadReady:        maskedTotals,
+	tenant.EventDownloadExpired:      maskedTotals,
+	tenant.EventDownloadRevoked:      maskedTotals,
+	tenant.EventDownloadGone:         maskedTotals,
 	tenant.EventStudyLinkMade:        maskedPlain,
 	tenant.EventStudyLinkRevoked:     maskedPlain,
 	tenant.EventStudyLinkExpired:     maskedPlain,

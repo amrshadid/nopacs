@@ -1259,9 +1259,17 @@ type JobCounts struct {
 	// Whether every series of the target is listed, so series is final;
 	// instances and bytes are too, but for an archive that ended after its
 	// series was listed.
-	Listed        bool `protobuf:"varint,13,opt,name=listed,proto3" json:"listed,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Listed bool `protobuf:"varint,13,opt,name=listed,proto3" json:"listed,omitempty"`
+	// True when every count here, and those of the job's kind (its
+	// deid_coverage, search_backfill, import, dispose, retrieve, delete_batch
+	// and QR counts), are 0 because this answer leaves them out: set for a
+	// masked key while the tenant's mask is off (or cannot be read), as for
+	// TenantCounts, on a job a key that is not masked made or the server
+	// runs, whose work may count what was archived as received. A job a
+	// masked key made is counted for it.
+	CountsWithheld bool `protobuf:"varint,14,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *JobCounts) Reset() {
@@ -1381,6 +1389,13 @@ func (x *JobCounts) GetSeriesDone() int64 {
 func (x *JobCounts) GetListed() bool {
 	if x != nil {
 		return x.Listed
+	}
+	return false
+}
+
+func (x *JobCounts) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
 	}
 	return false
 }
@@ -6039,7 +6054,7 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\fSentRevision\x12(\n" +
 	"\x10sop_instance_uid\x18\x01 \x01(\tR\x0esopInstanceUid\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x05R\brevision\x12\x1a\n" +
-	"\bwithheld\x18\x03 \x01(\bR\bwithheld\"\xd0\x03\n" +
+	"\bwithheld\x18\x03 \x01(\bR\bwithheld\"\xf9\x03\n" +
 	"\tJobCounts\x12\x1c\n" +
 	"\tinstances\x18\x01 \x01(\x03R\tinstances\x12\x14\n" +
 	"\x05bytes\x18\x02 \x01(\x03R\x05bytes\x12%\n" +
@@ -6056,7 +6071,8 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x06series\x18\v \x01(\x03R\x06series\x12\x1f\n" +
 	"\vseries_done\x18\f \x01(\x03R\n" +
 	"seriesDone\x12\x16\n" +
-	"\x06listed\x18\r \x01(\bR\x06listed\"\xd4\x01\n" +
+	"\x06listed\x18\r \x01(\bR\x06listed\x12'\n" +
+	"\x0fcounts_withheld\x18\x0e \x01(\bR\x0ecountsWithheld\"\xd4\x01\n" +
 	"\aSendJob\x12\x16\n" +
 	"\x06sender\x18\x01 \x01(\tR\x06sender\x12#\n" +
 	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +

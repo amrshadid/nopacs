@@ -98,6 +98,12 @@ type Config struct {
 	// those it was made with: CAFile, ClientCert and ClientKey are not read
 	// again. It has no effect on the local socket.
 	HTTP *http.Client
+	// ClientRun, when set, is sent on every call as the header
+	// ClientRunHeader: the run the calls belong to, such as an assistant's
+	// session, which the server writes into their audit entries. It is the
+	// caller's own claim and grants nothing. New refuses one the server
+	// would refuse (1 to 128 bytes of printable ASCII).
+	ClientRun string
 }
 
 // getenv returns the configured environment reader.
