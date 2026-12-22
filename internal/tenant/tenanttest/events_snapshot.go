@@ -44,6 +44,11 @@ func testStatusSnapshot(e *eenv) {
 	if s.Catalog != cat || s.QuarantinedFiles != files || s.QuarantinedBytes != bytes || fmt.Sprint(s.InProgress) != fmt.Sprint(wantSteps) {
 		e.Errorf("the snapshot = %+v, want catalog %+v, quarantine %d files %d bytes, steps %v", s, cat, files, bytes, wantSteps)
 	}
+	// The failed reception is not in a step (it has ended) and is counted on
+	// its own until it is retried or discarded.
+	if s.FailedReceptions != 1 {
+		e.Errorf("the snapshot counts %d failed receptions, want 1", s.FailedReceptions)
+	}
 	// Received bytes of the receptions in progress (1001; 1002 and 1003)
 	// and of the failed one (none), and the quarantine's 40.
 	if want := int64(1001 + 1002 + 1003 + 40); s.IncomingBytes != want {
@@ -72,6 +77,9 @@ func testStatusSnapshot(e *eenv) {
 	e.ok("StatusSnapshot", err)
 	if got := e.read(s2.EventCursor, 100); len(got.Events) != 0 {
 		e.Errorf("a read from the newest snapshot's cursor answered %d events", len(got.Events))
+	}
+	if s2.FailedReceptions != 0 {
+		e.Errorf("after the failed reception was discarded the snapshot counts %d failed receptions, want 0", s2.FailedReceptions)
 	}
 	wantSteps = []tenant.StepCount{{Step: reception.Complete, Receptions: 1}, {Step: reception.Identified, Receptions: 1}}
 	if fmt.Sprint(s2.InProgress) != fmt.Sprint(wantSteps) {

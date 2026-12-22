@@ -149,6 +149,7 @@ func (r *recorder) tally(in tenant.SeriesInstance, res result) {
 		b.Tallies[jobmeet.TallySupersededDuringSend]++
 	}
 	if res.kind == resultWarned || res.kind == resultRefused {
+		countFailure(res.code)
 		b.Failures = append(b.Failures, tenant.JobFailure{SOPInstanceUID: in.SOPInstanceUID, Code: res.code, PeerStatus: res.status,
 			SOPClassUID: res.sopClass, TransferSyntaxUID: res.syntax, Detail: res.detail, Time: r.now()})
 	}

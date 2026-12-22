@@ -165,8 +165,13 @@ type Config struct {
 	// Interval is how often every tenant is checked, and the registry
 	// reconciled with the master, after Start.
 	Interval time.Duration
-	// OpenTimeout is the deadline of one tenant's open, ping and migration.
+	// OpenTimeout is the deadline of one tenant's open and ping.
 	OpenTimeout time.Duration
+	// MigrateTimeout is the deadline of one tenant's migration, which starts
+	// once its database answers. A large tenant's migration may take far
+	// longer than an open; one cut short is rolled back and begun again at
+	// every check, so it never ends. Zero means OpenTimeout.
+	MigrateTimeout time.Duration
 	// PingTimeout is the deadline of one check of a tenant whose store is
 	// open. It is short, and takes no opening slot, so a ready tenant that
 	// goes down is seen soon whatever else is being opened.
@@ -225,6 +230,16 @@ type Removed struct {
 type Registry struct {
 	cfg Config
 	log *slog.Logger
+
+	// seams are the places a test slows the registry down.
+	seams struct {
+		// afterDone, when set, runs in an attempt after its deadline passed
+		// and before the attempt looks for a result that came in meanwhile.
+		afterDone func()
+		// migrateStarting runs as a background migration begins, before it
+		// takes its tenant's lock.
+		migrateStarting func()
+	}
 
 	// entries maps a tenant's name to its entry. The map is never changed
 	// once stored: a change copies it under mu and stores the copy, so
@@ -297,6 +312,14 @@ type entry struct {
 	// opening is set while a driver call that outlived its deadline is
 	// still running, so a check does not start a second one beside it.
 	opening atomic.Bool
+
+	// migrating is set from the moment a tenant's database answered at the
+	// server's start until its migration ends in the registry's goroutine,
+	// so a check does not open it a second time beside it.
+	migrating atomic.Bool
+	// migrateDone is closed when the migration the registry runs for the
+	// entry has ended; guarded by op.
+	migrateDone chan struct{}
 
 	// op orders the changes of this tenant: an open, a check, a creation's
 	// steps, a removal. Store never takes it, so a slow tenant holding it

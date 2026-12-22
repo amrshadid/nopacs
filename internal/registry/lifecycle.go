@@ -40,9 +40,12 @@ func (r *Registry) Start(ctx context.Context) error {
 		wg.Add(1)
 		r.goOwned("start", func() {
 			defer wg.Done()
-			e.op.Lock()
-			defer e.op.Unlock()
-			r.refresh(e, true)
+			wait := func() func() {
+				e.op.Lock()
+				defer e.op.Unlock()
+				return r.refreshBackground(e)
+			}()
+			wait()
 		})
 	}
 	wg.Wait()
@@ -179,9 +182,12 @@ func (r *Registry) reconcile() {
 	for _, e := range fresh {
 		r.log.Info("tenant registered: the master has it", "tenant", e.name)
 		r.goOwned("open", func() {
-			e.op.Lock()
-			defer e.op.Unlock()
-			r.refresh(e, true)
+			wait := func() func() {
+				e.op.Lock()
+				defer e.op.Unlock()
+				return r.refreshBackground(e)
+			}()
+			wait()
 		})
 	}
 }
@@ -252,6 +258,14 @@ func (r *Registry) drop(e *entry) bool {
 func (r *Registry) retire(e *entry) {
 	e.cancel()
 	e.op.Lock()
+	// A migration running in the background closes its store when it ends:
+	// wait for it, so no database is left open after the tenant is retired.
+	// It has been canceled above, and it takes e.op, which is let go meanwhile.
+	if done := e.migrateDone; e.migrating.Load() && done != nil {
+		e.op.Unlock()
+		<-done
+		e.op.Lock()
+	}
 	defer e.op.Unlock()
 	r.retireLocked(e)
 }

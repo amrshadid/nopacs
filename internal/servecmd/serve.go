@@ -45,6 +45,9 @@ type Deps struct {
 	DataDir string
 	// Log is the server's logger.
 	Log *slog.Logger
+	// MigrateTimeout bounds one tenant's migration; zero means
+	// DefaultMigrateTimeout.
+	MigrateTimeout time.Duration
 }
 
 // Built is what Services returns: how to register the handlers, and the
@@ -103,7 +106,7 @@ type serveFlags struct {
 	dataDir                            string
 	listen, tlsCert, tlsKey, masterEnv string
 	logFormat, logLevel                string
-	drain, deadline                    time.Duration
+	drain, deadline, migrateTimeout    time.Duration
 
 	// The log's destinations (logflags.go). logGiven names the log flags the
 	// command line or a variable set.
@@ -173,6 +176,7 @@ NOPACS_LOG_OUTPUT; a flag given wins.`,
 	fl.StringVar(&f.masterEnv, "master-env", "", "the name of an environment variable holding the master database's address, when it is not SQLite in the data directory")
 	addLogFlags(fl, f)
 	fl.DurationVar(&f.drain, "drain", server.DefaultDrain, "how long requests in flight may run after a stop signal")
+	fl.DurationVar(&f.migrateTimeout, "migrate-timeout", DefaultMigrateTimeout, "how long one tenant's database migration may run before it is rolled back and the tenant is failed")
 	fl.DurationVar(&f.deadline, "default-deadline", server.DefaultDeadline, "the deadline of a call whose client sent none")
 	// The default deadline is the contract's 30 seconds; changing it is for
 	// tests of the deadline, so it is not shown in the help.
@@ -441,7 +445,7 @@ func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, 
 	}
 	built := Built{Register: func(*connect.Server) {}}
 	if opts.Services != nil {
-		built, err = opts.Services(Deps{Access: a, Master: m, Keys: keys, DataDir: dir, Log: log})
+		built, err = opts.Services(Deps{Access: a, Master: m, Keys: keys, DataDir: dir, Log: log, MigrateTimeout: f.migrateTimeout})
 		if err != nil {
 			return nil, nil, err
 		}

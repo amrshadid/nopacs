@@ -69,3 +69,23 @@ func TestLabeledGaugesShareOneHeader(t *testing.T) {
 		}
 	}
 }
+
+// TestEmptyCounterIsDescribedWithNoSample guards a counter with no sample
+// now (no send has failed): its HELP and TYPE are written, so the metric is
+// listed and an alert on it finds its description, and no sample line follows.
+func TestEmptyCounterIsDescribedWithNoSample(t *testing.T) {
+	m := NewMetrics(Sources{Counters: func() []Counter {
+		return []Counter{
+			{Name: "nopacs_none_total", Help: "None.", Value: 9, Labels: []string{"code", "x"}, Empty: true},
+			{Name: "nopacs_one_total", Help: "One.", Value: 1},
+		}
+	}})
+	var b bytes.Buffer
+	if err := m.WriteText(&b); err != nil {
+		t.Fatal(err)
+	}
+	want := "# HELP nopacs_none_total None.\n# TYPE nopacs_none_total counter\n# HELP nopacs_one_total One.\n# TYPE nopacs_one_total counter\nnopacs_one_total 1\n"
+	if !strings.Contains(b.String(), want) {
+		t.Errorf("the text lacks %q:\n%s", want, b.String())
+	}
+}

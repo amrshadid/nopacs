@@ -5,6 +5,12 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"strconv"
+	"strings"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
 )
@@ -20,4 +26,29 @@ var dialect = sqlkit.Dialect{
 	BeginLocked: func(ctx context.Context, db *sql.DB) (*sql.Tx, error) {
 		return db.BeginTx(ctx, nil)
 	},
+	Reported: reportedByDatabase,
+}
+
+// reportedByDatabase returns SQLite's own message for a statement it refused
+// as wrong or as breaking a constraint, and "" for any other failure (a
+// full disk, a lost lock), which is the system's and not the file's. A
+// message of a general error that quotes anything (an unrecognized token, a
+// value in a function's complaint) may quote a value of a row, and a row may
+// be a patient's, so it is given as its result code alone; the messages of
+// a constraint name the table and column and of a mismatch say no more.
+func reportedByDatabase(err error, _ string) string {
+	var se *sqlite.Error
+	if !errors.As(err, &se) {
+		return ""
+	}
+	switch se.Code() & 0xff {
+	case sqlite3.SQLITE_ERROR:
+		if strings.ContainsAny(se.Error(), "\"'") {
+			return "SQLite error code " + strconv.Itoa(se.Code())
+		}
+		return se.Error()
+	case sqlite3.SQLITE_CONSTRAINT, sqlite3.SQLITE_MISMATCH:
+		return se.Error()
+	}
+	return ""
 }

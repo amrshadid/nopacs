@@ -6,8 +6,11 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
+	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
@@ -44,6 +47,67 @@ var dialect = sqlkit.Dialect{
 	BeginLocked: func(ctx context.Context, db *sql.DB) (*sql.Tx, error) {
 		return db.BeginTx(ctx, nil)
 	},
+	Reported: reportedByDatabase,
+}
+
+// reportedByDatabase returns what the server says of a statement it refused,
+// and "" for anything else (a lost connection, whose text may name the
+// server's address). The message of a syntax or access rule (class 42) and of
+// an integrity rule (class 23) names objects: a table, a column, a
+// constraint. The message of any other class (22, bad data, among them) may
+// quote a value of a row, and a row may be a patient's, so for those only the
+// SQLSTATE and the names of the table, column and constraint are given. The
+// message is given only when each double-quoted name in it is written in the
+// migration's own text: a cast to a table name or a lookup of a role over a
+// row's text makes the server quote the row's value in a class 42 message
+// ("relation "doe^john" does not exist"). The
+// detail field is left out always: it quotes values of rows.
+func reportedByDatabase(err error, migrationSQL string) string {
+	var pe *pgconn.PgError
+	if !errors.As(err, &pe) {
+		return ""
+	}
+	if (strings.HasPrefix(pe.Code, "42") || strings.HasPrefix(pe.Code, "23")) && quotedNamesAreTheFiles(pe.Message, migrationSQL) {
+		return pe.Message + " (SQLSTATE " + pe.Code + ")"
+	}
+	out := "the server refused a statement (SQLSTATE " + pe.Code + ")"
+	for _, n := range []struct{ what, name string }{{"table", pe.TableName}, {"column", pe.ColumnName}, {"constraint", pe.ConstraintName}} {
+		if n.name != "" {
+			out += " " + n.what + " " + n.name
+		}
+	}
+	return out
+}
+
+// quotedNamesAreTheFiles reports whether every double-quoted part of msg
+// appears in the migration's text, so the message names only what the file
+// wrote and holds no value read from a row.
+func quotedNamesAreTheFiles(msg, migrationSQL string) bool {
+	if strings.Contains(msg, "does not exist:") {
+		// An operator or function looked up by its signature is printed
+		// after the colon with no quotes ("operator does not exist:
+		// <<~(int,int)"), and that signature may be a row's value.
+		return false
+	}
+	if strings.HasSuffix(msg, " does not exist") && strings.Contains(msg, `"`) {
+		// The server does not double a quote inside a name it prints, so a
+		// value with quotes in it would pass for several names: the message
+		// is trusted only in its one form, a kind, one quoted name the file
+		// wrote, and the words that follow it.
+		kind, rest, _ := strings.Cut(msg, ` "`)
+		name, tail, _ := strings.Cut(rest, `" does not exist`)
+		return tail == "" && !strings.ContainsAny(kind, `"0123456789^`) && !strings.Contains(name, `"`) && strings.Contains(migrationSQL, name)
+	}
+	parts := strings.Split(msg, `"`)
+	for i := 1; i < len(parts); i += 2 {
+		if i == len(parts)-1 {
+			return false // an unclosed quote: not a message to trust
+		}
+		if !strings.Contains(migrationSQL, parts[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // withMigrationLock runs fn while this process holds the migration lock: a

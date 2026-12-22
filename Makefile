@@ -536,14 +536,18 @@ check-install-systemd:
 # this tree (scripts/check/upgrade.py): the old version built from its tag,
 # its installation upgraded and compared by sqlite3, psql, shasum and
 # pydicom, a server killed while it migrates, a migration that fails, and the
-# way back. PROVE_POSTGRES with PROVE_PSQL adds the same on Postgres; needs
-# dcmtk, curl, shasum and the tag in this clone.
+# way back, with a second tenant holding a storage and its replica.
+# PROVE_POSTGRES with PROVE_PSQL adds the same on Postgres; UPGRADE_S3
+# (http://KEY:SECRET@HOST:PORT/BUCKET, such as a test server of s3-up) adds
+# an S3 storage. Needs dcmtk, curl, shasum and the tag in this
+# clone.
 UPGRADE_FROM ?= v0.1.0-rc.1
 .PHONY: check-upgrade
 check-upgrade:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-upgrade: no interpreter $(PYTHON)" >&2; exit 1; }
 	"$(PYTHON)" scripts/check/upgrade.py --go "$(GO)" --dcmtk "$(DCMTK)" --tag "$(UPGRADE_FROM)" \
-		$(if $(PROVE_POSTGRES),--postgres "$(PROVE_POSTGRES)" --psql "$(PROVE_PSQL)")
+		$(if $(PROVE_POSTGRES),--postgres "$(PROVE_POSTGRES)" --psql "$(PROVE_PSQL)") \
+		$(if $(UPGRADE_S3),--s3 "$(UPGRADE_S3)")
 
 # A second server that takes over an installation on Postgres whose host is
 # lost (scripts/check/standby.py): two Postgres servers of its own in Docker,

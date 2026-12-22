@@ -51,8 +51,12 @@
 //
 // # Opening, checking, and their limits
 //
-// Every open and upgrade runs under the tenant's own OpenTimeout, at most
-// MaxOpening at once; a check of a tenant whose store is open is a ping
+// Every open runs under the tenant's own OpenTimeout, and its migration, once
+// the database answers, under MigrateTimeout (longer: a large tenant's may
+// take minutes), at most MaxOpening at once. A tenant migrating is shown
+// upgrading, not unreachable. A migration that passes its bound is rolled
+// back and the tenant is failed with that reason, since trying again at the
+// same bound would end the same way. A check of a tenant whose store is open is a ping
 // under its own PingTimeout, which takes no opening slot, so a ready tenant
 // that goes down is seen within one Interval and one PingTimeout however
 // many dead tenants are being opened. A driver whose stores close idle

@@ -1,0 +1,104 @@
+# Alert rules for a Prometheus server that scrapes nopacs. The thresholds are a
+# starting point, not a measured truth: change the ones that ring for nothing.
+# A counter starts again at 0 when the server restarts, so every rule on a
+# counter uses increase(). Check the file with:
+#
+#   promtool check rules prometheus-alerts.yml
+groups:
+  - name: nopacs-availability
+    rules:
+      - alert: NopacsDown
+        expr: up{job="nopacs"} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "nopacs does not answer a scrape"
+      - alert: NopacsTenantNotReady
+        expr: sum by (state) (nopacs_tenants{state!~"ready|upgrading"}) > 0
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "A tenant is {{ $labels.state }}; read its reason with nopacs tenant show"
+      - alert: NopacsTenantMigrating
+        expr: sum(nopacs_tenants{state="upgrading"}) > 0
+        for: 1h
+        labels: {severity: warn}
+        annotations:
+          summary: "A tenant has been upgrading for an hour; a large database's migration may take that long, or it is stuck"
+      - alert: NopacsPostgresPoolSaturated
+        expr: |
+          nopacs_postgres_pool_connections{state="acquired"}
+            >= on (kind, database) nopacs_postgres_pool_connections{state="max"}
+        for: 10m
+        labels: {severity: warn}
+        annotations:
+          summary: "Every connection of the {{ $labels.database }} database's pool ({{ $labels.kind }}) has been lent for 10 minutes; calls wait for one"
+
+  - name: nopacs-reception
+    rules:
+      - alert: NopacsReceivingRefused
+        expr: increase(nopacs_receive_files_refused_total[10m]) > 0
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: "Tenant {{ $labels.tenant }} refused files as a temporary failure for 10 minutes: its disk, storage or limit is full"
+      - alert: NopacsIncomingDiskLow
+        expr: nopacs_incoming_free_bytes / nopacs_incoming_total_bytes < 0.15
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: "The incoming area's disk has under 15% free; at the reserve receivers turn senders away"
+      - alert: NopacsReceptionBacklog
+        expr: sum by (tenant) (nopacs_receptions_in_progress) > 1000
+        for: 30m
+        labels: {severity: warn}
+        annotations:
+          summary: "Tenant {{ $labels.tenant }} has over 1000 receptions not ended for 30 minutes: the pipeline does not keep up"
+      - alert: NopacsReceptionFailed
+        expr: nopacs_receptions_failed > 0
+        for: 1h
+        labels: {severity: warn}
+        annotations:
+          summary: "Tenant {{ $labels.tenant }} has failed receptions; read them with nopacs reception list --step failed, then retry or discard them"
+      - alert: NopacsReceptionStepsFailing
+        expr: increase(nopacs_receive_step_failures_total[15m]) > 20
+        for: 15m
+        labels: {severity: warn}
+        annotations:
+          summary: "Tenant {{ $labels.tenant }}'s pipeline keeps failing steps and trying them again"
+
+  - name: nopacs-storage-and-sending
+    rules:
+      - alert: NopacsStorageErrors
+        expr: increase(nopacs_storage_errors_total[10m]) > 0
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: "A {{ $labels.driver }} storage failed calls ({{ $labels.class }}) for 10 minutes"
+      - alert: NopacsSendFailures
+        expr: sum by (code) (increase(nopacs_send_failures_total{code!="peer_warning"}[1h])) > 0
+        for: 5m
+        labels: {severity: warn}
+        annotations:
+          summary: "Instances failed to send with {{ $labels.code }}; read them with nopacs job failures"
+      - alert: NopacsJobBacklog
+        expr: sum by (tenant) (nopacs_jobs_in_progress{state="queued"}) > 100
+        for: 1h
+        labels: {severity: warn}
+        annotations:
+          summary: "Tenant {{ $labels.tenant }} has over 100 jobs waiting for an hour"
+
+  - name: nopacs-events-and-backups
+    rules:
+      - alert: NopacsWebhookBehind
+        expr: nopacs_webhook_oldest_undelivered_seconds > 900
+        for: 15m
+        labels: {severity: warn}
+        annotations:
+          summary: "Webhook {{ $labels.webhook }} of tenant {{ $labels.tenant }} is over 15 minutes behind"
+      - alert: NopacsNoRecentBackup
+        expr: time() - nopacs_last_backup_timestamp_seconds > 129600 or absent(nopacs_last_backup_timestamp_seconds)
+        for: 30m
+        labels: {severity: page}
+        annotations:
+          summary: "The last backup made through the API that ended whole is over 36 hours old, or there is none in the last 40 days"

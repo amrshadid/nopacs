@@ -237,7 +237,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 603 events.
+Every line the server can write, by message, with its level and the package that writes it. 605 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -379,6 +379,7 @@ Every line the server can write, by message, with its level and the package that
 | `auditseal: the log could not be pruned; it is tried again next pass` | warn | `internal/auditseal` |
 | `auditseal: the log could not be sealed; it is tried again next pass` | warn | `internal/auditseal` |
 | `auditseal: the tenants could not be listed; only the installation's log was sealed` | warn | `internal/auditseal` |
+| `backups: the time of the last backup could not be read; it is read again` | warn | `internal/servecmd` |
 | `batch deletes: a batch ended` | info | `internal/servecmd` |
 | `batch deletes: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `bytes are not removed: the path is not one of the incoming area` | warn | `internal/receive` |
@@ -518,6 +519,7 @@ Every line the server can write, by message, with its level and the package that
 | `log: lines were dropped` | warn | `internal/obs` |
 | `message received` | debug | `internal/server` |
 | `message sent` | debug | `internal/server` |
+| `operations: the tenant's backlogs could not be measured; they are measured again` | warn | `internal/servecmd` |
 | `package preparation: an instance was left out` | info | `internal/packaging` |
 | `package sweep: a tenant could not be swept` | warn | `internal/servecmd` |
 | `package sweep: ended packages were removed` | info | `internal/servecmd` |

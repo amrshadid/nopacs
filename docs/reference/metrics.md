@@ -28,6 +28,13 @@ number of series stays bounded whatever callers send.
 | `nopacs_audit_seal_failures_rolled_back_total` | counter | - | Anchors a sealing pass kept because the log they name no longer descends from them. |
 | `nopacs_audit_seal_failures_unencodable_total` | counter | - | Sealing passes held back by an unsealed audit entry that cannot be encoded. |
 | `nopacs_audit_seal_failures_other_total` | counter | - | Audit logs a sealing pass could not seal, anchor or check for another reason, mostly a database that did not answer. |
+| `nopacs_receive_files_landed_total` | counter | `tenant` | Files kept in a tenant's incoming area and acknowledged to their sender since its pipeline started, by tenant: the reception rate is its rate. |
+| `nopacs_receive_files_held_total` | counter | `tenant` | Files a tenant's pipeline held in quarantine on reception since it started, by tenant. |
+| `nopacs_receive_files_refused_total` | counter | `tenant` | Files a tenant's pipeline refused as a temporary failure (its incoming area or its storage full, or a limit) since it started, by tenant. |
+| `nopacs_receive_step_failures_total` | counter | `tenant` | Attempts at a step of a tenant's reception pipeline that failed since it started, by tenant; each is tried again. |
+| `nopacs_send_failures_total` | counter | `code` | Instances a send did not deliver whole since the server started, by the failure's code (peer_refused, peer_warning, damaged_in_storage and the rest of the contract's list). |
+| `nopacs_storage_errors_total` | counter | `class`, `driver` | Calls to a storage that failed since the server started, by its driver (directory, s3) and class (unavailable: unreachable, refused or closed; internal: unexpected). A key that holds nothing and a call a caller canceled are not counted. |
+| `nopacs_postgres_pool_waits_total` | counter | `database`, `kind` | Calls that found no connection of a Postgres pool free and waited for one, by kind (master or tenant) and database (master, or the tenant's name). |
 | `nopacs_log_lines_dropped_total` | counter | `destination` | Log lines a destination dropped instead of blocking the server, by destination. |
 | `nopacs_audit_unsealed_oldest_age_seconds` | gauge | - | Age of the oldest audit entry the last sealing pass left unsealed, 0 for none. |
 | `nopacs_replica_lag_seconds` | gauge | `replica`, `tenant` | How long the oldest series not in step on a replica has waited, by tenant and replica, 0 when every series is in step. |
@@ -42,6 +49,14 @@ number of series stays bounded whatever callers send.
 | `nopacs_scrub_verified_share` | gauge | `storage`, `tenant` | Share of a storage's objects a scrub read whole within scrub.interval, by tenant and storage, as its last scrub left it. |
 | `nopacs_scrub_oldest_unverified_seconds` | gauge | `storage`, `tenant` | How long a storage's object waiting longest has gone unread by a scrub, by tenant and storage, 0 when every one is within scrub.interval. |
 | `nopacs_scrub_overdue_objects` | gauge | `storage`, `tenant` | Objects of a storage not read whole by a scrub within scrub.interval of their last read, by tenant and storage. |
+| `nopacs_receptions_in_progress` | gauge | `step`, `tenant` | Receptions that have not ended, by tenant and step. A step whose count keeps rising is one the pipeline does not keep up with. |
+| `nopacs_jobs_in_progress` | gauge | `state`, `tenant` | Jobs that have not ended, by tenant and state. |
+| `nopacs_receptions_failed` | gauge | `tenant` | Receptions that failed and have been neither retried nor discarded, by tenant. Zero when an operator has answered every one. |
+| `nopacs_webhook_oldest_undelivered_seconds` | gauge | `tenant`, `webhook` | How long the oldest event a webhook has not delivered has waited, by tenant and webhook, 0 when it is caught up. Only webhooks that are active. |
+| `nopacs_postgres_pool_connections` | gauge | `database`, `kind`, `state` | Connections of a Postgres pool, by kind (master or tenant), database (master, or the tenant's name) and state: acquired (lent to a call), idle, total open and max allowed. |
+| `nopacs_incoming_free_bytes` | gauge | - | Free bytes on the disk of the incoming area, where received files wait before they are archived; below the reserve, receivers refuse new files. Absent where the system cannot report it. |
+| `nopacs_incoming_total_bytes` | gauge | - | Bytes of the disk of the incoming area. |
+| `nopacs_last_backup_timestamp_seconds` | gauge | - | When the last backup made through the API that ended whole started, in seconds since 1970; absent when the master's audit log holds none in the last 40 days. Alert on time() less this. |
 
 The buckets of `nopacs_request_duration_seconds`, in seconds, are fixed so a dashboard built on them keeps
 working: 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30.

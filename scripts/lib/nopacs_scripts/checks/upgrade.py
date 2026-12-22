@@ -6,16 +6,19 @@ The older version is built from its tag, so the repository keeps no database
 of it. With its own commands it makes an installation: a tenant, a storage, a
 profile, two receivers and a key; dcmtk's storescu sends it three studies, one
 of them through the de-identifying receiver, and one changed file that is
-held in quarantine. It is stopped, backed up and copied. Then, once with the
+held in quarantine. A second tenant holds a study on a directory storage
+that has a replica, and, when an S3 server is given (--s3), a study on a
+bucket of it. It is stopped, backed up and copied. Then, once with the
 master and the tenant on SQLite and once with both on Postgres:
 
   upgraded  this tree's programs replace the old ones and start. Every row of
-            both databases, in the columns it had, is there after (sqlite3 or
-            psql), every stored and held file has its SHA-256 (shasum), a
-            study read over DICOMweb with the old key is the one sent
-            (pydicom), the held file is held, the catalog agrees with the
-            storage, and new studies are received, the de-identified patient
-            under the label the old version gave
+            every database, in the columns it had, is there after (sqlite3 or
+            psql), every stored and held file, the replica's too, has its
+            SHA-256 (shasum), a study read over DICOMweb with the old key is
+            the one sent (pydicom), the second tenant's studies, the one on
+            S3 among them, as well, the held file is held, the catalogs agree
+            with the storages, and new studies are received, the
+            de-identified patient under the label the old version gave
   killed    the copy put back; the new server killed (SIGKILL) while it
             migrates; each database is at a whole version with every row; the
             next start ends with the schema of an upgrade never interrupted
@@ -39,6 +42,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 
 from pydicom import dcmread
 
@@ -46,15 +50,20 @@ from nopacs_scripts.kindsweb import multipart
 from nopacs_scripts.paths import ROOT
 from nopacs_scripts.report import Failure
 from nopacs_scripts.sections.whole import quarantine, wait_quarantine
-from nopacs_scripts.upgrade import TENANT, Installation, build_new, build_old
-from nopacs_scripts.whole import make_study
+from nopacs_scripts.net import free_ports
+from nopacs_scripts.upgrade import DATABASES, SECOND, TENANT, Installation, build_new, build_old
+from nopacs_scripts.whole import QUIET, make_study
+from nopacs_scripts.wholemore import SECRET_ENV
 
 # The rows a start of the server moves on by itself, whatever its version:
 # marks of the clock, of the last change and of the audit's last checkpoint,
 # one row each. Every other row of the old databases must be there after the
 # upgrade as it was.
-MARKS = {("master", "key_expiry_marks"), ("master", "audit_anchors"), ("tenant", "audit_anchors"), ("tenant", "change_mark"),
-         ("tenant", "correction_clock"), ("tenant", "retention_state")}
+MARKS = {("master", "key_expiry_marks"), ("master", "audit_anchors")} | {
+    (which, table) for which in ("tenant", "second") for table in ("audit_anchors", "change_mark", "correction_clock", "retention_state")}
+# The second tenant has a replica and a scheduled scrub, whose jobs, queue
+# and totals change as they run, before the backup and again after the start.
+MARKS |= {("second", table) for table in ("jobs", "job_series", "work", "replica_series", "replica_totals")}
 
 
 def shasum(*roots):
@@ -64,6 +73,19 @@ def shasum(*roots):
         return {}
     out = subprocess.run(["shasum", "-a", "256", *paths], capture_output=True, text=True, check=True, timeout=120).stdout
     return {line[66:]: line[:64] for line in out.splitlines()}
+
+
+def stored(p):
+    """{path: SHA-256} of every file of the storages of both tenants (the
+    replica's too) and of the incoming area."""
+    return shasum(p.storage_root(), p.storage_root(SECOND, "main"), p.storage_root(SECOND, "copy"), os.path.join(p.data, "incoming"))
+
+
+def s3_of(address):
+    """(endpoint, access key, secret, bucket) of an address such as
+    http://KEY:SECRET@127.0.0.1:PORT/BUCKET, as make s3-up prints it."""
+    u = urllib.parse.urlsplit(address)
+    return "%s://%s" % (u.scheme, u.netloc.rpartition("@")[2]), urllib.parse.unquote(u.username or ""), urllib.parse.unquote(u.password or ""), u.path.strip("/")
 
 
 def lost(before, after):
@@ -117,6 +139,65 @@ def fill(p):
     p.wait_receptions_ended(expected=4)
     if n != 2 or len(p.pseudonym) != 1 or len(p.quarantined) != 1:
         raise Failure("the old version: %d of 2 files de-identified, patients %s, %d files held" % (n, p.pseudonym, len(p.quarantined)))
+    fill_second(p)
+
+
+def fill_second(p):
+    """The second tenant: a directory storage and its replica, a receiver of
+    each, and when an S3 server was given a storage on it; a study in each,
+    sent as received; waits until the replica holds what its primary does."""
+    corpus = p.args.corpus
+    dir_port, s3_port = free_ports(2)
+    ports = [dir_port] + ([s3_port] if p.args.s3 else [])
+    p.m("tenant", "create", SECOND)
+    p.m("setting", "set", "receiver.ports", ",".join(map(str, ports)), "--tenant", SECOND)
+    p.m("setting", "set", "receiver.allow-as-received", "true", "--tenant", SECOND)
+    p.m("grant", "set", p.key_id, "--role", "admin", "--tenant", SECOND)
+    p.m("storage", "add", SECOND, "main", "--type", "dir", "--root", "fast", "--path", "main")
+    p.m("storage", "add", SECOND, "copy", "--type", "dir", "--root", "fast", "--path", "copy", "--replica-of", "main")
+    p.m("receiver", "add", SECOND, "dirs", "--storage", "main", "--port", str(dir_port), "--aet", "ARCHIVE", "--allow-aet", "STORESCU",
+        "--quiet-period", QUIET, "--as-received", "--enabled")
+    p.second_receivers = ["dirs"]
+    p.second_studies = [make_study(corpus, p.studies, "Zeta^Six", "ZE-6", ["CT_small.dcm", "MR_small.dcm"])]
+    wanted = len(p.second_studies[0])
+    if p.args.s3:
+        endpoint, user, secret, bucket = s3_of(p.args.s3)
+        os.environ[SECRET_ENV] = secret
+        subprocess.run(["curl", "-sS", "-o", os.devnull, "-X", "PUT", "--aws-sigv4", "aws:amz:us-east-1:s3", "--user", "%s:%s" % (user, secret),
+                        "%s/%s" % (endpoint, bucket)], check=True, timeout=60)
+        p.m("setting", "set", "storage.s3-endpoints", endpoint + " plain-http private-address")
+        # A prefix of this installation's own: another run's records of who owns a prefix would fence the tenant.
+        p.m("storage", "add", SECOND, "cold", "--type", "s3", "--endpoint", endpoint, "--region", "us-east-1", "--bucket", bucket,
+            "--prefix", "%s/" % os.path.basename(p.work), "--access-key-id", user, "--credential-env", SECRET_ENV, "--path-style")
+        p.m("receiver", "add", SECOND, "bucket", "--storage", "cold", "--port", str(s3_port), "--aet", "ARCHIVE", "--allow-aet", "STORESCU",
+            "--quiet-period", QUIET, "--as-received", "--enabled")
+        p.second_receivers.append("bucket")
+        p.second_studies.append(make_study(corpus, p.studies, "Eta^Seven", "ET-7", ["CT_small.dcm"]))
+        wanted += 1
+    p.wait_receivers(p.second_receivers, SECOND)
+    sent = p.storescu(dir_port, p.second_studies[0])[0]
+    if p.args.s3:
+        sent += p.storescu(s3_port, p.second_studies[1])[0]
+    if sent != wanted or p.wait_held(wanted, SECOND) != wanted:
+        raise Failure("the old version: %d of %d files sent to the second tenant answered success, %d archived" % (sent, wanted, len(p.held(SECOND))))
+    p.wait_receptions_ended(SECOND, expected=len(p.second_studies))
+    replicated(p)
+    p.second_ports = (dir_port, s3_port)
+
+
+def replicated(p, timeout=120):
+    """Waits until the second tenant's replica holds a file of every one its
+    primary holds, and returns the paths: the server copies in the background."""
+    main, copy = p.storage_root(SECOND, "main"), p.storage_root(SECOND, "copy")
+
+    def names(root):
+        return {os.path.relpath(os.path.join(d, n), root) for d, _, files in os.walk(root) for n in files}
+    deadline = time.time() + timeout
+    while names(copy) != names(main) or not names(main):
+        if time.time() > deadline:
+            raise Failure("the replica holds %d files, its primary %d, after %d s" % (len(names(copy)), len(names(main)), timeout))
+        time.sleep(0.5)
+    return names(main)
 
 
 def prepare(p):
@@ -125,14 +206,15 @@ def prepare(p):
     fill(p)
     p.stop()
     p.before, p.old_versions, p.total = p.rows(), p.versions(), len(p.held())
-    p.files = shasum(p.storage_root(), os.path.join(p.data, "incoming"))
+    p.files = stored(p)
     p.backup, p.keyfile = os.path.join(p.work, "before.backup"), os.path.join(p.work, "key.apart")
     p.m("backup", "create", "--out", p.backup)
     shutil.copy(os.path.join(p.data, "key"), p.keyfile)
     p.m("backup", "verify", p.backup, "--key-file", p.keyfile)
     p.save()
-    p.note("%s made by %s: versions %s of the master and the tenant, %d rows, %d instances, %d files stored or held" %
-           (p.db.kind, p.args.tag, p.old_versions, count(p.before), p.total, len(p.files)))
+    p.note("%s made by %s: versions %s of the master and the two tenants, %d rows, %d and %d instances, %d files stored, replicated or held%s" %
+           (p.db.kind, p.args.tag, p.old_versions, count(p.before), p.total, len(p.held(SECOND)), len(p.files),
+            "" if p.args.s3 else "; no S3 storage (no --s3)"))
 
 
 def wait_jobs(p):
@@ -145,13 +227,13 @@ def wait_jobs(p):
         time.sleep(0.5)
 
 
-def same_study(p, paths):
+def same_study(p, paths, tenant=TENANT):
     """The study of the files read over DICOMweb (WADO-RS, PS3.18 10.4) with
     the key the old version made; pydicom compares each element with the file
     sent. Returns (HTTP status, differences)."""
     sent = {d.SOPInstanceUID: d for d in map(dcmread, paths)}
     uid = dcmread(paths[0], stop_before_pixels=True).StudyInstanceUID
-    code, headers, body, _ = p.curl("/tenants/%s/dicom-web/studies/%s" % (TENANT, uid), "-H",
+    code, headers, body, _ = p.curl("/tenants/%s/dicom-web/studies/%s" % (tenant, uid), "-H",
                                     'Accept: multipart/related; type="application/dicom"; transfer-syntax=*')
     got = {d.SOPInstanceUID: d for d in (dcmread(io.BytesIO(b)) for _, b in multipart(body, headers.get("content-type")))}
     wrong = sorted(set(sent) ^ set(got))
@@ -172,27 +254,40 @@ def upgraded(p):
     p.serve()
     up = time.time() - began
     p.wait_receivers()
+    p.wait_receivers(p.second_receivers, SECOND)
     wait_jobs(p)
-    p.new_versions, p.schemas = p.versions(), {w: p.db.schema(w) for w in ("master", "tenant")}
+    p.new_versions, p.schemas = p.versions(), {w: p.db.schema(w) for w in DATABASES}
     p.result("the new server starts on the old databases and migrates both", p.new_versions > p.old_versions and not complaints(p),
              "versions %s -> %s, answering after %.1f s; warnings in its log: %s" % (p.old_versions, p.new_versions, up, complaints(p) or "none"))
     gone = lost(p.before, p.rows(p.before))
     p.result("every row of both databases is there in the columns it had, but the marks a start moves on", not gone,
              "%d rows of %d tables compared; lost or changed: %s" % (count(p.before), len(p.before), gone or "none"))
-    now = shasum(p.storage_root(), os.path.join(p.data, "incoming"))
+    now = stored(p)
     other = sorted(k for k in p.files if now.get(k) != p.files[k])
-    p.result("every stored and every held file has the SHA-256 it had (shasum)", not other, "%d files; different or gone: %s" % (len(p.files), other or "none"))
+    p.result("every stored and every held file, the replica's too, has the SHA-256 it had (shasum)", not other, "%d files; different or gone: %s" % (len(p.files), other or "none"))
     code, wrong = same_study(p, p.mixed)
     p.result("a study read over DICOMweb with the key made before is the one sent (pydicom)", code == 200 and not wrong,
              "HTTP %d, %d files; differences: %s" % (code, len(p.mixed), wrong or "none"))
+    read = [same_study(p, study, SECOND) for study in p.second_studies]
+    p.result("the second tenant's studies, from its directory storage and %s, are read as they were sent (pydicom)" % ("its S3 storage" if p.args.s3 else "no S3 storage was given"),
+             all(c == 200 and not w for c, w in read), "; ".join("HTTP %d, differences: %s" % (c, w or "none") for c, w in read))
+    main, copy = p.storage_root(SECOND, "main"), p.storage_root(SECOND, "copy")
+    # Each storage's liveness file says which installation holds it and when
+    # it last said so, so a replica's own differs from its primary's.
+    primary, replica = ({os.path.relpath(k, root): v for k, v in shasum(root).items() if not k.endswith(".owner-alive.json")} for root in (main, copy))
+    p.result("the replica of the second tenant holds what its primary does, byte for byte (shasum)", bool(primary) and primary == replica,
+             "%d files in the primary, %d in the replica" % (len(primary), len(replica)))
     held = quarantine(p)
     was = p.quarantined[0]
     p.result("the held file is held still, its bytes kept", [(h["id"], h["state"], h["sha256"]) for h in held] == [(was["id"], "QUARANTINE_STATE_HELD", was["sha256"])]
              and was["sha256"] in now.values(), "%s %s, SHA-256 %s... found among the incoming files" % (held[0]["id"][:9], held[0]["reason"], was["sha256"][:12]))
     job = p.job(TENANT, "rebuild", dict(p.db.rebuild, mode="REBUILD_JOB_MODE_COMPARE"))
     differs = [t for t in job.get("tallies", []) if t["key"].startswith("differs|")]
-    p.result("the catalog agrees with what the storage holds (a compare rebuild)", job["state"] == "JOB_STATE_DONE" and not differs,
-             "job %s; differences: %s" % (job["state"], differs or "none"))
+    again = p.job(SECOND, "rebuild", dict(p.db.rebuild, mode="REBUILD_JOB_MODE_COMPARE"))
+    differs2 = [t for t in again.get("tallies", []) if t["key"].startswith("differs|")]
+    p.result("the catalog agrees with what the storage holds (a compare rebuild), in each tenant", job["state"] == "JOB_STATE_DONE" and not differs
+             and again["state"] == "JOB_STATE_DONE" and not differs2,
+             "job %s; differences: %s; the second tenant's job %s; differences: %s" % (job["state"], differs or "none", again["state"], differs2 or "none"))
     later = make_study(p.args.corpus, p.studies, "Delta^Four", "DE-4", ["MR_small.dcm"])
     n, _ = p.storescu(p.raw_port, later)
     held = p.wait_held(p.total + 1)
@@ -204,7 +299,15 @@ def upgraded(p):
     p.result("a new study of the de-identified patient gets the label the old version gave it, and not the name", n == 1 and label == p.pseudonym and "Gamma" not in name,
              "patient %s before, %s after; PatientName in the file: %r" % (p.pseudonym, label, name))
     p.wait_receptions_ended(expected=6)
+    held_before, sent = len(p.held(SECOND)), 0
+    for port in p.second_ports[: 2 if p.args.s3 else 1]:
+        sent += p.storescu(port, make_study(p.args.corpus, p.studies, "Theta^Eight", "TH-8", ["MR_small.dcm"]))[0]
+    held2 = p.wait_held(held_before + sent, SECOND)
+    p.result("a new study is received by each receiver of the second tenant", sent == (2 if p.args.s3 else 1) and held2 == held_before + sent,
+             "storescu: %d success; %d instances held, %d before" % (sent, held2, held_before))
+    p.wait_receptions_ended(SECOND, expected=len(p.second_studies) + sent)
     p.after = [r["uid"] for r in p.held()]
+    p.after2 = [r["uid"] for r in p.held(SECOND)]
     p.stop()
 
 
@@ -220,13 +323,14 @@ def killed(p):
     for target in (p.old_versions[1], 4, 8, 12) if p.db.kind == "sqlite" else (8,):
         put_back(p, "new")
         seen = p.db.kill_in_migration(target)
-        at, whole = p.versions(), [p.db.whole(w) for w in ("master", "tenant")]
+        at, whole = p.versions(), [p.db.whole(w) for w in DATABASES]
         gone = lost(p.before, p.rows(p.before))
-        p.result("killed in a migration, both databases are at a whole version and hold every row", whole == ["ok", "ok"] and not gone and at[1] < p.new_versions[1],
+        p.result("killed in a migration, every database is at a whole version and holds every row", whole == ["ok"] * len(DATABASES) and not gone and at[1] < p.new_versions[1],
                  "%s; versions %s; checked by the database: %s; lost or changed: %s" % (seen, at, whole, gone or "none"))
         p.serve()
         p.wait_receivers()
-        schemas = {w: p.db.schema(w) for w in ("master", "tenant")}
+        p.wait_receivers(p.second_receivers, SECOND)
+        schemas = {w: p.db.schema(w) for w in DATABASES}
         gone = lost(p.before, p.rows(p.before))
         p.result("the next start ends the upgrade with the schema of one never interrupted", p.versions() == p.new_versions and schemas == p.schemas and not gone,
                  "versions %s -> %s; %d objects of the schema equal: %s; lost or changed: %s" %
@@ -297,6 +401,7 @@ def back(p):
         raise Failure("the restore ended with exit %d" % r.returncode)
     p.serve()
     p.wait_receivers()
+    p.wait_receivers(p.second_receivers, SECOND)
     code = p.curl("/tenants/%s/dicom-web/studies" % TENANT)[0]
     p.m("key", "reinstate", p.key_id)
     again, wrong = same_study(p, p.mixed)
@@ -304,6 +409,11 @@ def back(p):
     p.result("the backup restored by the old program serves, its keys suspended until reinstated", p.versions() == p.old_versions and code in (401, 403) and again == 200 and not wrong,
              "versions %s; the key: HTTP %d, reinstated: HTTP %d, differences: %s" % (p.versions(), code, again, wrong or "none"))
     p.result("the catalog holds every instance of the storage, those received after the upgrade too", held == p.after, "%d of %d" % (len(held), len(p.after)))
+    held2 = [r["uid"] for r in p.held(SECOND)]
+    read = [same_study(p, study, SECOND) for study in p.second_studies]
+    p.result("the second tenant's catalog, rebuilt from its storages, holds every instance they hold and its studies are read as sent",
+             held2 == p.after2 and all(c == 200 and not w for c, w in read),
+             "%d of %d instances; %s" % (len(held2), len(p.after2), "; ".join("HTTP %d, differences: %s" % (c, w or "none") for c, w in read)))
     n, _ = p.storescu(p.raw_port, make_study(p.args.corpus, p.studies, "Epsilon^Five", "EP-5", ["CT_small.dcm"]))
     p.result("the old program receives again", n == 1 and p.wait_held(len(held) + 1) == len(held) + 1, "storescu: %d success; %d instances held" % (n, len(p.held())))
 
@@ -317,6 +427,7 @@ def main(argv):
     ap.add_argument("--work", default="/tmp", help="where the work directories are made; a short path, since a socket's path is bounded")
     ap.add_argument("--postgres", default="", help="postgres://USER:PASSWORD@HOST:PORT/DB of a server whose login may make databases")
     ap.add_argument("--psql", default="", help='the command that runs psql against it, such as "docker exec -i CONTAINER psql -U postgres"')
+    ap.add_argument("--s3", default="", help="http://KEY:SECRET@HOST:PORT/BUCKET of an S3 server (make s3-up prints one); the second tenant then has a storage on it")
     args = ap.parse_args(argv)
     args.python = sys.executable
     for tool in ("shasum", "curl", os.path.join(args.dcmtk, "storescu")):
@@ -325,6 +436,8 @@ def main(argv):
     kinds = ["sqlite"] + (["postgres"] if args.postgres and args.psql else [])
     if len(kinds) == 1:
         print("skip Postgres: no --postgres and --psql given", flush=True)
+    if not args.s3:
+        print("skip S3: no --s3 given", flush=True)
     builds = tempfile.mkdtemp(prefix="build.", dir=args.work)
     failed = 0
     try:

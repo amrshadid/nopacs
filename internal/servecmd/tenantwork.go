@@ -101,6 +101,9 @@ type tenantWork struct {
 	wakeFeed func(name string)
 	// quota holds the running quota watches, for the metrics.
 	quota quotaWatches
+	// ops holds the running looks at each tenant's backlogs and webhooks'
+	// lag, for the metrics.
+	ops operationsWatches
 
 	create sync.Mutex
 
@@ -580,6 +583,7 @@ func (w *tenantWork) startSet(ctx context.Context, name string, st tenantDB, epo
 	r := &tenantRepairs{w: w, name: name, st: db, open: open, gate: sw.Gate(), wake: s.repairs, log: log}
 	run(w.quarantine.watch(w, name, st, log))
 	run(w.quota.watch(w, name, st, log))
+	run(w.ops.watch(w, name, st, log))
 	run(r.run)
 	run(r.autoLoop)
 	ret := &tenantRetention{w: w, name: name, st: db, base: st, log: log}

@@ -153,12 +153,23 @@ def count(p, q, c, replication, shared):
     c.archived, c.where = whereabouts(q, c.recent), whereabouts(q, c.flight)
     whole = not early["different"] and not early["lost"] and (replication == "behind" or not early["uncatalogued"])
     p.result("every file archived before the loss is on the storage as it was sent (pydicom)" + ("" if replication == "behind" else ", and in the catalog"), whole, say(early))
-    detail = "%d files acknowledged and not yet archived at the kill: %s" % (len(c.flight), say(c.where))
+    # Which of the files were archived at the kill is read from the promoted
+    # catalog, not from the order they were sent in: a slow runner archives
+    # more of them before the kill than a fast one. A file whose bytes reached
+    # the storage and whose row did not is its own outcome, neither archived
+    # nor lost; a rebuild that replaces the catalog takes it in, and a compare
+    # rebuild lists it (catalog below).
+    detail = "%d files acknowledged at the kill: %s" % (len(c.flight), say(c.where))
     names = {f.get("sopInstanceUid") for f in quarantine(q, "incoming-lost")}
     c.named = sum(1 for f in c.where["lost"] if dcmread(f, stop_before_pixels=True).SOPInstanceUID in names)
     if not shared:
-        p.result("with the incoming area lost, the files not yet archived are lost, and nothing else", len(c.where["lost"]) == len(c.flight),
-                 detail + "; %d of them are listed in quarantine as incoming lost" % c.named)
+        accounted = sum(len(c.where[k]) for k in ("archived", "uncatalogued", "held", "lost"))
+        # Each file is accounted as exactly one outcome, and every file that
+        # is lost has its record in the quarantine as incoming lost: a file the
+        # server lost and never named is what this check is for.
+        p.result("with the incoming area lost, each acknowledged file is archived, on the storage but not in the catalog, held or lost (every lost one listed in quarantine as incoming lost), and none is different",
+                 not c.where["different"] and accounted == len(c.flight) and c.named == len(c.where["lost"]),
+                 detail + "; %d of the lost are listed in quarantine as incoming lost" % c.named)
     elif replication == "synchronous":
         p.result("with the incoming area kept, no acknowledged file is lost", not c.where["lost"] and not c.where["different"], detail)
     else:
@@ -183,7 +194,12 @@ def catalog(p, q, c, replication):
         state, differs = compare(q)
         p.result("a rebuild that replaces the catalog brings them back", len(c.archived["archived"]) == len(c.recent) and not differs, say(c.archived))
     else:
-        p.result("the catalog agrees with what the storage holds (a compare rebuild)", state == "JOB_STATE_DONE" and not differs, "job %s; differences: %s" % (state, differs or "none"))
+        # The files of the loss that reached the storage and not the catalog
+        # are the one difference a compare rebuild may list, and it must.
+        extra = c.where["uncatalogued"]
+        agrees = not differs if not extra else differs == ["instances|added"]
+        p.result("the catalog agrees with what the storage holds (a compare rebuild)" + (", but for the %d files of the loss that it lacks" % len(extra) if extra else ""),
+                 state == "JOB_STATE_DONE" and agrees, "job %s; differences: %s" % (state, differs or "none"))
     for who, name, pid, was in (("seen long before", "Gamma^Three", "GA-3", p.pseudonym), ("first seen just before the loss", "New^Patient", "NE-1", c.new_label)):
         _, label, _ = patient_of(q, make_study(p.args.corpus, p.studies, name, pid, ["CT_small.dcm"]))
         p.result("a de-identified patient %s keeps its label" % who, label == was, "%s before, %s after" % (was, label))
@@ -346,8 +362,8 @@ def one(args, programs, replication, incoming):
         if (replication, incoming) in AFTER:
             AFTER[replication, incoming](p, q)
         whole = not p.counts["FAIL"]
-        row = "%-12s %-7s %5.1f %5.1f %9.1f   %4d %9d %5d %5d   %s" % (replication, incoming, c.promoted, c.read, c.received, len(c.flight), len(c.where["archived"]),
-                                                                    len(c.where["held"]), len(c.where["lost"]), c.named)
+        row = "%-12s %-7s %5.1f %5.1f %9.1f   %4d %9d %13d %5d %5d   %s" % (replication, incoming, c.promoted, c.read, c.received, len(c.flight), len(c.where["archived"]),
+                                                                            len(c.where["uncatalogued"]), len(c.where["held"]), len(c.where["lost"]), c.named)
         return p.counts["FAIL"], row
     finally:
         for host in (p, q):
@@ -388,8 +404,8 @@ def main(argv):
             rows.append(row)
     finally:
         shutil.rmtree(programs)
-    print("\nSeconds from the kill, and the files acknowledged and not yet archived at it (%s):" % machine())
-    print("replication  incoming promoted read received  files  archived  held  lost   of them listed as lost")
+    print("\nSeconds from the kill, and the files acknowledged by the kill, by where each is now (%s):" % machine())
+    print("replication  incoming promoted read received  files  archived not-in-catalog  held  lost   of them listed as lost")
     print("\n".join(rows), flush=True)
     print("%d checks failed" % failed)
     return 1 if failed else 0

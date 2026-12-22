@@ -77,6 +77,9 @@ const (
 	// same so that SQLite's planner reads that index alone.
 	incomingBytesSQL = `SELECT coalesce(sum(bytes_received - bytes_quarantined), 0) FROM receptions
 		WHERE ended = 0 OR (state = 'failed' AND retry_reception = '' AND discard_reason = '')`
+	// failedReceptionsSQL counts the receptions that failed and were neither
+	// retried nor discarded, the ones still waiting for an answer.
+	failedReceptionsSQL = `SELECT count(*) FROM receptions WHERE state = 'failed' AND retry_reception = '' AND discard_reason = ''`
 	// stepCountsSQL reads the running totals of receptions per step.
 	stepCountsSQL = `SELECT state, receptions FROM reception_steps`
 )
@@ -262,6 +265,10 @@ func (t *Tenant) StatusSnapshot(ctx context.Context) (tenant.StatusSnapshot, err
 		if err := tx.QueryRowContext(ctx, incomingBytesSQL).Scan(&incoming); err != nil {
 			return err
 		}
+		var failed int64
+		if err := tx.QueryRowContext(ctx, failedReceptionsSQL).Scan(&failed); err != nil {
+			return err
+		}
 		rows, err := tx.QueryContext(ctx, stepCountsSQL)
 		type stepRow struct {
 			state string
@@ -288,7 +295,7 @@ func (t *Tenant) StatusSnapshot(ctx context.Context) (tenant.StatusSnapshot, err
 			return err
 		}
 		s = tenant.StatusSnapshot{EventCursor: t.eventCursor(high, history), History: history, Catalog: *c, QuarantinedFiles: files,
-			QuarantinedBytes: bytes, InProgress: tenant.InProgressSteps(counts), IncomingBytes: incoming + bytes,
+			QuarantinedBytes: bytes, InProgress: tenant.InProgressSteps(counts), IncomingBytes: incoming + bytes, FailedReceptions: failed,
 			StorageBytes: storages, JobsInProgress: jobs}
 		return nil
 	})

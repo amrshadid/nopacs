@@ -142,6 +142,53 @@ func TestMigrateRefusesChangedFile(t *testing.T) {
 	}
 }
 
+// TestMigrateFailureCarriesTheDatabasesWords guards the reason of a failed
+// migration: it names the file and says what SQLite itself refused, on one
+// line, so an operator reads why without the server's log, and the
+// transaction of the failed file is rolled back whole.
+func TestMigrateFailureCarriesTheDatabasesWords(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "m.db")
+	ms := testMigrations(t, "", "INSERT INTO no_such_table VALUES (1);\n")
+	_, err := migrateFile(ctx, path, ms)
+	if err == nil {
+		t.Fatal("Migrate with a file that refers to a missing table succeeded")
+	}
+	msg := fault.Message(err)
+	if !strings.Contains(msg, "0002_more.sql failed: ") || !strings.Contains(msg, "no such table: no_such_table") || strings.Contains(msg, "\n") {
+		t.Errorf("message %q does not name the file and SQLite's own words on one line", msg)
+	}
+	if got := fmt.Sprint(logRows(t, path)); got != "[1]" {
+		t.Errorf("log = %s after the failure, want [1]: the failed file is rolled back whole", got)
+	}
+}
+
+// TestMigrateFailureQuotingTextGivesItsCodeOnly guards that a general error
+// whose message quotes text (here a token of the statement, which in a
+// statement over a row may be the row's value) is given as its code alone.
+func TestMigrateFailureQuotingTextGivesItsCodeOnly(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "m.db")
+	ms := testMigrations(t, "", "SELECT 'DOE^JOHN 1960-01-01' );\n")
+	_, err := migrateFile(ctx, path, ms)
+	if err == nil {
+		t.Fatal("Migrate with a file that does not parse succeeded")
+	}
+	msg := fault.Message(err)
+	if strings.Contains(msg, "DOE") || strings.Contains(msg, "'") || !strings.Contains(msg, "SQLite error code") {
+		t.Errorf("message %q quotes the text or lacks the code", msg)
+	}
+}
+
+// TestMigrateFailureOfTheSystemGivesNoText guards that only the database's own
+// verdict on a statement is repeated in a reason: a canceled call, which is
+// the system's and not the file's, gives the file's name alone.
+func TestMigrateFailureOfTheSystemGivesNoText(t *testing.T) {
+	if got := reportedByDatabase(context.Canceled, ""); got != "" {
+		t.Errorf("reportedByDatabase(Canceled) = %q, want none", got)
+	}
+}
+
 // TestMigrateRefusesEarlierBaseline guards the baseline's fingerprint: a
 // database made from another version of the first file (the baseline
 // schema, edited in place until a first release) is refused as made by an

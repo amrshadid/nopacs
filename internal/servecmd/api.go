@@ -45,11 +45,16 @@ const (
 	// whose database comes back is served again within half a minute, at
 	// the cost of one ping per tenant per interval.
 	TenantCheckInterval = 30 * time.Second
-	// TenantOpenTimeout bounds one tenant's open, ping and migration: 10
-	// seconds, ample for a SQLite file or a reachable Postgres server and the
-	// migrations this version ships, and the longest a dead database delays
-	// the start of serve, since the tenants are opened in parallel.
+	// TenantOpenTimeout bounds one tenant's open and ping: 10 seconds, ample
+	// for a SQLite file or a reachable Postgres server, and the longest a
+	// dead database delays the start of serve, since the tenants are opened
+	// in parallel.
 	TenantOpenTimeout = 10 * time.Second
+	// DefaultMigrateTimeout bounds one tenant's migration, which begins once
+	// its database answers: 30 minutes, for a file that rewrites a large
+	// tenant's tables. The serve flag --migrate-timeout changes it. A tenant
+	// migrating is shown upgrading and the others are served meanwhile.
+	DefaultMigrateTimeout = 30 * time.Minute
 	// TenantPingTimeout bounds one check of an open tenant: 2 seconds, so a
 	// database that stops answering is seen within one interval and a ping
 	// never holds a check round for long.
@@ -66,6 +71,15 @@ const (
 	// master that does not answer.
 	tenantNamesTimeout = 2 * time.Second
 )
+
+// migrateTimeout returns the bound a tenant's migration runs under: the one
+// given, or DefaultMigrateTimeout when none is.
+func migrateTimeout(given time.Duration) time.Duration {
+	if given > 0 {
+		return given
+	}
+	return DefaultMigrateTimeout
+}
 
 // APIServices builds the API over an open installation: the tenant registry,
 // with the SQLite and Postgres tenant drivers under the database types a
@@ -130,13 +144,14 @@ func APIServices(d Deps) (Built, error) {
 			driver.SQLiteDriver:   driver.SQLiteTenants{DataDir: d.DataDir},
 			driver.PostgresDriver: driver.PostgresTenants{},
 		},
-		Now:         clock.Now,
-		Interval:    TenantCheckInterval,
-		OpenTimeout: TenantOpenTimeout,
-		PingTimeout: TenantPingTimeout,
-		MaxOpening:  TenantMaxOpening,
-		Log:         d.Log,
-		NewID:       randid.ID,
+		Now:            clock.Now,
+		Interval:       TenantCheckInterval,
+		OpenTimeout:    TenantOpenTimeout,
+		MigrateTimeout: migrateTimeout(d.MigrateTimeout),
+		PingTimeout:    TenantPingTimeout,
+		MaxOpening:     TenantMaxOpening,
+		Log:            d.Log,
+		NewID:          randid.ID,
 		// A removed tenant's incoming area and TLS files stay, so a new
 		// tenant of the same name is refused while they hold any
 		// (tenantAreas).
@@ -208,6 +223,9 @@ func APIServices(d Deps) (Built, error) {
 	}
 	work.wakeFeed = feeds.Wake
 	tenantJobs.Store(work)
+	// The time of the last backup that ended whole, read from the master's
+	// audit log, for the metrics.
+	backups := &backupWatch{master: d.Master, log: d.Log, now: clock.Now, longest: settingvalue.Reader{Master: d.Master}.BackupMaxDuration}
 	// The senders, the receivers' retrieves and the API read archived bytes
 	// under one count of reads open, so one bound covers them all.
 	reads := &checkedread.Slots{Limits: readLimits(settingvalue.Reader{Master: d.Master}, time.Now),
@@ -388,7 +406,7 @@ func APIServices(d Deps) (Built, error) {
 		// (kept to the last, since the server writes until then), then the
 		// feeds. The corrections'
 		// engines start with them but stop after the drain (AfterDrain).
-		Reception: noteStop{failed: unclean, r: runners{closer{feeds}, alive.Renewer(servedTenant(reg)), sealer, work, sup, startOnly{engines}, senders, deids, scrubs, rebuilds, imports, hooks, events.NewKeeper(events.KeeperConfig{
+		Reception: noteStop{failed: unclean, r: runners{closer{feeds}, alive.Renewer(servedTenant(reg)), sealer, backups, work, sup, startOnly{engines}, senders, deids, scrubs, rebuilds, imports, hooks, events.NewKeeper(events.KeeperConfig{
 			Tenants: keptFeeds{tenants: registryTenants{master: d.Master, registry: reg}, registry: reg, values: settingvalue.Reader{Master: d.Master}},
 			Logger:  d.Log,
 		}),
@@ -418,8 +436,13 @@ func APIServices(d Deps) (Built, error) {
 		AfterDrain: stopThen(noteStop{r: engines, failed: unclean}, func(ctx context.Context) error {
 			return errors.Join(alive.Stop(ctx, !unclean.Load()), readCounts.Stop(ctx), sealer.Last(ctx))
 		}),
-		Counters: func() []obs.Counter { return append(sealCounters(sealer.Stats()), readCounters(readCounts)...) },
-		Gauges:   func() []obs.Gauge { return append(sealGauges(sealer.Stats(), time.Now()), copyGauges(work, scrubs)...) },
+		Counters: func() []obs.Counter {
+			return append(append(sealCounters(sealer.Stats()), readCounters(readCounts)...), operationsCounters(pipes, &work.ops, d.Master)...)
+		},
+		Gauges: func() []obs.Gauge {
+			return append(append(sealGauges(sealer.Stats(), time.Now()), copyGauges(work, scrubs)...),
+				append(work.ops.gauges(d.Master), operationsGauges(incomingUsage(d.DataDir), backups)...)...)
+		},
 	}, nil
 }
 

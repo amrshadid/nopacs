@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
@@ -30,6 +31,7 @@ func (u *unreachable) Unwrap() []error { return []error{u.cause, ErrUnreachable}
 
 // wrapUnreachable is wrap for a directory that could not be reached.
 func (s *Store) wrapUnreachable(cause error, message string) error {
+	blob.CountFailure(blob.DriverDirectory, blob.FailureUnavailable)
 	return fault.Wrap(fault.Unavailable, &unreachable{cause: s.pathless(cause)}, message)
 }
 
@@ -37,6 +39,14 @@ func (s *Store) wrapUnreachable(cause error, message string) error {
 // the storage's path taken out of it (see pathless). Every error the store
 // returns with a cause goes through here.
 func (s *Store) wrap(kind fault.Kind, cause error, message string) error {
+	if !errors.Is(cause, context.Canceled) && !errors.Is(cause, context.DeadlineExceeded) {
+		switch kind {
+		case fault.Unavailable:
+			blob.CountFailure(blob.DriverDirectory, blob.FailureUnavailable)
+		case fault.Internal:
+			blob.CountFailure(blob.DriverDirectory, blob.FailureInternal)
+		}
+	}
 	return fault.Wrap(kind, s.pathless(cause), message)
 }
 

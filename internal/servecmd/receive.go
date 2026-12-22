@@ -13,7 +13,6 @@ import (
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/blob"
-	"github.com/amrshadid/nopacs/internal/blob/dir"
 	"github.com/amrshadid/nopacs/internal/clock"
 	"github.com/amrshadid/nopacs/internal/deid/check"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
@@ -214,14 +213,7 @@ func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantNam
 				Worklist:   worklistConfig(qrw, pipes, spec.Tenant),
 			})
 		},
-		IncomingUsage: func(ctx context.Context) (blob.Usage, error) {
-			s, err := dir.OpenForReading(incomingRoot)
-			if err != nil {
-				return blob.Usage{}, err
-			}
-			defer func() { _ = s.Close() }()
-			return s.Usage(ctx)
-		},
+		IncomingUsage: incomingUsage(d.DataDir),
 		// A receiver whose storage switches to its replica refuses new
 		// associations as a temporary failure while the switch runs.
 		Switches: work.switchGate,

@@ -3986,6 +3986,7 @@ Usage: `nopacs-server serve [flags]`
 | `--log-syslog-facility` | string | `local0` | the syslog facility: kern, user, daemon, auth, authpriv, local0 to local7 and the others of RFC 5424 (NOPACS_LOG_SYSLOG_FACILITY) |
 | `--log-syslog-transport` | string | `tls` | tls, tcp or udp (NOPACS_LOG_SYSLOG_TRANSPORT) |
 | `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
+| `--migrate-timeout` | duration | `30m0s` | how long one tenant's database migration may run before it is rolled back and the tenant is failed |
 | `--tls-cert` | string |  | the PEM file of the network listener's certificate |
 | `--tls-key` | string |  | the PEM file of the certificate's private key |
 

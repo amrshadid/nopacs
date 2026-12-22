@@ -8,6 +8,12 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A large tenant's database migration no longer holds up the server's start: the server serves, the tenant shows `upgrading`, and the migration runs on until `--migrate-timeout`. One that passes its bound fails the tenant once, with its reason, and is not tried again at every check; one ended by a shutdown is rolled back, not failed. An export, a hand-off or a fence check on a tenant that is still migrating is refused at once as upgrading, and removing such a tenant closes its database before the removal returns.
+- A failed migration's reason never quotes a row's value: Postgres gives its message only when it names objects the migration file wrote (a "does not exist" message only in its one plain form), otherwise the SQLSTATE and the table, column or constraint; SQLite gives its result code when the message holds quoted text.
+- The standby check counts the files that are on the storage but not in the catalog, and requires each lost file to be listed in quarantine.
+- A SQLite backup restores onto Postgres, and a Postgres backup onto SQLite.
+- `nopacs_last_backup_timestamp_seconds` is the time the last backup made through the API started (the audit log stamps an entry when its request began), and the watch reads back up to `backup.max-duration` before its last look, so a backup that streams for hours is found; it no longer reads forty days of the audit log every five minutes on an installation that makes no backup through the API.
+- The Python `follow_studies` example counts a study from the catalog and not on top of it, drops a study deleted or rejected before it was read, and resumes from the event before a study whose read failed.
 - A transfer's confirmation accepts a copy only when the target archived it through the transfer's receiver, de-identified it when it had to, and recorded the profile version its routing chose, or the receiver's own when the routing chose none. A copy the target already held from another receiver, under that one's profile, was confirmed before, and a move then deleted the source; now such a copy fails and a move keeps the source.
 - A transfer does not confirm an instance whose row in the target a correction moved before its topics were carried.
 - A transfer's `transfer.wait` is counted from the first pass that waited even across a restart, and each instance copied or confirmed starts the count again; it was counted again from zero after a restart, and a long copy through refusals now and then could be ended by it.
@@ -113,6 +119,9 @@ All notable changes to nopacs are written here. The form is
 
 ### Added
 
+- Operations metrics: files landed, held and refused on reception and the failed steps, by tenant; receptions and jobs in progress; receptions failed and not yet answered (`nopacs_receptions_failed`); send failures by code; storage errors by driver and class; the oldest event a webhook has not delivered; the Postgres pools' connections and waits, by kind (master or tenant) and database; the incoming area's free and total bytes; and the start of the last backup made through the API. `docs/operate/prometheus-alerts.yml` holds alert rules over them.
+- `--migrate-timeout` (30 minutes) bounds one tenant's database migration; the tenant shows `upgrading` meanwhile, and a migration that fails or passes its bound leaves the tenant failed with the database's reason.
+- `make check-upgrade` upgrades an installation with a second tenant holding a storage and its replica, on SQLite and Postgres, and with `UPGRADE_S3` an S3 storage.
 - A transfer carries the topics of the patient, its studies and its series: as each instance is confirmed, the rows it lands in in the target get the names of the rows it came from, added by the key that made the transfer, each with a `topics_changed` event in the target.
 - A download sends `Nopacs-Download` with one id kept in its selection file across resumes; the audit entries of its reads record it as detail `download`.
 - A resumed download moves the files of a relabeled series on disk instead of fetching them again.

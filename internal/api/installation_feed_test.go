@@ -89,16 +89,30 @@ func TestInstallationFeedWatch(t *testing.T) {
 	cancelAdmin()
 	// The reader's stream from the same place: a page with the change
 	// follows its keep-alive at once when it is sent, so two quiet seconds
-	// after the keep-alive say it was left out.
+	// after the keep-alive say it was left out. The stream ends by this
+	// deadline, the test's own: the client of this read does not check the
+	// ErrorInfo of its end, which the server never sent.
+	began := time.Now()
 	ctx, cancelReader := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancelReader()
-	reader, err := f.as(f.lab1Reader).monitor.Watch(ctx, &v1.WatchRequest{Scope: tenantScope("lab1"), Cursor: start, Types: types})
+	reader, err := f.asOwnDeadline(f.lab1Reader).monitor.Watch(ctx, &v1.WatchRequest{Scope: tenantScope("lab1"), Cursor: start, Types: types})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for {
 		m, err := reader.Receive()
 		if err != nil {
+			// The deadline travels to the server, which may end the stream
+			// a moment before the client's own timer does: then the answer
+			// is the server's "the stream ended" (unavailable). Either way
+			// the stream ended because the deadline came; one that ended
+			// well before it ended for another reason.
+			if early := time.Since(began); early < 1500*time.Millisecond {
+				t.Fatalf("the reader's stream ended after %v with %v, want it to last until its deadline", early, err)
+			}
+			if c := connect.CodeOf(err); c != connect.CodeDeadlineExceeded && c != connect.CodeUnavailable {
+				t.Fatalf("the reader's stream ended with %v, want its own deadline", err)
+			}
 			break
 		}
 		if m.GetEvent() != nil {
