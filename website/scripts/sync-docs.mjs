@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Copies the guides in ../docs, and the conformance statement, into
 // content/docs, where Fumadocs reads them.
 //
@@ -137,6 +139,9 @@ const groups = [
     pages: [
       'api/overview',
       'api/integration',
+      'api/events',
+      'api/python',
+      'api/typescript',
       'reference/api',
       'api/clients',
       'api/reception-walkthrough',

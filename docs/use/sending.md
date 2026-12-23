@@ -331,3 +331,40 @@ taken off that list, or marked, after.
 - What a sender may send is judged from what the catalog records, not from the
   file: an instance a profile de-identified is trusted as de-identified as far as
   that profile and the check after it go.
+
+## From Python and TypeScript
+
+A send is a job: make it, then follow it to its end. This block polls the job; the guides follow its events instead, which needs no timer. In both blocks `client` is made as the guides' [connect](../api/python.md#connect) section ([in TypeScript](../api/typescript.md#connect)) shows, from the variables of the command line. The full task is in the guides: [Python](../api/python.md#follow-a-job), [TypeScript](../api/typescript.md#follow-a-job).
+
+### Python
+
+```python
+import time
+
+from nopacs.v1 import job_pb2
+
+job = client.jobs.CreateJob(job_pb2.CreateJobRequest(
+    tenant="lab1", send=job_pb2.SendJob(sender="pacs", patient_label="pat-0017"))).job
+ended = (job_pb2.JOB_STATE_DONE, job_pb2.JOB_STATE_PARTIAL, job_pb2.JOB_STATE_FAILED, job_pb2.JOB_STATE_CANCELED)
+while job.state not in ended:
+    time.sleep(2)
+    job = client.jobs.GetJob(job_pb2.GetJobRequest(tenant="lab1", id=job.id)).job
+print(job_pb2.JobState.Name(job.state), job.counts.instances_sent, "sent")
+```
+
+### TypeScript
+
+```ts
+import { JobState } from "nopacs/gen/job_pb";
+
+const ended = [JobState.DONE, JobState.PARTIAL, JobState.FAILED, JobState.CANCELED];
+let { job } = await client.jobs.createJob({
+  tenant: "lab1",
+  kind: { case: "send", value: { sender: "pacs", patientLabel: "pat-0017" } },
+});
+while (job && !ended.includes(job.state)) {
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  ({ job } = await client.jobs.getJob({ tenant: "lab1", id: job.id }));
+}
+console.log(job && JobState[job.state], job?.counts?.instancesSent, "sent");
+```

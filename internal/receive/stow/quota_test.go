@@ -57,3 +57,46 @@ func TestServeAtTheQuotaIs507(t *testing.T) {
 		t.Errorf("a request at the quota: %d %+v %+v, want 507 with both parts A700H", w.Code, res, a)
 	}
 }
+
+// outcomeSink stands for a pipeline that answers every file with out, as
+// the pipeline does for a result a receiver that joins refused, or one whose
+// archived study could not be looked up.
+type outcomeSink struct{ out receive.Outcome }
+
+// Accept implements receive.Sink.
+func (s outcomeSink) Accept(_ context.Context, a receive.Arrival) receive.Outcome {
+	_, _ = io.Copy(io.Discard, a.Body)
+	return s.out
+}
+
+// TestServeTellsAJoinRefusedOrUnavailable guards the answers of a receiver
+// that joins results, through the endpoint's own handling of each part: a
+// result the pipeline refused to join is listed with A900H (Data Set does
+// not match SOP Class) and the request answered 409; one refused because the
+// tenant's database could not be read is listed with A700H and the request
+// answered 503 with Retry-After, a temporary failure the client sends again.
+func TestServeTellsAJoinRefusedOrUnavailable(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		out        receive.Outcome
+		status     int
+		reason     int
+		retryAfter string
+	}{
+		{"join refused", receive.Outcome{Status: receive.Failed, Reason: receive.ReasonJoinRefused}, http.StatusConflict, ReasonDoesNotMatch, ""},
+		{"database unavailable", receive.Outcome{Status: receive.Refused, Reason: receive.ReasonUnavailable}, http.StatusServiceUnavailable, ReasonOutOfResources, "60"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRig(t, 1<<20, 1<<24, func(cfg *Config) { cfg.Sink = outcomeSink{out: c.out} })
+			body, ct := multipartBody(t, dicomParts(corpus(t, "ct5n-2062.dcm")))
+			w, res := r.serve("", body, ct)
+			a := readAnswer(t, w.Body.Bytes())
+			if w.Code != c.status || res.Refused != 1 || len(a.failed) != 1 || a.failed[0].reason != c.reason {
+				t.Errorf("answered %d %+v %+v, want %d with the part %04X", w.Code, res, a, c.status, c.reason)
+			}
+			if got := w.Header().Get("Retry-After"); got != c.retryAfter {
+				t.Errorf("Retry-After is %q, want %q", got, c.retryAfter)
+			}
+		})
+	}
+}

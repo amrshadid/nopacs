@@ -2,7 +2,7 @@
 
 <!-- description: Push a tenant's events to your platform's URL as HTTP POSTs: in order, at least once, signed, with retries. -->
 
-[Documentation index](../README.md) · [Knowing a study has arrived](study-complete.md) · [FHIR ImagingStudy](fhir.md) · [The command line](command-line.md) · [Events](../reference/events.md) · [Settings](../operate/settings.md)
+[Documentation index](../README.md) · [Knowing a study has arrived](study-complete.md) · [FHIR ImagingStudy](fhir.md) · [The command line](command-line.md) · [Events](../api/events.md) · [Event types](../reference/events.md) · [Settings](../operate/settings.md)
 
 A platform built on nopacs (a pipeline, a viewer's index, a research
 database) wants to hear of what happens in a tenant without holding a stream
@@ -154,6 +154,35 @@ than five minutes away from the platform's clock, which keeps a captured
 delivery from being sent again later. The libraries of other languages are
 listed on the scheme's site.
 
+The nopacs clients carry the same check, so a platform that already uses one
+needs no second library. Both take the secret as the server showed it, the
+request's headers and the **exact bytes** of the body, and both accept either
+signature while a secret is rotating:
+
+```python
+from nopacs import WebhookVerificationError, verify_webhook
+
+try:
+    verify_webhook(secret, request_headers, raw_body)  # returns when good
+except WebhookVerificationError:
+    ...  # answer 401 and do not act on the delivery
+```
+
+```ts
+import { verifyWebhook, WebhookVerificationError } from "nopacs/node";
+
+try {
+  verifyWebhook(secret, request.headers, rawBody); // returns when good
+} catch (e) {
+  if (!(e instanceof WebhookVerificationError)) throw e;
+  // answer 401 and do not act on the delivery
+}
+```
+
+Both implement the scheme of the reference library, so use either. Neither answers the duplicate question:
+deduplicate by `webhook-id` as above, or by the history and cursor in the body
+([events](../api/events.md#order-and-at-least-once-delivery)).
+
 ## When deliveries fail
 
 | Answer | What the server does |
@@ -254,3 +283,43 @@ behind (visible as a growing gap in `show`). An idle webhook reads its feed
 every two seconds, so an event reaches the platform within a few seconds of its
 commit. Every change of a webhook is audited; deliveries are counted on the
 webhook, not audited one by one.
+
+## From Python and TypeScript
+
+A receiver checks the signature over the exact bytes of the body, answers 401 for a delivery it cannot trust, and reads the event from `data.event` for the rest. `SECRET` is the secret the server showed, once, when the webhook was made. The full task is in the guides: [Python](../api/python.md#receive-webhooks), [TypeScript](../api/typescript.md#receive-webhooks).
+
+### Python
+
+```python
+import json
+
+import nopacs
+
+def handle(headers, body: bytes) -> int:
+    """Returns the status to answer with."""
+    try:
+        nopacs.verify_webhook(SECRET, headers, body)
+    except nopacs.WebhookVerificationError:
+        return 401
+    event = json.loads(body)["data"]["event"]
+    print(event["type"], event["cursor"])
+    return 204
+```
+
+### TypeScript
+
+```ts
+import { verifyWebhook, WebhookVerificationError } from "nopacs/node";
+
+export function handle(headers: Record<string, string | string[] | undefined>, body: Buffer): number {
+  try {
+    verifyWebhook(SECRET, headers, body);
+  } catch (e) {
+    if (!(e instanceof WebhookVerificationError)) throw e;
+    return 401;
+  }
+  const { event } = JSON.parse(body.toString("utf8")).data;
+  console.log(event.type, event.cursor);
+  return 204;
+}
+```

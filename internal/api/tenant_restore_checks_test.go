@@ -428,8 +428,10 @@ func TestRestoreOfATenantRemovedByAnEarlierVersion(t *testing.T) {
 	// the indexes of the rows archived as received, the columns of a
 	// rejection caller's certificate, the order of the traces' writes (the
 	// trigger first, which names its columns), the owner rows' previous and
-	// tried columns, and the datasets' tables.
+	// tried columns, the datasets' tables, and a reception's counts of the
+	// files joined to their archived study.
 	for _, q := range []string{`ALTER TABLE transfer_jobs DROP COLUMN waiting_since`,
+		`ALTER TABLE receptions DROP COLUMN files_joined`, `ALTER TABLE receptions DROP COLUMN uids_kept`,
 		`DROP INDEX series_by_as_received`, `DROP INDEX studies_by_as_received`,
 		`ALTER TABLE received_files DROP COLUMN caller_certificate`,
 		`ALTER TABLE rejections DROP COLUMN caller_certificate`, `ALTER TABLE quarantine DROP COLUMN caller_certificate`,

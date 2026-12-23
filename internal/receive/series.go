@@ -70,6 +70,9 @@ type written struct {
 	// by, proven to be its study's patient's (studyIdentity); empty for a
 	// file archived as it is.
 	identity naming.PatientIdentity
+	// kept is how many UIDs the file kept as the archive gave them, for a
+	// file joined to its archived study (joinFacts); 0 for any other.
+	kept int
 	// device is the device the file named as received, read before the
 	// profile ran, which its series keeps sealed (keepSeriesDevice); nil
 	// for a file archived as it is, or one whose header named none.
@@ -507,6 +510,7 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 			c.Instances = append(c.Instances, tenant.ConfirmedInstance{
 				SOPInstanceUID: wr.f.SOPInstanceUID, Key: wr.key, Length: wr.size, Size: wr.size, ArchivedSHA256: wr.sum, CRC32: wr.crc,
 				Profile: wr.profile, PixelRiskAccepted: wr.pixelRiskAccepted && !wr.profile.IsZero(), Search: instanceRows[start+i],
+				KeptUIDs: keptOf(wr),
 			})
 			if wr.note != nil {
 				c.Notes = append(c.Notes, *wr.note)

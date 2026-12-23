@@ -24,7 +24,8 @@ func (a *app) newWebhookDeliveries() *cobra.Command {
 each was made, the HTTP status the platform answered or the server's words for
 why no answer came (the host did not resolve, the connection could not be made
 in time, the TLS handshake failed, the destination is not allowed), how long it
-took, and the cursor of the event it carried. The server keeps the newest 200
+took, the webhook-id header it carried (the id a platform deduplicates by)
+and the cursor of the event it carried. The server keeps the newest 200
 attempts of each webhook. A row never holds a body, a header or the URL. A test
 delivery ("webhook test") is not listed.`,
 		Example: `  nopacs webhook deliveries lab1 platform
@@ -55,10 +56,10 @@ delivery ("webhook test") is not listed.`,
 				table := make([][]string, 0, len(rows))
 				for _, d := range rows {
 					table = append(table, []string{a.when(d.GetAttemptTime()), webhookAnswer(d.GetCode(), d.GetPhrase()),
-						d.GetLatency().AsDuration().Round(time.Millisecond).String(), output.Clean(d.GetEventCursor())})
+						d.GetLatency().AsDuration().Round(time.Millisecond).String(), output.Clean(d.GetWebhookId()), output.Clean(d.GetEventCursor())})
 				}
 				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"TIME", "ANSWER", "TOOK", "EVENT"}, table)
+					return output.Table(w, a.style(), []string{"TIME", "ANSWER", "TOOK", "WEBHOOK-ID", "EVENT"}, table)
 				})
 			})
 		}),

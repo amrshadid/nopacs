@@ -83,6 +83,16 @@ def test_the_example_follows_the_feed_and_reads_the_catalog_again_when_events_ar
         assert mirror.studies == catalog_of(c) and len(mirror.studies) == 3, "the mirror holds the study it never saw an event of"
 
 
+class _Fake:
+    """A client made of a feed and a catalog the test writes, with the real follow_events on its feed."""
+
+    def __init__(self, monitor, catalog):
+        self.monitor, self.catalog = monitor, catalog
+
+    def follow_events(self, *args, **kwargs):
+        return nopacs.follow_events(self, *args, **kwargs)
+
+
 class _Settled:
     """A feed message that tells a study settled."""
 
@@ -108,7 +118,7 @@ def test_a_study_gone_before_it_is_read_leaves_the_table_and_the_feed_goes_on():
                 raise nopacs.Error(grpc.StatusCode.NOT_FOUND, "no such study")
             return types.SimpleNamespace(study=types.SimpleNamespace(instance_count=4))
 
-    client = types.SimpleNamespace(monitor=Monitor(), catalog=Catalog())
+    client = _Fake(Monitor(), Catalog())
     mirror = example.Mirror(cursor="c0", studies={("p", "gone"): 2})
     lines = list(example.follow_studies(client, TENANT, mirror, streams=1))
     assert mirror.studies == {("p", "kept"): 4}, (mirror.studies, lines)
@@ -125,7 +135,7 @@ def test_a_failed_read_of_a_study_resumes_from_the_event_before_it():
         def GetStudy(self, request):
             raise nopacs.Error(grpc.StatusCode.UNAVAILABLE, "the database is away")
 
-    client = types.SimpleNamespace(monitor=Monitor(), catalog=Catalog())
+    client = _Fake(Monitor(), Catalog())
     mirror = example.Mirror(cursor="c0")
     list(example.follow_studies(client, TENANT, mirror, streams=1))
     assert mirror.cursor == "c0" and not mirror.seen, (mirror.cursor, mirror.seen)

@@ -2,7 +2,24 @@
 
 package tenant
 
-import "time"
+import (
+	"crypto/sha256"
+	"encoding/base32"
+	"strings"
+	"time"
+)
+
+// WebhookMessageID returns a delivery's webhook-id (Standard Webhooks):
+// "evt_" and the first 26 characters of the base32 (RFC 4648, in
+// lowercase) of SHA-256 over the feed's history and the event's cursor. It
+// is the same on every attempt and after a restart, which is what a
+// platform deduplicates by, and the same for every webhook of the tenant
+// that delivers the event. The delivery log derives it from a row's cursor
+// with this function, so the log and the header never differ.
+func WebhookMessageID(history, cursor string) string {
+	sum := sha256.Sum256([]byte(history + "\n" + cursor))
+	return "evt_" + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(sum[:]))[:26]
+}
 
 // MaxWebhookAttemptsKept bounds a webhook's delivery log: the newest 200
 // attempts are kept, and the write that adds one deletes what passes it in

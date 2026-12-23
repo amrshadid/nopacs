@@ -22,8 +22,10 @@ approves each change only if the host asks before each tool call: set it to.
 It runs only with a **masked key**: a key that is never answered a value
 outside its de-identified form, and that the server refuses whatever chooses
 where data goes ([masked keys](../concepts/security.md#keys-for-ai-agents-masked-keys)).
-No tool sends data out, retrieves or transfers it, or makes a key. Two tools
-make a link to data, which works without a key until it expires or is
+No tool retrieves or transfers data, or makes a key. One tool, `send_data`,
+sends: only to a sender the tenant's setting `mask.send-to` lists for masked
+keys, after a preview and a confirmation ([sending](sending.md#sending-with-a-masked-key)).
+Two tools make a link to data, which works without a key until it expires or is
 revoked: `manage_packages` makes a [download package](packages.md), whose link
 fetches the chosen data, and `manage_study_links` makes a
 [study link](study-links.md), which opens one study in an outside viewer. Each
@@ -427,8 +429,11 @@ a person can find it in the audit log.
   de-identified values only: a search leaves out every series archived as
   received, and the metadata of such a series is refused. What the assistant
   reads is what the profile left.
-- **Move data or choose where it goes.** There is no send, retrieve, transfer,
-  header edit or batch delete tool (a download goes only into a new
+- **Move data or choose where it goes.** There is no retrieve, transfer,
+  header edit or batch delete tool. The one send, `send_data`, goes only to
+  a sender a person listed in `mask.send-to` (empty by default, so nowhere),
+  never to one marked allow-identified, and is previewed and confirmed (a
+  download goes only into a new
   subfolder of the folder you started the server with, after you approve its
   plan), and the server refuses the
   masked key every change that chooses a destination (below). A download
@@ -479,13 +484,14 @@ It protects against:
 
 - **An original value reaching the assistant through nopacs**, and so its
   host and its model's vendor.
-- **A confused or manipulated assistant moving data.** No tool sends or
-  retrieves, a download writes only inside the folder you named, a package's
-  link is written to a private file in `--links-dir` and never answered, and
-  the server refuses a masked key
-  everything that chooses a destination. Data cannot be sent out through
-  nopacs, whatever the assistant is told; a package's link leaves your
-  computer only if you pass its file on.
+- **A confused or manipulated assistant moving data.** No tool retrieves, the
+  one send goes only to a sender a person listed in `mask.send-to` and only
+  what is archived de-identified, a download writes only inside the folder you
+  named, a package's link is written to a private file in `--links-dir` and
+  never answered, and the server refuses a masked key everything that chooses
+  a destination. Data cannot be sent anywhere a person did not list,
+  whatever the assistant is told; a package's link leaves your computer only
+  if you pass its file on.
 - **Bulk or irreversible acts**: batch deletes, lifting a delete's hold,
   changes to keys, administrator grants.
 - **Names burned into pictures**: an image is drawn only when the archive
@@ -520,7 +526,7 @@ It does not protect against:
 - **Instructions hidden in the data.** A study description, a report's text
   or an encapsulated document is text from outside, and a model may obey it
   as if it were an instruction (prompt injection). nopacs answers such text
-  marked as data and cut to a bound, and moves no data whatever it says; but
+  marked as data and cut to a bound, and sends nowhere a person did not list, whatever it says; but
   if the same assistant also has a web, mail or shell tool, injected text
   can make it send what it read elsewhere. Give the assistant no tool that
   sends data out in the same session, and keep the host's approval of each

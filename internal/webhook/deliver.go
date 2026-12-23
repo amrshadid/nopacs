@@ -5,17 +5,14 @@ package webhook
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base32"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/dialer"
@@ -113,15 +110,8 @@ func (e *dialFault) Error() string {
 // Unwrap returns the cause.
 func (e *dialFault) Unwrap() error { return e.err }
 
-// messageID returns a delivery's webhook-id: "evt_" and the first 26
-// characters of the base32 (RFC 4648, in lowercase) of SHA-256 over the
-// feed's history and the event's cursor. It is the same on every attempt
-// and after a restart, which is what a platform deduplicates by, and the
-// same for every webhook of the tenant that delivers the event.
-func messageID(history, cursor string) string {
-	sum := sha256.Sum256([]byte(history + "\n" + cursor))
-	return "evt_" + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(sum[:]))[:26]
-}
+// messageID returns a delivery's webhook-id (tenant.WebhookMessageID).
+func messageID(history, cursor string) string { return tenant.WebhookMessageID(history, cursor) }
 
 // bodyOf returns a delivery's body: the Standard Webhooks envelope,
 // {"type": "nopacs.<event type>", "timestamp": <the event's time, RFC

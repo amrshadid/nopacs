@@ -1829,7 +1829,16 @@ type WebhookDelivery struct {
 	// or to the failure.
 	Latency *durationpb.Duration `protobuf:"bytes,4,opt,name=latency,proto3" json:"latency,omitempty"`
 	// The cursor of the event the attempt carried (as Event.cursor); opaque.
-	EventCursor   string `protobuf:"bytes,5,opt,name=event_cursor,json=eventCursor,proto3" json:"event_cursor,omitempty"`
+	EventCursor string `protobuf:"bytes,5,opt,name=event_cursor,json=eventCursor,proto3" json:"event_cursor,omitempty"`
+	// The webhook-id header the attempt carried (Standard Webhooks): the same
+	// on every attempt at one event and for every webhook of the tenant that
+	// delivers it, so a platform matches an attempt here to the delivery it
+	// received and deduplicates by it. Derived from the event's cursor, so a
+	// row of an earlier version has it too. A webhook in the FHIR format
+	// delivers an event of a whole patient as one request for each of its
+	// studies, each with this id and a suffix "-1", "-2" and so on from the
+	// second; the row names the first.
+	WebhookId     string `protobuf:"bytes,6,opt,name=webhook_id,json=webhookId,proto3" json:"webhook_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1895,6 +1904,13 @@ func (x *WebhookDelivery) GetLatency() *durationpb.Duration {
 func (x *WebhookDelivery) GetEventCursor() string {
 	if x != nil {
 		return x.EventCursor
+	}
+	return ""
+}
+
+func (x *WebhookDelivery) GetWebhookId() string {
+	if x != nil {
+		return x.WebhookId
 	}
 	return ""
 }
@@ -2150,13 +2166,15 @@ const file_nopacs_v1_webhook_proto_rawDesc = "" +
 	"\n" +
 	"webhook_id\x18\x05 \x01(\tR\twebhookId\x12 \n" +
 	"\vunreachable\x18\x06 \x01(\bR\vunreachable\x12/\n" +
-	"\x13destination_refused\x18\a \x01(\bR\x12destinationRefused\"\xd4\x01\n" +
+	"\x13destination_refused\x18\a \x01(\bR\x12destinationRefused\"\xf3\x01\n" +
 	"\x0fWebhookDelivery\x12=\n" +
 	"\fattempt_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\vattemptTime\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\x05R\x04code\x12\x16\n" +
 	"\x06phrase\x18\x03 \x01(\tR\x06phrase\x123\n" +
 	"\alatency\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\alatency\x12!\n" +
-	"\fevent_cursor\x18\x05 \x01(\tR\veventCursor\"\x86\x01\n" +
+	"\fevent_cursor\x18\x05 \x01(\tR\veventCursor\x12\x1d\n" +
+	"\n" +
+	"webhook_id\x18\x06 \x01(\tR\twebhookId\"\x86\x01\n" +
 	"\x1cListWebhookDeliveriesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +

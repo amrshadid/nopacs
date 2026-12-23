@@ -252,3 +252,30 @@ be undone.
   and the digest of what matters elsewhere too.
 - **Copying or moving data to [another tenant](transferring.md)** does not carry
   it. After a move its instances are withdrawn here. The plan of a transfer says so.
+
+## From Python and TypeScript
+
+`DatasetService` makes the same snapshot the command makes: from a search at a level, with a description. Its members and digest are in the answer. In both blocks `client` is made as the guides' [connect](../api/python.md#connect) section ([in TypeScript](../api/typescript.md#connect)) shows, from the variables of the command line. The full task is in the guides: [Python](../api/python.md), [TypeScript](../api/typescript.md).
+
+### Python
+
+```python
+from nopacs.v1 import dataset_pb2, search_pb2
+
+made = client.datasets.CreateDataset(dataset_pb2.CreateDatasetRequest(
+    tenant="lab1", search='Modality == "CT"', level=search_pb2.SEARCH_LEVEL_STUDY,
+    description="lung model v3"))
+print(made.dataset.id, made.dataset.members, "instances, digest", made.dataset.digest)
+```
+
+### TypeScript
+
+```ts
+import { SearchLevel } from "nopacs/gen/search_pb";
+
+const made = await client.datasets.createDataset({
+  tenant: "lab1", search: 'Modality == "CT"', level: SearchLevel.STUDY,
+  description: "lung model v3",
+});
+console.log(made.dataset?.id, made.dataset?.members, "instances, digest", made.dataset?.digest);
+```

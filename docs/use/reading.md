@@ -104,3 +104,35 @@ answer as failed and ask again: a download resumes by range. Either way the requ
 is audited as failed with its reason, and the server's log line of the request names
 the failure (`"code":"data_loss"`, for example), never `"ok"`. `DataService/ReadFiles`
 ends its stream with an error instead, which the client reads as one.
+
+## From Python and TypeScript
+
+A program reads a series' headers from the catalog's metadata service and its files with their checksums checked as they arrive. In both blocks `client` is made as the guides' [connect](../api/python.md#connect) section ([in TypeScript](../api/typescript.md#connect)) shows, from the variables of the command line. The full task is in the guides: [Python](../api/python.md#read-a-study), [TypeScript](../api/typescript.md#read-a-study).
+
+### Python
+
+```python
+from nopacs.v1 import metadata_pb2
+
+request = metadata_pb2.GetSeriesMetadataRequest(
+    tenant="lab1", patient_label="pat-0017", study_label="stu-0001", series_label="ser-0001")
+for instance in client.pages(client.metadata.GetSeriesMetadata, request, "instances"):
+    print(instance.sop_instance_uid, len(instance.dicom_json))
+
+done = client.download("lab1", "pat-0017", "./out", study_label="stu-0001", series_label="ser-0001")
+print(len(done.files), "files, each checked against its SHA-256")
+```
+
+### TypeScript
+
+```ts
+import { download, pages } from "nopacs/node";
+
+const request = { tenant: "lab1", patientLabel: "pat-0017", studyLabel: "stu-0001", seriesLabel: "ser-0001" };
+for await (const instance of pages(client.metadata.getSeriesMetadata, request, "instances")) {
+  console.log(instance.sopInstanceUid, instance.dicomJson.length);
+}
+
+const done = await download(client, { ...request, directory: "./out" });
+console.log(done.files.length, "files, each checked against its SHA-256");
+```

@@ -78,6 +78,8 @@ type run struct {
 	// numbers in a key (creatorID).
 	unnamedAt map[uint64]int
 	creators  map[string]uint16
+	// archived are Reception.Archived: UIDs kept as they are.
+	archived map[string]bool
 }
 
 // opKind is what an op does.

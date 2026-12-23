@@ -172,13 +172,16 @@ func (p *Pipeline) refusedAtOnce(l landed, err error) Outcome {
 	return p.letGo(l, Outcome{Status: Refused, Reason: reasonUnavailable})
 }
 
-// letGo removes the landed copy of a file a job handed in that was not
-// recorded, and returns out. A copy that cannot be removed now is let go by
+// letGo removes the landed copy of a file that was not recorded, and
+// returns out: one a job handed in, or a result whose archived study could
+// not be looked up (intake). A copy that cannot be removed now is let go by
 // the next start (Recover), which never records a landed file of an import
-// receiver or of a receiver of type job.
+// receiver or of a receiver of type job; another receiver's is taken in
+// again at that start, as any landed file, and the sender's resend of it is
+// a duplicate.
 func (p *Pipeline) letGo(l landed, out Outcome) Outcome {
 	if err := p.area.Remove(l.file.Path); err != nil {
-		p.log.Warn("the landed copy of a file a job handed in could not be removed; a restart removes it", "reason", safe(err))
+		p.log.Warn("the landed copy of a file not recorded could not be removed; a restart takes it up", "reason", safe(err))
 	}
 	return out
 }

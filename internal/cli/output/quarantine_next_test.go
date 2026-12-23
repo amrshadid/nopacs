@@ -43,6 +43,7 @@ func TestQuarantineNextCoversEveryReason(t *testing.T) {
 		"RECORD_REFUSED":         {"refused", "release lab1 q1"},
 		"DEFACE_FAILED":          {"face removed", "contours_unreadable", "awaiting_referenced_series", "release lab1 q1 --undefaced --reason TEXT", "reject lab1 q1"},
 		"LANDING_UNFINISHED":     {"quarantine show lab1 q1 --header", "Pixel Data", "release lab1 q1", "reject lab1 q1"},
+		"JOIN_REFUSED":           {"study_as_received", "rejection_note", "new study", "release lab1 q1", "reject lab1 q1"},
 	}
 	details := map[string]string{
 		"sop_class_uid": "1.2.3", "limit": "1024", "offset": "132", "attribute": "StudyInstanceUID", "storage": "main",

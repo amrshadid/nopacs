@@ -353,6 +353,9 @@ func (a *app) receiverDetails(w io.Writer, r *v1.Receiver, extra ...output.Pair)
 	if r.GetDeface() != v1.DefaceMode_DEFACE_MODE_UNSPECIFIED {
 		pairs = append(pairs, output.Pair{Label: "Defacing", Value: defaceText(r.GetDeface())})
 	}
+	if j := joinText(r); j != "" {
+		pairs = append(pairs, output.Pair{Label: "Results", Value: j})
+	}
 	if len(r.GetForwardTo()) > 0 {
 		pairs = append(pairs, output.Pair{Label: "Forwards to", Value: strings.Join(r.GetForwardTo(), ", ")})
 	}

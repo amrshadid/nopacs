@@ -543,6 +543,51 @@ message Receiver {
   // Unspecified follows the tenant. Setting DEFACE_MODE_OFF where the
   // tenant's setting is `required` needs an admin of the installation.
   DefaceMode deface = 23;
+
+  // Whether a file derived from an archived study (an application's
+  // segmentation, structured report or secondary capture, made from what
+  // it read) joins that study instead of becoming a new one. False, the
+  // default, remaps every UID of every file, so a result is filed as a new
+  // study, not inside the study it came from. True keeps, as the archive
+  // holds them, the UIDs of the file that are this tenant's archived,
+  // de-identified study, series and instance UIDs (its Study Instance UID, and its references:
+  // Source Image Sequence, PS3.3 C.7.6.1.1.3; Referenced Series Sequence;
+  // the UIDREF items of a structured report), and its Frame of Reference
+  // UID when an instance of the study holds it (IHE RAD AI Results); every
+  // other UID, its own SOP Instance UID among them, is remapped as for any
+  // file. The study must be archived with nothing archived as received in
+  // it; a file whose SOP Instance UID the tenant holds already is never
+  // joined, so a result never replaces a source. A joined file's Patient
+  // and General Study modules are the archived study's (PS3.18 10.5.2:
+  // attributes the origin server coerces), its dates are shifted once by
+  // the study's patient, and everything else goes through the profile and
+  // the check after as for any file. Allowed only on a receiver that
+  // de-identifies (profile): one that archives as received, or a change to
+  // as_received while it is set, is a precondition failure. Setting it is a
+  // person's decision, never a masked key's.
+  bool join_archived = 24;
+
+  // What a receiver with join_archived does with a file it cannot join:
+  // its study is not archived, holds data archived as received, or the
+  // file's own SOP Instance UID is held. Unspecified is REFUSE. Ignored
+  // while join_archived is false.
+  JoinUnknown join_unknown = 25;
+}
+
+// JoinUnknown is what a receiver that joins results to archived studies
+// does with a file it cannot join.
+enum JoinUnknown {
+  // Unspecified: REFUSE.
+  JOIN_UNKNOWN_UNSPECIFIED = 0;
+
+  // The sender is answered a failure, A900H (PS3.4 B.2.3; PS3.18 Table
+  // I.2-2), and the file is held as QUARANTINE_REASON_JOIN_REFUSED with
+  // its cause, for a person to release as a new study or reject.
+  JOIN_UNKNOWN_REFUSE = 1;
+
+  // The file is filed as a new study, every UID remapped, as at a receiver
+  // that does not join.
+  JOIN_UNKNOWN_NEW_STUDY = 2;
 }
 
 // DefaceMode is whether head MR and CT series have their face and ears

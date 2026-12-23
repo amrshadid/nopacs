@@ -74,6 +74,14 @@ func receiverChangeNeed(name string, rcv *v1.Receiver, paths []string) access.Re
 	if names(string(tenant.FieldDeidentification)) && (rcv.GetAsReceived() != nil || rcv.GetProfile() == nil) {
 		need = need.KeepsIdentified()
 	}
+	// Joining a result to an archived study keeps UIDs the profile would
+	// remap, and files the result under the study's patient: how data
+	// enters the archive, a person's decision, as the profile is. Turning
+	// it off narrows what is kept and stays open.
+	if (names(string(tenant.FieldJoinArchived)) && rcv.GetJoinArchived()) ||
+		(names(string(tenant.FieldJoinUnknown)) && rcv.GetJoinUnknown() != v1.JoinUnknown_JOIN_UNKNOWN_UNSPECIFIED) {
+		need = need.KeepsIdentified()
+	}
 	// A receiver open to any caller takes data from whoever reaches its
 	// port: "open to all" is something a person writes down, whatever the
 	// receiver does with what it gets.
@@ -224,6 +232,33 @@ func maskRecord(m *v1.QuarantinedFile) {
 			delete(m.Details, k)
 		}
 	}
+	// A result refused because its study holds files archived as received
+	// reads to a masked key as one whose study the tenant does not hold: the
+	// cause would tell the key's holder that the archive keeps that study as
+	// sent, which a masked key never learns (the sender's answer is the same
+	// for both).
+	if m.Reason == v1.QuarantineReason_QUARANTINE_REASON_JOIN_REFUSED && m.Details[detailCause] == tenant.JoinRefusedStudyAsReceived {
+		m.Details[detailCause] = tenant.JoinRefusedStudyUnknown
+	}
+}
+
+// maskedFilter returns a listing's filter as a masked key reads the records
+// (maskRecord): a filter by study_unknown also finds the join_refused
+// records of cause study_as_received, which such a key reads as
+// study_unknown; one by study_as_received finds none (none is false), as
+// none reads so. So neither the records nor their count tells the key that
+// the archive keeps a study as sent.
+func maskedFilter(f tenant.QuarantineFilter) (tenant.QuarantineFilter, bool) {
+	if f.Reason != "" && f.Reason != tenant.QuarantineJoinRefused {
+		return f, true
+	}
+	switch f.Cause {
+	case tenant.JoinRefusedStudyUnknown:
+		f.OrCause = tenant.JoinRefusedStudyAsReceived
+	case tenant.JoinRefusedStudyAsReceived:
+		return f, false
+	}
+	return f, true
 }
 
 // headerWithoutValues returns a header in the DICOM JSON model (PS3.18

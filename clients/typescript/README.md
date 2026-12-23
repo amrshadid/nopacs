@@ -10,8 +10,13 @@ plain HTTP/1.1 with `fetch`. On Node it can also speak gRPC or gRPC-web.
 
 ## Install
 
-The package is compiled when it is packed, so install the packed file, not
-the folder (a folder install would have no compiled code to import):
+```sh
+npm install nopacs                # the version of the server you call
+```
+
+From a checkout of the repository: the package is compiled when it is packed,
+so install the packed file, not the folder (a folder install would have no
+compiled code to import):
 
 ```sh
 cd clients/typescript
@@ -24,7 +29,18 @@ npm install /path/to/clients/typescript/nopacs-0.1.0-rc.2.tgz
 It needs Node 22 or later (the Connect package for Node does), or a browser.
 Its dependencies are the Connect packages and `@bufbuild/protobuf`.
 
-## Use in a browser
+## Connect
+
+On Node, from the variables the command line reads (`NOPACS_SERVER`,
+`NOPACS_KEY` and `NOPACS_CA_FILE`):
+
+```ts
+import { clientFromEnv } from "nopacs/node";
+
+const nopacs = clientFromEnv();
+```
+
+### In a browser
 
 ```ts
 import { createNopacsClient, pages } from "nopacs";
@@ -42,7 +58,7 @@ in front of it, answers the browser's cross-origin (CORS) check; nopacs' server
 does not add CORS headers itself. The key is a secret: do not put one in a page
 that others can read.
 
-## Use on Node
+### On Node
 
 ```ts
 import { NopacsError, Code, createNopacsClient } from "nopacs/node";
@@ -69,9 +85,20 @@ try {
 }
 ```
 
+## Guides
+
+The guides walk each task with code, in the same order in both languages:
+connect, keys and what a key may do, search, read a study, store a result,
+download a package, export rows, follow a job, follow events, receive webhooks,
+and handle errors and waits. Where a task has a worked example in `examples`, each
+guide shows the same lines.
+
+- [The Python guide](../../docs/api/python.md)
+- [The TypeScript guide](../../docs/api/typescript.md)
+
 ## What it offers
 
-- `createNopacsClient({ baseUrl, key?, transport?, timeoutMs?, allowInsecure? })` returns one
+- `createNopacsClient({ baseUrl, key?, transport?, timeoutMs?, allowInsecure?, retry? })` returns one
   client per service: `access`, `audit`, `auditSeal`, `backups`, `catalog`,
   `corrections`, `data`, `datasets`, `deid`, `jobs`, `metadata`, `monitor`, `nodes`, `profiles`,
   `quarantine`, `receivers`, `receptions`, `replicas`, `retention`, `routes`,
@@ -85,6 +112,39 @@ try {
   `TypeError` that does not repeat it. Without a `key` the client can only ask
   `health()`; any other call throws a `NopacsError` with `Code.Unauthenticated`
   before anything is sent.
+- `clientFromEnv(env?, options?)` (`nopacs/node`) makes the client from the
+  variables the command line reads, so every program of a platform names the
+  server the same way: `NOPACS_SERVER` (an `https://` URL, or `http://` for a
+  server on this machine, which means no TLS; a bare `host:port` or another
+  scheme is refused, as the command line refuses it),
+  `NOPACS_KEY` and `NOPACS_CA_FILE` (a PEM file of authorities to trust). It
+  throws a `TypeError` naming a variable that is needed and not set. The Python
+  client has `Client.from_env`.
+- `retry: { attempts, maxWait }` sends an ordinary call again after a failure
+  that waiting can cure. It is off unless you pass it. Only a unary call is sent
+  again, and only when the contract allows it twice: the method is marked
+  `NO_SIDE_EFFECTS` or `IDEMPOTENT` in `api/proto` (read from the generated
+  descriptors, not from a list of names), or its request carries a non-empty
+  `idempotencyKey`. Only `Code.Unavailable`, or an error that carries a
+  `RetryInfo` delay, is retried; the delay is honored, `attempts` (3 by
+  default) counts every call and `maxWait` (seconds, 30 by default) caps the
+  waiting in total. A stream is never retried; use `followEvents`.
+  Repeating an `IDEMPOTENT` delete after a lost answer can come back "already
+  deleted" (`FAILED_PRECONDITION`): the first try did its work, so treat that
+  answer as done.
+- `nopacs.followEvents({ tenant, types?, cursor? })` yields each event of a
+  tenant's feed as `{ event, cursor }`, where `cursor` is the position to store
+  once the event is handled. It opens `monitor.watch` itself, takes the position
+  from keep-alives too, and opens the stream again from it after
+  `Code.Unavailable` or `Code.DeadlineExceeded`, waiting `backoff` seconds
+  (doubling, at most `maxBackoff`) between tries. `tenants: [...]` follows
+  several tenants (the installation feed, which needs the operator role) and
+  `cursors` is their positions. When the server says the position is gone
+  (`CURSOR_EXPIRED`) or its history changed (`EVENT_HISTORY_CHANGED`) the
+  iterator throws `EventsLostError`, a `NopacsError` whose `reason` says which:
+  read the catalog again and start a new feed. `streamTimeout`, `maxStreams` and
+  `signal` bound a run. The Python client has `client.follow_events`, with the
+  same options.
 - `nopacs.health(service?)` asks the server's standard gRPC health service and
   resolves `true` when it says SERVING and `false` when it says NOT_SERVING (it
   is stopping). The service needs no key, so a client made without one can ask
@@ -129,7 +189,7 @@ try {
   server names (`Reason.HELD`, `Reason.NOT_ONLINE`, ...); a test fails when the
   server's table has one it lacks.
 - On `nopacs/node` only (they use `node:http`, `node:fs` and `node:crypto`):
-  - `exportRows({ baseUrl, key, tenant, query?, level?, fields?, format?, spreadsheetSafe?, nodeOptions? })`
+  - `exportRows({ client?, baseUrl?, key?, tenant, query?, level?, fields?, format?, spreadsheetSafe?, nodeOptions? })`
     is an async generator over the rows of a search from the bulk route
     `GET /tenants/<tenant>/export` ([exporting](../../docs/use/export.md)): an
     object of strings for each CSV row, the parsed object for each JSON Lines
@@ -153,7 +213,7 @@ try {
     SHA-256, and fetches only from the first one that is missing or damaged
     (`resumed` counts the files kept). A BagIt bag is what `nopacs dataset
     download` makes.
-  - `store({ baseUrl, key, tenant, files, maxParts?, maxBytes?, maxWaits?, onWait?, nodeOptions? })`
+  - `store({ client?, baseUrl?, key?, tenant, files, maxParts?, maxBytes?, maxWaits?, onWait?, nodeOptions? })`
     stores DICOM Part 10 files through the tenant's STOW-RS service
     (`POST /tenants/<tenant>/dicom-web/studies`, PS3.18 10.5), as
     [`nopacs upload`](../../docs/use/uploading.md) does. `files` is any iterable
@@ -186,6 +246,27 @@ try {
     console.log(result.stored.length, "stored,", result.refused.length, "refused");
     for (const r of result.refused) console.log(r.sopInstanceUid, r.reasonText);
     ```
+  - `fetchPackage(link, dest, { nodeOptions?, timeoutMs?, signal?, maxBytes?, pieceBytes? })`
+    downloads a package (a tar of a patient, a study or a series) from the link
+    `downloads.createPackage` made, in ranges, extracts it into `dest/files`
+    after refusing, before any file is written, a member that is not a plain
+    file or folder (a link, a device), that leaves `dest` or a second top
+    folder, and checks every file against `manifest-sha256.txt`. A broken
+    connection leaves `dest/package.tar` with a note of its link, and a call
+    with the same link resumes it; another link starts again. A failed
+    extraction or check deletes the archive, so the next call fetches afresh.
+    No redirect is followed, each range answer's `Content-Range` must be the
+    range asked, and an archive over `maxBytes` (64 GiB by default) is refused
+    before a byte is fetched. Every failure is a `NopacsError`, with the codes
+    `fetch_package` raises in Python: `Code.DataLoss` (the archive or its
+    manifest is not as described, or a range answer is wrong),
+    `Code.Unavailable` (the connection broke more than five times for one
+    piece), `Code.Unimplemented` (no ranges), `Code.ResourceExhausted` (over
+    `maxBytes`), `Code.Unknown` (another status) and the server's own code for
+    a refusal that names one. A revoked or ended link is not asked again; its
+    answer to the first request has no body, so it is `Code.Unknown` with
+    `HTTP status 410` in its message. A link that is not
+    `http(s)` throws a `TypeError`.
   - `verifyWebhook(secret, headers, body, { toleranceSeconds?, now? })` checks
     a webhook delivery's [signature](../../docs/use/webhooks.md#verifying-a-delivery)
     (Standard Webhooks: HMAC-SHA256 over `id.timestamp.body` keyed with the
@@ -195,15 +276,54 @@ try {
 - `makeLinks(clients, { baseUrl, tenant, patientLabel, studyLabel, seriesLabel, instanceId?, lifetimeSeconds? })`
   makes download links for one instance, or for every instance of a series: URLs any
   HTTP client fetches without a key, for a short time ([links](../../docs/use/links.md)).
-  It is in both `nopacs` and `nopacs/node`.
+  It is in both `nopacs` and `nopacs/node`. A link prints and serializes with
+  its URL left out (it is a credential); `link.url` is still readable.
 - To bring your own transport, build it with `nopacsInterceptors(key)` among
   its interceptors and pass it as `transport`.
 - Messages, enums and service descriptors are in the generated modules, for
   example `import { DatabaseType } from "nopacs/gen/tenant_pb"`. The
   contract's comments say what each method needs and answers.
 
+`exportRows` and `store` take the client you already made (`client`) and read
+its address and key, or the older `baseUrl` and `key`; a value given in the call
+wins. A client made with your own `transport` has no address, so give `baseUrl`.
+
 The entry `nopacs` imports no Node module, so a bundler can use it for a
-browser; `nopacs/node` is for Node.
+browser; `nopacs/node` is for Node. The browser entry has no `store`,
+`exportRows`, `download`, `downloadSeries`, `fetchPackage` or `clientFromEnv`:
+they need `node:*` modules (files, sockets, trailers). It does have
+`followEvents`, `retry` and `makeLinks`.
+
+## Examples
+
+The five programs in `examples/` do the same steps, print the same lines and
+take the same arguments as the ones in the Python client's `examples/`
+(`health.py`, `follow_job.py`, `follow_studies.py`, `download_package.py`,
+`label_new_studies.py`); a test fails when a name is in one folder and not the
+other. All of them read the same variables: `NOPACS_SERVER` (the URL; `http://`
+means no TLS), `NOPACS_KEY` and `NOPACS_CA_FILE`.
+
+| Program | What it does |
+|---|---|
+| `health.ts` | Asks whether the server is up (no key needed). |
+| `follow-job.ts TENANT SENDER PATIENT[/STUDY[/SERIES]]` | Starts a send job and follows it to its end. |
+| `follow-studies.ts TENANT [SECONDS]` | Keeps a copy of the catalog current from the events. |
+| `download-package.ts make TENANT REFERENCE...` and `fetch LINK DIRECTORY` | Makes a package and fetches it whole. |
+| `label-new-studies.ts TENANT RECEIVER [SECONDS]` | A worked application: follows settled studies, skips those that arrived through its own receiver, reads the series metadata and one rendered frame over DICOMweb, and adds a topic to the study. |
+
+They are compiled with the client before they run, and each one runs when its
+file is the program:
+
+```sh
+cd clients/typescript
+npm ci --ignore-scripts
+npx tsc -p tsconfig.examples.json --outDir dist/run
+export NOPACS_SERVER=https://nopacs.example.org:8443 NOPACS_KEY=nopacs_...
+node dist/run/examples/health.js
+node dist/run/examples/label-new-studies.js lab1 my-results
+```
+
+Each program's first comment says what it reads and what its exit status means.
 
 ## Develop
 
@@ -225,16 +345,5 @@ dcmtk's `storescu`, found through `NOPACS_DCMTK` or the `PATH`, and skip when it
 is missing; no other DICOM data is used. `npm run build` writes the compiled package to `dist/`, which is
 not checked in.
 
-The examples in `examples/` import the client from `src/`, so they are compiled
-with it before they run:
-
-```sh
-cd clients/typescript
-npm ci --ignore-scripts
-npx tsc -p tsconfig.json --noEmit false --declaration false --outDir dist/run
-NOPACS_URL=http://127.0.0.1:8443 node dist/run/examples/health.js
-NOPACS_URL=http://127.0.0.1:8443 NOPACS_KEY=nopacs_... node dist/run/examples/follow-job.js lab1 pacs pat-0017
-```
-
-Each example's first comment says what it reads from the environment and what
-its exit status means.
+The tests compile the examples (`tsconfig.examples.json`) and run each one as a
+process against the real server.

@@ -42,6 +42,9 @@ type Pipeline struct {
 	receptions  *receptionCache
 	batch       *batcher
 	seriesLocks keyedMutex
+	// joinSeen keeps the frames of reference of joined studies' series a
+	// reception vouched for (joinseen.go).
+	joinSeen joinSeen
 	// deid keeps the keys and engines of de-identification (deid.go).
 	deid deid
 	// manifestKey keeps the tenant's manifest key once read
@@ -114,6 +117,10 @@ type Pipeline struct {
 		// keepTemps takes files found being written at start in as
 		// landed ones, as on Windows (tempsMayBeOwed), on any system.
 		keepTemps bool
+		// notesUnseen makes landing read no file as a rejection note
+		// (rejectionTitled), as a header that hides its title would, so a
+		// test reaches the hold of a joined note after the profile.
+		notesUnseen bool
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // TestDeliveryLogKeepsEachAttempt guards the delivery log the loop writes:
@@ -83,5 +84,52 @@ func TestDeliveryLogKeepsARefusal(t *testing.T) {
 	}
 	if len(f.ep.deliveries()) != 0 {
 		t.Fatalf("%d requests reached the endpoint, want none", len(f.ep.deliveries()))
+	}
+}
+
+// TestDeliveryLogNamesTheWebhookIDTheEndpointGot guards that the webhook-id
+// the delivery log answers for a row (derived from the row's cursor and the
+// history it names, as the API does) is the header the endpoint received on
+// that attempt, on a failed attempt and on the delivery after it, so a
+// platform can find in the log the request it logged (Standard Webhooks:
+// webhook-id).
+func TestDeliveryLogNamesTheWebhookIDTheEndpointGot(t *testing.T) {
+	f := newFixture(t)
+	f.addWebhook("platform")
+	cursors := f.space(1)
+	f.ep.answer = func(n int, _ delivery) (int, http.Header) {
+		if n == 1 {
+			return http.StatusInternalServerError, nil
+		}
+		return http.StatusNoContent, nil
+	}
+	s := f.start(f.config())
+	f.waitFor(s, "the failed attempt", func() bool { return f.webhook("platform").LastCode == 500 })
+	f.clock.add(Schedule[1] * 2)
+	f.waitFor(s, "the delivery", func() bool { return f.webhook("platform").Cursor == cursors[0] })
+	if err := s.Stop(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err := f.st.ListWebhookAttempts(f.ctx, "platform", master.Page{Limit: 10})
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("ListWebhookAttempts = %d rows, %v; want 2", len(rows), err)
+	}
+	f.ep.mu.Lock()
+	got := append([]delivery(nil), f.ep.got...)
+	f.ep.mu.Unlock()
+	if len(got) != 2 {
+		t.Fatalf("the endpoint received %d requests, want 2", len(got))
+	}
+	for i, r := range rows {
+		history, err := f.st.EventCursorHistory(r.Event)
+		if err != nil {
+			t.Fatalf("EventCursorHistory(%q) = %v", r.Event, err)
+		}
+		logged := tenant.WebhookMessageID(history, r.Event)
+		// The log is newest first; the endpoint's list is in arrival order.
+		header := got[len(got)-1-i].id
+		if logged == "" || logged != header {
+			t.Errorf("row %d names webhook-id %q, the endpoint received %q", i, logged, header)
+		}
 	}
 }

@@ -358,6 +358,9 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		// newPlain counts the new instances recording no profile version: the
 		// series and its study are then archived as received (as_received).
 		var newPlain int64
+		// newJoined and newKept count the new instances joined to their
+		// archived study and the UIDs they kept (tenant.Reception.Joined).
+		var newJoined, newKept int64
 		for _, in := range c.Instances {
 			h, found := byUID[in.SOPInstanceUID]
 			if found && h.held && h.mine && h.archived == in.ArchivedSHA256 {
@@ -378,6 +381,9 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 			}
 			risks = append(risks, in.PixelRiskAccepted)
 			newBytes += in.Size
+			if in.KeptUIDs > 0 {
+				newJoined, newKept = newJoined+1, newKept+int64(in.KeptUIDs)
+			}
 		}
 		var newInstances int64
 		if len(confirm) > 0 {
@@ -474,8 +480,9 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, `UPDATE receptions SET files_archived = files_archived + $1, bytes_archived = bytes_archived + $2
-			WHERE id = $3`, newInstances, newBytes, c.ReceptionID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE receptions SET files_archived = files_archived + $1, bytes_archived = bytes_archived + $2,
+			files_joined = files_joined + $3, uids_kept = uids_kept + $4 WHERE id = $5`,
+			newInstances, newBytes, newJoined, newKept, c.ReceptionID); err != nil {
 			return err
 		}
 		// The reception's progress, when its archived counts moved and an

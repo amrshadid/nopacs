@@ -124,6 +124,14 @@ type Receiver struct {
 	// (EffectiveDeface). The API sets it with each change of the mode,
 	// cleared when the caller is anyone else.
 	DefaceByInstallation bool
+	// JoinArchived says a file holding this tenant's archived, de-identified
+	// study UID joins that study, keeping the archive's UIDs it names
+	// (receive's join), in place of being filed as a new study; only on a
+	// receiver that de-identifies (validateJoin).
+	JoinArchived bool
+	// JoinUnknown is what a receiver with JoinArchived does with a file it
+	// cannot join.
+	JoinUnknown JoinUnknownMode
 	// Created is when it was added; Updated when it last changed.
 	Created, Updated time.Time
 	// IfUpdated, in a change given to ApplyReceiver, when not zero, is the
@@ -350,8 +358,8 @@ const (
 )
 
 // maxReceiverFieldCount is how many fields a receiver has that a change
-// can name (FieldImporter and FieldDeface among them).
-const maxReceiverFieldCount = 31
+// can name (FieldImporter, FieldDeface and the join fields among them).
+const maxReceiverFieldCount = 33
 
 // NamespaceChanges reports whether a change from stored to next moves the
 // receiver to another namespace. A store refuses such a change, with
@@ -444,6 +452,9 @@ func (r Receiver) Validate() error {
 		return err
 	}
 	if err := validateDeface("receiver.deface", r.Deface); err != nil {
+		return err
+	}
+	if err := r.validateJoin(); err != nil {
 		return err
 	}
 	if r.Naming != nil {
@@ -772,6 +783,10 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 			out.Profile = change.Profile
 		case FieldDeface:
 			out.Deface, out.DefaceByInstallation = change.Deface, change.DefaceByInstallation
+		case FieldJoinArchived:
+			out.JoinArchived = change.JoinArchived
+		case FieldJoinUnknown:
+			out.JoinUnknown = change.JoinUnknown
 		case FieldImporter:
 			if stored.Type != ReceiverImport {
 				return stored, invalid("a change of a " + string(stored.Type) + " receiver names a field of another type: " + strconv.Quote(string(f)))

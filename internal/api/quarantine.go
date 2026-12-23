@@ -51,6 +51,7 @@ var reasons = map[tenant.QuarantineReason]v1.QuarantineReason{
 	tenant.QuarantineRecordRefused:       v1.QuarantineReason_QUARANTINE_REASON_RECORD_REFUSED,
 	tenant.QuarantineDefaceFailed:        v1.QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED,
 	tenant.QuarantineLandingUnfinished:   v1.QuarantineReason_QUARANTINE_REASON_LANDING_UNFINISHED,
+	tenant.QuarantineJoinRefused:         v1.QuarantineReason_QUARANTINE_REASON_JOIN_REFUSED,
 }
 
 // quarantineStates pairs each state the store keeps with the contract's.
@@ -194,9 +195,17 @@ func (s quarantineService) ListQuarantinedFiles(ctx context.Context, req *v1.Lis
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	some := true
+	if d.Masked() {
+		filter, some = maskedFilter(filter)
+	}
 	page, err := pageOf(req.GetPageSize(), req.GetPageToken())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
+	}
+	if !some {
+		c.done(d, st)
+		return &v1.ListQuarantinedFilesResponse{Files: []*v1.QuarantinedFile{}}, nil
 	}
 	items, next, err := p.ListQuarantined(ctx, filter, page)
 	if err != nil {

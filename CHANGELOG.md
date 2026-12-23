@@ -8,6 +8,12 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A masked key's STOW-RS upload to a receiver that archives as received is refused at upload time, not only when the receiver is set up.
+- A package fetch that fails its check deletes its archive, so the next fetch starts again; Python's fetch raises `nopacs.Error` with the same codes as TypeScript's (`DATA_LOSS`, `UNAVAILABLE`, `UNIMPLEMENTED`, `RESOURCE_EXHAUSTED`, `UNKNOWN`), checks every member before writing any and follows no redirect.
+- A TypeScript `DownloadLink` no longer prints its URL when logged.
+- The TypeScript `follow-job` example never ran; `follow_job` resumes on `DEADLINE_EXCEEDED`; the examples read the command line's variables (`NOPACS_INSECURE=0` had turned TLS off); wrong deadline comments are corrected.
+- An installation-role key refused on tenant data is told why and what to do, and a bad event cursor gets its own message.
+- `docs/api/errors.md` lists `TENANT_DATA_LEFT`; the MCP page states what `send_data` may send and where.
 - A rebuild of the catalog lost each series' defacing record; it now keeps them, and a catalog rebuilt by an earlier release gets them back once.
 - A defaced series received in a lossless compressed syntax was archived in Explicit VR Little Endian; it now keeps its syntax (checked against pydicom).
 - A defaced head sent again was archived as a second copy; it is now a duplicate of the copy already held.
@@ -131,6 +137,19 @@ All notable changes to nopacs are written here. The form is
 
 ### Added
 
+- A de-identifying receiver can file a result in the study it was derived from (`join_archived`, `--join-archived`, off by default; set by an admin, never a masked key). An application that read a study and sends back a segmentation, an SR or a secondary capture keeps that study's UIDs, patient and General Study values and Frame of Reference, so its Source Image and Referenced Series references resolve. Those values are taken only from a series metadata file the archive vouches for (its catalog digest, or the series' own sealed manifest as the catalog records it) and that names the joined study and series; one changed, swapped or replayed on the storage holds the result as `join_refused`, `no_identity`. Everything else goes through the profile and the check after. Only UIDs the tenant archived de-identified in the joined study are kept; the result is always a new series, and a rejection note is never joined, whichever element holds its title's code (one placed in the study all the same is held, `join_refused`, `rejection_note`). A study that is unknown, held as received or past its bounds is refused (`join_refused` with its cause; A900 or the STOW-RS refusal when decided while the sender waits), or, with `join_unknown` (`--join-unknown`), an unknown study is filed as a new one. A lookup that fails on the database is a temporary failure (A700; STOW-RS `503` with `Retry-After`). The join cannot be set with a profile that retains UIDs. A reception counts `files_joined` and `uids_kept`, never their values. A masked key reads `study_as_received` as `study_unknown`, by record and by filter.
+- `follow_events` / `followEvents` in the Python and TypeScript clients follow the tenant's events from a cursor, raising `EventsLostError` when the cursor is older than the events kept.
+- An opt-in `Retry` in both clients (`Retry(attempts=3, max_wait=30)`, `retry: {attempts, maxWait}`), used only for calls the contract marks idempotent or that carry an idempotency key.
+- `fetch_package` / `fetchPackage` download a package through its link with resume, check every member against its manifest, follow no redirect and refuse a package over `max_bytes` / `maxBytes` (64 GiB by default) before fetching a byte; a resume is tied to its link.
+- `Client.from_env` (Python) and `clientFromEnv` (TypeScript) read `NOPACS_SERVER` (an `http` or `https` URL), `NOPACS_KEY` and `NOPACS_CA_FILE`, as the command line does; the Python client takes URL addresses.
+- The TypeScript `store` and `exportRows` take the client.
+- Worked examples that run the same in both clients: `health`, `follow_job`, `follow_studies`, `download_package` and `label_new_studies` (`label-new-studies`).
+- Guides for both clients (`docs/api/python.md`, `docs/api/typescript.md`), and a "From Python and TypeScript" section on the feature pages.
+- `docs/api/events.md`, a guide to the events, with the generated events page listing each payload's fields.
+- Each row of a webhook's delivery log names the `webhook-id` the endpoint received (`webhook_id`), shown by `nopacs webhook deliveries` and its screen.
+- The integration docs gain a fourth model (MCP), the control plane's SetGrant step, how to tell an application's own results apart, a service key's lifecycle, DICOMweb sign-in examples, viewer and AI-pipeline compatibility rows, and the stability promise with a deprecation period.
+- `make check-renamed-frozen` keeps the contract's names frozen from the first stable release, and `make check-doc-snippets` checks that the guides' code samples use names the clients have; both run in the checks workflow.
+- The SPDX check covers `.ts`, `.tsx` and `.mjs` files.
 - An admin of the installation can release one file held as `deface_failed` to be archived with its face (`nopacs quarantine release --undefaced --reason TEXT`, `release_undefaced` in the API). The file is named by its SOP Instance UID and checksum and joins its own reception, the release is audited with `undefaced=true`, a refusal is written in the installation's audit log, and the same release asked again is answered as it stands.
 - Under `required`, an RT Structure Set received before the series it is drawn on is held as `awaiting_referenced_series`, and the reception that brings the series decides it after the series. One whose references cannot be checked is held as `contours_unreadable`.
 - Defacing refuses a series whose slices at both ends look alike while a block between them moved, and the face-removal check renders each head from both sides as well as from the front.

@@ -265,6 +265,7 @@ var reasonDetails = map[QuarantineReason]map[string]func(string) bool{
 	QuarantineRecordRefused:     {},
 	QuarantineLandingUnfinished: {"cause": oneOf(LandingCauseNoPixelData)},
 	QuarantineDefaceFailed:      {"cause": oneOf(DefaceCauses...), "series_instance_uid": isUID},
+	QuarantineJoinRefused:       {"cause": oneOf(JoinRefusedCauses...)},
 }
 
 // rawPlaces are where outside any element a residual value can be found,
@@ -705,6 +706,11 @@ type QuarantineFilter struct {
 	// Cause keeps the records whose fixed cause (QuarantinedFile.Cause) is
 	// this one, such as "no_pixel_template".
 	Cause string
+	// OrCause, set only beside Cause, keeps the records whose cause is
+	// either: how a reader shown two causes as one (a masked key, which
+	// reads study_as_received as study_unknown) finds every record it reads
+	// under the one.
+	OrCause string
 	// Device keeps the records of this device: each field not empty must
 	// equal the record's, compared folded (a value given is folded first).
 	Device Device
@@ -724,6 +730,9 @@ func (f QuarantineFilter) Validate() error {
 	}
 	if f.Cause != "" && !causeForm(f.Cause) {
 		return invalid("a cause is 1 to 64 of a-z, 0-9 and _")
+	}
+	if f.OrCause != "" && (f.Cause == "" || !causeForm(f.OrCause)) {
+		return invalid("a second cause is 1 to 64 of a-z, 0-9 and _, beside a first")
 	}
 	if err := f.Folded().Device.Validate(); err != nil {
 		return err
@@ -753,6 +762,15 @@ func (f QuarantineFilter) Folded() QuarantineFilter {
 	f.Device = Device{Manufacturer: FoldTemplateText(f.Device.Manufacturer), Model: FoldTemplateText(f.Device.Model),
 		Station: FoldTemplateText(f.Device.Station)}
 	return f
+}
+
+// SoleCause returns the cause f keeps as one equality, "" when it keeps
+// none or two (OrCause), which a driver matches as either.
+func (f QuarantineFilter) SoleCause() string {
+	if f.OrCause != "" {
+		return ""
+	}
+	return f.Cause
 }
 
 // causeForm reports whether s has the form of a fixed cause.

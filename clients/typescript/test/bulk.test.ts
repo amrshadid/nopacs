@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server as HttpServer, type ServerResponse } from "node:http";
@@ -62,6 +64,18 @@ describe.skipIf(!storescu)("export and download against an archived study", () =
   });
 
   const base = () => ({ baseUrl, key: server.key, tenant: TENANT });
+
+  it("takes the server, the key and the connection from the client it is given, with the same rows as naming them again", async () => {
+    const named = await collect(exportRows({ ...base(), format: "jsonl", fields: ["Modality"] }));
+    const viaClient = await collect(exportRows({ client: reader, tenant: TENANT, format: "jsonl", fields: ["Modality"] }));
+    expect(viaClient).toEqual(named);
+    expect(viaClient).toHaveLength(2);
+    // What the call names wins over what the client holds: a key the server does not know is refused.
+    const wrong = await failure(() => collect(exportRows({ client: reader, tenant: TENANT, key: `nopacs_${"1".repeat(12)}_${"2".repeat(40)}` })));
+    expect(wrong.code).toBe(Code.Unauthenticated);
+    // A client with neither an address nor a call that names one cannot be reached.
+    await expect(collect(exportRows({ tenant: TENANT }))).rejects.toThrow(TypeError);
+  });
 
   it("streams the rows of a search as JSON Lines", async () => {
     const rows = await collect(exportRows({ ...base(), query: 'Modality == "CT"', format: "jsonl", fields: ["Modality"] }));

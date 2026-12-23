@@ -6,7 +6,7 @@
 |---|---|
 | Product name | nopacs: the server `nopacs-server` |
 | Product version | unreleased: the development line before the first release; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
-| Date of this statement | 2026-12-19 |
+| Date of this statement | 2026-12-23 |
 | Document version | 1.0 |
 
 [Documentation index](docs/README.md) · [Query/Retrieve](docs/use/query-retrieve.md) · [Storage commitment](docs/use/commitment.md) · [Worklist and MPPS](docs/use/worklist.md) · [Pulling from other archives](docs/use/pulling.md) · [Sending data on](docs/use/sending.md) · [DICOMweb](docs/api/dicomweb.md)
@@ -74,7 +74,7 @@ DICOMweb (QIDO-RS, WADO-RS and STOW-RS, PS3.18) is described in
 
 | Document version | Date | Product version | Description |
 |---|---|---|---|
-| 1.0 | 2026-12-19 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
+| 1.0 | 2026-12-23 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
 
 A test of the repository (`internal/receive/dimse/conformance_test.go`) reads
 the tables of Storage SOP classes, of transfer syntaxes and of DIMSE statuses
@@ -785,8 +785,49 @@ archived instance is not changed.
 | 0117 Invalid SOP Instance | the command's Affected SOP Instance UID is not a valid UID; nothing kept |
 | 0122 SOP Class not supported | a class the receiver negotiates only to send back by C-GET, or one left out of its own set, from a caller admitted to store |
 | 0124 Not authorized | a caller admitted only to query (checked with pynetdicom) |
-| A700 Out of resources | the archive cannot take files now, the file is past the receiver's largest, the listener is stopping, or the file could not be kept; the sender keeps its copy and may try again |
+| A700 Out of resources | the archive cannot take files now, the file is past the receiver's largest, the listener is stopping, or the file could not be kept; at a receiver that joins results to their archived study, the study a result names could not be looked up (the file is not kept); the sender keeps its copy and may try again |
+| A900 Data Set does not match SOP Class | at a receiver that joins results to their archived study (below), a file that names no study it can join it to, as far as its header shows (causes found only once the whole file is read are held after a 0000, below); the file is kept and held in quarantine (`join_refused`) |
 | C000 Cannot understand | a command that cannot be written as a file, or a transfer syntax the receiver takes only to send back by C-GET |
+
+###### Results joined to their archived study
+
+A receiver that de-identifies may join an application's result (a
+segmentation, a structured report, a secondary capture, made from what it
+read of the archive) to the study it was made from, instead of filing it as
+a new study (`join_archived`, off by default; IHE RAD AI Results). The
+Study Instance UID the result names must be of a study the tenant archived
+de-identified, with nothing in it archived as received, whose patient
+identity is sealed; the result's own SOP Instance UID must not be a
+de-identified instance the tenant holds. Every UID of the result is looked
+up, at most 1,000; only the ones that are this study's own study, series and
+instance UIDs are kept as they are (its Study Instance UID, a Source Image
+Sequence, PS3.3 C.7.6.1.1.3, a Referenced Series Sequence, an SR's UID
+references), and so is a Frame of Reference UID an instance of the study
+holds, read from the study's first 64 series. Every other UID is remapped as
+for any file, a UID of another study the archive holds among them. The
+result's own Series and SOP Instance UIDs are always remapped, so a result
+is a new series of its study and never an instance of a source series. The
+Patient and General Study modules are then replaced by the archived study's
+own values (its Patient ID is the patient's label), which coerces attributes
+of the stored instance as PS3.18 10.5.2 and PS3.4 B.4.1.3 allow; those
+dates are not shifted again, while any other date the result copied is
+shifted by the profile as in any file. The profile runs over everything
+else, and the check after reads the file as for any other. The Original
+Attributes Sequence is not written: PS3.15 E.1.1 removes it, and what it
+would hold is what the profile removed. A rejection note (a Key Object
+Selection whose title is a CID 7010 rejection or its withdrawal, read from
+its Code Value, Long Code Value or URN Code Value, or one whose title holds
+no code) is never joined; one placed in the study all the same is held
+(`join_refused`, cause `rejection_note`). A receiver whose profile retains UIDs (PS3.15 E.3.9) cannot join. A
+file whose header names no such study is answered A900 (DIMSE and STOW-RS)
+and held (`join_refused`, with its cause), or, with `join_unknown`
+NEW_STUDY, filed as a new study; a file of more than 1,000 UIDs, or whose
+study changed or whose archived metadata cannot be read or is not the file
+the archive wrote (neither its catalog digest nor the series' sealed
+manifest, itself the one the catalog records, vouches for it, or it names
+another study or series: cause `no_identity`), is found so only
+after it was answered 0000 and is held the same way. A release of any hold
+of such a file files it as a new study.
 
 ###### Rejection notes (IHE IOCM)
 
@@ -1318,8 +1359,8 @@ its own when the conformance statement defines them; 0111 is such a use.
 
 | Failure Reason | Meaning | When nopacs sends it |
 |---|---|---|
-| A700 | Refused: out of resources | The archive cannot take the part now (for example a quota is reached), or the part is larger than the receiver's largest file; the client keeps its copy and may send it again |
-| A900 | Refused: the Study Instance UID does not match | The request stores into one study and the part belongs to another |
+| A700 | Refused: out of resources | The archive cannot take the part now (for example a quota is reached, or, at a receiver that joins results, the study a part names could not be looked up: a request none of whose parts was stored for that reason is answered 503 with `Retry-After`), or the part is larger than the receiver's largest file; the client keeps its copy and may send it again |
+| A900 | Refused: the Study Instance UID does not match | The request stores into one study and the part belongs to another; or, at a receiver that joins results to their archived study, the part names no study it can join it to (the part is held in quarantine, `join_refused`) |
 | C000 | Cannot understand | The part is not a DICOM file, its media type is not `application/dicom`, or its four placing UIDs cannot be read or are not well formed |
 | 0110 | Processing failure | The part could not be kept for any other reason |
 | 0111 | Duplicate SOP Instance (PS3.7), used here as an implementation-specific STOW-RS code | The archive already holds the part's SOP Instance UID as another file or under another study or series. The part is held in quarantine for a person and is not archived. It is never sent by a receiver that de-identifies, so the archive's UIDs are not disclosed |

@@ -26,6 +26,14 @@ const (
 	// key naming a tenant that does not exist when it may not list every
 	// tenant.
 	MessageDenied = "the key may not do this"
+	// MessageDeniedInstallationRole answers a key that holds a role on the
+	// installation and none on the tenant it asks for data of. An
+	// installation role reaches the installation's own methods and the
+	// tenant list, never a tenant's data, so a platform whose control plane
+	// just made a tenant is told to grant the key a role on it. The key may
+	// list every tenant, so the answer tells it nothing about the tenant
+	// that the list does not.
+	MessageDeniedInstallationRole = "the key may not do this: its grant is on the installation, which does not reach a tenant's data; grant the key a role on the tenant itself (SetGrant)"
 	// MessageNoTenant answers a caller who may list every tenant and names
 	// one that does not exist: such a caller learns nothing new from it, and
 	// an operator who mistypes a name is told so.
@@ -230,6 +238,9 @@ func (a *Access) Check(ctx context.Context, cred Credential, req Requirement, fa
 		return Decision{}, denied()
 	case !allows(p, req, d.tenant.ID):
 		a.record(entry, master.OutcomeRefused, reasonNoGrant)
+		if req.kind == needTenant && p.isKey && p.CanListTenants() && p.Role(master.TenantScope(d.tenant.ID)) == "" {
+			return Decision{}, fault.New(fault.Denied, MessageDeniedInstallationRole)
+		}
 		return Decision{}, denied()
 	case req.originals && p.Masked():
 		// After the grant, so a masked key with no grant is told what any

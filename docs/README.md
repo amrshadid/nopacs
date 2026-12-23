@@ -22,7 +22,7 @@ The pages are grouped by what you came to do:
 | [concepts](concepts/archive.md) | understand | what an archive is made of; the lifecycle of a file; the security model; de-identification; [where original data is kept](concepts/originals.md) |
 | [operate](operate/running.md) | run a site | running; containerization (the image); is the server up; where its log goes; settings; backup and moving a tenant; a standby server; replicas; moving off a storage; scrub coverage; encryption at rest; rotating the key file; choosing a database; upgrading; [what to watch](operate/signals.md); troubleshooting; ten [runbooks](#runbooks) |
 | [use](use/command-line.md) | work in the archive | the command line; the archive by role; receiving; uploading; routing; reading; searching; sending; importing; correcting; retention and holds; profiles |
-| [api](api/overview.md) | build on it | the overview; every service and method; reasons and retry delays; a walkthrough; DICOMweb; the clients |
+| [api](api/overview.md) | build on it | the overview; every service and method; reasons and retry delays; a walkthrough; DICOMweb; the clients, and a guide for Python and one for TypeScript |
 | [reference](reference/settings.md) | look a fact up | settings, commands, errors, the API's services and methods, events, metrics, the [log's fields and events](reference/log.md), environment variables, the [screens of the interactive program](reference/screens.md), all generated from the code; written by hand: [what de-identification checks](reference/deidentification-support.md), [the requirements map](reference/requirements.md), [service levels](reference/service-levels.md), [each claim and its proof](reference/evidence.md), [what is supported](reference/support-policy.md) and [other DICOM products](reference/compatibility.md); the [DICOM Conformance Statement](../CONFORMANCE.md) sits at the repository's root |
 | [develop](develop/architecture.md) | change the code | architecture; the databases; testing; gates; guides |
 
@@ -41,8 +41,8 @@ interactive program), [receiving](use/receiving.md), [uploading files from your 
 [retention rules and holds](use/retention.md). Recipes: [nopacs in front of XNAT](use/recipes/xnat-in-front.md), [a viewer behind a login](use/recipes/viewer-behind-a-login.md).
 
 **You build on the API.**
-[The overview](api/overview.md), [integration models](api/integration.md) (what a platform's key may do, up to making a tenant per customer), [every service and method](reference/api.md), [reasons and retry delays](api/errors.md), [receiving through the API](api/reception-walkthrough.md),
-[DICOMweb](api/dicomweb.md) and [the clients](api/clients.md). The contract is `api/proto/nopacs/v1`; the
+[The overview](api/overview.md), [integration models](api/integration.md) (what a platform's key may do, up to making a tenant per customer), [events](api/events.md) (the webhook and the feed, order, duplicates, resuming), [every service and method](reference/api.md), [reasons and retry delays](api/errors.md), [receiving through the API](api/reception-walkthrough.md),
+[DICOMweb](api/dicomweb.md) and [the clients](api/clients.md), with a guide for each language: [Python](api/python.md) and [TypeScript](api/typescript.md). The contract is `api/proto/nopacs/v1`; the
 generated clients are in `clients/python` and `clients/typescript`.
 
 **You change the code.**

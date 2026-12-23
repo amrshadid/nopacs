@@ -3,8 +3,8 @@ writes by hand, or check that each has it.
 
     spdx.py [--check] [--self-test] [root]
 
-The identifier is the license LICENSE states. Go, Python, shell and proto files
-are covered; generated files (a "DO NOT EDIT" or "@generated" line near the
+The identifier is the license LICENSE states. Go, Python, shell, proto,
+TypeScript and ES module files are covered; generated files (a "DO NOT EDIT" or "@generated" line near the
 top, and everything under gen/) are left as the generator wrote them, since the
 next run of the generator would remove the line. Without --check the line is
 added where it is missing; with it nothing is written and the files that lack
@@ -19,6 +19,9 @@ Where the line goes, and why:
           after a "#!" line when there is one, else first, so the interpreter
           line stays on line one and a module docstring stays a docstring.
   proto   first line, before the syntax statement; comments may precede it.
+  TypeScript, ES module
+          first line, then a blank line, as Go; after a "#!" line when there
+          is one, so the interpreter line stays on line one.
 
 Standard library only.
 """
@@ -32,9 +35,12 @@ from nopacs_scripts import licenses
 from nopacs_scripts.report import Failure
 
 SKIPPED_DIRS = {"gen", "node_modules", "bin", "vendor", "testdata", "__pycache__"}
+# next-env.d.ts is written again by Next.js on every website build, which would
+# drop an added line; git ignores it, so a clone never holds it.
+SKIPPED_FILES = {"next-env.d.ts"}
 SPDX = re.compile(r"SPDX-License-Identifier:\s*(\S+)")
 GENERATED = re.compile(r"DO NOT EDIT|@generated", re.I)
-KINDS = {".go": "go", ".py": "hash", ".sh": "hash", ".proto": "go"}
+KINDS = {".go": "go", ".py": "hash", ".sh": "hash", ".proto": "go", ".ts": "go", ".tsx": "go", ".mjs": "go"}
 
 
 def license_id(root):
@@ -54,7 +60,7 @@ def source_files(root):
     for here, dirs, names in os.walk(root):
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in SKIPPED_DIRS)
         for name in sorted(names):
-            if os.path.splitext(name)[1] in KINDS:
+            if os.path.splitext(name)[1] in KINDS and name not in SKIPPED_FILES:
                 out.append(os.path.relpath(os.path.join(here, name), root))
     return out
 
@@ -71,6 +77,9 @@ def existing(lines):
 def with_line(kind, text, ident):
     """Returns text with the SPDX line added where kind puts it."""
     if kind == "go":
+        if text.startswith("#!"):
+            first, _, rest = text.partition("\n")
+            return "%s\n// SPDX-License-Identifier: %s\n\n%s" % (first, ident, rest)
         return "// SPDX-License-Identifier: %s\n\n%s" % (ident, text)
     line = "# SPDX-License-Identifier: %s\n" % ident
     if text.startswith("#!"):
@@ -117,6 +126,9 @@ def self_test():
             "e.py": "#!/usr/bin/env python3\n\"\"\"Doc.\"\"\"\n",
             "f.sh": "#!/usr/bin/env bash\nset -e\n",
             "g.proto": "syntax = \"proto3\";\n",
+            "h.ts": "/** Doc. */\nexport const h = 1;\n",
+            "i.mjs": "#!/usr/bin/env node\nimport x from \"x\";\n",
+            "j.tsx": "export const J = () => <p />;\n",
         }
         for name, text in files.items():
             with open(os.path.join(root, name), "w", encoding="utf-8") as f:
@@ -124,7 +136,7 @@ def self_test():
         ident = license_id(root)
         before = {n: open(os.path.join(root, n), encoding="utf-8").read() for n in files}
         wrong = process(root, True)
-        assert sorted(wrong) == ["a.go", "b.go", "d.go (has MIT)", "e.py", "f.sh", "g.proto"], wrong
+        assert sorted(wrong) == ["a.go", "b.go", "d.go (has MIT)", "e.py", "f.sh", "g.proto", "h.ts", "i.mjs", "j.tsx"], wrong
         assert before == {n: open(os.path.join(root, n), encoding="utf-8").read() for n in files}, "--check wrote"
         process(root, False)
         want = {
@@ -134,6 +146,9 @@ def self_test():
             "e.py": "#!/usr/bin/env python3\n# SPDX-License-Identifier: %s\n\"\"\"Doc.\"\"\"\n" % ident,
             "f.sh": "#!/usr/bin/env bash\n# SPDX-License-Identifier: %s\nset -e\n" % ident,
             "g.proto": "// SPDX-License-Identifier: %s\n\nsyntax = \"proto3\";\n" % ident,
+            "h.ts": "// SPDX-License-Identifier: %s\n\n/** Doc. */\nexport const h = 1;\n" % ident,
+            "i.mjs": "#!/usr/bin/env node\n// SPDX-License-Identifier: %s\n\nimport x from \"x\";\n" % ident,
+            "j.tsx": "// SPDX-License-Identifier: %s\n\nexport const J = () => <p />;\n" % ident,
         }
         for name, text in want.items():
             got = open(os.path.join(root, name), encoding="utf-8").read()

@@ -238,7 +238,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 611 events.
+Every line the server can write, by message, with its level and the package that writes it. 612 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -296,6 +296,7 @@ Every line the server can write, by message, with its level and the package that
 | `a removed tenant's database did not close cleanly` | warn | `internal/registry` |
 | `a replace's de-identified copy could not be removed; it goes with its original or at the next start` | warn | `internal/receive` |
 | `a replica did not take a correction's record; it is owed and written again later` | warn | `internal/correct` |
+| `a result's archived study could not be looked up; the file is refused for now` | warn | `internal/receive` |
 | `a series' device could not be kept` | warn | `internal/receive` |
 | `a series' device could not be read to keep it` | warn | `internal/receive` |
 | `a series' device could not be sealed` | warn | `internal/receive` |
@@ -802,7 +803,7 @@ Every line the server can write, by message, with its level and the package that
 | `the first copy of a file received twice could not be looked at; the second is kept until a restart` | warn | `internal/receive` |
 | `the header of a new revision could not be read; its series keeps no search value until it is rebuilt` | warn | `internal/correct` |
 | `the incoming area was reconciled` | info | `internal/receive` |
-| `the landed copy of a file a job handed in could not be removed; a restart removes it` | warn | `internal/receive` |
+| `the landed copy of a file not recorded could not be removed; a restart takes it up` | warn | `internal/receive` |
 | `the later removal of a failed creation's database could not be recorded` | warn | `internal/registry` |
 | `the limit on open files may be too low for every tenant's database if they are all busy at once: raise it (ulimit -n, LimitNOFILE); a SQLite tenant's read connections that stand unused are closed after a minute and opened again when needed, but a served tenant keeps its write connection` | warn | `internal/registry` |
 | `the metadata of a series could not be read after a delete; if its search values were the deleted file's, it keeps none until it is rebuilt` | warn | `internal/correct` |

@@ -159,7 +159,29 @@ func (p *Pipeline) check(ctx context.Context, l landed) (decision, error) {
 	inst, _ := h.UID(header.SOPInstanceUID)
 	seriesUID, _ := h.UID(header.SeriesUID)
 	sum := tenant.SHA256(l.file.SHA256)
-	if deidentifies {
+	switch {
+	case deidentifies && rcv.JoinArchived && l.releasedFrom == "" && (p.seams.notesUnseen || !rejectionTitled(class, h)):
+		// A result of an application (a segmentation, a report, a secondary
+		// capture) names its source study by the UIDs the archive gave it;
+		// filed there, its rows hold that Study Instance UID as it is, and
+		// its own series and instance remapped, so a result is always a new
+		// series of the study and never lands in a source series (IHE RAD
+		// AI Results). A release of a refused join files the file as a new
+		// study, as every file of this receiver otherwise; so is a rejection
+		// note (rejectionTitled).
+		j, err := p.landingJoin(ctx, studyUID, inst)
+		if err != nil {
+			return decision{}, err
+		}
+		if j.Cause != "" && rcv.JoinUnknown != tenant.JoinUnknownNewStudy {
+			return holdAtReceive(l, tenant.QuarantineJoinRefused, map[string]string{"cause": j.Cause}, h), nil
+		}
+		if j.Cause != "" {
+			studyUID = remapPlacingUID(keys, studyUID)
+		}
+		seriesUID, inst = remapPlacingUID(keys, seriesUID), remapPlacingUID(keys, inst)
+		sum = keyedSum(keys, sum)
+	case deidentifies:
 		studyUID, seriesUID, inst = remapPlacingUID(keys, studyUID), remapPlacingUID(keys, seriesUID), remapPlacingUID(keys, inst)
 		sum = keyedSum(keys, sum)
 	}

@@ -164,9 +164,9 @@ The Python example `clients/python/examples/health.py` and the TypeScript
 server, and again after it was stopped:
 
 ```sh
-$ NOPACS_ADDRESS=127.0.0.1:18443 NOPACS_CA_FILE=/srv/demo/cert.pem python3 health.py
+$ NOPACS_SERVER=https://127.0.0.1:18443 NOPACS_CA_FILE=/srv/demo/cert.pem python3 health.py
 serving
-$ NOPACS_ADDRESS=127.0.0.1:18443 NOPACS_CA_FILE=/srv/demo/cert.pem python3 health.py
+$ NOPACS_SERVER=https://127.0.0.1:18443 NOPACS_CA_FILE=/srv/demo/cert.pem python3 health.py
 no answer from 127.0.0.1:18443: failed to connect to all addresses; last error: UNKNOWN: ipv4:127.0.0.1:18443: Failed to connect to remote host: Connection refused
 ```
 

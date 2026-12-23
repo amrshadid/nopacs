@@ -532,6 +532,24 @@ enum QuarantineReason {
   // short. A file held at start has no details, and its record names none
   // of its UIDs, so that a release always checks it again.
   QUARANTINE_REASON_LANDING_UNFINISHED = 24;
+
+  // The receiver joins results to archived studies (Receiver.join_archived)
+  // and refuses those it cannot join (join_unknown REFUSE), and this file
+  // is one: its sender was answered a failure, A900H (PS3.4 B.2.3; PS3.18
+  // Table I.2-2), when its header showed the cause, and its bytes are kept
+  // here for a person. The detail
+  // "cause" says why in a fixed word: study_unknown (its Study Instance UID
+  // is no study the tenant holds), study_as_received (the study holds
+  // something archived as received), instance_exists (its SOP Instance UID
+  // is an instance the tenant holds), too_many_uids (it holds more than
+  // 1000 UIDs), no_identity (the study keeps no patient identity to key
+  // the file's date shift by) or rejection_note (it is a rejection note,
+  // which is never joined). A cause found only once the whole file is read
+  // (too_many_uids, rejection_note, a study changed since its sender was
+  // answered) is held after the sender was told the file was received. A
+  // release files it as a new study, every UID remapped, as a receiver that
+  // does not join would.
+  QUARANTINE_REASON_JOIN_REFUSED = 25;
 }
 
 // QuarantineState is what has been decided about a quarantined file.

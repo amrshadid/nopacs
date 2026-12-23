@@ -76,6 +76,11 @@ type dimseConfig struct {
 	// DefaceByInstallation says an admin of the installation set Deface;
 	// absent for anyone else, and for every row written before the mark.
 	DefaceByInstallation bool `json:"deface_by_installation,omitempty"`
+	// JoinArchived and JoinUnknown say whether a result joins the archived
+	// study it names, and what is done with one that cannot; absent when
+	// off and for refuse, so every row written before them reads as before.
+	JoinArchived bool   `json:"join_archived,omitempty"`
+	JoinUnknown  string `json:"join_unknown,omitempty"`
 }
 
 // qrConfig is a DIMSE receiver's Query/Retrieve block
@@ -493,7 +498,8 @@ func ReceiverConfigText(r tenant.Receiver) (config, namingText string, err error
 		DeidProfile: r.Profile.Name, DeidVersion: r.Profile.Version,
 		RuleSet: ruleSetConfigOf(r.Routing), Namespace: r.Namespace, QueryRetrieve: qrConfigOf(r.DIMSE.QueryRetrieve),
 		Commitment: commitmentConfigOf(r.DIMSE.Commitment), Worklist: worklistConfigOf(r.DIMSE.Worklist),
-		Rejections: rejectionConfigOf(r), Deface: string(r.Deface), DefaceByInstallation: r.DefaceByInstallation}
+		Rejections: rejectionConfigOf(r), Deface: string(r.Deface), DefaceByInstallation: r.DefaceByInstallation,
+		JoinArchived: r.JoinArchived, JoinUnknown: string(r.JoinUnknown)}
 	for _, cr := range r.DIMSE.Callers {
 		c.Callers = append(c.Callers, callerRuleConfig(cr))
 	}
@@ -548,6 +554,7 @@ func ReadReceiverConfig(r *tenant.Receiver, config, namingText string) error {
 	r.DIMSE.Worklist = worklistOf(c.Worklist)
 	setRejections(r, c.Rejections)
 	r.Deface, r.DefaceByInstallation = tenant.DefaceMode(c.Deface), c.DefaceByInstallation
+	r.JoinArchived, r.JoinUnknown = c.JoinArchived, tenant.JoinUnknownMode(c.JoinUnknown)
 	r.Import = tenant.ImportReceiver{}
 	if c.Import != nil {
 		r.Import = importReceiverOf(c.Import)

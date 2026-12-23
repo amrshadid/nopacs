@@ -1,18 +1,27 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { Code } from "@connectrpc/connect";
 import { codeFromString } from "@connectrpc/connect/protocol-connect";
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest, type RequestOptions } from "node:https";
 import { StringDecoder } from "node:string_decoder";
 
-import { assertSecure } from "./core.js";
+import { assertSecure, resolveConnection, type NopacsClients } from "./core.js";
 import { NopacsError, REQUEST_ID_HEADER } from "./errors.js";
 
-/** Options of {@link exportRows}. */
+/**
+ * Options of {@link exportRows}. Name the server either by `client`, the one
+ * made with `createNopacsClient` (its address, key and connection options are
+ * reused), or by `baseUrl` and `key`; what is named here wins over what the
+ * client holds.
+ */
 export interface ExportOptions {
-  /** The server's address, such as `https://nopacs.example.org:8443`. */
-  baseUrl: string;
-  /** The API key, `nopacs_<id>_<secret>`, with the reader role on the tenant. */
-  key: string;
+  /** The client whose address, key and connection options are used; absent when `baseUrl` and `key` are given. */
+  client?: NopacsClients;
+  /** The server's address, such as `https://nopacs.example.org:8443`; absent when `client` holds it. */
+  baseUrl?: string;
+  /** The API key, `nopacs_<id>_<secret>`, with the reader role on the tenant; absent when `client` holds it. */
+  key?: string;
   /** The tenant's name. */
   tenant: string;
   /** The search condition, such as `Modality == "MR"`; empty or absent for every row. */
@@ -53,8 +62,16 @@ const MAX_ERROR_BODY = 64 * 1024;
 const incomplete = (why: string, cause?: unknown) =>
   new NopacsError(Code.DataLoss, `the export is not whole: ${why}`, "", { cause });
 
+/** What the request needs of the options, once the server is named. */
+interface Opening {
+  key: string;
+  nodeOptions: RequestOptions | undefined;
+  timeoutMs: number | undefined;
+  signal: AbortSignal | undefined;
+}
+
 /** Makes the request and answers the response once its headers are in. */
-function open(url: URL, options: ExportOptions): Promise<IncomingMessage> {
+function open(url: URL, options: Opening): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
     const make = url.protocol === "https:" ? httpsRequest : httpRequest;
     const req = make(
@@ -230,31 +247,37 @@ function checkEnd(res: IncomingMessage, format: string, rows: number): void {
  * A refused request (a condition that does not parse, no grant) throws before
  * the first row with the same `code` and `reason` a call has. This uses
  * `node:http`, because `fetch` does not expose trailers, so it is on
- * `nopacs/node` only.
+ * `nopacs/node` only: the browser entry has no `exportRows`.
  *
  * @example
- * for await (const row of exportRows({ baseUrl, key, tenant: "lab1", query: 'Modality == "MR"', format: "jsonl" })) {
+ * for await (const row of exportRows({ client, tenant: "lab1", query: 'Modality == "MR"', format: "jsonl" })) {
  *   console.log(row.patient, row.instances);
  * }
  */
 export async function* exportRows(options: ExportOptions): AsyncGenerator<Record<string, unknown>> {
   const format = options.format ?? "csv";
   if (format !== "csv" && format !== "jsonl") throw new TypeError("format is 'csv' or 'jsonl'");
-  if (!options.key) throw new TypeError("a key is required");
+  const conn = resolveConnection<RequestOptions>(options);
   if (options.limit !== undefined && (!Number.isSafeInteger(options.limit) || options.limit < 1)) {
     throw new TypeError("limit is a whole number of at least 1, or absent for every row");
   }
-  assertSecure(options.baseUrl, options.allowInsecure);
+  assertSecure(conn.baseUrl, conn.allowInsecure);
+  const opening: Opening = {
+    key: conn.key,
+    nodeOptions: conn.nodeOptions,
+    timeoutMs: options.timeoutMs ?? conn.timeoutMs,
+    signal: options.signal,
+  };
   const params = new URLSearchParams({ format, level: options.level ?? "series" });
   if (options.query) params.set("q", options.query);
   if (options.fields?.length) params.set("fields", options.fields.join(","));
   if (options.spreadsheetSafe) params.set("spreadsheet_safe", "true");
   if (options.limit !== undefined) params.set("limit", String(options.limit));
-  const url = new URL(`/tenants/${encodeURIComponent(options.tenant)}/export?${params}`, options.baseUrl);
+  const url = new URL(`/tenants/${encodeURIComponent(options.tenant)}/export?${params}`, conn.baseUrl);
 
   let res: IncomingMessage;
   try {
-    res = await open(url, options);
+    res = await open(url, opening);
   } catch (err) {
     throw NopacsError.wrap(err);
   }

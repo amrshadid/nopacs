@@ -137,6 +137,19 @@ The numbers under "Why":
 - A note works in nopacs only from the callers you list for it
   ([rejection notes](../use/correcting.md#rejection-notes-from-a-sender)).
 
+## Viewers and AI pipelines
+
+These are the two kinds of program that most often read through DICOMweb. Each
+row says what was run and what it proves, apart from the tables above, which are
+written by the run.
+
+| Program | Through | Key | What was run |
+|---|---|---|---|
+| A web viewer: OHIF Viewer, in headless Chromium | DICOMweb (QIDO-RS, WADO-RS) of the tenant, or of a [study link](../use/study-links.md) | A reader key as `Authorization: Bearer`, or the link's own token | `make prove-viewer` opens public CT, MR, multi-frame, JPEG baseline, JPEG 2000 and RLE studies in OHIF, and prints whether each picture is blank and every request that failed ([evidence](evidence.md)) |
+| An AI pipeline: dicomweb-client for Python | DICOMweb of the tenant | A reader key, or a writer key a STOW-RS receiver lists, as `Authorization: Bearer` | `make check-dicomweb` and `make check-stow` search, retrieve and store with dicomweb-client and compare the result with pydicom's ([the call](../api/dicomweb.md#signing-in-from-another-library)) |
+
+A key in the query string is not read: both use the header.
+
 ## Not tested
 
 DICOM over TLS, worklist and procedure steps, commercial archives,

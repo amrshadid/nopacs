@@ -127,3 +127,29 @@ a directory storage, is always served through the server.
   `nopacs series link` needs `--server` and a key.
 - A series' links come a page at a time (up to 1,000 a page; the command line
   and the clients ask for every page).
+
+## From Python and TypeScript
+
+A link is made for one instance, or for every instance of a series. Each carries the file's SHA-256 to check a fetch against; the URL is a credential until it ends, so never log it. In both blocks `client` is made as the guides' [connect](../api/python.md#connect) section ([in TypeScript](../api/typescript.md#connect)) shows, from the variables of the command line. The full task is in the guides: [Python](../api/python.md#download-a-package), [TypeScript](../api/typescript.md#download-a-package).
+
+### Python
+
+```python
+from datetime import timedelta
+
+links = client.make_links("lab1", "pat-0017", "stu-0001", "ser-0001", lifetime=timedelta(minutes=5))
+for link in links:
+    print(link.instance_id, link.sha256, link.expires)
+```
+
+### TypeScript
+
+```ts
+import { makeLinks } from "nopacs/node";
+
+const links = await makeLinks(client, {
+  baseUrl: process.env.NOPACS_SERVER!, tenant: "lab1",
+  patientLabel: "pat-0017", studyLabel: "stu-0001", seriesLabel: "ser-0001", lifetimeSeconds: 300,
+});
+for (const link of links) console.log(link.instanceId, link.sha256, link.expires);
+```

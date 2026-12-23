@@ -423,6 +423,7 @@ type PipelineParts interface {
 	CatalogReads
 	InstanceCRCs
 	InstanceSeriesPaths
+	ArchivedUIDs
 	StorageSeriesReads
 	Searching
 	SeriesValueFill

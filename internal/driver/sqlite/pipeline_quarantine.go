@@ -241,7 +241,7 @@ func (t *Tenant) ListQuarantined(ctx context.Context, filter tenant.QuarantineFi
 	filter = filter.Folded()
 	binding := t.binding(string(filter.State), string(filter.Reason), filter.Receiver, filter.ReceptionID, filter.StudyUID,
 		filter.SOPInstanceUID, sqlkit.MicrosText(filter.Since), sqlkit.MicrosText(filter.Until), filter.Cause,
-		filter.Device.Manufacturer, filter.Device.Model, filter.Device.Station)
+		filter.Device.Manufacturer, filter.Device.Model, filter.Device.Station, filter.OrCause)
 	pos, err := sqlkit.PageAfterTime(page, listQuarantine, binding)
 	if err != nil {
 		return nil, "", err
@@ -292,12 +292,15 @@ func quarantineQuery(filter tenant.QuarantineFilter, after []any, limit int) (st
 	for _, eq := range []struct{ column, value string }{
 		{"state", string(filter.State)}, {"reason", string(filter.Reason)}, {"receiver", filter.Receiver},
 		{"reception_id", filter.ReceptionID}, {"study_uid", filter.StudyUID}, {"sop_instance_uid", filter.SOPInstanceUID},
-		{"cause", filter.Cause}, {"device_manufacturer", filter.Device.Manufacturer}, {"device_model", filter.Device.Model},
+		{"cause", filter.SoleCause()}, {"device_manufacturer", filter.Device.Manufacturer}, {"device_model", filter.Device.Model},
 		{"device_station", filter.Device.Station},
 	} {
 		if eq.value != "" {
 			where, args = append(where, eq.column+" = ?"), append(args, eq.value)
 		}
+	}
+	if filter.OrCause != "" {
+		where, args = append(where, "(cause = ? OR cause = ?)"), append(args, filter.Cause, filter.OrCause)
 	}
 	if !filter.Since.IsZero() {
 		where, args = append(where, "at >= ?"), append(args, micros(filter.Since))

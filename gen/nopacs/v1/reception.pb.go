@@ -388,7 +388,17 @@ type Reception struct {
 	// never its secret, so a client that sent with a key can tell its own
 	// receptions from another key's at the same receiver. Empty for files
 	// that came by DICOM or an import.
-	KeyIds        []string `protobuf:"bytes,22,rep,name=key_ids,json=keyIds,proto3" json:"key_ids,omitempty"`
+	KeyIds []string `protobuf:"bytes,22,rep,name=key_ids,json=keyIds,proto3" json:"key_ids,omitempty"`
+	// Of counts.files_archived, the files filed in the archived study they
+	// name (Receiver.join_archived): results of an application joined to their
+	// source study. 0 at any other receiver.
+	FilesJoined int64 `protobuf:"varint,23,opt,name=files_joined,json=filesJoined,proto3" json:"files_joined,omitempty"`
+	// How many UIDs those files kept as the archive gave them: their Study
+	// Instance UID and every series, instance and frame of reference UID of
+	// that same study they reference (a frame of reference read from the
+	// study's first 64 series); a UID of another study is remapped. A count
+	// only; the UIDs are never recorded with it.
+	UidsKept      int64 `protobuf:"varint,24,opt,name=uids_kept,json=uidsKept,proto3" json:"uids_kept,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -575,6 +585,20 @@ func (x *Reception) GetKeyIds() []string {
 		return x.KeyIds
 	}
 	return nil
+}
+
+func (x *Reception) GetFilesJoined() int64 {
+	if x != nil {
+		return x.FilesJoined
+	}
+	return 0
+}
+
+func (x *Reception) GetUidsKept() int64 {
+	if x != nil {
+		return x.UidsKept
+	}
+	return 0
 }
 
 // ReceptionSeries is one series a reception archived files into.
@@ -1887,7 +1911,7 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\x0fbytes_duplicate\x18\x06 \x01(\x03R\x0ebytesDuplicate\x12+\n" +
 	"\x11files_quarantined\x18\a \x01(\x03R\x10filesQuarantined\x12+\n" +
 	"\x11bytes_quarantined\x18\b \x01(\x03R\x10bytesQuarantined\x12%\n" +
-	"\x0efiles_released\x18\t \x01(\x03R\rfilesReleased\"\x9a\a\n" +
+	"\x0efiles_released\x18\t \x01(\x03R\rfilesReleased\"\xda\a\n" +
 	"\tReception\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12,\n" +
@@ -1913,7 +1937,9 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\x0fretry_reception\x18\x13 \x01(\tR\x0eretryReception\x12%\n" +
 	"\x0ediscard_reason\x18\x14 \x01(\tR\rdiscardReason\x12=\n" +
 	"\fdiscard_time\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\vdiscardTime\x12\x17\n" +
-	"\akey_ids\x18\x16 \x03(\tR\x06keyIds\"\x83\x01\n" +
+	"\akey_ids\x18\x16 \x03(\tR\x06keyIds\x12!\n" +
+	"\ffiles_joined\x18\x17 \x01(\x03R\vfilesJoined\x12\x1b\n" +
+	"\tuids_kept\x18\x18 \x01(\x03R\buidsKept\"\x83\x01\n" +
 	"\x0fReceptionSeries\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12.\n" +
 	"\x13series_instance_uid\x18\x02 \x01(\tR\x11seriesInstanceUid\x12\x14\n" +

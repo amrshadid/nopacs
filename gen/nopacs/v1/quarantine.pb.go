@@ -330,6 +330,23 @@ const (
 	// short. A file held at start has no details, and its record names none
 	// of its UIDs, so that a release always checks it again.
 	QuarantineReason_QUARANTINE_REASON_LANDING_UNFINISHED QuarantineReason = 24
+	// The receiver joins results to archived studies (Receiver.join_archived)
+	// and refuses those it cannot join (join_unknown REFUSE), and this file
+	// is one: its sender was answered a failure, A900H (PS3.4 B.2.3; PS3.18
+	// Table I.2-2), when its header showed the cause, and its bytes are kept
+	// here for a person. The detail
+	// "cause" says why in a fixed word: study_unknown (its Study Instance UID
+	// is no study the tenant holds), study_as_received (the study holds
+	// something archived as received), instance_exists (its SOP Instance UID
+	// is an instance the tenant holds), too_many_uids (it holds more than
+	// 1000 UIDs), no_identity (the study keeps no patient identity to key
+	// the file's date shift by) or rejection_note (it is a rejection note,
+	// which is never joined). A cause found only once the whole file is read
+	// (too_many_uids, rejection_note, a study changed since its sender was
+	// answered) is held after the sender was told the file was received. A
+	// release files it as a new study, every UID remapped, as a receiver that
+	// does not join would.
+	QuarantineReason_QUARANTINE_REASON_JOIN_REFUSED QuarantineReason = 25
 )
 
 // Enum value maps for QuarantineReason.
@@ -360,6 +377,7 @@ var (
 		22: "QUARANTINE_REASON_WAS_REJECTED",
 		23: "QUARANTINE_REASON_DEFACE_FAILED",
 		24: "QUARANTINE_REASON_LANDING_UNFINISHED",
+		25: "QUARANTINE_REASON_JOIN_REFUSED",
 	}
 	QuarantineReason_value = map[string]int32{
 		"QUARANTINE_REASON_UNSPECIFIED":            0,
@@ -387,6 +405,7 @@ var (
 		"QUARANTINE_REASON_WAS_REJECTED":           22,
 		"QUARANTINE_REASON_DEFACE_FAILED":          23,
 		"QUARANTINE_REASON_LANDING_UNFINISHED":     24,
+		"QUARANTINE_REASON_JOIN_REFUSED":           25,
 	}
 )
 
@@ -2023,7 +2042,7 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"\x12QuarantineDecision\x12#\n" +
 	"\x1fQUARANTINE_DECISION_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bQUARANTINE_DECISION_RELEASE\x10\x01\x12\x1e\n" +
-	"\x1aQUARANTINE_DECISION_REJECT\x10\x02*\xb1\a\n" +
+	"\x1aQUARANTINE_DECISION_REJECT\x10\x02*\xd5\a\n" +
 	"\x10QuarantineReason\x12!\n" +
 	"\x1dQUARANTINE_REASON_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bQUARANTINE_REASON_NOT_DICOM\x10\x01\x12,\n" +
@@ -2050,7 +2069,8 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	" QUARANTINE_REASON_RECORD_REFUSED\x10\x15\x12\"\n" +
 	"\x1eQUARANTINE_REASON_WAS_REJECTED\x10\x16\x12#\n" +
 	"\x1fQUARANTINE_REASON_DEFACE_FAILED\x10\x17\x12(\n" +
-	"$QUARANTINE_REASON_LANDING_UNFINISHED\x10\x18*\x8c\x01\n" +
+	"$QUARANTINE_REASON_LANDING_UNFINISHED\x10\x18\x12\"\n" +
+	"\x1eQUARANTINE_REASON_JOIN_REFUSED\x10\x19*\x8c\x01\n" +
 	"\x0fQuarantineState\x12 \n" +
 	"\x1cQUARANTINE_STATE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15QUARANTINE_STATE_HELD\x10\x01\x12\x1d\n" +

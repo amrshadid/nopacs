@@ -10,33 +10,78 @@ nopacs' server speaks gRPC, and this client uses `grpcio`.
 ## Install
 
 ```sh
-pip install ./clients/python
+pip install nopacs                # the version of the server you call
+pip install ./clients/python      # or from a checkout of the repository
 ```
 
 It needs Python 3.10 or later, `grpcio` and `protobuf`.
 
-## Use
+## Connect
+
+```python
+import nopacs
+
+# NOPACS_SERVER (the URL), NOPACS_KEY and NOPACS_CA_FILE, as the command line reads them.
+client = nopacs.Client.from_env()
+```
+
+Or give the address and key yourself, and walk a list across its pages:
 
 ```python
 import nopacs
 from nopacs.v1 import tenant_pb2
 
-with nopacs.Client("nopacs.example.org:8443", key) as client:
+with nopacs.Client("https://nopacs.example.org:8443", key) as client:
     # One page of tenants, and then every tenant, following the cursor.
     page = client.tenants.ListTenants(tenant_pb2.ListTenantsRequest(page_size=10))
     for tenant in client.pages(client.tenants.ListTenants, tenant_pb2.ListTenantsRequest(), "tenants"):
         print(tenant.name, tenant_pb2.TenantState.Name(tenant.state))
 ```
 
-- `nopacs.Client(address, key=None, tls=True, root_certificates=None,
+## Guides
+
+The guides walk each task with code, in the same order in both languages:
+connect, keys and what a key may do, search, read a study, store a result,
+download a package, export rows, follow a job, follow events, receive webhooks,
+and handle errors and waits. Where a task has a worked example in `examples`, each
+guide shows the same lines.
+
+- [The Python guide](../../docs/api/python.md)
+- [The TypeScript guide](../../docs/api/typescript.md)
+
+## What it offers
+
+- `nopacs.Client(address, key=None, tls=None, root_certificates=None,
   timeout=60.0, allow_insecure=False, client_certificate=None,
-  client_private_key=None)` opens the connection. `key` is the API
+  client_private_key=None, retry=None)` opens the connection. `address` is the
+  server's URL, `https://host:8443` or `http://127.0.0.1:8080` (`http://` means
+  no TLS; a URL's port defaults to 443 or 80), and the older `host:port` form
+  with `tls=False` still works. `key` is the API
   key (`nopacs_<id>_<secret>`); it is sent with every call as
   `Authorization: Bearer <key>`. A key with a space, a line break or any other
   character a header cannot carry is refused with a `ValueError` that does not
   repeat it. Without a key (`nopacs.Client(address)`) the client can only ask
   `health()`; any other call raises `nopacs.Error` with `UNAUTHENTICATED`
   before anything is sent.
+- `nopacs.Client.from_env(environ=None, key_required=True, **options)` makes the
+  client from the variables the command line reads, so every program of a
+  platform names the server the same way: `NOPACS_SERVER` (an `https://` URL, or
+  `http://` for a server on this machine; a bare `host:port` is refused, as the
+  command line refuses it),
+  `NOPACS_KEY` and `NOPACS_CA_FILE` (a PEM file of authorities to trust). The
+  TypeScript client has `clientFromEnv`.
+- `retry=nopacs.Retry(attempts=3, max_wait=30.0)` sends an ordinary call again
+  after a failure that waiting can cure. It is off unless you pass it. Only a
+  unary call is sent again, and only when the contract allows it twice: the
+  method is marked `NO_SIDE_EFFECTS` or `IDEMPOTENT` in `api/proto` (read from
+  the generated descriptors, not from a list of names), or its request carries
+  a non-empty `idempotency_key`. Only `UNAVAILABLE`, or an error that carries a
+  `RetryInfo` delay, is retried; the delay is honored, `attempts` counts every
+  call and `max_wait` (seconds) caps the waiting in total. A stream is never
+  retried; use `follow_events`.
+  Repeating an `IDEMPOTENT` delete after a lost answer can come back "already
+  deleted" (`FAILED_PRECONDITION`): the first try did its work, so treat that
+  answer as done.
 - `root_certificates` (PEM bytes) is for a server with a private certificate
   authority. It replaces the roots `grpcio` bundles, not the operating
   system's certificate store: pass the whole set you want trusted, and leave
@@ -127,6 +172,37 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   for r in result.refused:
       print(r.sop_instance_uid, r.reason_text)
   ```
+- `client.follow_events(tenant, types=(), cursor="", ...)` yields each event of
+  a tenant's feed as a `nopacs.FollowedEvent` (`event`, and `cursor`, the position
+  to store once the event is handled). It opens `monitor.Watch` itself, takes
+  the position from keep-alives too, and opens the stream again from it after
+  `UNAVAILABLE` or `DEADLINE_EXCEEDED`, waiting `backoff` seconds (doubling, at
+  most `max_backoff`) between tries. `tenants=[...]` follows several tenants
+  (the installation feed, which needs the operator role) and `cursors` is
+  their positions. When the server says the position is gone
+  (`CURSOR_EXPIRED`) or its history changed (`EVENT_HISTORY_CHANGED`) the
+  iterator raises `nopacs.EventsLostError`, a `nopacs.Error` whose `reason`
+  says which: read the catalog again and start a new feed. `stream_timeout` and
+  `max_streams` bound a run (a test, a one-shot script). The TypeScript client
+  has `client.followEvents`, with the same options.
+- `nopacs.fetch_package(link, dest, max_bytes=64 GiB)` downloads a package (a tar
+  of a patient, a study or a series) from the link `downloads.CreatePackage`
+  made, in ranges, extracts it into `dest/files` after refusing, before any
+  file is written, a member that is not a plain file or folder (a link, a
+  device), that leaves `dest` or a second top folder, and checks every file
+  against `manifest-sha256.txt`. A broken connection leaves `dest/package.tar`
+  with a note of its link, and a call with the same link resumes it; another
+  link starts again. A failed extraction or check deletes the archive, so the
+  next call fetches afresh. No redirect is followed, each range answer's
+  `Content-Range` must be the range asked, and an archive over `max_bytes` is
+  refused before a byte is fetched. Every failure is a `nopacs.Error`, with the
+  codes `fetchPackage` throws in TypeScript: `DATA_LOSS` (the archive or its
+  manifest is not as described, or a range answer is wrong), `UNAVAILABLE` (the
+  connection broke more than five times for one piece), `UNIMPLEMENTED` (no
+  ranges), `RESOURCE_EXHAUSTED` (over `max_bytes`), `UNKNOWN` (a redirect or
+  another status) and the server's own code for a refusal that names one. A
+  revoked or ended link is not asked again; its answer to the first request has
+  no body, so it is `UNKNOWN` with `HTTP status 410` in its message. A link that is not `http(s)` raises `ValueError`.
 - `nopacs.verify_webhook(secret, headers, body)` checks a webhook delivery's
   [signature](../../docs/use/webhooks.md#verifying-a-delivery) (Standard
   Webhooks: HMAC-SHA256 over `id.timestamp.body` keyed with the secret's base64
@@ -166,6 +242,31 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
 - Requests and responses are the classes in `nopacs.v1` (`tenant_pb2`,
   `catalog_pb2`, ...). The contract's comments say what each method needs and
   answers.
+
+## Examples
+
+The five programs in `examples/` do the same steps, print the same lines and
+take the same arguments as the ones in the TypeScript client's `examples/`
+(`health.ts`, `follow-job.ts`, `follow-studies.ts`, `download-package.ts`,
+`label-new-studies.ts`); a test fails when a name is in one folder and not the
+other. All of them read the same variables: `NOPACS_SERVER` (the URL; `http://`
+means no TLS), `NOPACS_KEY` and `NOPACS_CA_FILE`.
+
+| Program | What it does |
+|---|---|
+| `health.py` | Asks whether the server is up (no key needed). |
+| `follow_job.py TENANT SENDER PATIENT[/STUDY[/SERIES]]` | Starts a send job and follows it to its end. |
+| `follow_studies.py TENANT [SECONDS]` | Keeps a copy of the catalog current from the events. |
+| `download_package.py make TENANT REFERENCE...` and `fetch LINK DIRECTORY` | Makes a package and fetches it whole. |
+| `label_new_studies.py TENANT RECEIVER [SECONDS]` | A worked application: follows settled studies, skips those that arrived through its own receiver, reads the series metadata and one rendered frame over DICOMweb, and adds a topic to the study. |
+
+```sh
+export NOPACS_SERVER=https://nopacs.example.org:8443 NOPACS_KEY=nopacs_...
+python clients/python/examples/health.py
+python clients/python/examples/label_new_studies.py lab1 my-results
+```
+
+Each program's first comment says what it reads and what its exit status means.
 
 ## Develop
 

@@ -218,3 +218,28 @@ func TestSTOWTakesOnlyTheKeysItLists(t *testing.T) {
 		t.Errorf("a refused request reached the pipeline: %d files", n)
 	}
 }
+
+// TestSTOWRefusesAMaskedKeyAtAReceiverAsReceived guards the upload of a
+// masked key: listed by a stow receiver that archives as received (a row
+// stored without the check its configuration is given, or a key listed
+// before it was masked), a writer's masked key is refused before any part
+// reaches the pipeline, as nothing it sends may be archived with its
+// original values; a writer's key that is not masked stores there.
+func TestSTOWRefusesAMaskedKeyAtAReceiverAsReceived(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.tenant("lab1")
+	masked, maskedID := e.maskedKey(e.onTenant("lab1", master.RoleWriter))
+	writer, writerID := e.key(e.onTenant("lab1", master.RoleWriter))
+	s := serveSTOW(t, e, maskedID, writerID)
+	status, body := s.post(t, masked, "studies", "ct5n-2062.dcm")
+	if status != http.StatusForbidden || !strings.Contains(body, "a masked key uploads only through a receiver that de-identifies") {
+		t.Errorf("a masked writer: %d %q, want 403", status, body)
+	}
+	if n := len(s.sink.got); n != 0 {
+		t.Errorf("a masked key's upload reached the pipeline: %d files", n)
+	}
+	if status, body := s.post(t, writer, "studies", "ct5n-2062.dcm"); status != http.StatusOK {
+		t.Errorf("a writer not masked: %d %q, want 200", status, body)
+	}
+}

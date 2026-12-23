@@ -24,6 +24,43 @@ Search answers come from the catalog, and the metadata from files kept beside ea
 series; retrieved instances are sent as they are stored and compared with their SHA-256
 as they go out.
 
+## Signing in from another library
+
+The key goes in the `Authorization` header as a bearer token (RFC 6750 2.1),
+on every request, whatever library makes it. A key in the query string
+(`?access_token=...`) is **not read**: the request then carries no key and is
+refused with `401`, since a URL is kept in logs and histories. A browser page
+cannot keep a key safe; see [using a viewer](#using-a-viewer).
+
+With [dicomweb-client](https://github.com/ImagingDataCommons/dicomweb-client)
+for Python (`pip install dicomweb-client`), the header goes in `headers`:
+
+```python
+import os
+from dicomweb_client.api import DICOMwebClient
+
+client = DICOMwebClient(
+    url="https://archive.example.org:8443/tenants/lab1/dicom-web",
+    headers={"Authorization": "Bearer " + os.environ["NOPACS_KEY"]},
+)
+for study in client.search_for_studies(search_filters={"ModalitiesInStudy": "CT"}):
+    print(study["0020000D"]["Value"][0])
+```
+
+With `fetch`, in Node or a browser behind your own server:
+
+```js
+const root = "https://archive.example.org:8443/tenants/lab1/dicom-web";
+const headers = { Authorization: `Bearer ${process.env.NOPACS_KEY}`, Accept: "application/dicom+json" };
+const res = await fetch(`${root}/studies?ModalitiesInStudy=CT`, { headers });
+if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+for (const study of await res.json()) console.log(study["0020000D"].Value[0]);
+```
+
+The same header works for retrieving (`GET .../studies/<uid>`) and, with a
+writer key a STOW-RS receiver lists, for storing. A search that matches nothing
+answers `200` with `[]`, never `204` (PS3.18, CP-2473).
+
 ## When a store is turned away
 
 A store the archive cannot take now is answered `503` with `Retry-After: 60` and a
@@ -43,6 +80,12 @@ in plain words (none holds a name or an identifier):
 A sender that waits out every `503` keeps working as before; the
 [store helpers](clients.md#storing-files) of the Python and TypeScript clients
 stop at once on the first two, since waiting cannot help.
+
+A receiver that [joins results to their study](../use/receiving.md#results-that-join-their-study)
+also answers `503` with `Retry-After: 60` after reading the request, when every
+refused part was refused because the tenant's database could not be read: each
+part carries Failure Reason A700 in the response body, and no
+`Nopacs-Refusal-Reason` is sent. The client sends the request again.
 
 ## What a search matches
 

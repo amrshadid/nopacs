@@ -34,6 +34,7 @@ var receiverMask = maskRules{
 		string(tenant.FieldForwardTo), string(tenant.FieldDeidentification), string(tenant.FieldDIMSEQueryRetrieve),
 		string(tenant.FieldDIMSECommitment), string(tenant.FieldDIMSEWorklist),
 		string(tenant.FieldDIMSERejections), string(tenant.FieldSTOWRejections), string(tenant.FieldDeface),
+		string(tenant.FieldJoinArchived), string(tenant.FieldJoinUnknown),
 	}, importMaskFields...),
 	refused: map[string]string{
 		"dimse":            "names a type's whole message: name its fields one by one",
@@ -162,6 +163,15 @@ func receiverValues(field string, m *v1.Receiver) (r tenant.Receiver, quiet, ope
 	if r.Deface, err = defaceModeValue(field+".deface", m.GetDeface()); err != nil {
 		return r, false, false, err
 	}
+	r.JoinArchived = m.GetJoinArchived()
+	switch m.GetJoinUnknown() {
+	case v1.JoinUnknown_JOIN_UNKNOWN_UNSPECIFIED, v1.JoinUnknown_JOIN_UNKNOWN_REFUSE:
+		r.JoinUnknown = tenant.JoinUnknownRefuse
+	case v1.JoinUnknown_JOIN_UNKNOWN_NEW_STUDY:
+		r.JoinUnknown = tenant.JoinUnknownNewStudy
+	default:
+		return r, false, false, invalid(field+".join_unknown", "is REFUSE or NEW_STUDY")
+	}
 	if r.QuietPeriod, quiet, err = wholeSeconds(field+".quiet_period", m.GetQuietPeriod()); err != nil {
 		return r, false, false, err
 	}
@@ -268,6 +278,21 @@ func (c *core) checkDeidentification(ctx context.Context, p tenant.Pipeline, st 
 	return c.checkReceiverBase(ctx, p, "receiver.profile", r.Profile)
 }
 
+// checkJoinProfile refuses join_archived on a receiver whose profile
+// version retains UIDs (tenant.Receiver.ValidateJoinProfile). A receiver
+// that does not join, or archives as received (which validateJoin
+// refuses), is not read.
+func (c *core) checkJoinProfile(ctx context.Context, p tenant.Pipeline, r tenant.Receiver) error {
+	if !r.JoinArchived || !r.Deidentifies() {
+		return nil
+	}
+	v, err := loadedProfile(ctx, p, "receiver.profile", r.Profile)
+	if err != nil {
+		return err
+	}
+	return r.ValidateJoinProfile(profile.RetainsUIDs(v.Expanded().GetBases()))
+}
+
 // checkProfileVersion checks a profile version a receiver or one of its
 // routes de-identifies with: one the tenant has, which loads and can
 // de-identify a receiver's files (engine.ForReception). Each failure but a
@@ -337,6 +362,15 @@ func receiverMessage(r tenant.Receiver, h Health) *v1.Receiver {
 		QuietPeriod: seconds(r.QuietPeriod), MaxOpenTime: seconds(r.MaxOpenTime), MaxFileBytes: r.MaxFileBytes,
 		Health: healthMessage(h), CreateTime: timestamp(r.Created), UpdateTime: timestamp(r.Updated), Etag: tenant.ETag(r.Updated),
 		ForwardTo: r.ForwardTo, Namespace: r.Namespace, Deface: defaceModeMessage(r.Deface),
+		JoinArchived: r.JoinArchived,
+	}
+	// What a receiver that joins does with a file it cannot is answered by
+	// name; one that does not join answers the default unspecified.
+	switch {
+	case r.JoinUnknown == tenant.JoinUnknownNewStudy:
+		m.JoinUnknown = v1.JoinUnknown_JOIN_UNKNOWN_NEW_STUDY
+	case r.JoinArchived:
+		m.JoinUnknown = v1.JoinUnknown_JOIN_UNKNOWN_REFUSE
 	}
 	m.Naming = namingRuleMessage(r.Naming)
 	if r.Type == tenant.ReceiverDIMSE {

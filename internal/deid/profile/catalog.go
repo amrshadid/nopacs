@@ -306,6 +306,18 @@ func ContentColumns(bases []string) (basic bool, options []anonymize.ProfileColu
 	return have["basic"], options
 }
 
+// RetainsUIDs reports whether bases, an expanded version's, hold the Retain
+// UIDs Option (PS3.15 E.3.9) of any edition: a version under which a file's
+// original UIDs are kept.
+func RetainsUIDs(bases []string) bool {
+	for _, b := range bases {
+		if option, _, ok := AnnexEName(b); ok && option == "retain-uids" {
+			return true
+		}
+	}
+	return false
+}
+
 // CleanPixelDataCode is the PS3.16 CID 7050 code of the Clean Pixel Data
 // Option (PS3.15 E.3.1), which the engine records in a file whose pixels a
 // pixel rule filled.

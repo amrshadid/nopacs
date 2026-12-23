@@ -119,6 +119,22 @@ type Reception struct {
 	// rule writes one into (CauseBadValue), never writing a label that is
 	// not the archive's.
 	Labels *Labels
+	// Archived, when set, are UIDs the file holds that are the archive's
+	// own: the de-identified UIDs of this tenant's archived studies, series
+	// and instances, and the Frame of Reference of the study the file
+	// joins, as the caller proved by a look-up. A result an application
+	// derived from what it read (a segmentation, a structured report) names
+	// them so its study, references and frame of reference stay the source's
+	// (PS3.3 C.7.6.1.1.3, IHE RAD AI Results): the UID action leaves exactly
+	// these values as they are, but the file's own Series Instance UID,
+	// which it remaps so a result is a new series of the study; and none of
+	// them is a needle of the check after, since each is already the
+	// archive's value and no original. Archived changes only what the UID
+	// action does: a UID the profile keeps by another rule (PS3.15 E.3.9
+	// Retain UIDs, a keep rule) is kept whatever Archived holds, which is
+	// why a receiver that joins results never runs Retain UIDs. Nil keeps
+	// none.
+	Archived map[string]bool
 }
 
 // Labels are the archive's own identifiers of a file: the labels of its
@@ -425,7 +441,7 @@ func (en *Engine) apply(ctx context.Context, ds *dataset.Dataset, rec Reception,
 		}
 	}
 	r := &run{en: en, ctx: ctx, top: ds, record: &Record{}, source: sourceFrom(rec.CharacterSet),
-		rawSources: map[*dataset.Dataset]textSource{}, locs: locs, patient: rec.Patient, labels: rec.Labels}
+		rawSources: map[*dataset.Dataset]textSource{}, locs: locs, patient: rec.Patient, labels: rec.Labels, archived: rec.Archived}
 	defer func() {
 		if p := recover(); p != nil {
 			r.rollback()

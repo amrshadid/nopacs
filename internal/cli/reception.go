@@ -54,7 +54,14 @@ func (a *app) receptionDetails(r *v1.Reception) []output.Pair {
 		output.Pair{Label: "Archived", Value: filesText(cn.GetFilesArchived(), cn.GetBytesArchived())},
 		output.Pair{Label: "Duplicate", Value: filesText(cn.GetFilesDuplicate(), cn.GetBytesDuplicate())},
 		output.Pair{Label: "Quarantined", Value: filesText(cn.GetFilesQuarantined(), cn.GetBytesQuarantined())},
-		output.Pair{Label: "Released in", Value: nounCount(cn.GetFilesReleased(), "file", "files")},
+		output.Pair{Label: "Released in", Value: nounCount(cn.GetFilesReleased(), "file", "files")})
+	if r.GetFilesJoined() > 0 {
+		// A result joined to its archived study: how many, and how many of
+		// the archive's UIDs they kept; never which.
+		pairs = append(pairs, output.Pair{Label: "Joined to the study", Value: nounCount(r.GetFilesJoined(), "file", "files") +
+			", " + nounCount(r.GetUidsKept(), "UID kept", "UIDs kept")})
+	}
+	pairs = append(pairs,
 		output.Pair{Label: "Patient", Value: output.Dash(r.GetPatientLabel())},
 		output.Pair{Label: "Study", Value: output.Dash(r.GetStudyLabel())},
 		output.Pair{Label: "Storage", Value: output.Dash(r.GetStorage())},

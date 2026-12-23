@@ -1,5 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +13,8 @@ declare module "vitest" {
     binary: string;
     /** Path of the repository, where api/not-served.txt is. */
     repo: string;
+    /** Where the examples are compiled to: `examples/*.js` beside the `src` they import. */
+    examples: string;
   }
 }
 
@@ -30,7 +34,21 @@ export default function setup(project: TestProject): () => void {
       timeout: 600_000,
     });
   }
+  // The examples, compiled with the package's own compiler beside the source
+  // they import, so each runs as `node examples/<name>.js` the way a reader
+  // runs it; the dependencies are the package's installed ones.
+  const clientDir = join(repo, "clients", "typescript");
+  const examples = join(work, "examples-js");
+  mkdirSync(examples);
+  execFileSync(join(clientDir, "node_modules", ".bin", "tsc"), ["-p", "tsconfig.examples.json", "--outDir", examples], {
+    cwd: clientDir,
+    stdio: "inherit",
+    timeout: 600_000,
+  });
+  writeFileSync(join(examples, "package.json"), '{"type":"module"}\n');
+  symlinkSync(join(clientDir, "node_modules"), join(examples, "node_modules"), "dir");
   project.provide("binary", binary);
   project.provide("repo", repo);
+  project.provide("examples", examples);
   return () => rmSync(work, { recursive: true, force: true });
 }

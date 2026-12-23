@@ -828,3 +828,37 @@ more exist; `--all` fetches every page. `--json` writes the rows as `{"series": 
 nopacs search lab1 'Modality == "CT" and study.date last 30 days' --all --refs |
   nopacs dataset download lab1 --refs-file - --out ./ct
 ```
+
+## From Python and TypeScript
+
+The search the command line runs finds the same rows through the API: a condition, a level, and pages that the client follows for you. In both blocks `client` is made as the guides' [connect](../api/python.md#connect) section ([in TypeScript](../api/typescript.md#connect)) shows, from the variables of the command line. The full task is in the guides: [Python](../api/python.md#search), [TypeScript](../api/typescript.md#search).
+
+### Python
+
+```python
+from nopacs.v1 import search_pb2
+
+request = search_pb2.SearchRequest(
+    tenant="lab1",
+    query='Modality == "MR" and SliceThickness < 1.5',
+    level=search_pb2.SEARCH_LEVEL_SERIES,
+)
+for series in client.pages(client.search.Search, request, "series"):
+    print(series.patient_label, series.study_label, series.label)
+```
+
+### TypeScript
+
+```ts
+import { pages } from "nopacs/node";
+import { SearchLevel } from "nopacs/gen/search_pb";
+
+const request = {
+  tenant: "lab1",
+  query: 'Modality == "MR" and SliceThickness < 1.5',
+  level: SearchLevel.SERIES,
+};
+for await (const series of pages(client.search.search, request, "series")) {
+  console.log(series.patientLabel, series.studyLabel, series.label);
+}
+```

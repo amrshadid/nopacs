@@ -38,6 +38,7 @@ in [error kinds and codes](../reference/errors.md#reasons).
 | `TENANT_FENCED` | `FAILED_PRECONDITION` (400) | the tenant's storages name another installation or a later generation; it serves no data | none | none |
 | `RELABELED` | `NOT_FOUND` (404) | a label a relabel moved, asked by an operator or more | `correction`, `to_label` | none |
 | `MERGED` | `NOT_FOUND` (404) | the [stable id](../concepts/archive.md#stable-ids) of a patient a merge absorbed, asked by anyone who may read the tenant | `into_id`: the id of the patient that holds the data now; `correction`: the merge | none |
+| `TENANT_DATA_LEFT` | `FAILED_PRECONDITION` (400) | `CreateTenant` or a tenant import over data already there: the tenant's database location holds a tenant's database, or its incoming area or TLS directory holds files, left by a removed tenant of the same name or used by another; the message names the place | none | none |
 | `CURSOR_EXPIRED`, `EVENT_HISTORY_CHANGED` | `OUT_OF_RANGE` (400) | an event cursor that can no longer be answered; start over from a status | none | none |
 | `IDEMPOTENCY_KEY_REUSED` | `FAILED_PRECONDITION` (400) | a create's `idempotency_key` was given by the same caller to the same method with another request within the last day ([idempotency keys](overview.md#idempotency-keys)); send the request with a key of its own | none | none |
 | `STALE_ETAG` | `ABORTED` (409) | an `Update` named an `etag` the resource no longer has: another change came between the read and the write ([concurrent changes](overview.md#concurrent-changes)); read it again and make the change on what it holds now | none | none |
@@ -63,6 +64,11 @@ What to do:
   due; the list of what is due now shows when each study falls due.
 - **`MERGED`**. Do not retry. Replace the id you keep with `into_id` and ask again: the
   data is under that patient now. An undo of the merge makes the old id answer again.
+- **`TENANT_DATA_LEFT`**. Do not retry the same request. The message names the place that
+  already holds data: a person moves a removed tenant's data aside to keep it (or brings the
+  tenant itself back with `nopacs tenant restore`), and then makes the tenant again. A control plane that makes tenants by name reports the
+  place to its operator rather than choosing another name by itself, since the data left may
+  be a tenant's that was meant to be kept.
 - **The tenant states.** `TENANT_MOVED` and `TENANT_FENCED` do not pass: the tenant is read
   only (moved) or serves nothing (fenced) on this installation, and a person must act. Other
   `UNAVAILABLE` answers with no reason (a database or storage that does not answer, a tenant

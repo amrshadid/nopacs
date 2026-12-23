@@ -21,7 +21,8 @@ import (
 const receptionColumns = `id, receiver, study_uid, arrival, state, files_received, bytes_received, files_archived,
 	bytes_archived, files_duplicate, bytes_duplicate, files_quarantined, bytes_quarantined, files_released,
 	patient_label, study_label, storage, failure, started, last_file, step_at, ended_at, associations,
-	calling_ae_titles, calling_truncated, retry_of, retry_reception, discard_reason, discard_at, route, key_ids`
+	calling_ae_titles, calling_truncated, retry_of, retry_reception, discard_reason, discard_at, route, key_ids,
+	files_joined, uids_kept`
 
 // scanReception reads one row of receptionColumns.
 func scanReception(row interface{ Scan(...any) error }) (tenant.Reception, error) {
@@ -33,7 +34,8 @@ func scanReception(row interface{ Scan(...any) error }) (tenant.Reception, error
 	if err := row.Scan(&r.ID, &r.Receiver, &r.StudyUID, &r.Arrival, &state, &c.FilesReceived, &c.BytesReceived,
 		&c.FilesArchived, &c.BytesArchived, &c.FilesDuplicate, &c.BytesDuplicate, &c.FilesQuarantined, &c.BytesQuarantined,
 		&c.FilesReleased, &r.PatientLabel, &r.StudyLabel, &r.Storage, &r.Failure, &started, &lastFile, &stepAt, &endedAt,
-		&r.Associations, &titles, &r.CallingAETitlesTruncated, &r.RetryOf, &r.RetryReception, &r.DiscardReason, &discardAt, &route, &keys); err != nil {
+		&r.Associations, &titles, &r.CallingAETitlesTruncated, &r.RetryOf, &r.RetryReception, &r.DiscardReason, &discardAt, &route, &keys,
+		&r.Joined.Files, &r.Joined.UIDsKept); err != nil {
 		return r, err
 	}
 	r.State = reception.State(state)

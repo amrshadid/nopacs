@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { createServer, type IncomingHttpHeaders, type Server as HttpServer } from "node:http";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 

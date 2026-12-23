@@ -407,6 +407,23 @@ instance, and Creator-Version UID (0008,9123) takes Device UID's. A local
 vocabulary UID (Coding Scheme UID, Context UID, Mapping Resource UID, Context
 Group Extension Creator UID) is remapped unless the standard registers it.
 
+At a receiver that joins results to their archived study
+([Results that join their study](receiving.md#results-that-join-their-study)),
+the UIDs a result shares with the study it joins are the one exception:
+the archive gave them, so they are kept as they are, never remapped again,
+and are not values the check after looks for. A UID of another study is
+remapped, even one the archive gave, and so are the result's own Series and
+SOP Instance UIDs, so the result is always a new series. Such a receiver
+cannot run a profile that retains UIDs. A profile for results keeps the sequences
+the result references its source by (Source Image Sequence, which the basic
+profile removes; a structured report's Content Sequence), so those UIDs are
+there to keep:
+
+```
+{"name": "keep-sources", "selector": {"keyword": "SourceImageSequence"}, "action": {"keep": {}},
+ "reason": "a result names the images it was made from"}
+```
+
 ### A tenant's base profile, and the effective profile of a receiver
 
 A tenant may name a base, a profile version every receiver's profile must be at

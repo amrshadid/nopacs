@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import { createConnectTransport } from "@connectrpc/connect-node";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { createServer, type Server as HttpServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -223,6 +226,28 @@ describe("store against a stand-in service", () => {
     expect(result.refused[0]!.reasonText).toContain("(A700H)");
     expect(result.refused[1]!.reasonText).toContain("duplicate");
     expect(result.unlisted).toBe(0);
+  });
+
+  it("takes the server and the key from the client it is given; what the call names wins", async () => {
+    seen = [];
+    script = [
+      { status: 202, headers: { "content-type": "application/dicom+json" }, body: account(["1.2.3"], []) },
+      { status: 202, headers: { "content-type": "application/dicom+json" }, body: account(["1.2.4"], []) },
+    ];
+    const client = createNopacsClient({ baseUrl: base, key: "nopacs_a_b" });
+    const first = await store({ client, tenant: "t1", files: [Buffer.from("AAAA")] });
+    expect(first.stored.map((s) => s.sopInstanceUid)).toEqual(["1.2.3"]);
+    expect(seen[0]!.auth).toBe("Bearer nopacs_a_b");
+    await store({ client, key: "nopacs_c_d", tenant: "t1", files: [Buffer.from("AAAA")] });
+    expect(seen[1]!.auth).toBe("Bearer nopacs_c_d");
+  });
+
+  it("needs baseUrl and key when the client was made from a transport that names no address", async () => {
+    const client = createNopacsClient({ transport: createConnectTransport({ baseUrl: base, httpVersion: "1.1" }) });
+    await expect(store({ client, tenant: "t1", files: [Buffer.from("AAAA")] })).rejects.toThrow(TypeError);
+    script = [{ status: 202, headers: { "content-type": "application/dicom+json" }, body: account(["1.2.3"], []) }];
+    const result = await store({ client, baseUrl: base, key: "nopacs_a_b", tenant: "t1", files: [Buffer.from("AAAA")] });
+    expect(result.stored).toHaveLength(1);
   });
 
   it("ends the call with ResourceExhausted when the server stays busy past maxWaits", async () => {

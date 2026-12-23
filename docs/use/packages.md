@@ -324,3 +324,40 @@ The local operator holds no key and is offered none of these.
   member's folder (`x` beside `x/y`) is renamed with a fixed suffix, so the same
   set always makes the same paths. A package made before keeps the paths it
   was made with.
+
+## From Python and TypeScript
+
+A platform makes the package with its own key and hands the link on; the user's side fetches it with the link alone, which resumes after a cut and checks every file. In both blocks `client` is made as the guides' [connect](../api/python.md#connect) section ([in TypeScript](../api/typescript.md#connect)) shows, from the variables of the command line. The full task is in the guides: [Python](../api/python.md#download-a-package), [TypeScript](../api/typescript.md#download-a-package).
+
+### Python
+
+```python
+from datetime import timedelta
+
+import nopacs
+from nopacs.v1 import download_pb2
+
+made = client.downloads.CreatePackage(download_pb2.CreatePackageRequest(
+    tenant="lab1", references=["pat-0017/stu-0001"],
+    format=download_pb2.PACKAGE_FORMAT_TAR, layout=download_pb2.PACKAGE_LAYOUT_PLAIN,
+    lifetime=timedelta(days=1)))
+link = "https://nopacs.example.org:8443" + made.parts[0].url  # a credential: keep it out of logs
+
+print(nopacs.fetch_package(link, "./out"), "files checked")  # the user's side, no key
+```
+
+### TypeScript
+
+```ts
+import { fetchPackage } from "nopacs/node";
+import { PackageFormat, PackageLayout } from "nopacs/gen/download_pb";
+
+const made = await client.downloads.createPackage({
+  tenant: "lab1", references: ["pat-0017/stu-0001"],
+  format: PackageFormat.TAR, layout: PackageLayout.PLAIN,
+  lifetime: { seconds: 86400n, nanos: 0 },
+});
+const link = "https://nopacs.example.org:8443" + made.parts[0]!.url; // a credential: keep it out of logs
+
+console.log(await fetchPackage(link, "./out"), "files checked"); // the user's side, no key
+```

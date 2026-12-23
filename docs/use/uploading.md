@@ -324,3 +324,28 @@ STOW-RS receivers, newest first; enter opens the review of one.
 | `... changed while it was sent` | a file was written to during the upload: it is reported not sent; run again when it is finished |
 | the follow ends with receptions still being handled | the server is busy, or the receiver's quiet period is long: `nopacs reception list lab1 --receiver web` shows them as they end |
 | `the receiver web is disabled and takes no request` | an admin of the tenant enables it with the command the message prints |
+
+## From Python and TypeScript
+
+`nopacs upload` plans, sends and follows what the archive does with the files. The clients send: `store` is the STOW-RS part, and it does not follow what happens to the files afterward (a reception that ends in quarantine, for example). In both blocks `client` is made as the guides' [connect](../api/python.md#connect) section ([in TypeScript](../api/typescript.md#connect)) shows, from the variables of the command line. The full task is in the guides: [Python](../api/python.md#store-a-result), [TypeScript](../api/typescript.md#store-a-result).
+
+### Python
+
+```python
+import pathlib
+
+result = client.store("lab1", sorted(pathlib.Path("scans").rglob("*.dcm")))
+print(result.stored_count, "stored,", result.refused_count, "refused")
+for refused in result.refused:
+    print(refused.sop_instance_uid, refused.reason_text)
+```
+
+### TypeScript
+
+```ts
+import { store } from "nopacs/node";
+
+const result = await store({ client, tenant: "lab1", files: ["scans/CT.dcm", "scans/MR.dcm"] });
+console.log(result.stored.length, "stored,", result.refused.length, "refused");
+for (const refused of result.refused) console.log(refused.sopInstanceUid, refused.reasonText);
+```

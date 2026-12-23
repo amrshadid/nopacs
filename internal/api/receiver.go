@@ -124,6 +124,12 @@ func (s receiverService) serveCreateReceiver(ctx context.Context, req *v1.Create
 	if err := c.checkDeidentification(ctx, p, st, in); err != nil {
 		return nil, c.layerFail(d, st, access.Facts{}, err)
 	}
+	if err := c.checkJoinProfile(ctx, p, in); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if err := c.checkMaskedKeysListed(ctx, in); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	if err := maskedPlainNaming(d, in); err != nil {
 		return nil, c.failWith(d, nil, access.Facts{TenantName: req.GetTenant()}, err)
 	}
@@ -396,6 +402,11 @@ func (s receiverService) UpdateReceiver(ctx context.Context, req *v1.UpdateRecei
 	if err := c.checkReceiverPlace(ctx, st, result); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	if slices.Contains(fields, tenant.FieldSTOWKeys) || slices.Contains(fields, tenant.FieldDeidentification) {
+		if err := c.checkMaskedKeysListed(ctx, result); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+	}
 	if len(importPaths) > 0 {
 		if err := c.checkImportReceiver(ctx, st, result); err != nil {
 			return nil, c.failIn(d, st, err)
@@ -408,6 +419,11 @@ func (s receiverService) UpdateReceiver(ctx context.Context, req *v1.UpdateRecei
 	if slices.Contains(fields, tenant.FieldDeidentification) || (result.Deidentifies() && slices.Contains(fields, tenant.FieldNaming)) {
 		if err := c.checkDeidentification(ctx, p, st, result); err != nil {
 			return nil, c.layerFail(d, st, access.Facts{}, err)
+		}
+	}
+	if slices.Contains(fields, tenant.FieldDeidentification) || slices.Contains(fields, tenant.FieldJoinArchived) {
+		if err := c.checkJoinProfile(ctx, p, result); err != nil {
+			return nil, c.failIn(d, st, err)
 		}
 	}
 	// A new profile is a new layer under the rule set the receiver runs, whose

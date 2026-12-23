@@ -93,6 +93,7 @@ func receptionMessage(r tenant.Reception) *v1.Reception {
 		EndTime: timestamp(r.Ended), Associations: r.Associations, CallingAeTitles: r.CallingAETitles,
 		CallingAeTitlesTruncated: r.CallingAETitlesTruncated, KeyIds: r.KeyIDs, RetryOf: r.RetryOf, RetryReception: r.RetryReception,
 		DiscardReason: r.DiscardReason, DiscardTime: timestamp(r.DiscardTime),
+		FilesJoined: r.Joined.Files, UidsKept: r.Joined.UIDsKept,
 	}
 }
 

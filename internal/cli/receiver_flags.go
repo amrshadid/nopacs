@@ -56,6 +56,10 @@ type receiverFlags struct {
 	asReceived    bool
 	// deface is the receiver's defacing mode (receiver_deface.go).
 	deface string
+	// joinArchived and joinUnknown file an application's result in the
+	// archived study it names (receiver_join.go).
+	joinArchived bool
+	joinUnknown  string
 	// imp are an import receiver's flags (receiver_import.go).
 	imp importFlags
 	// qr are a DIMSE receiver's Query/Retrieve flags (receiver_qr.go).
@@ -85,6 +89,7 @@ var receiverFieldFlags = fieldFlags{
 	"naming.patient":           {"naming-patient"}, "naming.study": {"naming-study"}, "naming.series": {"naming-series"},
 	"naming.extractors": {"naming-extract"}, "naming.preset": {"naming-preset"},
 	"deidentification": {"profile", "as-received"}, "deface": {"deface"},
+	"join_archived": {"join-archived"}, "join_unknown": {"join-unknown"},
 }
 
 // add registers the flags on a command. The flags that only make sense when
@@ -130,6 +135,7 @@ func (f *receiverFlags) add(cmd *cobra.Command, forSet bool) {
 	fl.BoolVar(&f.asReceived, "as-received", false, "archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it")
 	cmd.MarkFlagsMutuallyExclusive("profile", "as-received")
 	fl.StringVar(&f.deface, "deface", "", defaceFlagHelp)
+	addJoinFlags(cmd, f)
 	if forSet {
 		fl.BoolVar(&f.noKeys, "no-keys", false, "stow: take requests from no key; the receiver stays closed until keys are listed again")
 		cmd.MarkFlagsMutuallyExclusive("allow-key", "no-keys")
@@ -397,6 +403,9 @@ func (f *receiverFlags) receiver(cmd *cobra.Command, name string) (*v1.Receiver,
 		}
 	}
 	if err := f.deidentification(cmd, r, &paths); err != nil {
+		return nil, nil, err
+	}
+	if err := f.join(cmd, r, &paths); err != nil {
 		return nil, nil, err
 	}
 	return r, paths, nil

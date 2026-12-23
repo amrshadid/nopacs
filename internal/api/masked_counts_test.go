@@ -113,7 +113,8 @@ var maskedNumbers = map[string]string{
 	// ofReception.
 	"IngestQuarantine.files": ofReception, "IngestSeries.bytes": ofReception, "IngestSeries.instances_archived_now": ofReception,
 	"IngestSeries.instances_in_series_now": ofReception, "IngestSummary.profile_version": ofReception, "IngestSummary.rule_set": ofReception,
-	"Reception.arrival": ofReception, "Reception.associations": ofReception, "ReceptionArrival.arrival": ofReception,
+	"Reception.arrival": ofReception, "Reception.associations": ofReception,
+	"Reception.files_joined": ofReception, "Reception.uids_kept": ofReception, "ReceptionArrival.arrival": ofReception,
 	"ReceptionCounts.bytes_archived": ofReception, "ReceptionCounts.bytes_duplicate": ofReception,
 	"ReceptionCounts.bytes_quarantined": ofReception, "ReceptionCounts.bytes_received": ofReception,
 	"ReceptionCounts.files_archived": ofReception, "ReceptionCounts.files_duplicate": ofReception,

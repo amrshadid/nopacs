@@ -194,13 +194,21 @@ func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenan
 	}
 	// The file's patient must be its study's: the engine keys its date
 	// shift and hashed Patient ID by the identity studyIdentity proves is
-	// the study's patient's.
-	ident, reason, details, err := p.studyIdentity(ctx, r, rcv, path, wr.f, h)
-	if err != nil {
-		return wr, nil, err
-	}
-	if reason != "" {
-		return hold(reason, details)
+	// the study's patient's. A file joined to its archived study is keyed by
+	// the identity the study was sealed with instead (joinFacts): the names
+	// it holds are the archive's, or an application's, never the patient's.
+	joining := rcv.JoinArchived && joinedRow(wr.f, h)
+	var ident naming.Attributes
+	if !joining {
+		var reason tenant.QuarantineReason
+		var details map[string]string
+		var err error
+		if ident, reason, details, err = p.studyIdentity(ctx, r, rcv, path, wr.f, h); err != nil {
+			return wr, nil, err
+		}
+		if reason != "" {
+			return hold(reason, details)
+		}
 	}
 	base, err := p.baseProfile(ctx)
 	if err != nil {
@@ -241,13 +249,41 @@ func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenan
 			return wr, nil, err
 		}
 	}
-	rec, err := en.ApplyImage(ctx, ds, withIdentity(facts, ident, rcv.Namespace), image(h, in, source, p.pixelLimit(ctx)))
+	var jn joined
+	if joining && wr.note != nil {
+		// A note is never joined (rejectionTitled at landing); one whose
+		// header read otherwise is held whatever it showed, never filed
+		// naming archived instances by the archive's own UIDs.
+		return hold(tenant.QuarantineJoinRefused, map[string]string{"cause": tenant.JoinRefusedRejectionNote})
+	}
+	if joining {
+		cause := ""
+		if jn, cause, err = p.joinFacts(ctx, wr.f, h, ds); err != nil {
+			return wr, nil, err
+		}
+		if cause != "" {
+			return hold(tenant.QuarantineJoinRefused, map[string]string{"cause": cause})
+		}
+		facts.Archived = jn.kept
+		facts.IdentityGiven, facts.Identity, facts.Namespace = true, string(jn.identity.Key()), rcv.Namespace
+	} else {
+		facts = withIdentity(facts, ident, rcv.Namespace)
+	}
+	rec, err := en.ApplyImage(ctx, ds, facts, image(h, in, source, p.pixelLimit(ctx)))
 	var failure *engine.Failure
 	if errors.As(err, &failure) {
 		return hold(engineHold(failure))
 	}
 	if err != nil {
 		return wr, nil, fault.Wrap(fault.Unavailable, err, "a file could not be de-identified now")
+	}
+	if joining {
+		// The file names its patient and study as the archive does, and the
+		// archive's values put are no needles (takeStudyModules).
+		put := takeStudyModules(ds, jn.study)
+		put[path.Patient], put[PatientIDOfLabel(path.Patient)] = true, true
+		rec.Needles = withoutValues(rec.Needles, put)
+		wr.kept = len(jn.kept)
 	}
 	if level, kind := labelResidual(rcv, path, rec.Needles); level != "" {
 		return hold(tenant.QuarantineResidualValue, map[string]string{"path": level, "kind": kind})
@@ -277,7 +313,9 @@ func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenan
 	// (tenant.SendRefusal).
 	wr.pixelRiskAccepted = rec.Pixels.RiskAccepted()
 	wr.unnamed, wr.unnamedOver = unnamedOf(rec)
-	if id, err := naming.ReadPatientIdentity(ident, rcv.Namespace); err == nil {
+	if joining {
+		wr.identity = jn.identity
+	} else if id, err := naming.ReadPatientIdentity(ident, rcv.Namespace); err == nil {
 		wr.identity = id
 	}
 	if d, ok := receivedDevice(h); ok {

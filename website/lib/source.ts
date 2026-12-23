@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { llms, loader } from 'fumadocs-core/source';
 import { docsRoute, siteUrl } from './shared';
 import { defineDocs } from 'fumadocs-mdx/macro';

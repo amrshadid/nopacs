@@ -125,7 +125,7 @@ check-quick: check-comments fmt vet lint
 # go vet on 64 bits, linux/386 and windows, lint, and the race tests of every
 # package. The scale variables are emptied, so a value left in the shell does
 # not turn a scale test on.
-gates: check-comments check-docs check-doc-links check-doc-wording check-licenses check-spdx fmt vet lint
+gates: check-comments check-docs check-doc-links check-doc-wording check-doc-snippets check-licenses check-spdx fmt vet lint
 	NOPACS_TEST_SCALE= NOPACS_TEST_ALL_SEEDS= NOPACS_SCALE_INSTANCES= $(GO) test -race -count=1 -timeout 30m ./...
 
 # The reference pages of docs/reference are written from the code that defines
@@ -165,6 +165,15 @@ check-doc-wording:
 	$(PYTHON) -I scripts/check/doc-wording.py --self-test
 	$(PYTHON) -I scripts/check/doc-wording.py
 
+# Every nopacs name a code sample in the client guides and the feature pages
+# uses exists in the clients, and a copy of an example is the example's lines;
+# the checker is tried first on samples of its own.
+.PHONY: check-doc-snippets
+check-doc-snippets:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-doc-snippets: no interpreter $(PYTHON)" >&2; exit 1; }
+	$(PYTHON) -I scripts/check/doc-snippets.py --self-test
+	$(PYTHON) -I scripts/check/doc-snippets.py
+
 # Every comment, document and script message says its reason itself; one that
 # points at a note a reader of the repository cannot see explains nothing. The
 # forms such a pointer takes are listed in the script, which reads every
@@ -194,6 +203,15 @@ check-spdx:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-spdx: no interpreter $(PYTHON)" >&2; exit 1; }
 	$(PYTHON) -I scripts/tools/spdx.py --self-test
 	$(PYTHON) -I scripts/tools/spdx.py --check
+
+# The contract's lists of renamed names (api/renamed.txt,
+# api/renamed-methods.txt) may not gain a line after a stable release; the
+# check passes by itself before the first one.
+.PHONY: check-renamed-frozen
+check-renamed-frozen:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-renamed-frozen: no interpreter $(PYTHON)" >&2; exit 1; }
+	$(PYTHON) -I scripts/check/renamed-frozen.py --self-test
+	$(PYTHON) -I scripts/check/renamed-frozen.py
 
 # gofmt's exit status is checked as well as its list: a file that does not
 # parse is reported on standard error with status 2 and is not in the list, so

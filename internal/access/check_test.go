@@ -39,9 +39,10 @@ func TestCheckTable(t *testing.T) {
 	wrongSecret := "nopacs_" + good.id + "_" + other.Key()[len("nopacs_")+13:]
 
 	const (
-		unauth = access.MessageUnauthenticated
-		denied = access.MessageDenied
-		nf     = access.MessageNoTenant
+		unauth  = access.MessageUnauthenticated
+		denied  = access.MessageDenied
+		viaInst = access.MessageDeniedInstallationRole
+		nf      = access.MessageNoTenant
 	)
 	tests := []struct {
 		name    string
@@ -78,13 +79,13 @@ func TestCheckTable(t *testing.T) {
 
 		{"installation reader, installation", access.APIKey(instReader.full), access.OnInstallation(master.RoleReader), 0, true, "", "", "", instReader.id, ""},
 		{"installation reader, any registration", access.APIKey(instReader.full), access.TenantRegistration("clinic"), 0, true, "", "", "", instReader.id, "clinic"},
-		{"installation reader, inside a tenant", access.APIKey(instReader.full), access.OnTenant("clinic", master.RoleReader), fault.Denied, false, denied, master.OutcomeRefused, "no sufficient grant", instReader.id, "clinic"},
+		{"installation reader, inside a tenant", access.APIKey(instReader.full), access.OnTenant("clinic", master.RoleReader), fault.Denied, false, viaInst, master.OutcomeRefused, "no sufficient grant", instReader.id, "clinic"},
 		{"installation reader, no tenant", access.APIKey(instReader.full), access.OnTenant("nosuch", master.RoleReader), fault.NotFound, false, nf, master.OutcomeFailed, "no such tenant", instReader.id, "nosuch"},
 		{"installation reader, a name no tenant can have", access.APIKey(instReader.full), access.OnTenant("Not/A Name", master.RoleReader), fault.NotFound, false, nf, master.OutcomeFailed, "no such tenant", instReader.id, `"Not/A Name"`},
 		{"installation reader, a Windows device name", access.APIKey(instReader.full), access.OnTenant("con", master.RoleReader), fault.NotFound, false, nf, master.OutcomeFailed, "no such tenant", instReader.id, `"con"`},
 		{"good, a Windows device name", access.APIKey(good.full), access.OnTenant("lpt1", master.RoleReader), fault.Denied, false, denied, master.OutcomeRefused, "no such tenant", good.id, `"lpt1"`},
 		{"installation reader, no registration", access.APIKey(instReader.full), access.TenantRegistration("nosuch"), fault.NotFound, false, nf, master.OutcomeFailed, "no such tenant", instReader.id, "nosuch"},
-		{"installation admin, inside a tenant", access.APIKey(instAdmin.full), access.OnTenant("lab", master.RoleReader), fault.Denied, false, denied, master.OutcomeRefused, "no sufficient grant", instAdmin.id, "lab"},
+		{"installation admin, inside a tenant", access.APIKey(instAdmin.full), access.OnTenant("lab", master.RoleReader), fault.Denied, false, viaInst, master.OutcomeRefused, "no sufficient grant", instAdmin.id, "lab"},
 		{"installation admin, admin", access.APIKey(instAdmin.full), access.OnInstallation(master.RoleAdmin), 0, true, "", "", "", instAdmin.id, ""},
 
 		{"local, admin on the installation", local, access.OnInstallation(master.RoleAdmin), 0, true, "", "", "", "", ""},
@@ -313,7 +314,7 @@ func TestRoleOrder(t *testing.T) {
 					if !c.want {
 						if c.err == nil {
 							t.Errorf("held %q on %s, need %q on %s: allowed", h, scopeName, need, c.what)
-						} else if fault.KindOf(c.err) != fault.Denied || fault.Message(c.err) != access.MessageDenied {
+						} else if want := deniedMessage(scopeName, c.what, h); fault.KindOf(c.err) != fault.Denied || fault.Message(c.err) != want {
 							t.Errorf("held %q on %s, need %q on %s: %v, want Denied", h, scopeName, need, c.what, c.err)
 						}
 					}
@@ -445,4 +446,15 @@ func TestMarkOnlyWhenStale(t *testing.T) {
 	if !reflect.DeepEqual(got, want) || n != len(want) {
 		t.Fatalf("marked %v (%d calls), want %v", got, n, want)
 	}
+}
+
+// deniedMessage is the refusal text of a key that holds held on the scope
+// named by scopeName and is refused on what: a key with a role on the
+// installation and none on the tenant is told an installation role does not
+// reach a tenant's data; every other refusal is the fixed one.
+func deniedMessage(scopeName, what string, held master.Role) string {
+	if scopeName == "installation" && what == "tenant" && held != "" {
+		return access.MessageDeniedInstallationRole
+	}
+	return access.MessageDenied
 }

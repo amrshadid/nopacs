@@ -413,7 +413,16 @@ func (r *run) actUID(c *target) error {
 	if err != nil {
 		return c.fail(CauseBadValue)
 	}
-	out, replaced := remapUIDValue(r.en.keys.UID, orig)
+	archived := r.archived
+	if len(c.seqs) == 0 && c.tag == tagSeriesInstanceUID {
+		// The file's own series is never one of the archive's: a result
+		// joined to its study is a new series of it (IHE RAD AI Results),
+		// never an instance added to a source series, so its Series
+		// Instance UID is remapped even when the archive holds the value,
+		// which stays as it is where the file names it as a reference.
+		archived = nil
+	}
+	out, replaced := remapUIDValue(r.en.keys.UID, orig, archived)
 	if len(replaced) == 0 {
 		return nil
 	}

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -50,16 +52,26 @@ export async function startArchive(binary: string, repo: string, storescu: strin
   server.cli("storage", "add", TENANT, "main", "--type", "dir", "--root", "fast");
   server.cli("receiver", "add", TENANT, "scanner", "--storage", "main", "--port", String(port), "--aet", "ARCHIVE",
     "--allow-aet", "STORESCU", "--quiet-period", "5s", "--enabled");
-  const files = STUDY.map((f) => join(repo, "internal", "receive", "testdata", f));
+  server.receiverPort = port;
+  try {
+    await send(storescu, port, "ARCHIVE", STUDY.map((f) => join(repo, "internal", "receive", "testdata", f)));
+  } catch (err) {
+    await server.close();
+    throw err;
+  }
+  return server;
+}
+
+/** Sends corpus files to a receiver with dcmtk's storescu, trying again while the receiver starts. */
+export async function send(storescu: string, port: number, called: string, files: string[]): Promise<void> {
   for (const f of files) if (!existsSync(f)) throw new Error(`missing corpus file ${f}`);
   let last = "";
   for (let i = 0; i < 20; i++) {
-    const done = spawnSync(storescu, ["-aet", "STORESCU", "-aec", "ARCHIVE", "127.0.0.1", String(port), ...files], { encoding: "utf8", timeout: 120_000 });
-    if (done.status === 0) return server;
+    const done = spawnSync(storescu, ["-aet", "STORESCU", "-aec", called, "127.0.0.1", String(port), ...files], { encoding: "utf8", timeout: 120_000 });
+    if (done.status === 0) return;
     last = `${done.stdout}${done.stderr}`;
     await sleep(500);
   }
-  await server.close();
   throw new Error(`storescu: ${last}`);
 }
 

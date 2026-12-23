@@ -295,6 +295,9 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		// newPlain counts the new instances recording no profile version: the
 		// series and its study are then archived as received (as_received).
 		var newInstances, newBytes, newPlain int64
+		// newJoined and newKept count the new instances joined to their
+		// archived study and the UIDs they kept (tenant.Reception.Joined).
+		var newJoined, newKept int64
 		var confirmed []sqlkit.ArchivedFile
 		var searched []sqlkit.InstanceSearch
 		for _, in := range c.Instances {
@@ -341,6 +344,9 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 			}
 			newInstances++
 			newBytes += in.Size
+			if in.KeptUIDs > 0 {
+				newJoined, newKept = newJoined+1, newKept+int64(in.KeptUIDs)
+			}
 			confirmed = append(confirmed, sqlkit.ArchivedFile{UID: in.SOPInstanceUID, Sum: sqlkit.ToSHA256(sum)})
 			searched = append(searched, sqlkit.InstanceSearch{UID: in.SOPInstanceUID, Row: in.Search})
 		}
@@ -427,8 +433,9 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE receptions SET files_archived = files_archived + ?, bytes_archived = bytes_archived + ?
-			WHERE id = ?`, newInstances, newBytes, c.ReceptionID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE receptions SET files_archived = files_archived + ?, bytes_archived = bytes_archived + ?,
+			files_joined = files_joined + ?, uids_kept = uids_kept + ? WHERE id = ?`,
+			newInstances, newBytes, newJoined, newKept, c.ReceptionID); err != nil {
 			return err
 		}
 		// The reception's progress, when its archived counts moved and an

@@ -1746,6 +1746,7 @@ var textFields = []string{
 	"nopacs.v1.TestWebhookResponse.webhook_id",
 	"nopacs.v1.WebhookDelivery.phrase",
 	"nopacs.v1.WebhookDelivery.event_cursor",
+	"nopacs.v1.WebhookDelivery.webhook_id",
 	"nopacs.v1.ListWebhookDeliveriesRequest.tenant",
 	"nopacs.v1.ListWebhookDeliveriesRequest.name",
 	"nopacs.v1.ListWebhookDeliveriesRequest.page_token",
