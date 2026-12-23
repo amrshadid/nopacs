@@ -186,10 +186,13 @@ class QuarantineServiceServicer:
 
         Role: operator on the tenant; admin on the tenant to name a profile
         version, since a version decides what leaves a file, as a receiver's
-        does.
+        does; admin on the installation to release a file undefaced
+        (release_undefaced), since only that admin sets the tenant's setting
+        deface.
         Audit: one entry in the tenant's log, with the file's id as its object,
         and the mode, the receiver, the storage and profile version named and
-        the reception it joined in details.
+        the reception it joined in details; a release undefaced adds undefaced
+        to the details and its reason to the entry.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid
         (also a mode other than RELEASE_MODE_AS_IS), not found (the tenant has
@@ -202,7 +205,9 @@ class QuarantineServiceServicer:
         receiver that de-identifies and the receiver it runs by archives as
         received; the profile version named does not exist, cannot
         de-identify a receiver's files, or is named through a receiver that
-        archives as received), unavailable (the tenant's database does not answer, or the
+        archives as received; a release undefaced of a file not held
+        QUARANTINE_REASON_DEFACE_FAILED, or into a reception that holds as many
+        files released undefaced as one may, 1024), unavailable (the tenant's database does not answer, or the
         tenant is not ready).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)

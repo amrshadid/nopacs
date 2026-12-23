@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // The notice on every page while nopacs is in prerelease.
 import { Banner } from 'fumadocs-ui/components/banner';
 import { prerelease } from '@/lib/shared';

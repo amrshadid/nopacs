@@ -139,12 +139,23 @@ func (n nextSteps) words() (string, bool) {
 	case v1.QuarantineReason_QUARANTINE_REASON_RECORD_REFUSED:
 		return "The database refused the file's record as not valid, which a retry does not change, so it was held with its bytes. Find what refused it (the record carries no details; ask whoever runs the server), mend it, then release it (" +
 			n.release() + "); if it is refused again it is held again. If it cannot be mended, reject it (" + n.reject() + ").", true
+	case v1.QuarantineReason_QUARANTINE_REASON_LANDING_UNFINISHED:
+		if n.detail("cause") == "no_pixel_data" {
+			return n.onlyReject("Released, this file was checked again and is an image (it has Rows) with no pixel data: its pixels never arrived before the server stopped, and a release would hold it again. Have the sender send it again."), false
+		}
+		return "The server found this file at its start still under the name it had while being written, on a system where a power loss can undo the rename made before the sender was answered. Its sender may have been told it was kept, or may never have finished sending it, and a file cut between two elements reads as a whole one, so the server did not archive it. Look at it with `nopacs quarantine show " +
+			n.tenant + " " + n.id + " --header`: its size, its elements, and for an image its Pixel Data. If it is whole, release it (" + n.release() +
+			"): it is checked as a file just received, archived when it passes and held again when it does not, an image whose pixel data never arrived among them. A file that is not an image, or one cut after its pixels, passes that check, so a release is your judgment that the file is whole: look first. If it is cut short, reject it (" + n.reject() + ") and have the sender send it again.", true
+	case v1.QuarantineReason_QUARANTINE_REASON_JOIN_REFUSED:
+		return "Its receiver joins an application's results to the archived study they were made from, and could not join this file (" + orWord(n.detail("cause"), "no cause recorded") +
+			"): study_unknown is a study the tenant does not hold, study_as_received one that holds data archived as received, instance_exists a SOP Instance UID the tenant holds already, too_many_uids a file of more than 1000 UIDs, no_identity a study that keeps no patient identity, rejection_note a rejection note, which is never joined. Its sender was answered a failure, unless the cause was found only after the file was received (too_many_uids, rejection_note). " +
+			"To file it as a new study, every UID remapped as for any file, release it (" + n.release() + "); otherwise reject it (" + n.reject() + ").", true
 	case v1.QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED:
 		return "Its series must have the face removed (deface required) and could not (" + orWord(n.detail("cause"), "no cause recorded") +
-			"); contours_reference_defaced is an RT Structure Set drawn on a defaced series, whose outline draws the face; awaiting_series is a part too short to be a volume, " +
-			"defaced with the rest of its series when the rest arrives. A release runs defacing again, with the other held parts of its series, and holds them again if it still cannot. " +
-			"To archive it as it came, an admin of the installation lowers the receiver's defacing (`nopacs receiver update " + n.tenant + " " + orWord(n.receiver, "<receiver>") +
-			" --deface on`), then release it (" + n.release() + "); otherwise reject it (" + n.reject() + ").", true
+			"); contours_reference_defaced is an RT Structure Set drawn on a defaced series, whose outline draws the face; contours_unreadable is an RT Structure Set whose references to its series cannot be checked, so it is held as if drawn on a defaced one; awaiting_series is a part too short to be a volume, " +
+			"defaced with the rest of its series when the rest arrives; awaiting_referenced_series is an RT Structure Set whose series is not archived yet, decided when that series comes. A release runs defacing again, with the other held parts of its series, and holds them again if it still cannot. " +
+			"To archive it as it came, with its face, an admin of the installation releases it with `--undefaced --reason TEXT` (`nopacs quarantine release " + n.tenant + " " + n.id +
+			" --undefaced --reason TEXT`), which is audited; otherwise reject it (" + n.reject() + ").", true
 	}
 	return "This client does not know this reason. Read the details above, then release the file (" + n.release() + ") once the cause is mended, or reject it (" + n.reject() + ").", true
 }

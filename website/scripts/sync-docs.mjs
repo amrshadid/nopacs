@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Copies the guides in ../docs, and the conformance statement, into
 // content/docs, where Fumadocs reads them.
 //
@@ -13,8 +15,8 @@
 //     under docs/images is copied to public/images and linked from there, and
 //     a link to any other file of the repository points at it on GitHub.
 // It also writes the navigation (meta.json) from the groups below and the
-// index page that lists them. A page that no group names is shown under
-// "Other pages" and reported, so a new page is never lost.
+// index page that lists them. A page that no group names fails the sync,
+// so a new page is placed in the navigation in the change that adds it.
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -137,6 +139,9 @@ const groups = [
     pages: [
       'api/overview',
       'api/integration',
+      'api/events',
+      'api/python',
+      'api/typescript',
       'reference/api',
       'api/clients',
       'api/reception-walkthrough',
@@ -154,6 +159,7 @@ const groups = [
     pages: [
       'concepts/lifecycle',
       'concepts/security',
+      'concepts/threat-model',
       'concepts/deidentification',
       'reference/deidentification-support',
       'concepts/originals',
@@ -363,11 +369,11 @@ for (const group of groups) {
     placed.add(page);
   }
 }
+// A page in no group is reached only by a link or a search, so a reader
+// browsing the navigation never finds it: it is refused, not listed apart.
 const others = [...names].filter((p) => !placed.has(p)).sort();
-const navigation = others.length
-  ? [...groups, { title: 'Other pages', blurb: 'Pages no group of the navigation names yet.', pages: others }]
-  : groups;
-if (others.length) console.warn(`sync-docs: pages placed in no group: ${others.join(', ')}`);
+if (others.length) problems.push(`pages placed in no group of the navigation: ${others.join(', ')}`);
+const navigation = groups;
 
 if (problems.length) {
   console.error(problems.join('\n'));

@@ -201,6 +201,11 @@ func noteAudit(tenantName string, rcv tenant.Receiver, n tenant.RejectionNote, n
 	if n.Caller.KeyID != "" {
 		d["caller_key_id"] = n.Caller.KeyID
 	}
+	if n.Caller.CertificateSHA256 != "" {
+		// The digest of a public certificate, not a secret: it says which
+		// listed caller, or which stranger, sent the note.
+		d["caller_certificate_sha256"] = n.Caller.CertificateSHA256
+	}
 	return master.AuditEntry{ID: endedAuditID("rejection:" + n.SOPInstanceUID), Time: now, LocalUser: "server",
 		Method: tenant.RejectionAuditMethod(rcv.Type), TenantName: tenantName, Object: "receiver/" + rcv.Name,
 		Outcome: master.OutcomeRefused, Reason: n.Ignored, RemoteAddress: n.Caller.Address, Details: d}

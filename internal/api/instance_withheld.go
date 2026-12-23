@@ -44,8 +44,11 @@ import (
 // nothing is withheld and the catalog is never read. Each series and each
 // instance is read once per request.
 type idWithholder struct {
-	ctx       context.Context
-	masked    bool
+	ctx    context.Context
+	masked bool
+	// totals is set when the tenant's totals are withheld from the caller
+	// (correctionWithholder), so a correction's counts may be too.
+	totals    bool
 	reads     catalogPlaces
 	judged    map[label.Path]bool
 	instances map[instanceAt]bool
@@ -181,6 +184,9 @@ func (w *idWithholder) target(t tenant.CorrectionTarget) *v1.CorrectionTarget {
 // those the tenant archived under; the labels it holds stay.
 func (w *idWithholder) correction(c tenant.Correction, withHolds bool) *v1.Correction {
 	m := correctionMessage(c, withHolds)
+	if w.correctionCountsWithheld(c) {
+		withholdCorrectionCounts(m)
+	}
 	if !w.targetWithheld(c.Target) {
 		return m
 	}

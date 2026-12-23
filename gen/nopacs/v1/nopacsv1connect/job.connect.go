@@ -337,8 +337,9 @@ type JobServiceClient interface {
 	// one kept with the ended job, checked again) and map configuration,
 	// and its units are the ended job's units that failed or were canceled,
 	// and those with a file lost, or skipped as unreadable, too large or in
-	// a directory too wide; each walks its folder again from the start, so
-	// what is already held counts as already held. A listing unit among them
+	// a directory too wide (a dicomdir layout, or earlier versions); each
+	// walks its folder again from the start, so what is already held counts
+	// as already held. A listing unit among them
 	// lists the tree again, but queues no unit for a folder whose unit ended
 	// done in the ended job with nothing to walk again. A file quarantined,
 	// failed or discarded is not retried: it is released, retried or sent
@@ -638,8 +639,9 @@ type JobServiceHandler interface {
 	// one kept with the ended job, checked again) and map configuration,
 	// and its units are the ended job's units that failed or were canceled,
 	// and those with a file lost, or skipped as unreadable, too large or in
-	// a directory too wide; each walks its folder again from the start, so
-	// what is already held counts as already held. A listing unit among them
+	// a directory too wide (a dicomdir layout, or earlier versions); each
+	// walks its folder again from the start, so what is already held counts
+	// as already held. A listing unit among them
 	// lists the tree again, but queues no unit for a folder whose unit ended
 	// done in the ended job with nothing to walk again. A file quarantined,
 	// failed or discarded is not retried: it is released, retried or sent

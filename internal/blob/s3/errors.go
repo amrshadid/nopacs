@@ -103,6 +103,23 @@ func canceled(ctx context.Context, what string) error {
 // what, into one of the port's kinds with a message and a cause that are
 // the driver's own.
 func fail(ctx context.Context, err error, what string) error {
+	out := classify(ctx, err, what)
+	var fe *fault.Error
+	if !errors.As(err, &fe) && ctx.Err() == nil {
+		// An error that already had a kind was counted where it began, and a
+		// call the caller's context ended is not the storage's failure.
+		switch fault.KindOf(out) {
+		case fault.Unavailable:
+			blob.CountFailure(blob.DriverS3, blob.FailureUnavailable)
+		case fault.Internal:
+			blob.CountFailure(blob.DriverS3, blob.FailureInternal)
+		}
+	}
+	return out
+}
+
+// classify is fail without the counting.
+func classify(ctx context.Context, err error, what string) error {
 	var fe *fault.Error
 	switch {
 	case errors.As(err, &fe):

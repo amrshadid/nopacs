@@ -8,6 +8,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/master"
 )
 
@@ -104,7 +105,10 @@ func TestMaskedKeyGetsNoReceivedUIDAfterItsInstanceIsDeleted(t *testing.T) {
 // lists that answer an instance id or a storage key withhold them from a
 // masked key for a series archived as received, marking each left out
 // withheld, and answer them to a person, unmarked: a scrub's findings (id
-// and key), a sample of a storage (key and id), a correction's target and
+// and key), a sample of a storage (which, while the tenant's mask is off,
+// draws from the objects the masked key may read alone, so it holds none
+// of the series and is not marked; with the mask on it holds them, key and
+// id withheld and marked), a correction's target and
 // the UIDs it holds arrivals by, and a resolution
 // of an instance, which answers the masked key unknown, as for a UID never
 // held, so it cannot tell whether a sender's UID is in the archive.
@@ -149,9 +153,14 @@ func TestMaskedKeyGetsNoReceivedUIDFromInstanceLists(t *testing.T) {
 			t.Errorf("a person's sample lacks a key or an id, or is marked withheld: %v", o)
 		}
 	}
+	if got := sample(masked); len(got) != 0 {
+		t.Errorf("with the mask off, the masked key's sample holds %v, want none of what it may not read", got)
+	}
+	c.setSetting(tenantScope("lab1"), settings.Mask, settings.MaskOn)
 	got := sample(masked)
+	c.setSetting(tenantScope("lab1"), settings.Mask, settings.MaskOff)
 	if len(got) == 0 {
-		t.Fatal("the masked key's sample is empty")
+		t.Fatal("with the mask on, the masked key's sample is empty")
 	}
 	for _, o := range got {
 		if o.GetKey() != "" || o.GetInstanceId() != "" || o.GetSha256() == "" || !o.GetWithheld() {

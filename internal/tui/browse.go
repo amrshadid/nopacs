@@ -136,6 +136,19 @@ func sortOnMsg(orders []v1.CatalogOrder) func(*ctx, listScreen, tea.Msg) (listSc
 	}
 }
 
+// withTopics puts a line of a row's topics, in order of name, before its last
+// line (what to do next), when the row has any: the names a person put on it
+// to find it again, which the list's answer carries for the page.
+func withTopics(topics []string, ps []pair) []pair {
+	if len(topics) == 0 {
+		return ps
+	}
+	last := len(ps) - 1
+	out := append([]pair{}, ps[:last]...)
+	out = append(out, pair{"Topics", clean(strings.Join(topics, ", "))})
+	return append(out, ps[last])
+}
+
 // newPatientList makes the list of a tenant's patients; a patient opens on its
 // studies.
 func newPatientList(c *ctx, tenant string) (screen, tea.Cmd) {
@@ -153,12 +166,12 @@ func newPatientList(c *ctx, tenant string) (screen, tea.Cmd) {
 			return nil
 		}
 		s, _ := sel.ref.(*v1.Patient)
-		return paneCard(c, l.paneRoom(c), s.GetLabel(), []pair{
+		return paneCard(c, l.paneRoom(c), s.GetLabel(), withTopics(s.GetTopics(), []pair{
 			{"ID", s.GetId()},
-			{"Holds", num(s.GetStudyCount()) + " " + unitFor(s.GetStudyCount(), "studies") + ", " + num(s.GetInstanceCount()) + " " + unitFor(s.GetInstanceCount(), "instances") + ", " + output.Human(s.GetSizeBytes())},
+			{"Holds", heldText(s.GetCountsWithheld(), num(s.GetStudyCount())+" "+unitFor(s.GetStudyCount(), "studies")+", "+num(s.GetInstanceCount())+" "+unitFor(s.GetInstanceCount(), "instances")+", "+output.Human(s.GetSizeBytes()))},
 			{"Archived", "first " + listTime(s.GetArchiveTime(), c.loc) + ", last " + listTime(s.GetUpdateTime(), c.loc)},
 			{"Next", "enter lists its studies; tab, then download, takes everything it holds; space marks it"},
-		})
+		}))
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return patientsPage(c, l.id, l.gen, token, tenant, orderOf(l))
@@ -197,13 +210,13 @@ func newStudyList(c *ctx, tenant, patient string) (screen, tea.Cmd) {
 		}
 		s, _ := sel.ref.(*v1.Study)
 		w := s.GetValuesWithheld()
-		return paneCard(c, l.paneRoom(c), s.GetLabel(), []pair{
+		return paneCard(c, l.paneRoom(c), s.GetLabel(), withTopics(s.GetTopics(), []pair{
 			{"ID", s.GetId()},
 			{"Study", "date " + output.Value(w, s.GetStudyDate()) + ", modalities " + output.Value(w, strings.Join(s.GetModalities(), ", "))},
-			{"Holds", num(s.GetSeriesCount()) + " series, " + num(s.GetInstanceCount()) + " instance(s), " + output.Human(s.GetSizeBytes())},
+			{"Holds", heldText(s.GetCountsWithheld(), num(s.GetSeriesCount())+" series, "+num(s.GetInstanceCount())+" instance(s), "+output.Human(s.GetSizeBytes()))},
 			{"Kept on", "storage " + output.Dash(s.GetStorage()) + ", received by " + output.Dash(s.GetReceiver())},
 			{"Archived", listTime(s.GetArchiveTime(), c.loc) + "; last file " + listTime(s.GetUpdateTime(), c.loc)},
-		})
+		}))
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return studiesPage(c, l.id, l.gen, token, tenant, patient, orderOf(l))
@@ -247,12 +260,12 @@ func newSeriesList(c *ctx, tenant, patient, study string) (screen, tea.Cmd) {
 		if maskedAsReceived(c, s) {
 			next = "archived as received, so a masked key is shown its row and size but no instances or files; tab then record shows its record"
 		}
-		return paneCard(c, l.paneRoom(c), s.GetLabel(), []pair{
+		return paneCard(c, l.paneRoom(c), s.GetLabel(), withTopics(s.GetTopics(), []pair{
 			{"Series", output.Value(w, s.GetModality()) + " series " + seriesText(s) + ", " + quoted(w, s.GetSeriesDescription())},
-			{"Holds", plural(int(s.GetInstanceCount()), "instance") + ", " + output.Human(s.GetSizeBytes())},
+			{"Holds", heldText(s.GetCountsWithheld(), num(s.GetInstanceCount())+" "+unitFor(s.GetInstanceCount(), "instances")+", "+output.Human(s.GetSizeBytes()))},
 			{"Kept on", "storage " + output.Dash(s.GetStorage()) + ", received by " + output.Dash(s.GetReceiver())},
 			{"Archived", listTime(s.GetArchiveTime(), c.loc) + "; " + next},
-		})
+		}))
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return seriesPage(c, l.id, l.gen, token, tenant, patient, study)
@@ -421,7 +434,7 @@ func seriesPanels(c *ctx, s *v1.Series) []panelSpec {
 	return []panelSpec{
 		rowsPanel(c, "Series", []pair{{"Description", output.Value(w, s.GetSeriesDescription())}, {"Modality", output.Value(w, s.GetModality())},
 			{"Number", seriesText(s)}}),
-		rowsPanel(c, "Size", []pair{{"Instances", num(s.GetInstanceCount())}, {"Size", output.Human(s.GetSizeBytes())}}),
+		rowsPanel(c, "Size", []pair{{"Instances", heldCount(s.GetInstanceCount(), s.GetCountsWithheld())}, {"Size", heldSize(s.GetSizeBytes(), s.GetCountsWithheld())}}),
 		rowsPanel(c, "Kept", []pair{{"Storage", s.GetStorage()}, {"Receiver", s.GetReceiver()}}),
 		rowsPanel(c, "Dates", madePairsAs(c, "Archived", s.GetArchiveTime(), s.GetUpdateTime())),
 		rowsPanel(c, "Defacing", defacingPairs(s.GetDefacing())),

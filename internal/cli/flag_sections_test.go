@@ -91,7 +91,8 @@ func TestSenderAndStorageHelpGroupFlags(t *testing.T) {
 		for heading, flags := range c.sections {
 			body := sectionOf(help, heading)
 			for _, f := range flags {
-				if !strings.Contains(body, f+" ") && !strings.Contains(body, f+"\n") {
+				// A boolean flag is printed as --flag[=true|false].
+				if !strings.Contains(body, f+" ") && !strings.Contains(body, f+"\n") && !strings.Contains(body, f+"[") {
 					t.Errorf("%v: %s is not under %q:\n%s", c.args, f, heading, body)
 				}
 			}

@@ -128,11 +128,13 @@ type rerunState struct {
 // and "" when the newer is at least as strict everywhere. A looser version
 // would need the original, which de-identified data does not keep.
 //
-// Pixel rules stay in both layers on purpose: a newer version with pixel
-// rules is refused before this is asked (receive.TightenPixelRules), since a
-// rewrite cannot fill pixels again, so only the older version, the first
-// layer, can carry them, and the stack's rule that a layer above the first
-// has none is never reached.
+// The newer version's pixel rules are left out of the comparison: the
+// stack's rule that a layer above the first has none says that a layer's
+// rule would replace the fill of the layers below, and a newer version with
+// pixel rules is asked here only over an older one with none
+// (receive.TightenPixelRules), which fills nothing; its rules are then made
+// over the pixels as received, as a reception under it makes them
+// (pixelsAsReceived). The older version's stay in the first layer.
 func (j *judge) loosens(older, newer tenant.ProfileRef) string {
 	key := [2]tenant.ProfileRef{older, newer}
 	if c, ok := j.rr.loosening[key]; ok {
@@ -141,7 +143,7 @@ func (j *judge) loosens(older, newer tenant.ProfileRef) string {
 	code := ""
 	_, problems := profile.Stack(
 		profile.Layer{Kind: profile.LayerTenant, Name: older.String(), Expanded: j.expanded[older]},
-		profile.Layer{Kind: profile.LayerReceiver, Name: newer.String(), Expanded: j.expanded[newer]})
+		profile.Layer{Kind: profile.LayerReceiver, Name: newer.String(), Expanded: withoutPixelRules(j.expanded[newer])})
 	if len(problems) > 0 {
 		code = string(problems[0].Code)
 	}
@@ -184,8 +186,11 @@ func (j *judge) rerun(ctx context.Context, in tenant.SeriesInstance, file []byte
 		return nil
 	}
 	// The pixel rules of the version that made the file were applied when
-	// it was archived; only a newer version's would need the pixels again.
-	if older != newer && len(j.expanded[newer].GetPixelRules()) > 0 {
+	// it was archived, so its pixels are not those received: a newer
+	// version's rules, stacked over the base as a reception runs them, are
+	// made over the archived pixels only when the older version has none of
+	// its own (pixelsAsReceived).
+	if older != newer && len(j.pixelRules[newer]) > 0 && len(j.expanded[older].GetPixelRules()) > 0 {
 		refuse(detailPixelRules, "deid_failed", receive.TightenPixelRules)
 		return nil
 	}
@@ -196,7 +201,11 @@ func (j *judge) rerun(ctx context.Context, in tenant.SeriesInstance, file []byte
 	newCheck := func(maxFileBytes int64) receive.Checker { return check.New(check.Options{MaxFileBytes: maxFileBytes}) }
 	t, err := receive.TightenFile(ctx, newEn, oldEn, file, facts.rec, receive.TightenOptions{HeaderLimit: j.headerLimit, Check: newCheck,
 		Memory: j.memory, Keyed: j.keyed, PatientLabel: j.patient, StudyLabel: j.rr.series.Study, SeriesLabel: j.rr.series.Series,
-		Rules: j.rules[newer], OlderRules: j.rules[older]})
+		Rules: j.rules[newer], OlderRules: j.rules[older], PixelLimit: j.pixelLimit,
+		PixelsAsReceived: func(ctx context.Context, a receive.ArchivedImage) (string, error) {
+			return j.pixelsAsReceived(ctx, in, older, newer, facts, a)
+		},
+		DefacingMethod: j.defacingMethod})
 	if err != nil {
 		return fault.New(fault.KindOf(err), fault.Message(err))
 	}

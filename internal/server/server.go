@@ -21,6 +21,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
 )
@@ -132,9 +133,9 @@ type Config struct {
 	// DataDir is the installation's data directory; the local socket is
 	// <DataDir>/run/nopacs.sock.
 	DataDir string
-	// Lock is the hold on DataDir taken by TakeLock. The server releases it
+	// Lock is the hold on DataDir taken by installation.TakeLock. The server releases it
 	// last, after everything else is closed.
-	Lock *Lock
+	Lock *installation.Lock
 	// Listen is the network address, HOST:PORT; empty for no network
 	// listener. Without TLSCert and TLSKey only a loopback address is
 	// accepted.
@@ -205,6 +206,10 @@ type Config struct {
 	// server reads it at most every rulesRefresh. Nil applies
 	// DefaultAccessRules: no proxy trusted, every network allowed.
 	AccessRules func(ctx context.Context) (AccessRules, error)
+	// Blocks holds the counts and the blocks of failed calls, shared with
+	// the API that lists and lifts the blocks. Nil gives the server tables
+	// of its own, which nothing else reaches.
+	Blocks *Blocks
 
 	// DefaultDeadline, MaxDeadline and BodyReadTimeout replace the
 	// constants of the same names; zero keeps them. Tests shorten them.
@@ -322,7 +327,7 @@ func New(cfg Config) (*Server, error) {
 		s.log = slog.New(slog.DiscardHandler)
 		s.cors.log = s.log
 	}
-	s.guard = newGuard(cfg.AccessRules, s.log)
+	s.guard = newGuard(cfg.AccessRules, s.log, cfg.Blocks)
 	if cfg.TLSCert != "" {
 		certs, err := loadCertFiles(cfg.TLSCert, cfg.TLSKey, s.log)
 		if err != nil {

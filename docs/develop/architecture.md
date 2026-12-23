@@ -125,7 +125,10 @@ Each part is documented where it lives:
   and what they share, [sqlkit](../../internal/driver/sqlkit/doc.go); storages
   [dir](../../internal/blob/dir/doc.go) and [s3](../../internal/blob/s3/doc.go).
 - **The server**: [server](../../internal/server/doc.go) (listeners, limits, the
-  request path), [access](../../internal/access/doc.go) (keys, grants, the check, the
+  request path), [installation](../../internal/installation/doc.go) (an installation's
+  data directory: its id, its lock, its private directories, the check of its key file;
+  apart from the server so backup and key rotation do not link it),
+  [access](../../internal/access/doc.go) (keys, grants, the check, the
   audit), [api](../../internal/api/doc.go) with [codes](../../internal/api/codes/doc.go),
   [dicomweb](../../internal/dicomweb/doc.go) (the protocol without the archive),
   [checkedread](../../internal/checkedread/doc.go) (bytes checked as they are read),

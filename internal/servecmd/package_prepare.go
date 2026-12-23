@@ -96,8 +96,8 @@ func (t *tenantPackages) prepare(ctx context.Context, deps *transferDeps, ids []
 	defer stores.Close()
 	values := deps.values.OnTenant(t.st)
 	p, err := packaging.NewPreparer(packaging.PrepareConfig{
-		DB: t.st, Source: stores, Catalog: t.st, Decode: deps.reads, Open: t.open,
-		MaxBytes: values.DownloadPackageBytes, MaxPrepared: values.DownloadPreparedBytes, Reserve: deps.values.Reserve, Now: t.w.now, Log: t.log,
+		DB: t.st, Source: stores, Catalog: t.st, Headers: packaging.StoresHeaders(stores), HeaderLimit: deps.values.HeaderLimit, Decode: deps.reads, Open: t.open,
+		Quota: values.QuotaBounds, Use: t.quotaUse, MaxBytes: values.DownloadPackageBytes, MaxPrepared: values.DownloadPreparedBytes, Reserve: deps.values.Reserve, Now: t.w.now, Log: t.log,
 	})
 	if err != nil {
 		return err
@@ -155,7 +155,7 @@ func (t *tenantPackages) removeOne(ctx context.Context, c tenant.PreparedCopy, n
 	}
 	audit := serverAudit(t.name, removePreparedMethod, c.ID, now)
 	audit.Details = map[string]string{"why": c.Why, "storage": c.Storage, "files": strconv.Itoa(n)}
-	return t.st.RecordPreparedRemoved(ctx, c.ID, audit)
+	return t.st.RecordPreparedRemoved(ctx, c.ID, c.Storage, audit)
 }
 
 // RecordPreparedMember asks the fence, then records.
@@ -200,9 +200,19 @@ func (d fencedDB) EndExpiredStudyLinks(ctx context.Context, now time.Time, limit
 }
 
 // RecordPreparedRemoved asks the fence, then records the removal.
-func (d fencedDB) RecordPreparedRemoved(ctx context.Context, id string, audit master.AuditEntry) error {
+func (d fencedDB) RecordPreparedRemoved(ctx context.Context, id, storage string, audit master.AuditEntry) error {
 	if err := d.fence(); err != nil {
 		return err
 	}
-	return d.tenantDB.RecordPreparedRemoved(ctx, id, audit)
+	return d.tenantDB.RecordPreparedRemoved(ctx, id, storage, audit)
+}
+
+// quotaUse reads what the tenant holds against its quota, from its database's
+// own running totals.
+func (t *tenantPackages) quotaUse(ctx context.Context) (tenant.QuotaUse, error) {
+	q, ok := t.st.(tenant.Quotas)
+	if !ok {
+		return tenant.QuotaUse{}, fault.New(fault.Internal, "the tenant's database keeps no counts of its use")
+	}
+	return q.QuotaUse(ctx)
 }

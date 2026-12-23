@@ -33,15 +33,18 @@ type refInfo struct {
 }
 
 // infoOf reads the counts of a catalog or search row: a patient, a study, a
-// series or one instance's header.
+// series or one instance's header. A row whose counts the server withheld
+// (counts_withheld, to a key that reads only de-identified data) is not
+// known: its zeros are no count, and a total over it would say less than
+// the rows hold.
 func infoOf(row any) refInfo {
 	switch r := row.(type) {
 	case *v1.Patient:
-		return refInfo{r.GetInstanceCount(), r.GetSizeBytes(), true}
+		return refInfo{r.GetInstanceCount(), r.GetSizeBytes(), !r.GetCountsWithheld()}
 	case *v1.Study:
-		return refInfo{r.GetInstanceCount(), r.GetSizeBytes(), true}
+		return refInfo{r.GetInstanceCount(), r.GetSizeBytes(), !r.GetCountsWithheld()}
 	case *v1.Series:
-		return refInfo{r.GetInstanceCount(), r.GetSizeBytes(), true}
+		return refInfo{r.GetInstanceCount(), r.GetSizeBytes(), !r.GetCountsWithheld()}
 	case *v1.InstanceMetadata:
 		return refInfo{1, r.GetSizeBytes(), true}
 	}

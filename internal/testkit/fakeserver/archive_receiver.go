@@ -4,6 +4,7 @@ package fakeserver
 
 import (
 	"context"
+	"slices"
 	"strconv"
 
 	"google.golang.org/protobuf/proto"
@@ -150,6 +151,9 @@ func (h receiverHandler) CreateReceiver(_ context.Context, req *v1.CreateReceive
 		if r.Naming, err = checkedNaming(in.GetNaming(), in.GetImporter()); err != nil {
 			return nil, err
 		}
+		if err := identifyingRefusal(r, req.GetAllowIdentifyingLabels()); err != nil {
+			return nil, err
+		}
 	}
 	if r.GetDimse() != nil {
 		r.GetDimse().Port = s.chosenPort(req.GetTenant(), r.GetDimse())
@@ -288,6 +292,10 @@ func (h receiverHandler) UpdateReceiver(_ context.Context, req *v1.UpdateReceive
 			next.GetDimse().SopClasses = in.GetDimse().GetSopClasses()
 		case "dimse.transfer_syntaxes":
 			next.GetDimse().TransferSyntaxes = in.GetDimse().GetTransferSyntaxes()
+		case "dimse.accept_unknown_classes":
+			next.GetDimse().AcceptUnknownClasses = in.GetDimse().GetAcceptUnknownClasses()
+		case "dimse.accept_unknown_syntaxes":
+			next.GetDimse().AcceptUnknownSyntaxes = in.GetDimse().GetAcceptUnknownSyntaxes()
 		case "dimse.query_retrieve":
 			next.GetDimse().QueryRetrieve = in.GetDimse().GetQueryRetrieve()
 			if err := s.checkQR(req.GetTenant(), next); err != nil {
@@ -319,6 +327,13 @@ func (h receiverHandler) UpdateReceiver(_ context.Context, req *v1.UpdateReceive
 			if !setImportField(next, in.GetImporter(), p) {
 				return nil, fault.New(fault.Invalid, "update_mask: "+p+" names no field that can change")
 			}
+		}
+	}
+	// Judged on the receiver as the whole change leaves it, as the server
+	// judges it.
+	if slices.Contains(paths, "naming") {
+		if err := identifyingRefusal(next, req.GetAllowIdentifyingLabels()); err != nil {
+			return nil, err
 		}
 	}
 	if req.GetValidateOnly() {

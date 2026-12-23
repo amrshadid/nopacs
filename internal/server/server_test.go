@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -26,7 +25,7 @@ import (
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
-	"github.com/amrshadid/nopacs/internal/fault"
+	instdir "github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
 	"github.com/amrshadid/nopacs/internal/randid"
@@ -546,31 +545,6 @@ func TestListenRules(t *testing.T) {
 	}
 }
 
-// TestLock guards one server per data directory within one process: a second
-// lock on a data directory is refused, naming the holder's process, and once
-// released the directory can be locked again. (The process-level test with
-// signal 9 is in package servecmd.)
-func TestLock(t *testing.T) {
-	dir := shortTempDir(t)
-	l, err := server.TakeLock(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = server.TakeLock(dir)
-	if fault.KindOf(err) != fault.Conflict || !contains(err.Error(), "process "+strconv.Itoa(os.Getpid())) {
-		t.Fatalf("a second lock: %v", err)
-	}
-	if err := l.Release(); err != nil {
-		t.Fatal(err)
-	}
-	l2, err := server.TakeLock(dir)
-	if err != nil {
-		t.Fatalf("relocking after release: %v", err)
-	}
-	_ = l2.Release()
-	_ = l.Release()
-}
-
 // TestSocketPrivate guards the local socket's guards on this system: the
 // directory is mode 0700 and the socket 0600 (Unix), a directory others can
 // enter is refused at start, and a peer who is not the server's user is
@@ -580,8 +554,8 @@ func TestSocketPrivate(t *testing.T) {
 		t.Skip("modes do not apply; the access list is set by EnsurePrivateDir")
 	}
 	e := newEnv(t, options{noNetwork: true})
-	run, _ := os.Stat(server.RunDir(e.dir))
-	sock, _ := os.Lstat(server.SocketPath(e.dir))
+	run, _ := os.Stat(instdir.RunDir(e.dir))
+	sock, _ := os.Lstat(instdir.SocketPath(e.dir))
 	if run.Mode().Perm() != 0o700 || sock.Mode().Perm() != 0o600 {
 		t.Fatalf("run/ is %v and the socket %v", run.Mode().Perm(), sock.Mode().Perm())
 	}
@@ -599,13 +573,13 @@ func TestSocketPrivate(t *testing.T) {
 
 	// A run directory others may enter is refused at start.
 	dir := shortTempDir(t)
-	if err := os.Mkdir(server.RunDir(dir), 0o755); err != nil { //nolint:gosec // G301: an open directory is what the test shows refused.
+	if err := os.Mkdir(instdir.RunDir(dir), 0o755); err != nil { //nolint:gosec // G301: an open directory is what the test shows refused.
 		t.Fatal(err)
 	}
-	if err := os.Chmod(server.RunDir(dir), 0o755); err != nil { //nolint:gosec // G302: as above.
+	if err := os.Chmod(instdir.RunDir(dir), 0o755); err != nil { //nolint:gosec // G302: as above.
 		t.Fatal(err)
 	}
-	if _, err := server.TakeLock(dir); err == nil || !contains(err.Error(), "chmod 700") {
+	if _, err := instdir.TakeLock(dir); err == nil || !contains(err.Error(), "chmod 700") {
 		t.Fatalf("a run directory of mode 0755 was accepted: %v", err)
 	}
 }
@@ -619,10 +593,10 @@ func TestStaleSocket(t *testing.T) {
 		t.Skip("socket files are not left behind the same way on Windows")
 	}
 	dir := shortTempDir(t)
-	if err := server.EnsurePrivateDir(server.RunDir(dir)); err != nil {
+	if err := instdir.EnsurePrivateDir(instdir.RunDir(dir)); err != nil {
 		t.Fatal(err)
 	}
-	path := server.SocketPath(dir)
+	path := instdir.SocketPath(dir)
 	ln, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)
@@ -639,10 +613,10 @@ func TestStaleSocket(t *testing.T) {
 
 	// A live socket another process (here, another listener) answers on.
 	dir2 := shortTempDir(t)
-	if err := server.EnsurePrivateDir(server.RunDir(dir2)); err != nil {
+	if err := instdir.EnsurePrivateDir(instdir.RunDir(dir2)); err != nil {
 		t.Fatal(err)
 	}
-	live, err := net.Listen("unix", server.SocketPath(dir2))
+	live, err := net.Listen("unix", instdir.SocketPath(dir2))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -662,16 +636,16 @@ func TestStaleSocket(t *testing.T) {
 
 	// A regular file in the socket's place.
 	dir3 := shortTempDir(t)
-	if err := server.EnsurePrivateDir(server.RunDir(dir3)); err != nil {
+	if err := instdir.EnsurePrivateDir(instdir.RunDir(dir3)); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(server.SocketPath(dir3), []byte("keep me"), 0o600); err != nil {
+	if err := os.WriteFile(instdir.SocketPath(dir3), []byte("keep me"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := startIn(t, dir3); err == nil || !contains(err.Error(), "not a socket") {
 		t.Fatalf("a regular file in the socket's place: %v", err)
 	}
-	if b, _ := os.ReadFile(server.SocketPath(dir3)); string(b) != "keep me" {
+	if b, _ := os.ReadFile(instdir.SocketPath(dir3)); string(b) != "keep me" {
 		t.Fatal("a regular file was removed")
 	}
 }
@@ -711,7 +685,7 @@ func startIn(t *testing.T, dir string) error {
 // build makes a server over a fresh master in dir, without starting it.
 func build(t *testing.T, dir string) (*server.Server, *access.Access, error) {
 	t.Helper()
-	lock, err := server.TakeLock(dir)
+	lock, err := instdir.TakeLock(dir)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -880,7 +854,7 @@ func (f factsTable) Requirement(procedure string, msg proto.Message) (access.Req
 // is never asked for a caller who is not authenticated.
 func TestTableFactsReachAudit(t *testing.T) {
 	dir := shortTempDir(t)
-	lock, err := server.TakeLock(dir)
+	lock, err := instdir.TakeLock(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

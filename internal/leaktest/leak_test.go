@@ -112,8 +112,8 @@ func TestSearchFindsEveryVariant(t *testing.T) {
 // server.
 func TestCallsMatchTheContract(t *testing.T) {
 	w := &world{tenant: "lab1", other: "lab2", quarantined: []string{"q1", "q2"}, receptions: []string{"r1"}, jobID: "j1", holdID: "h1", own: []byte("x"), profile: profileDocument()}
-	w.deid = seriesRef{"pat-a", "stu-a", "ser-a", "i1", "1.2.3", "1.2.4"}
-	w.raw = seriesRef{"pat-b", "stu-b", "ser-b", "i2", "1.2.5", "1.2.6"}
+	w.deid = seriesRef{"pat-a", "stu-a", "ser-a", "i1", "1.2.3", "1.2.4", "1.2.7", "CT"}
+	w.raw = seriesRef{"pat-b", "stu-b", "ser-b", "i2", "1.2.5", "1.2.6", "1.2.8", "CT"}
 	known := contract()
 	covered := map[string]bool{}
 	for _, c := range apiCalls(w) {
@@ -140,10 +140,15 @@ func TestCallsMatchTheContract(t *testing.T) {
 // held back by the check after; masked keys of every grant level then call
 // every method of the API, the DICOMweb and download routes and every command
 // of the command line, with answers, refusals and not-found errors, as
-// written and as JSON. No original value of any file may appear, plain or in
-// a variant, in an answer, an error and its details, the server's log, the
-// audit log (through the API and in the database), the event feed (through
-// the API and in the database), or the command line's output.
+// written and as JSON. Two rejection notes reach the receiver that
+// de-identifies: one naming an instance of another study, and one that hides
+// an image of its own study, which the keys then ask for. No original value
+// of any file may appear, plain or in a variant, in an answer, an error and
+// its details, the server's log, the audit log (through the API and in the
+// database), the event feed (through the API and in the database), or the
+// command line's output; nor, of a file that was de-identified, in any row of
+// the tenant's database, read on SQLite or, when NOPACS_TEST_POSTGRES names
+// a server, on Postgres.
 func TestSeededIdentifiersReachNoSurface(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the programs and runs a server, receives files over the network and runs the command line a thousand times; left out under -short")
@@ -155,8 +160,11 @@ func TestSeededIdentifiersReachNoSurface(t *testing.T) {
 		writeSeed(t, dir, &all[i])
 	}
 	note := noteSeed()
-	writeNote(t, dir, &note, all[0])
-	all = append(all, note)
+	writeNote(t, dir, &note, all[0], false)
+	hidden, hiding := hiddenSeed(), hidingNoteSeed()
+	writeSeed(t, dir, &hidden)
+	writeNote(t, dir, &hiding, hidden, true)
+	all = append(all, note, hidden, hiding)
 	s := newSite(t, bin)
 	w := s.setUp(t, all)
 	needles := needlesOf(all)
@@ -205,13 +213,15 @@ func TestSeededIdentifiersReachNoSurface(t *testing.T) {
 	s.stop()
 	addLog(rec, s.log.String(), keysFrom)
 	checkLogCopies(t, s)
-	readDatabases(t, s, rec)
+	readDatabases(t, s, w, rec)
+	checkTenantRows(t, s, w, all, needles)
 
 	rec.mu.Lock()
 	items := append([]surface(nil), rec.items...)
 	rec.mu.Unlock()
 	dump(t, items)
 	checkReached(t, items)
+	checkHiddenAnswers(t, items, w)
 	control(t, s, w, needles)
 	found := search(items, needles)
 	byGroup := map[string][]finding{}

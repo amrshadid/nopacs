@@ -329,6 +329,15 @@ def render_front(nifti, threshold=None, size=512):
     the Otsu level when None, smoothed and cut at one half); the depth of its
     nearest point along each ray is lit from the camera's upper left, as a
     surface rendering of a scan is."""
+    return render_view(nifti, "front", threshold, size)
+
+
+def render_view(nifti, view, threshold=None, size=512):
+    """render_front's view of the skin surface from the front ("front"), or
+    from the patient's right or left side ("right", "left"): a profile shows
+    the cheeks, the jaw and the ears, which the front view sees edge on. The
+    face is to the viewer's right in the right profile and to the left in
+    the left one, as a viewer standing at that side sees it."""
     import nibabel as nib
     from nibabel.processing import resample_to_output
     from scipy import ndimage as ndi
@@ -349,6 +358,17 @@ def render_front(nifti, threshold=None, size=512):
     head = ndi.binary_closing(head, iterations=2)
     head = np.stack([ndi.binary_fill_holes(sl) for sl in head])
     head = np.stack([ndi.binary_fill_holes(head[:, sl]) for sl in range(head.shape[1])], axis=1)
+    # The grid is turned so that the camera looks along -y of the turned
+    # grid: (x, y, z) for the front; (y, x, z) for a side, x reversed for the
+    # left, and y reversed for the right so that the mirror below, which puts
+    # patient right on the viewer's left in the front view, puts the face on
+    # the viewer's right.
+    if view == "right":
+        head = head.transpose(1, 0, 2)[::-1]
+    elif view == "left":
+        head = head[::-1].transpose(1, 0, 2)
+    elif view != "front":
+        raise ValueError("render_view: no view %r" % view)
     smooth = ndi.gaussian_filter(head.astype(np.float32), 1.5)
     # The nearest point of the iso-surface along each ray from the front (the
     # last voxel along y above one half, refined by linear interpolation).

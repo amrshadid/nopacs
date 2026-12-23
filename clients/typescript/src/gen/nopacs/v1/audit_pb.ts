@@ -19,7 +19,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/audit.proto.
  */
 export const file_nopacs_v1_audit: GenFile = /*@__PURE__*/
-  fileDesc("ChVub3BhY3MvdjEvYXVkaXQucHJvdG8SCW5vcGFjcy52MSKPAwoKQXVkaXRFbnRyeRIKCgJpZBgBIAEoCRIoCgR0aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZrZXlfaWQYAyABKAkSFQoNbG9jYWxfdXNlcl9pZBgEIAEoCRIWCg5jbGllbnRfYWRkcmVzcxgFIAEoCRIOCgZtZXRob2QYBiABKAkSDgoGdGVuYW50GAcgASgJEg4KBm9iamVjdBgIIAEoCRIoCgdvdXRjb21lGAkgASgOMhcubm9wYWNzLnYxLkF1ZGl0T3V0Y29tZRISCgpyZXF1ZXN0X2lkGAogASgJEjMKB2RldGFpbHMYCyADKAsyIi5ub3BhY3MudjEuQXVkaXRFbnRyeS5EZXRhaWxzRW50cnkSDgoGcmVhc29uGAwgASgJEgwKBHJlYWQYDSABKAgSCwoDc2VxGA4gASgDEg4KBnNlYWxlZBgPIAEoCBouCgxEZXRhaWxzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASLLAgoXTGlzdEF1ZGl0RW50cmllc1JlcXVlc3QSHwoFc2NvcGUYASABKAsyEC5ub3BhY3MudjEuU2NvcGUSDgoGa2V5X2lkGAIgASgJEigKB291dGNvbWUYAyABKA4yFy5ub3BhY3MudjEuQXVkaXRPdXRjb21lEi4KCnN0YXJ0X3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglwYWdlX3NpemUYBiABKAUSEgoKcGFnZV90b2tlbhgHIAEoCRIVCg1leGNsdWRlX3JlYWRzGAggASgIEhIKCnJlcXVlc3RfaWQYCSABKAkSFQoNb2JqZWN0X3ByZWZpeBgKIAEoCRIOCgZtZXRob2QYCyABKAkiWwoYTGlzdEF1ZGl0RW50cmllc1Jlc3BvbnNlEiYKB2VudHJpZXMYASADKAsyFS5ub3BhY3MudjEuQXVkaXRFbnRyeRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkqegoMQXVkaXRPdXRjb21lEh0KGUFVRElUX09VVENPTUVfVU5TUEVDSUZJRUQQABIWChJBVURJVF9PVVRDT01FX0RPTkUQARIZChVBVURJVF9PVVRDT01FX1JFRlVTRUQQAhIYChRBVURJVF9PVVRDT01FX0ZBSUxFRBADMnAKDEF1ZGl0U2VydmljZRJgChBMaXN0QXVkaXRFbnRyaWVzEiIubm9wYWNzLnYxLkxpc3RBdWRpdEVudHJpZXNSZXF1ZXN0GiMubm9wYWNzLnYxLkxpc3RBdWRpdEVudHJpZXNSZXNwb25zZSIDkAIBYgZwcm90bzM", [file_google_protobuf_timestamp, file_nopacs_v1_scope]);
+  fileDesc("ChVub3BhY3MvdjEvYXVkaXQucHJvdG8SCW5vcGFjcy52MSKjAwoKQXVkaXRFbnRyeRIKCgJpZBgBIAEoCRIoCgR0aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZrZXlfaWQYAyABKAkSFQoNbG9jYWxfdXNlcl9pZBgEIAEoCRIWCg5jbGllbnRfYWRkcmVzcxgFIAEoCRIOCgZtZXRob2QYBiABKAkSDgoGdGVuYW50GAcgASgJEg4KBm9iamVjdBgIIAEoCRIoCgdvdXRjb21lGAkgASgOMhcubm9wYWNzLnYxLkF1ZGl0T3V0Y29tZRISCgpyZXF1ZXN0X2lkGAogASgJEjMKB2RldGFpbHMYCyADKAsyIi5ub3BhY3MudjEuQXVkaXRFbnRyeS5EZXRhaWxzRW50cnkSDgoGcmVhc29uGAwgASgJEgwKBHJlYWQYDSABKAgSCwoDc2VxGA4gASgDEg4KBnNlYWxlZBgPIAEoCBISCgpjbGllbnRfcnVuGBAgASgJGi4KDERldGFpbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIssCChdMaXN0QXVkaXRFbnRyaWVzUmVxdWVzdBIfCgVzY29wZRgBIAEoCzIQLm5vcGFjcy52MS5TY29wZRIOCgZrZXlfaWQYAiABKAkSKAoHb3V0Y29tZRgDIAEoDjIXLm5vcGFjcy52MS5BdWRpdE91dGNvbWUSLgoKc3RhcnRfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXBhZ2Vfc2l6ZRgGIAEoBRISCgpwYWdlX3Rva2VuGAcgASgJEhUKDWV4Y2x1ZGVfcmVhZHMYCCABKAgSEgoKcmVxdWVzdF9pZBgJIAEoCRIVCg1vYmplY3RfcHJlZml4GAogASgJEg4KBm1ldGhvZBgLIAEoCSJbChhMaXN0QXVkaXRFbnRyaWVzUmVzcG9uc2USJgoHZW50cmllcxgBIAMoCzIVLm5vcGFjcy52MS5BdWRpdEVudHJ5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSp6CgxBdWRpdE91dGNvbWUSHQoZQVVESVRfT1VUQ09NRV9VTlNQRUNJRklFRBAAEhYKEkFVRElUX09VVENPTUVfRE9ORRABEhkKFUFVRElUX09VVENPTUVfUkVGVVNFRBACEhgKFEFVRElUX09VVENPTUVfRkFJTEVEEAMycAoMQXVkaXRTZXJ2aWNlEmAKEExpc3RBdWRpdEVudHJpZXMSIi5ub3BhY3MudjEuTGlzdEF1ZGl0RW50cmllc1JlcXVlc3QaIy5ub3BhY3MudjEuTGlzdEF1ZGl0RW50cmllc1Jlc3BvbnNlIgOQAgFiBnByb3RvMw", [file_google_protobuf_timestamp, file_nopacs_v1_scope]);
 
 /**
  * AuditEntry records one request: when, who, from where, what, and how it
@@ -115,7 +115,9 @@ export type AuditEntry = Message<"nopacs.v1.AuditEntry"> & {
    * What each method's comment says it records, beside the object: a
    * database type, a scope, a previous and a new role, the filters of a
    * listing, the fields a change of configuration replaced before and
-   * after. Keys are short lowercase words. Values are never a secret.
+   * after. Keys are short lowercase words. Values are never a secret. The
+   * reads of a download carry download, with the id the client sent in the
+   * Nopacs-Download header.
    *
    * @generated from field: map<string, string> details = 11;
    */
@@ -156,6 +158,21 @@ export type AuditEntry = Message<"nopacs.v1.AuditEntry"> & {
    * @generated from field: bool sealed = 15;
    */
   sealed: boolean;
+
+  /**
+   * The run the caller said the request belongs to, in the request header
+   * Nopacs-Client-Run (an assistant's session, a pipeline's run): 1 to 128
+   * bytes of printable ASCII, a request with any other value refused as
+   * invalid. It is the caller's claim, never checked and never used to
+   * judge access, a grant, the mask or a refusal: it helps an admin find
+   * a run's entries, and proves nothing of who made them, which key_id
+   * says. Empty when none was sent, and for an entry whose method's own
+   * details left it no room. It is kept among the entry's details as
+   * client_run, which details leaves out here.
+   *
+   * @generated from field: string client_run = 16;
+   */
+  clientRun: string;
 };
 
 /**

@@ -57,8 +57,12 @@ silently lacks what was asked for. The refusal names the UID's place in your lis
 **The set is one moment of the catalog.** What is archived, replaced or deleted
 while the snapshot is made is wholly in or wholly out, and the moment is written
 down as its time. A create that is cut off leaves nothing behind. One whose answer
-was lost may have been made: look at `nopacs dataset snapshot list lab1` before
-trying again, which would make a second one.
+was lost may have been made. Send the request with an `idempotency_key` (the API's
+field, `--idempotency-key` on the command line; 1 to 64 of A-Z, a-z, 0-9, `.`, `_`, `:` and `-`) and send it again with the same key:
+within 24 hours the second request is answered the snapshot the first made, and
+another request under the key is refused as `IDEMPOTENCY_KEY_REUSED`
+([idempotency keys](../api/overview.md#idempotency-keys)). Without a key, look at
+`nopacs dataset snapshot list lab1` before trying again, which would make a second one.
 
 The description is shown to every reader of the tenant: put no patient's name
 in it.
@@ -248,3 +252,30 @@ be undone.
   and the digest of what matters elsewhere too.
 - **Copying or moving data to [another tenant](transferring.md)** does not carry
   it. After a move its instances are withdrawn here. The plan of a transfer says so.
+
+## From Python and TypeScript
+
+`DatasetService` makes the same snapshot the command makes: from a search at a level, with a description. Its members and digest are in the answer. In both blocks `client` is made as the guides' [connect](../api/python.md#connect) section ([in TypeScript](../api/typescript.md#connect)) shows, from the variables of the command line. The full task is in the guides: [Python](../api/python.md), [TypeScript](../api/typescript.md).
+
+### Python
+
+```python
+from nopacs.v1 import dataset_pb2, search_pb2
+
+made = client.datasets.CreateDataset(dataset_pb2.CreateDatasetRequest(
+    tenant="lab1", search='Modality == "CT"', level=search_pb2.SEARCH_LEVEL_STUDY,
+    description="lung model v3"))
+print(made.dataset.id, made.dataset.members, "instances, digest", made.dataset.digest)
+```
+
+### TypeScript
+
+```ts
+import { SearchLevel } from "nopacs/gen/search_pb";
+
+const made = await client.datasets.createDataset({
+  tenant: "lab1", search: 'Modality == "CT"', level: SearchLevel.STUDY,
+  description: "lung model v3",
+});
+console.log(made.dataset?.id, made.dataset?.members, "instances, digest", made.dataset?.digest);
+```

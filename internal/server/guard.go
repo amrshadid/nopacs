@@ -70,17 +70,25 @@ type guard struct {
 	// reading is closed when the read in flight ends; nil when none is.
 	reading chan struct{}
 
+	// blocks is the server's tables of failed calls, which the API lists
+	// and lifts too; addresses and keys are its two tables.
+	blocks    *Blocks
 	addresses *failureTable
 	keys      *failureTable
 }
 
 // newGuard returns a guard that reads its rules with read, or applies
-// DefaultAccessRules when read is nil.
-func newGuard(read func(ctx context.Context) (AccessRules, error), log *slog.Logger) *guard {
+// DefaultAccessRules when read is nil, and counts failed calls in blocks,
+// or in tables of its own when blocks is nil.
+func newGuard(read func(ctx context.Context) (AccessRules, error), log *slog.Logger, blocks *Blocks) *guard {
+	if blocks == nil {
+		blocks = NewBlocks(nil)
+	}
 	return &guard{
 		read: read, log: log, now: time.Now, delay: failureDelay,
-		addresses: newFailureTable(maxTrackedAddresses),
-		keys:      newFailureTable(maxTrackedKeys),
+		blocks:    blocks,
+		addresses: blocks.addresses,
+		keys:      blocks.keys,
 	}
 }
 

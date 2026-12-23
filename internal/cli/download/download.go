@@ -5,10 +5,13 @@ package download
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -117,6 +120,10 @@ type Options struct {
 	// zero. A larger set is refused before any byte, since the DICOMDIR is
 	// built whole in memory.
 	MaxMedia int
+	// ID names this download in the archive's audit: each read it makes
+	// carries it. A random one is made when empty. At most 64 of A-Z, a-z,
+	// 0-9, ".", "_" and "-"; the server ignores any other value.
+	ID string
 	// OnProgress, when set, is told how far the whole download is, at most
 	// ten times a second and at each phase's end. It is never called by two
 	// goroutines at once and must not block.
@@ -133,6 +140,8 @@ type Options struct {
 
 // Result is what a finished download did.
 type Result struct {
+	// ID is the download's id, as the audit entries of its reads carry it.
+	ID string
 	// Files is how many files this run fetched and checked.
 	Files int64
 	// Skipped is how many were already whole on disk.
@@ -158,6 +167,9 @@ type Result struct {
 	// Removed names each file of a frozen set that the archive no longer holds
 	// under its place, as patient/study/series/instance.
 	Removed []string
+	// Renamed counts the files moved on disk because their series was
+	// relabeled since an earlier run, and so not fetched again.
+	Renamed int64
 	// Changed counts the files of a frozen set whose announced SHA-256
 	// differs from the frozen one; each was fetched as it is now.
 	Changed int64
@@ -240,6 +252,11 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 
 // start is Run with the clock it waits by.
 func start(ctx context.Context, o Options, clk clock) (*Result, error) {
+	// Every read of the run says which download it is for, so the archive's
+	// audit can tell its reads from a person's.
+	if o.ID != "" && !client.ValidDownloadID(o.ID) {
+		return nil, fault.New(fault.Invalid, "a download's id is 1 to 64 letters, digits, dots, underscores and hyphens")
+	}
 	refs, excludes, err := o.refs()
 	if o.Frozen != nil {
 		if o.Search == nil {
@@ -293,6 +310,18 @@ func start(ctx context.Context, o Options, clk clock) (*Result, error) {
 	if o.PlanOnly {
 		sel.path = ""
 	}
+	// A download continued from its selection file keeps its id, so every
+	// read of it, in whichever run, carries one.
+	if o.ID == "" {
+		o.ID = sel.id
+	}
+	if o.ID == "" {
+		o.ID = newID()
+	}
+	if sel.id != o.ID {
+		sel.id = o.ID
+	}
+	ctx = client.WithDownload(ctx, o.ID)
 	r := &run{o: o, c: o.Client, tenant: o.Tenant, root: root, clk: clk, sel: sel, phase: PhaseListing,
 		lim: newLimiter(o.LimitRate, clk), gate: newGate(parallel, clk), started: clk.now(), count: newCount(excludes, o.Digest), media: media}
 	if o.Search != nil {
@@ -301,8 +330,12 @@ func start(ctx context.Context, o Options, clk clock) (*Result, error) {
 			r.freezing, r.maxFrozen = true, cmp.Or(o.MaxFrozen, DefaultMaxFrozen)
 		} else {
 			r.frozen = make(map[string]string, len(o.Frozen))
+			r.frozenSeries = map[string]string{}
 			for _, f := range o.Frozen {
 				r.frozen[f.Ref] = f.SHA256
+				if ref := strings.Split(f.Ref, "/"); f.SeriesID != "" && len(ref) == 4 {
+					r.frozenSeries[refText(ref[:3])] = f.SeriesID
+				}
 			}
 		}
 	}
@@ -406,23 +439,31 @@ type run struct {
 	files, skipped, resumed int64
 	failed, bytes           int64
 	filesTotal, bytesTotal  int64
-	failures                []string
-	current                 string
-	tr                      tracker
-	count                   *count
+	// seriesIDs maps a series' labels to its stable id, from the markers of
+	// the streams; renamed counts the files moved on disk because their
+	// series was relabeled.
+	seriesIDs map[string]string
+	renamed   int64
+	failures  []string
+	current   string
+	tr        tracker
+	count     *count
 
 	// The frozen set: frozen maps a frozen file's reference to its announced
 	// SHA-256 when a set frozen earlier is resumed; freezing says this run
 	// freezes one, collecting frozenList up to maxFrozen files. removed names
 	// the files of the frozen set no longer in the archive, changed counts
 	// those whose checksum differs, noLonger the files a refresh drops.
-	frozen     map[string]string
-	freezing   bool
-	frozenList []FrozenFile
-	maxFrozen  int
-	removed    []string
-	changed    int64
-	noLonger   []string
+	frozen map[string]string
+	// frozenSeries maps the labels a frozen set knew a series by to its stable
+	// id, to find it again when it was relabeled.
+	frozenSeries map[string]string
+	freezing     bool
+	frozenList   []FrozenFile
+	maxFrozen    int
+	removed      []string
+	changed      int64
+	noLonger     []string
 
 	// repMu serializes the caller's callbacks.
 	repMu      sync.Mutex
@@ -435,8 +476,8 @@ type run struct {
 func (r *run) result() *Result {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return &Result{Files: r.files, Skipped: r.skipped, Resumed: r.resumed, Bytes: r.bytes, Total: r.filesTotal, Failures: append([]string(nil), r.failures...), Elapsed: r.clk.now().Sub(r.started),
-		Removed: append([]string(nil), r.removed...), Changed: r.changed, NoLongerInSet: append([]string(nil), r.noLonger...)}
+	return &Result{ID: r.o.ID, Files: r.files, Skipped: r.skipped, Resumed: r.resumed, Bytes: r.bytes, Total: r.filesTotal, Failures: append([]string(nil), r.failures...), Elapsed: r.clk.now().Sub(r.started),
+		Removed: append([]string(nil), r.removed...), Changed: r.changed, Renamed: r.renamed, NoLongerInSet: append([]string(nil), r.noLonger...)}
 }
 
 // setPhase moves the run to a phase.
@@ -542,7 +583,7 @@ func (r *run) rel(final string) string {
 // whole records a file as fetched, checked and in place.
 func (r *run) whole(final string, f *v1.ArchivedFile) {
 	st, _ := os.Stat(final)
-	r.sel.record(r.rel(final), f.GetSha256(), f.GetLength(), st)
+	r.sel.record(r.rel(final), f.GetSha256(), f.GetLength(), st, r.seriesOf(f))
 	r.mu.Lock()
 	r.files++
 	r.current = final
@@ -551,7 +592,7 @@ func (r *run) whole(final string, f *v1.ArchivedFile) {
 
 // passed records a file that was already whole and not fetched.
 func (r *run) passed(final string, f *v1.ArchivedFile, st os.FileInfo) {
-	r.sel.record(r.rel(final), f.GetSha256(), f.GetLength(), st)
+	r.sel.record(r.rel(final), f.GetSha256(), f.GetLength(), st, r.seriesOf(f))
 	r.mu.Lock()
 	r.skipped++
 	r.current = final
@@ -569,4 +610,11 @@ func (r *run) bag() error {
 		files = append(files, *r.index)
 	}
 	return writeBag(filepath.Dir(r.root), files, bagInfo{date: r.clk.now(), description: "DICOM files of tenant " + r.tenant + " from a nopacs archive, each checked against the SHA-256 the archive announced"})
+}
+
+// newID makes the id of a download: "dl-" and 12 random hexadecimal digits.
+func newID() string {
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	return "dl-" + hex.EncodeToString(b[:])
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Turns GitHub's alert syntax, which the pages in docs/ use so they read well
 // on GitHub, into Fumadocs callouts:
 //

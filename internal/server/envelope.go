@@ -17,6 +17,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 
+	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/randid"
 )
@@ -32,6 +33,13 @@ const RequestIDHeader = "Nopacs-Request-Id"
 // folded into the next entry's count instead of written. It changes no
 // check and no answer; any other value is ignored.
 const RefreshHeader = "Nopacs-Refresh"
+
+// ClientRunHeader is the request header by which a caller names the run its
+// request belongs to (audit.proto, AuditEntry.client_run): 1 to 128 bytes
+// of printable ASCII, sent once, or the request is refused as
+// INVALID_ARGUMENT. It is the caller's claim, written into the request's
+// audit entries and never used to judge access or the mask.
+const ClientRunHeader = "Nopacs-Client-Run"
 
 // The headers by which a client gives its own deadline: gRPC and gRPC-Web
 // send grpc-timeout, the Connect protocol connect-timeout-ms. The RPC
@@ -90,6 +98,9 @@ func newRequestID() string { return randid.Base32(10) }
 //   - it answers a CORS preflight from an allowed origin, which goes no
 //     further; one from any other origin goes on, and is refused for its
 //     missing key like any request;
+//   - it refuses, with INVALID_ARGUMENT, a Nopacs-Client-Run that is not
+//     one value of printable ASCII within its bound, and carries a good
+//     one in the request's context for the check (access.WithClientRun);
 //   - it bounds the request's time: the client's deadline when it sent one,
 //     otherwise the default, and never more than the maximum; a long
 //     method (Config.LongMethods) has none of these, and its response is
@@ -134,6 +145,19 @@ func (s *Server) envelope(next http.Handler) http.Handler {
 		}
 
 		ctx := context.WithValue(withRequestID(r.Context(), id), pathMarkKey{}, mark)
+		if runs := r.Header.Values(ClientRunHeader); len(runs) > 0 {
+			// Before any route or check, so a value that would not go into the
+			// log as sent is refused alike on every route.
+			if len(runs) > 1 {
+				s.writeAnyError(sw, r, connect.NewError(connect.CodeInvalidArgument, "the header "+ClientRunHeader+" is sent once"))
+				return
+			}
+			if err := access.ValidateClientRun(runs[0]); err != nil {
+				s.writeAnyError(sw, r, connect.NewError(connect.CodeInvalidArgument, fault.Message(err)))
+				return
+			}
+			ctx = access.WithClientRun(ctx, runs[0])
+		}
 		if s.isLong(r) {
 			// A long method has no deadline of its own (a patient's instances
 			// may take hours); a client that stops reading is cut by the

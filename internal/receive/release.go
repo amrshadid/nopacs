@@ -118,7 +118,12 @@ func (p *Pipeline) releaseNamed(ctx context.Context, rel tenant.Release, audit m
 	out, err = p.store.ReleaseFile(ctx, rel, audit, guard)
 	if err != nil {
 		if q.ContentKept {
-			_ = p.area.Commit(q.Incoming)
+			// The record is put back, as it was before the release; the
+			// release's own error is the one returned, and this one is
+			// logged so a file left unrecorded is not left unseen.
+			if cerr := p.area.Commit(q.Incoming); cerr != nil {
+				p.log.Warn("a held file whose release failed could not be recorded again", "reason", safe(cerr))
+			}
 		}
 		return q, tenant.QuarantinedFile{}, err
 	}

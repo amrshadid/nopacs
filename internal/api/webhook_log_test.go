@@ -16,7 +16,7 @@ import (
 
 // testListWebhookDeliveries guards ListWebhookDeliveries: a reader on the
 // tenant reads the log, newest first, over pages, each row with its time,
-// status, fixed phrase, latency and event cursor and never the URL or its
+// status, fixed phrase, latency, event cursor and webhook-id and never the URL or its
 // query; another tenant's admin, a webhook not there and a page token of
 // another webhook are refused; the read is audited with the webhook's name.
 func testListWebhookDeliveries(t *testing.T) {
@@ -32,11 +32,22 @@ func testListWebhookDeliveries(t *testing.T) {
 	if !ok {
 		t.Fatal("the tenant's store takes no delivery writes")
 	}
+	// The webhook-id of a row is what the delivery carried: derived from
+	// the event's cursor and the feed's history that cursor names.
+	feed, ok := raw.(tenant.Feed)
+	if !ok {
+		t.Fatal("the tenant's store keeps no event feed")
+	}
+	history, err := feed.EventCursorHistory(w.GetCursor())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantID := tenant.WebhookMessageID(history, w.GetCursor())
 	base := time.Date(2026, 11, 30, 8, 0, 0, 0, time.UTC)
 	for i := range 3 {
 		if _, err := st.RecordWebhookDelivery(t.Context(), tenant.WebhookDelivery{Name: "platform", From: w.GetCursor(), Outcome: tenant.WebhookRetry,
 			Code: 502 + i, Phrase: "the endpoint answered an error", NextAttempt: base.Add(time.Hour), Now: base.Add(time.Duration(i) * time.Second),
-			Attempted: true, Latency: time.Duration(i+1) * 40 * time.Millisecond, Event: w.GetCursor() + "-next"}); err != nil {
+			Attempted: true, Latency: time.Duration(i+1) * 40 * time.Millisecond, Event: w.GetCursor()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -65,7 +76,7 @@ func testListWebhookDeliveries(t *testing.T) {
 				}
 				d := r.GetDeliveries()[0]
 				if d.GetCode() != 504 || d.GetPhrase() != "the endpoint answered an error" || d.GetLatency().AsDuration() != 120*time.Millisecond ||
-					!d.GetAttemptTime().AsTime().Equal(base.Add(2*time.Second)) || d.GetEventCursor() != w.GetCursor()+"-next" {
+					!d.GetAttemptTime().AsTime().Equal(base.Add(2*time.Second)) || d.GetEventCursor() != w.GetCursor() || d.GetWebhookId() != wantID {
 					t.Errorf("the newest row = %v", d)
 				}
 				if strings.Contains(r.String(), "hooks.lab.example") {

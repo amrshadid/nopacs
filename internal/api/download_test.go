@@ -54,3 +54,34 @@ func TestDownloadNeedReadsThePathValues(t *testing.T) {
 		t.Errorf("the pattern is %q", api.DownloadPattern)
 	}
 }
+
+// TestDownloadNeedRecordsTheDownloadThatMadeTheRead guards the audit mark of
+// the reads a download of the command line makes: the plain HTTP download and
+// the DICOMweb retrieve record the id the Nopacs-Download header carries as
+// the detail "download", and a value that is not an id (text of a caller's
+// choosing, too long, with a space) is left out of the entry, never refused.
+func TestDownloadNeedRecordsTheDownloadThatMadeTheRead(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ header, want string }{
+		{"dl-2026.12_ab", "dl-2026.12_ab"},
+		{"", ""},
+		{"two words", ""},
+		{"a<script>", ""},
+		{strings.Repeat("a", 65), ""},
+	} {
+		r := httptest.NewRequest("GET", "/x", nil)
+		if c.header != "" {
+			r.Header.Set(api.DownloadHeader, c.header)
+		}
+		for k, v := range map[string]string{"tenant": "lab1", "patient": "S01", "study": "E01", "series": "T1", "instance": "1.2.3", "rest": "studies"} {
+			r.SetPathValue(k, v)
+		}
+		_, plain := api.DownloadNeed(r)
+		_, web := api.DICOMwebNeed(r)
+		for name, f := range map[string]access.Request{"plain download": plain, "DICOMweb retrieve": web} {
+			if got := f.Details["download"]; got != c.want {
+				t.Errorf("%s with header %q records %q, want %q", name, c.header, got, c.want)
+			}
+		}
+	}
+}

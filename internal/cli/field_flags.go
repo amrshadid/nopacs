@@ -94,7 +94,7 @@ func withFlagNames(cmd *cobra.Command, text string) string {
 		best, flags := "", []string(nil)
 		if !quoted && (i == 0 || !pathByte(text[i-1]) && text[i-1] != '.') {
 			for path, f := range table {
-				if len(path) > len(best) && strings.HasPrefix(text[i:], path) && endsPath(text[i+len(path):]) {
+				if len(path) > len(best) && strings.HasPrefix(text[i:], path) && endsPath(text[i+len(path):]) && (strings.Contains(path, ".") || bareFieldAt(text, i, len(path))) {
 					best, flags = path, f
 				}
 			}
@@ -108,6 +108,18 @@ func withFlagNames(cmd *cobra.Command, text string) string {
 		i += len(best)
 	}
 	return out.String()
+}
+
+// bareFieldAt says whether a path of one word (no dot) at text[i:i+n] stands as
+// a field's name: at the start of the message or of a clause, and followed by a
+// colon, as "networks: lists at most 64 networks" names the field. The same
+// word in the middle of a sentence is English and stays as it is.
+func bareFieldAt(text string, i, n int) bool {
+	if i+n >= len(text) || text[i+n] != ':' {
+		return false
+	}
+	before := strings.TrimRight(text[:i], " ")
+	return before == "" || strings.ContainsRune(",;.:(\n", rune(before[len(before)-1]))
 }
 
 // endsPath says whether rest, the text after a path, ends it: it does not go

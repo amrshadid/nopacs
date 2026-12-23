@@ -153,7 +153,7 @@ def test_the_example_follows_a_job_for_longer_than_the_streams_deadline(site):
 
 def test_the_example_run_from_the_command_line_prints_each_step_and_exits_zero(site):
     srv = site["server"]
-    env = dict(os.environ, NOPACS_ADDRESS=f"127.0.0.1:{srv.port}", NOPACS_KEY=srv.key, NOPACS_INSECURE="1")
+    env = dict(os.environ, NOPACS_SERVER=f"http://127.0.0.1:{srv.port}", NOPACS_KEY=srv.key)
     done = subprocess.run([sys.executable, str(REPO / "clients" / "python" / "examples" / "follow_job.py"),
                            TENANT, "peer", site["patient"]], env=env, capture_output=True, text=True, timeout=120,
                           cwd=REPO / "clients" / "python")
@@ -168,4 +168,4 @@ def test_the_example_refuses_a_target_that_is_not_one(site):
     done = subprocess.run([sys.executable, str(REPO / "clients" / "python" / "examples" / "follow_job.py"),
                            TENANT, "peer", "sub//series"], capture_output=True, text=True, timeout=60,
                           cwd=REPO / "clients" / "python")
-    assert done.returncode == 2 and "the target is" in done.stderr
+    assert done.returncode == 2 and "usage: follow_job" in done.stderr

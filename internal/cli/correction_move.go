@@ -115,7 +115,7 @@ while what moves is unchanged.`,
   nopacs correction move lab1 pat-3f9a/stu-81c2 --to pat-77c0 --reason "study filed under the wrong patient" --rewrite-identity --json`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			if err := checkReason(reason); err != nil {
+			if err := checkCorrectionReason(reason); err != nil {
 				return err
 			}
 			id, ref := refID(args[1], "study"), []string{"", ""}
@@ -178,7 +178,7 @@ progress, and a masked key. --rewrite-identity and --preview are a move's.`,
   nopacs correction merge lab1 pat-3f9a --into pat-77c0 --reason "one patient under two ids" --json`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			if err := checkReason(reason); err != nil {
+			if err := checkCorrectionReason(reason); err != nil {
 				return err
 			}
 			id, from := refID(args[1], "patient"), ""

@@ -4,6 +4,7 @@ package trial
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -83,6 +84,9 @@ func pixels(w *engine.PixelWork) *v1.TrialPixels {
 		})
 	}
 	out.Rows, out.Columns = int32(w.Rows), int32(w.Columns) //nolint:gosec // G115: Rows and Columns are US values, at most 65535.
+	for _, o := range w.OverlaysCleared {
+		out.OverlaysCleared = append(out.OverlaysCleared, &v1.TrialOverlayCleared{Group: fmt.Sprintf("%04X", o.Group), Bit: int32(o.Bit)}) //nolint:gosec // G115: a bit of a sample, below 64.
+	}
 	if m := w.Template; m != nil {
 		out.Template = &v1.TrialPixelTemplate{Manufacturer: m.Manufacturer, Model: m.Model, Rows: int32(m.Rows), Columns: int32(m.Columns), //nolint:gosec // G115: at most 65535.
 			SopClass: m.SOPClass, Rectangles: m.Rectangles}

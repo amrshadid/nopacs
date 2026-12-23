@@ -319,6 +319,9 @@ type seriesFiles struct {
 	label   string
 	files   [][]byte
 	profile tenant.ProfileRef
+	// defacing, when not nil, is the series' defacing record, kept by its
+	// commit as a reception keeps it.
+	defacing *tenant.SeriesDefacing
 }
 
 // archive archives the series into a study of patient pat-01 through the
@@ -398,7 +401,7 @@ func (f *fixture) archive(study string, seriesList ...seriesFiles) {
 		}
 		c := tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: studyUID, SeriesUID: seriesUID[si], PatientLabel: p.Patient,
 			StudyLabel: p.Study, SeriesLabel: p.Series, Storage: "main", ManifestSHA256: tenant.SHA256(sha256.Sum256([]byte(p.Series))),
-			At: r.StepTime, Instances: confirmed}
+			At: r.StepTime, Instances: confirmed, Defacing: sc.defacing}
 		if _, err := f.p.CommitSeries(f.ctx, c); err != nil {
 			t.Fatal(err)
 		}

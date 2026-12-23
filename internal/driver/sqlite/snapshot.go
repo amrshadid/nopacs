@@ -255,5 +255,7 @@ func (t *Tenant) Load(ctx context.Context, version int, src snapshot.Source) err
 	if err := t.open(); err != nil {
 		return err
 	}
-	return t.fail(ctx, sqlkit.LoadSnapshot(ctx, snapshotDialect(t.p), version, src), "the tenant database cannot be loaded")
+	d := snapshotDialect(t.p)
+	d.AfterLoad = raiseTraceOrder
+	return t.fail(ctx, sqlkit.LoadSnapshot(ctx, d, version, src), "the tenant database cannot be loaded")
 }

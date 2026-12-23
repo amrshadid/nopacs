@@ -23,7 +23,7 @@ AUDIT_OUTCOME_REFUSED: AuditOutcome
 AUDIT_OUTCOME_FAILED: AuditOutcome
 
 class AuditEntry(_message.Message):
-    __slots__ = ("id", "time", "key_id", "local_user_id", "client_address", "method", "tenant", "object", "outcome", "request_id", "details", "reason", "read", "seq", "sealed")
+    __slots__ = ("id", "time", "key_id", "local_user_id", "client_address", "method", "tenant", "object", "outcome", "request_id", "details", "reason", "read", "seq", "sealed", "client_run")
     class DetailsEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -46,6 +46,7 @@ class AuditEntry(_message.Message):
     READ_FIELD_NUMBER: _ClassVar[int]
     SEQ_FIELD_NUMBER: _ClassVar[int]
     SEALED_FIELD_NUMBER: _ClassVar[int]
+    CLIENT_RUN_FIELD_NUMBER: _ClassVar[int]
     id: str
     time: _timestamp_pb2.Timestamp
     key_id: str
@@ -61,7 +62,8 @@ class AuditEntry(_message.Message):
     read: bool
     seq: int
     sealed: bool
-    def __init__(self, id: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., key_id: _Optional[str] = ..., local_user_id: _Optional[str] = ..., client_address: _Optional[str] = ..., method: _Optional[str] = ..., tenant: _Optional[str] = ..., object: _Optional[str] = ..., outcome: _Optional[_Union[AuditOutcome, str]] = ..., request_id: _Optional[str] = ..., details: _Optional[_Mapping[str, str]] = ..., reason: _Optional[str] = ..., read: _Optional[bool] = ..., seq: _Optional[int] = ..., sealed: _Optional[bool] = ...) -> None: ...
+    client_run: str
+    def __init__(self, id: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., key_id: _Optional[str] = ..., local_user_id: _Optional[str] = ..., client_address: _Optional[str] = ..., method: _Optional[str] = ..., tenant: _Optional[str] = ..., object: _Optional[str] = ..., outcome: _Optional[_Union[AuditOutcome, str]] = ..., request_id: _Optional[str] = ..., details: _Optional[_Mapping[str, str]] = ..., reason: _Optional[str] = ..., read: _Optional[bool] = ..., seq: _Optional[int] = ..., sealed: _Optional[bool] = ..., client_run: _Optional[str] = ...) -> None: ...
 
 class ListAuditEntriesRequest(_message.Message):
     __slots__ = ("scope", "key_id", "outcome", "start_time", "end_time", "page_size", "page_token", "exclude_reads", "request_id", "object_prefix", "method")

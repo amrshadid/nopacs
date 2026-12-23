@@ -12,6 +12,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
@@ -177,6 +178,30 @@ func namingPresetField(set choiceSet) (formField, bool) {
 		items[i] = pickItem{word: p.GetName(), desc: p.GetDescription()}
 	}
 	return pickerField(lblNaming, "how the labels of what it archives are made; a rule of your own is built on the receiver's screen (naming of labels) after it is added", "ready-made naming rule", items, defaultNamingPreset), true
+}
+
+// identifyingLabels returns the placeholders of rule that would put a value
+// identifying a person into the labels of rc, a receiver that archives as
+// received; none at a receiver that de-identifies, which takes no plain
+// value at all. A receiver with no profile archives as received, as the
+// server judges it. The rule is read by the one conversion the command line
+// uses, with the parts of rc's import configuration.
+func identifyingLabels(rc *v1.Receiver, rule *v1.NamingRule) []string {
+	if rc.GetProfile() != nil || rule == nil {
+		return nil
+	}
+	names, _ := output.IdentifyingPlaceholders(rule, rc.GetImporter())
+	return names
+}
+
+// identifyingStep is the step of a test that says what such placeholders let
+// every reader of the labels see. It fails, so saving asks first, naming
+// it: labels are never withheld, and the server takes such a rule only when
+// a person says so (allow_identifying_labels).
+func identifyingStep(names []string) trialStep {
+	return trialStep{name: "labels", outcome: stepFailed, phrase: "the labels would hold " + strings.Join(names, ", ") +
+		" as received, read by every key that lists the archive, a masked key's too, and by the logs, events, audit entries and webhooks; " +
+		"saving anyway keeps them readable, or pick a rule of hashed placeholders such as {#PatientID}"}
 }
 
 // deidWord is a receiver's de-identification as the form's choice names it.
@@ -405,6 +430,7 @@ func receiverChanges(f, start formScreen, rc *v1.Receiver) (*v1.Receiver, []stri
 			dm.Callers = &v1.DimseReceiver_AllowedCallers{AllowedCallers: parseCallers(f.valueOf(lblCallers))}
 			paths = append(paths, "dimse.allowed_callers")
 		}
+		paths = unknownChange(f, changed, dm, paths)
 		q, differs, err := qrChange(f, changed, rc.GetDimse().GetQueryRetrieve())
 		if err != nil {
 			return nil, nil, err

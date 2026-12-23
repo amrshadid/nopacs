@@ -152,6 +152,83 @@ func TestMigrateRefusesChangedFile(t *testing.T) {
 	}
 }
 
+// TestMigrateFailureCarriesTheDatabasesWords guards the reason of a failed
+// migration: it names the file and says what the server itself refused, with
+// its SQLSTATE and nothing of the row values or the address, and the file's
+// transaction is rolled back whole.
+func TestMigrateFailureCarriesTheDatabasesWords(t *testing.T) {
+	ctx := context.Background()
+	address := newSchema(t)
+	ms := testMigrations(t, "", "INSERT INTO no_such_table VALUES (1);\n")
+	_, err := migrateAt(ctx, address, ms, time.Time{})
+	if err == nil {
+		t.Fatal("Migrate with a file that refers to a missing table succeeded")
+	}
+	msg := fault.Message(err)
+	if !strings.Contains(msg, "0002_more.sql failed: ") || !strings.Contains(msg, `"no_such_table" does not exist (SQLSTATE 42P01)`) || strings.Contains(msg, "\n") {
+		t.Errorf("message %q does not name the file and the server's own words", msg)
+	}
+	if got := fmt.Sprint(logRows(t, address)); got != "[1]" {
+		t.Errorf("log = %s after the failure, want [1]: the failed file is rolled back whole", got)
+	}
+}
+
+// TestMigrateFailureOverARowQuotesNoValue guards the reason of a migration
+// that fails on the data (a conversion of a row's text): the server's message
+// quotes the value, which may be a patient's, so the reason holds the
+// SQLSTATE and no word of the row.
+func TestMigrateFailureOverARowQuotesNoValue(t *testing.T) {
+	ctx := context.Background()
+	address := newSchema(t)
+	ms := testMigrations(t, "", "CREATE TABLE people (n text);\nINSERT INTO people VALUES ('DOE^JOHN 1960-01-01');\nSELECT n::date FROM people;\n")
+	_, err := migrateAt(ctx, address, ms, time.Time{})
+	if err == nil {
+		t.Fatal("Migrate with a file that converts a name to a date succeeded")
+	}
+	msg := fault.Message(err)
+	if strings.Contains(msg, "DOE") || strings.Contains(msg, "1960") || !strings.Contains(msg, "SQLSTATE 22007") {
+		t.Errorf("message %q quotes the row or lacks the SQLSTATE", msg)
+	}
+}
+
+// TestMigrateFailureLookingUpARowsNameQuotesNoValue guards the class 42
+// message that quotes a value: a cast of a row's text to a table name fails
+// with the text in the message, which may be a patient's, so the reason holds
+// the SQLSTATE and no word of the row; a message that names only what the
+// file wrote still gives its words.
+func TestMigrateFailureLookingUpARowsNameQuotesNoValue(t *testing.T) {
+	ctx := context.Background()
+	address := newSchema(t)
+	ms := testMigrations(t, "", "CREATE TABLE people (n text);\nINSERT INTO people VALUES ('doe' || '^' || 'john1960');\nSELECT n::regclass FROM people;\n")
+	_, err := migrateAt(ctx, address, ms, time.Time{})
+	if err == nil {
+		t.Fatal("Migrate with a file that casts a name to a table succeeded")
+	}
+	msg := fault.Message(err)
+	if strings.Contains(msg, "doe") || strings.Contains(msg, "1960") || !strings.Contains(msg, "SQLSTATE 42P01") {
+		t.Errorf("message %q quotes the row or lacks the SQLSTATE", msg)
+	}
+	// A value holding quotes passes for several names where the server does
+	// not double them: the message is not trusted.
+	quoted := testMigrations(t, "", "CREATE TABLE p (name text);\nINSERT INTO p VALUES ('p\" SMITH' || '^JANE 1960 \"p');\nSELECT has_table_privilege(name, 'p', 'select') FROM p;\n")
+	_, err = migrateAt(ctx, newSchema(t), quoted, time.Time{})
+	if err == nil || strings.Contains(fault.Message(err), "SMITH") || strings.Contains(fault.Message(err), "1960") || !strings.Contains(fault.Message(err), "SQLSTATE 42704") {
+		t.Errorf("a role named by a value with quotes gave %q, want the SQLSTATE and no word of the value", fault.Message(err))
+	}
+	// An operator looked up by a row's text is printed after the colon with
+	// no quotes: the message is not trusted.
+	operator := testMigrations(t, "", "CREATE TABLE p (name text);\nINSERT INTO p VALUES ('<<' || '~(int,int)');\nSELECT name::regoperator FROM p;\n")
+	_, err = migrateAt(ctx, newSchema(t), operator, time.Time{})
+	if err == nil || strings.Contains(fault.Message(err), "<<~") || !strings.Contains(fault.Message(err), "SQLSTATE 42883") {
+		t.Errorf("an operator named by a row's value gave %q, want the SQLSTATE and no part of the value", fault.Message(err))
+	}
+	named := testMigrations(t, "", "SELECT * FROM missing_table;\n")
+	_, err = migrateAt(ctx, newSchema(t), named, time.Time{})
+	if err == nil || !strings.Contains(fault.Message(err), "missing_table") {
+		t.Errorf("a missing table the file names gave %q, want its words", fault.Message(err))
+	}
+}
+
 // TestMigrateRefusesEarlierBaseline guards the baseline's fingerprint: a
 // database made from another version of the first file (the baseline
 // schema, edited in place until a first release) is refused as made by an

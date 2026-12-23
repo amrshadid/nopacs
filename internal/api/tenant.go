@@ -142,7 +142,7 @@ func (s tenantService) GetTenant(ctx context.Context, req *v1.GetTenantRequest) 
 	}
 	c.done(d, nil)
 	m := c.tenantView(t)
-	m.Quota = c.namedTenantQuota(ctx, t.Name)
+	m.Quota = c.namedTenantQuota(ctx, t.Name, d.Masked())
 	// A setting that cannot be read is answered empty: the address is a help
 	// for the reader, and the tenant is still shown.
 	public, _ := c.values().PublicURL(ctx)

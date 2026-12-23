@@ -152,7 +152,8 @@ everybody.
 - **What its key may see, no more.** The link reads as the key that made it. A
   link made by a [masked key](../concepts/security.md#keys-for-ai-agents-masked-keys)
   shows only what that key may see, so a series archived as received stays
-  refused.
+  refused, and so do the pixels of an image not known free of burned-in text
+  or of a face not defaced.
 
 **The study is live.** The link names the study, not a copy of it: a series that
 arrives later is seen too, a relabel or a move inside the tenant keeps the link,

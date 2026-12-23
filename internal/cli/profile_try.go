@@ -354,7 +354,8 @@ func (a *app) trialText(w io.Writer, res *v1.TryProfileResponse, changedOnly, sh
 
 // pixelsText words the work on a tried file's pixels: the frame's size,
 // whether it is at risk of burned-in text, the rule and what it does, the
-// template it matched and the rectangles filled; never a value of the file.
+// template it matched, the rectangles filled and the embedded overlays
+// cleared; never a value of the file.
 func pixelsText(p *v1.TrialPixels) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Pixels: %dx%d (rows x columns), %d frame(s)", p.GetRows(), p.GetColumns(), p.GetFrames())
@@ -373,6 +374,13 @@ func pixelsText(p *v1.TrialPixels) string {
 	}
 	if len(p.GetRegions()) > 0 {
 		b.WriteString("; filled " + rectsText(p.GetRegions()))
+	}
+	if o := p.GetOverlaysCleared(); len(o) > 0 {
+		parts := make([]string, 0, len(o))
+		for _, c := range o {
+			parts = append(parts, output.Clean(c.GetGroup())+" at bit "+strconv.Itoa(int(c.GetBit())))
+		}
+		b.WriteString("; overlays cleared " + strings.Join(parts, ", "))
 	}
 	return b.String()
 }

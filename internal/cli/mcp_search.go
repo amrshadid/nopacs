@@ -120,6 +120,12 @@ func (t *mcpTools) search(ctx context.Context, args mcp.Args) (string, error) {
 		extra["totalCount"] = res.GetTotalCount()
 		extra["totalIsLowerBound"] = res.GetTotalIsLowerBound()
 	}
+	if res.GetOriginalsMayBeOmitted() {
+		// Said in the answer itself, so an assistant does not report an
+		// answer with no row as the tenant holding none.
+		extra["originalsMayBeOmitted"] = true
+		extra["note"] = omittedNote
+	}
 	if facet != "" {
 		f, err := rowsOf(res.GetFacet())
 		if err != nil {

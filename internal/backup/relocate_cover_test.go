@@ -170,13 +170,13 @@ func TestARestoreMovesAnS3StorageAReceptionNames(t *testing.T) {
 	}
 }
 
-// TestAReconcileThatStopsAfterItsRelocationLeavesItsMarker guards a
+// TestAReconcileRefusedByItsCopysOwnerRecordWritesNothing guards a
 // reconcile of a site's own copy told to read a copy of its storage, whose
-// next step refuses (the copy's owner record is past the database's
-// generation): the run ends in that refusal with the relocation written and
-// its marker left, so a server refuses to start on an installation reading
-// its copy half reconciled, and says to run the reconcile again.
-func TestAReconcileThatStopsAfterItsRelocationLeavesItsMarker(t *testing.T) {
+// owner record there is past the database's generation: the record is read
+// at the copy before anything is written, and the run ends in that refusal
+// with no marker and the roots setting as it was, so nothing is left half
+// reconciled and a server may start on the installation as it stood.
+func TestAReconcileRefusedByItsCopysOwnerRecordWritesNothing(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles[:1]...)
 	copyRoot := filepath.Join(filepath.Dir(r.dataDir), "copy")
@@ -201,11 +201,42 @@ func TestAReconcileThatStopsAfterItsRelocationLeavesItsMarker(t *testing.T) {
 	if _, err := ReconcileOnly(r.ctx, cfg); fault.KindOf(err) != fault.Conflict || !strings.Contains(err.Error(), "generation 5") {
 		t.Fatalf("the reconcile over a copy whose record is ahead answered %v, want its Conflict", err)
 	}
+	if ReconcileInterrupted(r.dataDir) {
+		t.Fatal("the refused reconcile left its marker: it wrote the data directory")
+	}
+	if err := CheckNotInterrupted(r.dataDir); err != nil {
+		t.Fatalf("a server would not start on the installation the refused reconcile left as it was: %v", err)
+	}
+	r.openMaster()
+	if v, err := r.m.Setting(r.ctx, settings.StorageDirectoryRoots); err != nil || v != "archive="+r.root {
+		t.Fatalf("storage.directory-roots is %q (%v), want it as it was", v, err)
+	}
+}
+
+// TestAReconcileThatFailsAfterItsRelocationLeavesItsMarker guards a reconcile
+// told to read a copy of its storage whose step after the relocation fails:
+// the relocation is written, the marker left, and a server refuses to start
+// on the half reconciled installation with the advice to run the reconcile
+// again.
+func TestAReconcileThatFailsAfterItsRelocationLeavesItsMarker(t *testing.T) {
+	r := newRig(t, false)
+	r.archive(studyFiles[:1]...)
+	copyRoot := filepath.Join(filepath.Dir(r.dataDir), "copy")
+	copyTree(t, r.root, copyRoot)
+	_ = r.st.Close()
+	_ = r.m.Close()
+
+	cfg := r.reconcileConfig()
+	cfg.Relocation = Relocation{Roots: []settings.DirectoryRoot{{Name: "archive", Path: copyRoot}}}
+	cfg.seams.afterRelocate = func() error { return fault.New(fault.Unavailable, "the step after the relocation failed") }
+	if _, err := ReconcileOnly(r.ctx, cfg); fault.KindOf(err) != fault.Unavailable {
+		t.Fatalf("the reconcile answered %v, want the failure of its step after the relocation", err)
+	}
 	if !ReconcileInterrupted(r.dataDir) {
 		t.Fatal("the reconcile stopped after it pointed the installation at the copy and left no marker")
 	}
-	if err := CheckNotInterrupted(r.dataDir); err == nil || !strings.Contains(err.Error(), "--reconcile-only") {
-		t.Fatalf("a server would start on the half reconciled installation: %v", err)
+	if err := CheckNotInterrupted(r.dataDir); err == nil || !strings.Contains(err.Error(), ReconcileInterruptedAdvice) {
+		t.Fatalf("a server would start on the half reconciled installation: %v, want the advice to run --reconcile-only again", err)
 	}
 	r.openMaster()
 	if v, err := r.m.Setting(r.ctx, settings.StorageDirectoryRoots); err != nil || v != "archive="+copyRoot {

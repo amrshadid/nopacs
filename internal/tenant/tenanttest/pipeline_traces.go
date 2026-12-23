@@ -124,6 +124,50 @@ func testIncomingTraces(e *penv) {
 	e.wantKind("IncomingTraces of too many places", err, fault.Invalid)
 }
 
+// testIncomingTraceOrder guards that a store orders the traces of a place
+// by its own writes, not by the times they carry: a record written after a
+// release into no reception, dated an hour before it as a clock set back
+// would, follows it, so the file no longer waits for the release; and a
+// record written before a release, dated an hour after it as a clock set
+// ahead would, does not, so the file still waits.
+func testIncomingTraceOrder(e *penv) {
+	e.createReceiver("a", "store", 11112)
+	const hour = 3600
+	released := e.heldFile("a", 13, 40)
+	_, err := e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{released}, nil)
+	e.ok("HoldFiles", err)
+	_, err = e.p.ReleaseQuarantined(e.ctx, released.ID, tenant.ReleaseAsIs, "", "ordered-1", at(100), e.audit(), nil)
+	e.ok("ReleaseQuarantined", err)
+	behind := e.heldFile("a", 13, 41)
+	behind.Incoming, behind.Quarantined = released.Incoming, at(100-hour)
+	_, err = e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{behind}, nil)
+	e.ok("HoldFiles after the release", err)
+	_, err = e.p.RejectQuarantined(e.ctx, behind.ID, "a stray file", at(100-hour), e.audit(), nil)
+	e.ok("RejectQuarantined after the release", err)
+	if id, _ := e.waits(released.Incoming); id != "" {
+		e.Errorf("a record written after the release, dated before it, left the file waiting for %q, want for none", id)
+	}
+	if got := e.letGo(released.Incoming); !got[released.Incoming] {
+		e.Errorf("a record rejected after the release, dated before it, did not let the place %q go", released.Incoming)
+	}
+
+	ahead := e.heldFile("a", 14, 42)
+	ahead.Quarantined = at(200 + hour)
+	_, err = e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{ahead}, nil)
+	e.ok("HoldFiles before the release", err)
+	_, err = e.p.RejectQuarantined(e.ctx, ahead.ID, "a stray file", at(200+hour), e.audit(), nil)
+	e.ok("RejectQuarantined before the release", err)
+	later := e.heldFile("a", 14, 43)
+	later.Incoming, later.Quarantined = ahead.Incoming, at(150)
+	_, err = e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{later}, nil)
+	e.ok("HoldFiles of the file released", err)
+	_, err = e.p.ReleaseQuarantined(e.ctx, later.ID, tenant.ReleaseAsIs, "", "ordered-2", at(200), e.audit(), nil)
+	e.ok("ReleaseQuarantined", err)
+	if id, _ := e.waits(ahead.Incoming); id != later.ID {
+		e.Errorf("a record written before the release, dated after it, left the file waiting for %q, want for %q", id, later.ID)
+	}
+}
+
 // testReceivedPlaces guards where a store says the row of a received file
 // points: at the first copy's place for a second copy of the same UID and
 // checksum in the same reception, and nowhere for another file, checksum or

@@ -15,6 +15,7 @@ import (
 	connect "connectrpc.com/connect/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/master"
 )
@@ -317,6 +318,45 @@ func TestReadFilesRefusesAndAudits(t *testing.T) {
 		}
 		if strings.Contains(en.Object, id) || strings.Contains(en.Reason, id) {
 			t.Errorf("an entry holds the instance id: %+v", en)
+		}
+	}
+}
+
+// TestReadFilesRecordsTheDownloadThatMadeIt guards the audit mark of a
+// stream a download of the command line opens: both entries of the stream
+// carry the id its Nopacs-Download header names as the detail "download", a
+// stream without the header carries none, and a value that is not an id is
+// left out.
+func TestReadFilesRecordsTheDownloadThatMadeIt(t *testing.T) {
+	t.Parallel()
+	f := newPlaceFixture(t)
+	a := receiveArchive(t, f, dataFiles(t))
+	s := serveData(t, f.env)
+	path := a.seriesList(t)[0]
+	req := &v1.ReadFilesRequest{Tenant: "lab1", PatientLabel: path.Patient, StudyLabel: path.Study, SeriesLabel: path.Series, AnnounceOnly: true}
+	for header, want := range map[string]string{"dl-abc123": "dl-abc123", "": "", "a b": ""} {
+		ctx, info := connect.NewClientContext(context.Background())
+		if header != "" {
+			info.RequestHeader().Set(api.DownloadHeader, header)
+		}
+		st, err := s.e.as(f.lab1Reader).data.ReadFiles(ctx, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for {
+			if _, err := st.Receive(); err != nil {
+				break
+			}
+		}
+		_ = st.Close()
+		entries := entriesOf(f.tenantLog("lab1"), info.ResponseHeader().Get(api.RequestIDHeader))
+		if len(entries) != 2 {
+			t.Fatalf("header %q: %d entries, want the opening and the closing one", header, len(entries))
+		}
+		for _, e := range entries {
+			if got := e.Details["download"]; got != want {
+				t.Errorf("header %q: the %q entry records download %q, want %q", header, e.Details["stream"], got, want)
+			}
 		}
 	}
 }

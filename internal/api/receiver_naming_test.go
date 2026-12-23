@@ -41,7 +41,11 @@ func testTestNaming(t *testing.T) {
 		"StudyInstanceUID": "1.2.3", "SeriesInstanceUID": "1.2.3.4", "PatientID": "P1"}}
 	test := func(n *v1.NamingRule, show bool, samples ...*v1.NamingSample) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.receivers.TestNaming, &v1.TestNamingRequest{Tenant: "lab1", Receiver: "scanner1", Naming: n, Samples: samples, ShowValues: show})
+			// The receiver archives as received, so labels from these
+			// values are kept readable on purpose; the refusal without
+			// the flag is TestNamingPreviewRefusesWhatSavingRefuses's.
+			return call(c.receivers.TestNaming, &v1.TestNamingRequest{Tenant: "lab1", Receiver: "scanner1", Naming: n, Samples: samples, ShowValues: show,
+				AllowIdentifyingLabels: true})
 		}
 	}
 	result := func(o outcome) *v1.NamingResult { return o.res.(*v1.TestNamingResponse).GetResults()[0] }

@@ -119,6 +119,9 @@ type outcome struct {
 	// overQuota says the part was refused because the tenant is at its
 	// storage quota (receive.ReasonOverQuota).
 	overQuota bool
+	// unavailable says the part was refused because the tenant's database
+	// could not be read to judge it (receive.ReasonUnavailable).
+	unavailable bool
 }
 
 // tally is what became of a request's parts: the outcomes the answer
@@ -132,6 +135,9 @@ type tally struct {
 	stored, refused int
 	// overQuota counts the parts refused for the tenant's quota.
 	overQuota int
+	// unavailable counts the parts refused because the tenant's database
+	// could not be read.
+	unavailable int
 }
 
 // add counts one part's outcome and keeps it when it is listed.
@@ -143,6 +149,9 @@ func (t *tally) add(o outcome) {
 	}
 	if o.overQuota {
 		t.overQuota++
+	}
+	if o.unavailable {
+		t.unavailable++
 	}
 	if o.listed {
 		t.listed = append(t.listed, o)
@@ -160,7 +169,9 @@ func (t *tally) parts() int { return t.stored + t.refused }
 // Serve reads a STOW-RS request (PS3.18 10.5.1) part by part, hands each
 // part it can place to the Sink, and writes the answer (PS3.18 10.5.3): 200
 // when every part was stored, 202 when some were, 409 when none was (507
-// when none was because the tenant is at its storage quota), each
+// when none was because the tenant is at its storage quota, 503 with
+// Retry-After when every part was refused because the tenant's database
+// could not be read), each
 // stored instance with its Retrieve URL and each refused one with its
 // Failure Reason. A request refused whole is answered as plain text: 415
 // for a body of another media type, 400 for one that is not well-formed
@@ -263,10 +274,16 @@ func (e *Endpoint) Serve(ctx context.Context, w http.ResponseWriter, r *http.Req
 	// (RFC 4918 11.5, Insufficient Storage): the archive has no room for
 	// the tenant now, a temporary state the client waits out, as each
 	// part's A700H says too.
+	// A request every part of which was refused because the tenant's
+	// database could not be read is answered 503 with Retry-After (RFC 9110
+	// 15.6.4, 10.2.3): nothing is wrong with what was sent, and the client
+	// sends it again once the archive can judge it.
 	status := http.StatusOK
 	switch {
 	case stored == 0 && t.overQuota > 0:
 		status = http.StatusInsufficientStorage
+	case stored == 0 && t.unavailable == refused:
+		status = http.StatusServiceUnavailable
 	case stored == 0:
 		status = http.StatusConflict
 	case refused > 0:
@@ -285,6 +302,9 @@ func (e *Endpoint) Serve(ctx context.Context, w http.ResponseWriter, r *http.Req
 	h.Set("Content-Type", answerType)
 	h.Set("Content-Length", strconv.Itoa(len(payload)))
 	h.Set("X-Content-Type-Options", "nosniff")
+	if status == http.StatusServiceUnavailable {
+		h.Set("Retry-After", "60")
+	}
 	note := refusalNote(t)
 	if n := unlistedCount(t.unlisted); n > 0 {
 		// RFC 7234 5.5: a part with no UIDs is listed with empty ones, which
@@ -436,6 +456,12 @@ func (e *Endpoint) storePart(ctx context.Context, part *multipart.Part, req Requ
 	case out.Status == receive.Refused, body.n > limit:
 		o.reason = ReasonOutOfResources
 		o.overQuota = out.Reason == receive.ReasonOverQuota
+		o.unavailable = out.Status == receive.Refused && out.Reason == receive.ReasonUnavailable
+	case out.Reason == receive.ReasonJoinRefused:
+		// A result that names no archived study this receiver joins it to
+		// (PS3.18 10.5.3, A900 Data Set does not match SOP Class), kept and
+		// held for a person all the same.
+		o.reason = ReasonDoesNotMatch
 	default:
 		o.reason = ReasonProcessingFailure
 	}

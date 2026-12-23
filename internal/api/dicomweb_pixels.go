@@ -18,6 +18,7 @@ import (
 	"github.com/amrshadid/go-dicom/filereader"
 	"github.com/amrshadid/go-dicom/tag"
 
+	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/blob/readat"
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/dicomweb"
@@ -124,13 +125,7 @@ func (x *webRequest) openPixels(ctx context.Context, sl *seriesLines, s tenant.C
 	if ts != dicomweb.ImplicitLittle && ts != dicomweb.ExplicitLittle && !compress.IsEncapsulated(ts) {
 		return nil, &dicomweb.Error{Status: http.StatusNotAcceptable, Message: messageBigEndian}
 	}
-	size := held.Length
-	ra := io.NewSectionReader(readat.New(ctx, sl.src.file(held).Store(), held.Key, held.Offset+size), held.Offset, size)
-	df, err := filereader.ReadDICOMFileWithOptions(filebase.NewFileReader(io.NewSectionReader(ra, 0, size)), filereader.ReadOptions{
-		SkipBulkData: true, BulkDataThreshold: pictureValueLimit,
-		MaxValueLength: pictureValueLimit, MaxHeaderBytes: sl.src.headerBound(),
-		Logger: pictureLogger,
-	})
+	df, err := readPictureHeader(ctx, sl.src.file(held).Store(), held, sl.src.headerBound())
 	if errors.Is(err, filereader.ErrHeaderTooLarge) || errors.Is(err, filereader.ErrValueTooLong) {
 		return nil, tooLargeToAnswer("the instance's header is longer than receiver.header-limit, so it is not rendered or decoded")
 	}
@@ -153,6 +148,21 @@ func (x *webRequest) openPixels(ctx context.Context, sl *seriesLines, s tenant.C
 	}
 	frameBytes := int64(info.Rows) * int64(info.Columns) * int64(info.SamplesPerPixel) * int64((info.BitsAllocated+7)/8)
 	return &pixelSource{ctx: ctx, x: x, sl: sl, held: held, series: s, attrs: attrs, frames: all, frameBytes: frameBytes}, nil
+}
+
+// readPictureHeader reads the header of the instance held, its file read
+// through store, as drawing an image needs it: bulk data skipped, a value
+// past pictureValueLimit refused, the header within bound bytes (from
+// headerBoundOf). Drawing and a masked key's judgment of the pixels read it
+// the one way, so both judge the same header.
+func readPictureHeader(ctx context.Context, store blob.Store, held tenant.SeriesInstance, bound int64) (*filereader.DICOMFile, error) {
+	size := held.Length
+	ra := io.NewSectionReader(readat.New(ctx, store, held.Key, held.Offset+size), held.Offset, size)
+	return filereader.ReadDICOMFileWithOptions(filebase.NewFileReader(io.NewSectionReader(ra, 0, size)), filereader.ReadOptions{
+		SkipBulkData: true, BulkDataThreshold: pictureValueLimit,
+		MaxValueLength: pictureValueLimit, MaxHeaderBytes: bound,
+		Logger: pictureLogger,
+	})
 }
 
 // ReadFrame returns frame i, counted from 0, as stored: its ranges of the

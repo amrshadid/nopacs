@@ -2,7 +2,7 @@
 
 <!-- description: Keys, grants and roles, the audit log, network rules and encrypted secrets: who may do what in nopacs, and what the record proves. -->
 
-[Documentation index](../README.md) · [What an archive is made of](archive.md) · [Running nopacs](../operate/running.md) · [De-identification](deidentification.md)
+[Documentation index](../README.md) · [What an archive is made of](archive.md) · [Running nopacs](../operate/running.md) · [De-identification](deidentification.md) · [The threat model](threat-model.md)
 
 Who may do what, how that is recorded, and what the record can and cannot prove.
 The commands are in [the command line](../use/command-line.md); the contract of
@@ -10,6 +10,9 @@ every method says which role it needs. nopacs is built to meet the technical
 requirements of HIPAA and GDPR (access control, audit, de-identification,
 encryption of its own secrets and backups); it makes no legal claim, and whether a
 deployment is compliant is its institution's to say.
+
+What is protected from whom, at which boundaries, and the test or proof of each
+control, threat by threat, is in [the threat model](threat-model.md).
 
 ## Keys
 
@@ -126,6 +129,33 @@ from its files (the study and series UIDs, the study date, the modality, the
 series description and number): they are empty, `values_withheld` is true, and the
 command line prints "withheld". A filter on such a value never matches a
 study or series archived as received, and an order by one lists them last.
+While the tenant's mask is off, it is also answered no total of what the tenant
+holds, since a total counts what was archived as received and the difference
+would tell how much there is: the status's counts, storages, replicas, quota and
+retention; a storage's use, a replica's series and a sample's population; a
+retention rule's studies due; a search attribute's series skipped; the
+coverage report's series and instances; route hits of a receiver that does not
+de-identify; the counts of every job but a change of topics by search it made
+itself; and, for an admin's key, the counts of a change of retention rules'
+preview, of a hold of the whole tenant or of a row the catalog withholds, of a
+delete of a patient or a study that holds such a row, and the series a storage
+switch finds not in step; and the counts of a correction (its answer,
+GetCorrection and ListCorrections), and of a batch delete's target
+(ListDeleteBatchTargets), when a place it touched holds such a row or the
+catalog no longer holds any of them, as after a delete. Each is answered as 0 with
+`counts_withheld` true, and the command line and the program print "withheld"
+in its place. Lists leave such rows out rather than mark them, since their
+length would count them: a sample of a storage is drawn from the objects the
+key may read alone, and the studies due, like the studies a rule change would
+move, name only those the catalog answers it; a page of the studies due is
+read on past the studies left out, up to 100 reads of the store a call, so it
+comes back short only at the end of the list or past that bound. Its event stream carries the same
+events with those counts cleared and marked: a storage's space, the quota, a
+replica behind, a storage switched, a catalog rebuilt, a storage commitment,
+another key's download package, and a job's steps and progress; its own
+packages keep their counts, as the downloads service answers them. The counts
+of quarantine and of the incoming area stay, as do bounds, settings and the
+counts of the audit log, which an admin's key reads whole.
 In the interactive program a masked key's holder who opens such a series is told
 why it has no instances list and no download ("a masked key is never answered an
 original value"), instead of meeting an empty list or a failed download.
@@ -139,20 +169,25 @@ data is refused before its first message. So a masked key cannot learn a value b
 answer, at any level: its debug lines give the procedure, the request id and the
 size of each message.
 
-A rendered picture or thumbnail shows whatever text is burned into the pixels,
-which no header rule removes, so the server draws one for a masked key only of
-an instance whose pixels it knows clean: archived de-identified, not let
-through at risk by a pixel rule that accepted it as received, whose archived
-header is not at risk of burned-in text by the same judgment a reception holds
-images by (Burned In Annotation YES; a secondary capture, an ultrasound or
-another modality or SOP class commonly drawn on, without Burned In Annotation
-NO; a slide's label), and whose Image Type does not name a screen save, a
-screen capture, a dose page or a report without Burned In Annotation NO (a
-rule stricter than reception's, for pictures only). An image a redact rule or
-a pixel template filled records Burned In Annotation NO and is drawn; one a
-detector filled keeps its header as received and is not. Any other picture is
-refused `403` with the reason and what an administrator can do, and the
-refusal is audited.
+An instance's pixels show whatever text is burned into them, which no header
+rule removes, and a slice of a head shows the face, so the server gives a masked
+key an instance's pixels, drawn (a rendered picture or thumbnail) or as stored
+(a retrieve, its frames or bulk data, a download, a link, a package, a
+`ReadFiles` stream), only of an instance whose pixels it knows clean: archived
+de-identified, not let through at risk by a pixel rule that accepted it as
+received, whose archived header is not at risk of burned-in text by the same
+judgment a reception holds images by (Burned In Annotation YES; a secondary
+capture, an ultrasound or another modality or SOP class commonly drawn on,
+without Burned In Annotation NO; a slide's label), whose Image Type does not
+name a screen save, a screen capture, a dose page or a report without Burned In
+Annotation NO (a rule stricter than reception's, for masked keys only), and
+that is not a head MR or CT never defaced, unless the tenant's
+`deface.masked-pictures` allows it. An image a redact rule or a pixel template
+filled records Burned In Annotation NO and is given; one a detector filled
+keeps its header as received and is not. Any other is refused `403` (or
+`PERMISSION_DENIED`) with the reason and what an administrator can do, and the
+refusal is audited; a retrieve of several instances and a package leave it out
+and say so.
 
 A masked key also never chooses where archived data goes: a send job, attaching or
 filling a replica, adding or changing a storage or a sender, and a receiver made to
@@ -164,7 +199,8 @@ senders its masked keys may make a send job to (empty by default, so none), a
 listed sender marked `--allow-identified` is still refused, and only a person
 changes the list ([Sending](../use/sending.md#sending-with-a-masked-key)). A send job's retry and
 resume are held to the same list. Nor does it delete in
-bulk: a batch delete, its preview and the resume of one are refused to it
+bulk: a batch delete, its preview and the resume of one, and a retention
+disposal and its preview, are refused to it
 (`PERMISSION_DENIED`, "a masked key may not delete in bulk; a person does"); how
 much of the archive goes at once is a person's choice too.
 
@@ -314,6 +350,15 @@ within a minute of the last one written counted instead of written; the next
 entry written carries `repeated_reads` with the count. Changes, refusals and
 failures are always written.
 
+A caller may name the run its requests belong to, an assistant's session or a
+pipeline's run, in the header `Nopacs-Client-Run` (1 to 128 bytes of printable
+ASCII; any other value is refused as invalid before the request runs; `nopacs mcp
+--client-run` sends it). Each entry of the request carries it as `client_run`,
+shown in `nopacs audit list`'s CLIENT RUN column, unless the method's own details
+fill the entry. **It is the caller's claim**: nothing checks it, it is never used to
+judge access, a grant or the mask, and it proves nothing of who made the request,
+which the key does.
+
 `nopacs audit list` reads the log; `--exclude-reads` leaves out the reads that
 succeeded, `--request-id` lists one request's entries, `--object` lists the
 entries about one patient, study or series of a tenant, `--method` those of
@@ -410,8 +455,11 @@ it came ([de-identification](deidentification.md)).
 - Entries of reads and refusals can be lost under load or a kill within the flush
   interval; the loss is counted.
 - Limits on failed calls are kept in memory per server process: a restart, or
-  the end of `access.block-time`, lifts a block, and there is no command to lift
-  one sooner. While an address is blocked, a value of a key's exact form is
+  the end of `access.block-time`, lifts a block. An installation's admin whose
+  key is not masked lifts one sooner with `nopacs key unblock` (`nopacs key
+  blocks` lists them), audited before the block is lifted; it lists and lifts
+  the blocks of the server that answers the call only. While an address is
+  blocked, a value of a key's exact form is
   still checked, so good keys behind a shared address (NAT, a proxy) keep
   working; a flood of well-formed random keys from such an address still costs
   one read of the master database each, counts against the address and, past

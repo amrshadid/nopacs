@@ -60,6 +60,14 @@ func (p Plan) Print(w io.Writer) error {
 				pending = " (marked pending: its record's write was not recorded done)"
 			}
 			fmt.Fprintf(&b, "    the backup holds owner generation %s%s\n", generationText(s.Held), pending)
+			switch {
+			case s.AliveProblem != "":
+				fmt.Fprintf(&b, "    liveness:     cannot be read: %s\n", c(s.AliveProblem))
+			case s.AliveRun != "":
+				fmt.Fprintf(&b, "    liveness:     renewed at %s by run %s: a server of this installation may still write it; the\n"+
+					"                  restore would watch it for %d seconds and refuse if it changes\n",
+					s.AliveWritten.UTC().Format(time.RFC3339), c(s.AliveRun), int(aliveWatch.Seconds()))
+			}
 			fmt.Fprintf(&b, "    the restore would: %s\n", s.actionText())
 		}
 		if t.Fenced != "" {

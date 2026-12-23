@@ -46,6 +46,12 @@ type OwnerCheck struct {
 	// record taken one generation further. A server gives it its record of
 	// cleaned storages (place.Opener.Cleanups).
 	Opener place.Opener
+	// Alive, when set, is given the storages of each tenant whose every
+	// owner record a check (Fence) finds letting this installation write,
+	// and renews their liveness records on its own timer (AliveRenewer), so
+	// a restore that reaches the storages sees a running server (alive.go).
+	// A server sets it; nil renews nothing.
+	Alive *Alive
 }
 
 // ownerFinding is what one storage's owner record says.
@@ -59,8 +65,11 @@ type ownerFinding struct {
 	// (tenant.StorageOwner.Pending): an advance recorded it and its record's
 	// write is not yet known done.
 	pending bool
-	// written is the time the database holds with its generation.
+	// written is the time the database holds with its generation, and
+	// tried the times of the earlier tries of its pending write
+	// (tenant.StorageOwner.Tried).
 	written time.Time
+	tried   [tenant.MaxOwnerTried]time.Time
 	// foreign is why the record does not let this installation write at
 	// the generation held: "" when it does.
 	foreign string
@@ -249,7 +258,7 @@ func readOwner(ctx context.Context, bs blob.Store, storage string) (ownerRead, e
 // mark).
 func (c OwnerCheck) judge(r ownerRead, tenantID, storage string, row tenant.StorageOwner) (ownerFinding, error) {
 	held, pending := row.Generation, row.Pending
-	f := ownerFinding{storage: storage, read: r.read, pending: pending, written: row.Written}
+	f := ownerFinding{storage: storage, read: r.read, pending: pending, written: row.Written, tried: row.Tried}
 	if !r.found {
 		// A tenant whose database holds a generation wrote a record on this
 		// storage: none there means it is not the storage the tenant took
@@ -366,9 +375,10 @@ func elsewhereReason(storage string, o record.Owner, row tenant.StorageOwner) st
 	ts := func(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 	late := ""
 	if row.Pending {
-		// Two advances that both failed leave the row at the second one's
-		// time; the first one's write landing after is indistinguishable
-		// from a copy's, so it is refused, and said.
+		// The row keeps the times of the last tenant.MaxOwnerTried tries of
+		// its pending write besides its own; a write tried before those
+		// that lands after is indistinguishable from a copy's, so it is
+		// refused, and said.
 		late = ". A write of the record was not finished here, so it may also be an earlier one of this tenant's own that arrived " +
 			"late: if nothing else writes this storage, stop the server and take it back with backup restore --reconcile-only " +
 			"--take-over, then reclaim the tenant"
@@ -382,7 +392,11 @@ func elsewhereReason(storage string, o record.Owner, row tenant.StorageOwner) st
 
 // Fence implements the registry's fence check: the reason the tenant is
 // fenced, naming the first storage whose owner record does not let this
-// installation write it, or "" when none.
+// installation write it, or "" when none. When none, it leaves the
+// tenant's storages to the renewal of their liveness records (Alive), which
+// renews any not renewed within the last interval at once; when one, it
+// takes them back, so a fenced tenant renews none and a restore may take
+// its storages once they go quiet.
 func (c OwnerCheck) Fence(ctx context.Context, id, name string, st tenant.Store) (string, error) {
 	found, _, err := c.inspect(ctx, id, name, st)
 	if err != nil {
@@ -390,105 +404,12 @@ func (c OwnerCheck) Fence(ctx context.Context, id, name string, st tenant.Store)
 	}
 	for _, f := range found {
 		if f.foreign != "" {
+			c.Alive.release(id)
 			return f.why(), nil
 		}
 	}
+	c.hold(ctx, id, name, st, found)
 	return "", nil
-}
-
-// Reclaimable returns nil when a hand-off of the tenant may be undone: every
-// storage's owner record still names this installation, this tenant and
-// the generation its database holds, and verifies (or, for a storage this
-// tenant never wrote a record on, there is still none). A record one
-// generation behind the database is accepted too while the database holds
-// its generation marked pending: it is what an Advance that recorded the
-// next generation in the database and then failed to write the record
-// leaves. Without the mark the database recorded that write done, so a
-// record behind it is another place's, such as the original storage a
-// restored installation reaches, which another copy of this installation
-// may still write. No record is accepted while the database holds its
-// generation marked pending, which such an Advance leaves on a storage that
-// had none. Any other is a Precondition error naming the
-// storage: an import, or a restore, has taken it over. A storage that
-// cannot be read is Unavailable.
-func (c OwnerCheck) Reclaimable(ctx context.Context, id, name string, st tenant.Store) error {
-	found, held, err := c.inspect(ctx, id, name, st)
-	if err != nil {
-		return err
-	}
-	return reclaimable(found, held)
-}
-
-// reclaimable is Reclaimable's judgment of what inspect found.
-func reclaimable(found []ownerFinding, held map[string]int64) error {
-	for _, f := range found {
-		if why := notReclaimable(f, held[f.storage]); why != "" {
-			return fault.New(fault.Precondition, why+"; the tenant is not taken back")
-		}
-	}
-	return nil
-}
-
-// notReclaimable says why one storage's owner record, as inspect found it,
-// does not let the tenant be taken back at the generation gen its database
-// holds, or "" when it does.
-func notReclaimable(f ownerFinding, gen int64) string {
-	switch {
-	case f.foreign != "":
-		return f.why()
-	case !f.found && gen > 0 && !f.pending:
-		return "the storage " + f.storage + " holds no owner record, and this tenant wrote one at generation " +
-			strconv.FormatInt(gen, 10) + ": someone removed it"
-	case f.found && f.record.Generation != gen && f.record.Generation != gen-1:
-		return "the storage " + f.storage + "'s owner record is at generation " + strconv.FormatInt(f.record.Generation, 10) +
-			", not the " + strconv.FormatInt(gen, 10) + " this tenant holds"
-	}
-	return ""
-}
-
-// StorageSurvey is what Survey found on one storage of a tenant.
-type StorageSurvey struct {
-	// Storage is the storage's name.
-	Storage string
-	// Answers is whether the storage opened and its owner record could be
-	// read.
-	Answers bool
-	// Problem is why the storage stops the tenant from being taken back
-	// (Reclaim's rule): it does not answer, or its owner record names
-	// another installation, tenant or generation. "" when it does not.
-	Problem string
-	// Generation is the generation of the owner record found; 0 for none.
-	Generation int64
-}
-
-// Survey reads the owner record of each of the tenant's storages, as
-// Reclaim does, and says of each whether it answered and what, by
-// Reclaim's rule, would stop the tenant being taken back, without
-// stopping at the first: a person deciding a restore sees every storage.
-// It writes nothing. Its passes are made again as inspect's are (settled),
-// so an export or a reclaim landing beside it does not show a storage as
-// stopping the tenant. An error is the tenant's database not answering.
-func (c OwnerCheck) Survey(ctx context.Context, id, name string, st tenant.Store) ([]StorageSurvey, error) {
-	ps, err := c.settled(ctx, id, name, st)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]StorageSurvey, len(ps.storages))
-	for i, s := range ps.storages {
-		out[i].Storage = s.Name
-		if ps.errs[i] != nil {
-			out[i].Problem = fault.Message(ps.errs[i])
-			continue
-		}
-		f := ps.findings[i]
-		out[i].Answers = true
-		if f.found {
-			out[i].Generation = f.record.Generation
-		}
-		f.retake = false // The tenant is a removed one (takeBack).
-		out[i].Problem = notReclaimable(f, ps.held[s.Name].Generation)
-	}
-	return out, nil
 }
 
 // Advance takes every storage's owner record of the tenant one generation
@@ -526,20 +447,6 @@ func (c OwnerCheck) Advance(ctx context.Context, id, name string, st tenant.Stor
 	return c.advance(ctx, id, name, st, found, held)
 }
 
-// Reclaim is Reclaimable, then Advance on what it read: the owner records
-// a hand-off no import followed left, taken one generation further before
-// the tenant is writable again.
-func (c OwnerCheck) Reclaim(ctx context.Context, id, name string, st tenant.Store) ([]Owner, error) {
-	found, held, err := c.inspect(ctx, id, name, st)
-	if err != nil {
-		return nil, err
-	}
-	if err := reclaimable(found, held); err != nil {
-		return nil, err
-	}
-	return c.advance(ctx, id, name, st, found, held)
-}
-
 // advance is Advance on what inspect found.
 func (c OwnerCheck) advance(ctx context.Context, id, name string, st tenant.Store, found []ownerFinding, held map[string]int64) ([]Owner, error) {
 	for _, f := range found {
@@ -554,7 +461,7 @@ func (c OwnerCheck) advance(ctx context.Context, id, name string, st tenant.Stor
 	pt := place.TenantOf(id, name, st)
 	out := make([]Owner, 0, len(found))
 	for _, f := range found {
-		row := tenant.StorageOwner{Storage: f.storage, Generation: held[f.storage], Written: f.written, Pending: f.pending}
+		row := tenant.StorageOwner{Storage: f.storage, Generation: held[f.storage], Written: f.written, Pending: f.pending, Tried: f.tried}
 		gen, now, err := registry.NextOwner(row, f.read, time.Now())
 		if err != nil {
 			return out, err

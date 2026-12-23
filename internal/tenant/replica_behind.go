@@ -19,6 +19,10 @@ type ReplicaBehind struct {
 	SeriesBehind int64 `json:"series_behind"`
 	// Recovered says the lag fell back under the alert.
 	Recovered bool `json:"recovered"`
+	// CountsWithheld is set on the copy told to a key that may not read the
+	// totals, whose counts were cleared. It is never stored: the event
+	// written holds the counts.
+	CountsWithheld bool `json:"-"`
 }
 
 // EventType implements EventPayload.

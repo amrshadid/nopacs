@@ -15,6 +15,12 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
+class JoinUnknown(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    JOIN_UNKNOWN_UNSPECIFIED: _ClassVar[JoinUnknown]
+    JOIN_UNKNOWN_REFUSE: _ClassVar[JoinUnknown]
+    JOIN_UNKNOWN_NEW_STUDY: _ClassVar[JoinUnknown]
+
 class DefaceMode(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     DEFACE_MODE_UNSPECIFIED: _ClassVar[DefaceMode]
@@ -64,6 +70,9 @@ class ReceiverCheckOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     RECEIVER_CHECK_OUTCOME_PASSED: _ClassVar[ReceiverCheckOutcome]
     RECEIVER_CHECK_OUTCOME_FAILED: _ClassVar[ReceiverCheckOutcome]
     RECEIVER_CHECK_OUTCOME_SKIPPED: _ClassVar[ReceiverCheckOutcome]
+JOIN_UNKNOWN_UNSPECIFIED: JoinUnknown
+JOIN_UNKNOWN_REFUSE: JoinUnknown
+JOIN_UNKNOWN_NEW_STUDY: JoinUnknown
 DEFACE_MODE_UNSPECIFIED: DefaceMode
 DEFACE_MODE_OFF: DefaceMode
 DEFACE_MODE_ON: DefaceMode
@@ -98,7 +107,7 @@ RECEIVER_CHECK_OUTCOME_FAILED: ReceiverCheckOutcome
 RECEIVER_CHECK_OUTCOME_SKIPPED: ReceiverCheckOutcome
 
 class Receiver(_message.Message):
-    __slots__ = ("name", "dimse", "stow", "importer", "job", "enabled", "storage", "naming", "namespace", "quiet_period", "max_open_time", "max_file_bytes", "health", "refused_lately", "create_time", "update_time", "etag", "forward_to", "as_received", "profile", "routing", "rule_set_version", "deface")
+    __slots__ = ("name", "dimse", "stow", "importer", "job", "enabled", "storage", "naming", "namespace", "quiet_period", "max_open_time", "max_file_bytes", "health", "refused_lately", "create_time", "update_time", "etag", "forward_to", "as_received", "profile", "routing", "rule_set_version", "deface", "join_archived", "join_unknown")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DIMSE_FIELD_NUMBER: _ClassVar[int]
     STOW_FIELD_NUMBER: _ClassVar[int]
@@ -122,6 +131,8 @@ class Receiver(_message.Message):
     ROUTING_FIELD_NUMBER: _ClassVar[int]
     RULE_SET_VERSION_FIELD_NUMBER: _ClassVar[int]
     DEFACE_FIELD_NUMBER: _ClassVar[int]
+    JOIN_ARCHIVED_FIELD_NUMBER: _ClassVar[int]
+    JOIN_UNKNOWN_FIELD_NUMBER: _ClassVar[int]
     name: str
     dimse: DimseReceiver
     stow: StowReceiver
@@ -145,7 +156,9 @@ class Receiver(_message.Message):
     routing: ReceiverRouting
     rule_set_version: int
     deface: DefaceMode
-    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseReceiver, _Mapping]] = ..., stow: _Optional[_Union[StowReceiver, _Mapping]] = ..., importer: _Optional[_Union[ImportReceiver, _Mapping]] = ..., job: _Optional[_Union[JobReceiver, _Mapping]] = ..., enabled: _Optional[bool] = ..., storage: _Optional[str] = ..., naming: _Optional[_Union[NamingRule, _Mapping]] = ..., namespace: _Optional[str] = ..., quiet_period: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_open_time: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_file_bytes: _Optional[int] = ..., health: _Optional[_Union[ReceiverHealth, _Mapping]] = ..., refused_lately: _Optional[_Union[RefusedCaller, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., forward_to: _Optional[_Iterable[str]] = ..., as_received: _Optional[_Union[AsReceived, _Mapping]] = ..., profile: _Optional[_Union[ProfileVersionRef, _Mapping]] = ..., routing: _Optional[_Union[ReceiverRouting, _Mapping]] = ..., rule_set_version: _Optional[int] = ..., deface: _Optional[_Union[DefaceMode, str]] = ...) -> None: ...
+    join_archived: bool
+    join_unknown: JoinUnknown
+    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseReceiver, _Mapping]] = ..., stow: _Optional[_Union[StowReceiver, _Mapping]] = ..., importer: _Optional[_Union[ImportReceiver, _Mapping]] = ..., job: _Optional[_Union[JobReceiver, _Mapping]] = ..., enabled: _Optional[bool] = ..., storage: _Optional[str] = ..., naming: _Optional[_Union[NamingRule, _Mapping]] = ..., namespace: _Optional[str] = ..., quiet_period: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_open_time: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_file_bytes: _Optional[int] = ..., health: _Optional[_Union[ReceiverHealth, _Mapping]] = ..., refused_lately: _Optional[_Union[RefusedCaller, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., forward_to: _Optional[_Iterable[str]] = ..., as_received: _Optional[_Union[AsReceived, _Mapping]] = ..., profile: _Optional[_Union[ProfileVersionRef, _Mapping]] = ..., routing: _Optional[_Union[ReceiverRouting, _Mapping]] = ..., rule_set_version: _Optional[int] = ..., deface: _Optional[_Union[DefaceMode, str]] = ..., join_archived: _Optional[bool] = ..., join_unknown: _Optional[_Union[JoinUnknown, str]] = ...) -> None: ...
 
 class ReceiverRouting(_message.Message):
     __slots__ = ("routes", "quarantine_unmatched")
@@ -190,7 +203,7 @@ class ProfileVersionRef(_message.Message):
     def __init__(self, name: _Optional[str] = ..., version: _Optional[int] = ...) -> None: ...
 
 class DimseReceiver(_message.Message):
-    __slots__ = ("port", "bind_address", "ae_title", "allowed_callers", "any_caller", "tls", "sop_classes", "transfer_syntaxes", "query_retrieve", "commitment", "worklist", "rejections")
+    __slots__ = ("port", "bind_address", "ae_title", "allowed_callers", "any_caller", "tls", "sop_classes", "transfer_syntaxes", "query_retrieve", "commitment", "worklist", "rejections", "accept_unknown_classes", "accept_unknown_syntaxes")
     PORT_FIELD_NUMBER: _ClassVar[int]
     BIND_ADDRESS_FIELD_NUMBER: _ClassVar[int]
     AE_TITLE_FIELD_NUMBER: _ClassVar[int]
@@ -203,6 +216,8 @@ class DimseReceiver(_message.Message):
     COMMITMENT_FIELD_NUMBER: _ClassVar[int]
     WORKLIST_FIELD_NUMBER: _ClassVar[int]
     REJECTIONS_FIELD_NUMBER: _ClassVar[int]
+    ACCEPT_UNKNOWN_CLASSES_FIELD_NUMBER: _ClassVar[int]
+    ACCEPT_UNKNOWN_SYNTAXES_FIELD_NUMBER: _ClassVar[int]
     port: int
     bind_address: str
     ae_title: str
@@ -215,7 +230,9 @@ class DimseReceiver(_message.Message):
     commitment: StorageCommitment
     worklist: ModalityWorklist
     rejections: _rejection_pb2.RejectionPolicy
-    def __init__(self, port: _Optional[int] = ..., bind_address: _Optional[str] = ..., ae_title: _Optional[str] = ..., allowed_callers: _Optional[_Union[AllowedCallers, _Mapping]] = ..., any_caller: _Optional[bool] = ..., tls: _Optional[_Union[ReceiverTls, _Mapping]] = ..., sop_classes: _Optional[_Iterable[str]] = ..., transfer_syntaxes: _Optional[_Iterable[str]] = ..., query_retrieve: _Optional[_Union[QueryRetrieve, _Mapping]] = ..., commitment: _Optional[_Union[StorageCommitment, _Mapping]] = ..., worklist: _Optional[_Union[ModalityWorklist, _Mapping]] = ..., rejections: _Optional[_Union[_rejection_pb2.RejectionPolicy, _Mapping]] = ...) -> None: ...
+    accept_unknown_classes: bool
+    accept_unknown_syntaxes: bool
+    def __init__(self, port: _Optional[int] = ..., bind_address: _Optional[str] = ..., ae_title: _Optional[str] = ..., allowed_callers: _Optional[_Union[AllowedCallers, _Mapping]] = ..., any_caller: _Optional[bool] = ..., tls: _Optional[_Union[ReceiverTls, _Mapping]] = ..., sop_classes: _Optional[_Iterable[str]] = ..., transfer_syntaxes: _Optional[_Iterable[str]] = ..., query_retrieve: _Optional[_Union[QueryRetrieve, _Mapping]] = ..., commitment: _Optional[_Union[StorageCommitment, _Mapping]] = ..., worklist: _Optional[_Union[ModalityWorklist, _Mapping]] = ..., rejections: _Optional[_Union[_rejection_pb2.RejectionPolicy, _Mapping]] = ..., accept_unknown_classes: _Optional[bool] = ..., accept_unknown_syntaxes: _Optional[bool] = ...) -> None: ...
 
 class ModalityWorklist(_message.Message):
     __slots__ = ("find", "mpps", "callers", "require_tls")
@@ -380,18 +397,20 @@ class ListNamingPresetsResponse(_message.Message):
     def __init__(self, presets: _Optional[_Iterable[_Union[NamingPreset, _Mapping]]] = ...) -> None: ...
 
 class TestNamingRequest(_message.Message):
-    __slots__ = ("tenant", "receiver", "naming", "samples", "show_values")
+    __slots__ = ("tenant", "receiver", "naming", "samples", "show_values", "allow_identifying_labels")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     NAMING_FIELD_NUMBER: _ClassVar[int]
     SAMPLES_FIELD_NUMBER: _ClassVar[int]
     SHOW_VALUES_FIELD_NUMBER: _ClassVar[int]
+    ALLOW_IDENTIFYING_LABELS_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     receiver: str
     naming: NamingRule
     samples: _containers.RepeatedCompositeFieldContainer[NamingSample]
     show_values: bool
-    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., naming: _Optional[_Union[NamingRule, _Mapping]] = ..., samples: _Optional[_Iterable[_Union[NamingSample, _Mapping]]] = ..., show_values: _Optional[bool] = ...) -> None: ...
+    allow_identifying_labels: bool
+    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., naming: _Optional[_Union[NamingRule, _Mapping]] = ..., samples: _Optional[_Iterable[_Union[NamingSample, _Mapping]]] = ..., show_values: _Optional[bool] = ..., allow_identifying_labels: _Optional[bool] = ...) -> None: ...
 
 class NamingSample(_message.Message):
     __slots__ = ("values",)
@@ -480,16 +499,18 @@ class ReceiverHealth(_message.Message):
     def __init__(self, state: _Optional[_Union[ReceiverState, str]] = ..., down_reason: _Optional[_Union[ReceiverDownReason, str]] = ..., detail: _Optional[str] = ..., since: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class CreateReceiverRequest(_message.Message):
-    __slots__ = ("tenant", "receiver", "validate_only", "idempotency_key")
+    __slots__ = ("tenant", "receiver", "validate_only", "idempotency_key", "allow_identifying_labels")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
     IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
+    ALLOW_IDENTIFYING_LABELS_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     receiver: Receiver
     validate_only: bool
     idempotency_key: str
-    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[_Union[Receiver, _Mapping]] = ..., validate_only: _Optional[bool] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
+    allow_identifying_labels: bool
+    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[_Union[Receiver, _Mapping]] = ..., validate_only: _Optional[bool] = ..., idempotency_key: _Optional[str] = ..., allow_identifying_labels: _Optional[bool] = ...) -> None: ...
 
 class CreateReceiverResponse(_message.Message):
     __slots__ = ("receiver", "checks")
@@ -550,7 +571,7 @@ class ListReceiversResponse(_message.Message):
     def __init__(self, receivers: _Optional[_Iterable[_Union[Receiver, _Mapping]]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
 
 class UpdateReceiverRequest(_message.Message):
-    __slots__ = ("tenant", "receiver", "update_mask", "force", "force_reason", "validate_only", "etag")
+    __slots__ = ("tenant", "receiver", "update_mask", "force", "force_reason", "validate_only", "etag", "allow_identifying_labels")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     UPDATE_MASK_FIELD_NUMBER: _ClassVar[int]
@@ -558,6 +579,7 @@ class UpdateReceiverRequest(_message.Message):
     FORCE_REASON_FIELD_NUMBER: _ClassVar[int]
     VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
     ETAG_FIELD_NUMBER: _ClassVar[int]
+    ALLOW_IDENTIFYING_LABELS_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     receiver: Receiver
     update_mask: _field_mask_pb2.FieldMask
@@ -565,7 +587,8 @@ class UpdateReceiverRequest(_message.Message):
     force_reason: str
     validate_only: bool
     etag: str
-    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[_Union[Receiver, _Mapping]] = ..., update_mask: _Optional[_Union[_field_mask_pb2.FieldMask, _Mapping]] = ..., force: _Optional[bool] = ..., force_reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., etag: _Optional[str] = ...) -> None: ...
+    allow_identifying_labels: bool
+    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[_Union[Receiver, _Mapping]] = ..., update_mask: _Optional[_Union[_field_mask_pb2.FieldMask, _Mapping]] = ..., force: _Optional[bool] = ..., force_reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., etag: _Optional[str] = ..., allow_identifying_labels: _Optional[bool] = ...) -> None: ...
 
 class UpdateReceiverResponse(_message.Message):
     __slots__ = ("receiver", "checks")

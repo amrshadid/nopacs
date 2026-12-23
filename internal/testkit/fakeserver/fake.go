@@ -89,9 +89,11 @@ type Server struct {
 	failSkip map[string]int
 	// failOnce lists the procedures whose forced failure is given up after it
 	// has been answered once.
-	failOnce  map[string]bool
-	auth      []string
-	refresh   []string
+	failOnce map[string]bool
+	auth     []string
+	refresh  []string
+	// runs is the Nopacs-Client-Run header of each call.
+	runs      []string
 	health    *grpchealth.StaticChecker
 	healthHdr []string
 	requests  int
@@ -124,6 +126,9 @@ type Server struct {
 	instFeed []*v1.Event
 	mpps     map[string]*v1.MppsSummary
 	kreq     keyRequests
+	// blocks are the blocks of failed calls AddBlock put, the one added
+	// last first (access_blocks.go).
+	blocks []*v1.Block
 }
 
 // keyRecord is a key and the secret it was made with; a key made by approving
@@ -279,6 +284,14 @@ func (s *Server) RefreshHeaders() []string {
 	return append([]string(nil), s.refresh...)
 }
 
+// ClientRuns returns the Nopacs-Client-Run header of each API call, in
+// order, "" for a call that carried none.
+func (s *Server) ClientRuns() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.runs...)
+}
+
 // Requests returns how many API calls the server has answered.
 func (s *Server) Requests() int {
 	s.mu.Lock()
@@ -336,6 +349,7 @@ func (s *Server) interceptor(next connect.ServerFunc) connect.ServerFunc {
 		header := info.RequestHeader().Get("Authorization")
 		s.auth = append(s.auth, header)
 		s.refresh = append(s.refresh, info.RequestHeader().Get("Nopacs-Refresh"))
+		s.runs = append(s.runs, info.RequestHeader().Get("Nopacs-Client-Run"))
 		forced := s.fail[spec.Procedure]
 		if forced != nil && s.failSkip[spec.Procedure] > 0 {
 			s.failSkip[spec.Procedure]--

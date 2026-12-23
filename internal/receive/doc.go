@@ -97,7 +97,8 @@
 // does not take for good (not CT or MR, a localizer) has no record.
 // An RT Structure Set referencing a series defaced in the same reception,
 // or one the catalog records defaced, is held under required
-// (contours_reference_defaced): its body contour draws the face. The
+// (contours_reference_defaced): its body contour draws the face; one whose
+// references cannot be checked is held as contours_unreadable. The
 // engine draws nothing at random, so a step run again writes the same
 // bytes; its memory is reserved from the same bound as the check after's.
 //

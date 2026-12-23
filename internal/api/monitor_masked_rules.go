@@ -21,6 +21,11 @@ const (
 	// maskedJudged carries the event only when everything it names
 	// (maskedNamesOf) is something the key may read.
 	maskedJudged
+	// maskedTotals carries the event, its totals of what the tenant holds
+	// cleared and marked while the tenant's mask is off (withheldTotals):
+	// they count what was archived as received too, which the key's
+	// catalog reads withhold, as a status does (withholdStatusCounts).
+	maskedTotals
 )
 
 // maskedRules is the rule of every event type.
@@ -66,14 +71,14 @@ var maskedRules = map[tenant.EventType]maskedRule{
 	tenant.EventReceiverHealth:        maskedPlain,
 	tenant.EventSenderHealth:          maskedPlain,
 	tenant.EventWebhookHealth:         maskedPlain,
-	tenant.EventStorageSpace:          maskedPlain,
-	tenant.EventStorageSwitched:       maskedPlain,
-	tenant.EventReplicaBehind:         maskedPlain,
+	tenant.EventStorageSpace:          maskedTotals,
+	tenant.EventStorageSwitched:       maskedTotals,
+	tenant.EventReplicaBehind:         maskedTotals,
 	tenant.EventQuarantineAging:       maskedPlain,
 	tenant.EventRetentionClock:        maskedPlain,
-	tenant.EventQuota:                 maskedPlain,
+	tenant.EventQuota:                 maskedTotals,
 	tenant.EventSenderAllowIdentified: maskedPlain,
-	tenant.EventCatalogRebuilt:        maskedPlain,
+	tenant.EventCatalogRebuilt:        maskedTotals,
 	tenant.EventQRRefused:             maskedPlain,
 	tenant.EventWorklistRefused:       maskedPlain,
 	tenant.EventCommitmentRefused:     maskedPlain,
@@ -85,16 +90,16 @@ var maskedRules = map[tenant.EventType]maskedRule{
 	// What names a record of its own, by its id, with counts or words: a
 	// storage commitment, a worklist step, a download package, a study
 	// link. None says which rows the record is of.
-	tenant.EventCommitmentRequested:  maskedPlain,
-	tenant.EventCommitmentAnswered:   maskedPlain,
+	tenant.EventCommitmentRequested:  maskedTotals,
+	tenant.EventCommitmentAnswered:   maskedTotals,
 	tenant.EventWorklistStepCreated:  maskedPlain,
 	tenant.EventWorklistStepUpdated:  maskedPlain,
 	tenant.EventWorklistStepCanceled: maskedPlain,
 	tenant.EventWorklistStepRemoved:  maskedPlain,
-	tenant.EventDownloadReady:        maskedPlain,
-	tenant.EventDownloadExpired:      maskedPlain,
-	tenant.EventDownloadRevoked:      maskedPlain,
-	tenant.EventDownloadGone:         maskedPlain,
+	tenant.EventDownloadReady:        maskedTotals,
+	tenant.EventDownloadExpired:      maskedTotals,
+	tenant.EventDownloadRevoked:      maskedTotals,
+	tenant.EventDownloadGone:         maskedTotals,
 	tenant.EventStudyLinkMade:        maskedPlain,
 	tenant.EventStudyLinkRevoked:     maskedPlain,
 	tenant.EventStudyLinkExpired:     maskedPlain,
@@ -228,9 +233,15 @@ func maskedNamesOf(p tenant.EventPayload) maskedNames {
 // patient counts every study the patient holds, and a merge every study it
 // took, those archived as received among them, whose existence a patient's own
 // totals keep from the key: the counts are left out. A study the key sees holds
-// nothing it may not.
+// nothing it may not. A pass that gives frames tables counts in its running
+// totals every series it rewrote, those archived as received among them: a
+// masked key is told each series' own count, which it sees, and no totals.
 func maskedPayload(p tenant.EventPayload) tenant.EventPayload {
 	switch q := p.(type) {
+	case *tenant.FramesAdded:
+		c := *q
+		c.SeriesDone, c.InstancesDone = 0, 0
+		return &c
 	case *tenant.CatalogChanged:
 		if q.StudyLabel == "" {
 			c := *q

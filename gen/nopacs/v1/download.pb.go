@@ -1436,9 +1436,14 @@ type DownloadChanged struct {
 	// in another transfer syntax that is ready.
 	Bytes int64 `protobuf:"varint,3,opt,name=bytes,proto3" json:"bytes,omitempty"`
 	// How many parts its link serves.
-	Parts         int64 `protobuf:"varint,4,opt,name=parts,proto3" json:"parts,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Parts int64 `protobuf:"varint,4,opt,name=parts,proto3" json:"parts,omitempty"`
+	// True when files, bytes and parts are 0 because this event leaves them
+	// out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts, since a package another key made may hold what was
+	// archived as received. A masked key reads its own packages whole
+	// (DownloadService).
+	CountsWithheld bool `protobuf:"varint,5,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *DownloadChanged) Reset() {
@@ -1497,6 +1502,13 @@ func (x *DownloadChanged) GetParts() int64 {
 		return x.Parts
 	}
 	return 0
+}
+
+func (x *DownloadChanged) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 var File_nopacs_v1_download_proto protoreflect.FileDescriptor
@@ -1600,13 +1612,14 @@ const file_nopacs_v1_download_proto_rawDesc = "" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\"M\n" +
 	"\x15RevokePackageResponse\x124\n" +
-	"\apackage\x18\x01 \x01(\v2\x1a.nopacs.v1.DownloadPackageR\apackage\"r\n" +
+	"\apackage\x18\x01 \x01(\v2\x1a.nopacs.v1.DownloadPackageR\apackage\"\x9b\x01\n" +
 	"\x0fDownloadChanged\x12\x1d\n" +
 	"\n" +
 	"package_id\x18\x01 \x01(\tR\tpackageId\x12\x14\n" +
 	"\x05files\x18\x02 \x01(\x03R\x05files\x12\x14\n" +
 	"\x05bytes\x18\x03 \x01(\x03R\x05bytes\x12\x14\n" +
-	"\x05parts\x18\x04 \x01(\x03R\x05parts*_\n" +
+	"\x05parts\x18\x04 \x01(\x03R\x05parts\x12'\n" +
+	"\x0fcounts_withheld\x18\x05 \x01(\bR\x0ecountsWithheld*_\n" +
 	"\rPackageFormat\x12\x1e\n" +
 	"\x1aPACKAGE_FORMAT_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12PACKAGE_FORMAT_TAR\x10\x01\x12\x16\n" +

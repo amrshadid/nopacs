@@ -204,6 +204,11 @@ func (t *Tenant) ListJobRevisions(ctx context.Context, id string, page master.Pa
 	return t.sending().ListJobRevisions(ctx, id, page)
 }
 
+// ListSentRevisions implements tenant.JobRevisions.
+func (t *Tenant) ListSentRevisions(ctx context.Context, id string, page master.Page) ([]tenant.JobRevision, string, error) {
+	return t.sending().ListSentRevisions(ctx, id, page)
+}
+
 // JobTallies implements tenant.Jobs.
 func (t *Tenant) JobTallies(ctx context.Context, id string) ([]tenant.JobTally, error) {
 	return t.sending().JobTallies(ctx, id)

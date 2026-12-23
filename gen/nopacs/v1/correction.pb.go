@@ -1251,8 +1251,16 @@ type DeletePreview struct {
 	// admin purges a committed one at once with PurgeCorrection, or the
 	// grace period ends. Not part of the confirm token.
 	BlockedByCorrections []string `protobuf:"bytes,16,rep,name=blocked_by_corrections,json=blockedByCorrections,proto3" json:"blocked_by_corrections,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// True when every count here (counts, sent_to's instances,
+	// jobs_not_listed, quarantined, receptions, studies_under_minimum,
+	// tenant_jobs) is 0 because this
+	// answer leaves them out: set for a masked key while the tenant's mask
+	// is off (or cannot be read) when the target holds anything the catalog
+	// withholds from it (a series archived as received), as for a patient's
+	// or a study's counts. The delete itself, and its token, are unchanged.
+	CountsWithheld bool `protobuf:"varint,17,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *DeletePreview) Reset() {
@@ -1395,6 +1403,13 @@ func (x *DeletePreview) GetBlockedByCorrections() []string {
 		return x.BlockedByCorrections
 	}
 	return nil
+}
+
+func (x *DeletePreview) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // Correction is one recorded change to archived data, and how far it got.
@@ -1542,9 +1557,17 @@ type Correction struct {
 	HoldsWithheld bool `protobuf:"varint,34,opt,name=holds_withheld,json=holdsWithheld,proto3" json:"holds_withheld,omitempty"`
 	// The rejection whose note made this correction (RejectionService);
 	// empty for a correction a person made.
-	RejectionId   string `protobuf:"bytes,35,opt,name=rejection_id,json=rejectionId,proto3" json:"rejection_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	RejectionId string `protobuf:"bytes,35,opt,name=rejection_id,json=rejectionId,proto3" json:"rejection_id,omitempty"`
+	// True when every count here (counts, sent_to's instances, the
+	// dispositions' counts) is 0 because this answer leaves them
+	// out: set for a masked key while the tenant's mask is off (or cannot be
+	// read) when a place the correction touched holds a series archived as
+	// received, or when the catalog holds none of the places it touched any
+	// more, so cannot vouch for them. The counts would tell how much the key
+	// may not read.
+	CountsWithheld bool `protobuf:"varint,36,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Correction) Reset() {
@@ -1820,6 +1843,13 @@ func (x *Correction) GetRejectionId() string {
 		return x.RejectionId
 	}
 	return ""
+}
+
+func (x *Correction) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // DeleteRequest names what to delete, why, and, unless only a preview is
@@ -2366,9 +2396,15 @@ type DeleteBatchTarget struct {
 	// The instances and bytes it held when the job was made.
 	Instances int64 `protobuf:"varint,5,opt,name=instances,proto3" json:"instances,omitempty"`
 	// The bytes of those instances.
-	Bytes         int64 `protobuf:"varint,6,opt,name=bytes,proto3" json:"bytes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Bytes int64 `protobuf:"varint,6,opt,name=bytes,proto3" json:"bytes,omitempty"`
+	// True when instances and bytes are 0 because this answer leaves them
+	// out: set for a masked key while the tenant's mask is off (or cannot be
+	// read) when the target holds a series archived as received, or the
+	// catalog no longer holds it, so cannot vouch for it, as after its
+	// delete. The counts would tell how much the key may not read.
+	CountsWithheld bool `protobuf:"varint,7,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *DeleteBatchTarget) Reset() {
@@ -2441,6 +2477,13 @@ func (x *DeleteBatchTarget) GetBytes() int64 {
 		return x.Bytes
 	}
 	return 0
+}
+
+func (x *DeleteBatchTarget) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // ListDeleteBatchTargetsRequest names the job.
@@ -5122,7 +5165,7 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\bPeerCopy\x12\x16\n" +
 	"\x06sender\x18\x01 \x01(\tR\x06sender\x12\x1c\n" +
 	"\tinstances\x18\x02 \x01(\x03R\tinstances\x12@\n" +
-	"\x0elast_send_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\flastSendTime\"\xa7\x05\n" +
+	"\x0elast_send_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\flastSendTime\"\xd0\x05\n" +
 	"\rDeletePreview\x123\n" +
 	"\x06counts\x18\x01 \x01(\v2\x1b.nopacs.v1.CorrectionCountsR\x06counts\x12\x1a\n" +
 	"\bstorages\x18\x02 \x03(\tR\bstorages\x12,\n" +
@@ -5145,7 +5188,8 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\x10held_after_purge\x18\x0e \x03(\tR\x0eheldAfterPurge\x12\x1f\n" +
 	"\vtenant_jobs\x18\x0f \x01(\x03R\n" +
 	"tenantJobs\x124\n" +
-	"\x16blocked_by_corrections\x18\x10 \x03(\tR\x14blockedByCorrections\"\xe1\v\n" +
+	"\x16blocked_by_corrections\x18\x10 \x03(\tR\x14blockedByCorrections\x12'\n" +
+	"\x0fcounts_withheld\x18\x11 \x01(\bR\x0ecountsWithheld\"\x8a\f\n" +
 	"\n" +
 	"Correction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12-\n" +
@@ -5191,7 +5235,8 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\x05swept\x18  \x01(\bR\x05swept\x128\n" +
 	"\x18identity_rewrite_refused\x18! \x01(\tR\x16identityRewriteRefused\x12%\n" +
 	"\x0eholds_withheld\x18\" \x01(\bR\rholdsWithheld\x12!\n" +
-	"\frejection_id\x18# \x01(\tR\vrejectionId\"\x8b\x02\n" +
+	"\frejection_id\x18# \x01(\tR\vrejectionId\x12'\n" +
+	"\x0fcounts_withheld\x18$ \x01(\bR\x0ecountsWithheld\"\x8b\x02\n" +
 	"\rDeleteRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x123\n" +
 	"\x06target\x18\x02 \x01(\v2\x1b.nopacs.v1.CorrectionTargetR\x06target\x12\x16\n" +
@@ -5231,14 +5276,15 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\aconfirm\x18\x06 \x01(\tR\aconfirm\"p\n" +
 	"\x13DeleteBatchResponse\x127\n" +
 	"\apreview\x18\x01 \x01(\v2\x1d.nopacs.v1.DeleteBatchPreviewR\apreview\x12 \n" +
-	"\x03job\x18\x02 \x01(\v2\x0e.nopacs.v1.JobR\x03job\"\xf6\x01\n" +
+	"\x03job\x18\x02 \x01(\v2\x0e.nopacs.v1.JobR\x03job\"\x9f\x02\n" +
 	"\x11DeleteBatchTarget\x12\x1a\n" +
 	"\bposition\x18\x01 \x01(\x03R\bposition\x123\n" +
 	"\x06target\x18\x02 \x01(\v2\x1b.nopacs.v1.CorrectionTargetR\x06target\x127\n" +
 	"\aoutcome\x18\x03 \x01(\x0e2\x1d.nopacs.v1.DeleteBatchOutcomeR\aoutcome\x12#\n" +
 	"\rcorrection_id\x18\x04 \x01(\tR\fcorrectionId\x12\x1c\n" +
 	"\tinstances\x18\x05 \x01(\x03R\tinstances\x12\x14\n" +
-	"\x05bytes\x18\x06 \x01(\x03R\x05bytes\"\x8a\x01\n" +
+	"\x05bytes\x18\x06 \x01(\x03R\x05bytes\x12'\n" +
+	"\x0fcounts_withheld\x18\a \x01(\bR\x0ecountsWithheld\"\x8a\x01\n" +
 	"\x1dListDeleteBatchTargetsRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x15\n" +
 	"\x06job_id\x18\x02 \x01(\tR\x05jobId\x12\x1b\n" +

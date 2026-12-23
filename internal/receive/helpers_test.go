@@ -78,6 +78,12 @@ type env struct {
 	dbWrap func(tenant.Pipeline) tenant.Pipeline
 	// manual says the pipeline is not started.
 	manual bool
+	// keepTemps makes each pipeline keep the files it finds being written
+	// at start, as on Windows (tempsMayBeOwed).
+	keepTemps bool
+	// notesUnseen makes each pipeline read no file as a rejection note at
+	// landing (Pipeline.seams.notesUnseen).
+	notesUnseen bool
 	// hook runs at each of the pipeline's named points.
 	hook func(point string)
 	// running counts the steps in flight, so a wait moves the clock only
@@ -109,6 +115,12 @@ type envOptions struct {
 	// manual makes the pipeline but does not start it: the test runs its
 	// steps by hand.
 	manual bool
+	// keepTemps makes each pipeline keep the files it finds being written
+	// at start, as on Windows (tempsMayBeOwed).
+	keepTemps bool
+	// notesUnseen makes each pipeline read no file as a rejection note at
+	// landing (Pipeline.seams.notesUnseen).
+	notesUnseen bool
 	// hook runs at each of the pipeline's named points.
 	hook func(point string)
 	// postgres, when set, is the address of an empty Postgres schema the
@@ -153,7 +165,7 @@ func newEnv(t testing.TB, opts envOptions) *env {
 func newEnvAt(t testing.TB, dataDir string, start time.Time, opts envOptions) *env {
 	t.Helper()
 	e := &env{t: t, ctx: context.Background(), dataDir: dataDir, clock: &fakeClock{now: start}, notify: make(chan struct{}, 1),
-		wrap: opts.storage, dbWrap: opts.db, manual: opts.manual, hook: opts.hook}
+		wrap: opts.storage, dbWrap: opts.db, manual: opts.manual, keepTemps: opts.keepTemps, notesUnseen: opts.notesUnseen, hook: opts.hook}
 	e.storeDir = filepath.Join(e.dataDir, "storage")
 	if err := os.MkdirAll(e.storeDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -315,6 +327,8 @@ func (e *env) start() {
 		default:
 		}
 	}
+	p.seams.keepTemps = e.keepTemps
+	p.seams.notesUnseen = e.notesUnseen
 	e.p = p
 	if e.manual {
 		e.t.Cleanup(func() { _ = p.area.Close() })
@@ -442,7 +456,28 @@ func (e *env) settle(n int) []tenant.Reception {
 func (e *env) incomingFiles() int {
 	e.t.Helper()
 	n := 0
-	if _, err := e.p.area.Scan(func(incoming.Entry) error { n++; return nil }); err != nil {
+	if _, err := e.p.area.Scan(func(en incoming.Entry) error {
+		if en.State != incoming.Mark {
+			n++
+		}
+		return nil
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+	return n
+}
+
+// incomingMarks counts the marks beside files in the incoming area
+// (incoming.Area.MarkAsReceived), which incomingFiles leaves out.
+func (e *env) incomingMarks() int {
+	e.t.Helper()
+	n := 0
+	if _, err := e.p.area.Scan(func(en incoming.Entry) error {
+		if en.State == incoming.Mark {
+			n++
+		}
+		return nil
+	}); err != nil {
 		e.t.Fatal(err)
 	}
 	return n

@@ -390,7 +390,7 @@ func (e *env) servedAndArchived(t *testing.T, want map[string][]byte) {
 		t.Fatalf("receptions %+v, held %+v; want the file archived by the one reception", rs, e.held())
 	}
 	checkArchive(t, e, rs[0], want)
-	e.waitFor("the copy to go", time.Second, func() bool { return e.incomingFiles() == 0 })
+	e.waitFor("the copy and any mark to go", time.Second, func() bool { return e.incomingFiles() == 0 && e.incomingMarks() == 0 })
 }
 
 // shortStorage is a storage that lost its objects, or does not answer, as

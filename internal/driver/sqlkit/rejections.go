@@ -22,7 +22,7 @@ const ListRejections = "tenant-rejections"
 
 // rejectionColumns are a rejection's columns as a read selects them.
 const rejectionColumns = `id, title, modifiers, note_instance_uid, note_series_uid, note_study_uid, receiver, reception_id, caller_ae,
-	caller_key, caller_address, scope, pending_until, state, ignored_reason, job_id, note_correction, received, changed`
+	caller_key, caller_address, scope, pending_until, state, ignored_reason, job_id, note_correction, received, changed, caller_certificate`
 
 // rejectionTargetChunk is how many targets one statement writes or names:
 // well under SQLite's bound on a statement's parameters.
@@ -35,7 +35,7 @@ func scanRejection(r Row) (tenant.Rejection, error) {
 	var until, received, changed DBTime
 	err := r.Scan(&out.ID, &title, &modifiers, &out.NoteInstanceUID, &out.NoteSeriesUID, &out.NoteStudyUID, &out.Receiver,
 		&out.ReceptionID, &out.Caller.CallingAETitle, &out.Caller.KeyID, &out.Caller.Address, &scope, &until, &state,
-		&out.IgnoredReason, &out.JobID, &out.NoteCorrection, &received, &changed)
+		&out.IgnoredReason, &out.JobID, &out.NoteCorrection, &received, &changed, &out.Caller.CertificateSHA256)
 	out.Title, out.Scope, out.State = tenant.RejectionTitle(title), tenant.RejectionScope(scope), tenant.RejectionState(state)
 	if modifiers != "" {
 		out.Modifiers = strings.Split(modifiers, ",")
@@ -114,10 +114,10 @@ func (k Sending) RecordRejectionNotes(ctx context.Context, tx SendingTx, c tenan
 			r.State, typ = tenant.RejectionIgnored, tenant.EventRejectionIgnored
 		}
 		added, err := tx.Exec(ctx, `INSERT INTO rejections (`+rejectionColumns+`)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, ?) ON CONFLICT (note_instance_uid) DO NOTHING`,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, ?, ?) ON CONFLICT (note_instance_uid) DO NOTHING`,
 			r.ID, string(r.Title), strings.Join(r.Modifiers, ","), r.NoteInstanceUID, r.NoteSeriesUID, r.NoteStudyUID, r.Receiver,
 			r.ReceptionID, n.Caller.CallingAETitle, n.Caller.KeyID, n.Caller.Address, string(r.Scope), k.D.Time(r.PendingUntil),
-			string(r.State), r.IgnoredReason, k.D.Time(c.At), k.D.Time(c.At))
+			string(r.State), r.IgnoredReason, k.D.Time(c.At), k.D.Time(c.At), n.Caller.CertificateSHA256)
 		if err != nil {
 			return nil, nil, err
 		}

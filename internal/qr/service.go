@@ -80,6 +80,10 @@ type Settings interface {
 	QRCallerAssociations(ctx context.Context) (int, error)
 	// QRCallerFindsPerMinute is qr.caller-finds-per-minute.
 	QRCallerFindsPerMinute(ctx context.Context) (int, error)
+	// HeaderLimit is receiver.header-limit in bytes: the most one file's
+	// header is read at, when an answer needs a value its series' metadata
+	// line omitted for its length.
+	HeaderLimit(ctx context.Context) (int64, error)
 }
 
 // Config is what a Service is made from.
@@ -257,6 +261,13 @@ const (
 	detailTranscoded  = "transcoded"
 	detailDestination = "destination"
 	detailJob         = "job"
+	// detailStudies names the studies a retrieve planned by the archive's
+	// labels, "patient/study" joined by commas in the order planned, as many
+	// as one detail holds; detailStudiesTotal counts them all. The DICOM
+	// audit message of the retrieve names each as a Study participant
+	// (PS3.15 A.5.3.7): labels, never an original UID.
+	detailStudies      = "studies"
+	detailStudiesTotal = "studies_total"
 )
 
 // entry returns the audit entry of an operation of r: the receiver as its

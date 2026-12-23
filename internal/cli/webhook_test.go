@@ -82,11 +82,11 @@ func TestWebhookCommands(t *testing.T) {
 	}
 	if res := r.run("webhook", "deliveries", "lab1", "refusing"); res.code != 0 || !strings.Contains(res.stdout, "ANSWER") ||
 		!strings.Contains(res.stdout, "HTTP 500, the endpoint answered an error") || !strings.Contains(res.stdout, "the endpoint could not be reached in time") ||
-		!strings.Contains(res.stdout, "10s") || strings.Index(res.stdout, "HTTP 500") > strings.Index(res.stdout, "could not be reached") ||
+		!strings.Contains(res.stdout, "10s") || !strings.Contains(res.stdout, "WEBHOOK-ID") || !strings.Contains(res.stdout, "evt_fakewebhookid00000000000a") || strings.Index(res.stdout, "HTTP 500") > strings.Index(res.stdout, "could not be reached") ||
 		strings.Contains(res.stdout, "hooks.lab.example") {
 		t.Errorf("webhook deliveries: %+v", res)
 	}
-	if doc := document(t, r.run("webhook", "deliveries", "lab1", "platform", "--json")); len(doc["deliveries"].([]any)) != 2 {
+	if doc := document(t, r.run("webhook", "deliveries", "lab1", "platform", "--json")); len(doc["deliveries"].([]any)) != 2 || doc["deliveries"].([]any)[0].(map[string]any)["webhookId"] != "evt_fakewebhookid00000000000a" {
 		t.Errorf("webhook deliveries --json: %v", doc)
 	}
 	if res := r.run("webhook", "deliveries", "lab1", "nobody"); res.code != 4 {

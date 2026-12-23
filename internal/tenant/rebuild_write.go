@@ -49,6 +49,11 @@ type RebuiltSeries struct {
 	// Search is what the search table holds of it, read from the metadata
 	// of its file with the lowest SOP Instance UID.
 	Search search.Row
+	// Defacing is what removing the face did to it, as its metadata keeps
+	// the catalog's record (SeriesDefacing); nil for none, or for metadata
+	// written before it kept one. The activation writes it for the series;
+	// a series with none keeps the record the catalog in use holds.
+	Defacing *SeriesDefacing
 	// Created is when its first file was archived, Updated the last.
 	Created, Updated time.Time
 	// ManifestSHA256 is the checksum of its manifest as read.
@@ -171,6 +176,11 @@ func (w RebuildSeriesWrite) Validate() error {
 	}
 	if err := s.Run.Validate(); err != nil {
 		return err
+	}
+	if s.Defacing != nil {
+		if err := s.Defacing.Validate(); err != nil {
+			return err
+		}
 	}
 	if err := master.ValidateTime("series time", s.Created); err != nil {
 		return err

@@ -12,8 +12,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -74,7 +74,7 @@ func TestRestoreChecksEveryObject(t *testing.T) {
 		if !errors.Is(err, ErrObjectsNotWhole) || fault.KindOf(err) != fault.Precondition || !strings.Contains(err.Error(), "found 2 wrong") {
 			t.Fatalf("the restore over a damaged copy answered %v (objects %+v), want ErrObjectsNotWhole counting 2", err, rep.Tenants)
 		}
-		if id, err := server.ReadInstallationID(cfg.DataDir); err != nil || id != r.id || Interrupted(cfg.DataDir) {
+		if id, err := installation.ReadInstallationID(cfg.DataDir); err != nil || id != r.id || Interrupted(cfg.DataDir) {
 			t.Fatalf("the installation is not restored: id %q (%v), marker %v", id, err, Interrupted(cfg.DataDir))
 		}
 		o := rep.Tenants[0].Objects

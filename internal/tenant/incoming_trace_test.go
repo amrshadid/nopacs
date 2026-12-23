@@ -86,3 +86,41 @@ func TestJudgeIncoming(t *testing.T) {
 		t.Errorf("verdicts %+v, want each place judged by its own traces", v)
 	}
 }
+
+// TestJudgeIncomingByOrder guards what came after a release when the wall
+// clock moved between the writes: the database's order of the writes says
+// it, whatever their times, and a write of unknown order, made before the
+// order was kept, is judged by its time.
+func TestJudgeIncomingByOrder(t *testing.T) {
+	at := func(s int64) time.Time { return time.Unix(s, 0) }
+	alone := IncomingTrace{Path: "p", RecordID: "q2", Decided: QuarantineReleased, Mode: ReleaseAsIs, Via: "b",
+		Began: at(5), DecidedAt: at(10), Order: 1, DecidedOrder: 5}
+	for name, c := range map[string]struct {
+		other   IncomingTrace
+		letGo   bool
+		release string
+	}{
+		"held after it with the clock set back, and rejected": {IncomingTrace{RecordID: "q3", Decided: QuarantineRejected,
+			Began: at(9), DecidedAt: at(9), Order: 6, DecidedOrder: 7}, true, ""},
+		"held before it with the clock ahead, and rejected": {IncomingTrace{RecordID: "q3", Decided: QuarantineRejected,
+			Began: at(11), DecidedAt: at(11), Order: 3, DecidedOrder: 4}, false, "q2"},
+		"received again after it with the clock set back": {IncomingTrace{Began: at(9), Released: true, Discarded: true, Order: 6}, true, ""},
+		"received again before it with the clock ahead":   {IncomingTrace{Began: at(11), Released: true, Discarded: true, Order: 4}, false, "q2"},
+		"held after it before the order was kept": {IncomingTrace{RecordID: "q3", Decided: QuarantineRejected,
+			Began: at(11), DecidedAt: at(11)}, true, ""},
+		"a twin released alone after it with the clock set back": {IncomingTrace{RecordID: "q1", Decided: QuarantineReleased,
+			Mode: ReleaseAsIs, Via: "b", Began: at(4), DecidedAt: at(7), Order: 3, DecidedOrder: 8}, false, "q1"},
+	} {
+		c.other.Path = "p"
+		for _, traces := range [][]IncomingTrace{{alone, c.other}, {c.other, alone}} {
+			v := JudgeIncoming(traces)["p"]
+			got := ""
+			if v.Release != nil {
+				got = v.Release.RecordID
+			}
+			if v.LetGo != c.letGo || got != c.release {
+				t.Errorf("%s: let go %v, the release %q; want %v, %q", name, v.LetGo, got, c.letGo, c.release)
+			}
+		}
+	}
+}

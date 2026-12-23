@@ -24,6 +24,10 @@ import (
 // in.
 type instanceLine struct {
 	sopClass, instanceNumber, syntax string
+	// omitted says the line left its data set out for its length
+	// (sidecar.MaxDataset), so its SOP class and Instance Number are in the
+	// instance's file (completeLine) and not in the line.
+	omitted bool
 }
 
 // errNoMetadata is a series whose metadata file is missing or not in its
@@ -97,14 +101,21 @@ func SeriesInstanceClasses(ctx context.Context, stores *checkedread.Stores, sc t
 // (PS3.18 F.2), and its file's transfer syntax. A line without its data
 // set, or a value not in its form, leaves that value empty.
 func lineOf(in sidecar.Instance) instanceLine {
-	l := instanceLine{syntax: in.TransferSyntax}
-	if len(in.Dataset) == 0 {
+	l := instanceLine{syntax: in.TransferSyntax, omitted: in.DatasetOmitted}
+	return l.withDataset(in.Dataset)
+}
+
+// withDataset returns the line with the SOP class and Instance Number of the
+// data set js, as DICOM JSON, which is the line's own or, for one that
+// omitted it, the instance's file's.
+func (l instanceLine) withDataset(js []byte) instanceLine {
+	if len(js) == 0 {
 		return l
 	}
 	var members map[string]struct {
 		Value []json.RawMessage `json:"Value"`
 	}
-	if json.Unmarshal(in.Dataset, &members) != nil {
+	if json.Unmarshal(js, &members) != nil {
 		return l
 	}
 	l.sopClass = firstText(members["00080016"].Value)

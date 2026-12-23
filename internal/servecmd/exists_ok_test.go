@@ -75,7 +75,10 @@ func TestExistsOKOnTheServer(t *testing.T) {
 		again []string // nil: the same command again
 		field string   // empty: the same, exit 0
 	}{
-		{"a tenant", []string{"tenant", "create", tn + "x"}, nil, ""},
+		// The server opens a new tenant's file within the time the call
+		// allows; the default of 30 seconds left a loaded runner too
+		// little, and this test is about --exists-ok, not the disk.
+		{"a tenant", []string{"tenant", "create", tn + "x", "--timeout", "2m"}, nil, ""},
 		{"a storage", storage(), nil, ""},
 		{"a storage given a capacity", storage(), storage("--capacity", "1GiB"), "--capacity"},
 		{"a sender", sender("pacs"), nil, ""},

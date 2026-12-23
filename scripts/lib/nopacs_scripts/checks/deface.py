@@ -16,8 +16,11 @@ pydicom and compared:
      share filled beyond it; FSL's flirt does pydeface's registration);
   2. the voxels changed inside a brain mask from HD-BET (for CT, which HD-BET
      does not take, a mask of the soft tissue inside the skull made here);
-  3. a front view of the skin surface before and after, through deepface's
-     detector and its embedding model;
+  3. a view of the skin surface before and after from the front and from
+     each side (the profiles show the cheeks, the jaw and the ears, which the
+     front sees edge on), through deepface's detector, and the front views
+     through its embedding model; a face found after on any view of a
+     defaced series fails;
   4. the gate: a series defacing refuses is held under required and archived
      as received under on, with its reason;
   5. the time the archive step took with and without defacing and the
@@ -417,18 +420,29 @@ def _pydeface(nifti, work, args, res):
 
 
 def _faces(vol, arch, orig_nii, work, args, res, ct):
-    """Renders the skin before and after, and asks deepface about both."""
+    """Renders the skin before and after, from the front and from each side,
+    and asks deepface about each."""
     from PIL import Image
 
     try:
         defaced_nii = os.path.join(work, "defaced.nii.gz")
         vol.to_nifti(defaced_nii, voxels=arch)
-        before, th = kit.render_front(orig_nii, threshold=CT_SKIN if ct else None)
-        after, _ = kit.render_front(defaced_nii, threshold=th)
-        Image.fromarray(before).save(os.path.join(work, "front-before.png"))
-        Image.fromarray(after).save(os.path.join(work, "front-after.png"))
+        views = {}
+        th = CT_SKIN if ct else None
+        for view in ("front", "right", "left"):
+            before, th = kit.render_view(orig_nii, view, threshold=th)
+            after, _ = kit.render_view(defaced_nii, view, threshold=th)
+            Image.fromarray(before).save(os.path.join(work, "%s-before.png" % view))
+            Image.fromarray(after).save(os.path.join(work, "%s-after.png" % view))
+            views[view] = (before, after)
+        before, after = views["front"]
         res["face_before"] = round(kit.detect_face(before)[0], 3)
         res["face_after"] = round(kit.detect_face(after)[0], 3)
+        res["profile_before"] = round(max(kit.detect_face(views[v][0])[0] for v in ("right", "left")), 3)
+        res["profile_after"] = round(max(kit.detect_face(views[v][1])[0] for v in ("right", "left")), 3)
+        for key, view in (("face_after", "the front"), ("profile_after", "a side")):
+            if res[key] > 0:
+                res["failures"].append("a face found after defacing in the view from %s (%.3f)" % (view, res[key]))
         dist, thr, verified, forced = kit.face_distance(before, after)
         res["distance"], res["threshold"], res["same_person"], res["distance_forced"] = round(dist, 3), round(thr, 3), verified, forced
     except Exception as e:  # deepface and tensorflow raise their own kinds
@@ -440,7 +454,8 @@ def _faces(vol, arch, orig_nii, work, args, res, ct):
 COLUMNS = (("series", "name"), ("source", "source"), ("modality", "modality"), ("slices", "slices"),
            ("gate", "gate_reason"), ("head overlap", "head_overlap"), ("defaced", "defaced"), ("dice", "dice"), ("pydeface covered", "pydeface_covered"),
            ("beyond pydeface", "beyond_pydeface"), ("brain changed", "brain_changed"),
-           ("face before", "face_before"), ("face after", "face_after"), ("distance", "distance"),
+           ("face before", "face_before"), ("face after", "face_after"), ("profile before", "profile_before"),
+           ("profile after", "profile_after"), ("distance", "distance"),
            ("deface s", "deface_seconds"), ("peak MiB", "peak"))
 
 

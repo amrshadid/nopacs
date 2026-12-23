@@ -21,6 +21,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/receive"
 	"github.com/amrshadid/nopacs/internal/receive/dimse"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // pythonEnv names the Python with pynetdicom the outside tests use; when it
@@ -239,7 +240,7 @@ func tool(t *testing.T, name string) string {
 			return p
 		}
 	}
-	t.Skip("dcmtk's " + name + " is not installed; put it on the PATH or set " + dcmtkEnv)
+	testkit.NoDcmtk(t, "dcmtk's "+name+" is not installed; put it on the PATH or set "+dcmtkEnv)
 	return ""
 }
 

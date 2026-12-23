@@ -225,7 +225,7 @@ var annexE = []struct {
 	{"clean-pixel-data", "PS3.15 E.3.1, Clean Pixel Data: burned-in identifying information is removed from the pixels.", annexECleanPixels, 0, anonymize.MethodCleanPixelData},
 	{"clean-recognizable-visual-features", "PS3.15 E.3.2, Clean Recognizable Visual Features.", annexEVisualFeatures, 0, anonymize.MethodCleanRecognizableVisualFeatures},
 	{"clean-graphics", "PS3.15 E.3.3, Clean Graphics: identifying text in graphics and overlays is removed.", annexEColumn, anonymize.ColumnCleanGraphics, anonymize.MethodCleanGraphics},
-	{"clean-structured-content", "PS3.15 E.3.4, Clean Structured Content: identifying content items of structured reports are cleaned.", annexEColumn, anonymize.ColumnCleanStructuredContent, anonymize.MethodCleanStructuredContent},
+	{"clean-structured-content", "PS3.15 E.3.4, Clean Structured Content: the content items of structured reports are kept, each removed, replaced, kept or cleaned by its concept as Table E.3.4-1 says.", annexEColumn, anonymize.ColumnCleanStructuredContent, anonymize.MethodCleanStructuredContent},
 	{"clean-descriptors", "PS3.15 E.3.5, Clean Descriptors: free-text descriptions are cleaned rather than kept or removed.", annexEColumn, anonymize.ColumnCleanDescriptors, anonymize.MethodCleanDescriptors},
 	{"retain-longitudinal-full-dates", "PS3.15 E.3.6, Retain Longitudinal Temporal Information with Full Dates.", annexEColumn, anonymize.ColumnRetainLongitudinalFullDates, anonymize.MethodRetainLongitudinalFullDates},
 	{"retain-longitudinal-modified-dates", "PS3.15 E.3.6, Retain Longitudinal Temporal Information with Modified Dates: dates are shifted, not removed.", annexEColumn, anonymize.ColumnRetainLongitudinalModifiedDates, anonymize.MethodRetainLongitudinalModifiedDates},
@@ -261,12 +261,12 @@ func AnnexEName(name string) (option, edition string, ok bool) {
 // De-identification Method Code Sequence (0012,0064) (PS3.15 E.1.1). Clean
 // Pixel Data's code is not among them: it says the pixels of the file were
 // cleaned, which is true only of a file a pixel rule filled, and the engine
-// adds it to that file alone (CleanPixelDataCode). Nor is Clean Structured
-// Content's (113104): PS3.15 E.3.4 asks for the content items of Table
-// E.3.4-1 to be cleaned by the concept each one names, and the base applies
-// the option's column of Table E.1-1, by element and VR. A name or a UID in
-// an item is replaced, and the text a person typed in one stays, so a file
-// under it is not what the code claims.
+// adds it to that file alone (CleanPixelDataCode). Clean Structured
+// Content's (113104) is among them only beside the basic profile: PS3.15
+// E.3.4 asks for each content item of Table E.3.4-1 to be treated by the
+// concept it names, which the engine does over a version built on the
+// basic profile (ContentColumns), and the option's base alone applies only
+// its column of Table E.1-1, by element and VR.
 func MethodCodes(bases []string) []anonymize.MethodCode {
 	have := map[string]bool{}
 	for _, b := range bases {
@@ -276,11 +276,46 @@ func MethodCodes(bases []string) []anonymize.MethodCode {
 	}
 	var out []anonymize.MethodCode
 	for _, b := range annexE {
-		if have[b.name] && b.kind != annexECleanPixels && b.code != anonymize.MethodCleanStructuredContent {
-			out = append(out, b.code.Code())
+		if !have[b.name] || b.kind == annexECleanPixels || b.code == anonymize.MethodCleanStructuredContent && !have["basic"] {
+			continue
 		}
+		out = append(out, b.code.Code())
 	}
 	return out
+}
+
+// ContentColumns reports whether bases (an expanded version's, each base
+// once) hold the basic profile of PS3.15 Annex E, and returns the columns
+// of Table E.1-1 of the Annex E options among them, in the order of the
+// list of Annex E bases. A base is matched by its option, whatever edition
+// its stored name carries, as MethodCodes matches it. The engine reads the
+// columns of PS3.15 Table E.3.4-1 by them: the basic profile's code for a
+// content item, and an option's where the option is among the bases.
+func ContentColumns(bases []string) (basic bool, options []anonymize.ProfileColumn) {
+	have := map[string]bool{}
+	for _, b := range bases {
+		if option, _, ok := AnnexEName(b); ok {
+			have[option] = true
+		}
+	}
+	for _, b := range annexE {
+		if have[b.name] && b.column != anonymize.ColumnBasic && (b.kind == annexEColumn || b.kind == annexESafePrivate) {
+			options = append(options, b.column)
+		}
+	}
+	return have["basic"], options
+}
+
+// RetainsUIDs reports whether bases, an expanded version's, hold the Retain
+// UIDs Option (PS3.15 E.3.9) of any edition: a version under which a file's
+// original UIDs are kept.
+func RetainsUIDs(bases []string) bool {
+	for _, b := range bases {
+		if option, _, ok := AnnexEName(b); ok && option == "retain-uids" {
+			return true
+		}
+	}
+	return false
 }
 
 // CleanPixelDataCode is the PS3.16 CID 7050 code of the Clean Pixel Data

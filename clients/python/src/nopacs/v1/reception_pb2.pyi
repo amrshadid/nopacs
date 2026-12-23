@@ -68,7 +68,7 @@ class ReceptionCounts(_message.Message):
     def __init__(self, files_received: _Optional[int] = ..., bytes_received: _Optional[int] = ..., files_archived: _Optional[int] = ..., bytes_archived: _Optional[int] = ..., files_duplicate: _Optional[int] = ..., bytes_duplicate: _Optional[int] = ..., files_quarantined: _Optional[int] = ..., bytes_quarantined: _Optional[int] = ..., files_released: _Optional[int] = ...) -> None: ...
 
 class Reception(_message.Message):
-    __slots__ = ("id", "receiver", "study_instance_uid", "arrival", "step", "counts", "patient_label", "study_label", "storage", "failure", "start_time", "last_file_time", "step_time", "end_time", "associations", "calling_ae_titles", "calling_ae_titles_truncated", "retry_of", "retry_reception", "discard_reason", "discard_time", "key_ids")
+    __slots__ = ("id", "receiver", "study_instance_uid", "arrival", "step", "counts", "patient_label", "study_label", "storage", "failure", "start_time", "last_file_time", "step_time", "end_time", "associations", "calling_ae_titles", "calling_ae_titles_truncated", "retry_of", "retry_reception", "discard_reason", "discard_time", "key_ids", "files_joined", "uids_kept")
     ID_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     STUDY_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
@@ -91,6 +91,8 @@ class Reception(_message.Message):
     DISCARD_REASON_FIELD_NUMBER: _ClassVar[int]
     DISCARD_TIME_FIELD_NUMBER: _ClassVar[int]
     KEY_IDS_FIELD_NUMBER: _ClassVar[int]
+    FILES_JOINED_FIELD_NUMBER: _ClassVar[int]
+    UIDS_KEPT_FIELD_NUMBER: _ClassVar[int]
     id: str
     receiver: str
     study_instance_uid: str
@@ -113,7 +115,9 @@ class Reception(_message.Message):
     discard_reason: str
     discard_time: _timestamp_pb2.Timestamp
     key_ids: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, id: _Optional[str] = ..., receiver: _Optional[str] = ..., study_instance_uid: _Optional[str] = ..., arrival: _Optional[int] = ..., step: _Optional[_Union[ReceptionStep, str]] = ..., counts: _Optional[_Union[ReceptionCounts, _Mapping]] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., storage: _Optional[str] = ..., failure: _Optional[str] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_file_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., step_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., associations: _Optional[int] = ..., calling_ae_titles: _Optional[_Iterable[str]] = ..., calling_ae_titles_truncated: _Optional[bool] = ..., retry_of: _Optional[str] = ..., retry_reception: _Optional[str] = ..., discard_reason: _Optional[str] = ..., discard_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., key_ids: _Optional[_Iterable[str]] = ...) -> None: ...
+    files_joined: int
+    uids_kept: int
+    def __init__(self, id: _Optional[str] = ..., receiver: _Optional[str] = ..., study_instance_uid: _Optional[str] = ..., arrival: _Optional[int] = ..., step: _Optional[_Union[ReceptionStep, str]] = ..., counts: _Optional[_Union[ReceptionCounts, _Mapping]] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., storage: _Optional[str] = ..., failure: _Optional[str] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_file_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., step_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., associations: _Optional[int] = ..., calling_ae_titles: _Optional[_Iterable[str]] = ..., calling_ae_titles_truncated: _Optional[bool] = ..., retry_of: _Optional[str] = ..., retry_reception: _Optional[str] = ..., discard_reason: _Optional[str] = ..., discard_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., key_ids: _Optional[_Iterable[str]] = ..., files_joined: _Optional[int] = ..., uids_kept: _Optional[int] = ...) -> None: ...
 
 class ReceptionSeries(_message.Message):
     __slots__ = ("label", "series_instance_uid", "files", "bytes")

@@ -30,6 +30,8 @@ type Reception struct {
 	State reception.State
 	// Counts are its files and bytes so far.
 	Counts ReceptionCounts
+	// Joined counts its files joined to their archived study.
+	Joined JoinedCounts
 	// PatientLabel, StudyLabel and Storage are set when it is
 	// identified.
 	PatientLabel, StudyLabel, Storage string
@@ -86,6 +88,15 @@ type ReceptionCounts struct {
 	FilesDuplicate, BytesDuplicate     int64
 	FilesQuarantined, BytesQuarantined int64
 	FilesReleased                      int64
+}
+
+// JoinedCounts are, of a reception's files archived, those filed in the
+// archived study they name (Receiver.JoinArchived), and how many UIDs they
+// kept as the archive gave them; never the UIDs. CommitSeries moves them.
+// They are kept apart from ReceptionCounts, whose fields an event carries
+// one for one.
+type JoinedCounts struct {
+	Files, UIDsKept int64
 }
 
 // StepCounts are the counts a step decides: the files ignored as the same

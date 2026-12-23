@@ -24,16 +24,17 @@ const ListTransfers = "tenant-transfers"
 func (k Sending) transferJobIn(ctx context.Context, tx SendingTx, id, lock string) (tenant.TransferJob, error) {
 	var out tenant.TransferJob
 	var step string
-	found, err := tx.QueryRow(ctx, `SELECT target_tenant, target_tenant_id, receiver, move, reason, step, delete_correction
+	var waiting DBTime
+	found, err := tx.QueryRow(ctx, `SELECT target_tenant, target_tenant_id, receiver, move, reason, step, delete_correction, waiting_since
 		FROM transfer_jobs WHERE job_id = ?`+lock, []any{id}, &out.TargetTenant, &out.TargetTenantID, &out.Receiver, &out.Move, &out.Reason,
-		&step, &out.DeleteCorrection)
+		&step, &out.DeleteCorrection, &waiting)
 	if err != nil {
 		return out, err
 	}
 	if !found {
 		return out, notFound("the tenant has no transfer job with this id")
 	}
-	out.Step = tenant.TransferStep(step)
+	out.Step, out.WaitingSince = tenant.TransferStep(step), waiting.T
 	r, err := jobInTx(ctx, tx, id, lock)
 	if err != nil {
 		return out, err
@@ -216,11 +217,21 @@ func (k Sending) AddTransferItems(ctx context.Context, id string, items []tenant
 			return tenant.Precondition("the transfer job lists no more: it is at the step " + string(tj.Step))
 		}
 		for _, it := range items {
+			// The revision is the one of the file the catalog holds now, read
+			// from its key: a count of the superseded revisions overcounts an
+			// instance whose edit was undone (its edited revision stays in the
+			// history as superseded) and one received again after a purged
+			// delete. An instance the catalog no longer holds is listed at 1;
+			// its copy fails as a missing file.
+			var key string
+			if _, err := tx.QueryRow(ctx, `SELECT storage_key FROM instances WHERE sop_instance_uid = ?`, []any{it.SOPInstanceUID},
+				&key); err != nil {
+				return err
+			}
 			n, err := tx.Exec(ctx, `INSERT INTO transfer_items (job_id, patient_label, study_label, series_label, sop_instance_uid, size,
 				sha256, revision, as_received, state, target_uid, copied_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, 1 + (SELECT count(*) FROM instance_revisions WHERE sop_instance_uid = ? AND fate = 'superseded'),
-				?, 'listed', '', NULL) ON CONFLICT DO NOTHING`, id, it.Path.Patient, it.Path.Study, it.Path.Series, it.SOPInstanceUID,
-				it.Size, it.SHA256[:], it.SOPInstanceUID, k.D.Bool(it.AsReceived))
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'listed', '', NULL) ON CONFLICT DO NOTHING`, id, it.Path.Patient, it.Path.Study,
+				it.Path.Series, it.SOPInstanceUID, it.Size, it.SHA256[:], tenant.RevisionOfKey(key), k.D.Bool(it.AsReceived))
 			if err != nil {
 				return err
 			}
@@ -286,7 +297,9 @@ func (k Sending) StartTransferStep(ctx context.Context, id string, to tenant.Tra
 				return tenant.Precondition("the transfer job has items not confirmed in the target; the source is not deleted")
 			}
 		}
-		if _, err := tx.Exec(ctx, `UPDATE transfer_jobs SET step = ? WHERE job_id = ?`, string(to), id); err != nil {
+		// A step started is progress: the wait a later refusal starts is
+		// counted from that refusal, not from one of an earlier step.
+		if _, err := tx.Exec(ctx, `UPDATE transfer_jobs SET step = ?, waiting_since = NULL WHERE job_id = ?`, string(to), id); err != nil {
 			return err
 		}
 		var events []tenant.EventRecord
@@ -301,6 +314,31 @@ func (k Sending) StartTransferStep(ctx context.Context, id string, to tenant.Tra
 		}
 		out = after
 		return tx.WriteEvents(ctx, events...)
+	})
+	return out, err
+}
+
+// MarkTransferWaiting implements tenant.Transfers.
+func (k Sending) MarkTransferWaiting(ctx context.Context, id string, now time.Time) (time.Time, error) {
+	if err := master.ValidateID("job id", id); err != nil {
+		return time.Time{}, err
+	}
+	if err := master.ValidateTime("time", now); err != nil {
+		return time.Time{}, err
+	}
+	var out time.Time
+	err := k.Host.Write(ctx, "the transfer's wait cannot be recorded", func(tx SendingTx) error {
+		tj, err := k.transferJobIn(ctx, tx, id, k.D.Lock)
+		if err != nil {
+			return err
+		}
+		out = tj.WaitingSince
+		if tj.Job.State.Ended() || !out.IsZero() {
+			return nil
+		}
+		out = now.UTC().Truncate(time.Microsecond)
+		_, err = tx.Exec(ctx, `UPDATE transfer_jobs SET waiting_since = ? WHERE job_id = ?`, k.D.Time(now), id)
+		return err
 	})
 	return out, err
 }
@@ -404,6 +442,13 @@ func (k Sending) RecordTransferItem(ctx context.Context, r tenant.TransferRecord
 		}
 		if err != nil {
 			return err
+		}
+		if r.State != tenant.TransferItemFailed {
+			// Progress: the wait, if any, is counted again from the next pass
+			// that waits.
+			if _, err := tx.Exec(ctx, `UPDATE transfer_jobs SET waiting_since = NULL WHERE job_id = ?`, r.JobID); err != nil {
+				return err
+			}
 		}
 		var events []tenant.EventRecord
 		switch r.State {
@@ -522,15 +567,29 @@ func (k Sending) FindTransferred(ctx context.Context, uids []string) (map[string
 	}
 	marks := strings.TrimSuffix(strings.Repeat("?, ", len(uids)), ", ")
 	err := k.Host.Read(ctx, "the instances cannot be looked up", func(tx SendingTx) error {
-		return tx.Query(ctx, `SELECT i.sop_instance_uid, i.sha256, s.patient_label, s.study_label, s.label FROM instances i
-			JOIN series s ON s.id = i.series_id WHERE i.sop_instance_uid IN (`+marks+`)`, args, func(row Row) error { // #nosec G202 -- only placeholders are joined; values are parameters.
-			var uid string
+		// The reception's route is what its routing chose in place of the
+		// receiver's (kept when the reception was identified), so the profile
+		// version it names is the one its files were de-identified with; its
+		// receiver says which of the target's receivers made the copy.
+		return tx.Query(ctx, `SELECT i.sop_instance_uid, i.sha256, s.patient_label, s.study_label, s.label, coalesce(pv.name, ''),
+			coalesce(pv.version, 0), coalesce(r.route, ''), coalesce(r.receiver, '') FROM instances i JOIN series s ON s.id = i.series_id
+			LEFT JOIN profile_versions pv ON pv.id = i.profile_version_id LEFT JOIN receptions r ON r.id = i.reception_id
+			WHERE i.sop_instance_uid IN (`+marks+`)`, args, func(row Row) error { // #nosec G202 -- only placeholders are joined; values are parameters.
+			var uid, route string
 			var sum []byte
 			var f tenant.TransferFound
-			if err := row.Scan(&uid, &sum, &f.Path.Patient, &f.Path.Study, &f.Path.Series); err != nil {
+			if err := row.Scan(&uid, &sum, &f.Path.Patient, &f.Path.Study, &f.Path.Series, &f.Profile.Name, &f.Profile.Version, &route, &f.Receiver); err != nil {
 				return err
 			}
 			copy(f.SHA256[:], sum)
+			rr, err := ReadReceptionRoute(route)
+			if err != nil {
+				return err
+			}
+			f.Chosen = rr.ReleasedProfile
+			if f.Chosen.IsZero() {
+				f.Chosen = rr.Profile
+			}
 			out[uid] = f
 			return nil
 		})
@@ -590,6 +649,34 @@ func (k Sending) TransferProvenanceOf(ctx context.Context, uid string) (tenant.T
 		})
 	})
 	return out, found, err
+}
+
+// ReadTransferProvenance implements tenant.TransferTargets.
+func (k Sending) ReadTransferProvenance(ctx context.Context, uids []string) (map[string]tenant.TransferProvenance, error) {
+	if err := tenant.ValidateTransferUIDs(uids); err != nil {
+		return nil, err
+	}
+	out := make(map[string]tenant.TransferProvenance, len(uids))
+	if len(uids) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(uids))
+	for i, u := range uids {
+		args[i] = u
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?, ", len(uids)), ", ")
+	err := k.Host.Read(ctx, "the provenance cannot be read", func(tx SendingTx) error {
+		clear(out)
+		return tx.Query(ctx, `SELECT `+provenanceColumns+` FROM transfer_provenance WHERE sop_instance_uid IN (`+marks+`)`, args, func(row Row) error { // #nosec G202 -- only placeholders are joined; values are parameters.
+			p, err := scanProvenance(row)
+			if err != nil {
+				return err
+			}
+			out[p.SOPInstanceUID] = p
+			return nil
+		})
+	})
+	return out, err
 }
 
 // listTransferProvenance is the name of the list of one job's provenance

@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/pflag"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -127,7 +128,7 @@ ready-made rules to start from.`,
 func (a *app) newReceiverNamingTest() *cobra.Command {
 	var n namingFlags
 	var values []string
-	var show bool
+	var show, allowIdentifying bool
 	cmd := &cobra.Command{
 		Use:   "test <tenant> <receiver> [FILE...] [--value ATTRIBUTE=VALUE...] [--naming-* flags] [--show-values]",
 		Short: "Show the labels a naming rule gives sample files or values, writing nothing",
@@ -141,7 +142,11 @@ Nothing is written and no number is taken: {@visit} and {@run} are shown as
 their first number. A file's text attributes are sent, never its pixels. A
 keyed hash is shown only to an admin of the tenant; to others it is <hash>.
 --show-values also shows the parts each extractor took out, which a masked
-key is never shown. At most 20 samples.`,
+key is never shown. At most 20 samples.
+
+A rule that puts a value identifying a person into the labels of a receiver
+that archives as received is refused here as "receiver update" refuses it;
+--allow-identifying-labels previews it as setting it with that flag would.`,
 		Example: `  nopacs receiver naming test lab1 scanner1 study/0001.dcm study/0002.dcm
   nopacs receiver naming test lab1 scanner1 --value 'PatientComments=SUB042^V2' --value SeriesDescription='T1 MPRAGE' \
       --naming-extract 'PatientComments=(?P<subject>[^^]+)\^(?P<visit>.+)' \
@@ -205,7 +210,7 @@ key is never shown. At most 20 samples.`,
 				samples, names = append(samples, s), append(names, "--value")
 			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.TestNamingResponse, error) {
-				return c.Receivers.TestNaming(ctx, &v1.TestNamingRequest{Tenant: args[0], Receiver: args[1], Naming: rule, Samples: samples, ShowValues: show})
+				return c.Receivers.TestNaming(ctx, &v1.TestNamingRequest{Tenant: args[0], Receiver: args[1], Naming: rule, Samples: samples, ShowValues: show, AllowIdentifyingLabels: allowIdentifying})
 			})
 			if err != nil {
 				return err
@@ -217,6 +222,7 @@ key is never shown. At most 20 samples.`,
 	n.exclusive(cmd)
 	cmd.Flags().StringArrayVar(&values, "value", nil, "an attribute's value for one more sample, written ATTRIBUTE=VALUE with a keyword or (gggg,eeee); repeat for more attributes of the same sample")
 	cmd.Flags().BoolVar(&show, "show-values", false, "also show the parts each extractor took out of each sample (never to a masked key)")
+	cmd.Flags().BoolVar(&allowIdentifying, "allow-identifying-labels", false, "preview a rule that puts a value identifying a person into the labels of a receiver that archives as received, as saving it with this flag would allow")
 	return cmd
 }
 
@@ -224,21 +230,46 @@ key is never shown. At most 20 samples.`,
 // (naming.SpecReads): a preset's rule as this program knows it, the
 // default rule for none.
 func namingReads(n *v1.NamingRule) func(naming.Tag) bool {
-	if n == nil {
-		return naming.SpecReads(naming.DefaultSpec())
-	}
-	if n.GetPreset() != "" {
-		spec, ok := naming.PresetSpec(n.GetPreset())
-		if !ok {
-			return nil
-		}
-		return naming.SpecReads(spec)
-	}
-	spec := naming.Spec{Patient: n.GetPatient(), Study: n.GetStudy(), Series: n.GetSeries()}
-	for _, e := range n.GetExtractors() {
-		spec.Extractors = append(spec.Extractors, naming.Extractor{Attribute: e.GetAttribute(), Pattern: e.GetPattern(), Optional: e.GetOptional()})
+	spec, ok := output.NamingSpec(n)
+	if !ok {
+		return nil
 	}
 	return naming.SpecReads(spec)
+}
+
+// noteIdentifying says on standard error, before a rule that
+// --allow-identifying-labels lets through is sent, what its labels will let
+// every reader see. An import receiver's rule is read with the parts of im,
+// the import configuration the change will have: the flags' own, or the
+// stored receiver's when only naming flags were given; a rule that uses a
+// part im does not give is named as such.
+func (f *receiverFlags) noteIdentifying(a *app, r *v1.Receiver, im *v1.ImportReceiver) {
+	if !f.allowIdentifying || r.GetNaming() == nil || r.GetProfile() != nil {
+		return
+	}
+	names, err := output.IdentifyingPlaceholders(r.GetNaming(), im)
+	switch {
+	case err != nil && im != nil:
+		a.line("warning: --allow-identifying-labels keeps readable any placeholder of the naming rule that identifies a person; this import receiver's rule could not be read with the parts its path pattern and map give: " + output.Clean(err.Error()))
+	case err != nil:
+		a.line("warning: --allow-identifying-labels keeps readable any placeholder of the naming rule that identifies a person; labels are never withheld")
+	case len(names) > 0:
+		a.line("warning: " + output.IdentifyingWords(&v1.Receiver{Naming: r.GetNaming(), Type: &v1.Receiver_Importer{Importer: im}}))
+	}
+}
+
+// storedImporter returns the import configuration of the receiver name as
+// stored, for a change that gives only a naming rule, so the rule is read
+// with the parts the receiver's layout gives. Nil when the receiver is not
+// an import receiver or cannot be read: the server judges alone then.
+func storedImporter(ctx context.Context, c *client.Client, cmd *cobra.Command, tenant, name string) *v1.ImportReceiver {
+	res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetReceiverResponse, error) {
+		return c.Receivers.GetReceiver(ctx, &v1.GetReceiverRequest{Tenant: tenant, Name: name})
+	})
+	if err != nil {
+		return nil
+	}
+	return res.GetReceiver().GetImporter()
 }
 
 // fileSample reads a DICOM file's text attributes as a sample, at most
@@ -352,4 +383,19 @@ with "receiver naming test".`,
 			})
 		}),
 	}
+}
+
+// identifyingWarnings returns one warning line for each receiver of rs whose
+// stored naming rule would now be refused when set (it puts a value
+// identifying a person into labels as received): a rule stored before the
+// check, or brought by a restore, is not judged again, so a list and a status
+// say it instead. It is a warning, never a refusal: reception goes on.
+func identifyingWarnings(rs []*v1.Receiver) []string {
+	var out []string
+	for _, r := range rs {
+		if w := output.IdentifyingWords(r); w != "" {
+			out = append(out, "receiver "+output.Clean(r.GetName())+": "+w)
+		}
+	}
+	return out
 }

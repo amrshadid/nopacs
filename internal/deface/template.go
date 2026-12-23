@@ -34,17 +34,22 @@ var TemplateNotice string
 const TemplateName = "MNI ICBM152 2009c nonlinear symmetric, 2 mm, face and ears"
 
 // templateMagic opens the template file.
-const templateMagic = "NPFACE01"
+const templateMagic = "NPFACE02"
 
 // maxTemplateVoxels bounds the grid a template file may declare: the file
 // is compiled in, but a bound keeps a damaged one from asking for gigabytes.
 const maxTemplateVoxels = 16 << 20
 
 // Template is a head to register a series against, with the face it marks:
-// T1 intensity, the share of each voxel that is face or ear, and the share
-// that is brain, on one grid in patient coordinates.
+// T1 intensity, the share of each voxel that is face or ear, the share that
+// is brain, and the share that is ear with its box grown for thick slices,
+// on one grid in patient coordinates.
 type Template struct {
 	intensity, face, brain *grid
+	// thickEars is the ear layer for a stack of thick slices (faceAt);
+	// nil in a template that has none, which then fills the same ears at
+	// every thickness.
+	thickEars *grid
 	// head is the template's head outline, found once (headOutline).
 	head     []bool
 	headOnce sync.Once
@@ -102,7 +107,7 @@ func readTemplate(compressed []byte) (*Template, error) {
 		}
 	}
 	toPatient := Affine(head.Rows)
-	layers := make([]*grid, 3)
+	layers := make([]*grid, 4)
 	raw := make([]byte, total)
 	for l := range layers {
 		if _, err := io.ReadFull(zr, raw); err != nil {
@@ -135,5 +140,5 @@ func readTemplate(compressed []byte) (*Template, error) {
 			}
 		}
 	}
-	return &Template{intensity: layers[0], face: layers[1], brain: layers[2]}, nil
+	return &Template{intensity: layers[0], face: layers[1], brain: layers[2], thickEars: layers[3]}, nil
 }

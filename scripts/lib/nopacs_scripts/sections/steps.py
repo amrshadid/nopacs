@@ -68,6 +68,9 @@ READ_PREFIXES = ("Get", "List", "WhoAmI")
 INIT_METHOD = "nopacs init"
 STARTED_METHOD = "nopacs.registry/CreateTenantStarted"
 STATE_METHOD = "nopacs.registry/SetTenantState"
+# The later removal of what a failed tenant creation left, once its late
+# database open ended.
+DISCARDED_METHOD = "nopacs.registry/CreateTenantDiscarded"
 # What the server writes of itself when it starts serving and when it begins
 # to stop: one pair per run of the server, never a caller's request.
 LIFECYCLE_METHODS = ("server/started", "server/stopped")
@@ -1033,7 +1036,7 @@ def cmd_audit(work, args):
     for e in entries:
         if id(e) in used and e.get("method") == "/nopacs.v1.TenantService/CreateTenant":
             started.add(e.get("requestId"))
-    unexpected, counts = [], {"init": 0, "started": 0, "state": 0, "lifecycle": 0, "tui": 0, "after the stop": 0, "command reads": 0}
+    unexpected, counts = [], {"init": 0, "started": 0, "state": 0, "discarded": 0, "lifecycle": 0, "tui": 0, "after the stop": 0, "command reads": 0}
     # Reads a command of the command line makes beside its own request, by the
     # method the ledger names for the command: "setting set" reads the
     # setting's definition to check the value before setting it, and "key
@@ -1069,6 +1072,8 @@ def cmd_audit(work, args):
             counts["started"] += 1
         elif m in LIFECYCLE_METHODS and e.get("localUserId") == "server" and e.get("details", {}).get("listen"):
             counts["lifecycle"] += 1
+        elif m == DISCARDED_METHOD:
+            counts["discarded"] += 1
         elif m == STATE_METHOD:
             counts["state"] += 1
             d = e.get("details", {})

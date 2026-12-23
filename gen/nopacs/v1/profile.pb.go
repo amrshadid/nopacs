@@ -5797,9 +5797,15 @@ type TrialPixels struct {
 	// placed in. Zero when the header gives none.
 	Rows int32 `protobuf:"varint,12,opt,name=rows,proto3" json:"rows,omitempty"`
 	// See rows.
-	Columns       int32 `protobuf:"varint,13,opt,name=columns,proto3" json:"columns,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Columns int32 `protobuf:"varint,13,opt,name=columns,proto3" json:"columns,omitempty"`
+	// The overlays embedded in the pixels that were cleared, one for each
+	// overlay group whose bit of every sample held it (PS3.5 8.1.2), in the
+	// order of the groups: such an overlay has no Overlay Data of its own, so
+	// its clearing shows nowhere else but as a "clean" of Pixel Data among
+	// the elements. Empty when none was.
+	OverlaysCleared []*TrialOverlayCleared `protobuf:"bytes,14,rep,name=overlays_cleared,json=overlaysCleared,proto3" json:"overlays_cleared,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *TrialPixels) Reset() {
@@ -5923,6 +5929,70 @@ func (x *TrialPixels) GetColumns() int32 {
 	return 0
 }
 
+func (x *TrialPixels) GetOverlaysCleared() []*TrialOverlayCleared {
+	if x != nil {
+		return x.OverlaysCleared
+	}
+	return nil
+}
+
+// TrialOverlayCleared is one overlay embedded in an image's pixels that a
+// trial cleared.
+type TrialOverlayCleared struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The overlay's group, four upper-case hexadecimal digits from "6000" to
+	// "60FE".
+	Group string `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
+	// The bit of every sample that held it, from 0, which was set to zero.
+	Bit           int32 `protobuf:"varint,2,opt,name=bit,proto3" json:"bit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TrialOverlayCleared) Reset() {
+	*x = TrialOverlayCleared{}
+	mi := &file_nopacs_v1_profile_proto_msgTypes[61]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TrialOverlayCleared) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TrialOverlayCleared) ProtoMessage() {}
+
+func (x *TrialOverlayCleared) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_profile_proto_msgTypes[61]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TrialOverlayCleared.ProtoReflect.Descriptor instead.
+func (*TrialOverlayCleared) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{61}
+}
+
+func (x *TrialOverlayCleared) GetGroup() string {
+	if x != nil {
+		return x.Group
+	}
+	return ""
+}
+
+func (x *TrialOverlayCleared) GetBit() int32 {
+	if x != nil {
+		return x.Bit
+	}
+	return 0
+}
+
 // TrialElement is what happened to one element of a tried file, and why.
 type TrialElement struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -5984,7 +6054,7 @@ type TrialElement struct {
 
 func (x *TrialElement) Reset() {
 	*x = TrialElement{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[61]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5996,7 +6066,7 @@ func (x *TrialElement) String() string {
 func (*TrialElement) ProtoMessage() {}
 
 func (x *TrialElement) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[61]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6009,7 +6079,7 @@ func (x *TrialElement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrialElement.ProtoReflect.Descriptor instead.
 func (*TrialElement) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{61}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *TrialElement) GetPath() string {
@@ -6148,7 +6218,7 @@ type TrialSummary struct {
 
 func (x *TrialSummary) Reset() {
 	*x = TrialSummary{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[62]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6160,7 +6230,7 @@ func (x *TrialSummary) String() string {
 func (*TrialSummary) ProtoMessage() {}
 
 func (x *TrialSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[62]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6173,7 +6243,7 @@ func (x *TrialSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrialSummary.ProtoReflect.Descriptor instead.
 func (*TrialSummary) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{62}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *TrialSummary) GetFiles() int32 {
@@ -6231,7 +6301,7 @@ type TrialCount struct {
 
 func (x *TrialCount) Reset() {
 	*x = TrialCount{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[63]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6243,7 +6313,7 @@ func (x *TrialCount) String() string {
 func (*TrialCount) ProtoMessage() {}
 
 func (x *TrialCount) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[63]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6256,7 +6326,7 @@ func (x *TrialCount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrialCount.ProtoReflect.Descriptor instead.
 func (*TrialCount) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{63}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *TrialCount) GetKey() string {
@@ -6292,7 +6362,7 @@ type ExplainProfileRequest struct {
 
 func (x *ExplainProfileRequest) Reset() {
 	*x = ExplainProfileRequest{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[64]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6304,7 +6374,7 @@ func (x *ExplainProfileRequest) String() string {
 func (*ExplainProfileRequest) ProtoMessage() {}
 
 func (x *ExplainProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[64]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6317,7 +6387,7 @@ func (x *ExplainProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExplainProfileRequest.ProtoReflect.Descriptor instead.
 func (*ExplainProfileRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{64}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *ExplainProfileRequest) GetTenant() string {
@@ -6379,7 +6449,7 @@ type ExplainProfileResponse struct {
 
 func (x *ExplainProfileResponse) Reset() {
 	*x = ExplainProfileResponse{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[65]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6391,7 +6461,7 @@ func (x *ExplainProfileResponse) String() string {
 func (*ExplainProfileResponse) ProtoMessage() {}
 
 func (x *ExplainProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[65]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6404,7 +6474,7 @@ func (x *ExplainProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExplainProfileResponse.ProtoReflect.Descriptor instead.
 func (*ExplainProfileResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{65}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *ExplainProfileResponse) GetVersion() *ProfileVersion {
@@ -6486,7 +6556,7 @@ type ExplainedElement struct {
 
 func (x *ExplainedElement) Reset() {
 	*x = ExplainedElement{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[66]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6498,7 +6568,7 @@ func (x *ExplainedElement) String() string {
 func (*ExplainedElement) ProtoMessage() {}
 
 func (x *ExplainedElement) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[66]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6511,7 +6581,7 @@ func (x *ExplainedElement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExplainedElement.ProtoReflect.Descriptor instead.
 func (*ExplainedElement) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{66}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *ExplainedElement) GetPath() string {
@@ -6614,7 +6684,7 @@ type ExplainedCandidate struct {
 
 func (x *ExplainedCandidate) Reset() {
 	*x = ExplainedCandidate{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[67]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6626,7 +6696,7 @@ func (x *ExplainedCandidate) String() string {
 func (*ExplainedCandidate) ProtoMessage() {}
 
 func (x *ExplainedCandidate) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[67]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6639,7 +6709,7 @@ func (x *ExplainedCandidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExplainedCandidate.ProtoReflect.Descriptor instead.
 func (*ExplainedCandidate) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{67}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *ExplainedCandidate) GetRule() int32 {
@@ -6697,7 +6767,7 @@ type DiffProfileVersionsRequest struct {
 
 func (x *DiffProfileVersionsRequest) Reset() {
 	*x = DiffProfileVersionsRequest{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[68]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6709,7 +6779,7 @@ func (x *DiffProfileVersionsRequest) String() string {
 func (*DiffProfileVersionsRequest) ProtoMessage() {}
 
 func (x *DiffProfileVersionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[68]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6722,7 +6792,7 @@ func (x *DiffProfileVersionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffProfileVersionsRequest.ProtoReflect.Descriptor instead.
 func (*DiffProfileVersionsRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{68}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *DiffProfileVersionsRequest) GetTenant() string {
@@ -6819,7 +6889,7 @@ type DiffProfileVersionsResponse struct {
 
 func (x *DiffProfileVersionsResponse) Reset() {
 	*x = DiffProfileVersionsResponse{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[69]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6831,7 +6901,7 @@ func (x *DiffProfileVersionsResponse) String() string {
 func (*DiffProfileVersionsResponse) ProtoMessage() {}
 
 func (x *DiffProfileVersionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[69]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6844,7 +6914,7 @@ func (x *DiffProfileVersionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffProfileVersionsResponse.ProtoReflect.Descriptor instead.
 func (*DiffProfileVersionsResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{69}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *DiffProfileVersionsResponse) GetFrom() *ProfileVersion {
@@ -6999,7 +7069,7 @@ type TextListChange struct {
 
 func (x *TextListChange) Reset() {
 	*x = TextListChange{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[70]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7011,7 +7081,7 @@ func (x *TextListChange) String() string {
 func (*TextListChange) ProtoMessage() {}
 
 func (x *TextListChange) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[70]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7024,7 +7094,7 @@ func (x *TextListChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextListChange.ProtoReflect.Descriptor instead.
 func (*TextListChange) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{70}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *TextListChange) GetName() string {
@@ -7076,7 +7146,7 @@ type ProfileRuleChange struct {
 
 func (x *ProfileRuleChange) Reset() {
 	*x = ProfileRuleChange{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[71]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7088,7 +7158,7 @@ func (x *ProfileRuleChange) String() string {
 func (*ProfileRuleChange) ProtoMessage() {}
 
 func (x *ProfileRuleChange) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[71]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7101,7 +7171,7 @@ func (x *ProfileRuleChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileRuleChange.ProtoReflect.Descriptor instead.
 func (*ProfileRuleChange) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{71}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *ProfileRuleChange) GetChange() ProfileChange {
@@ -7175,7 +7245,7 @@ type ProfileEffectChange struct {
 
 func (x *ProfileEffectChange) Reset() {
 	*x = ProfileEffectChange{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[72]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7187,7 +7257,7 @@ func (x *ProfileEffectChange) String() string {
 func (*ProfileEffectChange) ProtoMessage() {}
 
 func (x *ProfileEffectChange) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[72]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7200,7 +7270,7 @@ func (x *ProfileEffectChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileEffectChange.ProtoReflect.Descriptor instead.
 func (*ProfileEffectChange) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{72}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *ProfileEffectChange) GetSelector() *ProfileSelector {
@@ -7272,7 +7342,7 @@ type DescribeProfileRequest struct {
 
 func (x *DescribeProfileRequest) Reset() {
 	*x = DescribeProfileRequest{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[73]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7284,7 +7354,7 @@ func (x *DescribeProfileRequest) String() string {
 func (*DescribeProfileRequest) ProtoMessage() {}
 
 func (x *DescribeProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[73]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7297,7 +7367,7 @@ func (x *DescribeProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeProfileRequest.ProtoReflect.Descriptor instead.
 func (*DescribeProfileRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{73}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *DescribeProfileRequest) GetTenant() string {
@@ -7354,7 +7424,7 @@ type DescribeProfileResponse struct {
 
 func (x *DescribeProfileResponse) Reset() {
 	*x = DescribeProfileResponse{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[74]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7366,7 +7436,7 @@ func (x *DescribeProfileResponse) String() string {
 func (*DescribeProfileResponse) ProtoMessage() {}
 
 func (x *DescribeProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[74]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7379,7 +7449,7 @@ func (x *DescribeProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeProfileResponse.ProtoReflect.Descriptor instead.
 func (*DescribeProfileResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{74}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *DescribeProfileResponse) GetVersion() *ProfileVersion {
@@ -7464,7 +7534,7 @@ type EffectiveElement struct {
 
 func (x *EffectiveElement) Reset() {
 	*x = EffectiveElement{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[75]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7476,7 +7546,7 @@ func (x *EffectiveElement) String() string {
 func (*EffectiveElement) ProtoMessage() {}
 
 func (x *EffectiveElement) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[75]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7489,7 +7559,7 @@ func (x *EffectiveElement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EffectiveElement.ProtoReflect.Descriptor instead.
 func (*EffectiveElement) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{75}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *EffectiveElement) GetWhat() string {
@@ -7569,7 +7639,7 @@ type ProfileClassEffects struct {
 
 func (x *ProfileClassEffects) Reset() {
 	*x = ProfileClassEffects{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[76]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7581,7 +7651,7 @@ func (x *ProfileClassEffects) String() string {
 func (*ProfileClassEffects) ProtoMessage() {}
 
 func (x *ProfileClassEffects) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[76]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7594,7 +7664,7 @@ func (x *ProfileClassEffects) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileClassEffects.ProtoReflect.Descriptor instead.
 func (*ProfileClassEffects) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{76}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *ProfileClassEffects) GetClass() ProfileElementClass {
@@ -7638,7 +7708,7 @@ type ProfileClassEffect struct {
 
 func (x *ProfileClassEffect) Reset() {
 	*x = ProfileClassEffect{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[77]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7650,7 +7720,7 @@ func (x *ProfileClassEffect) String() string {
 func (*ProfileClassEffect) ProtoMessage() {}
 
 func (x *ProfileClassEffect) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[77]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7663,7 +7733,7 @@ func (x *ProfileClassEffect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileClassEffect.ProtoReflect.Descriptor instead.
 func (*ProfileClassEffect) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{77}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *ProfileClassEffect) GetAction() string {
@@ -7728,7 +7798,7 @@ type ProfileMethod struct {
 
 func (x *ProfileMethod) Reset() {
 	*x = ProfileMethod{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[78]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7740,7 +7810,7 @@ func (x *ProfileMethod) String() string {
 func (*ProfileMethod) ProtoMessage() {}
 
 func (x *ProfileMethod) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[78]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7753,7 +7823,7 @@ func (x *ProfileMethod) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileMethod.ProtoReflect.Descriptor instead.
 func (*ProfileMethod) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{78}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *ProfileMethod) GetCodes() []*MethodCode {
@@ -7806,7 +7876,7 @@ type MethodCode struct {
 
 func (x *MethodCode) Reset() {
 	*x = MethodCode{}
-	mi := &file_nopacs_v1_profile_proto_msgTypes[79]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7818,7 +7888,7 @@ func (x *MethodCode) String() string {
 func (*MethodCode) ProtoMessage() {}
 
 func (x *MethodCode) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_profile_proto_msgTypes[79]
+	mi := &file_nopacs_v1_profile_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7831,7 +7901,7 @@ func (x *MethodCode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MethodCode.ProtoReflect.Descriptor instead.
 func (*MethodCode) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{79}
+	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *MethodCode) GetValue() string {
@@ -8160,7 +8230,7 @@ const file_nopacs_v1_profile_proto_rawDesc = "" +
 	"\x15deidentification_only\x18\x0e \x01(\bR\x14deidentificationOnly\x12.\n" +
 	"\x06pixels\x18\x0f \x01(\v2\x16.nopacs.v1.TrialPixelsR\x06pixels\x12\x14\n" +
 	"\x05route\x18\x10 \x01(\tR\x05route\x12D\n" +
-	"\x0erouted_profile\x18\x11 \x01(\v2\x1d.nopacs.v1.ProfileVersionNameR\rroutedProfile\"\xa9\x03\n" +
+	"\x0erouted_profile\x18\x11 \x01(\v2\x1d.nopacs.v1.ProfileVersionNameR\rroutedProfile\"\xf4\x03\n" +
 	"\vTrialPixels\x12\x17\n" +
 	"\aat_risk\x18\x01 \x01(\bR\x06atRisk\x12\x1d\n" +
 	"\n" +
@@ -8176,7 +8246,11 @@ const file_nopacs_v1_profile_proto_rawDesc = "" +
 	" \x03(\tR\x0fsegmentsRemoved\x129\n" +
 	"\btemplate\x18\v \x01(\v2\x1d.nopacs.v1.TrialPixelTemplateR\btemplate\x12\x12\n" +
 	"\x04rows\x18\f \x01(\x05R\x04rows\x12\x18\n" +
-	"\acolumns\x18\r \x01(\x05R\acolumns\"\xcd\x03\n" +
+	"\acolumns\x18\r \x01(\x05R\acolumns\x12I\n" +
+	"\x10overlays_cleared\x18\x0e \x03(\v2\x1e.nopacs.v1.TrialOverlayClearedR\x0foverlaysCleared\"=\n" +
+	"\x13TrialOverlayCleared\x12\x14\n" +
+	"\x05group\x18\x01 \x01(\tR\x05group\x12\x10\n" +
+	"\x03bit\x18\x02 \x01(\x05R\x03bit\"\xcd\x03\n" +
 	"\fTrialElement\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x18\n" +
 	"\akeyword\x18\x02 \x01(\tR\akeyword\x12\x0e\n" +
@@ -8417,7 +8491,7 @@ func file_nopacs_v1_profile_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_profile_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
-var file_nopacs_v1_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 80)
+var file_nopacs_v1_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 81)
 var file_nopacs_v1_profile_proto_goTypes = []any{
 	(UnsearchedSegments)(0),              // 0: nopacs.v1.UnsearchedSegments
 	(UnnamedElements)(0),                 // 1: nopacs.v1.UnnamedElements
@@ -8489,26 +8563,27 @@ var file_nopacs_v1_profile_proto_goTypes = []any{
 	(*TryProfileResponse)(nil),           // 67: nopacs.v1.TryProfileResponse
 	(*TrialResult)(nil),                  // 68: nopacs.v1.TrialResult
 	(*TrialPixels)(nil),                  // 69: nopacs.v1.TrialPixels
-	(*TrialElement)(nil),                 // 70: nopacs.v1.TrialElement
-	(*TrialSummary)(nil),                 // 71: nopacs.v1.TrialSummary
-	(*TrialCount)(nil),                   // 72: nopacs.v1.TrialCount
-	(*ExplainProfileRequest)(nil),        // 73: nopacs.v1.ExplainProfileRequest
-	(*ExplainProfileResponse)(nil),       // 74: nopacs.v1.ExplainProfileResponse
-	(*ExplainedElement)(nil),             // 75: nopacs.v1.ExplainedElement
-	(*ExplainedCandidate)(nil),           // 76: nopacs.v1.ExplainedCandidate
-	(*DiffProfileVersionsRequest)(nil),   // 77: nopacs.v1.DiffProfileVersionsRequest
-	(*DiffProfileVersionsResponse)(nil),  // 78: nopacs.v1.DiffProfileVersionsResponse
-	(*TextListChange)(nil),               // 79: nopacs.v1.TextListChange
-	(*ProfileRuleChange)(nil),            // 80: nopacs.v1.ProfileRuleChange
-	(*ProfileEffectChange)(nil),          // 81: nopacs.v1.ProfileEffectChange
-	(*DescribeProfileRequest)(nil),       // 82: nopacs.v1.DescribeProfileRequest
-	(*DescribeProfileResponse)(nil),      // 83: nopacs.v1.DescribeProfileResponse
-	(*EffectiveElement)(nil),             // 84: nopacs.v1.EffectiveElement
-	(*ProfileClassEffects)(nil),          // 85: nopacs.v1.ProfileClassEffects
-	(*ProfileClassEffect)(nil),           // 86: nopacs.v1.ProfileClassEffect
-	(*ProfileMethod)(nil),                // 87: nopacs.v1.ProfileMethod
-	(*MethodCode)(nil),                   // 88: nopacs.v1.MethodCode
-	(*timestamppb.Timestamp)(nil),        // 89: google.protobuf.Timestamp
+	(*TrialOverlayCleared)(nil),          // 70: nopacs.v1.TrialOverlayCleared
+	(*TrialElement)(nil),                 // 71: nopacs.v1.TrialElement
+	(*TrialSummary)(nil),                 // 72: nopacs.v1.TrialSummary
+	(*TrialCount)(nil),                   // 73: nopacs.v1.TrialCount
+	(*ExplainProfileRequest)(nil),        // 74: nopacs.v1.ExplainProfileRequest
+	(*ExplainProfileResponse)(nil),       // 75: nopacs.v1.ExplainProfileResponse
+	(*ExplainedElement)(nil),             // 76: nopacs.v1.ExplainedElement
+	(*ExplainedCandidate)(nil),           // 77: nopacs.v1.ExplainedCandidate
+	(*DiffProfileVersionsRequest)(nil),   // 78: nopacs.v1.DiffProfileVersionsRequest
+	(*DiffProfileVersionsResponse)(nil),  // 79: nopacs.v1.DiffProfileVersionsResponse
+	(*TextListChange)(nil),               // 80: nopacs.v1.TextListChange
+	(*ProfileRuleChange)(nil),            // 81: nopacs.v1.ProfileRuleChange
+	(*ProfileEffectChange)(nil),          // 82: nopacs.v1.ProfileEffectChange
+	(*DescribeProfileRequest)(nil),       // 83: nopacs.v1.DescribeProfileRequest
+	(*DescribeProfileResponse)(nil),      // 84: nopacs.v1.DescribeProfileResponse
+	(*EffectiveElement)(nil),             // 85: nopacs.v1.EffectiveElement
+	(*ProfileClassEffects)(nil),          // 86: nopacs.v1.ProfileClassEffects
+	(*ProfileClassEffect)(nil),           // 87: nopacs.v1.ProfileClassEffect
+	(*ProfileMethod)(nil),                // 88: nopacs.v1.ProfileMethod
+	(*MethodCode)(nil),                   // 89: nopacs.v1.MethodCode
+	(*timestamppb.Timestamp)(nil),        // 90: google.protobuf.Timestamp
 }
 var file_nopacs_v1_profile_proto_depIdxs = []int32{
 	12,  // 0: nopacs.v1.ProfileDocument.rules:type_name -> nopacs.v1.ProfileRule
@@ -8555,10 +8630,10 @@ var file_nopacs_v1_profile_proto_depIdxs = []int32{
 	1,   // 41: nopacs.v1.ExpandedLayer.unnamed:type_name -> nopacs.v1.UnnamedElements
 	12,  // 42: nopacs.v1.ExpandedRule.rule:type_name -> nopacs.v1.ProfileRule
 	34,  // 43: nopacs.v1.ExpandedPixelRule.rule:type_name -> nopacs.v1.PixelRule
-	89,  // 44: nopacs.v1.ProfileVersion.create_time:type_name -> google.protobuf.Timestamp
+	90,  // 44: nopacs.v1.ProfileVersion.create_time:type_name -> google.protobuf.Timestamp
 	9,   // 45: nopacs.v1.ProfileVersion.document:type_name -> nopacs.v1.ProfileDocument
 	40,  // 46: nopacs.v1.ProfileVersion.expanded:type_name -> nopacs.v1.ExpandedProfile
-	89,  // 47: nopacs.v1.ProfileSummary.latest_create_time:type_name -> google.protobuf.Timestamp
+	90,  // 47: nopacs.v1.ProfileSummary.latest_create_time:type_name -> google.protobuf.Timestamp
 	46,  // 48: nopacs.v1.ProfileProblems.problems:type_name -> nopacs.v1.ProfileProblem
 	9,   // 49: nopacs.v1.ProfileBase.document:type_name -> nopacs.v1.ProfileDocument
 	9,   // 50: nopacs.v1.CreateProfileVersionRequest.document:type_name -> nopacs.v1.ProfileDocument
@@ -8584,75 +8659,76 @@ var file_nopacs_v1_profile_proto_depIdxs = []int32{
 	36,  // 70: nopacs.v1.TrialPixelTemplate.rectangles:type_name -> nopacs.v1.PixelRectangle
 	44,  // 71: nopacs.v1.TryProfileResponse.version:type_name -> nopacs.v1.ProfileVersion
 	68,  // 72: nopacs.v1.TryProfileResponse.results:type_name -> nopacs.v1.TrialResult
-	71,  // 73: nopacs.v1.TryProfileResponse.summary:type_name -> nopacs.v1.TrialSummary
+	72,  // 73: nopacs.v1.TryProfileResponse.summary:type_name -> nopacs.v1.TrialSummary
 	6,   // 74: nopacs.v1.TrialResult.verdict:type_name -> nopacs.v1.TrialVerdict
-	70,  // 75: nopacs.v1.TrialResult.elements:type_name -> nopacs.v1.TrialElement
+	71,  // 75: nopacs.v1.TrialResult.elements:type_name -> nopacs.v1.TrialElement
 	69,  // 76: nopacs.v1.TrialResult.pixels:type_name -> nopacs.v1.TrialPixels
 	62,  // 77: nopacs.v1.TrialResult.routed_profile:type_name -> nopacs.v1.ProfileVersionName
 	36,  // 78: nopacs.v1.TrialPixels.regions:type_name -> nopacs.v1.PixelRectangle
 	66,  // 79: nopacs.v1.TrialPixels.template:type_name -> nopacs.v1.TrialPixelTemplate
-	72,  // 80: nopacs.v1.TrialSummary.by_rule:type_name -> nopacs.v1.TrialCount
-	72,  // 81: nopacs.v1.TrialSummary.by_reason:type_name -> nopacs.v1.TrialCount
-	61,  // 82: nopacs.v1.ExplainProfileRequest.profile:type_name -> nopacs.v1.TrialProfile
-	63,  // 83: nopacs.v1.ExplainProfileRequest.file:type_name -> nopacs.v1.TrialFile
-	64,  // 84: nopacs.v1.ExplainProfileRequest.reception:type_name -> nopacs.v1.TrialReception
-	44,  // 85: nopacs.v1.ExplainProfileResponse.version:type_name -> nopacs.v1.ProfileVersion
-	75,  // 86: nopacs.v1.ExplainProfileResponse.elements:type_name -> nopacs.v1.ExplainedElement
-	76,  // 87: nopacs.v1.ExplainedElement.others:type_name -> nopacs.v1.ExplainedCandidate
-	44,  // 88: nopacs.v1.DiffProfileVersionsResponse.from:type_name -> nopacs.v1.ProfileVersion
-	44,  // 89: nopacs.v1.DiffProfileVersionsResponse.to:type_name -> nopacs.v1.ProfileVersion
-	1,   // 90: nopacs.v1.DiffProfileVersionsResponse.unnamed_from:type_name -> nopacs.v1.UnnamedElements
-	1,   // 91: nopacs.v1.DiffProfileVersionsResponse.unnamed_to:type_name -> nopacs.v1.UnnamedElements
-	80,  // 92: nopacs.v1.DiffProfileVersionsResponse.rules:type_name -> nopacs.v1.ProfileRuleChange
-	81,  // 93: nopacs.v1.DiffProfileVersionsResponse.effects:type_name -> nopacs.v1.ProfileEffectChange
-	0,   // 94: nopacs.v1.DiffProfileVersionsResponse.unsearched_segments_from:type_name -> nopacs.v1.UnsearchedSegments
-	0,   // 95: nopacs.v1.DiffProfileVersionsResponse.unsearched_segments_to:type_name -> nopacs.v1.UnsearchedSegments
-	79,  // 96: nopacs.v1.DiffProfileVersionsResponse.text_lists:type_name -> nopacs.v1.TextListChange
-	7,   // 97: nopacs.v1.TextListChange.change:type_name -> nopacs.v1.ProfileChange
-	11,  // 98: nopacs.v1.TextListChange.from:type_name -> nopacs.v1.TextListSummary
-	11,  // 99: nopacs.v1.TextListChange.to:type_name -> nopacs.v1.TextListSummary
-	7,   // 100: nopacs.v1.ProfileRuleChange.change:type_name -> nopacs.v1.ProfileChange
-	12,  // 101: nopacs.v1.ProfileRuleChange.from:type_name -> nopacs.v1.ProfileRule
-	12,  // 102: nopacs.v1.ProfileRuleChange.to:type_name -> nopacs.v1.ProfileRule
-	13,  // 103: nopacs.v1.ProfileEffectChange.selector:type_name -> nopacs.v1.ProfileSelector
-	17,  // 104: nopacs.v1.ProfileEffectChange.when:type_name -> nopacs.v1.ProfileCondition
-	18,  // 105: nopacs.v1.ProfileEffectChange.from:type_name -> nopacs.v1.ProfileAction
-	18,  // 106: nopacs.v1.ProfileEffectChange.to:type_name -> nopacs.v1.ProfileAction
-	61,  // 107: nopacs.v1.DescribeProfileRequest.profile:type_name -> nopacs.v1.TrialProfile
-	44,  // 108: nopacs.v1.DescribeProfileResponse.version:type_name -> nopacs.v1.ProfileVersion
-	85,  // 109: nopacs.v1.DescribeProfileResponse.classes:type_name -> nopacs.v1.ProfileClassEffects
-	87,  // 110: nopacs.v1.DescribeProfileResponse.method:type_name -> nopacs.v1.ProfileMethod
-	11,  // 111: nopacs.v1.DescribeProfileResponse.text_lists:type_name -> nopacs.v1.TextListSummary
-	84,  // 112: nopacs.v1.DescribeProfileResponse.effective:type_name -> nopacs.v1.EffectiveElement
-	8,   // 113: nopacs.v1.EffectiveElement.class:type_name -> nopacs.v1.ProfileElementClass
-	8,   // 114: nopacs.v1.ProfileClassEffects.class:type_name -> nopacs.v1.ProfileElementClass
-	86,  // 115: nopacs.v1.ProfileClassEffects.effects:type_name -> nopacs.v1.ProfileClassEffect
-	88,  // 116: nopacs.v1.ProfileMethod.codes:type_name -> nopacs.v1.MethodCode
-	49,  // 117: nopacs.v1.ProfileService.CreateProfileVersion:input_type -> nopacs.v1.CreateProfileVersionRequest
-	51,  // 118: nopacs.v1.ProfileService.GetProfileVersion:input_type -> nopacs.v1.GetProfileVersionRequest
-	53,  // 119: nopacs.v1.ProfileService.ListProfiles:input_type -> nopacs.v1.ListProfilesRequest
-	55,  // 120: nopacs.v1.ProfileService.ListProfileVersions:input_type -> nopacs.v1.ListProfileVersionsRequest
-	57,  // 121: nopacs.v1.ProfileService.ValidateProfile:input_type -> nopacs.v1.ValidateProfileRequest
-	59,  // 122: nopacs.v1.ProfileService.ListProfileBases:input_type -> nopacs.v1.ListProfileBasesRequest
-	65,  // 123: nopacs.v1.ProfileService.TryProfile:input_type -> nopacs.v1.TryProfileRequest
-	73,  // 124: nopacs.v1.ProfileService.ExplainProfile:input_type -> nopacs.v1.ExplainProfileRequest
-	77,  // 125: nopacs.v1.ProfileService.DiffProfileVersions:input_type -> nopacs.v1.DiffProfileVersionsRequest
-	82,  // 126: nopacs.v1.ProfileService.DescribeProfile:input_type -> nopacs.v1.DescribeProfileRequest
-	50,  // 127: nopacs.v1.ProfileService.CreateProfileVersion:output_type -> nopacs.v1.CreateProfileVersionResponse
-	52,  // 128: nopacs.v1.ProfileService.GetProfileVersion:output_type -> nopacs.v1.GetProfileVersionResponse
-	54,  // 129: nopacs.v1.ProfileService.ListProfiles:output_type -> nopacs.v1.ListProfilesResponse
-	56,  // 130: nopacs.v1.ProfileService.ListProfileVersions:output_type -> nopacs.v1.ListProfileVersionsResponse
-	58,  // 131: nopacs.v1.ProfileService.ValidateProfile:output_type -> nopacs.v1.ValidateProfileResponse
-	60,  // 132: nopacs.v1.ProfileService.ListProfileBases:output_type -> nopacs.v1.ListProfileBasesResponse
-	67,  // 133: nopacs.v1.ProfileService.TryProfile:output_type -> nopacs.v1.TryProfileResponse
-	74,  // 134: nopacs.v1.ProfileService.ExplainProfile:output_type -> nopacs.v1.ExplainProfileResponse
-	78,  // 135: nopacs.v1.ProfileService.DiffProfileVersions:output_type -> nopacs.v1.DiffProfileVersionsResponse
-	83,  // 136: nopacs.v1.ProfileService.DescribeProfile:output_type -> nopacs.v1.DescribeProfileResponse
-	127, // [127:137] is the sub-list for method output_type
-	117, // [117:127] is the sub-list for method input_type
-	117, // [117:117] is the sub-list for extension type_name
-	117, // [117:117] is the sub-list for extension extendee
-	0,   // [0:117] is the sub-list for field type_name
+	70,  // 80: nopacs.v1.TrialPixels.overlays_cleared:type_name -> nopacs.v1.TrialOverlayCleared
+	73,  // 81: nopacs.v1.TrialSummary.by_rule:type_name -> nopacs.v1.TrialCount
+	73,  // 82: nopacs.v1.TrialSummary.by_reason:type_name -> nopacs.v1.TrialCount
+	61,  // 83: nopacs.v1.ExplainProfileRequest.profile:type_name -> nopacs.v1.TrialProfile
+	63,  // 84: nopacs.v1.ExplainProfileRequest.file:type_name -> nopacs.v1.TrialFile
+	64,  // 85: nopacs.v1.ExplainProfileRequest.reception:type_name -> nopacs.v1.TrialReception
+	44,  // 86: nopacs.v1.ExplainProfileResponse.version:type_name -> nopacs.v1.ProfileVersion
+	76,  // 87: nopacs.v1.ExplainProfileResponse.elements:type_name -> nopacs.v1.ExplainedElement
+	77,  // 88: nopacs.v1.ExplainedElement.others:type_name -> nopacs.v1.ExplainedCandidate
+	44,  // 89: nopacs.v1.DiffProfileVersionsResponse.from:type_name -> nopacs.v1.ProfileVersion
+	44,  // 90: nopacs.v1.DiffProfileVersionsResponse.to:type_name -> nopacs.v1.ProfileVersion
+	1,   // 91: nopacs.v1.DiffProfileVersionsResponse.unnamed_from:type_name -> nopacs.v1.UnnamedElements
+	1,   // 92: nopacs.v1.DiffProfileVersionsResponse.unnamed_to:type_name -> nopacs.v1.UnnamedElements
+	81,  // 93: nopacs.v1.DiffProfileVersionsResponse.rules:type_name -> nopacs.v1.ProfileRuleChange
+	82,  // 94: nopacs.v1.DiffProfileVersionsResponse.effects:type_name -> nopacs.v1.ProfileEffectChange
+	0,   // 95: nopacs.v1.DiffProfileVersionsResponse.unsearched_segments_from:type_name -> nopacs.v1.UnsearchedSegments
+	0,   // 96: nopacs.v1.DiffProfileVersionsResponse.unsearched_segments_to:type_name -> nopacs.v1.UnsearchedSegments
+	80,  // 97: nopacs.v1.DiffProfileVersionsResponse.text_lists:type_name -> nopacs.v1.TextListChange
+	7,   // 98: nopacs.v1.TextListChange.change:type_name -> nopacs.v1.ProfileChange
+	11,  // 99: nopacs.v1.TextListChange.from:type_name -> nopacs.v1.TextListSummary
+	11,  // 100: nopacs.v1.TextListChange.to:type_name -> nopacs.v1.TextListSummary
+	7,   // 101: nopacs.v1.ProfileRuleChange.change:type_name -> nopacs.v1.ProfileChange
+	12,  // 102: nopacs.v1.ProfileRuleChange.from:type_name -> nopacs.v1.ProfileRule
+	12,  // 103: nopacs.v1.ProfileRuleChange.to:type_name -> nopacs.v1.ProfileRule
+	13,  // 104: nopacs.v1.ProfileEffectChange.selector:type_name -> nopacs.v1.ProfileSelector
+	17,  // 105: nopacs.v1.ProfileEffectChange.when:type_name -> nopacs.v1.ProfileCondition
+	18,  // 106: nopacs.v1.ProfileEffectChange.from:type_name -> nopacs.v1.ProfileAction
+	18,  // 107: nopacs.v1.ProfileEffectChange.to:type_name -> nopacs.v1.ProfileAction
+	61,  // 108: nopacs.v1.DescribeProfileRequest.profile:type_name -> nopacs.v1.TrialProfile
+	44,  // 109: nopacs.v1.DescribeProfileResponse.version:type_name -> nopacs.v1.ProfileVersion
+	86,  // 110: nopacs.v1.DescribeProfileResponse.classes:type_name -> nopacs.v1.ProfileClassEffects
+	88,  // 111: nopacs.v1.DescribeProfileResponse.method:type_name -> nopacs.v1.ProfileMethod
+	11,  // 112: nopacs.v1.DescribeProfileResponse.text_lists:type_name -> nopacs.v1.TextListSummary
+	85,  // 113: nopacs.v1.DescribeProfileResponse.effective:type_name -> nopacs.v1.EffectiveElement
+	8,   // 114: nopacs.v1.EffectiveElement.class:type_name -> nopacs.v1.ProfileElementClass
+	8,   // 115: nopacs.v1.ProfileClassEffects.class:type_name -> nopacs.v1.ProfileElementClass
+	87,  // 116: nopacs.v1.ProfileClassEffects.effects:type_name -> nopacs.v1.ProfileClassEffect
+	89,  // 117: nopacs.v1.ProfileMethod.codes:type_name -> nopacs.v1.MethodCode
+	49,  // 118: nopacs.v1.ProfileService.CreateProfileVersion:input_type -> nopacs.v1.CreateProfileVersionRequest
+	51,  // 119: nopacs.v1.ProfileService.GetProfileVersion:input_type -> nopacs.v1.GetProfileVersionRequest
+	53,  // 120: nopacs.v1.ProfileService.ListProfiles:input_type -> nopacs.v1.ListProfilesRequest
+	55,  // 121: nopacs.v1.ProfileService.ListProfileVersions:input_type -> nopacs.v1.ListProfileVersionsRequest
+	57,  // 122: nopacs.v1.ProfileService.ValidateProfile:input_type -> nopacs.v1.ValidateProfileRequest
+	59,  // 123: nopacs.v1.ProfileService.ListProfileBases:input_type -> nopacs.v1.ListProfileBasesRequest
+	65,  // 124: nopacs.v1.ProfileService.TryProfile:input_type -> nopacs.v1.TryProfileRequest
+	74,  // 125: nopacs.v1.ProfileService.ExplainProfile:input_type -> nopacs.v1.ExplainProfileRequest
+	78,  // 126: nopacs.v1.ProfileService.DiffProfileVersions:input_type -> nopacs.v1.DiffProfileVersionsRequest
+	83,  // 127: nopacs.v1.ProfileService.DescribeProfile:input_type -> nopacs.v1.DescribeProfileRequest
+	50,  // 128: nopacs.v1.ProfileService.CreateProfileVersion:output_type -> nopacs.v1.CreateProfileVersionResponse
+	52,  // 129: nopacs.v1.ProfileService.GetProfileVersion:output_type -> nopacs.v1.GetProfileVersionResponse
+	54,  // 130: nopacs.v1.ProfileService.ListProfiles:output_type -> nopacs.v1.ListProfilesResponse
+	56,  // 131: nopacs.v1.ProfileService.ListProfileVersions:output_type -> nopacs.v1.ListProfileVersionsResponse
+	58,  // 132: nopacs.v1.ProfileService.ValidateProfile:output_type -> nopacs.v1.ValidateProfileResponse
+	60,  // 133: nopacs.v1.ProfileService.ListProfileBases:output_type -> nopacs.v1.ListProfileBasesResponse
+	67,  // 134: nopacs.v1.ProfileService.TryProfile:output_type -> nopacs.v1.TryProfileResponse
+	75,  // 135: nopacs.v1.ProfileService.ExplainProfile:output_type -> nopacs.v1.ExplainProfileResponse
+	79,  // 136: nopacs.v1.ProfileService.DiffProfileVersions:output_type -> nopacs.v1.DiffProfileVersionsResponse
+	84,  // 137: nopacs.v1.ProfileService.DescribeProfile:output_type -> nopacs.v1.DescribeProfileResponse
+	128, // [128:138] is the sub-list for method output_type
+	118, // [118:128] is the sub-list for method input_type
+	118, // [118:118] is the sub-list for extension type_name
+	118, // [118:118] is the sub-list for extension extendee
+	0,   // [0:118] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_profile_proto_init() }
@@ -8718,7 +8794,7 @@ func file_nopacs_v1_profile_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_profile_proto_rawDesc), len(file_nopacs_v1_profile_proto_rawDesc)),
 			NumEnums:      9,
-			NumMessages:   80,
+			NumMessages:   81,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

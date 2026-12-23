@@ -84,4 +84,9 @@ func (t *Tenant) RejectionDeletesOf(ctx context.Context, instances []string) ([]
 	return t.sending().RejectionDeletesOf(ctx, instances)
 }
 
+// NarrowSeriesDelete implements tenant.Rejections.
+func (t *Tenant) NarrowSeriesDelete(ctx context.Context, w tenant.SeriesWithdrawal) (tenant.SeriesWithdrawn, error) {
+	return t.sending().NarrowSeriesDelete(ctx, w)
+}
+
 var _ tenant.Rejections = (*Tenant)(nil)

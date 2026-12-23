@@ -83,7 +83,7 @@ func (a *app) studiesTable(w io.Writer, tenant, patient string, studies []*v1.St
 	for _, s := range studies {
 		withheld := s.GetValuesWithheld()
 		rows = append(rows, []string{s.GetLabel(), output.Value(withheld, s.GetStudyDate()), output.Value(withheld, strings.Join(s.GetModalities(), ", ")),
-			count(s.GetSeriesCount()), output.Human(s.GetSizeBytes())})
+			output.Count(s.GetSeriesCount(), s.GetCountsWithheld()), sizeOr(s.GetSizeBytes(), s.GetCountsWithheld())})
 	}
 	if _, err := fmt.Fprintln(w, "\nStudies (show one: nopacs study show "+word(tenant)+" "+word(patient)+"/STUDY):"); err != nil {
 		return err
@@ -107,7 +107,7 @@ func (a *app) seriesTable(w io.Writer, tenant, patient, study string, series []*
 	for _, s := range series {
 		withheld := s.GetValuesWithheld()
 		rows = append(rows, []string{s.GetLabel(), output.Value(withheld, s.GetModality()), output.Value(withheld, s.GetSeriesDescription()),
-			count(s.GetInstanceCount()), output.Human(s.GetSizeBytes())})
+			output.Count(s.GetInstanceCount(), s.GetCountsWithheld()), sizeOr(s.GetSizeBytes(), s.GetCountsWithheld())})
 	}
 	if _, err := fmt.Fprintln(w, "\nSeries (show one: nopacs series show "+word(tenant)+" "+word(patient)+"/"+word(study)+"/SERIES):"); err != nil {
 		return err

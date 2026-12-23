@@ -69,6 +69,14 @@ func (t RejectionTitle) ManualPurge() bool {
 	return t == TitleQuality || t == TitlePatientSafety || t == TitleWorklist
 }
 
+// DeleteReason is the reason the deletes a rejection of title t makes carry:
+// the title's code and meaning (PS3.16 CID 7010). It is fixed, so a
+// correction record, which keeps only its reason's digest, says which title
+// made it even when it was written before the record named its rejection.
+func (t RejectionTitle) DeleteReason() string {
+	return RejectionReasonPrefix + string(t) + " " + t.Meaning()
+}
+
 // ManualPurgeAfter is the PurgeAfter a delete with ManualPurge is published
 // with: a time no clock reaches, so no automatic purge selects it, while the
 // rows and the correction's records keep a published correction's shape (a
@@ -461,6 +469,18 @@ type Rejections interface {
 	// archive's UID, of the rejections not undone and not ignored of a title
 	// other than TitleWithdrawn: newest delete first, then by instance.
 	RejectionDeletesOf(ctx context.Context, instances []string) ([]RejectionDelete, error)
+	// NarrowSeriesDelete takes w in one transaction: the series' delete
+	// w.Series is made a delete of its own instance alone (the series and
+	// the rows above it shown again, its instance still hidden, the
+	// catalog's counts made again), then each delete of w.Undo is undone as
+	// UndoDelete undoes it, with its audit entry and guard. It is a
+	// precondition failure, nothing changed, unless w.Series is a
+	// rejection's committed delete of the last instance its series showed
+	// and hides that instance alone (or was narrowed already), and each of
+	// w.Undo is a rejection's delete of one instance that w.Series hides
+	// the series of (or is undone already); or when the catalog has taken a
+	// row's id, label or UID since. A step taken again answers what it left.
+	NarrowSeriesDelete(ctx context.Context, w SeriesWithdrawal) (SeriesWithdrawn, error)
 }
 
 // RejectionChanged is an event of a rejection, the contract's message of

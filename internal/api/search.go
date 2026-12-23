@@ -136,6 +136,10 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 	if err != nil {
 		return nil, fail(listError(err, q.Page.Cursor))
 	}
+	// The series as read, before the mask empties the UIDs a series'
+	// defacing is found by: what defacing did names no value of a file, so
+	// it is answered as the catalog's reads answer it (withDefacing).
+	read := slices.Clone(got.Series)
 	if m != nil {
 		if err := m.page(ctx, &asReceived{p: p}, &got, exact); err != nil {
 			return nil, fail(err)
@@ -146,8 +150,12 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 			return nil, fail(err)
 		}
 	}
-	c.record(d, st, master.OutcomeDone, "", facts)
-	out := &v1.SearchResponse{NextPageToken: got.Next, TotalIsLowerBound: got.AtLeast}
+	// q.Hide still set says the search left out the rows archived as
+	// received. Whether the tenant holds one is not asked: no index answers
+	// it but by reading the tenant's series, and the answer, set from the
+	// key and the tenant's mask alone, tells the caller nothing it did not
+	// know.
+	out := &v1.SearchResponse{NextPageToken: got.Next, TotalIsLowerBound: got.AtLeast, OriginalsMayBeOmitted: q.Hide}
 	if got.Counted {
 		n := got.Total
 		out.TotalCount = &n
@@ -175,6 +183,10 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 		sm.Topics = rowTopics(got.Topics, i)
 		out.Series = append(out.Series, sm)
 	}
+	if err := withDefacing(ctx, p, read, out.Series); err != nil {
+		return nil, fail(err)
+	}
+	c.record(d, st, master.OutcomeDone, "", facts)
 	for _, it := range got.Instances {
 		im := searchInstanceMessage(it)
 		// A masked instance is the one whose UIDs the mask withheld.
@@ -222,6 +234,7 @@ func (s searchService) ListSearchAttributes(ctx context.Context, req *v1.ListSea
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
+	withheld := c.maskedTotals(ctx, d, st)
 	out := &v1.ListSearchAttributesResponse{}
 	described := map[string]search.Description{}
 	for _, d := range search.Descriptions() {
@@ -236,6 +249,12 @@ func (s searchService) ListSearchAttributes(ctx context.Context, req *v1.ListSea
 		out.Attributes = append(out.Attributes, &v1.SearchAttribute{Field: a.Field, Ready: a.Ready, SeriesSkipped: a.SeriesSkipped,
 			Description: d.Text, Kind: d.Kind, Example: d.Example, Multi: d.Multi, Aliases: d.Aliases, AliasLevel: d.AliasLevel,
 			Sortable: sortable(a.Field, query.LevelSeries), State: state})
+		if withheld {
+			// The series a backfill could not read count those archived as
+			// received too.
+			last := out.Attributes[len(out.Attributes)-1]
+			last.SeriesSkipped, last.CountsWithheld = 0, true
+		}
 	}
 	for _, x := range extras {
 		out.Attributes = append(out.Attributes, extraAttributeMessage(x.Extra))

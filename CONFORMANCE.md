@@ -5,14 +5,15 @@
 | | |
 |---|---|
 | Product name | nopacs: the server `nopacs-server` |
-| Product version | unreleased: the development line before the first release; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
-| Date of this statement | 2026-12-19 |
+| Product version | 1.0.0; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
+| Date of this statement | 2026-12-24 |
 | Document version | 1.0 |
 
 [Documentation index](docs/README.md) · [Query/Retrieve](docs/use/query-retrieve.md) · [Storage commitment](docs/use/commitment.md) · [Worklist and MPPS](docs/use/worklist.md) · [Pulling from other archives](docs/use/pulling.md) · [Sending data on](docs/use/sending.md) · [DICOMweb](docs/api/dicomweb.md)
 
 This is the DICOM Conformance Statement of nopacs, in the layout of PS3.2
-Annex A, its sections numbered as there. It says what the server does on the
+Annex A, its sections numbered as there (Annex A is now retired; the
+current template is Annex N). It says what the server does on the
 network and with what it receives.
 
 ## 1 Overview
@@ -74,7 +75,7 @@ DICOMweb (QIDO-RS, WADO-RS and STOW-RS, PS3.18) is described in
 
 | Document version | Date | Product version | Description |
 |---|---|---|---|
-| 1.0 | 2026-12-19 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
+| 1.0 | 2026-12-24 | 1.0.0 | The statement of the first stable release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. A later release that changes what this statement says adds a row |
 
 A test of the repository (`internal/receive/dimse/conformance_test.go`) reads
 the tables of Storage SOP classes, of transfer syntaxes and of DIMSE statuses
@@ -144,9 +145,12 @@ These are known, and stated plainly:
   association waits for a report, requests the requestor sends on it are
   served after the report or the wait. The SOP Class of a reference is
   checked against the class stored, from the series' metadata file, when
-  the report is built: a held instance of another class is reported failed
-  0119H, and one whose class cannot be read, or that left the catalog after
-  it was decided, is reported failed 0110H. A request kept by an earlier
+  the report is built, or from the instance's search row when its line in
+  that file records no class: a held instance of another class is reported
+  failed 0119H; one whose series' metadata file is missing or cannot be
+  read, or holds no line for it, or that left the catalog after it was
+  decided, is reported failed 0110H; one for which neither the line nor the
+  search row records a class is reported committed without that check. A request kept by an earlier
   server process, whose N-ACTION-RSP may never have been sent, is replaced
   by a retry of the same Transaction UID from the same Calling AE Title; a
   request kept by this process, one of another caller, and any request
@@ -245,10 +249,10 @@ status. Either side releases the association when done, or aborts it.
 ### 3.7 References
 
 The DICOM Standard, NEMA PS3 / ISO 12052, read in its current edition at the
-date of this statement; PS3.15 Annex E, Table E.1-1, which the
+date of this statement (2026e); PS3.15 Annex E, Table E.1-1, which the
 de-identification is built from row for row, in edition 2026d.
 
-- PS3.2 Conformance (Annex A, the layout of this statement)
+- PS3.2 Conformance (the retired Annex A, the layout of this statement; Annex N is the current template)
 - PS3.3 Information Object Definitions (C.12.1.1.2, character sets)
 - PS3.4 Service Class Specifications (Annexes A, B, C, F, J, K)
 - PS3.5 Data Structures and Encoding (10.1, transfer syntaxes)
@@ -785,15 +789,58 @@ archived instance is not changed.
 | 0117 Invalid SOP Instance | the command's Affected SOP Instance UID is not a valid UID; nothing kept |
 | 0122 SOP Class not supported | a class the receiver negotiates only to send back by C-GET, or one left out of its own set, from a caller admitted to store |
 | 0124 Not authorized | a caller admitted only to query (checked with pynetdicom) |
-| A700 Out of resources | the archive cannot take files now, the file is past the receiver's largest, the listener is stopping, or the file could not be kept; the sender keeps its copy and may try again |
+| A700 Out of resources | the archive cannot take files now, the file is past the receiver's largest, the listener is stopping, or the file could not be kept; at a receiver that joins results to their archived study, the study a result names could not be looked up (the file is not kept); the sender keeps its copy and may try again |
+| A900 Data Set does not match SOP Class | nopacs' own use of the code: at a receiver that joins results to their archived study (below), a file that names no study it can join it to, as far as its header shows (causes found only once the whole file is read are held after a 0000, below); the file is kept and held in quarantine (`join_refused`) |
 | C000 Cannot understand | a command that cannot be written as a file, or a transfer syntax the receiver takes only to send back by C-GET |
+
+###### Results joined to their archived study
+
+A receiver that de-identifies may join an application's result (a
+segmentation, a structured report, a secondary capture, made from what it
+read of the archive) to the study it was made from, instead of filing it as
+a new study (`join_archived`, off by default; IHE RAD AI Results). The
+Study Instance UID the result names must be of a study the tenant archived
+de-identified, with nothing in it archived as received, whose patient
+identity is sealed; the result's own SOP Instance UID must not be a
+de-identified instance the tenant holds. Every UID of the result is looked
+up, at most 1,000; only the ones that are this study's own study, series and
+instance UIDs are kept as they are (its Study Instance UID, a Source Image
+Sequence, PS3.3 C.7.6.1.1.4, a Referenced Series Sequence, an SR's UID
+references), and so is a Frame of Reference UID an instance of the study
+holds, read from the study's first 64 series. Every other UID is remapped as
+for any file, a UID of another study the archive holds among them. The
+result's own Series and SOP Instance UIDs are always remapped, so a result
+is a new series of its study and never an instance of a source series. The
+Patient and General Study modules are then replaced by the archived study's
+own values (its Patient ID is the patient's label), which coerces attributes
+of the stored instance as PS3.18 10.5.2 and PS3.4 B.4.1.3 allow; those
+dates are not shifted again, while any other date the result copied is
+shifted by the profile as in any file. The profile runs over everything
+else, and the check after reads the file as for any other. The Original
+Attributes Sequence is not written: PS3.15 E.1.1 removes it, and what it
+would hold is what the profile removed. A rejection note (a Key Object
+Selection whose title is a CID 7010 rejection or its withdrawal, read from
+its Code Value, Long Code Value or URN Code Value, or one whose title holds
+no code) is never joined; one placed in the study all the same is held
+(`join_refused`, cause `rejection_note`). A receiver whose profile retains UIDs (PS3.15 E.3.9) cannot join. A
+file whose header names no such study is answered A900 (DIMSE and STOW-RS)
+and held (`join_refused`, with its cause), or, with `join_unknown`
+NEW_STUDY, filed as a new study; a file of more than 1,000 UIDs, or whose
+study changed or whose archived metadata cannot be read or is not the file
+the archive wrote (neither its catalog digest nor the series' sealed
+manifest, itself the one the catalog records, vouches for it, or it names
+another study or series: cause `no_identity`), is found so only
+after it was answered 0000 and is held the same way. A release of any hold
+of such a file files it as a new study.
 
 ###### Rejection notes (IHE IOCM)
 
 A Key Object Selection Document (1.2.840.10008.5.1.4.1.1.88.59) whose
 document title is a PS3.16 CID 7010 code is read as a rejection note (IHE
 RAD-66) only at a receiver whose rejection policy lists the caller
-(Calling AE Title with an address range, or an address range; for STOW-RS
+(Calling AE Title with an address range, an address range, or the
+SHA-256 of a client certificate verified over TLS against the receiver's
+client CA (PS3.15 Annex B), with or without a Calling AE Title; for STOW-RS
 a key) and enables the title; from anyone else it is stored as an
 ordinary instance and changes nothing. It is answered as any C-STORE:
 0000 once it is whole on disk (A771 is not used: the archive decides after
@@ -829,7 +876,7 @@ Root models (both when neither is named), for the callers it lists.
 
 ###### Levels and keys
 
-Matching is hierarchical (PS3.4 C.4.1.2.2), and relational (C.4.1.2.2.1) for
+Matching is hierarchical (PS3.4 C.4.1.3.1.1), and relational (C.4.1.3.2.2) for
 a requestor that proposes it by Extended Negotiation. A relational query may
 hold keys of any level of its model and needs no unique key of the levels
 above. A key of a level above is matched and answered from that level's
@@ -850,18 +897,18 @@ modality sent. A key of a level above the one asked (which some viewers send)
 is answered from that level's values and matched against them; Modality at
 the STUDY level is read as Modalities in Study. A key the archive holds no
 value of is answered with no value, and every match is then sent with status
-FF01 (PS3.4 C.2.2.1.2), as is any sequence key.
+FF01 (PS3.4 C.4.1.1.4, Table C.4-1), as is any sequence key.
 
 ###### Matching types (PS3.4 C.2.2.2)
 
 | Type | Supported |
 |---|---|
 | Single value | yes; a person's name without regard to case, a space matching `^` too |
-| List of UIDs (`\`) | yes, for a UID key; several values of another key are matched as any of them |
+| List of UIDs (`\`) | yes, for a UID key; several values of another key are matched as any of them, an extension: Multiple Value Matching (PS3.4 C.2.2.2.8), where every value must match, is not agreed to, and without it the standard leaves such a key undefined |
 | Universal (empty) | yes |
 | Wildcard (`*`, `?`) | yes, anywhere in the value, on text keys; in a unique key above the level asked, refused A900 unless the query is relational; in a UID key always |
 | Range (date, time, date-time) | yes, both bounds or either; a date or time key matches no row without a value |
-| Empty value (`""`) | yes, an attribute with no value |
+| Empty value (`""`) | yes, an attribute with no value; read so for every caller, whether or not it proposed Empty Value Matching by Extended Negotiation, which PS3.4 C.2.2.2.7 requires first |
 | Sequence matching | no: a sequence key is returned empty and the match marked FF01 |
 | Combined date and time matching | when agreed by Extended Negotiation: a range of Study Date and one of Study Time with the same bounds given are one period, both ends in it, compared with their fraction of a second (an end without one covers its whole second); otherwise each is matched alone |
 | Fuzzy semantic matching of names | when agreed by Extended Negotiation, by the rules below |
@@ -881,6 +928,10 @@ ten times `qr.max-matches` it ends A700 unless another key narrows it.
 A relational IMAGE query reads every image of each series its keys select. A
 key of the images (Instance Number, SOP Class UID) leaves out the series that
 hold no such image; every image of the others counts toward the rows read.
+
+An IMAGE key on an attribute with several values, such as Image Type,
+matches an image when one of its values matches (PS3.4 C.2.2.3), and the
+image is answered with all of them.
 
 A key holds at most 64 values (100 for a UID key), each of at most 1024
 bytes.
@@ -914,7 +965,12 @@ A retrieve names what it retrieves by unique keys: each one exact value, the
 key of the level asked a list of UIDs at most, Patient ID one value; a
 wildcard, a range or a universal key is refused A900. A Patient ID in a
 Study Root retrieve is checked against the patient of what the identifier
-names, and a mismatch refused A900.
+names, and a mismatch refused A900. An Accession Number, which some
+products send with a retrieve, does not select instances (a required key
+of Table C.6-5, which PS3.4 C.2.2.1.2 keeps out of a retrieve's
+identifier): an empty one is ignored, and one that is not the named study's
+is refused A900. A UID key of a retrieve lists at most 10,000 UIDs; past
+that the retrieve is refused C000 before anything is read.
 
 - **C-MOVE destinations.** Only a DIMSE sender of the tenant that the block
   lists, found by its called AE title, which must be the Move Destination.
@@ -922,10 +978,15 @@ names, and a mismatch refused A900.
   association made as that sender connects
   ([4.2.3](#423-c-move-sub-operation-scu-ae)). The archive never sends to an
   address a caller names.
-- **C-GET.** Sub-operations go back on the caller's association, each
-  instance on the context the caller proposed for exactly its class and
-  stored syntax. A caller that proposes no SCP/SCU Role Selection is sent to
-  all the same, on the storage contexts it proposed.
+- **C-GET.** Sub-operations go back on the caller's association, each instance
+  on the context the caller proposed for exactly its class and stored syntax.
+  A context that lists several transfer syntaxes is accepted in the first one
+  listed that the archive supports, before any instance is known: a caller
+  that lists Explicit VR Little Endian before an instance's stored syntax on
+  one context receives that instance decoded, within `transcode.max-bytes`;
+  one context per syntax, or the stored syntax listed first, keeps it as
+  stored. A caller that proposes no SCP/SCU Role Selection is sent to all the
+  same, on the storage contexts it proposed.
 - **Bytes as archived.** Each instance's data set is sent as stored, read
   through checked reads (length and SHA-256), in its stored transfer syntax
   when the peer accepted a context of it. Otherwise the library decodes or
@@ -952,7 +1013,7 @@ values).
 | B000 Warning | some instances failed; they are listed in Failed SOP Instance UID List (0008,0058) |
 | FE00 Cancel | a C-CANCEL came; the instances not sent are reported remaining |
 | A700 Out of resources | more than `qr.max-matches` instances, or too many reads open |
-| A702 Out of resources, unable to perform sub-operations | no instance could be sent; more than `qr.max-retrieves` (4) retrieves of the receiver at once; the caller past `qr.caller-associations`; a destination disabled |
+| A702 Out of resources, unable to perform sub-operations | no instance could be sent (where PS3.4 Table C.4-2 gives Cxxx, "Sub-operations Complete - All yielding Failure"; nopacs answers A702, which carries the counts of sub-operations); more than `qr.max-retrieves` (4) retrieves of the receiver at once; the caller past `qr.caller-associations`; a destination disabled |
 | A801 Move destination unknown | a destination the block does not list, or one not marked to receive data archived as received when the block answers such data |
 | A900 Identifier does not match SOP Class | as above |
 | C000 Unable to process | a caller not listed, TLS required, the archive not ready, a metadata file that cannot be read |
@@ -1007,7 +1068,7 @@ instances.
 |---|---|
 | 0112 No such object instance | the catalog holds no instance of the UID |
 | 0119 Class / Instance conflict | the catalog holds the instance, but under another SOP Class UID than the reference names |
-| 0110 Processing failure | the catalog holds it but cannot vouch for it (marked damaged, or a replica not in step with `--commit-protected`), or its stored class cannot be read |
+| 0110 Processing failure | the catalog holds it but cannot vouch for it (marked damaged, or a replica not in step with `--commit-protected`), or its series' metadata file is missing or cannot be read, or holds no line for it (a line that records no class is checked against the instance's search row instead, and, where that holds none either, the instance is reported committed) |
 
 ###### 4.2.1.4.5 Activity: Modality Worklist
 
@@ -1121,6 +1182,7 @@ holds a damaged copy.
 |---|---|
 | 0000 | counted sent |
 | 0001, Bxxx | counted sent with a warning |
+| 0111 Duplicate SOP Instance | counted sent with a warning when no correction ever changed the instance's bytes, or when this job or a job it retries already sent this same revision to this sender; otherwise listed refused, since the peer kept its own copy, which may be another revision (an instance whose edit was undone included: its first revision is back under the same UID) |
 | A7xx | a temporary failure: the unit is tried again after a wait |
 | any other failure | the instance is listed refused with its status |
 
@@ -1158,6 +1220,12 @@ length it proposes is 131,072 bytes. A report the requestor answers with a
 failure status is not delivered. The report is tried again after 10 s, 30 s,
 1, 5, 15 and 30 minutes, then hourly, for a day, then given up. It accepts
 no association.
+
+A deviation: PS3.4 J.3.3.1.2 expects a report on a new association to come
+from the AE title the requestor called on the original one, the receiver's.
+nopacs calls as that sender's calling AE title, or as the receiver's only
+when the sender names none. A site whose requestor checks the title leaves
+the sender's calling AE title empty, or sets it to the receiver's AE title.
 
 #### 4.2.5 Node Query/Retrieve SCU AE
 
@@ -1198,9 +1266,10 @@ listens on every address unless the server is given one to bind.
 
 #### 4.3.2 TLS
 
-A receiver may have TLS (PS3.15 B.9; the server requires TLS 1.2 at least,
-by Go's defaults otherwise, checked with openssl: TLS 1.2 and 1.3
-negotiate). Its certificate chain and key are files in the tenant's TLS
+A receiver may have TLS (the server requires TLS 1.2 at least, and
+otherwise takes Go's default versions and cipher suites, checked with
+openssl: TLS 1.2 and 1.3 negotiate; no PS3.15 Annex B profile is
+claimed). Its certificate chain and key are files in the tenant's TLS
 directory on the server. With a client CA file the receiver asks each caller
 for a certificate and verifies one presented against it; a caller presenting
 none is still admitted by a rule that names no certificate, so a modality
@@ -1233,7 +1302,7 @@ certificate. A node is reached with the node's TLS.
 | `receiver.ports` | none | the ports the installation allots to each tenant's receivers |
 | `--max-file-size` (a receiver's largest file) | 4 GiB | 1 KiB to 256 GiB |
 | `receiver.header-limit` | 256 MiB | a header past it is held |
-| `--sop-class` | the 174 classes of Table 4.2-2 | at most 512 |
+| `--sop-class` | the 194 classes of Table 4.2-2 | at most 512 |
 | `--transfer-syntax` | the syntaxes of Table 4.2-3 | at most 64 |
 | `qr.caller-associations` | 8 | 1 to 64 |
 | `qr.caller-finds-per-minute` | 600 | |
@@ -1261,7 +1330,9 @@ reference](docs/reference/settings.md).
 Each tenant serves QIDO-RS (PS3.18 10.6), WADO-RS (PS3.18 10.4: instances,
 series, studies, metadata, frames, bulk data, rendered resources and
 thumbnails) and STOW-RS (PS3.18 10.5) under `/tenants/<tenant>/dicom-web`,
-with the API's keys, roles and audit. Searches match as C-FIND does;
+with the API's keys, roles and audit. Searches match as C-FIND does; a
+search of series or studies also takes SOP Class UID and Instance Number,
+matched through the instance rows;
 instances are answered as stored, or converted without loss into a syntax
 the request names; one that cannot be (no lossless target, a header marking
 it lossy for a compressed target, its pixels decoded past
@@ -1273,9 +1344,15 @@ syntax carries Lossy Image Compression (0028,2110) 01 and, when absent, its
 method (PS3.3 C.7.6.1.1.5). Frames are
 answered as stored, or decoded to application/octet-stream in Explicit VR
 Little Endian when the request accepts only that; never encoded into
-another compressed syntax (406). Rendered resources of a study, a series,
+another compressed syntax (406). A video instance (an MPEG-2, MPEG-4 AVC/H.264 or
+HEVC/H.265 transfer syntax) holds one stream, its frame 1 (another number is
+404): answered video/mp4 (H.264), video/H265 (H.265, an Annex B stream) or
+video/mpeg (MPEG-2), per PS3.18 Table 8.7.3-5, put into that type without
+decoding, or as stored when the request accepts application/octet-stream;
+a stream of more than 2^20 fragments is 406 as video; no picture of a video
+is drawn. Rendered resources of a study, a series,
 an instance or a frame list (PS3.18 10.4.1.1.3) and thumbnails (PS3.18
-10.4.1.1.6) are image/jpeg or image/png, with the query parameters window,
+10.4.1.1.4) are image/jpeg or image/png, with the query parameters window,
 viewport, quality, iccprofile and annotation of PS3.18 8.3.5.1 (annotation
 burned in; refused 403 to a masked key, as it draws the patient's
 identifiers and the study date); image/gif is 406. A request turns at most 256
@@ -1299,8 +1376,8 @@ its own when the conformance statement defines them; 0111 is such a use.
 
 | Failure Reason | Meaning | When nopacs sends it |
 |---|---|---|
-| A700 | Refused: out of resources | The archive cannot take the part now (for example a quota is reached), or the part is larger than the receiver's largest file; the client keeps its copy and may send it again |
-| A900 | Refused: the Study Instance UID does not match | The request stores into one study and the part belongs to another |
+| A700 | Refused: out of resources | The archive cannot take the part now (for example a quota is reached, or, at a receiver that joins results, the study a part names could not be looked up: a request none of whose parts was stored for that reason is answered 503 with `Retry-After`), or the part is larger than the receiver's largest file; the client keeps its copy and may send it again |
+| A900 | Data Set does not match SOP Class (PS3.18 Table I.2-2, A9xx); nopacs' own use: the Study Instance UID does not match | The request stores into one study and the part belongs to another; or, at a receiver that joins results to their archived study, the part names no study it can join it to (the part is held in quarantine, `join_refused`) |
 | C000 | Cannot understand | The part is not a DICOM file, its media type is not `application/dicom`, or its four placing UIDs cannot be read or are not well formed |
 | 0110 | Processing failure | The part could not be kept for any other reason |
 | 0111 | Duplicate SOP Instance (PS3.7), used here as an implementation-specific STOW-RS code | The archive already holds the part's SOP Instance UID as another file or under another study or series. The part is held in quarantine for a person and is not archived. It is never sent by a receiver that de-identifies, so the archive's UIDs are not disclosed |
@@ -1385,11 +1462,15 @@ audited and reported as an event.
   Structured Content, Retain Device Identity, Retain Institution Identity,
   Retain Longitudinal Temporal Information with Full or Modified Dates,
   Retain Patient Characteristics, Retain Safe Private, Retain UIDs), and a
-  person's own rules. Clean Structured Content is applied by element, not by
-  the concept of each content item (Table E.3.4-1): the names and UIDs in a
-  structured report's items are replaced, the text a person typed in one
-  stays, and the option's code (113104) is not recorded; `nopacs/strict:1`
-  or a rule for Text Value (0040,A160) removes that text. UIDs are remapped by a key of the tenant (`2.25.`
+  person's own rules. Clean Structured Content Option: the Content Sequence
+  items are processed by concept name per Table E.3.4-1 on top of the basic
+  profile, items of concepts it does not list by their value type (a text
+  cleaned, a name a dummy, a date by the date option, a UID remapped); the
+  value of a removed item that names a person, an organization, a device or
+  a place, or identifies, is searched for in what the file keeps; code 113104
+  is recorded beside 113100. Under the basic profile alone, a report's items
+  are kept as dummies of themselves and an item the table does not list is
+  removed unless it is a container. UIDs are remapped by a key of the tenant (`2.25.`
   UIDs). The result is read again for every name, identifier, date and UID
   the profile removed; a file in which one is found again, which the
   profile cannot process, whose pixels may carry burned-in text no rule
@@ -1415,8 +1496,17 @@ audited and reported as an event.
   labels, the archived Study Instance UID when readable, key id and holder,
   AE titles as `AETITLES=`, address) and never an original identifier,
   secret, disk path or query value. Differences: the Query participant
-  carries the keys of the search as text, not the encoded query data set;
-  a retrieve by DICOM names no study. Delivery over syslog and TLS (the
+  carries the keys of the search as text, not the encoded query data set.
+  Per A.5.3: a DIMSE C-MOVE or C-GET names each study it planned as a
+  Participant Object (the Study Instance UID label, then its patient), at
+  most what one detail holds, with the total; a STOW-RS request is DICOM
+  Instances Transferred (EV 110104, action C), the key and its network
+  address as the source and the receiver as the destination; a
+  de-identifying receiver's gathering of a held file for defacing is DICOM
+  Instances Accessed (EV 110103, action U), with the application as the
+  participant; a batch send is Begin Transferring DICOM Instances
+  (EV 110102). The STOW-RS and defacing messages name no Study or Patient
+  object. Delivery over syslog and TLS (the
   ATNA transport) is not provided; an administrator exports the files.
 
 ## 8 Annexes
@@ -1431,7 +1521,8 @@ that de-identifies: the data set as the profile left it, with
 Patient Identity Removed (0012,0062) `YES`, De-identification Method
 (0012,0063) naming the profile's bases, the profile version and the versions
 of nopacs and go-dicom, De-identification Method Code Sequence (0012,0064)
-with the codes of CID 7050 for each base but Clean Structured Content, and
+with the codes of CID 7050, one for each base, Clean Structured Content's only
+beside the basic profile's, and
 Clean Pixel Data's only where a pixel rule filled the image (checked with
 pydicom on an instance retrieved by C-GET), and, when dates are kept or shifted,
 Longitudinal Temporal Information Modified (0028,0303) saying which.
@@ -1463,7 +1554,8 @@ rule keeps them.
 ### 8.3 Coded terminology and templates
 
 De-identification Method Code Sequence (0012,0064) holds codes of CID 7050
-(PS3.16), one for each base of the profile but Clean Structured Content, and
+(PS3.16), one for each base of the profile, Clean Structured Content's only
+beside the basic profile's, and
 113102 for a defaced image. No template is created.
 
 ### 8.4 Grayscale image consistency
@@ -1472,8 +1564,20 @@ Not applicable: the archive displays no image.
 
 ### 8.5 Standard extended, specialized and private SOP classes
 
-None.
+A DIMSE receiver may take C-STORE of a SOP class this version does not know
+(a vendor's private class, or a storage class of a later edition), when its
+accept_unknown_classes option is on; it is off by default, and such a
+context is then refused at association negotiation (PS3.8 9.3.3.2). A
+context of an unknown class serves C-STORE only: any other request on it is
+answered Unrecognized Operation (0211H, PS3.7 C.5.23). The file is kept as
+sent and placed by its study, series and instance UIDs.
 
 ### 8.6 Private transfer syntaxes
 
-None.
+A DIMSE receiver may take a storage context in a transfer syntax this
+version does not know, such as a vendor's private one, when its
+accept_unknown_syntaxes option is on; it is off by default, and such a
+syntax is then refused at negotiation (PS3.8 9.3.3.2,
+transfer-syntaxes-not-supported). The file is kept byte for byte in that
+syntax and never de-identified: at a receiver that de-identifies it is
+quarantined (deid_failed).

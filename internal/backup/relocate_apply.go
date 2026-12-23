@@ -187,3 +187,32 @@ func relocate(ctx context.Context, cfg RestoreConfig, m master.Store, r Relocati
 	_, moved := r.storageMoves(p)
 	return append(out, moved...), nil
 }
+
+// relocateInPlace points each S3 storage r moves at its copy in the tenant's
+// database a site restored in place (tenant.InPlaceRelocating), p being
+// what r was checked against: a reconcile loads no rows, so the move a
+// restore makes as it loads them (relocating) is written here, the storage's
+// files, its replicas and its primary's included, after the reconcile's
+// marker is written. Each tenant's moves are one write judged on their end
+// state, so a set that swaps two storages' places is not refused half way.
+func relocateInPlace(ctx context.Context, r Relocation, p places, tenants []openedTenant, now time.Time) error {
+	moves, _ := r.storageMoves(p)
+	for _, t := range tenants {
+		mv := moves[t.row.Name]
+		if len(mv) == 0 {
+			continue
+		}
+		ri, ok := t.store.(tenant.InPlaceRelocating)
+		if !ok {
+			return fault.New(fault.Internal, "backup: this database type cannot be reconciled")
+		}
+		set := make([]tenant.StorageMove, 0, len(mv))
+		for _, name := range slices.Sorted(maps.Keys(mv)) {
+			set = append(set, tenant.StorageMove{Storage: name, Endpoint: mv[name].endpoint, Bucket: mv[name].bucket})
+		}
+		if err := ri.RelocateStorages(ctx, set, now); err != nil {
+			return prefixed(err, "backup: the storages of the tenant "+t.row.Name+" cannot be pointed at their copies: ")
+		}
+	}
+	return nil
+}

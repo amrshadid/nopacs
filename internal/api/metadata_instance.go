@@ -59,6 +59,9 @@ type metaSource struct {
 	// maxJSON is the longest DICOM JSON answered for one instance, 0 for
 	// MaxInstanceJSON.
 	maxJSON int64
+	// masked says the headers are answered to a masked key, which are given
+	// without their overlays and icon (withoutPictures).
+	masked bool
 	// cur is the file of the instance read last, by its SOP Instance UID,
 	// so the reads of one instance's file (its header, its frames, its
 	// bytes) all go to the storage its first read chose.
@@ -185,6 +188,11 @@ func (s *metaSource) instance(ctx context.Context, held tenant.SeriesInstance, i
 			return m, nil
 		}
 	}
+	if s.masked {
+		if js, err = withoutPictures(js); err != nil {
+			return nil, err
+		}
+	}
 	if int64(len(js)) > s.jsonBound() {
 		m.JsonTooLarge = true
 		return m, nil
@@ -203,9 +211,14 @@ func (s *metaSource) jsonBound() int64 {
 
 // headerBound returns the bound of a header read from an instance's file:
 // receiver.header-limit, or the reader's own when the source has none.
-func (s *metaSource) headerBound() int64 {
-	if s.limit > 0 {
-		return s.limit
+func (s *metaSource) headerBound() int64 { return headerBoundOf(s.limit) }
+
+// headerBoundOf returns the bound of a header read from an instance's file
+// for receiver.header-limit as limit: the limit, or the reader's own when
+// none is set.
+func headerBoundOf(limit int64) int64 {
+	if limit > 0 {
+		return limit
 	}
 	return header.MaxHeader
 }

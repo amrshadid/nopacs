@@ -119,6 +119,7 @@ func testPackagesPrepared(e *cenv) {
 	}
 	e.wantInvalid("a record with no checksum", e.p.RecordPreparedMember(e.ctx, "prep-1", 0, tenant.PreparedMember{Size: 1}), "SHA-256")
 	e.wantInvalid("a record of a negative size", e.p.RecordPreparedMember(e.ctx, "prep-1", 0, tenant.PreparedMember{Size: -1, SHA256: sum(1)}), "size")
+	e.wantKind("a record of bytes written to another storage than the package's", e.p.RecordPreparedMember(e.ctx, "prep-1", 0, tenant.PreparedMember{Size: 1, SHA256: sum(1), Storage: "elsewhere"}), fault.Precondition)
 	e.wantKind("a record of no such member", e.p.RecordPreparedMember(e.ctx, "prep-1", 7, first), fault.NotFound)
 	e.wantKind("a record of no such package", e.p.RecordPreparedMember(e.ctx, "no-such", 0, first), fault.NotFound)
 
@@ -331,9 +332,24 @@ func testPackagePreparedBytes(e *cenv) {
 		}
 	}
 	held(120)
+	// The converted copies count against the tenant's quota as the files
+	// beside them do, until their removal is recorded.
+	counted := func(want int64) {
+		e.Helper()
+		use, err := e.quotaOf().QuotaUse(e.ctx)
+		e.ok("QuotaUse", err)
+		if use.PreparedBytes != want || use.Bytes() != use.HeldBytes+use.PurgeBytes+use.ReceivingBytes+want {
+			e.Errorf("the quota counts %d prepared bytes and %d in all, want %d prepared on the %d the files hold", use.PreparedBytes, use.Bytes(), want, use.HeldBytes)
+		}
+		if use.Instances() != use.HeldInstances+use.PurgeInstances+use.ReceivingInstances {
+			e.Errorf("the quota counts %d instances: prepared copies are no instances", use.Instances())
+		}
+	}
+	counted(120)
 	_, err := e.p.RevokePackage(e.ctx, "revoked", at(60), e.audit())
 	e.ok("RevokePackage", err)
 	held(120)
+	counted(120)
 	_, err = e.p.SetPackageState(e.ctx, "gone", tenant.PackageStateChange{State: tenant.PackageGone, Reason: "an instance it holds was deleted"})
 	e.ok("SetPackageState", err)
 	_, err = e.p.RevokePackage(e.ctx, "as-archived", at(60), e.audit())
@@ -369,17 +385,19 @@ func testPackagePreparedBytes(e *cenv) {
 	if n != 1 {
 		e.Errorf("the sweep removed %d packages, want only the revoked one served as archived", n)
 	}
+	e.wantKind("a removal recorded from another storage than the package's", e.p.RecordPreparedRemoved(e.ctx, "revoked", "elsewhere", e.audit()), fault.Precondition)
 	first := e.audit()
-	e.ok("RecordPreparedRemoved", e.p.RecordPreparedRemoved(e.ctx, "revoked", first))
+	e.ok("RecordPreparedRemoved", e.p.RecordPreparedRemoved(e.ctx, "revoked", "store", first))
 	if !e.auditIDs()[first.ID] {
 		e.Errorf("recording the removal wrote no audit entry")
 	}
 	again := e.audit()
-	e.ok("RecordPreparedRemoved again", e.p.RecordPreparedRemoved(e.ctx, "revoked", again))
+	e.ok("RecordPreparedRemoved again", e.p.RecordPreparedRemoved(e.ctx, "revoked", "store", again))
 	if e.auditIDs()[again.ID] {
 		e.Errorf("a second record of the removal wrote a second audit entry")
 	}
 	held(100)
+	counted(100)
 	got = why(300)
 	if len(got) != 2 || got["revoked"] != "" {
 		e.Errorf("after the record the packages with bytes to remove are %v, want gone and expired", got)
@@ -387,5 +405,5 @@ func testPackagePreparedBytes(e *cenv) {
 	if n, err := e.p.DeletePackagesEndedBefore(e.ctx, at(1000), 10); err != nil || n != 1 {
 		e.Errorf("the sweep after the record removed %d (%v), want only the revoked package, whose bytes are recorded removed", n, err)
 	}
-	e.wantKind("a record for no such package", e.p.RecordPreparedRemoved(e.ctx, "no-such", e.audit()), fault.NotFound)
+	e.wantKind("a record for no such package", e.p.RecordPreparedRemoved(e.ctx, "no-such", "store", e.audit()), fault.NotFound)
 }

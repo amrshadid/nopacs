@@ -31,7 +31,7 @@ func agreedFind(t *testing.T, level string, keys map[uint32]string, a Agreed) Re
 }
 
 // TestARelationalQueryIsNarrowedByEveryLevel guards a relational C-FIND
-// (PS3.4 C.4.1.2.2.1): a query of series or images without its study, which
+// (PS3.4 C.4.1.3.2.1): a query of series or images without its study, which
 // is refused without the negotiation, is searched, narrowed by its keys of
 // the levels above; and a key of a level below selects the studies with a
 // series, and an image of that same series, that match.
@@ -92,7 +92,7 @@ func sameTerms(a, b string) bool {
 }
 
 // TestAKeyBelowIsAnsweredEmpty guards the answer of a relational query of
-// studies that holds keys of its series (PS3.4 C.4.1.2.2.1): each is
+// studies that holds keys of its series (PS3.4 C.4.1.3.2.1): each is
 // returned with no value, since a study has many; the match is pending
 // (FF00) when the search held it, and pending with a warning (FF01) when the
 // archive keeps no value of it to match.

@@ -85,7 +85,7 @@ func serveData(t testing.TB, e *env) *dataServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &dataServer{e: e}
+	s := &dataServer{e: e, h: h}
 	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.downloadStandIn(h, w, r) }))
 	t.Cleanup(hs.Close)
 	s.url, s.client = hs.URL, hs.Client()

@@ -185,6 +185,13 @@ var textFields = []string{
 	"nopacs.v1.SetKeyRulesRequest.id",
 	"nopacs.v1.SetKeyRulesRequest.networks",
 	"nopacs.v1.SetKeyRulesRequest.client_cert_sha256",
+	// A block of failed calls names an address or a key's id, never the
+	// key itself: the id is read as KeyObject reads it, so a whole key
+	// sent in its place is refused and never repeated.
+	"nopacs.v1.Block.address",
+	"nopacs.v1.Block.key_id",
+	"nopacs.v1.LiftBlockRequest.address",
+	"nopacs.v1.LiftBlockRequest.key_id",
 	// A key request as an admin lists it and as its asker writes it: ids,
 	// a tenant's name, an address, a page token, a refusal's reason, and
 	// what the asker claims of itself (holder, justification), never its
@@ -228,6 +235,7 @@ var textFields = []string{
 	"nopacs.v1.AuditEntry.request_id",
 	"nopacs.v1.AuditEntry.details",
 	"nopacs.v1.AuditEntry.reason",
+	"nopacs.v1.AuditEntry.client_run",
 	"nopacs.v1.ListAuditEntriesRequest.key_id",
 	"nopacs.v1.ListAuditEntriesRequest.page_token",
 	"nopacs.v1.ListAuditEntriesRequest.request_id",
@@ -918,6 +926,8 @@ var textFields = []string{
 	"nopacs.v1.TrialPixels.origin",
 	"nopacs.v1.TrialPixels.action",
 	"nopacs.v1.TrialPixels.segments_removed",
+	// An overlay group cleared: four hexadecimal digits of a group number.
+	"nopacs.v1.TrialOverlayCleared.group",
 	"nopacs.v1.TrialCount.key",
 	"nopacs.v1.ExplainProfileRequest.tenant",
 	"nopacs.v1.ExplainProfileRequest.quarantine_record",
@@ -1702,6 +1712,14 @@ var textFields = []string{
 	"nopacs.v1.ListTransfersRequest.tenant",
 	"nopacs.v1.ListTransfersRequest.page_token",
 	"nopacs.v1.ListTransfersResponse.next_page_token",
+	"nopacs.v1.GetTransferProvenanceRequest.tenant",
+	"nopacs.v1.GetTransferProvenanceRequest.sop_instance_uids",
+	"nopacs.v1.InstanceProvenance.sop_instance_uid",
+	"nopacs.v1.InstanceProvenance.source_tenant_id",
+	"nopacs.v1.InstanceProvenance.patient_label",
+	"nopacs.v1.InstanceProvenance.study_label",
+	"nopacs.v1.InstanceProvenance.series_label",
+	"nopacs.v1.InstanceProvenance.job_id",
 
 	// webhook.proto, and its event in monitor.proto. A webhook's URL is
 	// where a person points the archive's events, shown to a reader; the
@@ -1743,6 +1761,7 @@ var textFields = []string{
 	"nopacs.v1.TestWebhookResponse.webhook_id",
 	"nopacs.v1.WebhookDelivery.phrase",
 	"nopacs.v1.WebhookDelivery.event_cursor",
+	"nopacs.v1.WebhookDelivery.webhook_id",
 	"nopacs.v1.ListWebhookDeliveriesRequest.tenant",
 	"nopacs.v1.ListWebhookDeliveriesRequest.name",
 	"nopacs.v1.ListWebhookDeliveriesRequest.page_token",
@@ -1768,6 +1787,7 @@ var textFields = []string{
 	"nopacs.v1.ListRejectionsResponse.next_page_token",
 	"nopacs.v1.Rejection.caller_address",
 	"nopacs.v1.Rejection.caller_ae_title",
+	"nopacs.v1.Rejection.caller_certificate_sha256",
 	"nopacs.v1.Rejection.caller_key_id",
 	"nopacs.v1.Rejection.correction_ids",
 	"nopacs.v1.Rejection.id",
@@ -1973,6 +1993,7 @@ var textFields = []string{
 	"nopacs.v1.CreateTenantRequest.idempotency_key",
 	"nopacs.v1.RestoreTenantRequest.idempotency_key",
 	"nopacs.v1.CreatePixelTemplatesRequest.idempotency_key",
+	"nopacs.v1.CreateDatasetRequest.idempotency_key",
 	"nopacs.v1.Storage.etag",
 	"nopacs.v1.UpdateStorageRequest.etag",
 	"nopacs.v1.Receiver.etag",

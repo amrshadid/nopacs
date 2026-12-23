@@ -63,3 +63,16 @@ func addCatalogPath(f *fakeserver.Server, tenant, patient, study, series string)
 		f.AddSeries(tenant, &v1.Series{PatientLabel: patient, StudyLabel: study, Label: series, Modality: "MR", InstanceCount: 1, SizeBytes: 10, ArchiveTime: at})
 	}
 }
+
+// putAET gives an AE title field its text whether the field is typed text or,
+// when the tenant already holds titles to offer, a picker that also takes a
+// title typed in.
+func (r *rig) putAET(label, text string) {
+	r.t.Helper()
+	f := r.formOnTop()
+	if i := f.index(label); i >= 0 && f.fields[i].pick != nil {
+		r.choose(label, text)
+		return
+	}
+	r.put(label, text)
+}

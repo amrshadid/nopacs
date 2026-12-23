@@ -1,6 +1,6 @@
 {
   "name": "nopacs",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "TypeScript client for the nopacs medical imaging archive's API",
   "license": "Apache-2.0",
   "homepage": "https://nopacs.shadid.dev/",

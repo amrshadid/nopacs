@@ -213,31 +213,18 @@
 //
 // # One server per data directory
 //
-// TakeLock takes an operating system file lock (flock on Linux and macOS,
-// an exclusive open on Windows) on <data-dir>/run/serve.lock and refuses a
-// second server, naming the first one's process. The system drops the lock
-// when the process ends however it ends, so a kill with signal 9 leaves
-// nothing stale.
+// installation.TakeLock takes an operating system file lock (flock on Linux
+// and macOS, an exclusive open on Windows) on <data-dir>/run/serve.lock and
+// refuses a second server, naming the first one's process. The system drops
+// the lock when the process ends however it ends, so a kill with signal 9
+// leaves nothing stale. The command that starts the server takes the lock and
+// hands it to Config.Lock; the server releases it when it stops.
 //
 // # The installation's identity
 //
-// Init writes a random id into the data directory (IDFileName) and into the
-// master's settings store (InstallationIDSetting), and serve refuses a master
-// that does not hold the same id, before migrating anything, so a mistyped
-// master address cannot start a server on an empty or foreign master. The
-// id's name is under settings.ReservedPrefix, which no setting of the
-// server's list may use, so the settings service neither lists, reads nor
-// changes it.
-//
-// Init also writes a key check beside the id (KeyCheckSetting): the id
-// sealed with the installation's key file. Serve opens it with the key file
-// it was given, after the identity and before it migrates, opens a tenant
-// or listens, and refuses to start when it does not open
-// (MessageWrongKeyFile) or is missing (MessageNoKeyCheck). A server running
-// with another key file would seal a new tenant's address with the wrong
-// key, leaving an installation that no one key file can open. The check
-// opens with any key file that still holds the version that sealed it, so
-// adding a newer version for rotation does not refuse a start.
+// The installation's id and key check, which serve verifies before it starts
+// the server, are kept by package installation (its identity and key-check
+// files); the server does not read them.
 //
 // # Stopping
 //

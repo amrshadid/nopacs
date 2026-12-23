@@ -18,8 +18,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/correct"
 	"github.com/amrshadid/nopacs/internal/driver"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
@@ -143,7 +143,7 @@ func TestRestoreRoundTrip(t *testing.T) {
 		if _, err := r.st.(tenant.Sending).CreateSender(ctx, tlsSender("peer"), time.Now(), r.audit(), nil); err != nil {
 			t.Fatal(err)
 		}
-		tlsDir := server.TLSDir(r.dataDir, "lab")
+		tlsDir := installation.TLSDir(r.dataDir, "lab")
 		if err := os.MkdirAll(tlsDir, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -191,7 +191,7 @@ func TestRestoreRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the restore failed: %v", err)
 		}
-		if id, err := server.ReadInstallationID(target); err != nil || id != r.id {
+		if id, err := installation.ReadInstallationID(target); err != nil || id != r.id {
 			t.Fatalf("the restored data directory's id is %q (%v), want %q", id, err, r.id)
 		}
 		if Interrupted(target) {

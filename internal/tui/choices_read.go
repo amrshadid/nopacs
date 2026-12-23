@@ -122,7 +122,7 @@ func readMoreChoices(ctx context.Context, cl *client.Client, tenant string, want
 			})
 			var out []pickItem
 			for _, r := range res.GetRules() {
-				out = append(out, pickItem{word: r.GetName(), desc: output.RetentionAction(r.GetAction()) + ", " + num(r.GetStudiesDue()) + " due"})
+				out = append(out, pickItem{word: r.GetName(), desc: output.RetentionAction(r.GetAction()) + ", " + output.Count(r.GetStudiesDue(), r.GetCountsWithheld()) + " due"})
 			}
 			return out, len(res.GetRules()), res.GetNextPageToken(), err
 		}},
@@ -402,4 +402,29 @@ func nodePick(n *v1.Node) pickItem {
 // "ready".
 func enumText(name, prefix string) string {
 	return strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(name, prefix)), "_", " ")
+}
+
+// peerAETItems are the called AE titles of the tenant's DIMSE senders and
+// nodes, each once with the ones that use it, as a picker offers them for the
+// AE title of a peer: a peer a tenant sends to or asks often answers to a title
+// another sender or node of the tenant already holds.
+func peerAETItems(set choiceSet) []pickItem {
+	var items []pickItem
+	add := func(aet, who string) {
+		if aet == "" {
+			return
+		}
+		if i := slices.IndexFunc(items, func(it pickItem) bool { return it.word == aet }); i >= 0 {
+			items[i].desc += ", " + who
+			return
+		}
+		items = append(items, pickItem{word: aet, desc: "AE title of " + who})
+	}
+	for _, s := range set.senderList {
+		add(s.GetDimse().GetCalledAeTitle(), "sender "+s.GetName())
+	}
+	for _, n := range set.nodeList {
+		add(n.GetDimse().GetCalledAeTitle(), "node "+n.GetName())
+	}
+	return items
 }

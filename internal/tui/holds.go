@@ -10,6 +10,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
@@ -221,6 +222,9 @@ type holdSummaryMsg struct {
 	series         int64
 	instances      int64
 	bytes          int64
+	// withheld says the server withheld a target's counts from the key
+	// (HoldPreview.counts_withheld), so the totals are no count.
+	withheld bool
 }
 
 // holdSummary asks the server what a hold covers, a placing with validate_only
@@ -238,10 +242,16 @@ func holdSummary(c *ctx, owner int, tenant string, refs []string, targets []*v1.
 				return failMsg{err}
 			}
 			p := res.GetPreview()
+			w := p.GetCountsWithheld()
+			m.withheld = m.withheld || w
 			m.series += p.GetSeries()
 			m.instances += p.GetInstances()
 			m.bytes += p.GetBytes()
-			m.rows = append(m.rows, []string{refs[i], holdLevel(t), num(p.GetSeries()), num(p.GetInstances()), sizeText(p.GetBytes())})
+			size := sizeText(p.GetBytes())
+			if w {
+				size = output.Withheld
+			}
+			m.rows = append(m.rows, []string{refs[i], holdLevel(t), heldCount(p.GetSeries(), w), heldCount(p.GetInstances(), w), size})
 		}
 		return m
 	})
@@ -261,24 +271,35 @@ func holdLevel(t *v1.HoldTarget) string {
 }
 
 // holdCovers reads what one hold target covers from the catalog: its studies,
-// instances and bytes, and the level it is at.
-func holdCovers(ctx context.Context, cl *client.Client, tenant string, t *v1.HoldTarget) (studies, instances, bytes int64, level string, err error) {
+// instances and bytes, the level it is at, and whether the server withheld
+// the counts from the key (counts_withheld), when they are no count.
+func holdCovers(ctx context.Context, cl *client.Client, tenant string, t *v1.HoldTarget) (c covered, err error) {
 	switch {
 	case t.GetSeriesLabel() != "":
 		res, e := client.Call(ctx, cl, "series show", func(ctx context.Context) (*v1.GetSeriesResponse, error) {
 			return cl.Catalog.GetSeries(ctx, &v1.GetSeriesRequest{Tenant: tenant, PatientLabel: t.GetPatientLabel(), StudyLabel: t.GetStudyLabel(), SeriesLabel: t.GetSeriesLabel()})
 		})
-		return 1, res.GetSeries().GetInstanceCount(), res.GetSeries().GetSizeBytes(), "series", e
+		s := res.GetSeries()
+		return covered{1, s.GetInstanceCount(), s.GetSizeBytes(), "series", s.GetCountsWithheld()}, e
 	case t.GetStudyLabel() != "":
 		res, e := client.Call(ctx, cl, "study show", func(ctx context.Context) (*v1.GetStudyResponse, error) {
 			return cl.Catalog.GetStudy(ctx, &v1.GetStudyRequest{Tenant: tenant, PatientLabel: t.GetPatientLabel(), StudyLabel: t.GetStudyLabel()})
 		})
-		return 1, res.GetStudy().GetInstanceCount(), res.GetStudy().GetSizeBytes(), "study", e
+		s := res.GetStudy()
+		return covered{1, s.GetInstanceCount(), s.GetSizeBytes(), "study", s.GetCountsWithheld()}, e
 	}
 	res, e := client.Call(ctx, cl, "patient show", func(ctx context.Context) (*v1.GetPatientResponse, error) {
 		return cl.Catalog.GetPatient(ctx, &v1.GetPatientRequest{Tenant: tenant, PatientLabel: t.GetPatientLabel()})
 	})
-	return res.GetPatient().GetStudyCount(), res.GetPatient().GetInstanceCount(), res.GetPatient().GetSizeBytes(), "patient", e
+	p := res.GetPatient()
+	return covered{p.GetStudyCount(), p.GetInstanceCount(), p.GetSizeBytes(), "patient", p.GetCountsWithheld()}, e
+}
+
+// covered is what one target covers, as holdCovers reads it.
+type covered struct {
+	studies, instances, bytes int64
+	level                     string
+	withheld                  bool
 }
 
 // holdSummaryScreen is the summary of a hold before it is placed: what it
@@ -327,6 +348,10 @@ func holdSummaryPanels(c *ctx, m holdSummaryMsg) []panelSpec {
 	}
 	plan.counts = []planCount{{"Holds placed", int64(len(m.targets)), "one for each target"}, {"Series covered", m.series, ""}, {"Instances covered", m.instances, ""}}
 	plan.bytes, plan.hasBytes = m.bytes, true
+	if m.withheld {
+		plan.counts, plan.hasBytes = plan.counts[:1], false
+		plan.notes = append([]string{"what it covers is " + output.CountsWithheld}, plan.notes...)
+	}
 	if !m.whole {
 		plan.sample = m.rows
 	}

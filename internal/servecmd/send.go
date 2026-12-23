@@ -16,13 +16,13 @@ import (
 	"github.com/amrshadid/nopacs/internal/dirimport"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/forward"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/rebuild"
 	"github.com/amrshadid/nopacs/internal/receive"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/scrub"
 	"github.com/amrshadid/nopacs/internal/send"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -60,7 +60,7 @@ func newSending(d Deps, reg *registry.Registry, wake func(tenantName string), re
 		},
 		Reads:  reads,
 		Now:    clock.Now,
-		TLSDir: func(tenantName string) string { return server.TLSDir(d.DataDir, tenantName) },
+		TLSDir: func(tenantName string) string { return installation.TLSDir(d.DataDir, tenantName) },
 		Wake:   wake,
 		Logger: d.Log,
 		Copies: destinationCopies(values, reg),

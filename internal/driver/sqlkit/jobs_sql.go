@@ -197,7 +197,7 @@ func (d SendingDialect) Plans() []SendingPlan {
 		q("a retry's series", "", retriedSeriesSQL, []any{"j1", int64(0), tenant.JobListPage}),
 		q("a job's queued units", "", queuedUnitsSQL, []any{"u1", "j1"}),
 		q("a retried series' refused", "job_failures_by_series", seriesRefusedSQL, []any{"j1", int64(7), d.Bool(false)}),
-		q("a job's revisions", "", jobRevisionsPageSQL, []any{"j1", int64(0), "", 101}),
+		q("a job's revisions", "", jobRevisionsPageSQL, []any{"j1", int64(0), "", tenant.MinReplacedRevision, 101}),
 		q("a unit's owed count", "", owedCountSQL, []any{"j1", int64(7)}),
 		q("a unit's owed instances", "", owedInstancesSQL, []any{"j1", int64(7), int64(7), tenant.MaxJobOwed}),
 		q("whether a reception archived", "", receptionArchivedSQL, []any{"rc5"}),

@@ -107,7 +107,7 @@ refused.`,
   nopacs correction edit lab1 pat-3f9a --set 0020,0011=12 --reason "series number typed wrongly" --json`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			if err := checkReason(reason); err != nil {
+			if err := checkCorrectionReason(reason); err != nil {
 				return err
 			}
 			changes, err := output.EditChanges(set, remove, "--set", "--remove")

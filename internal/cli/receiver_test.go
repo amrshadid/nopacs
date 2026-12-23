@@ -123,7 +123,7 @@ func TestReceiverSetNamesOnlyWhatChanges(t *testing.T) {
 		t.Errorf("an empty value returns to the default set:\n%s", out)
 	}
 	out = show("naming", "--naming-patient", "pat-{project}", "--naming-study", "stu-{site|none}", "--naming-series", "ser-{SeriesNumber}",
-		"--naming-extract", "PatientComments=(?P<project>[^^]+)", "--naming-extract", "(0019,\"ACME=1\",10)?=(?P<site>.+)")
+		"--naming-extract", "PatientComments=(?P<project>[^^]+)", "--naming-extract", "(0019,\"ACME=1\",10)?=(?P<site>.+)", "--allow-identifying-labels")
 	if !strings.Contains(out, "Naming:            patient pat-{project}, study stu-{site|none}, series ser-{SeriesNumber}; extract (?P<project>[^^]+) from PatientComments; "+
 		"extract (?P<site>.+) from (0019,\"ACME=1\",10) (optional)\n") {
 		t.Errorf("naming:\n%s", out)

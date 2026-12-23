@@ -18,9 +18,9 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/auditseal"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/servecmd"
-	"github.com/amrshadid/nopacs/internal/server"
 )
 
 // corpusFile returns a file of the public corpus internal/receive/testdata
@@ -224,7 +224,7 @@ func TestHandoffThroughServe(t *testing.T) {
 	if err != nil || !strings.Contains(out, "storage main taken over at owner generation 2") {
 		t.Fatalf("tenant import: %v\n%s", err, out)
 	}
-	idB, err := server.ReadInstallationID(dirB)
+	idB, err := installation.ReadInstallationID(dirB)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +318,7 @@ func auditKeyOfDir(t *testing.T, dir string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := server.ReadInstallationID(dir)
+	id, err := installation.ReadInstallationID(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,6 +4,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"time"
 
@@ -45,6 +46,25 @@ func (t *Tenant) ReleaseFile(ctx context.Context, rel tenant.Release, audit mast
 		case tenant.QuarantineRejected:
 			return tenant.Precondition("the file was rejected")
 		case tenant.QuarantineReleased:
+			marked := false
+			if rel.Undefaced && q.ReleaseReception != "" {
+				var text string
+				err := tx.QueryRow(ctx, `SELECT route FROM receptions WHERE id = $1`, q.ReleaseReception).Scan(&text)
+				if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+					return err
+				}
+				if marked, err = sqlkit.MarkedUndefaced(text, q); err != nil {
+					return err
+				}
+			}
+			if err := tenant.RepeatAllowed(rel, marked); err != nil {
+				return err
+			}
+			out = q
+			if marked {
+				// The release undefaced it repeats was audited when made.
+				return nil
+			}
 			a, err := sqlkit.ReleaseEntry(audit, q.ReleaseReception)
 			if err != nil {
 				return err
@@ -109,7 +129,7 @@ func (t *Tenant) ReleaseFile(ctx context.Context, rel tenant.Release, audit mast
 			}
 			events = openEvents
 			joined = r.ID
-			if err := setReleased(ctx, tx, r, rel.Storage, rel.Profile); err != nil {
+			if err := setReleased(ctx, tx, r, rel.Storage, rel.Profile, sqlkit.UndefacedUID(rel, q)); err != nil {
 				return err
 			}
 			f := tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: q.SOPInstanceUID, SHA256: q.SHA256, SeriesUID: q.SeriesUID,
@@ -123,8 +143,9 @@ func (t *Tenant) ReleaseFile(ctx context.Context, rel tenant.Release, audit mast
 			case r.ID == q.ReceptionID:
 				// Back into the reception it was quarantined from, which
 				// counted it received already (by its received file or by its
-				// hold): released there, and no longer quarantined.
-				if _, err := tx.Exec(ctx, `UPDATE received_files SET released = true
+				// hold): released there, and no longer quarantined. The row is
+				// ordered as put back now.
+				if _, err := tx.Exec(ctx, `UPDATE received_files SET released = true, trace_order = nextval('trace_order_counter')
 					WHERE reception_id = $1 AND sop_instance_uid = $2 AND sha256 = $3`, r.ID, q.SOPInstanceUID, sumBytes(q.SHA256)); err != nil {
 					return err
 				}
@@ -276,9 +297,10 @@ func (t *Tenant) RejectQuarantined(ctx context.Context, id, reason string, now t
 // profile version a release into it named (tenant.Release.Storage and
 // Profile); its identify step archives a new study on that storage, and
 // its archive step de-identifies with that version. One that keeps another
-// a release named is a precondition failure (sqlkit.ReleasedRoute).
-func setReleased(ctx context.Context, tx pgx.Tx, r tenant.Reception, storage string, profile tenant.ProfileRef) error {
-	route, changed, err := sqlkit.ReleasedRoute(r.Route, storage, profile)
+// a release named is a precondition failure (sqlkit.ReleasedRoute). A file
+// released undefaced (undefaced, its SOP Instance UID) is kept with it too.
+func setReleased(ctx context.Context, tx pgx.Tx, r tenant.Reception, storage string, profile tenant.ProfileRef, undefaced string) error {
+	route, changed, err := sqlkit.ReleasedRoute(r.Route, storage, profile, undefaced)
 	if err != nil || !changed {
 		return err
 	}

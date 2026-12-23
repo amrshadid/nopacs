@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 'use client';
 // The "On this page" list beside a page, moved only when it has to.
 //

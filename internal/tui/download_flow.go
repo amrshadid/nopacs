@@ -320,7 +320,12 @@ func newRefsFileForm(c *ctx, set downloadSet) screen {
 		if err := writeNewFile(path, b.String()); err != nil {
 			return nil, err
 		}
-		note := "wrote " + plural(len(set.refs)+len(set.excludes), "reference") + " to " + clean(path) + ": nopacs dataset download " + clean(set.tenant) + " --refs-file " + clean(path) + " --out DIR"
+		// The note that only its owner reads the file comes first and the path is
+		// shortened in its middle, so the status line, which cuts at its end,
+		// keeps what matters.
+		head := "wrote " + plural(len(set.refs)+len(set.excludes), "reference") + " (readable by you only) to "
+		tail := ": nopacs dataset download " + clean(set.tenant) + " --refs-file " + clean(path) + " --out DIR"
+		note := head + midTrunc(clean(path), max(c.w/2-width(head), 16)) + tail
 		return func() tea.Msg { return backMsg{note: note} }, nil
 	}
 	return f

@@ -28,6 +28,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
+	instdir "github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
 	"github.com/amrshadid/nopacs/internal/randid"
@@ -257,7 +258,7 @@ func localClient(t *testing.T) *connect.Client {
 	}
 	h := &servertest.Standins{Access: a, Release: make(chan struct{})}
 	t.Cleanup(func() { close(h.Release) })
-	lock, err := server.TakeLock(dir)
+	lock, err := instdir.TakeLock(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +275,7 @@ func localClient(t *testing.T) *connect.Client {
 	}
 	var p http.Protocols
 	p.SetUnencryptedHTTP2(true)
-	path := server.SocketPath(dir)
+	path := instdir.SocketPath(dir)
 	hc := &http.Client{Transport: &http.Transport{
 		Protocols: &p,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -568,7 +569,10 @@ func checkRole(t *testing.T, proc, role string, md protoreflect.MethodDescriptor
 		expectTenant(t, proc, md, master.RoleReader, []string{"study_instance_uid", "sop_instance_uid"})
 	case "reader on the tenant; operator on the tenant with include_header, since the header holds what the sender sent, identifying data included.":
 		expectTenant(t, proc, md, master.RoleReader, []string{"include_header"})
-	case "operator on the tenant; admin on the tenant to name a profile version, since a version decides what leaves a file, as a receiver's does.":
+	case "operator on the tenant; admin on the tenant to name a profile version, since a version decides what leaves a file, as a receiver's does.",
+		// The installation's admin for release_undefaced is the service's
+		// own check, as a receiver's defacing below the tenant's is.
+		"operator on the tenant; admin on the tenant to name a profile version, since a version decides what leaves a file, as a receiver's does; admin on the installation to release a file undefaced (release_undefaced), since only that admin sets the tenant's setting deface.":
 		expectTenant(t, proc, md, master.RoleOperator, nil)
 		m := newRequest(md)
 		setString(m, "tenant", "lab")

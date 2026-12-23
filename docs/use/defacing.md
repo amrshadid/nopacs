@@ -97,11 +97,24 @@ archived as it came.
 
 A head stack is fitted to a template head (the MNI ICBM152 2009c head at 2 mm)
 by an affine map that maximizes the mutual information of the two. A mask of
-the face and ears drawn on the template is carried onto every slice and filled.
+the face and ears drawn on the template is carried onto every slice and filled:
+everything in front of a plane from just above the eyebrows to under and behind
+the angle of the jaw, and the outer ears. That is the eyes, the nose, the front
+of the cheeks, the mouth, the jaw back to about its angle, the chin, and below
+them the front of the neck with the throat. Left are some tissue on the sides of
+the head between the cheek and the ear, and the back of the neck and of the
+head.
 Nothing within 9 mm (MR) or 12 mm (CT) of where the fit places the template's
 brain is filled, measured from the nearest edge of each voxel, so a real brain
-that lies beyond the template's is left as it was. The head outlines are found
-the same way in both heads; for CT, tissue is everything above −500 HU, so the
+that lies beyond the template's is left as it was. For a CT whose slices reach
+more than 3 mm along the stack (the distance between slices, or their median
+Slice Thickness (0018,0050) when that is more) the distance grows by 0.85 mm for each
+millimeter beyond the third (13.7 mm for 5 mm slices): a thick slice blurs the
+brain's edge over its whole thickness, so the fit places it less surely. For
+slices that reach more than 2.5 mm, the ears are filled 10 mm further on every
+side, MR included, since a thick slice is filled only where its center is in the
+mask and the rim of an ear just outside it would stay as an outline. The head
+outlines are found the same way in both heads; for CT, tissue is everything above −500 HU, so the
 padding outside a scanner's reconstructed circle is not taken for the head; for
 MR it is what stands out from the background, also where the background is noise
 as bright as the brain, as in an image made as the ratio of two.
@@ -142,7 +155,9 @@ its `cause`:
 | `too_large` | the series has more voxels than the engine takes, or does not fit in the server's memory bound for de-identification (`deid.memory`) |
 | `unwritable` | the defaced slices cannot be written as files again |
 | `contours_reference_defaced` | an RT Structure Set drawn on a defaced series (below) |
+| `contours_unreadable` | an RT Structure Set whose references to its series cannot be checked (below) |
 | `awaiting_series` | a part of a CT or MR series too short to be a volume yet, held until the rest comes (below) |
+| `awaiting_referenced_series` | an RT Structure Set whose series is not archived yet; the reception that brings the series takes it in and decides it after the series (below) |
 | `partly_defaced` | a part held because archiving it would leave its series partly defaced; as a series' record, a series some of whose instances were archived with their face |
 
 ## What is recorded
@@ -187,16 +202,21 @@ and take more room once archived.
 ## Pictures for masked keys
 
 A masked key, the kind given to an AI assistant
-([masked keys](mcp.md#what-masking-protects-and-what-it-does-not)), is drawn
-no picture of an image that may show a face and whose record holds no code
-`113102`: an MR or CT image whose Body Part Examined (0018,0015) names the
-head or the neck, or names no part at all, and a rendering of the head saved
-with no Modality or as OT or SC. The rule covers the pictures the server
-draws (the rendered and thumbnail resources, and so the MCP image tools); a
-masked key with a read grant can still retrieve the instance itself. The request is refused 403, naming why
-and what changes it, and the refusal is in the audit. A series whose body
-part names another part (CHEST, KNEE) is drawn as before, and a key that is
-not masked is drawn every picture.
+([masked keys](mcp.md#what-masking-protects-and-what-it-does-not)), is given
+neither a picture nor the pixels of an image that may show a face and whose
+record holds no code `113102`: an MR or CT image whose Body Part Examined
+(0018,0015) names the head or the neck, or names no part at all, and a
+rendering of the head saved with no Modality or as OT or SC. The rule covers
+every route that hands out pixels: the pictures the server draws (the
+rendered and thumbnail resources, and so the MCP image tools), and the
+instance as stored (a DICOMweb retrieve, its frames and bulk data, a
+download, a link, a package, a `ReadFiles` stream). The request is refused
+403, naming why and what changes it, and the refusal is in the audit; a
+retrieve of several instances leaves the image out and says so, and a
+package lists it as left out
+([what the assistant is shown](mcp.md#what-the-assistant-is-shown)). A
+series whose body part names another part (CHEST, KNEE) is given as before,
+and a key that is not masked is given every image.
 
 Turning defacing on removes the face from head series as they arrive, and
 their pictures are drawn from then on; series archived before keep their
@@ -216,8 +236,21 @@ An RT Structure Set draws its body contour around the skin, face included,
 so it would draw again what was filled. Under `required`, one whose contours
 reference a series defaced in the same reception, or one the catalog holds as
 defaced, is held as `deface_failed` with cause `contours_reference_defaced`.
-A structure set archived before its images arrive is not caught: it stays
-archived as it came when its series is defaced later.
+So is one drawn on a series only partly defaced (`partly_defaced`, or any
+voxel changed), such as a head of which one slice was released undefaced and
+the rest defaced: its contours still draw the face the other slices lost.
+Under `required`, one that arrives before the series it is drawn on is held
+with cause `awaiting_referenced_series`; the reception that brings that series
+takes it in and decides it after the series: archived beside a series that is
+not a head, held `contours_reference_defaced` beside a defaced one. The series
+is read from the structure set's references (PS3.3 C.8.8.5), and looked up in
+the whole tenant by its Series Instance UID, whatever study the reference
+names. A structure set whose references cannot be checked is held with cause
+`contours_unreadable`: references that cannot be read, more than 1000 series
+referenced, or not one valid UID among them. One held awaiting a series that
+then arrives in another study stays held until a person decides: the
+reception that brings a series takes in only the structure sets held for
+its own study.
 
 Radiotherapy planning needs the anatomy near the face. A receiver that takes
 planning CTs and their structures should say `--deface off`, set by an admin of
@@ -231,7 +264,8 @@ into that reception before it is archived (each release audited as
 `reception.deface_gathered`), and the parts and the new slices are fitted as
 one volume: defaced together, or held again together. A restart in between
 changes nothing: the held parts are in the database, and the fit gives the
-same bytes. An RT Structure Set held for its contours is not taken this way.
+same bytes. An RT Structure Set held for its contours,
+or for references it cannot read, is not taken this way.
 
 ## A held series
 
@@ -250,6 +284,25 @@ nopacs receiver create lab1 heads-as-received --storage main --port 11140 --aet 
 nopacs quarantine release lab1 q_7Zr2 --receiver heads-as-received
 ```
 
+An admin of the installation may also release one held file to be archived
+with its face, with no other receiver: `--undefaced` with a reason
+(`release_undefaced` in the API), kept in the audit entry with the detail
+`undefaced=true`. An admin of the tenant alone and a masked key are refused,
+each refusal written in the installation's audit log. Only a file held
+`deface_failed` at that moment may be released so: one already released
+plainly, or one that would land again as a new file instead of joining its
+reception, is refused. The same release undefaced asked again (a client
+repeating after a lost answer) is answered as it stands, with nothing audited
+again. The release names the file by its SOP Instance UID and its checksum,
+so another held file with the same UID and other bytes, released plainly, is
+still defaced. The series is then recorded `released_undefaced`, or
+`partly_defaced` when other instances were defaced; the other held parts of
+the series stay held.
+
+```sh
+nopacs quarantine release lab1 q_7Zr2 --undefaced --reason "the study's protocol needs the face"   # by an admin of the installation
+```
+
 ## What defacing cannot promise
 
 No defacing method makes a head impossible to recognize. This one removes the
@@ -257,8 +310,8 @@ face's surface where an affine fit of an adult template places it:
 
 - A child's head, a head far from the template's shape, or a head scanned in an
   unusual position may be refused, or defaced less than fully, and the measures
-  in the record are the only sign. Look at a sample of each scanner's series
-  before relying on it.
+  in the record are the only sign. Check a sample of each scanner's series
+  before relying on it ([below](#checking-a-sample-of-each-scanner)).
 - **A series whose geometry is wrong.** The face is looked for where Image
   Position, Image Orientation and so the patient position put it. A head
   recorded as facing up that faces down, scanned feet first and recorded as head
@@ -267,12 +320,28 @@ face's surface where an affine fit of an adult template places it:
   proves that it can for every head. One it misses would be recorded as defaced
   with its face left, and with part of its brain filled. Check how a scanner
   records the patient position before relying on defacing.
+- **The evidence is a sample.** The engine was checked on 30 public series
+  (28 defaced) from IXI, CQ500 and OpenNeuro, with a second look at 11 more MR
+  and 42 more CT, on one computer. Faces were judged by a stand-in for
+  recognition (a face detector on rendered surfaces), not by people or
+  photographs. On MR the brain was judged by HD-BET; on CT, which HD-BET does
+  not take, by a rougher stand-in mask, so "no brain voxel changed" is weaker
+  evidence on CT. The mask keeps 12 mm from the template's brain on thin CT,
+  and the most a real brain needed in that sample was 11.0 mm, on one
+  pathological scan: a CT whose brain lies farther out could have a brain
+  voxel changed. Children's heads were not in the sample.
 - **Pictures out of order.** A program that gave a series' pictures to its
   positions in another order (by file name: 1, 10, 11, 2) leaves slices that do
   not follow each other, and the series is refused; on 41 public scans put in
-  that order, every one was. A whole block of slices
-  moved to the other end of the stack is not always seen, above all on an MR;
-  then part of the face may stay and part of the brain be filled.
+  that order, every one was. A block of pictures moved from one end of the
+  stack to the other is refused when both ends of the stack show the head: the
+  two ends that now meet look alike, and the new ends do not. On 30 public scans
+  with a tenth to nine tenths of their pictures moved either way, every one
+  was. A shift that moves only slices of air or noise past the end is not
+  seen, and need not be: no face is moved. The other way, a sagittal series
+  whose field of view cuts both sides of the head starts and ends with the two
+  sides of one face; on 12 public heads cut so it was taken, but a head whose
+  two sides look nearly the same may be refused as `uneven_spacing`.
 - **Anatomy folded over the edge of an MR** (wrap-around) is outside the place
   where the face is looked for: a chin or a mouth that appears above the head
   stays there, while the series is recorded as defaced.
@@ -296,11 +365,43 @@ face's surface where an affine fit of an adult template places it:
   they are archived as they came and the series' record turns to
   `partly_defaced`.
 - Under `required`, a CT or MR series that is genuinely short (a few slices
-  through a head) is held `awaiting_series` until a person rejects it or
-  releases it through a receiver an admin of the installation set to `on` or
-  `off`.
+  through a head) is held `awaiting_series` until a person rejects it or an
+  admin of the installation releases it (`--undefaced`, or through a receiver
+  set to `on` or `off`).
+- A head series archived defaced and sent again whole is defaced again and
+  compared with the defaced copy, so it is the same file, not a different one.
+  A few slices of it sent again alone are too short to deface the same way, so
+  they are compared with their face and held as a different file until a
+  person decides.
 - A copy of the original kept elsewhere, or sent on before the archive, still
   has its face.
+
+## Checking a sample of each scanner
+
+The checks above were measured on public scans, not on your scanners. Before a
+tenant relies on defacing, take a few series from each scanner and each
+protocol (a head MR, a head CT of thin and of thick slices) and send them
+through a receiver whose mode is `on`:
+
+1. Read each series' record (`nopacs series show`, or the program's
+   **Defacing** panel): it says whether the face was removed, and if not, why.
+   A head overlap or a face in view close to its bound says the fit had little
+   to go by.
+2. Look at the defaced series in a viewer, as a 3D rendering of the skin from
+   the front and from each side, and through the slices: no eyes, nose, mouth
+   or ears should be recognizable, and no slice should show the brain cut.
+3. Compare it with the original the scanner keeps: the brain on each slice
+   should be unchanged.
+4. Check that the scanner records the patient position (Patient Position
+   (0018,5100), Image Orientation (Patient) (0020,0037)) as the patient lay,
+   and that its slices' pictures follow their positions: scrolled through,
+   the anatomy of the original changes smoothly from slice to slice.
+
+`required` holds only the series the engine refuses; a series it takes and
+defaces badly is archived all the same. So for a scanner whose defaced series
+fail any of these, defacing cannot be relied on until the cause is known:
+deface its heads outside the archive before they are sent, or keep them in a
+tenant that is not shared.
 
 The template's notice is printed with the other third-party notices by
 `nopacs-server licenses` and `nopacs licenses`.

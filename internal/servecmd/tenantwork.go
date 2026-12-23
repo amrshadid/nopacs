@@ -90,6 +90,9 @@ type tenantWork struct {
 	// replicaIdle is the replicators' wait after a claim that found
 	// nothing; 0 is replicate.DefaultIdle.
 	replicaIdle time.Duration
+	// replicaRetryMin is the replicators' first wait before a failed copy is
+	// tried again; 0 is replicate.DefaultRetryMin.
+	replicaRetryMin time.Duration
 	// lagInterval is how often each tenant's replicas' lag is read; 0 is
 	// replicate.DefaultLagInterval.
 	lagInterval time.Duration
@@ -98,6 +101,9 @@ type tenantWork struct {
 	wakeFeed func(name string)
 	// quota holds the running quota watches, for the metrics.
 	quota quotaWatches
+	// ops holds the running looks at each tenant's backlogs and webhooks'
+	// lag, for the metrics.
+	ops operationsWatches
 
 	create sync.Mutex
 
@@ -517,7 +523,7 @@ func (w *tenantWork) startSet(ctx context.Context, name string, st tenantDB, epo
 	values := w.values.OnTenant(st)
 	// Each put of a copy enters the replica's write gate, so a switch waits
 	// for the copies in flight before it swaps the replica's place.
-	repl, err := replicate.New(replicate.Config{Queue: db, Catalog: db, Now: w.now, Owner: w.owner, Log: log, Idle: w.replicaIdle,
+	repl, err := replicate.New(replicate.Config{Queue: db, Catalog: db, Now: w.now, Owner: w.owner, Log: log, Idle: w.replicaIdle, RetryMin: w.replicaRetryMin,
 		Rate: values.ReplicaRate, Pause: sw.Gate(),
 		Open: func(ctx context.Context, storage string) (blob.Store, error) { return open(ctx, storage) }})
 	if err != nil {
@@ -577,6 +583,7 @@ func (w *tenantWork) startSet(ctx context.Context, name string, st tenantDB, epo
 	r := &tenantRepairs{w: w, name: name, st: db, open: open, gate: sw.Gate(), wake: s.repairs, log: log}
 	run(w.quarantine.watch(w, name, st, log))
 	run(w.quota.watch(w, name, st, log))
+	run(w.ops.watch(w, name, st, log))
 	run(r.run)
 	run(r.autoLoop)
 	ret := &tenantRetention{w: w, name: name, st: db, base: st, log: log}

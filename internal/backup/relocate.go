@@ -12,9 +12,9 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -169,9 +169,9 @@ func (c *placesRows) row(table string, cols []snapshot.Column, values []any) {
 			c.p.roots = at("value")
 		case settings.StorageS3Endpoints:
 			c.p.endpoints = at("value")
-		case server.InstallationIDSetting:
+		case installation.InstallationIDSetting:
 			c.p.installation = at("value")
-		case server.KeyCheckSetting:
+		case installation.KeyCheckSetting:
 			c.p.keyCheck = at("value")
 		}
 	case c.tenant != "" && table == "storages":
@@ -244,9 +244,8 @@ func settingOrEmpty(ctx context.Context, m master.Store, name string) (string, e
 // that names a root, an endpoint, a tenant or a storage the backup does not
 // hold, names one twice, or would leave the installation's place settings
 // against their rules (two roots nesting, two entries spelling one
-// endpoint); one that moves a replica or a primary with replicas, whose
-// place changes only by a switch, or leaves two S3 storages of a tenant
-// overlapping; and one that points some storages at copies and leaves
+// endpoint); one that leaves two S3 storages of a tenant overlapping; and
+// one that points some storages at copies and leaves
 // another neither pointed at one nor named to stay (Leave). It returns the
 // settings' values after.
 func (r Relocation) check(p places) (roots settings.DirectoryRoots, endpoints settings.S3Endpoints, err error) {
@@ -255,21 +254,6 @@ func (r Relocation) check(p places) (roots settings.DirectoryRoots, endpoints se
 	}
 	if endpoints, err = r.newEndpoints(p.endpoints); err != nil {
 		return nil, nil, err
-	}
-	for _, mv := range r.Endpoints {
-		from, _ := tenant.NormalizeEndpoint(mv.From)
-		for name, ss := range p.storages {
-			for _, s := range ss {
-				if s.Type != tenant.StorageS3 {
-					continue
-				}
-				if n, _ := tenant.NormalizeEndpoint(s.S3.Endpoint); n == from {
-					if err := movable(p.storages[name], s, name); err != nil {
-						return nil, nil, err
-					}
-				}
-			}
-		}
 	}
 	if err := r.checkBuckets(p); err != nil {
 		return nil, nil, err
@@ -299,9 +283,6 @@ func (r Relocation) checkBuckets(p places) error {
 		i := slices.IndexFunc(ss, func(s tenant.Storage) bool { return s.Name == b.Storage })
 		if i < 0 || ss[i].Type != tenant.StorageS3 {
 			return relocationInvalid("--s3-bucket names " + ref + ", which is not an S3 storage of the backup")
-		}
-		if err := movable(ss, ss[i], b.Tenant); err != nil {
-			return err
 		}
 		if err := checkBucket(b.Bucket); err != nil {
 			return relocationInvalid("--s3-bucket " + ref + ": " + fault.Message(err))
@@ -493,18 +474,6 @@ func (r Relocation) newEndpoints(value string) (settings.S3Endpoints, error) {
 		return nil, relocationInvalid("--s3-endpoint gives storage.s3-endpoints a value that " + fault.Message(err))
 	}
 	return out, nil
-}
-
-// movable refuses a storage whose place changes only by a switch: a replica,
-// or a primary with replicas (tenant.CheckStorageChange), which the
-// tenant's database would refuse too, but only after the load.
-func movable(all []tenant.Storage, s tenant.Storage, tenantName string) error {
-	hasReplicas := slices.ContainsFunc(all, func(x tenant.Storage) bool { return x.ReplicaOf == s.Name })
-	if err := tenant.CheckStorageChange(s, s, true, hasReplicas); err != nil {
-		return relocationInvalid("the storage " + s.Name + " of the tenant " + tenantName + " cannot be pointed at a copy: " + fault.Message(err) +
-			"; restore it where the backup names it, with the original out of reach")
-	}
-	return nil
 }
 
 // checkBucket applies the rule of an S3 bucket's name, the tenant's

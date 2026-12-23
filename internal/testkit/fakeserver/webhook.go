@@ -419,11 +419,11 @@ func (h webhookHandler) ListWebhookDeliveries(_ context.Context, req *v1.ListWeb
 	}
 	now := s.now()
 	newest := &v1.WebhookDelivery{AttemptTime: timestamppb.New(now), Code: 204, Phrase: "delivered", Latency: durationpb.New(31 * time.Millisecond),
-		EventCursor: w.GetCursor()}
+		EventCursor: w.GetCursor(), WebhookId: "evt_fakewebhookid00000000000a"}
 	if strings.Contains(w.GetUrl(), "refuses") {
 		newest.Code, newest.Phrase = 500, "the endpoint answered an error"
 	}
 	older := &v1.WebhookDelivery{AttemptTime: timestamppb.New(now.Add(-5 * time.Second)), Phrase: "the endpoint could not be reached in time",
-		Latency: durationpb.New(10 * time.Second), EventCursor: w.GetCursor()}
+		Latency: durationpb.New(10 * time.Second), EventCursor: w.GetCursor(), WebhookId: "evt_fakewebhookid00000000000a"}
 	return &v1.ListWebhookDeliveriesResponse{Deliveries: []*v1.WebhookDelivery{newest, older}}, nil
 }

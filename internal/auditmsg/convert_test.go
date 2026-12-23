@@ -108,7 +108,8 @@ var rows = []row{
 	{"search", entry("/nopacs.v1.SearchService/Search"), "110112", "E", ""},
 	{"cfind", entry("dimse.CFind", object("recv"), dicomCaller("SCANNER"), detail("model", "study_root", "level", "study", "keys", "00080020,0020000D")), "110112", "E", ""},
 	{"node-query", entry("/nopacs.v1.NodeService/Query", detail("node", "peer1")), "110112", "E", ""},
-	{"cmove", entry("dimse.CMove", object("recv"), dicomCaller("VIEWER"), detail("destination", "peer1", "job", "j1", "instances", "4", "sent", "4")), "110104", "R", ""},
+	{"cmove", entry("dimse.CMove", object("recv"), dicomCaller("VIEWER"), detail("destination", "peer1", "job", "j1", "instances", "4", "sent", "4",
+		"studies", "pat-1/st-1,pat-1/st-2", "studies_total", "2")), "110104", "R", ""},
 	{"cget", entry("dimse.CGet", object("recv"), dicomCaller("VIEWER"), detail("job", "j2", "instances", "2", "sent", "2")), "110104", "R", ""},
 	{"send-job", entry("/nopacs.v1.JobService/CreateJob", detail("kind", "send", "sender", "peer1", "target", "pat-1/st-1")), "110102", "E", ""},
 	{"create-transfer", entry("/nopacs.v1.TransferService/CreateTransfer", detail("target_tenant", "lab2")), "110102", "E", ""},
@@ -154,6 +155,9 @@ var rows = []row{
 	{"server-stopped", entry(MethodServerStopped, localUser("server"), func(e *v1.AuditEntry) { e.Tenant = "" }), "110100", "E", "110121"},
 	{"refused-search-dimse", entry("dimse.CFind", dicomCaller("SCANNER"), refused), "110112", "E", ""},
 	{"failed-transfer", entry("dimse.CMove", dicomCaller("VIEWER"), outcome(v1.AuditOutcome_AUDIT_OUTCOME_FAILED)), "110104", "R", ""},
+	{"send-batch-job", entry("/nopacs.v1.JobService/CreateJob", detail("kind", "send_batch", "sender", "peer1", "source", "targets")), "110102", "E", ""},
+	{"stow", entry(routeStore, func(e *v1.AuditEntry) { e.RequestId = "req1" }, detail("resource", "studies", "receiver", "web", "stored", "3", "refused", "0")), "110104", "C", ""},
+	{"deface-gathered", entry(methodDefaceGathered, localUser("server"), object("quarantine/q1"), detail("receiver", "recv", "cause", "too_few_slices")), "110103", "U", ""},
 }
 
 // unmappedEntries are entries that have no DICOM audit message; the

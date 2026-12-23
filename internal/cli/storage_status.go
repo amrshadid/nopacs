@@ -82,6 +82,9 @@ func lagText(r *v1.ReplicaStatus) string {
 	if r == nil {
 		return "-"
 	}
+	if r.GetCountsWithheld() {
+		return "series " + output.Withheld
+	}
 	s := fmt.Sprintf("%d series in step, %d waiting", r.GetSeriesInStep(), r.GetSeriesPending())
 	if r.GetSeriesCopying() > 0 {
 		s += fmt.Sprintf(", %d being copied", r.GetSeriesCopying())
@@ -157,8 +160,12 @@ func (a *app) storageStatusDetails(w io.Writer, s *v1.StorageStatus, replicas []
 	if s.GetReplicaOf() != "" {
 		pairs = append(pairs, output.Pair{Label: "Behind its primary", Value: lagText(replicaLag(replicas, s.GetStorage()))})
 	}
+	used, coverage := output.Human(s.GetUsedBytes()), output.Coverage(s.GetCoverage())
+	if s.GetCountsWithheld() {
+		used, free, coverage = output.CountsWithheld, output.Withheld, output.Withheld
+	}
 	pairs = append(pairs,
-		output.Pair{Label: "Used", Value: output.Human(s.GetUsedBytes())},
+		output.Pair{Label: "Used", Value: used},
 		output.Pair{Label: "Free", Value: free},
 		output.Pair{Label: "Capacity", Value: capacity},
 		output.Pair{Label: "Nearly full", Value: yesNo(s.GetNearlyFull())},
@@ -168,6 +175,6 @@ func (a *app) storageStatusDetails(w io.Writer, s *v1.StorageStatus, replicas []
 		output.Pair{Label: "Last switch", Value: a.whenOr(s.GetLastSwitchTime(), "-")},
 		output.Pair{Label: "Switch generation", Value: strconv.FormatInt(s.GetSwitchGeneration(), 10)},
 		output.Pair{Label: "Encrypted at rest", Value: output.Encryption(s.GetEncryptionAtRest(), output.Clean(s.GetEncryptionAlgorithm()))},
-		output.Pair{Label: "Scrub coverage", Value: output.Coverage(s.GetCoverage())})
+		output.Pair{Label: "Scrub coverage", Value: coverage})
 	return output.Details(w, a.style(), pairs)
 }

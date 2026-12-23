@@ -59,11 +59,18 @@ func driveHTTP(t *testing.T, s *site, w *world, known map[string]method, rec *re
 	T := "/tenants/" + w.tenant
 	for _, k := range callers {
 		a := newAPI(s.listen, k.secret, k.name, rec)
-		for _, x := range []seriesRef{w.deid, w.raw} {
-			a.get("http/download", T+"/instances/"+x.patient+"/"+x.study+"/"+x.series+"/"+x.instanceID)
-			a.get("http/download-range", T+"/instances/"+x.patient+"/"+x.study+"/"+x.series+"/"+x.instanceID+"?x=1")
-			a.get("http/dicomweb-series-search", T+"/dicom-web/series?SeriesInstanceUID="+x.seriesUID)
-			a.get("http/dicomweb-instance-metadata", T+"/dicom-web/instances?SOPInstanceUID="+x.sopUID)
+		// The hidden series is asked for as well, under labels of its own
+		// (checkHiddenAnswers): an image a note hid answers as one that is
+		// not there.
+		for _, x := range []struct {
+			ref    seriesRef
+			prefix string
+		}{{w.deid, "http/"}, {w.raw, "http/"}, {w.hidden, "http/hidden-"}} {
+			r := x.ref
+			a.get(x.prefix+"download", T+"/instances/"+r.patient+"/"+r.study+"/"+r.series+"/"+r.instanceID)
+			a.get(x.prefix+"download-range", T+"/instances/"+r.patient+"/"+r.study+"/"+r.series+"/"+r.instanceID+"?x=1")
+			a.get(x.prefix+"dicomweb-series-search", T+"/dicom-web/series?SeriesInstanceUID="+r.seriesUID)
+			a.get(x.prefix+"dicomweb-instance-metadata", T+"/dicom-web/instances?SOPInstanceUID="+r.sopUID)
 		}
 		a.get("http/download", T+"/instances/pat-nosuch/stu-nosuch/ser-nosuch/i-nosuch")
 		for _, p := range []string{"/studies", "/series", "/instances", "/studies?PatientName=*", "/studies?PatientID=*", "/studies/1.2.3/metadata",

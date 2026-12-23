@@ -78,6 +78,21 @@ func TestSnapshotCreateSendsWhatItWasGiven(t *testing.T) {
 	}
 }
 
+// TestSnapshotCreateSendsItsIdempotencyKey guards "dataset snapshot create
+// --idempotency-key": the key reaches the request as the API's idempotency_key,
+// and none is sent without the flag.
+func TestSnapshotCreateSendsItsIdempotencyKey(t *testing.T) {
+	r := snapshotRig(t)
+	r.must("dataset", "snapshot", "create", "lab1", "--search", `Modality == "MR"`, "--idempotency-key", "snap-7")
+	if req, _ := r.fake.LastRequest(callCreateDataset).(*v1.CreateDatasetRequest); req.GetIdempotencyKey() != "snap-7" {
+		t.Errorf("the request carried the idempotency key %q, want snap-7", req.GetIdempotencyKey())
+	}
+	r.must("dataset", "snapshot", "create", "lab1", "--search", `Modality == "CT"`)
+	if req, _ := r.fake.LastRequest(callCreateDataset).(*v1.CreateDatasetRequest); req.GetIdempotencyKey() != "" {
+		t.Errorf("a command without the flag sent the key %q", req.GetIdempotencyKey())
+	}
+}
+
 // TestSnapshotLinesAreWhatTheDigestIsOf guards "members --lines": its output,
 // byte for byte, has the snapshot's digest, whatever the page size, so the
 // documented check with sha256sum holds; and it is never cut by a limit.

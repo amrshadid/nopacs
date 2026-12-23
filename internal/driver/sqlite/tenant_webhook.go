@@ -16,7 +16,10 @@ import (
 // sqlkit's one implementation, run here in SQLite's transactions, whose one
 // writer makes every conditional write of a delivery a turn of its own.
 
-var _ tenant.WebhookStore = (*Tenant)(nil)
+var (
+	_ tenant.WebhookStore           = (*Tenant)(nil)
+	_ tenant.WebhookCredentialHolds = (*Tenant)(nil)
+)
 
 // webhooks returns the webhooks' implementation on t.
 func (t *Tenant) webhooks() sqlkit.Webhooks {
@@ -61,6 +64,11 @@ func (t *Tenant) PauseWebhook(ctx context.Context, name string, now time.Time, a
 // ResumeWebhook implements tenant.WebhookControls.
 func (t *Tenant) ResumeWebhook(ctx context.Context, name, fromNow string, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Webhook, error) {
 	return t.webhooks().ResumeWebhook(ctx, name, fromNow, now, audit, guard)
+}
+
+// HoldWebhookCredential implements tenant.WebhookCredentialHolds.
+func (t *Tenant) HoldWebhookCredential(ctx context.Context, name string, now time.Time, audit master.AuditEntry) (tenant.Webhook, error) {
+	return t.webhooks().HoldWebhookCredential(ctx, name, now, audit)
 }
 
 // SkipWebhookEvent implements tenant.WebhookControls.

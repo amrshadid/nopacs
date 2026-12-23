@@ -19,8 +19,11 @@ starting point, not a measured truth: change them when they ring for nothing.
 | **The server answers** | `nopacs health` does not exit 0, twice in a row | `nopacs health` (1: it is stopping; 9: nobody answers) | Read the log's last lines, then [start it](health.md#when-it-does-not-answer) |
 | **Every tenant is ready** | `nopacs_tenants` has a state other than `ready` above 0 for 5 minutes | `nopacs tenant list`, then `nopacs tenant show <tenant>` for the reason | `unreachable`: its database or network. `failed`: [a migration](upgrading.md#if-a-migration-fails). `fenced`: [another installation took its storage](backup.md#fenced) |
 | **Receivers take files** | A receiver that should run is not `up` | `nopacs tenant status <tenant>` | Free the disk, the port or the certificate it names |
-| **Free space** on the data directory and on each storage | Less than twice `storage.reserve` is free (setting: the larger of 10% and 10 GiB) | `df`, or your host's monitoring: there is no metric for it | Add space. **At the reserve, receivers turn senders away** |
-| **The last good backup** | The newest file is older than 36 hours | The date of the file, where you copy it | Run it by hand and read the error ([backup](runbooks/08-back-up-and-restore.md)) |
+| **Free space** on the incoming area's disk | `nopacs_incoming_free_bytes` over `nopacs_incoming_total_bytes` under 0.15 for 10 minutes | `/metrics`, or `df` | Add space. **At the reserve, receivers turn senders away** |
+| **Free space** on the data directory and on each storage | Less than twice `storage.reserve` is free (setting: the larger of 10% and 10 GiB) | `df`, or your host's monitoring: there is no metric for these | Add space. **At the reserve, receivers turn senders away** |
+| **Files are turned away** | `increase(nopacs_receive_files_refused_total[10m])` above 0 for 10 minutes | `nopacs tenant status <tenant>` | The disk, the storage or a limit is full: free it |
+| **The last good backup** | The newest file is older than 36 hours; or `time() - nopacs_last_backup_timestamp_seconds` above 129600 | The date of the file, where you copy it | Run it by hand and read the error ([backup](runbooks/08-back-up-and-restore.md)) |
+| **A storage fails calls** | `increase(nopacs_storage_errors_total[10m])` above 0 for 10 minutes | The `driver` and `class` labels; `nopacs storage status <tenant>` | `unavailable`: the storage does not answer or refuses its credentials. `internal`: read the log |
 | **A damaged or missing file** | Any finding | `nopacs job findings <tenant>` | [Repair from a replica](replicas.md), or send the file again. Look at the disk |
 | **Audit entries lost** | `nopacs_audit_entries_dropped_records_total`, `_dropped_refusals_total`, `_dropped_writes_total` or `nopacs_audit_entries_failed_total` grows | `/metrics` | The database of the log is too slow or away. Find which, and note the time: entries of that time are missing |
 | **The audit log is not sealed** | `nopacs_audit_unsealed_oldest_age_seconds` above 1200 (two times `audit.seal-interval`, 10 minutes), or any `nopacs_audit_seal_failures_*_total` grows | `nopacs audit verify` | Read what it names. `NOT intact` is a security event: keep everything as it is and call the person responsible |
@@ -31,8 +34,11 @@ starting point, not a measured truth: change them when they ring for nothing.
 | Signal | Act when | Look with | What to do |
 |---|---|---|---|
 | **Quarantine grows** | `nopacs_quarantine_oldest_seconds` above 2592000 (30 days, setting `quarantine.warn-age`), or more files than a person decides in a day | `nopacs quarantine list <tenant> --state held` | One reason many times is a rule to change, not many files to release. These are [originals](../concepts/originals.md) |
-| **A reception that does not end** | `failed`, or in progress for hours | `nopacs reception list <tenant> --step failed` | Remove the cause, then `nopacs reception retry` |
-| **A send job with failures** | Any | `nopacs job list <tenant>`, `nopacs job failures <tenant> <id>` | The other side's answer is there. Then `nopacs job retry` |
+| **A reception that does not end** | `nopacs_receptions_failed` above 0 for an hour, or in progress for hours | `nopacs reception list <tenant> --step failed` | Remove the cause, then `nopacs reception retry` |
+| **A send job with failures** | Any; `nopacs_send_failures_total` grows (its `code` says why) | `nopacs job list <tenant>`, `nopacs job failures <tenant> <id>` | The other side's answer is there. Then `nopacs job retry` |
+| **A backlog grows** | `nopacs_receptions_in_progress` or `nopacs_jobs_in_progress` (by `step` or `state`) rises for an hour | `nopacs tenant status <tenant>` | The pipeline or the senders do not keep up: look at the disk, the storage and the peers |
+| **A webhook is behind** | `nopacs_webhook_oldest_undelivered_seconds` above 900 for 15 minutes | `nopacs webhook list <tenant>` | The platform's address does not answer, or it answers too slowly |
+| **The database pool is full** | every connection lent (`nopacs_postgres_pool_connections` `acquired` at `max`) for 10 minutes, or `nopacs_postgres_pool_waits_total` rising | `/metrics` (`nopacs_postgres_pool_connections`) | Postgres has too few connections for the load, or a query holds them |
 | **A quota** | `nopacs_quota_state` is 1 (past `quota.warn`, 90%); at 2 receivers refuse files | `nopacs tenant status <tenant>` | Raise `quota.bytes`, or dispose of data |
 | **A replica is behind** | `nopacs_replica_lag_seconds` above 3600 (setting `replica.lag-alert`) | `nopacs replica list <tenant>` | [What slows a replica](replicas.md) |
 | **Scrubs do not keep up** | `nopacs_scrub_overdue_objects` above 0 for longer than one scrub takes | `nopacs storage status <tenant>` | Raise `scrub.rate` or `scrub.interval` ([the arithmetic](scrub-coverage.md#the-arithmetic)) |
@@ -86,9 +92,44 @@ groups:
         for: 5m
 ```
 
-These two files were written from the metrics' names and not loaded into a
-Prometheus server. A counter starts again at 0 when the server restarts: use
-`increase()`, not the value.
+### The rules the repository ships
+
+The file `docs/operate/prometheus-alerts.yml` in the source tree holds fourteen
+rules in four groups: availability (the server, a tenant not ready or
+upgrading too long, a Postgres pool saturated), reception (files turned away,
+the incoming disk, backlogs, failed steps), storage and sending (failed
+storage calls, instances that failed to send, queued jobs) and events and
+backups (a webhook behind, no recent backup). Every rule on a counter uses
+`increase()`, since a counter starts again at 0 when the server restarts.
+Check the file with `promtool check rules prometheus-alerts.yml` before you
+load it. The rules were written from the metrics' names and not loaded into a
+Prometheus server.
+
+Some of the metrics need a word:
+
+- `nopacs_last_backup_timestamp_seconds` is read from the audit log of the
+  backups made through the API (`nopacs backup create`). A backup made with
+  the server stopped, by `nopacs-server backup`, writes no such entry: watch
+  the age of its file instead, as in the second table. The metric is absent
+  when the log holds no complete backup in the last 40 days. Its value is
+  when the backup started, not when it ended: the log stamps an entry when
+  its request began, so a backup that streamed for hours reads that much older
+  than it is.
+- `nopacs_receive_files_landed_total` is the reception rate (`rate()` of it);
+  it counts the files a tenant's pipeline accepted since it started.
+- `nopacs_storage_errors_total` counts calls that failed, by the driver
+  (`directory`, `s3`) and the class (`unavailable`, `internal`); a key that
+  holds nothing and a call the caller canceled are not failures.
+
+- `nopacs_receptions_failed` counts the receptions of a tenant that failed
+  and were neither retried nor discarded; it is not part of
+  `nopacs_receptions_in_progress`, which holds only receptions not ended.
+- The Postgres pool metrics carry `kind` (`master` or `tenant`) and
+  `database`: the master's own pool is `kind="master"`, and a tenant's is
+  `kind="tenant"` with its name, which may itself be `master`.
+
+A counter starts again at 0 when the server restarts: use `increase()`, not
+the value.
 
 ## Without a metrics server
 
@@ -106,8 +147,9 @@ find /var/backups/nopacs -name 'nopacs-*.backup' -mmin -2160 | grep -q .     # o
 
 ## What is not shown
 
-- There is no metric for free space, for the age of the newest backup or for the
-  days left of a certificate. Watch them from outside.
+- There is no metric for the free space of the data directory and the storages
+  (only the incoming area's), for the age of a backup made with the server
+  stopped or for the days left of a certificate. Watch them from outside.
 - Metrics by tenant carry the tenant's name. Do not name a tenant after a
   patient.
 - `health` says the process answers. It does not say that a storage or a

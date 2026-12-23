@@ -87,6 +87,13 @@ func JSONList[T proto.Message](w io.Writer, field string, items []T, more bool) 
 // rows that match, written only when the server knew it, since an absent
 // count means not known and a zero would say there are none.
 func JSONListTotal[T proto.Message](w io.Writer, field string, items []T, more bool, total *int64) error {
+	return JSONListTotalFlag(w, field, items, more, total, "", false)
+}
+
+// JSONListTotalFlag is JSONListTotal with the boolean field flag after the
+// others, written only when on is true, so a document without it reads as
+// it did before the field was added.
+func JSONListTotalFlag[T proto.Message](w io.Writer, field string, items []T, more bool, total *int64, flag string, on bool) error {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, `{"schemaVersion":%d,%q:[`, SchemaVersion, field)
 	for i, it := range items {
@@ -102,6 +109,9 @@ func JSONListTotal[T proto.Message](w io.Writer, field string, items []T, more b
 	fmt.Fprintf(&b, `],"more":%t`, more)
 	if total != nil {
 		fmt.Fprintf(&b, `,"totalCount":%d`, *total)
+	}
+	if on {
+		fmt.Fprintf(&b, `,%q:true`, flag)
 	}
 	b.WriteByte('}')
 	return writeDocument(w, b.Bytes())

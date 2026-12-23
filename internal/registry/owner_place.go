@@ -49,7 +49,7 @@ func OwnerAtNewPlace(c OwnerClaim, held tenant.StorageOwner, read OwnerRead, emp
 		return tenant.StorageOwner{Storage: held.Storage, Generation: held.Generation + 1, Written: held.Written, Pending: true}, nil
 	}
 	judge := func(row tenant.StorageOwner) error {
-		c.Held, c.HeldWritten, c.Pending, c.HeldPrevious = row.Generation, row.Written, row.Pending, row.Previous
+		c.Held, c.HeldWritten, c.Pending, c.HeldPrevious, c.HeldTried = row.Generation, row.Written, row.Pending, row.Previous, row.Tried
 		return c.defaultJudge(read.Record, read.DecodeErr)
 	}
 	err := judge(held)

@@ -58,15 +58,19 @@ class Archive:
         cli("storage", "add", TENANT, "main", "--type", "dir", "--root", "fast")
         cli("receiver", "add", TENANT, "scanner", "--storage", "main", "--port", str(port), "--aet", "ARCHIVE",
             "--allow-aet", "STORESCU", "--quiet-period", "5s", "--enabled")
-        args = [storescu, "-aet", "STORESCU", "-aec", "ARCHIVE", "127.0.0.1", str(port), *[str(CORPUS / f) for f in STUDY]]
+        self.storescu, self.port = storescu, port
+        self.send(STUDY)
+        self.stored = roots / TENANT / "data"
+
+    def send(self, names) -> None:
+        """Send corpus files to the receiver with dcmtk's storescu, trying again while it starts."""
+        args = [self.storescu, "-aet", "STORESCU", "-aec", "ARCHIVE", "127.0.0.1", str(self.port), *[str(CORPUS / f) for f in names]]
         for _ in range(20):
             done = subprocess.run(args, capture_output=True, text=True, timeout=120)
             if done.returncode == 0:
-                break
+                return
             time.sleep(0.5)
-        else:
-            raise RuntimeError(f"storescu: {done.stdout}{done.stderr}")
-        self.stored = roots / TENANT / "data"
+        raise RuntimeError(f"storescu: {done.stdout}{done.stderr}")
 
     def wait_archived(self, client) -> None:
         """Wait until the catalog holds every instance sent: the reception ends after its quiet period."""

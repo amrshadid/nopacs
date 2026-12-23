@@ -43,6 +43,52 @@ func indexedKey(k dicomweb.Key) bool {
 	return ok && col.Level == query.LevelSeries
 }
 
+// instanceKey reports whether the search tables hold the attribute k names
+// for an instance only: its SOP Class UID, its Instance Number, its SOP
+// Instance UID. A search of series or of studies that names one matches the
+// series or the study that holds an instance with the value, through the
+// instance rows ("has instance"), which an instance's row holds whatever
+// the length of its header. PS3.18 10.6.1.2.1 allows the composite
+// instance attributes as keys of the instance resources only; matching them
+// above is optional, and served.
+func instanceKey(k dicomweb.Key) bool {
+	f, err := query.ParseField(k.Keyword)
+	if err != nil {
+		return false
+	}
+	reg := search.Registry()
+	// The SOP Instance UID is the catalog's own field of an instance,
+	// reached by its keyword through an alias.
+	if a, ok := reg.Alias(f); ok {
+		if f, err = query.ParseField(a.Target); err != nil {
+			return false
+		}
+	}
+	col, ok := reg.ColumnNear(f, query.LevelSeries)
+	return ok && col.Level == query.LevelInstance
+}
+
+// seriesHeldKey reports whether the search tables hold the attribute k
+// names at the series level and no higher: a search of studies that names
+// one (an Image Type) matches the study that holds a series with the
+// value, as a search of series matches it on the series' own row. A key a
+// search of studies matches as the patient's or the study's own (studyKeys,
+// studyIndexedKey) is not one: Patient ID is held on a series' row as the
+// file gave it, while a study is matched by its patient's label, as a
+// C-FIND's study-level key is (PS3.4 C.6.2.1), so a study found through
+// its series' rows would answer another set of studies.
+func seriesHeldKey(k dicomweb.Key) bool {
+	if slices.Contains(studyKeys, k.Tag) || studyIndexedKey(k.Tag) {
+		return false
+	}
+	f, err := query.ParseField(k.Keyword)
+	if err != nil {
+		return false
+	}
+	col, ok := search.Registry().ColumnNear(f, query.LevelStudy)
+	return ok && col.Level == query.LevelSeries
+}
+
 // seriesSearch is the part of a search of series the search tables serve.
 type seriesSearch struct {
 	// cond is the condition of the keys the tables index, nil for none.
@@ -67,6 +113,14 @@ func seriesSearchOf(q dicomweb.Query, conds []keyCond) seriesSearch {
 		k := c.key
 		switch {
 		case k.Tag == dicomweb.TagStudyInstanceUID, k.Tag == dicomweb.TagSeriesInstanceUID:
+			continue
+		case instanceKey(k):
+			// An instance's attribute: the series that holds an instance
+			// with the value.
+			if c.node != nil {
+				parts = append(parts, &query.Has{Level: query.LevelInstance, Child: c.node})
+			}
+			out.extended = true
 			continue
 		case !indexedKey(k):
 			return seriesSearch{}

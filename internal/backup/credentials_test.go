@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -50,7 +50,7 @@ func TestMissingCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := server.TLSDir(dataDir, "lab")
+	dir := installation.TLSDir(dataDir, "lab")
 	want := []Credential{
 		{Kind: "receiver", Name: "secure", Files: []string{"TLS certificate server.pem", "TLS private key server.key"}, Dir: dir},
 		{Kind: "sender", Name: "peer", Files: []string{"TLS certificate authorities ca.pem", "TLS client certificate client.pem",

@@ -67,8 +67,11 @@ download has:
   read at all, so the request carries no key (401). A link never makes
   another link.
 - **Masked keys.** A masked key makes no link to an instance, or a series,
-  archived as received; its fetches answer only de-identified files, as its
-  own downloads do.
+  archived as received, nor to one whose pixels are not known free of
+  burned-in text or of a face not defaced
+  ([what the assistant is shown](mcp.md#what-the-assistant-is-shown)): a page
+  of links that would hold one is refused with its reason. Its fetches answer
+  only such files, as its own downloads do.
 - **Its end.** Past its end a link is refused (401). Links live at most the
   tenant's `download.link-lifetime` (15 minutes by default), and never more
   than 15 minutes, whatever is set.
@@ -127,3 +130,29 @@ a directory storage, is always served through the server.
   `nopacs series link` needs `--server` and a key.
 - A series' links come a page at a time (up to 1,000 a page; the command line
   and the clients ask for every page).
+
+## From Python and TypeScript
+
+A link is made for one instance, or for every instance of a series. Each carries the file's SHA-256 to check a fetch against; the URL is a credential until it ends, so never log it. In both blocks `client` is made as the guides' [connect](../api/python.md#connect) section ([in TypeScript](../api/typescript.md#connect)) shows, from the variables of the command line. The full task is in the guides: [Python](../api/python.md#download-a-package), [TypeScript](../api/typescript.md#download-a-package).
+
+### Python
+
+```python
+from datetime import timedelta
+
+links = client.make_links("lab1", "pat-0017", "stu-0001", "ser-0001", lifetime=timedelta(minutes=5))
+for link in links:
+    print(link.instance_id, link.sha256, link.expires)
+```
+
+### TypeScript
+
+```ts
+import { makeLinks } from "nopacs/node";
+
+const links = await makeLinks(client, {
+  baseUrl: process.env.NOPACS_SERVER!, tenant: "lab1",
+  patientLabel: "pat-0017", studyLabel: "stu-0001", seriesLabel: "ser-0001", lifetimeSeconds: 300,
+});
+for (const link of links) console.log(link.instanceId, link.sha256, link.expires);
+```

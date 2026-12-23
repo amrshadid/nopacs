@@ -78,6 +78,14 @@ func TestMaskedKeyPutsNoValueIntoLabelsNorClearsTLS(t *testing.T) {
 			return call(c.receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: r, UpdateMask: mask(paths...)})
 		}
 	}
+	// A person keeps plain labels on an as-received receiver only by saying
+	// so (allow_identifying_labels).
+	setAllowing := func(name string, r *v1.Receiver, paths ...string) func(clients) outcome {
+		r.Name = name
+		return func(c clients) outcome {
+			return call(c.receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: r, UpdateMask: mask(paths...), AllowIdentifyingLabels: true})
+		}
+	}
 	plainRule := func() *v1.Receiver {
 		return &v1.Receiver{Naming: &v1.NamingRule{Patient: "{PatientID}", Study: "{StudyDate}", Series: "{#SeriesInstanceUID}"}}
 	}
@@ -105,7 +113,7 @@ func TestMaskedKeyPutsNoValueIntoLabelsNorClearsTLS(t *testing.T) {
 			code: connect.CodePermissionDenied, msg: access.MessageMaskedIdentified},
 		{name: "the de-identifying receiver's AE title", as: masked, call: set("deid", dimse(&v1.DimseReceiver{AeTitle: "OTHER"}), "dimse.ae_title")},
 		{name: "the as-received receiver's namespace", as: masked, call: set("plain", &v1.Receiver{Namespace: "other"}, "namespace")},
-		{name: "a plain naming rule by a person", as: f.lab1Admin, call: set("plain", plainRule(), "naming")},
+		{name: "a plain naming rule by a person", as: f.lab1Admin, call: setAllowing("plain", plainRule(), "naming")},
 		{name: "TLS cleared by a person", as: f.lab1Admin, call: set("plain", dimse(&v1.DimseReceiver{}), "dimse.tls")},
 		{name: "the AE title by a person", as: f.lab1Admin, call: set("plain", dimse(&v1.DimseReceiver{AeTitle: "OTHER2"}), "dimse.ae_title")},
 	})

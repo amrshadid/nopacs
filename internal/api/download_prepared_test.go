@@ -213,3 +213,57 @@ func (f *packageFixture) downloadEvents(t *testing.T) []tenant.Event {
 	}
 	return page.Events
 }
+
+// TestPreparedPackageIsRefusedPastTheTenantsQuota guards quota.bytes for the
+// converted copies of a package: they are written to the tenant's storage, so
+// a request whose set alone, as stored, would take the tenant past the quota
+// is refused at once with the reason; a quota with room lets it be made, and
+// a package of the instances as stored is not judged by it, since it writes
+// nothing.
+func TestPreparedPackageIsRefusedPastTheTenantsQuota(t *testing.T) {
+	t.Parallel()
+	f := newPackageFixture(t)
+	prepared := func(r *v1.CreatePackageRequest) { r.TransferSyntax = "1.2.840.10008.1.2.1" }
+	setQuota := func(v string) {
+		t.Helper()
+		call(f.as(f.instAdmin).settings.SetSetting, &v1.SetSettingRequest{Setting: &v1.Setting{Name: settings.QuotaBytes, Scope: tenantScope("lab1"), Value: v}})
+	}
+	setQuota("1KiB")
+	o := f.create(f.lab1Reader, prepared)
+	if o.code() != connect.CodeFailedPrecondition || !strings.Contains(o.err.Error(), "quota.bytes") {
+		t.Errorf("a prepared package past the quota: %v (%v), want a failed precondition naming quota.bytes", o.code(), o.err)
+	}
+	if o := f.create(f.lab1Reader, nil); o.err != nil {
+		t.Errorf("a package of the instances as stored, whatever the quota: %v", o.err)
+	}
+	setQuota("1GiB")
+	if o := f.create(f.lab1Reader, prepared); o.err != nil {
+		t.Errorf("a prepared package within the quota: %v", o.err)
+	}
+}
+
+// TestACompressingTargetIsNotRefusedForTheSizeOfItsSources guards the check
+// ahead of a preparation: JPEG 2000 lossless copies can be smaller than the
+// instances as stored, so a quota the sources alone would pass is not a reason
+// to refuse the package; only a tenant already past its quota is.
+func TestACompressingTargetIsNotRefusedForTheSizeOfItsSources(t *testing.T) {
+	t.Parallel()
+	f := newPackageFixture(t)
+	j2k := func(r *v1.CreatePackageRequest) { r.TransferSyntax = "1.2.840.10008.1.2.4.90" }
+	// The fixture's files take 151,518 bytes; the room left is smaller than
+	// the sources, which an uncompressed copy would need.
+	call(f.as(f.instAdmin).settings.SetSetting, &v1.SetSettingRequest{Setting: &v1.Setting{Name: settings.QuotaBytes, Scope: tenantScope("lab1"), Value: "152000"}})
+	plain := func(r *v1.CreatePackageRequest) { r.TransferSyntax = "1.2.840.10008.1.2.1" }
+	if o := f.create(f.lab1Reader, plain); o.code() != connect.CodeFailedPrecondition {
+		t.Fatalf("an uncompressed package with no room: %v, want a failed precondition", o.err)
+	}
+	if o := f.create(f.lab1Reader, j2k); o.err != nil {
+		t.Errorf("a JPEG 2000 package, whose copies may be smaller than the room: %v", o.err)
+	}
+	for _, quota := range []string{"100000", "151518"} {
+		call(f.as(f.instAdmin).settings.SetSetting, &v1.SetSettingRequest{Setting: &v1.Setting{Name: settings.QuotaBytes, Scope: tenantScope("lab1"), Value: quota}})
+		if o := f.create(f.lab1Reader, j2k); o.code() != connect.CodeFailedPrecondition || !strings.Contains(o.err.Error(), "is at its quota.bytes") {
+			t.Errorf("a JPEG 2000 package for a tenant at quota %s: %v, want a failed precondition saying it is at its quota", quota, o.err)
+		}
+	}
+}

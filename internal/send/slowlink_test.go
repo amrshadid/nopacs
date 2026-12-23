@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http/httptest"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -36,6 +37,11 @@ const (
 	// slowInstance is the instance sent over the link: twice the response
 	// timeout at slowRate.
 	slowInstance = 2 * int64(slowTimeout/time.Second) * slowRate
+	// deepRate is a link slow enough that a kernel's unbounded send buffer
+	// (a few MiB) would take longer than slowTimeout to cross it, as on a
+	// slow wide-area line; deepInstance takes twice the timeout to cross.
+	deepRate     = 256 << 10
+	deepInstance = 2 * int64(slowTimeout/time.Second) * deepRate
 )
 
 // startThrottle starts a TCP proxy to target on a loopback port that passes
@@ -162,6 +168,51 @@ func TestSlowSteadyLinksComplete(t *testing.T) {
 		t.Cleanup(srv.Close)
 		f.archive("stu-1", seriesFiles{"mr", big})
 		f.addStow("pacs", "http://"+startThrottle(t, srv.Listener.Addr().String(), slowRate)+"/dicom-web", func(s *tenant.Sender) {
+			s.STOW.Authentication, s.STOW.SealedCredential = tenant.StowAuthNone, nil
+			s.ResponseTimeout = slowTimeout
+		})
+		rec := f.record()
+		job := f.createJob("pacs", "stu-1")
+		waitSlow(t, f, f.start(f.config()), rec, job.ID)
+	})
+	// A link slower than the kernel's own send buffer crosses within the
+	// response timeout: at deepRate the bytes a kernel would hold unsent at
+	// the last write take longer than the timeout to cross, so the peer
+	// could not answer in time unless the connection keeps that backlog
+	// small (dialer.LowWater). Sent by C-STORE and by STOW-RS alike. Only
+	// on Linux: its send buffer grows on its own to a few MiB, so without
+	// the bound the backlog is deep, and the bound holds it; another system
+	// is left its own buffer (lowwater_other.go), and a test there would
+	// prove nothing of the bound.
+	deepOnly := func(t *testing.T) {
+		t.Helper()
+		if runtime.GOOS != "linux" {
+			t.Skip("the deep backlog and its bound are Linux's: another system keeps its own send buffer, which TCP_NOTSENT_LOWAT does not bound")
+		}
+	}
+	deep := generated(t, 1, deepInstance)
+	t.Run("dimse deep backlog", func(t *testing.T) {
+		deepOnly(t)
+		t.Parallel()
+		f := newFixture(t)
+		peer := &dimsePeer{hash: true}
+		f.archive("stu-1", seriesFiles{"mr", deep})
+		f.addDIMSE("peer", startThrottle(t, startPeer(t, peer), deepRate), func(s *tenant.Sender) { s.ResponseTimeout = slowTimeout })
+		rec := f.record()
+		job := f.createJob("peer", "stu-1")
+		waitSlow(t, f, f.start(f.config()), rec, job.ID)
+	})
+	t.Run("stow deep backlog", func(t *testing.T) {
+		deepOnly(t)
+		t.Parallel()
+		f := newFixture(t)
+		f.inst.plain = true
+		peer := &webPeer{}
+		peer.t, peer.parts, peer.count = t, map[string][]byte{}, map[string]int{}
+		srv := httptest.NewServer(peer)
+		t.Cleanup(srv.Close)
+		f.archive("stu-1", seriesFiles{"mr", deep})
+		f.addStow("pacs", "http://"+startThrottle(t, srv.Listener.Addr().String(), deepRate)+"/dicom-web", func(s *tenant.Sender) {
 			s.STOW.Authentication, s.STOW.SealedCredential = tenant.StowAuthNone, nil
 			s.ResponseTimeout = slowTimeout
 		})

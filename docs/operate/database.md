@@ -86,9 +86,11 @@ installation, or a move of one tenant:
 - for one tenant, `nopacs tenant export` and `nopacs-server tenant import --db-env VAR`
   loads it into an empty Postgres schema on the target.
 
-**Weak:** a restore of a SQLite backup into Postgres has not yet been proven by a
-test run of its own; the format is the same, but do it on a copy and read what the
-restore prints before you rely on it.
+**Tested:** a backup made on SQLite is restored onto Postgres, and one made on Postgres onto
+SQLite, by the repository's tests, which compare the restored configuration and the rebuilt
+catalog with what was backed up. The restore refuses a backup whose tables differ in any other
+way from the target's. Still do it on a copy and read what the restore prints before you rely on
+it: the tests use a small installation, not yours.
 
 ## What is not decided here
 

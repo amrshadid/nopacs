@@ -392,6 +392,7 @@ erDiagram
         int released
         int deidentified
         int must_deidentify "the source required it de-identified"
+        int trace_order "order of the write, 0 for unknown"
     }
     instance_claims {
         text sop_instance_uid PK
@@ -409,6 +410,8 @@ erDiagram
         text sop_instance_uid
         int content_kept
         text release_mode
+        int trace_order "order of the write, 0 for unknown"
+        int decided_order "order of the decision, 0 for unknown"
     }
     quarantine_totals {
         int files
@@ -435,6 +438,16 @@ marked de-identified, so it is released only through a receiver that does.
 `instance_claims` holds an instance a reception claims before it writes the file, in flight only:
 a SOP Instance UID is claimed or held, never both. `quarantine_totals` is a single-row running
 total of the files held and their bytes.
+`trace_order` and `decided_order` are where a quarantine record, its decision and a received
+file stand in the order the database gave its writes: a start compares them, not the times the
+rows carry, to say whether a record or a file came after a release, since a wall clock set back
+or ahead between two writes dates one on the wrong side. They come from `trace_order_counter`,
+the tenant's sequence on Postgres and a single-row table on SQLite: a write's order is taken by
+the code that writes the row, in its transaction, and a decision's by a trigger on the change of
+state. Only a received file a release put back is ordered, when it is written or marked released.
+SQLite gives one order per held batch and Postgres one per row, so the orders of the two databases are not comparable with each other, and nothing compares the two write orders.
+A restore inserts rows with the orders they carry, then sets the counter past every order loaded.
+A row written before the database kept the order has 0, and is compared by its times.
 
 ### The catalog
 
@@ -554,9 +567,10 @@ their parents' labels, so a list reads one table; a move or a merge changes thos
 publishing transaction. A commit whose ids are not those of the rows it meets is refused, so
 each series' metadata file names the ids its rows have, and a rebuild reads them back from it.
 `passes_ended` names the passes over every series' metadata that a start runs and that have
-ended once with every series done (`frames`, `upgrade`): for a pass named there a start reads
-only the series whose digest the catalog lost. A catalog a rebuild or a restore activates clears
-every row.
+ended once with every series done (`frames`, `upgrade`, `defacing`, the last writing each
+series' defacing record into a header written before headers held it): for a pass named there a
+start reads only the series whose digest the catalog lost. A catalog a rebuild or a restore
+activates clears every row.
 
 Naming counters: `visit_counters` holds, by `patient_folded`, the highest visit number given
 (`last_visit`) and its row serializes that patient's reservations; `study_visits` holds the
@@ -790,7 +804,7 @@ erDiagram
         text job_id PK
         int series_id PK
         text sop_instance_uid PK
-        int revision "2 or later"
+        int revision "2 or later, or 1 of an instance ever corrected"
     }
     jobs ||..o{ job_unit_revisions : "job_id"
     senders ||..o{ jobs : "sender"
@@ -813,7 +827,10 @@ more than its instances and bytes. `job_series` is one series of a job and the u
 carries it (`work_id` is unique). `job_failures` lists the instances that failed or warned, and
 `job_tallies` holds a de-identification job's counts per key. `job_unit_revisions` lists, per
 send unit, each replaced instance (revision 2 or later) the unit sent with the revision its send
-carried, so the job's report can say which revision went. A C-MOVE or C-GET a DIMSE
+carried, so the job's report can say which revision went, and the first revision of an
+instance ever corrected (`corrected_instances`) when that is what went, so a later Duplicate
+SOP Instance answer to it can be told a repeat of the send; the job's report lists only the
+replaced revisions. A C-MOVE or C-GET a DIMSE
 receiver answered is a job of kind `qr_move` or `qr_get` with no unit of work, made running
 (the requestor waits on its association); `qr_jobs` holds its requestor's AE title and
 address, the sender a move went to and the level asked, and its failures are `job_failures`
@@ -1433,6 +1450,11 @@ erDiagram
         text fate "superseded or deleted"
         int purged
     }
+    corrected_instances {
+        text sop_instance_uid PK
+        text correction_id "the first to replace its bytes"
+        timestamp corrected_at
+    }
     purged_instances {
         text correction_id PK
         text sop_instance_uid PK
@@ -1492,6 +1514,7 @@ erDiagram
     corrections ||..o{ correction_copies_abandoned : "correction_id"
     corrections ||..o{ deleted_targets : "correction_id"
     corrections ||..o{ instance_revisions : "correction_id"
+    corrections ||..o{ corrected_instances : "correction_id"
     corrections ||..o{ purged_instances : "correction_id"
     corrections ||..o{ withdrawn_paths : "correction_id"
     corrections ||..o{ correction_sent_to : "correction_id"
@@ -1510,7 +1533,11 @@ when it names a retention rule, and that an override of retention carries its re
 the id of the patient it went into, so a lookup by the absorbed id answers where the data went
 (an undo removes the row and gives the patient its id back).
 `instance_revisions` keeps every revision of an instance so an edit can be undone until its
-purge. `purged_instances` records, per delete and instance, where each instance a purge
+purge. `corrected_instances` records, for the tenant's life, each instance whose bytes a replace
+or an edit ever replaced, written in the transaction that publishes the new revision and kept
+through an undo, a purge and a delete; it holds no bytes. An undone edit puts the first
+revision's file back under the same SOP Instance UID, so a sender judges a peer's Duplicate
+SOP Instance answer by this record rather than by the file's revision. `purged_instances` records, per delete and instance, where each instance a purge
 removed was held (its series' id and Series Instance UID, its reception, its size and its held
 time), copied from the hidden rows when the purge drops them, so a job's unit that starts
 after the purge still lists the instance as deleted; an index by series finds a purged

@@ -113,7 +113,7 @@ class Storage(_message.Message):
     def __init__(self, name: _Optional[str] = ..., directory: _Optional[_Union[DirectoryStorage, _Mapping]] = ..., s3: _Optional[_Union[S3Storage, _Mapping]] = ..., capacity_bytes: _Optional[int] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., replica_of: _Optional[str] = ..., tier: _Optional[_Union[StorageTier, str]] = ..., switch_generation: _Optional[int] = ...) -> None: ...
 
 class ReplicaStatus(_message.Message):
-    __slots__ = ("replica", "primary", "tier", "series_in_step", "series_pending", "series_copying", "series_damaged", "objects_damaged", "lag", "oldest_pending_time", "shares_bucket", "last_fault", "last_fault_time", "backfill_job", "recalls_in_progress")
+    __slots__ = ("replica", "primary", "tier", "series_in_step", "series_pending", "series_copying", "series_damaged", "objects_damaged", "lag", "oldest_pending_time", "shares_bucket", "last_fault", "last_fault_time", "backfill_job", "recalls_in_progress", "counts_withheld")
     REPLICA_FIELD_NUMBER: _ClassVar[int]
     PRIMARY_FIELD_NUMBER: _ClassVar[int]
     TIER_FIELD_NUMBER: _ClassVar[int]
@@ -129,6 +129,7 @@ class ReplicaStatus(_message.Message):
     LAST_FAULT_TIME_FIELD_NUMBER: _ClassVar[int]
     BACKFILL_JOB_FIELD_NUMBER: _ClassVar[int]
     RECALLS_IN_PROGRESS_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     replica: str
     primary: str
     tier: StorageTier
@@ -144,7 +145,8 @@ class ReplicaStatus(_message.Message):
     last_fault_time: _timestamp_pb2.Timestamp
     backfill_job: str
     recalls_in_progress: int
-    def __init__(self, replica: _Optional[str] = ..., primary: _Optional[str] = ..., tier: _Optional[_Union[StorageTier, str]] = ..., series_in_step: _Optional[int] = ..., series_pending: _Optional[int] = ..., series_copying: _Optional[int] = ..., series_damaged: _Optional[int] = ..., objects_damaged: _Optional[int] = ..., lag: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., oldest_pending_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., shares_bucket: _Optional[bool] = ..., last_fault: _Optional[_Union[StorageFault, str]] = ..., last_fault_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., backfill_job: _Optional[str] = ..., recalls_in_progress: _Optional[int] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, replica: _Optional[str] = ..., primary: _Optional[str] = ..., tier: _Optional[_Union[StorageTier, str]] = ..., series_in_step: _Optional[int] = ..., series_pending: _Optional[int] = ..., series_copying: _Optional[int] = ..., series_damaged: _Optional[int] = ..., objects_damaged: _Optional[int] = ..., lag: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., oldest_pending_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., shares_bucket: _Optional[bool] = ..., last_fault: _Optional[_Union[StorageFault, str]] = ..., last_fault_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., backfill_job: _Optional[str] = ..., recalls_in_progress: _Optional[int] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class DirectoryStorage(_message.Message):
     __slots__ = ("root", "path", "encrypted_at_rest_declared")
@@ -231,18 +233,20 @@ class GetStorageResponse(_message.Message):
     def __init__(self, storage: _Optional[_Union[Storage, _Mapping]] = ..., uses: _Optional[_Union[StorageUses, _Mapping]] = ...) -> None: ...
 
 class StorageUses(_message.Message):
-    __slots__ = ("receivers", "routing_receivers", "replicas", "archived_bytes", "archived_series")
+    __slots__ = ("receivers", "routing_receivers", "replicas", "archived_bytes", "archived_series", "counts_withheld")
     RECEIVERS_FIELD_NUMBER: _ClassVar[int]
     ROUTING_RECEIVERS_FIELD_NUMBER: _ClassVar[int]
     REPLICAS_FIELD_NUMBER: _ClassVar[int]
     ARCHIVED_BYTES_FIELD_NUMBER: _ClassVar[int]
     ARCHIVED_SERIES_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     receivers: _containers.RepeatedScalarFieldContainer[str]
     routing_receivers: _containers.RepeatedScalarFieldContainer[str]
     replicas: _containers.RepeatedScalarFieldContainer[str]
     archived_bytes: int
     archived_series: int
-    def __init__(self, receivers: _Optional[_Iterable[str]] = ..., routing_receivers: _Optional[_Iterable[str]] = ..., replicas: _Optional[_Iterable[str]] = ..., archived_bytes: _Optional[int] = ..., archived_series: _Optional[int] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, receivers: _Optional[_Iterable[str]] = ..., routing_receivers: _Optional[_Iterable[str]] = ..., replicas: _Optional[_Iterable[str]] = ..., archived_bytes: _Optional[int] = ..., archived_series: _Optional[int] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class ListStoragesRequest(_message.Message):
     __slots__ = ("tenant", "page_size", "page_token")

@@ -141,15 +141,21 @@ func (a *app) coverageText(w io.Writer, tenantName string, r *v1.GetCoverageResp
 		_, err := io.WriteString(w, "No coverage report yet. Build one with: nopacs deid coverage "+output.Clean(tenantName)+" --refresh\n")
 		return err
 	}
+	withheld := rep.GetCountsWithheld()
 	made := "complete"
-	if rep.GetSeriesSkipped() > 0 {
+	switch {
+	case withheld:
+		// The series skipped are withheld too: "complete" would claim a
+		// whole pass the key cannot see.
+		made = "its counts of series and instances withheld"
+	case rep.GetSeriesSkipped() > 0:
 		made = "partial: " + strconv.FormatInt(rep.GetSeriesSkipped(), 10) + " series could not be read"
 	}
 	pairs := []output.Pair{
 		{Label: "Made", Value: a.when(rep.GetEndTime()) + ", " + made},
 		{Label: "Job", Value: output.Clean(rep.GetJobId())},
-		{Label: "Series read", Value: strconv.FormatInt(rep.GetSeriesRead(), 10)},
-		{Label: "Instances", Value: strconv.FormatInt(rep.GetInstances(), 10) + ", " + strconv.FormatInt(rep.GetInstancesRecorded(), 10) + " with a record"},
+		{Label: "Series read", Value: output.Count(rep.GetSeriesRead(), withheld)},
+		{Label: "Instances", Value: output.Count(rep.GetInstances(), withheld) + ", " + strconv.FormatInt(rep.GetInstancesRecorded(), 10) + " with a record"},
 		{Label: "Elements", Value: strconv.FormatInt(rep.GetDistinctElements(), 10)},
 	}
 	if rep.GetInstancesCapped() > 0 || rep.GetElementsNotListed() > 0 {

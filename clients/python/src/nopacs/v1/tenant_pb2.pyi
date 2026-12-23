@@ -68,7 +68,7 @@ class Tenant(_message.Message):
     def __init__(self, name: _Optional[str] = ..., database_type: _Optional[_Union[DatabaseType, str]] = ..., state: _Optional[_Union[TenantState, str]] = ..., state_reason: _Optional[str] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., state_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., quota: _Optional[_Union[TenantQuota, _Mapping]] = ...) -> None: ...
 
 class TenantQuota(_message.Message):
-    __slots__ = ("used_bytes", "used_instances", "bytes_bound", "instances_bound", "warn_percent", "state", "purge_bytes", "purge_instances")
+    __slots__ = ("used_bytes", "used_instances", "bytes_bound", "instances_bound", "warn_percent", "state", "purge_bytes", "purge_instances", "counts_withheld")
     USED_BYTES_FIELD_NUMBER: _ClassVar[int]
     USED_INSTANCES_FIELD_NUMBER: _ClassVar[int]
     BYTES_BOUND_FIELD_NUMBER: _ClassVar[int]
@@ -77,6 +77,7 @@ class TenantQuota(_message.Message):
     STATE_FIELD_NUMBER: _ClassVar[int]
     PURGE_BYTES_FIELD_NUMBER: _ClassVar[int]
     PURGE_INSTANCES_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     used_bytes: int
     used_instances: int
     bytes_bound: int
@@ -85,7 +86,8 @@ class TenantQuota(_message.Message):
     state: QuotaState
     purge_bytes: int
     purge_instances: int
-    def __init__(self, used_bytes: _Optional[int] = ..., used_instances: _Optional[int] = ..., bytes_bound: _Optional[int] = ..., instances_bound: _Optional[int] = ..., warn_percent: _Optional[int] = ..., state: _Optional[_Union[QuotaState, str]] = ..., purge_bytes: _Optional[int] = ..., purge_instances: _Optional[int] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, used_bytes: _Optional[int] = ..., used_instances: _Optional[int] = ..., bytes_bound: _Optional[int] = ..., instances_bound: _Optional[int] = ..., warn_percent: _Optional[int] = ..., state: _Optional[_Union[QuotaState, str]] = ..., purge_bytes: _Optional[int] = ..., purge_instances: _Optional[int] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class CreateTenantRequest(_message.Message):
     __slots__ = ("name", "database_type", "database_address", "idempotency_key")

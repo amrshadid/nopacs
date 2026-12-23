@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { createFileRegistry, fromJson, type DescMethod, type DescService } from "@bufbuild/protobuf";
 import { FileDescriptorProtoSchema } from "@bufbuild/protobuf/wkt";
 import { Code, createClient, type CallOptions, type Client, type Interceptor, type Transport } from "@connectrpc/connect";
@@ -35,6 +37,8 @@ import { TransferService } from "./gen/nopacs/v1/transfer_pb.js";
 import { WebhookService } from "./gen/nopacs/v1/webhook_pb.js";
 import { WorklistService } from "./gen/nopacs/v1/worklist_pb.js";
 import { NopacsError } from "./errors.js";
+import { followEvents, type FollowedEvent, type FollowEventsOptions } from "./events.js";
+import { checkRetry, mayRepeat, sleep, waitFor, type Retry } from "./retry.js";
 
 /**
  * The standard gRPC health service (grpc/health/v1/health.proto): `Check`
@@ -97,6 +101,17 @@ export interface NopacsClients {
    * service the server does not know throws one with `Code.NotFound`.
    */
   readonly health: (service?: string, options?: CallOptions) => Promise<boolean>;
+  /**
+   * Yields a tenant's events as they are committed, resuming by itself: a
+   * stream that ends as `Code.Unavailable` or `Code.DeadlineExceeded` is
+   * opened again from the last cursor, an event's or a keep-alive's, after a
+   * capped, growing wait. Each yielded value carries the cursor to resume from
+   * once its event is handled. It throws an {@link EventsLostError} when the
+   * server answers `CURSOR_EXPIRED` or `EVENT_HISTORY_CHANGED`: read the
+   * catalog again and start a new feed from a fresh status. See
+   * {@link followEvents}.
+   */
+  readonly followEvents: (options: FollowEventsOptions) => AsyncGenerator<FollowedEvent>;
   /** Keys, grants and who the caller is. */
   readonly access: Client<typeof AccessService>;
   /** The audit log. */
@@ -250,8 +265,17 @@ function isLoopback(hostname: string): boolean {
  * `allowInsecure` is the caller's explicit choice to send it anyway.
  */
 export function assertSecure(baseUrl: string, allowInsecure: boolean | undefined): void {
+  let url: URL;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    throw new TypeError("baseUrl is not a URL: give the server's address as https://host:8443 (or http:// on this machine)");
+  }
+  // Another scheme (a bare host:port reads as one) would fail at the first call.
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new TypeError(`baseUrl must start with https:// or http://, not ${JSON.stringify(url.protocol)}`);
+  }
   if (allowInsecure) return;
-  const url = new URL(baseUrl);
   if (url.protocol === "http:" && !isLoopback(url.hostname)) {
     throw new TypeError(
       `${url.origin} is plain HTTP and not this machine, so the key would travel in clear; use https, or pass allowInsecure: true`,
@@ -262,8 +286,63 @@ export function assertSecure(baseUrl: string, allowInsecure: boolean | undefined
 /** The deadline, in milliseconds, of a unary call made without its own: 60 s; 0 means none. */
 export const DEFAULT_TIMEOUT_MS = 60_000;
 
+/**
+ * What a client remembers of how it reached the server, for the calls that are
+ * not RPCs (`store`, `exportRows`, `fetchPackage` use plain HTTP): the address,
+ * the key and the connection options. A client made from a transport with no
+ * `baseUrl` remembers none.
+ */
+export interface Connection {
+  baseUrl: string;
+  key?: string;
+  allowInsecure?: boolean;
+  nodeOptions?: unknown;
+  timeoutMs?: number;
+}
+
+const connections = new WeakMap<object, Connection>();
+
+/** The connection a client was made with, or `undefined` when it was made from a transport with no address. */
+export function connectionOf(client: NopacsClients): Connection | undefined {
+  return connections.get(client);
+}
+
+/**
+ * The address, key and connection options of a call that is plain HTTP: those
+ * the call names, or else those the `client` it was given remembers. Throws a
+ * `TypeError` when neither names an address and a key.
+ */
+export function resolveConnection<N>(o: {
+  client?: NopacsClients;
+  baseUrl?: string;
+  key?: string;
+  nodeOptions?: N;
+  allowInsecure?: boolean;
+  timeoutMs?: number;
+}): { baseUrl: string; key: string; nodeOptions: N | undefined; allowInsecure: boolean | undefined; timeoutMs: number | undefined } {
+  const known = o.client ? connectionOf(o.client) : undefined;
+  if (o.client && !known && (o.baseUrl === undefined || o.key === undefined)) {
+    throw new TypeError("this client was made from a transport with no baseUrl and key: pass baseUrl and key as well");
+  }
+  const baseUrl = o.baseUrl ?? known?.baseUrl;
+  const key = o.key ?? known?.key;
+  if (!baseUrl) throw new TypeError("baseUrl is required, or a client made with one");
+  if (!key) throw new TypeError("a key is required");
+  return {
+    baseUrl,
+    key,
+    nodeOptions: o.nodeOptions ?? (known?.nodeOptions as N | undefined),
+    allowInsecure: o.allowInsecure ?? known?.allowInsecure,
+    timeoutMs: o.timeoutMs ?? known?.timeoutMs,
+  };
+}
+
 /** What {@link createClients} takes besides the transport. */
 export interface ClientsOptions {
+  /** Send a unary call again when the server could not answer it; see {@link Retry}. Absent repeats nothing. */
+  retry?: Retry;
+  /** What the client remembers for `store`, `exportRows` and `fetchPackage`; see {@link Connection}. */
+  connection?: Connection;
   /**
    * Milliseconds a unary call may take when the call does not say; 60000
    * when absent, 0 for no limit. A server stream has no deadline unless the
@@ -278,7 +357,12 @@ export interface ClientsOptions {
  * the deadline and cancellation errors Connect raises outside the
  * interceptors become one too, and a unary call gets the default deadline.
  */
-function guarded<S extends DescService>(service: S, transport: Transport, timeoutMs: number | undefined): Client<S> {
+function guarded<S extends DescService>(
+  service: S,
+  transport: Transport,
+  timeoutMs: number | undefined,
+  retry: Retry | undefined,
+): Client<S> {
   const inner = createClient(service, transport) as unknown as Record<string, (...args: unknown[]) => unknown>;
   const out: Record<string, unknown> = {};
   for (const method of service.methods as readonly DescMethod[]) {
@@ -299,10 +383,20 @@ function guarded<S extends DescService>(service: S, transport: Transport, timeou
           method.methodKind === "unary" && timeoutMs && options?.timeoutMs === undefined
             ? { ...options, timeoutMs }
             : options;
-        try {
-          return await call(input, withDeadline);
-        } catch (err) {
-          throw NopacsError.wrap(err);
+        const repeatable = retry !== undefined && mayRepeat(method, input);
+        let made = 0;
+        let waited = 0;
+        for (;;) {
+          made++;
+          try {
+            return await call(input, withDeadline);
+          } catch (err) {
+            const error = NopacsError.wrap(err);
+            const seconds = repeatable && !options?.signal?.aborted ? waitFor(retry, error, made, waited) : undefined;
+            if (seconds === undefined) throw error;
+            await sleep(seconds, options?.signal);
+            waited += seconds;
+          }
         }
       };
     }
@@ -317,14 +411,17 @@ function guarded<S extends DescService>(service: S, transport: Transport, timeou
  */
 export function createClients(transport: Transport, options: ClientsOptions = {}): NopacsClients {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const make = <S extends DescService>(service: S) => guarded(service, transport, timeoutMs);
+  if (options.retry) checkRetry(options.retry);
+  const make = <S extends DescService>(service: S) => guarded(service, transport, timeoutMs, options.retry);
   const healthClient = make(HealthService) as unknown as {
     check(request: { service: string }, options?: CallOptions): Promise<{ status: number }>;
   };
-  return {
+  const monitor = make(MonitorService);
+  const clients: NopacsClients = {
     health: async (service = "", callOptions) => {
       return (await healthClient.check({ service }, callOptions)).status === SERVING;
     },
+    followEvents: (followOptions) => followEvents(monitor, followOptions),
     access: make(AccessService),
     audit: make(AuditService),
     auditSeal: make(AuditSealService),
@@ -336,7 +433,7 @@ export function createClients(transport: Transport, options: ClientsOptions = {}
     deid: make(DeidService),
     jobs: make(JobService),
     metadata: make(MetadataService),
-    monitor: make(MonitorService),
+    monitor,
     nodes: make(NodeService),
     profiles: make(ProfileService),
     quarantine: make(QuarantineService),
@@ -358,4 +455,6 @@ export function createClients(transport: Transport, options: ClientsOptions = {}
     webhooks: make(WebhookService),
     worklist: make(WorklistService),
   };
+  if (options.connection) connections.set(clients, options.connection);
+  return clients;
 }

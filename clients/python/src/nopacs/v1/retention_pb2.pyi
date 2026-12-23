@@ -52,7 +52,7 @@ class RetentionSelector(_message.Message):
     def __init__(self, receiver: _Optional[str] = ..., route: _Optional[str] = ..., storage: _Optional[str] = ...) -> None: ...
 
 class RetentionRule(_message.Message):
-    __slots__ = ("name", "selector", "keep_at_least", "dispose_after", "action", "create_time", "update_time", "etag", "notice_until", "studies_due")
+    __slots__ = ("name", "selector", "keep_at_least", "dispose_after", "action", "create_time", "update_time", "etag", "notice_until", "studies_due", "counts_withheld")
     NAME_FIELD_NUMBER: _ClassVar[int]
     SELECTOR_FIELD_NUMBER: _ClassVar[int]
     KEEP_AT_LEAST_FIELD_NUMBER: _ClassVar[int]
@@ -63,6 +63,7 @@ class RetentionRule(_message.Message):
     ETAG_FIELD_NUMBER: _ClassVar[int]
     NOTICE_UNTIL_FIELD_NUMBER: _ClassVar[int]
     STUDIES_DUE_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     name: str
     selector: RetentionSelector
     keep_at_least: RetentionPeriod
@@ -73,7 +74,8 @@ class RetentionRule(_message.Message):
     etag: str
     notice_until: _timestamp_pb2.Timestamp
     studies_due: int
-    def __init__(self, name: _Optional[str] = ..., selector: _Optional[_Union[RetentionSelector, _Mapping]] = ..., keep_at_least: _Optional[_Union[RetentionPeriod, _Mapping]] = ..., dispose_after: _Optional[_Union[RetentionPeriod, _Mapping]] = ..., action: _Optional[_Union[RetentionAction, str]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., notice_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., studies_due: _Optional[int] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, name: _Optional[str] = ..., selector: _Optional[_Union[RetentionSelector, _Mapping]] = ..., keep_at_least: _Optional[_Union[RetentionPeriod, _Mapping]] = ..., dispose_after: _Optional[_Union[RetentionPeriod, _Mapping]] = ..., action: _Optional[_Union[RetentionAction, str]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., notice_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., studies_due: _Optional[int] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class DueStudy(_message.Message):
     __slots__ = ("patient_label", "study_label", "rule", "action", "start_time", "due_time", "held", "instances", "bytes", "undone")
@@ -100,7 +102,7 @@ class DueStudy(_message.Message):
     def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., rule: _Optional[str] = ..., action: _Optional[_Union[RetentionAction, str]] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., due_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., held: _Optional[bool] = ..., instances: _Optional[int] = ..., bytes: _Optional[int] = ..., undone: _Optional[bool] = ...) -> None: ...
 
 class RetentionStatus(_message.Message):
-    __slots__ = ("rules", "studies_due", "studies_due_review", "studies_due_held", "next_due_time", "last_pass_time", "paused", "pause_reason", "clock_step", "active_holds", "hold_records_owed", "next_pass_time")
+    __slots__ = ("rules", "studies_due", "studies_due_review", "studies_due_held", "next_due_time", "last_pass_time", "paused", "pause_reason", "clock_step", "active_holds", "hold_records_owed", "next_pass_time", "counts_withheld")
     RULES_FIELD_NUMBER: _ClassVar[int]
     STUDIES_DUE_FIELD_NUMBER: _ClassVar[int]
     STUDIES_DUE_REVIEW_FIELD_NUMBER: _ClassVar[int]
@@ -113,6 +115,7 @@ class RetentionStatus(_message.Message):
     ACTIVE_HOLDS_FIELD_NUMBER: _ClassVar[int]
     HOLD_RECORDS_OWED_FIELD_NUMBER: _ClassVar[int]
     NEXT_PASS_TIME_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     rules: int
     studies_due: int
     studies_due_review: int
@@ -125,7 +128,8 @@ class RetentionStatus(_message.Message):
     active_holds: int
     hold_records_owed: int
     next_pass_time: _timestamp_pb2.Timestamp
-    def __init__(self, rules: _Optional[int] = ..., studies_due: _Optional[int] = ..., studies_due_review: _Optional[int] = ..., studies_due_held: _Optional[int] = ..., next_due_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_pass_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., paused: _Optional[bool] = ..., pause_reason: _Optional[str] = ..., clock_step: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., active_holds: _Optional[int] = ..., hold_records_owed: _Optional[int] = ..., next_pass_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, rules: _Optional[int] = ..., studies_due: _Optional[int] = ..., studies_due_review: _Optional[int] = ..., studies_due_held: _Optional[int] = ..., next_due_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_pass_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., paused: _Optional[bool] = ..., pause_reason: _Optional[str] = ..., clock_step: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., active_holds: _Optional[int] = ..., hold_records_owed: _Optional[int] = ..., next_pass_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class HoldTarget(_message.Message):
     __slots__ = ("patient_label", "study_label", "series_label", "whole_tenant", "id")
@@ -190,7 +194,7 @@ class CreateRetentionRuleResponse(_message.Message):
     def __init__(self, rule: _Optional[_Union[RetentionRule, _Mapping]] = ..., preview: _Optional[_Union[RetentionRulePreview, _Mapping]] = ...) -> None: ...
 
 class RetentionRulePreview(_message.Message):
-    __slots__ = ("studies_due_now", "bytes_due_now", "studies_due_now_before", "bytes_due_now_before", "months", "studies_changed", "studies", "studies_held_back", "notice_until")
+    __slots__ = ("studies_due_now", "bytes_due_now", "studies_due_now_before", "bytes_due_now_before", "months", "studies_changed", "studies", "studies_held_back", "notice_until", "counts_withheld")
     STUDIES_DUE_NOW_FIELD_NUMBER: _ClassVar[int]
     BYTES_DUE_NOW_FIELD_NUMBER: _ClassVar[int]
     STUDIES_DUE_NOW_BEFORE_FIELD_NUMBER: _ClassVar[int]
@@ -200,6 +204,7 @@ class RetentionRulePreview(_message.Message):
     STUDIES_FIELD_NUMBER: _ClassVar[int]
     STUDIES_HELD_BACK_FIELD_NUMBER: _ClassVar[int]
     NOTICE_UNTIL_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     studies_due_now: int
     bytes_due_now: int
     studies_due_now_before: int
@@ -209,7 +214,8 @@ class RetentionRulePreview(_message.Message):
     studies: _containers.RepeatedCompositeFieldContainer[RetentionStudyChange]
     studies_held_back: int
     notice_until: _timestamp_pb2.Timestamp
-    def __init__(self, studies_due_now: _Optional[int] = ..., bytes_due_now: _Optional[int] = ..., studies_due_now_before: _Optional[int] = ..., bytes_due_now_before: _Optional[int] = ..., months: _Optional[_Iterable[_Union[RetentionDueMonth, _Mapping]]] = ..., studies_changed: _Optional[int] = ..., studies: _Optional[_Iterable[_Union[RetentionStudyChange, _Mapping]]] = ..., studies_held_back: _Optional[int] = ..., notice_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, studies_due_now: _Optional[int] = ..., bytes_due_now: _Optional[int] = ..., studies_due_now_before: _Optional[int] = ..., bytes_due_now_before: _Optional[int] = ..., months: _Optional[_Iterable[_Union[RetentionDueMonth, _Mapping]]] = ..., studies_changed: _Optional[int] = ..., studies: _Optional[_Iterable[_Union[RetentionStudyChange, _Mapping]]] = ..., studies_held_back: _Optional[int] = ..., notice_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class RetentionDueMonth(_message.Message):
     __slots__ = ("start_time", "end_time", "studies", "bytes", "studies_before", "bytes_before")
@@ -440,14 +446,16 @@ class PlaceHoldResponse(_message.Message):
     def __init__(self, hold: _Optional[_Union[Hold, _Mapping]] = ..., preview: _Optional[_Union[HoldPreview, _Mapping]] = ...) -> None: ...
 
 class HoldPreview(_message.Message):
-    __slots__ = ("series", "instances", "bytes")
+    __slots__ = ("series", "instances", "bytes", "counts_withheld")
     SERIES_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
     BYTES_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     series: int
     instances: int
     bytes: int
-    def __init__(self, series: _Optional[int] = ..., instances: _Optional[int] = ..., bytes: _Optional[int] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, series: _Optional[int] = ..., instances: _Optional[int] = ..., bytes: _Optional[int] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class ReleaseHoldRequest(_message.Message):
     __slots__ = ("tenant", "id", "reason")

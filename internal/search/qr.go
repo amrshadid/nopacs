@@ -53,7 +53,7 @@ func aliasTag(a query.Alias) uint32 {
 
 // CFindField returns the search field that matches the key t of a
 // Query/Retrieve identifier, and false for a key no search field matches,
-// which a C-FIND then leaves unmatched (an optional key, PS3.4 C.2.2.1.2).
+// which a C-FIND then leaves unmatched (an optional key, PS3.4 C.2.2.1.3).
 func CFindField(t uint32) (query.Field, bool) {
 	name, ok := cfindFields[t]
 	if !ok {

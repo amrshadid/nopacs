@@ -129,6 +129,9 @@ func (h routeHandler) CreateRuleSet(_ context.Context, req *v1.CreateRuleSetRequ
 			return nil, err
 		}
 	}
+	if err := ruleSetIdentifying(rcv, req.GetRuleSet(), req.GetAllowIdentifyingLabels()); err != nil {
+		return nil, err
+	}
 	if req.GetActivate() {
 		if err := checkForce(req.GetRuleSet(), req.GetForce(), req.GetForceReason()); err != nil {
 			return nil, err
@@ -231,6 +234,9 @@ func (h routeHandler) ActivateRuleSet(_ context.Context, req *v1.ActivateRuleSet
 		return nil, err
 	}
 	if err := checkForce(rs, req.GetForce(), req.GetForceReason()); err != nil {
+		return nil, err
+	}
+	if err := ruleSetIdentifying(rcv, rs, req.GetAllowIdentifyingLabels()); err != nil {
 		return nil, err
 	}
 	rcv.RuleSetVersion, rs.Active = rs.GetVersion(), true

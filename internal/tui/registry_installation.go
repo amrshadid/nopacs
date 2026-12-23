@@ -39,6 +39,14 @@ func installationPlaces() []Place {
 			Undo:    "cannot be undone: a decided request stays decided; an approval's key is ended with nopacs key revoke ID, a refused asker asks anew",
 			Methods: []string{"AccessService.ListKeyRequests", "AccessService.ApproveKeyRequest", "AccessService.RefuseKeyRequest"},
 			open:    func(c *ctx, _ placeArgs) (screen, tea.Cmd) { return newKeyRequestList(c) }},
+		// Listing blocks is open to a masked admin; lifting one is a
+		// person's choice, refused to a masked key by the screen and the
+		// server.
+		{ID: "keys/blocks", Parent: "keys", Words: "blocked addresses and keys", Title: "Blocks of failed calls", Command: "nopacs key blocks", Topic: string(topicKeys),
+			need: instNeed, jump: true, rows: "block",
+			Undo:    "a lift is not undone: a caller that keeps failing is blocked again",
+			Methods: []string{"AccessService.ListBlocks", "AccessService.LiftBlock"},
+			open:    func(c *ctx, _ placeArgs) (screen, tea.Cmd) { return newBlockList(c) }},
 		{ID: "keys/key/rules", Parent: "keys/key", Words: "key rules", Title: "Rules of key {name}", Command: "nopacs key set {name}", Topic: string(topicKeys),
 			need: instNeed, Undo: "nopacs key set ID with the rules it had", Methods: []string{"AccessService.SetKeyRules"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) { return newKeyRules(c, &v1.Key{Id: a.name}), nil }},

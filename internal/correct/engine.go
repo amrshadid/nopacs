@@ -91,6 +91,13 @@ type Config struct {
 	// moved, so a rebuild or restore read soon after finds each hold on the
 	// labels the catalog has.
 	Published func(ctx context.Context, c tenant.Correction)
+	// HeaderLimit returns receiver.header-limit, the most bytes of an
+	// archived file read as its header when a correction reads a search row
+	// from it (a header too long for its line): the bound the catalog
+	// rebuild and the search backfill read with, so an installation that
+	// raised the limit keeps the rows of the longer headers it accepts. Nil
+	// reads within header.MaxHeader.
+	HeaderLimit func(ctx context.Context) (int64, error)
 	// Judge judges each new revision an edit would write, before it is
 	// written (ProfileJudge): the de-identification check of an edit. Nil refuses every
 	// edit: one is never archived unjudged.

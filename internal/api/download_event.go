@@ -15,7 +15,7 @@ func downloadEventMessage(m *v1.Event, p tenant.EventPayload) {
 	if !ok {
 		return
 	}
-	c := &v1.DownloadChanged{PackageId: d.Package, Files: d.Files, Bytes: d.Bytes, Parts: d.Parts}
+	c := &v1.DownloadChanged{PackageId: d.Package, Files: d.Files, Bytes: d.Bytes, Parts: d.Parts, CountsWithheld: d.CountsWithheld}
 	switch d.EventType() {
 	case tenant.EventDownloadExpired:
 		m.Payload = &v1.Event_DownloadExpired{DownloadExpired: c}

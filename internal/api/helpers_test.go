@@ -370,6 +370,9 @@ type env struct {
 	// switches is the switch runner the handlers are given, which a test
 	// sets (testSwitches).
 	switches testSwitches
+	// blocks is the server's blocks of failed calls the handlers are given,
+	// which a test fills (testBlocks).
+	blocks testBlocks
 	// reports is what the handlers are told of storages beyond the
 	// database (testReports).
 	reports testReports
@@ -485,7 +488,7 @@ func (e *env) serve() {
 	h, err := api.New(api.Config{ReadCounts: e.readCounts(), Access: e.access, Registry: e.registry, Master: e.faulty, NewID: e.newTenantID, Log: e.logger, Settings: e.known, Keys: e.keys, Now: e.now,
 		Incoming: e.parts, Headers: e.parts, HeldFiles: e.parts, Receivers: e.parts, Feeds: e.feeds, Installation: testInstallation,
 		Corrections: e.engines, ReplaceSources: testReplaceSources{e}, Handoffs: &e.handoffs, Switches: &e.switches, StorageReports: &e.reports,
-		Holds: e.holdWriter,
+		Holds: e.holdWriter, Blocks: &e.blocks,
 		SealPause: func(context.Context) (func(), error) {
 			e.sealPauses.Add(1)
 			return func() { e.sealPauses.Add(-1) }, nil
@@ -745,7 +748,17 @@ type clients struct {
 }
 
 // as returns clients that call as c.
-func (e *env) as(c caller) clients {
+func (e *env) as(c caller) clients { return e.clientsAs(c, errorInfoChecked(e.t)) }
+
+// asOwnDeadline returns clients that call as c and do not check the
+// google.rpc.ErrorInfo of an answer. It is for a call the test itself ends by
+// a deadline of its own: the HTTP transport marks the context error it makes
+// as remote, so the check would take it for an answer of the server, which
+// sends none because the client has gone.
+func (e *env) asOwnDeadline(c caller) clients { return e.clientsAs(c) }
+
+// clientsAs builds the clients of as with the interceptors given.
+func (e *env) clientsAs(c caller, interceptors ...connect.ClientInterceptor) clients {
 	set := func(next connect.ClientFunc) connect.ClientFunc {
 		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
 			if info, ok := connect.CallInfoForClientContext(ctx); ok {
@@ -759,7 +772,7 @@ func (e *env) as(c caller) clients {
 			return next(ctx, spec)
 		}
 	}
-	cl := connect.NewClient(connecthttp.NewTransport(e.client, e.url), set, errorInfoChecked(e.t))
+	cl := connect.NewClient(connecthttp.NewTransport(e.client, e.url), append([]connect.ClientInterceptor{set}, interceptors...)...)
 	return clients{
 		tenants:    nopacsv1connect.NewTenantServiceClient(cl),
 		access:     nopacsv1connect.NewAccessServiceClient(cl),

@@ -265,3 +265,34 @@ func TestInstanceHeaderReadsItsMetadata(t *testing.T) {
 		t.Errorf("the header asked the metadata service %d times, want once", got)
 	}
 }
+
+// TestRefsFileNoteKeepsReadableByYouOnlyBeforeALongPath guards the status line
+// after the references are written: at eighty columns with a path of two
+// hundred characters the line that cuts at its end still says the file is
+// readable by its owner only.
+func TestRefsFileNoteKeepsReadableByYouOnlyBeforeALongPath(t *testing.T) {
+	c := &ctx{w: 80}
+	f, ok := newRefsFileForm(c, downloadSet{tenant: "lab1", refs: [][]string{{"p1"}}}).(formScreen)
+	if !ok {
+		t.Fatal("the references form is not a form")
+	}
+	dir := t.TempDir()
+	for len(dir) < 200 {
+		dir = filepath.Join(dir, strings.Repeat("d", 40))
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Skipf("the system takes no path this long: %v", err)
+	}
+	f.fields[0].in = f.fields[0].in.set(filepath.Join(dir, "refs.txt"))
+	cmd, err := f.submit(c, f)
+	if err != nil || cmd == nil {
+		t.Fatalf("submit: %v", err)
+	}
+	back, ok := cmd().(backMsg)
+	if !ok {
+		t.Fatal("the form did not go back")
+	}
+	if line := trunc(clean(back.note), 80); !strings.Contains(line, "(readable by you only)") || !strings.Contains(line, "refs.txt") {
+		t.Errorf("the status line at 80 columns is %q", line)
+	}
+}

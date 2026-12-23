@@ -5,6 +5,7 @@ package tenant
 import (
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // MaxForwardSeries bounds the series a forward choice names: a study of
@@ -52,6 +53,14 @@ type ReceptionRoute struct {
 	// (ProfileFor). Kept with the reception only, never taken by a later
 	// arrival of the study. Zero when no release named one.
 	ReleasedProfile ProfileRef
+	// ReleasedUndefaced are the files an admin of the installation released
+	// to be archived as they came where defacing would hold them
+	// (Release.Undefaced), each by its SOP Instance UID and checksum as the
+	// reception's files hold them (UndefacedKey): the archive step defaces
+	// none of them, and another file of the same UID with other bytes is
+	// defaced as any. Kept with the reception only, never taken by a later
+	// arrival of the study. At most MaxReleasedUndefaced.
+	ReleasedUndefaced []string
 	// RuleSet is the version of the receiver's rule set the archive choice
 	// was made by; zero when the receiver had none.
 	RuleSet int32
@@ -79,9 +88,33 @@ type ReceptionRoute struct {
 	CallingAE, CalledAE string
 }
 
+// MaxReleasedUndefaced bounds the files of one reception released to be
+// archived undefaced (ReceptionRoute.ReleasedUndefaced): a series of a
+// thousand slices, each released by a person, and the route, read with
+// every read of the reception, stays within about 140 KiB. A file past it
+// is refused, and released into a later reception.
+const MaxReleasedUndefaced = 1024
+
+// UndefacedKey is how a reception's route names a file released to be
+// archived undefaced (ReceptionRoute.ReleasedUndefaced): its SOP Instance
+// UID and its checksum, so the mark is the one file's, not every file that
+// claims its UID.
+func UndefacedKey(sopInstanceUID string, sum SHA256) string {
+	return sopInstanceUID + "/" + sum.String()
+}
+
+// validUndefacedKey returns an Invalid error unless k is an UndefacedKey.
+func validUndefacedKey(k string) error {
+	u, sum, ok := strings.Cut(k, "/")
+	if !ok || !isHex64(sum) {
+		return invalid("a file released undefaced is named by its SOP Instance UID and checksum")
+	}
+	return validateUID("SOP Instance UID", u)
+}
+
 // IsZero reports whether the reception's routing chose nothing of its own.
 func (r ReceptionRoute) IsZero() bool {
-	return r.ReleasedStorage == "" && r.ReleasedProfile.IsZero() && r.RuleSet == 0 && r.Route == "" && r.Profile.IsZero() &&
+	return r.ReleasedStorage == "" && r.ReleasedProfile.IsZero() && len(r.ReleasedUndefaced) == 0 && r.RuleSet == 0 && r.Route == "" && r.Profile.IsZero() &&
 		r.Deface == DefaceFollow && !r.DefaceByInstallation && r.ForwardRuleSet == 0 && len(r.Forwards) == 0 && r.CallingAE == "" && r.CalledAE == ""
 }
 
@@ -106,6 +139,14 @@ func (r ReceptionRoute) Validate() error {
 			if err := p.Validate(); err != nil {
 				return err
 			}
+		}
+	}
+	if len(r.ReleasedUndefaced) > MaxReleasedUndefaced {
+		return invalid("a reception holds at most " + strconv.Itoa(MaxReleasedUndefaced) + " files released undefaced")
+	}
+	for _, k := range r.ReleasedUndefaced {
+		if err := validUndefacedKey(k); err != nil {
+			return err
 		}
 	}
 	if r.Route != "" {

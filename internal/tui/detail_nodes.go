@@ -148,7 +148,7 @@ func intoPairs(rc *v1.Receiver) []pair {
 	if v := rc.GetRuleSetVersion(); v > 0 {
 		rules = "version " + itoa(int64(v)) + " (choose versions to list them)"
 	}
-	return []pair{{"Storage", rc.GetStorage()}, {"Naming", naming}, {"Namespace", rc.GetNamespace()},
+	return []pair{{"Storage", rc.GetStorage()}, {"Naming", naming}, {"Naming warning", output.IdentifyingWords(rc)}, {"Namespace", rc.GetNamespace()},
 		{"De-identify", deid}, {"Deface", defaceWords(rc.GetDeface())}, {"Rule set", rules}}
 }
 
@@ -166,6 +166,7 @@ func receiverLimits(rc *v1.Receiver) []pair {
 	}
 	if dm := rc.GetDimse(); dm != nil {
 		ps = append(ps, pair{"SOP classes", uidListWords(dm.GetSopClasses())}, pair{"Syntaxes", uidListWords(dm.GetTransferSyntaxes())})
+		ps = append(ps, unknownPairs(dm)...)
 	}
 	return ps
 }

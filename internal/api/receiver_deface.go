@@ -8,6 +8,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -20,6 +21,31 @@ const messageDefaceBelowNotAdmin = "receiver.deface: the tenant's setting deface
 // messageDefaceMasked answers a change of a receiver's defacing through a
 // masked key.
 const messageDefaceMasked = "a masked key may not set a receiver's defacing"
+
+// messageUndefacedNotAdmin answers a release undefaced from a caller who is
+// not the installation's admin, or who calls with a masked key.
+const messageUndefacedNotAdmin = "release_undefaced: only an admin on the installation, with a key that is not masked, " +
+	"archives a held file with its face, as only they set the tenant's setting deface"
+
+// detailUndefaced is the detail of a release's entry that says it archives
+// the file undefaced.
+const detailUndefaced = "undefaced"
+
+// undefacedGuard is the guard of a release undefaced: guard, the release's
+// own role on the tenant, and the installation's admin, both checked again
+// in the release's transaction, so a grant revoked meanwhile refuses it.
+func (c *core) undefacedGuard(d access.Decision, guard tenant.Guard) tenant.Guard {
+	onInstallation := d.Actor(master.Installation, master.RoleAdmin)
+	return func(ctx context.Context) error {
+		if err := c.master.CheckActor(ctx, onInstallation); err != nil {
+			return err
+		}
+		if guard == nil {
+			return nil
+		}
+		return guard(ctx)
+	}
+}
 
 // defaceModeValue returns the mode a request's DefaceMode names; a value the
 // contract does not define is Invalid.

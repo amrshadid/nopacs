@@ -118,14 +118,41 @@ func validateDeface(at string, m DefaceMode) error {
 // unwritable for defaced data sets that cannot be written as files again,
 // contours_reference_defaced for an RT Structure Set whose contours
 // reference a defaced series (its body outline draws the face),
+// contours_unreadable for one whose references cannot be checked (none
+// readable as a series, or more than one lookup reads),
 // awaiting_series for a part of a series too short to be a volume yet, and
 // partly_defaced for a part that would leave a series with some instances
 // defaced and others not. partly_defaced is also the reason a series'
-// record names when its instances are archived so (SeriesDefacing).
+// record names when its instances are archived so (SeriesDefacing), and
+// released_undefaced the reason of a series whose files an admin of the
+// installation released to be archived with their face (Release.Undefaced).
 var DefaceCauses = []string{"missing_geometry", "mixed_geometry", "duplicate_position", "gap", "uneven_spacing", "tilt",
 	"too_large", "partial_head", "unsupported_pixels", "pixels_unreadable", "no_head", "fit_too_poor", "mask_outside_head",
-	"mask_in_brain", "fill_not_representable", DefaceCauseUnwritable, DefaceCauseContours,
-	"no_slices", "not_a_head", "localizer", "not_a_volume", DefaceCauseAwaiting, DefaceCausePartly}
+	"mask_in_brain", "fill_not_representable", DefaceCauseUnwritable, DefaceCauseContours, DefaceCauseContoursUnreadable,
+	"no_slices", "not_a_head", "localizer", "not_a_volume", DefaceCauseAwaiting, DefaceCausePartly, DefaceCauseReleasedUndefaced,
+	DefaceCauseAwaitingReferenced}
+
+// DefaceCauseAwaitingReferenced is the cause of an RT Structure Set held
+// where defacing is required because a series its contours are drawn on
+// (PS3.3 C.8.8.5) is not archived yet: whether that series is defaced, and
+// so whether the contours draw a face it no longer has, is not known. The
+// hold's "series_instance_uid" detail names the series; the reception that
+// brings it takes the contours in (DefaceGathers) and decides them after it.
+const DefaceCauseAwaitingReferenced = "awaiting_referenced_series"
+
+// DefaceCauseReleasedUndefaced is the reason a series' record names when
+// its files were archived with their face because an admin of the
+// installation released them so (Release.Undefaced). It is never the cause
+// of a hold.
+const DefaceCauseReleasedUndefaced = "released_undefaced"
+
+// DefaceCauseContoursUnreadable is the cause of an RT Structure Set held
+// where defacing is required because the series its contours are drawn on
+// cannot be checked: its references cannot be read, name no valid Series
+// Instance UID, or are more than one lookup reads (PS3.3 C.8.8.5). Whether
+// they draw a face a defaced series lost is not known, so it is not
+// archived.
+const DefaceCauseContoursUnreadable = "contours_unreadable"
 
 // DefaceCauseContours is the cause of an RT Structure Set held because it
 // references a defaced series.
@@ -147,9 +174,17 @@ const DefaceCausePartly = "partly_defaced"
 // its series comes: every cause a later part could change, which is every
 // cause of a series' images. An RT Structure Set held for its contours is
 // not: its series is its own, and it stays held while its images stay
-// defaced.
+// defaced; nor is one whose references cannot be read, since the same bytes
+// give the same references, and taking it up again would only hold it again
+// and audit each round. One held awaiting the series it references is, by a
+// reception of that series (its "series_instance_uid" detail) rather than
+// its own.
 func DefaceGathers(cause string) bool {
-	return cause != DefaceCauseContours && slices.Contains(DefaceCauses, cause)
+	switch cause {
+	case DefaceCauseContours, DefaceCauseContoursUnreadable, DefaceCauseReleasedUndefaced:
+		return false
+	}
+	return slices.Contains(DefaceCauses, cause)
 }
 
 // DefaceCauseUnwritable is the cause of a series whose defaced data sets

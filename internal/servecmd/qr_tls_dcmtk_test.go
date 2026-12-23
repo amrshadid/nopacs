@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/installation"
 )
 
 // testPKI writes, under dir, a CA, a certificate it signs for name, and
@@ -107,7 +107,7 @@ func writePEM(t *testing.T, path, kind string, der []byte) {
 // refused Query/Retrieve attempt, beside the C-FIND answered.
 func checkQRTLS(t *testing.T, hc *http.Client, dataDir, tenantName, findscu string, port int) {
 	t.Helper()
-	dir := server.TLSDir(dataDir, tenantName)
+	dir := installation.TLSDir(dataDir, tenantName)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

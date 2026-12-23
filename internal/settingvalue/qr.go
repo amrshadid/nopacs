@@ -30,6 +30,11 @@ func (t Tenant) QRCallerAssociations(ctx context.Context) (int, error) {
 	return typed(settings.QRCallerAssociations, v, err, settings.ParseQRCallerAssociations)
 }
 
+// HeaderLimit returns receiver.header-limit in bytes, the installation's: the
+// most a read of a file's header may take, which an answer that completes a
+// line the metadata file omitted reads within.
+func (t Tenant) HeaderLimit(ctx context.Context) (int64, error) { return t.r.HeaderLimit(ctx) }
+
 // QRCallerFindsPerMinute returns qr.caller-finds-per-minute as it applies
 // on the tenant: the most C-FINDs one caller makes of a receiver a minute.
 func (t Tenant) QRCallerFindsPerMinute(ctx context.Context) (int, error) {

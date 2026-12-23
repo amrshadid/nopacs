@@ -27,6 +27,12 @@ class KeyRequestState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     KEY_REQUEST_STATE_APPROVED: _ClassVar[KeyRequestState]
     KEY_REQUEST_STATE_REFUSED: _ClassVar[KeyRequestState]
     KEY_REQUEST_STATE_EXPIRED: _ClassVar[KeyRequestState]
+
+class BlockKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    BLOCK_KIND_UNSPECIFIED: _ClassVar[BlockKind]
+    BLOCK_KIND_ADDRESS: _ClassVar[BlockKind]
+    BLOCK_KIND_KEY: _ClassVar[BlockKind]
 ROLE_UNSPECIFIED: Role
 ROLE_READER: Role
 ROLE_WRITER: Role
@@ -37,6 +43,9 @@ KEY_REQUEST_STATE_PENDING: KeyRequestState
 KEY_REQUEST_STATE_APPROVED: KeyRequestState
 KEY_REQUEST_STATE_REFUSED: KeyRequestState
 KEY_REQUEST_STATE_EXPIRED: KeyRequestState
+BLOCK_KIND_UNSPECIFIED: BlockKind
+BLOCK_KIND_ADDRESS: BlockKind
+BLOCK_KIND_KEY: BlockKind
 
 class Key(_message.Message):
     __slots__ = ("id", "holder", "create_time", "expire_time", "last_use_time", "revoke_time", "networks", "client_cert_sha256", "last_use_address", "successor_id", "suspended", "suspend_time", "masked", "grants", "grants_cut")
@@ -447,3 +456,43 @@ class RefuseKeyRequestResponse(_message.Message):
     REFUSED_FIELD_NUMBER: _ClassVar[int]
     refused: int
     def __init__(self, refused: _Optional[int] = ...) -> None: ...
+
+class Block(_message.Message):
+    __slots__ = ("kind", "address", "key_id", "blocked_time", "until_time")
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    ADDRESS_FIELD_NUMBER: _ClassVar[int]
+    KEY_ID_FIELD_NUMBER: _ClassVar[int]
+    BLOCKED_TIME_FIELD_NUMBER: _ClassVar[int]
+    UNTIL_TIME_FIELD_NUMBER: _ClassVar[int]
+    kind: BlockKind
+    address: str
+    key_id: str
+    blocked_time: _timestamp_pb2.Timestamp
+    until_time: _timestamp_pb2.Timestamp
+    def __init__(self, kind: _Optional[_Union[BlockKind, str]] = ..., address: _Optional[str] = ..., key_id: _Optional[str] = ..., blocked_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., until_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+
+class ListBlocksRequest(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class ListBlocksResponse(_message.Message):
+    __slots__ = ("blocks", "total")
+    BLOCKS_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_FIELD_NUMBER: _ClassVar[int]
+    blocks: _containers.RepeatedCompositeFieldContainer[Block]
+    total: int
+    def __init__(self, blocks: _Optional[_Iterable[_Union[Block, _Mapping]]] = ..., total: _Optional[int] = ...) -> None: ...
+
+class LiftBlockRequest(_message.Message):
+    __slots__ = ("address", "key_id")
+    ADDRESS_FIELD_NUMBER: _ClassVar[int]
+    KEY_ID_FIELD_NUMBER: _ClassVar[int]
+    address: str
+    key_id: str
+    def __init__(self, address: _Optional[str] = ..., key_id: _Optional[str] = ...) -> None: ...
+
+class LiftBlockResponse(_message.Message):
+    __slots__ = ("block",)
+    BLOCK_FIELD_NUMBER: _ClassVar[int]
+    block: Block
+    def __init__(self, block: _Optional[_Union[Block, _Mapping]] = ...) -> None: ...

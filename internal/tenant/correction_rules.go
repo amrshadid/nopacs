@@ -80,6 +80,24 @@ func ValidateCorrectionID(id string) error {
 	return nil
 }
 
+// RejectionReasonPrefix begins the reason of every delete a rejection note
+// makes (RejectionTitle.DeleteReason), and no person's reason.
+const RejectionReasonPrefix = "rejected: "
+
+// ValidatePersonsReason returns an Invalid error unless s is a correction's
+// reason a person may give: a correction's reason (validateCorrectionReason)
+// that does not begin as a rejection note's deletes' do, so a person's
+// delete is never read, in a record, a list or an export, as a note's.
+func ValidatePersonsReason(s string) error {
+	if err := validateCorrectionReason("reason", s); err != nil {
+		return err
+	}
+	if strings.HasPrefix(s, RejectionReasonPrefix) {
+		return invalid("a person's reason does not begin with \"" + RejectionReasonPrefix + "\", which marks the deletes of a rejection note")
+	}
+	return nil
+}
+
 // validateCorrectionReason returns an Invalid error unless s is a person's
 // reason for a correction: 1 to 1024 bytes of UTF-8, not only spaces, with
 // no control character, since a log and a record keep it as it is.
@@ -130,6 +148,11 @@ func (p CorrectionPrepare) Validate() error {
 	}
 	if err := validateCorrectionReason("correction's reason", p.Reason); err != nil {
 		return err
+	}
+	if p.Rejection == nil {
+		if err := ValidatePersonsReason(p.Reason); err != nil {
+			return err
+		}
 	}
 	if err := master.ValidateTime("correction time", p.Now); err != nil {
 		return err

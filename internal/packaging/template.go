@@ -143,6 +143,12 @@ func (t Template) UsesInstanceNumber() bool { return t.usesNum }
 // path on every system (pack.SafePath). Two members' paths may still collide
 // case-insensitively; pack.UniquePaths resolves that over the whole set.
 func (t Template) Path(v Values) (string, error) {
+	return t.PathUnder(pack.PathRules(pack.SafePathVersion), v)
+}
+
+// PathUnder is Path with the path made safe by the given version of the
+// rules, the one the package is stored with.
+func (t Template) PathUnder(rules pack.PathRules, v Values) (string, error) {
 	segs := make([]string, len(t.segments))
 	for i, ps := range t.segments {
 		var b strings.Builder
@@ -155,7 +161,7 @@ func (t Template) Path(v Values) (string, error) {
 		}
 		segs[i] = b.String()
 	}
-	return pack.SafePath(segs...)
+	return rules.Path(segs...)
 }
 
 // value returns what name stands for.

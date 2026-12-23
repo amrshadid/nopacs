@@ -190,6 +190,12 @@ func (rf *receiverFlow) editFields(c *ctx) []formField {
 			portField(rf.tenant, set.ports, dm.GetPort()),
 			formField{label: lblWho, choices: whoChoices, sel: who},
 			filled(lblCallers, "AE titles, address ranges or TITLE@RANGE, separated by commas", callersText(dm.GetAllowedCallers())))
+		// Taking what the server does not know at a receiver that archives
+		// as received lets in what it refused: the server refuses a masked
+		// key that, so it is not offered one.
+		if person || rc.GetAsReceived() == nil {
+			fields = append(fields, unknownFields(dm)...)
+		}
 	case rc.GetStow() != nil:
 		fields = append(fields, stowKeysField(set, rc.GetStow().GetKeyIds(), "key ids separated by commas; empty: nobody may store"))
 	}
@@ -299,6 +305,9 @@ func receiverFlags(rc *v1.Receiver) []string {
 	}
 	if p := rc.GetNaming().GetPreset(); p != "" {
 		w = append(w, "--naming-preset", shellArg(p))
+	}
+	if len(identifyingLabels(rc, rc.GetNaming())) > 0 {
+		w = append(w, "--allow-identifying-labels")
 	}
 	w = append(w, defaceFlags(rc.GetDeface())...)
 	if rc.GetEnabled() {
@@ -418,6 +427,10 @@ func changeFlags(paths []string, next *v1.Receiver) []string {
 			w = append(w, "--port", itoa(int64(dm.GetPort())))
 		case "dimse.allowed_callers", "dimse.any_caller":
 			w = append(w, callerFlags(dm)...)
+		case "dimse.accept_unknown_classes":
+			w = append(w, "--accept-unknown-classes="+strconv.FormatBool(dm.GetAcceptUnknownClasses()))
+		case "dimse.accept_unknown_syntaxes":
+			w = append(w, "--accept-unknown-syntaxes="+strconv.FormatBool(dm.GetAcceptUnknownSyntaxes()))
 		case "stow.key_ids":
 			for _, k := range next.GetStow().GetKeyIds() {
 				w = append(w, "--allow-key", shellArg(k))
@@ -433,7 +446,7 @@ func changeFlags(paths []string, next *v1.Receiver) []string {
 // tenant's) is the form's, beside what was typed.
 func (rf *receiverFlow) test(ctx context.Context, cl *client.Client, v trialValues) (trialResult, error) {
 	var checks *v1.ReceiverChecks
-	var warnings []string
+	var warnings, identifying []string
 	var rc *v1.Receiver
 	if rf.rc == nil {
 		kind := kindOf(v.typ)
@@ -444,8 +457,12 @@ func (rf *receiverFlow) test(ctx context.Context, cl *client.Client, v trialValu
 		if err != nil {
 			return trialResult{}, err
 		}
+		// Asked with the word that keeps such labels: the step below fails on
+		// them, so saving asks the person first.
+		identifying = identifyingLabels(in, in.GetNaming())
 		res, err := client.Call(ctx, cl, "receiver create", func(ctx context.Context) (*v1.CreateReceiverResponse, error) {
-			return cl.Receivers.CreateReceiver(ctx, &v1.CreateReceiverRequest{Tenant: rf.tenant, Receiver: in, ValidateOnly: true})
+			return cl.Receivers.CreateReceiver(ctx, &v1.CreateReceiverRequest{Tenant: rf.tenant, Receiver: in, ValidateOnly: true,
+				AllowIdentifyingLabels: len(identifying) > 0})
 		})
 		if err != nil {
 			return trialResult{}, err
@@ -477,6 +494,9 @@ func (rf *receiverFlow) test(ctx context.Context, cl *client.Client, v trialValu
 		}
 	}
 	out := receiverSteps(checks, rc)
+	if len(identifying) > 0 {
+		out.steps = append(out.steps, identifyingStep(identifying))
+	}
 	out.warnings = append(out.warnings, warnings...)
 	if path := v.get(lblSample); path != "" {
 		out.steps = append(out.steps, rf.sampleStep(ctx, cl, v.get(lblDeid), path))
@@ -564,7 +584,7 @@ func changeWarnings(paths []string, was, next *v1.Receiver) []string {
 	var w []string
 	for _, p := range paths {
 		switch p {
-		case "dimse.port", "dimse.ae_title", "dimse.allowed_callers", "dimse.any_caller":
+		case "dimse.port", "dimse.ae_title", "dimse.allowed_callers", "dimse.any_caller", "dimse.accept_unknown_classes", "dimse.accept_unknown_syntaxes":
 			w = append(w, "the listener restarts after the stores in flight finish; a sender using the old port or AE title is refused after")
 			if dm := next.GetDimse(); dm != nil && (p == "dimse.allowed_callers" || p == "dimse.any_caller") {
 				w = append(w, callerWarning(dm))
@@ -622,7 +642,8 @@ func (rf *receiverFlow) save(ctx context.Context, cl *client.Client, v trialValu
 			return "", err
 		}
 		res, err := client.Call(ctx, cl, "receiver create", func(ctx context.Context) (*v1.CreateReceiverResponse, error) {
-			return cl.Receivers.CreateReceiver(ctx, &v1.CreateReceiverRequest{Tenant: rf.tenant, Receiver: in, IdempotencyKey: idemKey})
+			return cl.Receivers.CreateReceiver(ctx, &v1.CreateReceiverRequest{Tenant: rf.tenant, Receiver: in, IdempotencyKey: idemKey,
+				AllowIdentifyingLabels: len(identifyingLabels(in, in.GetNaming())) > 0})
 		})
 		if err != nil {
 			return "", err

@@ -618,6 +618,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_datasets`.
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--description` | string |  | what the snapshot is for, in words that hold no patient's name (at most 256 bytes) |
+| `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 | `--level` | string |  | the level --search lists: series (the default), study, patient or instance; each is taken whole |
 | `--search` | string |  | the instances of what this condition finds, written as in the search command |
 | `--uids-file` | string |  | a file of Study, Series or SOP Instance UIDs, one per line, blank lines and lines starting with # ignored; - reads standard input |
@@ -1207,6 +1208,14 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked 
 | `--network` | stringArray |  | a network the key may be used from, such as 10.0.0.0/8 or 192.0.2.7; give it once per network (default: every network) |
 | `--role` | string |  | give this role instead of the one asked, never a higher one: reader, writer or operator |
 
+#### `nopacs key blocks`
+
+List the addresses and keys blocked for failed calls
+
+Usage: `nopacs key blocks`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_access`.
+
 #### `nopacs key create`
 
 Make a key and show it once
@@ -1379,6 +1388,14 @@ Usage: `nopacs key show <id>`
 
 In an assistant ([over MCP](../use/mcp.md)): the tool `read_access`.
 
+#### `nopacs key unblock`
+
+Lift the block of an address or a key before its time
+
+Usage: `nopacs key unblock <address | key-id>`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
 ### `nopacs licenses`
 
 Print the third-party licenses of this program
@@ -1399,6 +1416,7 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this comp
 |---|---|---|---|
 | `--allow-origin` | stringArray |  | an Origin a browser-based client may send, such as https://app.example.org; repeat for more (requests without an Origin, as from a provider's servers, are not checked) |
 | `--allow-unmasked` | bool |  | also accept a key that is not masked, which can read original values and would hand them to the assistant's provider; refused by default |
+| `--client-run` | string |  | a name for this run, such as the assistant's session, sent with every call as the header Nopacs-Client-Run and written into each audit entry (audit list's CLIENT RUN); your own label, which grants nothing and proves nothing, 1 to 128 printable ASCII characters |
 | `--folder` | string |  | the one folder of this computer the assistant may read a disc from (upload a DICOMDIR's records through dicomdir_tree and upload_selection) and download into (a new subfolder, through download_data), opened once at start; nothing outside it is read or written, no link is followed, and no name, ID, description, UID, date or path on the disc is answered; without it those three tools answer that no folder was named |
 | `--gateway-key-file` | string |  | path of the gateway's own key, which seals its tokens (not a key of the archive); made, private to you, on first start (default: mcp-gateway.key beside the contexts file); a new file signs every assistant out |
 | `--links-dir` | string |  | the folder the links of download packages and the study links made through the assistant are written to, one new private file each, never answered into the conversation (default: package-links beside the contexts file) |
@@ -1420,6 +1438,18 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this comp
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--format` | string |  | the shape to print: servers-json, entry-json, toml, command |
+
+#### `nopacs mcp rotate-key`
+
+Add a new version to the HTTPS gateway's key file, which seals its tokens
+
+Usage: `nopacs mcp rotate-key [--gateway-key-file FILE] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--gateway-key-file` | string |  | path of the gateway's own key file, as given to nopacs mcp --listen (default: mcp-gateway.key beside the contexts file) |
 
 ### `nopacs node`
 
@@ -1846,7 +1876,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_quarantine`.
 
 Run a held file through the pipeline again
 
-Usage: `nopacs quarantine release <tenant> (<id> | --all [filters]) [--receiver NAME] [--storage NAME] [--profile NAME@VERSION] [--reason TEXT] [--yes] [flags]`
+Usage: `nopacs quarantine release <tenant> (<id> | --all [filters]) [--receiver NAME] [--storage NAME] [--profile NAME@VERSION] [--undefaced] [--reason TEXT] [--yes] [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): the tool `manage_quarantine`.
 
@@ -1868,6 +1898,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_quarantine`.
 | `--station` | string |  | only the files of this station (Station Name, compared as --manufacturer) |
 | `--storage` | string |  | the storage the study is archived to, in place of what the receiver's routes choose |
 | `--study-uid` | string |  | only the files of this Study Instance UID, as received (needs the operator role) |
+| `--undefaced` | bool |  | archive a file held because its face could not be removed as it came, with its face (deface_failed only; admin on the installation; --reason required) |
 | `--until` | string |  | only files quarantined before this time, written like --since |
 | `--yes` | bool |  | with --all, do not ask for the tenant's name to be typed |
 
@@ -1913,6 +1944,8 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--accept-unknown-classes` | bool |  | also take a C-STORE of a SOP class the server does not know (a vendor's private class, a later edition's), kept as sent; off by default, and --accept-unknown-classes=false turns it off |
+| `--accept-unknown-syntaxes` | bool |  | also take a store in a transfer syntax the server does not know (a vendor's private one), kept as sent and never de-identified: a receiver that de-identifies quarantines such a file it cannot read; off by default |
 | `--allow-aet-from` | stringArray |  | admit the caller that gives this Calling AE Title and connects from this range, written TITLE@CIDR, such as PRISMA1@10.20.0.0/24; repeat for more |
 | `--allow-from` | stringArray |  | admit callers connecting from this address range in CIDR form, such as 10.20.0.0/24, with any AE title; repeat for more |
 | `--any-caller` | bool |  | admit every caller that reaches the port; a receiver is open to everyone only when this says so |
@@ -1945,9 +1978,12 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--allow-identifying-labels` | bool |  | keep a naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them |
 | `--as-received` | bool |  | archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it |
 | `--deface` | string |  | whether the face and ears of head MR and CT series it archives are removed: off; on, a series that cannot be is archived as it came with the reason; required, such a series is held (deface_failed), and so is an RT Structure Set drawn on a defaced series; follow, the default, takes the tenant's setting deface. Off or on where the tenant requires defacing is the installation's admin's to set |
 | `--forward-to` | stringArray |  | the name of a sender of the tenant to send each reception to when it is archived; repeat for more senders, and --forward-to "" on set stops forwarding |
+| `--join-archived` | bool |  | file an application's result (a segmentation, a structured report, a secondary capture) in the archived study it names, keeping the archive's study, series, instance and frame of reference UIDs it references and taking the study's patient and study values, instead of making a new study of it; only at a receiver that de-identifies, and a key that sees only de-identified data cannot set it. Off by default; --join-archived=false turns it off |
+| `--join-unknown` | string |  | with --join-archived, what becomes of a file that names no study the receiver can join it to (none archived, one archived as received, or an instance the tenant holds): refuse, the default, holds it (join_refused) and tells the sender it failed; new-study files it as a new study, its UIDs remapped |
 | `--namespace` | string |  | the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two patients of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data |
 | `--naming-extract` | stringArray |  | read named parts the templates use out of an attribute, written ATTRIBUTE=PATTERN with an RE2 pattern that matches the whole value, such as 'PatientComments=(?P<subject>[^^]+)\^(?P<visit>.+)'; ATTRIBUTE?=PATTERN gives empty parts when the attribute is missing or does not match; repeat for up to 8 |
 | `--naming-patient` | string |  | the template of a new patient's label, such as pat-{#PatientIdentity} (the Patient ID with its issuer, the default) or sub-{subject} |
@@ -1995,7 +2031,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--rejection-before-storage` | string |  | how long a note's reference to an instance not archived yet waits for it, 0s to 24h (default 1h) |
-| `--rejection-caller` | stringArray |  | apply the rejection notes (IHE IOCM) of the caller written TITLE@CIDR or @CIDR, or for stow a key id; never an AE title alone; any --rejection-* flag sets the whole rejection policy; repeat for more (at most 64) |
+| `--rejection-caller` | stringArray |  | apply the rejection notes (IHE IOCM) of the caller written TITLE@CIDR or @CIDR, TITLE+sha256:DIGEST or +sha256:DIGEST for the client certificate it proves itself with over TLS (the receiver needs --tls-client-ca-file), or for stow a key id; never an AE title alone; any --rejection-* flag sets the whole rejection policy; repeat for more (at most 64) |
 | `--rejection-scope` | string |  | which instances a note may hide: receiver, those that arrived through this receiver (default), or tenant |
 | `--rejection-title` | stringArray |  | a rejection title the receiver applies: quality, patient-safety, worklist, retention or withdrawn (or its code, such as 113001); a note of any other title is archived as a document; repeat for more |
 
@@ -2073,6 +2109,7 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this comp
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--allow-identifying-labels` | bool |  | preview a rule that puts a value identifying a person into the labels of a receiver that archives as received, as saving it with this flag would allow |
 | `--naming-extract` | stringArray |  | read named parts the templates use out of an attribute, written ATTRIBUTE=PATTERN with an RE2 pattern that matches the whole value, such as 'PatientComments=(?P<subject>[^^]+)\^(?P<visit>.+)'; ATTRIBUTE?=PATTERN gives empty parts when the attribute is missing or does not match; repeat for up to 8 |
 | `--naming-patient` | string |  | the template of a new patient's label, such as pat-{#PatientIdentity} (the Patient ID with its issuer, the default) or sub-{subject} |
 | `--naming-preset` | string |  | start from a ready-made rule, by name (nopacs receiver naming presets lists them with their templates); comes alone |
@@ -2123,6 +2160,8 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--accept-unknown-classes` | bool |  | also take a C-STORE of a SOP class the server does not know (a vendor's private class, a later edition's), kept as sent; off by default, and --accept-unknown-classes=false turns it off |
+| `--accept-unknown-syntaxes` | bool |  | also take a store in a transfer syntax the server does not know (a vendor's private one), kept as sent and never de-identified: a receiver that de-identifies quarantines such a file it cannot read; off by default |
 | `--allow-aet-from` | stringArray |  | admit the caller that gives this Calling AE Title and connects from this range, written TITLE@CIDR, such as PRISMA1@10.20.0.0/24; repeat for more |
 | `--allow-from` | stringArray |  | admit callers connecting from this address range in CIDR form, such as 10.20.0.0/24, with any AE title; repeat for more |
 | `--any-caller` | bool |  | admit every caller that reaches the port; a receiver is open to everyone only when this says so |
@@ -2157,10 +2196,13 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--allow-identifying-labels` | bool |  | keep a naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them |
 | `--as-received` | bool |  | archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it |
 | `--deface` | string |  | whether the face and ears of head MR and CT series it archives are removed: off; on, a series that cannot be is archived as it came with the reason; required, such a series is held (deface_failed), and so is an RT Structure Set drawn on a defaced series; follow, the default, takes the tenant's setting deface. Off or on where the tenant requires defacing is the installation's admin's to set |
 | `--default-naming` | bool |  | return to the default naming rule, which carries no value the sender gave |
 | `--forward-to` | stringArray |  | the name of a sender of the tenant to send each reception to when it is archived; repeat for more senders, and --forward-to "" on set stops forwarding |
+| `--join-archived` | bool |  | file an application's result (a segmentation, a structured report, a secondary capture) in the archived study it names, keeping the archive's study, series, instance and frame of reference UIDs it references and taking the study's patient and study values, instead of making a new study of it; only at a receiver that de-identifies, and a key that sees only de-identified data cannot set it. Off by default; --join-archived=false turns it off |
+| `--join-unknown` | string |  | with --join-archived, what becomes of a file that names no study the receiver can join it to (none archived, one archived as received, or an instance the tenant holds): refuse, the default, holds it (join_refused) and tells the sender it failed; new-study files it as a new study, its UIDs remapped |
 | `--namespace` | string |  | the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two patients of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data |
 | `--naming-extract` | stringArray |  | read named parts the templates use out of an attribute, written ATTRIBUTE=PATTERN with an RE2 pattern that matches the whole value, such as 'PatientComments=(?P<subject>[^^]+)\^(?P<visit>.+)'; ATTRIBUTE?=PATTERN gives empty parts when the attribute is missing or does not match; repeat for up to 8 |
 | `--naming-patient` | string |  | the template of a new patient's label, such as pat-{#PatientIdentity} (the Patient ID with its issuer, the default) or sub-{subject} |
@@ -2209,7 +2251,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 |---|---|---|---|
 | `--no-rejections` | bool |  | remove the rejection policy: every rejection note is then archived as a document |
 | `--rejection-before-storage` | string |  | how long a note's reference to an instance not archived yet waits for it, 0s to 24h (default 1h) |
-| `--rejection-caller` | stringArray |  | apply the rejection notes (IHE IOCM) of the caller written TITLE@CIDR or @CIDR, or for stow a key id; never an AE title alone; any --rejection-* flag sets the whole rejection policy; repeat for more (at most 64) |
+| `--rejection-caller` | stringArray |  | apply the rejection notes (IHE IOCM) of the caller written TITLE@CIDR or @CIDR, TITLE+sha256:DIGEST or +sha256:DIGEST for the client certificate it proves itself with over TLS (the receiver needs --tls-client-ca-file), or for stow a key id; never an AE title alone; any --rejection-* flag sets the whole rejection policy; repeat for more (at most 64) |
 | `--rejection-scope` | string |  | which instances a note may hide: receiver, those that arrived through this receiver (default), or tenant |
 | `--rejection-title` | stringArray |  | a rejection title the receiver applies: quality, patient-safety, worklist, retention or withdrawn (or its code, such as 113001); a note of any other title is archived as a document; repeat for more |
 
@@ -2488,7 +2530,7 @@ Delete the studies due under a rule, exactly as a preview listed them
 
 Usage: `nopacs retention dispose <tenant> --rule NAME --reason TEXT (--preview | --confirm TOKEN) [--study PATIENT/STUDY ...] [--max-studies N] [--wait] [flags]`
 
-In an assistant ([over MCP](../use/mcp.md)): the tool `manage_retention`.
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (acts in bulk); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2611,6 +2653,7 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destinat
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--allow-identifying-labels` | bool |  | keep an archive rule's naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them |
 | `--force` | bool |  | run a profile version that was not tried or whose trial held files; needs --force-reason |
 | `--force-reason` | string |  | why the activation is forced; audited |
 
@@ -2625,6 +2668,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_routes`.
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--activate` | bool |  | make the receiver run the new version at once |
+| `--allow-identifying-labels` | bool |  | keep an archive rule's naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them |
 | `--comment` | string |  | why the version is made, at most 1024 bytes on one line |
 | `--exists-ok` | bool |  | when the receiver's latest version holds these same rules and comment (and, with --activate, is the one it runs), answer it, make no version and exit 0 |
 | `--force` | bool |  | with --activate, run a profile version that was not tried or whose trial held files; needs --force-reason |
@@ -3593,6 +3637,14 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
 | `--all` | bool |  | fetch every item, page after page |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 
+#### `nopacs transfer provenance`
+
+Show where instances of a tenant came from, when a transfer put them there
+
+Usage: `nopacs transfer provenance <tenant> <sop-uid>...`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
+
 #### `nopacs transfer show`
 
 Show one transfer: where it goes, its step and how many instances are in each state
@@ -3862,7 +3914,8 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.
 Exit codes: 0 done, 1 failed, 2 wrong usage, 3 refused, 4 not found, 5 a state
 that forbids the change, 8 already exists, 9 unavailable (a database or a
 storage does not answer; a retry may help), 10 data loss (archived data found
-missing or damaged).
+missing or damaged), 11 key rotate only finished an earlier rotation and added
+no version.
 
 Flags every command takes:
 
@@ -3903,7 +3956,7 @@ Usage: `nopacs-server backup restore FILE | --reconcile-only [flags]`
 | `--s3-endpoint` | stringArray |  | URL=URL: move an S3 endpoint the installation lists, and every S3 storage at it, to another, a copy's (repeatable) |
 | `--scratch-schema` | string |  | the Postgres schema the catalog of a tenant on Postgres is rebuilt in |
 | `--skip-object-check` | bool |  | do not ask each object the rebuilt catalog names for its size on its storage; run a scrub instead |
-| `--take-over` | bool |  | take a storage over even when its owner record names another installation or tenant, a later generation than the backup's (or the restored database's), or a record that database did not write there, or when it holds none where that database wrote one; for another installation's, only when its claim is known to be stale |
+| `--take-over` | bool |  | take a storage over even when its owner record names another installation or tenant, a later generation than the backup's (or the restored database's), or a record that database did not write there, or when it holds none where that database wrote one; for another installation's, only when its claim is known to be stale; it also skips the three-minute watch for a running server's liveness record |
 
 #### `nopacs-server backup verify`
 
@@ -3938,6 +3991,7 @@ Usage: `nopacs-server key rotate [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--json` | bool |  | print one JSON document of what the rotation did instead of the text, for a script |
 | `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
 
 #### `nopacs-server key status`
@@ -3977,6 +4031,7 @@ Usage: `nopacs-server serve [flags]`
 | `--log-syslog-facility` | string | `local0` | the syslog facility: kern, user, daemon, auth, authpriv, local0 to local7 and the others of RFC 5424 (NOPACS_LOG_SYSLOG_FACILITY) |
 | `--log-syslog-transport` | string | `tls` | tls, tcp or udp (NOPACS_LOG_SYSLOG_TRANSPORT) |
 | `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
+| `--migrate-timeout` | duration | `30m0s` | how long one tenant's database migration may run before it is rolled back and the tenant is failed |
 | `--tls-cert` | string |  | the PEM file of the network listener's certificate |
 | `--tls-key` | string |  | the PEM file of the certificate's private key |
 

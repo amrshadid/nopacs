@@ -387,6 +387,10 @@ type StorageSwitched struct {
 	Refusal string `json:"refusal"`
 	// SwitchGeneration is the primary's after the event.
 	SwitchGeneration int64 `json:"switch_generation"`
+	// CountsWithheld is set on the copy told to a key that may not read the
+	// totals, whose counts were cleared. It is never stored: the event
+	// written holds the counts.
+	CountsWithheld bool `json:"-"`
 }
 
 // EventType implements EventPayload.

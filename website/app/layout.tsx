@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import '@fontsource-variable/inter';
 import '@fontsource-variable/inter/wght-italic.css';
 import type { Metadata, Viewport } from 'next';

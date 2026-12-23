@@ -14,7 +14,9 @@ import (
 	"path"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 )
@@ -143,6 +145,36 @@ type Dialect struct {
 	// read of the applied table that decides what to apply is made inside
 	// one, so two processes cannot both decide to apply the same file.
 	BeginLocked func(ctx context.Context, db *sql.DB) (*sql.Tx, error)
+	// Reported returns what the database itself said when it refused a
+	// statement (its error message and code), or "" when err is not the
+	// database's own verdict: a lost connection, whose text may name an
+	// address, is never given. It is given the failed file's own text, to tell a
+	// name the file wrote from a value read out of a row. A nil Reported gives no cause. It is what lets
+	// an operator read why a migration failed without the server's log.
+	Reported func(err error, sql string) string
+}
+
+// maxReported bounds the database's text kept in a failed migration's message,
+// so the reason stays one short line in the tenant's state.
+const maxReported = 200
+
+// migrationFailed returns the failure of migration m: its name, then the
+// database's own verdict d.Reported gives, if any, on one line.
+func migrationFailed(d Dialect, m Migration, err error) error {
+	msg := "migration " + m.Name + " failed"
+	if d.Reported != nil {
+		if text := d.Reported(err, m.SQL); text != "" {
+			text = strings.Join(strings.Fields(text), " ")
+			if len(text) > maxReported {
+				text = text[:maxReported]
+				for len(text) > 0 && !utf8.ValidString(text) {
+					text = text[:len(text)-1]
+				}
+			}
+			msg += ": " + text
+		}
+	}
+	return fault.Wrap(fault.Internal, err, msg)
 }
 
 // applied is one row of the table of applied migrations.
@@ -210,12 +242,12 @@ func step(ctx context.Context, db *sql.DB, d Dialect, migrations []Migration) (v
 			return 0, false, unavailable(err, "the migration lock cannot be released")
 		}
 		if _, err := db.ExecContext(ctx, m.SQL); err != nil {
-			return 0, false, fault.Wrap(fault.Internal, err, "migration "+m.Name+" failed")
+			return 0, false, migrationFailed(d, m, err)
 		}
 		return m.Version, false, record(ctx, db, d, m)
 	}
 	if _, err := tx.ExecContext(ctx, m.SQL); err != nil {
-		return 0, false, fault.Wrap(fault.Internal, err, "migration "+m.Name+" failed")
+		return 0, false, migrationFailed(d, m, err)
 	}
 	if _, err := tx.ExecContext(ctx, d.InsertApplied, m.Version, m.Name, m.Sum[:], time.Now().UnixMicro()); err != nil {
 		return 0, false, fault.Wrap(fault.Internal, err, "migration "+m.Name+" cannot be recorded")

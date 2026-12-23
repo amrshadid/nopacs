@@ -128,7 +128,9 @@ type AuditEntry struct {
 	// What each method's comment says it records, beside the object: a
 	// database type, a scope, a previous and a new role, the filters of a
 	// listing, the fields a change of configuration replaced before and
-	// after. Keys are short lowercase words. Values are never a secret.
+	// after. Keys are short lowercase words. Values are never a secret. The
+	// reads of a download carry download, with the id the client sent in the
+	// Nopacs-Download header.
 	Details map[string]string `protobuf:"bytes,11,rep,name=details,proto3" json:"details,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// The real cause of a refusal or a failure, in words for the admin who
 	// reads the log, such as "key expired" or "tenant database does not
@@ -145,7 +147,17 @@ type AuditEntry struct {
 	Seq int64 `protobuf:"varint,14,opt,name=seq,proto3" json:"seq,omitempty"`
 	// True when a signed checkpoint covers the entry, so a change to it would
 	// be found by AuditSealService's verify.
-	Sealed        bool `protobuf:"varint,15,opt,name=sealed,proto3" json:"sealed,omitempty"`
+	Sealed bool `protobuf:"varint,15,opt,name=sealed,proto3" json:"sealed,omitempty"`
+	// The run the caller said the request belongs to, in the request header
+	// Nopacs-Client-Run (an assistant's session, a pipeline's run): 1 to 128
+	// bytes of printable ASCII, a request with any other value refused as
+	// invalid. It is the caller's claim, never checked and never used to
+	// judge access, a grant, the mask or a refusal: it helps an admin find
+	// a run's entries, and proves nothing of who made them, which key_id
+	// says. Empty when none was sent, and for an entry whose method's own
+	// details left it no room. It is kept among the entry's details as
+	// client_run, which details leaves out here.
+	ClientRun     string `protobuf:"bytes,16,opt,name=client_run,json=clientRun,proto3" json:"client_run,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -283,6 +295,13 @@ func (x *AuditEntry) GetSealed() bool {
 		return x.Sealed
 	}
 	return false
+}
+
+func (x *AuditEntry) GetClientRun() string {
+	if x != nil {
+		return x.ClientRun
+	}
+	return ""
 }
 
 // ListAuditEntriesRequest asks for a page of one log.
@@ -508,7 +527,7 @@ var File_nopacs_v1_audit_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_audit_proto_rawDesc = "" +
 	"\n" +
-	"\x15nopacs/v1/audit.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15nopacs/v1/scope.proto\"\x98\x04\n" +
+	"\x15nopacs/v1/audit.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15nopacs/v1/scope.proto\"\xb7\x04\n" +
 	"\n" +
 	"AuditEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12.\n" +
@@ -527,7 +546,9 @@ const file_nopacs_v1_audit_proto_rawDesc = "" +
 	"\x06reason\x18\f \x01(\tR\x06reason\x12\x12\n" +
 	"\x04read\x18\r \x01(\bR\x04read\x12\x10\n" +
 	"\x03seq\x18\x0e \x01(\x03R\x03seq\x12\x16\n" +
-	"\x06sealed\x18\x0f \x01(\bR\x06sealed\x1a:\n" +
+	"\x06sealed\x18\x0f \x01(\bR\x06sealed\x12\x1d\n" +
+	"\n" +
+	"client_run\x18\x10 \x01(\tR\tclientRun\x1a:\n" +
 	"\fDetailsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xba\x03\n" +

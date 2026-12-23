@@ -188,8 +188,7 @@ operator role on the tenant is needed.`,
 			}
 			return messageOut(a, res, func(w io.Writer) error {
 				// Tab-separated, one object a line, for a script to read.
-				if _, err := fmt.Fprintf(w, "# %d of %d objects of %s\nkey\tsize\tsha256\trevision\tpatient\tstudy\tseries\n",
-					len(res.GetObjects()), res.GetPopulation(), output.Clean(args[1])); err != nil {
+				if _, err := io.WriteString(w, sampleHeader(res, args[1])); err != nil {
 					return err
 				}
 				for _, o := range res.GetObjects() {
@@ -205,4 +204,12 @@ operator role on the tenant is needed.`,
 	cmd.Flags().Int64Var(&count, "count", 200, "how many instances to sample, 1 to 10000")
 	cmd.Flags().Int64Var(&seed, "seed", 0, "a seed for the draw, so the same sample can be drawn again")
 	return cmd
+}
+
+// sampleHeader is the first lines of "replica verify": the sample's size,
+// of how many objects of storage, and the columns. A population the server
+// withheld (counts_withheld) reads 0: it is said withheld, never "of 0".
+func sampleHeader(res *v1.VerifySampleResponse, storage string) string {
+	return fmt.Sprintf("# %d of %s objects of %s\nkey\tsize\tsha256\trevision\tpatient\tstudy\tseries\n",
+		len(res.GetObjects()), output.Count(res.GetPopulation(), res.GetCountsWithheld()), output.Clean(storage))
 }

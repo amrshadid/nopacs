@@ -38,9 +38,10 @@ func (a *app) newKey() *cobra.Command {
 		`A key is a credential held by a person or a system. A key has no rights of its
 own: grants give it roles (see "nopacs grant"). Only the local operator may
 reinstate the keys a restore suspended. A key's secret is shown once, when it
-is made or rotated, and cannot be shown again.`,
+is made or rotated, and cannot be shown again. "key blocks" lists the
+addresses and keys blocked for failed calls, and "key unblock" lifts one.`,
 		a.newKeyCreate(), a.newKeyList(), a.newKeyShow(), a.newKeyRevoke(), a.newKeyRotate(), a.newKeyExtend(), a.newKeySet(), a.newKeyReinstate(),
-		a.newKeyRequest(), a.newKeyRequests(), a.newKeyApprove(), a.newKeyRefuse())
+		a.newKeyRequest(), a.newKeyRequests(), a.newKeyApprove(), a.newKeyRefuse(), a.newKeyBlocks(), a.newKeyUnblock())
 }
 
 // keyDetails writes one key as labeled lines: its rules and its successor
@@ -268,6 +269,9 @@ installation itself is --installation-role.`,
 			return nil
 		}),
 	}
+	setFieldFlags(cmd, "", fieldFlags{
+		"expire_after": {"expires"}, "never_expire": {"no-expiry"}, "networks": {"network"}, "client_cert_sha256": {"client-cert", "client-cert-sha256"},
+	})
 	cmd.Flags().StringVar(&out, "out", "", "save the key in this new file, readable only by you, instead of printing it; a file already there is refused")
 	cmd.Flags().StringVar(&holder, "holder", "", "who holds the key: a person or a system, at most 256 bytes (required)")
 	cmd.Flags().StringArrayVar(&roles, "role", nil, "a role the key is made with: reader, writer, operator or admin (what each allows: nopacs help roles); repeat for more grants")

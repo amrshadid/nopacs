@@ -210,15 +210,16 @@ var publicCodingSchemeUIDs = map[string]string{
 const standardRoot = "1.2.840.10008."
 
 // remapUIDValue remaps each UID of a value of VR UI, values separated by
-// backslashes (PS3.5 6.4), keeping the registered ones and the empty ones.
-// It returns the new value and the originals it replaced.
-func remapUIDValue(key []byte, value string) (string, []string) {
+// backslashes (PS3.5 6.4), keeping the registered ones, the empty ones and
+// those of archived (Reception.Archived), which are the archive's own. It
+// returns the new value and the originals it replaced.
+func remapUIDValue(key []byte, value string, archived map[string]bool) (string, []string) {
 	parts := strings.Split(value, `\`)
 	var replaced []string
 	for i, p := range parts {
 		p = strings.Trim(p, "\x00 ")
 		parts[i] = p
-		if p == "" || Registered(p) {
+		if p == "" || Registered(p) || archived[p] {
 			continue
 		}
 		parts[i] = RemapUID(key, p)

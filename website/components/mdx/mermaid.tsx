@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 'use client';
 // Renders a ```mermaid code block of the docs as a diagram, in the site's
 // light or dark theme. From the renderer Fumadocs documents

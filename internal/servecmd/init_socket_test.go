@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/localsock"
-	"github.com/amrshadid/nopacs/internal/server"
 )
 
 // TestInitRefusesALongSocketPath guards init on a data directory whose
@@ -26,9 +26,9 @@ func TestInitRefusesALongSocketPath(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(parent) })
 	dir := filepath.Join(parent, strings.Repeat("d", localsock.MaxPathLength))
 	_, err = run(t, nil, "init", "--data-dir", dir)
-	want := localsock.CheckPath(server.SocketPath(dir))
+	want := localsock.CheckPath(installation.SocketPath(dir))
 	if want == nil {
-		t.Fatalf("the test's path %q is not too long", server.SocketPath(dir))
+		t.Fatalf("the test's path %q is not too long", installation.SocketPath(dir))
 	}
 	if fault.KindOf(err) != fault.Invalid || err.Error() != want.Error() || !strings.Contains(err.Error(), "use a data directory with a shorter path") {
 		t.Errorf("init on a long path: %v, want %v", err, want)

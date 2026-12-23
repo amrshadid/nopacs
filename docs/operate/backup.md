@@ -256,7 +256,7 @@ one; the file is written on the host:
 docker run --rm --user "$(id -u nopacs)" \
   -v /etc/nopacs/backup.key:/key:ro -v /etc/nopacs/ca.pem:/ca.pem:ro \
   -v /var/backups/nopacs:/backups \
-  --entrypoint nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2 backup create \
+  --entrypoint nopacs ghcr.io/amrshadid/nopacs:1.0.0 backup create \
   --server https://archive.example.org:8443 --key-file /key --ca-file /ca.pem \
   --out /backups/nopacs-$(date -u +%Y-%m-%dT%H%M%SZ).backup
 ```
@@ -318,9 +318,10 @@ live storages.
 >    no place listed is one a live installation writes; its own output lists
 >    the places again.
 >
-> A replica, or a primary with replicas, cannot be pointed at a copy: restore
-> such an installation only where the originals cannot be reached, with the
-> copies at the same paths and endpoints. The run that shows each case, and
+> A replica and a primary with replicas are pointed at copies the same way,
+> by a restore and by `--reconcile-only`. A restore that would take a storage
+> a running server of the same installation still writes refuses: see
+> [A running server's storages](#a-running-servers-storages). The run that shows each case, and
 > the drill that proves a restore whole (counts, digests and the audit
 > checkpoint), are in [Keep the restore away from the live
 > storages](#keep-the-restore-away-from-the-live-storages) and [Prove a
@@ -428,7 +429,12 @@ What it does, in order:
    build's, then writes the places given by `--directory-root`,
    `--s3-endpoint` and `--s3-bucket` into it.
 3. **Reads every storage's owner record** of every tenant, writing nothing
-   ([When `--take-over` is needed](#when---take-over-is-needed)). A tenant one
+   ([When `--take-over` is needed](#when---take-over-is-needed)), and the
+   liveness record beside each one it would take: one its server wrote as it
+   stopped cleanly is taken at once; any other this installation wrote for
+   the tenant, whatever its time, is watched for three minutes, and one
+   renewed meanwhile refuses the restore ([A running server's
+   storages](#a-running-servers-storages)). A tenant one
    of whose storages carries another installation's record (handed off by an
    export and imported there after the backup) is not reconciled: it is left
    *fenced* in the master, with the record's words as its reason, serving no
@@ -698,19 +704,25 @@ original installation's storage was byte for byte as before (one SHA-256 over
 every file), and the original installation, started again, served the tenant
 (`State: ready`, 2 patients).
 
-A replica, or a primary with replicas, cannot be pointed at a copy (the
-restore refuses before writing anything): restore such an installation where
-the originals cannot be reached, with the copies mounted at the same paths and
-endpoints. What happens when a restore reads an original, seen in the run:
+A replica and a primary with replicas are pointed at copies the same way: the
+copy holds the same objects, and the replica stays a replica of its primary.
+With `--reconcile-only` the same flags move the S3 storages' rows in the
+databases the site restored, all of one tenant's in one write judged on
+where they end (two storages may swap buckets), after every owner record
+and liveness record has been read at the copies and the reconcile's
+marker written. What happens when a restore reads an
+original, seen in the run:
 
-- **The original reachable at the restore, no flag given.** The restore reads
-  it silently and takes its owner record one generation further (`storage main
-  taken over at owner generation 1`). The original installation, started again,
-  then serves nothing of the tenant: `State: fenced`, reason `the storage main's
-  owner record is at generation 1, past the 0 this tenant's database holds: a
-  restore or an import since took the storage over`. Bringing it back takes
-  `nopacs-server backup restore --reconcile-only --take-over` on it (which
-  suspends every key and rebuilds the catalog), then `nopacs tenant reclaim`.
+- **The original reachable at the restore, no flag given, its server
+  stopped.** (A running one refuses the restore: [A running server's
+  storages](#a-running-servers-storages).) The restore reads it and takes its owner record one generation
+  further (`storage main taken over at owner generation 1`). The original
+  installation, started again, then serves nothing of the tenant: `State:
+  fenced`, reason `the storage main's owner record is at generation 1, past
+  the 0 this tenant's database holds: a restore or an import since took the
+  storage over`. Bringing it back takes `nopacs-server backup restore
+  --reconcile-only --take-over` on it (which suspends every key and rebuilds
+  the catalog), then `nopacs tenant reclaim`.
 - **The original reachable later.** A restored installation whose copy sat at
   the original's path, started later where that path reaches the original
   storage, is fenced, and the original storage is left as it was. When the
@@ -747,6 +759,57 @@ endpoints. What happens when a restore reads an original, seen in the run:
   from then on), check the places with `--dry-run` first, and keep the
   originals out of reach of the restored installation for as long as it
   runs.
+
+### A running server's storages
+
+An owner record cannot say whether the installation that wrote it still runs:
+a backup restored on another host carries the same installation id and key
+file, and the live storage's record agrees with the backup. So a running
+server rewrites a second record on each storage of each tenant it serves,
+`meta/.owner-alive.json`, once a minute, on a timer of its own: the
+installation, the tenant, a run id drawn when the server started, a counter
+that moves at each write, the time, and a MAC under the key file. A tenant
+is renewed while its last check of the owner records let this installation
+write and it is ready (or moved, still read); a fenced tenant's server
+stops renewing it, and so does a server whose tenant database stops
+answering, until it answers again. A server that stops cleanly (a stop
+signal, once it has drained its requests) writes each record a last time,
+marked stopped, within five seconds. A scrub leaves the key alone.
+
+Before a restore (or `--reconcile-only`) takes a storage whose owner record
+agrees with the database, without `--take-over`, it reads that record. One
+marked stopped is taken at once: the last server stopped cleanly, and one
+started again writes a running record, which its own check of the owner
+records follows. Any other one this installation wrote for the tenant (the
+last server crashed, was killed, or could not write its last record) is
+read again three minutes later, whatever time it carries: only its bytes are compared, so the
+clocks of the two hosts need not agree. A restore that finds one therefore
+waits up to three minutes once, for all its storages together, and only
+when the last server did not stop cleanly: three
+renewal periods, so that a renewal made late by a slow storage or a busy
+host is still seen. Changed, the record is a running server's, and the run
+refuses before writing anything (a reconcile told to read copies reads the
+records at the copies, its marker and settings not yet written):
+
+```text
+backup: the tenant lab cannot be reconciled with its storages: the storage main is written by a running
+server of this installation: its liveness record (run 01K..., renewed at 2026-12-21T10:00:00Z) was renewed
+again, at 2026-12-21T10:01:00Z, while the restore watched it for 180 seconds. ...
+```
+
+Unchanged, or absent, or not made under this key file, it is a stopped
+server's, and the storage is taken as before. `--dry-run` lists the record
+under `liveness:` and does not wait. `--take-over` skips the
+watch: give it only when no server writes the storage.
+
+What stays weak: a server that crashed or was killed less than three
+minutes before the restore still looks live, and the restore refuses until
+it is run again; a
+server paused for longer than the watch (a suspended virtual machine), or
+whose tenant database was down through it, looks stopped (the record is
+advice; the owner record's generation stays the only fence, so the live
+tenant is then fenced, as before). Each renewal is one small write per
+storage per tenant per minute: on S3, 1,440 PUT requests a day per storage.
 
 ### Restore and check
 
@@ -847,10 +910,10 @@ or digest (a third-party S3 image did), and the rehearsal must be repeatable
 with the same bytes.
 
 ```sh
-for i in ghcr.io/amrshadid/nopacs:0.1.0-rc.2 postgres:17 "$S3_IMAGE" alpine:3.20; do
+for i in ghcr.io/amrshadid/nopacs:1.0.0 postgres:17 "$S3_IMAGE" alpine:3.20; do
   docker image inspect -f '{{.Id}} {{.Os}}/{{.Architecture}} {{index .RepoTags 0}}' "$i"
 done
-docker save -o rehearsal-images.tar ghcr.io/amrshadid/nopacs:0.1.0-rc.2 postgres:17 "$S3_IMAGE" alpine:3.20
+docker save -o rehearsal-images.tar ghcr.io/amrshadid/nopacs:1.0.0 postgres:17 "$S3_IMAGE" alpine:3.20
 ```
 
 The run's images (the nopacs image was built from the checkout with `make
@@ -987,7 +1050,7 @@ these mounts:
 ```sh
 alias rehearse='docker run --rm --network rehearsal -e MASTER_DB -e SSL_CERT_FILE=/ca/ca.crt \
   -v rehearsal-ca:/ca:ro -v rehearsal-keys:/keys:ro -v rehearsal-backup:/backup:ro \
-  -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2'
+  -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:1.0.0'
 export MASTER_DB="postgres://nopacs:$MASTER_PASSWORD@postgres:5432/nopacs?sslmode=disable"
 ```
 
@@ -1039,7 +1102,7 @@ Make it readable again (`chmod 0444`), then restore and serve:
 rehearse backup restore /backup/nopacs.backup --data-dir /var/lib/nopacs --key-file /keys/nopacs.key \
   --master-env MASTER_DB --scratch-schema rebuild
 docker run -d --name rehearsal-nopacs --network rehearsal -e MASTER_DB -e SSL_CERT_FILE=/ca/ca.crt \
-  -v rehearsal-ca:/ca:ro -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2 serve --master-env MASTER_DB
+  -v rehearsal-ca:/ca:ro -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:1.0.0 serve --master-env MASTER_DB
 alias restored='docker exec rehearsal-nopacs nopacs'
 ```
 
@@ -1102,14 +1165,18 @@ MASTER_DB='postgres://...' nopacs-server backup restore --reconcile-only \
 No backup file is read. The installation must be in place: the key file in the
 data directory (or `--key-file`), the master where the data directory or
 `--master-env` says, and each tenant's database at the address the master holds
-for it. The flags are those of a restore, without the file. Of those that
-point at copies, only `--directory-root` (a disk mounted elsewhere than
-before) and `--leave-storage` are taken: `--s3-endpoint` and `--s3-bucket` are
-refused before anything is read, since the databases a site restored hold
-their catalog and an S3 storage that holds files is not moved by its row. A
-reconcile given `--directory-root` leaves its marker before it writes the new
-root, so a run stopped after it (a storage's owner record refused, say)
-leaves a data directory the server refuses until the reconcile is run again. Each object is checked by its size
+for it. The flags are those of a restore, without the file, those that point
+at copies included: `--directory-root` (a disk mounted elsewhere than before),
+`--s3-endpoint` and `--s3-bucket` (a bucket copied, or the same objects behind
+another endpoint), and `--leave-storage`. An S3 storage's row is moved in the
+tenant's database by a write only a reconcile makes, which moves a storage
+that holds files, a replica and a primary with replicas: the copy holds the
+objects the restored catalog names. A reconcile given any of them first
+reads every storage at its copy, writing nothing: a storage's owner record
+refused there, or a liveness record a running server renews, stops it with
+the installation as it was. Only then does it leave its marker and write
+the new places, so a run stopped after that leaves a data directory the
+server refuses until the reconcile is run again. Each object is checked by its size
 after the rebuild as after a restore, with `--skip-object-check` to leave it
 out.
 
@@ -1393,14 +1460,15 @@ imports the tenant without those values, and nothing that held one runs without 
 |---|---|---|
 | A sender's credential | turns the sender off | `nopacs sender update TENANT NAME --credential-file FILE --enabled` |
 | A node's credential | keeps the node and its sign-in; a retrieve from it is refused | `nopacs node update TENANT NAME --credential-file FILE` |
-| A webhook's credential | pauses the webhook | `nopacs webhook update TENANT NAME --credential-file FILE`, then `nopacs webhook resume` |
+| A webhook's credential | pauses the webhook, as `credential left out`: a resume is refused until the credential is given again or removed | `nopacs webhook update TENANT NAME --credential-file FILE` (or `--no-credential`), then `nopacs webhook resume` |
 | A webhook's secret | pauses the webhook and puts a secret nobody holds in its place | `nopacs webhook rotate TENANT NAME --overlap 0s`, then `nopacs webhook resume` |
 | A retrieve's selection | cancels the retrieve | `nopacs node retrieve` with the studies |
 | A commitment request | ends it as undelivered | the device asks again |
 | A worklist step | removes the step | `nopacs worklist create TENANT --file STEP.json` |
 
-A webhook that lost both is resumed only after both are given: resumed without its credential,
-it calls the FHIR server without one. The output names each value with its command, the import's
+A webhook that lost both is resumed only after both are given. A resume before its credential is
+given again, or removed with `--no-credential`, or the webhook taken out of the FHIR server mode,
+is refused (`FAILED_PRECONDITION`), so it never calls the FHIR server without one. The output names each value with its command, the import's
 audit entry lists them, and the tenant's own log holds an entry for each. The tenant's naming, UID
 and date secrets and the credentials of its storages are never left out: an export in which one of
 them does not open is refused with the flag too.
@@ -1567,9 +1635,10 @@ state is `fenced` and the reason names the storage and why. What to do:
 - **A restore reads the storages where they were, unless told.** A storage not
   named by `--directory-root`, `--s3-endpoint` or `--s3-bucket` is read where
   the backup names it, and a test restore on a machine that reaches it takes it
-  over and fences the live installation. A replica, or a primary with replicas,
-  cannot be pointed at a copy at all, and a reconcile in place takes only
-  `--directory-root`: an S3 storage that holds files is not moved by its row
+  over and fences the live installation, unless that installation's server
+  is running: its liveness record then refuses the restore, after a watch
+  of up to three minutes (none when that server stopped cleanly). A server
+  paused for longer than that is not seen
   ([Keep the restore away from the live storages](#keep-the-restore-away-from-the-live-storages)).
 - **A restore asks each object its size, not its bytes.** An object missing or
   of another size is found and recorded; one changed in place at the same size

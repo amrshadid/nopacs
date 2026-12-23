@@ -4,6 +4,7 @@ package servecmd_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -121,8 +122,11 @@ func TestKeyRotateCommand(t *testing.T) {
 // TestKeyRotateLeavesATenant guards the command's end when a tenant's
 // database is not there: it prints what it did and fails, unavailable,
 // naming the tenant, so a script does not take it for finished; run again
-// with the file back, it finishes, and says that it added no version and how to
-// replace a key file someone may have seen, which this run did not.
+// with the file back, it finishes, says that it added no version and how to
+// replace a key file someone may have seen, which this run did not, and
+// exits ExitFinishedEarlier with no error line, its JSON saying the same, so
+// a script tells it from a rotation that added a version without reading the
+// text.
 func TestKeyRotateLeavesATenant(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("stopping the real server cleanly needs SIGTERM, which Windows cannot send")
@@ -145,17 +149,86 @@ func TestKeyRotateLeavesATenant(t *testing.T) {
 	if err := os.Rename(path+".away", path); err != nil {
 		t.Fatal(err)
 	}
-	out, err = run(t, nil, "key", "rotate", "--data-dir", dir)
-	if err != nil || !strings.Contains(out, "Finished the rotation to version 2") {
-		t.Fatalf("key rotate with it back: %v\n%s", err, out)
+	var stdout, stderr bytes.Buffer
+	code := servecmd.Run(t.Context(), []string{"key", "rotate", "--data-dir", dir}, servecmd.Env{Stdout: &stdout, Stderr: &stderr, Getenv: func(string) string { return "" }})
+	out = stdout.String()
+	if code != servecmd.ExitFinishedEarlier || stderr.Len() != 0 || !strings.Contains(out, "Finished the rotation to version 2") {
+		t.Fatalf("key rotate with it back exits %d, writes %q to standard error:\n%s", code, stderr.String(), out)
 	}
 	for _, want := range []string{"no version was added", "New download links are signed with version 2", "run key rotate again now: it adds version 3"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("a rotation that added no version does not say %q:\n%s", want, out)
 		}
 	}
-	if out, err = run(t, nil, "key", "rotate", "--data-dir", dir); err != nil || !strings.Contains(out, "Added version 3") {
-		t.Errorf("key rotate run again: %v\n%s", err, out)
+	stdout.Reset()
+	code = servecmd.Run(t.Context(), []string{"key", "rotate", "--data-dir", dir, "--json"}, servecmd.Env{Stdout: &stdout, Stderr: &stderr, Getenv: func(string) string { return "" }})
+	var doc struct {
+		Schema   int      `json:"schemaVersion"`
+		Added    bool     `json:"addedVersion"`
+		Earlier  bool     `json:"finishedEarlier"`
+		Version  uint32   `json:"version"`
+		Older    int64    `json:"valuesOlder"`
+		Left     []string `json:"tenantsLeft"`
+		KeyFile  string   `json:"keyFile"`
+		Resealed *int64   `json:"resealed"`
+	}
+	if code != 0 || json.Unmarshal(stdout.Bytes(), &doc) != nil || doc.Schema == 0 || !doc.Added || doc.Earlier || doc.Version != 3 || doc.Older != 0 ||
+		doc.Left == nil || len(doc.Left) != 0 || doc.KeyFile == "" || doc.Resealed == nil {
+		t.Errorf("key rotate --json run again exits %d and prints %+v:\n%s", code, doc, stdout.String())
+	}
+}
+
+// TestKeyRotateJSONSaysItFinishedEarlier guards the JSON of a rotation that
+// only finished an earlier one: addedVersion false, finishedEarlier true,
+// the version it sealed under, and the exit status ExitFinishedEarlier; and
+// of a rotation that left a tenant: its document on standard output and its
+// error as one JSON line on standard error, in nopacs --json's shape, with
+// the exit status of its kind.
+func TestKeyRotateJSONSaysItFinishedEarlier(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("stopping the real server cleanly needs SIGTERM, which Windows cannot send")
+	}
+	dir := shortDir(t)
+	if _, err := run(t, nil, "init", "--data-dir", dir); err != nil {
+		t.Fatal(err)
+	}
+	hc, stop := serveReal(t, dir)
+	post(t, hc, "/nopacs.v1.TenantService/CreateTenant", `{"name":"lab","databaseType":"DATABASE_TYPE_SQLITE"}`)
+	stop()
+	path := filepath.Join(dir, driver.TenantsDir, "lab.db")
+	if err := os.Rename(path, path+".away"); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := servecmd.Run(t.Context(), []string{"key", "rotate", "--data-dir", dir, "--json"}, servecmd.Env{Stdout: &stdout, Stderr: &stderr, Getenv: func(string) string { return "" }})
+	var failed struct {
+		Schema int `json:"schemaVersion"`
+		Error  struct {
+			Message  string `json:"message"`
+			ExitCode int    `json:"exitCode"`
+			Code     string `json:"code"`
+			Reason   string `json:"reason"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stderr.Bytes(), &failed); err != nil || strings.Count(stderr.String(), "\n") != 1 {
+		t.Fatalf("a rotation that left a tenant writes no one JSON line on standard error (%v):\n%s", err, stderr.String())
+	}
+	if code != 9 || failed.Schema == 0 || failed.Error.ExitCode != 9 || failed.Error.Code != "unavailable" || failed.Error.Reason != "UNAVAILABLE" ||
+		!strings.Contains(failed.Error.Message, "lab") || !strings.Contains(stdout.String(), `"addedVersion": true`) {
+		t.Errorf("a rotation that left a tenant exits %d, writes %+v on standard error and on standard output:\n%s", code, failed, stdout.String())
+	}
+	if err := os.Rename(path+".away", path); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	code = servecmd.Run(t.Context(), []string{"key", "rotate", "--data-dir", dir, "--json"}, servecmd.Env{Stdout: &stdout, Stderr: &stderr, Getenv: func(string) string { return "" }})
+	got := map[string]any{}
+	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
+		t.Fatalf("not one JSON document: %v\n%s", err, stdout.String())
+	}
+	if code != servecmd.ExitFinishedEarlier || stderr.Len() != 0 || got["addedVersion"] != false || got["finishedEarlier"] != true || got["version"] != float64(2) {
+		t.Errorf("exits %d, standard error %q, prints %v", code, stderr.String(), got)
 	}
 }
 

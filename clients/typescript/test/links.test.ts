@@ -1,4 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { describe, expect, it } from "vitest";
+
+import { inspect } from "node:util";
 
 import { makeLinks } from "../src/browser.js";
 import type { NopacsClients } from "../src/core.js";
@@ -30,5 +34,14 @@ describe("makeLinks", () => {
     expect(tokens).toEqual(["", "p2"]);
     const plain = await makeLinks(stub([]), { baseUrl: "https://h:8443", tenant: "t", patientLabel: "s", studyLabel: "e", seriesLabel: "c" });
     expect(plain[0]!.url).toBe("https://h:8443/tenants/t/instances/s/e/c/1.2.1?link=T1");
+  });
+
+  it("keeps the credential URL out of what is printed or serialized, and in `.url`", async () => {
+    const [link] = await makeLinks(stub([]), { baseUrl: "https://h:8443", tenant: "t", patientLabel: "s", studyLabel: "e", seriesLabel: "c" });
+    expect(link!.url).toContain("link=T1");
+    expect(inspect(link)).not.toContain("link=T1");
+    expect(inspect(link)).toContain("<redacted>");
+    expect(JSON.stringify(link)).not.toContain("link=T1");
+    expect(`${JSON.stringify([link])}`).toContain("<redacted>");
   });
 });

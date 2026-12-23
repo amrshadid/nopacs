@@ -127,6 +127,16 @@ func nothingRuns(ctx context.Context, t *testing.T, opened any) {
 	if err != nil || w.State != tenant.WebhookPaused || len(w.SealedCredential) != 0 || len(w.Secrets) != 1 {
 		t.Errorf("the webhook is %s with %d secrets (%v), want it paused with no credential and a new secret", w.State, len(w.Secrets), err)
 	}
+	// Resumed before its credential is given again, it would call its FHIR
+	// server with none: it is held for it.
+	if w.Reason != tenant.WebhookReasonCredentialLeftOut {
+		t.Errorf("the webhook is paused for %q, want %q", w.Reason, tenant.WebhookReasonCredentialLeftOut)
+	}
+	resume := master.AuditEntry{ID: "resume-held", Time: time.Now().UTC().Truncate(time.Microsecond), LocalUser: "test", Method: "Test", Outcome: master.OutcomeDone}
+	if _, err := opened.(tenant.WebhookControls).ResumeWebhook(ctx, "fhir", "", time.Now().UTC(), resume, nil); fault.KindOf(err) != fault.Precondition ||
+		!strings.Contains(fault.Message(err), "credential was left out") {
+		t.Errorf("resuming the webhook without its credential answered %v, want it refused", err)
+	}
 	if j, err := st.Job(ctx, "job-1"); err != nil || j.State != tenant.JobCanceled {
 		t.Errorf("the retrieve is %s (%v), want it canceled", j.State, err)
 	}

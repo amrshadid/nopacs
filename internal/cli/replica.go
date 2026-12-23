@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"strconv"
 
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
@@ -44,7 +43,8 @@ replica, "replica recall" brings objects back from an archive tier, and
 // replicaRow is one replica as a table row.
 func replicaRow(r *v1.ReplicaStatus) []string {
 	return []string{output.Clean(r.GetReplica()), output.Clean(r.GetPrimary()), output.StorageTier(r.GetTier()),
-		strconv.FormatInt(r.GetSeriesInStep(), 10), strconv.FormatInt(r.GetSeriesPending(), 10), strconv.FormatInt(r.GetSeriesDamaged(), 10), lagCell(r)}
+		output.Count(r.GetSeriesInStep(), r.GetCountsWithheld()), output.Count(r.GetSeriesPending(), r.GetCountsWithheld()),
+		output.Count(r.GetSeriesDamaged(), r.GetCountsWithheld()), lagCell(r)}
 }
 
 // lagCell is how long a replica's oldest waiting series has waited.

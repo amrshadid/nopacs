@@ -39,6 +39,10 @@ type CommitmentRequested struct {
 	// Sender names the sender the report goes to on a new association;
 	// empty for one answered on the request's association only.
 	Sender string `json:"sender"`
+	// CountsWithheld is set on the copy told to a key that may not read the
+	// totals, whose counts were cleared. It is never stored: the event
+	// written holds the counts.
+	CountsWithheld bool `json:"-"`
 }
 
 // EventType implements EventPayload.
@@ -84,6 +88,10 @@ type CommitmentAnswered struct {
 	// Committed and Failed count the instances reported each way.
 	Committed int64 `json:"committed"`
 	Failed    int64 `json:"failed"`
+	// CountsWithheld is set on the copy told to a key that may not read the
+	// totals, whose counts were cleared. It is never stored: the event
+	// written holds the counts.
+	CountsWithheld bool `json:"-"`
 }
 
 // EventType implements EventPayload.

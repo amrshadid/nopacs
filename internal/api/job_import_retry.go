@@ -91,7 +91,7 @@ func (s jobService) retryImportJob(ctx context.Context, d access.Decision, p ten
 		return nil, c.failIn(d, st, jobError(err))
 	}
 	c.sendersChanged(req.GetTenant())
-	views := c.newJobViews(p, req.GetTenant())
+	views := c.newJobViews(d, p, req.GetTenant())
 	return &v1.RetryJobResponse{Job: views.message(ctx, ended), Retry: views.message(ctx, retry)}, nil
 }
 

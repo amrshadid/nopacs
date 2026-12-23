@@ -201,6 +201,13 @@ func (t *Tenant) ResolveInstances(ctx context.Context, refs []tenant.InstanceRef
 	return t.sending().ResolveInstances(ctx, refs)
 }
 
+var _ tenant.EverCorrected = (*Tenant)(nil)
+
+// EverCorrected implements tenant.EverCorrected.
+func (t *Tenant) EverCorrected(ctx context.Context, uids []string) (map[string]string, error) {
+	return t.sending().EverCorrected(ctx, uids)
+}
+
 // RelabeledTo implements tenant.Corrections.
 func (t *Tenant) RelabeledTo(ctx context.Context, p label.Path) (tenant.Relabeled, bool, error) {
 	return t.sending().RelabeledTo(ctx, p)

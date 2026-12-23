@@ -106,3 +106,22 @@ func markPackagesGoneUnheld(ctx context.Context, tx SendingTx) error {
 			SELECT 1 FROM instances AS i WHERE i.sop_instance_uid = m.sop_instance_uid
 			AND (packages.transfer_syntax <> '' OR coalesce(i.archived_sha256, i.sha256) = m.sha256)))`)
 }
+
+// endPreparedPackagesSwitched ends, as a switch swaps two storages' places,
+// every package that holds converted copies on either of them, with the
+// reason that the storage was switched: the copies are written to the
+// primary's place only, so after the swap the name they were recorded under
+// points at a place that does not hold them, and a read of one would answer
+// that its bytes are lost instead of why the package ended. The copies
+// themselves are on the place the other name now points at, so each such
+// package's storage name is swapped too, and the removal of an ended
+// package's copies (which reads that name) finds them.
+func (k Sending) endPreparedPackagesSwitched(ctx context.Context, tx SendingTx, primary, replica string) error {
+	if err := endPackages(ctx, tx, tenant.PackageGoneStorageSwitched, `prepared_storage IN (?, ?) AND prepared_removed = ?`,
+		primary, replica, k.D.Bool(false)); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `UPDATE packages SET prepared_storage = CASE prepared_storage WHEN ? THEN ? ELSE ? END
+		WHERE prepared_storage IN (?, ?) AND prepared_removed = ?`, primary, replica, primary, primary, replica, k.D.Bool(false))
+	return err
+}

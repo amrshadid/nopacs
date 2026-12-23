@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -29,11 +30,14 @@ type OwnerClaim struct {
 	// record written is one past it and one past the record found.
 	// HeldWritten is the time the database recorded with it, and Pending
 	// whether it holds it marked pending, with HeldPrevious the time of the
-	// record the pending write replaces (StandingOf).
+	// record the pending write replaces (StandingOf), and HeldTried the
+	// times of the earlier tries of that pending write
+	// (tenant.StorageOwner.Tried).
 	Held         int64
 	HeldWritten  time.Time
 	Pending      bool
 	HeldPrevious time.Time
+	HeldTried    [tenant.MaxOwnerTried]time.Time
 	// Keys authenticates the record written and the record found that names
 	// this installation (secret.Keys).
 	Keys record.OwnerKeyring
@@ -181,7 +185,8 @@ type OwnerStanding int
 // How a record stands against the generation held.
 const (
 	// OwnerAgrees is a record this installation left there: at the
-	// generation held and written at the time the database recorded, or
+	// generation held and written at the time the database recorded (or,
+	// while it is pending, at the time of one of its earlier tries), or
 	// one generation behind a generation held marked pending and written at
 	// the time kept beside the mark, which only a writer stopped between its
 	// database write and its record's write leaves.
@@ -215,7 +220,7 @@ func StandingOf(found record.Owner, held tenant.StorageOwner) OwnerStanding {
 	case found.Generation > held.Generation:
 		return OwnerPast
 	case found.Generation == held.Generation:
-		if !sameTime(found.Written, held.Written) {
+		if !sameTime(found.Written, held.Written) && !triedAt(found.Written, held) {
 			return OwnerElsewhere
 		}
 		return OwnerAgrees
@@ -223,6 +228,13 @@ func StandingOf(found record.Owner, held tenant.StorageOwner) OwnerStanding {
 		return OwnerAgrees
 	}
 	return OwnerBehind
+}
+
+// triedAt says whether held is a write left pending whose earlier tries of
+// the same generation (tenant.StorageOwner.Tried) include one written at t:
+// a try whose answer was lost and that landed after the next was tried.
+func triedAt(t time.Time, held tenant.StorageOwner) bool {
+	return held.Pending && slices.ContainsFunc(held.Tried[:], func(x time.Time) bool { return !x.IsZero() && sameTime(t, x) })
 }
 
 // sameTime says whether two times are one at microseconds, which both
@@ -242,7 +254,7 @@ func (c OwnerClaim) defaultJudge(o record.Owner, decodeErr error) error {
 	case o.Tenant != c.Tenant:
 		return fault.New(fault.Precondition, "the owner record on the storage names another tenant")
 	}
-	switch StandingOf(o, tenant.StorageOwner{Generation: c.Held, Written: c.HeldWritten, Pending: c.Pending, Previous: c.HeldPrevious}) {
+	switch StandingOf(o, tenant.StorageOwner{Generation: c.Held, Written: c.HeldWritten, Pending: c.Pending, Previous: c.HeldPrevious, Tried: c.HeldTried}) {
 	case OwnerPast:
 		return fault.New(fault.Precondition, "the owner record on the storage is at generation "+strconv.FormatInt(o.Generation, 10)+
 			", past the "+strconv.FormatInt(c.Held, 10)+" this tenant's database holds")

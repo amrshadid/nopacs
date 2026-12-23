@@ -23,7 +23,7 @@ const quarantineColumns = `id, reason, details, state, receiver, reception_id, c
 // is written with, the storage and profile version its release named,
 // which only a release writes, and the import job and path of a file an
 // import handed in, which the store writes (sqlkit.ImportHeld).
-const quarantineReadColumns = quarantineColumns + `, release_storage, release_profile, import_job, import_path`
+const quarantineReadColumns = quarantineColumns + `, release_storage, release_profile, import_job, import_path, caller_certificate`
 
 // scanQuarantined reads one row of quarantineReadColumns.
 func scanQuarantined(row interface{ Scan(...any) error }) (tenant.QuarantinedFile, error) {
@@ -39,7 +39,7 @@ func scanQuarantined(row interface{ Scan(...any) error }) (tenant.QuarantinedFil
 		&q.SeriesUID, &q.TransferSyntaxUID, &q.Incoming, &q.ContentKept, &at, &decided, &mode, &q.ReleaseReception,
 		&q.ReleaseReceiver, &q.RejectReason, &q.ReleasedFrom, &q.ReleaseReason, &q.Deidentified, &cause,
 		&q.Device.Manufacturer, &q.Device.Model, &q.Device.Station, &q.ReleaseStorage, &releaseProfile,
-		&q.ImportJob, &q.ImportPath); err != nil {
+		&q.ImportJob, &q.ImportPath, &q.Caller.CertificateSHA256); err != nil {
 		return q, err
 	}
 	_ = cause
@@ -108,6 +108,13 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 		var order []string
 		var importEvents []tenant.EventRecord
 		perReception := map[string]delta{}
+		// The batch's records share one order: none is decided in the
+		// transaction that writes them, so they stand alike against every
+		// decision.
+		traceOrder, err := nextTraceOrder(ctx, tx)
+		if err != nil {
+			return err
+		}
 		for _, q := range files {
 			if q.ReceptionID != "" {
 				if _, seen := perReception[q.ReceptionID]; !seen {
@@ -134,13 +141,14 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 			if err != nil {
 				return err
 			}
-			res, err := tx.ExecContext(ctx, `INSERT INTO quarantine (`+quarantineColumns+`)
-				VALUES (?, ?, ?, 'held', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '', '', '', '', ?, '', ?, ?, ?, ?, ?)
+			res, err := tx.ExecContext(ctx, `INSERT INTO quarantine (`+quarantineColumns+`, trace_order, caller_certificate)
+				VALUES (?, ?, ?, 'held', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '', '', '', '', ?, '', ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT (id) DO NOTHING`,
 				q.ID, string(q.Reason), details, q.Receiver, q.ReceptionID, q.Caller.CallingAETitle, q.Caller.CalledAETitle,
 				q.Caller.Address, q.Size, nullBlob(q.SHA256), nullBlob(q.KeptSHA256), q.SOPClassUID, q.SOPInstanceUID,
 				q.StudyUID, q.SeriesUID, q.TransferSyntaxUID, q.Incoming, boolInt(q.ContentKept), micros(q.Quarantined),
-				q.ReleasedFrom, boolInt(q.Deidentified), q.Cause(), q.Device.Manufacturer, q.Device.Model, q.Device.Station)
+				q.ReleasedFrom, boolInt(q.Deidentified), q.Cause(), q.Device.Manufacturer, q.Device.Model, q.Device.Station, traceOrder,
+				q.Caller.CertificateSHA256)
 			if err != nil {
 				return err
 			}
@@ -233,7 +241,7 @@ func (t *Tenant) ListQuarantined(ctx context.Context, filter tenant.QuarantineFi
 	filter = filter.Folded()
 	binding := t.binding(string(filter.State), string(filter.Reason), filter.Receiver, filter.ReceptionID, filter.StudyUID,
 		filter.SOPInstanceUID, sqlkit.MicrosText(filter.Since), sqlkit.MicrosText(filter.Until), filter.Cause,
-		filter.Device.Manufacturer, filter.Device.Model, filter.Device.Station)
+		filter.Device.Manufacturer, filter.Device.Model, filter.Device.Station, filter.OrCause)
 	pos, err := sqlkit.PageAfterTime(page, listQuarantine, binding)
 	if err != nil {
 		return nil, "", err
@@ -284,12 +292,15 @@ func quarantineQuery(filter tenant.QuarantineFilter, after []any, limit int) (st
 	for _, eq := range []struct{ column, value string }{
 		{"state", string(filter.State)}, {"reason", string(filter.Reason)}, {"receiver", filter.Receiver},
 		{"reception_id", filter.ReceptionID}, {"study_uid", filter.StudyUID}, {"sop_instance_uid", filter.SOPInstanceUID},
-		{"cause", filter.Cause}, {"device_manufacturer", filter.Device.Manufacturer}, {"device_model", filter.Device.Model},
+		{"cause", filter.SoleCause()}, {"device_manufacturer", filter.Device.Manufacturer}, {"device_model", filter.Device.Model},
 		{"device_station", filter.Device.Station},
 	} {
 		if eq.value != "" {
 			where, args = append(where, eq.column+" = ?"), append(args, eq.value)
 		}
+	}
+	if filter.OrCause != "" {
+		where, args = append(where, "(cause = ? OR cause = ?)"), append(args, filter.Cause, filter.OrCause)
 	}
 	if !filter.Since.IsZero() {
 		where, args = append(where, "at >= ?"), append(args, micros(filter.Since))

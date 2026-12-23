@@ -19,7 +19,9 @@ import (
 //  1. Read the reception. One past complete took this step before a crash:
 //     its unit is completed with the unit its state needs.
 //  2. Hold as lost every received file whose incoming copy is gone
-//     (dropLost); the rest go on.
+//     (dropLost), but for a retry's files that the reception it runs again
+//     let go as duplicates; the rest go on. A retry left with only such
+//     files takes the step with the catalog's labels (identifyDuplicates).
 //  3. Read what the catalog holds for the study and its series
 //     (CatalogLabels): a study or series it knows keeps its labels and
 //     storage, so a later arrival lands beside the first. The rest are named
@@ -67,8 +69,12 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 	if err != nil {
 		return err
 	}
-	if groups, err = p.dropLost(ctx, w, r, groups); err != nil {
+	groups, gone, err := p.dropLost(ctx, w, r, groups)
+	if err != nil {
 		return err
+	}
+	if len(groups) == 0 && gone.files > 0 {
+		return p.identifyDuplicates(ctx, w, r)
 	}
 	if len(groups) == 0 {
 		return p.quarantineAll(ctx, w, r)
@@ -196,6 +202,31 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 	p.at("identify.before-step")
 	if _, err := p.step(ctx, w, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify,
 		PatientLabel: patient, StudyLabel: study, Storage: storage, Route: way.choice}); err != nil {
+		return err
+	}
+	p.at("identify.after-step")
+	next := unitFor(kindArchive, r.ID, p.now())
+	return p.complete(ctx, w, &next)
+}
+
+// identifyDuplicates takes the identify step for a retry each of whose
+// files the reception it runs again let go as a duplicate (dropLost): the
+// study is the catalog's, so its labels, storage and route are the ones the
+// catalog holds, and the archive step counts every file a duplicate. The
+// reception ends done, as one whose files were all sent before does,
+// rather than quarantined with nothing held.
+func (p *Pipeline) identifyDuplicates(ctx context.Context, w tenant.Work, r tenant.Reception) error {
+	catalog, err := p.catalogLabels(ctx, r.StudyUID, nil)
+	if err != nil {
+		return err
+	}
+	s := catalog.Study
+	if s == nil {
+		return fault.New(fault.Internal, "a retry's duplicates name a study the catalog does not hold")
+	}
+	p.at("identify.before-step")
+	if _, err := p.step(ctx, w, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify,
+		PatientLabel: s.PatientLabel, StudyLabel: s.StudyLabel, Storage: s.Storage, Route: s.Route.Archived()}); err != nil {
 		return err
 	}
 	p.at("identify.after-step")

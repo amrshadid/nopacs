@@ -5,6 +5,7 @@ package fhir
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -231,5 +232,63 @@ func TestStudyWithoutItsUID(t *testing.T) {
 	}
 	if got := Conditions(testStudy()); len(got) != 2 || got[0] != "urn:dicom:uid|urn:oid:2.25.1" || got[1] != "urn:nopacs:lab:study|pat-01/stu-01" {
 		t.Errorf("conditions: %v", got)
+	}
+}
+
+// TestImagingStudyNamesItsDICOMwebEndpoint guards the study access endpoint:
+// with a DICOMweb root set, the resource holds one contained active Endpoint
+// of connection type dicom-wado-rs, a payload type (required, 1..*) and the
+// exact address, and ImagingStudy.endpoint refers to it as "#dicomweb"; a
+// trailing slash on the root makes no double slash; no root leaves the
+// resource byte for byte as it was, and no series names an endpoint.
+func TestImagingStudyNamesItsDICOMwebEndpoint(t *testing.T) {
+	plain, err := ImagingStudy(testStudy(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(plain), "endpoint") || strings.Contains(string(plain), "contained") {
+		t.Errorf("a study with no root names an endpoint: %s", plain)
+	}
+	for _, base := range []string{"https://archive.example.org/tenants/lab/dicom-web", "https://archive.example.org/tenants/lab/dicom-web/"} {
+		s := testStudy()
+		s.DICOMwebBase = base
+		b, err := ImagingStudy(s, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			Contained []map[string]any `json:"contained"`
+			Endpoint  []map[string]any `json:"endpoint"`
+			Series    []map[string]any `json:"series"`
+		}
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatal(err)
+		}
+		wantEP := `{"address":"https://archive.example.org/tenants/lab/dicom-web",` +
+			`"connectionType":{"code":"dicom-wado-rs","system":"http://terminology.hl7.org/CodeSystem/endpoint-connection-type"},` +
+			`"id":"dicomweb",` +
+			`"payloadType":[{"coding":[{"code":"any","system":"http://terminology.hl7.org/CodeSystem/endpoint-payload-type"}]}],` +
+			`"resourceType":"Endpoint","status":"active"}`
+		ep, _ := json.Marshal(got.Contained)
+		if string(ep) != "["+wantEP+"]" {
+			t.Errorf("base %q: contained\n%s\nwant [%s]", base, ep, wantEP)
+		}
+		if len(got.Endpoint) != 1 || got.Endpoint[0]["reference"] != "#dicomweb" {
+			t.Errorf("base %q: endpoint %v", base, got.Endpoint)
+		}
+		for _, se := range got.Series {
+			if _, ok := se["endpoint"]; ok {
+				t.Errorf("a series names its own endpoint: %v", se)
+			}
+		}
+		// Everything but the endpoint is what the study is without one.
+		var with, without map[string]any
+		_ = json.Unmarshal(b, &with)
+		_ = json.Unmarshal(plain, &without)
+		delete(with, "contained")
+		delete(with, "endpoint")
+		if !reflect.DeepEqual(with, without) {
+			t.Errorf("base %q: the endpoint changed another part of the resource", base)
+		}
 	}
 }

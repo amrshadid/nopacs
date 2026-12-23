@@ -17,7 +17,7 @@ import (
 // refused at negotiation, unless the receiver says it takes it
 // (tenant.DIMSEReceiver, AcceptUnknownClasses and AcceptUnknownSyntaxes). A
 // context of an unknown class is for C-STORE alone: the library answers any
-// other request on it Unrecognized Operation (0211H, PS3.7 C.5.8).
+// other request on it Unrecognized Operation (0211H, PS3.7 C.5.23).
 
 // acceptUnknown sets on scfg what decides the classes and syntaxes the
 // receiver's sets do not hold; nothing for a receiver that takes neither,

@@ -188,3 +188,33 @@ with, while the read works it out when asked, from the arrival's own routing and
 the receiver's present configuration: if the receiver's profile has been changed
 or removed since, the read of an old arrival names the present one, or none. The
 feed's event is the record of what an arrival was de-identified with.
+
+## From Python and TypeScript
+
+A program that waits for a study follows the tenant's feed of settled studies, and stores the cursor of each event it handled. A webhook carries the same event ([webhooks](webhooks.md)). In both blocks `client` is made as the guides' [connect](../api/python.md#connect) section ([in TypeScript](../api/typescript.md#connect)) shows, from the variables of the command line. The full task is in the guides: [Python](../api/python.md#follow-events), [TypeScript](../api/typescript.md#follow-events).
+
+### Python
+
+```python
+from nopacs.v1 import monitor_pb2
+
+for followed in client.follow_events("lab1", types=[monitor_pb2.EVENT_TYPE_STUDY_SETTLED]):
+    settled = followed.event.study_settled
+    if settled.study_label:
+        print("settled", settled.patient_label, settled.study_label, "through", settled.receiver)
+    save_cursor(followed.cursor)
+```
+
+### TypeScript
+
+```ts
+import { EventType } from "nopacs/gen/monitor_pb";
+
+for await (const followed of client.followEvents({ tenant: "lab1", types: [EventType.STUDY_SETTLED] })) {
+  const p = followed.event.payload;
+  if (p.case === "studySettled" && p.value.studyLabel) {
+    console.log("settled", p.value.patientLabel, p.value.studyLabel, "through", p.value.receiver);
+  }
+  await saveCursor(followed.cursor);
+}
+```

@@ -13,6 +13,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -204,7 +205,7 @@ func (s correctionService) DeleteBatch(ctx context.Context, req *v1.DeleteBatchR
 	}
 	c.sendersChanged(req.GetTenant()) // a quiet tenant's job loops start the batch now
 	return &v1.DeleteBatchResponse{Preview: &v1.DeleteBatchPreview{Counts: &v1.CorrectionCounts{Instances: job.Counts.Instances,
-		Bytes: job.Counts.Bytes}}, Job: c.newJobViews(p, req.GetTenant()).message(ctx, job)}, nil
+		Bytes: job.Counts.Bytes}}, Job: c.newJobViews(d, p, req.GetTenant()).message(ctx, job)}, nil
 }
 
 // batchPreviewMessage returns a batch delete's preview as the contract
@@ -296,14 +297,20 @@ func (s correctionService) ListDeleteBatchTargets(ctx context.Context, req *v1.L
 		return nil, c.failIn(d, st, err)
 	}
 	out := &v1.ListDeleteBatchTargetsResponse{Targets: []*v1.DeleteBatchTarget{}}
-	w := withholderFor(ctx, d, p)
+	w := c.correctionWithholder(ctx, d, p, st)
 	for i, t := range ts {
 		if i == page.Limit {
 			out.NextPageToken = batchPageToken(req.GetJobId(), ts[i-1].Ord)
 			break
 		}
-		out.Targets = append(out.Targets, &v1.DeleteBatchTarget{Position: int64(t.Ord), Target: w.target(t.Target), Outcome: batchOutcomes[t.Outcome],
-			CorrectionId: t.Correction, Instances: t.Instances, Bytes: t.Bytes})
+		m := &v1.DeleteBatchTarget{Position: int64(t.Ord), Target: w.target(t.Target), Outcome: batchOutcomes[t.Outcome],
+			CorrectionId: t.Correction, Instances: t.Instances, Bytes: t.Bytes}
+		// A target's counts are a delete's, withheld as its correction's are:
+		// they would tell how much of a withheld row there was.
+		if w.correctionCountsWithheld(tenant.Correction{Kind: record.KindDelete, Target: t.Target}) {
+			m.Instances, m.Bytes, m.CountsWithheld = 0, 0, true
+		}
+		out.Targets = append(out.Targets, m)
 	}
 	c.done(d, st)
 	return out, nil

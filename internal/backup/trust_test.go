@@ -17,8 +17,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
@@ -27,11 +27,11 @@ import (
 var pageAll = master.Page{Limit: 1000}
 
 // takeLock makes dir's parent and takes dir's lock, as a server does.
-func takeLock(dir string) (*server.Lock, error) {
+func takeLock(dir string) (*installation.Lock, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	return server.TakeLock(dir)
+	return installation.TakeLock(dir)
 }
 
 // yearOne is the microseconds of 0001-01-01T00:00:00Z, which a time column
@@ -382,6 +382,36 @@ func TestTakeOwnerChecksTheMAC(t *testing.T) {
 	claim.takeOver = true
 	if gen, err := takeOwner(r.ctx, r.storage, claim, time.Now()); err != nil || gen != 2 {
 		t.Fatalf("a takeover over a forged record: generation %d, %v", gen, err)
+	}
+}
+
+// TestImportNamesItsOwnStoppedImport guards the refusal an import meets on a
+// storage whose owner record this installation signed for the same tenant,
+// as an import stopped half way after it took the storage leaves it: the
+// refusal names that import as the likely cause and what to move aside, not
+// another installation, and --take-over still takes it.
+func TestImportNamesItsOwnStoppedImport(t *testing.T) {
+	r := newRig(t, false)
+	written := time.Now().UTC().Truncate(time.Microsecond)
+	signed, err := record.EncodeOwner(record.Owner{Format: record.Format, Installation: r.id, Tenant: tenantID, Generation: 2, Written: written}, r.keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.storage.Put(r.ctx, layout.OwnerKey, bytes.NewReader(signed)); err != nil {
+		t.Fatal(err)
+	}
+	claim := ownerClaim{installation: r.id, tenantID: tenantID, storage: "main", keys: r.keys, from: "inst-exporting", what: "the export",
+		again: "run the import again with --take-over, so this installation owns it",
+		row:   tenant.StorageOwner{Storage: "main", Generation: 1, Written: written}}
+	_, err = takeOwner(r.ctx, r.storage, claim, time.Now())
+	msg := fault.Message(err)
+	if fault.KindOf(err) != fault.Conflict || !strings.Contains(msg, "this installation wrote it") || !strings.Contains(msg, "stopped half way") ||
+		!strings.Contains(msg, "--take-over") || strings.Contains(msg, "another installation") {
+		t.Fatalf("an import over its own stopped import answered %v", err)
+	}
+	claim.takeOver = true
+	if gen, err := takeOwner(r.ctx, r.storage, claim, time.Now()); err != nil || gen != 3 {
+		t.Fatalf("with --take-over: generation %d, %v", gen, err)
 	}
 }
 

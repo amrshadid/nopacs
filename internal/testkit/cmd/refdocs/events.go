@@ -58,7 +58,9 @@ func renderEvents(root string) (string, error) {
 	b.WriteString("A tenant's events are its live feed: `nopacs tenant watch <tenant>` and `MonitorService.Watch` follow them, and\n" +
 		"`--type` (`types` in the call) keeps only the types named. An event is written in the same transaction as the\n" +
 		"change it reports, and is kept for the tenant's `events.retention`. A client skips an event of a type it does\n" +
-		"not know and takes its cursor, so a type added in a later version breaks no client.\n\n" +
+		"not know and takes its cursor, so a type added in a later version breaks no client. How to follow them (the\n" +
+		"webhook and the feed, order, duplicates, resuming, a masked key's view, the JSON encoding) is in\n" +
+		"[Events](../api/events.md).\n\n" +
 		"An event that names a patient, a study or a series carries their stable ids beside the labels (`patient_id`,\n" +
 		"`study_id`, `series_id`; a move's `from_patient_id` and `to_patient_id`), read from the catalog when the event is\n" +
 		"written: a relabel and a move keep them, so a platform follows the data by them, and an id is empty only when\n" +
@@ -72,7 +74,16 @@ func renderEvents(root string) (string, error) {
 		"opens it again. A tenant whose creation was interrupted and whose database is down when the server starts has no\n" +
 		"event of its own for that: it is seen only through the types below (`TENANT_CHANGED` for its creation and, once\n" +
 		"it is ready or failed, for the change of state), and the status shows it unreachable meanwhile.\n\n" +
-		"| Event type | Number | What it reports |\n|---|---|---|\n")
+		"| Event type | Number | Payload | What it reports |\n|---|---|---|---|\n")
+	msgs, err := readMessages(root)
+	if err != nil {
+		return "", err
+	}
+	payload, err := eventPayloads(msgs)
+	if err != nil {
+		return "", err
+	}
+	var types []string
 	for n := int32(0); int(n) < len(v1.EventType_name); n++ {
 		name, ok := v1.EventType_name[n]
 		if !ok {
@@ -85,7 +96,18 @@ func renderEvents(root string) (string, error) {
 		if !ok || text == "" {
 			return "", fmt.Errorf("%s has no comment in monitor.proto", name)
 		}
-		fmt.Fprintf(&b, "| `%s` | %d | %s |\n", strings.TrimPrefix(name, "EVENT_TYPE_"), n, cell(text))
+		short := strings.TrimPrefix(name, "EVENT_TYPE_")
+		pm, ok := payload[short]
+		if !ok {
+			return "", fmt.Errorf("%s has no payload field in the message Event", name)
+		}
+		types = append(types, short)
+		fmt.Fprintf(&b, "| `%s` | %d | [%s](#%s) | %s |\n", short, n, pm, strings.ToLower(pm), cell(text))
 	}
+	section, err := renderPayloads(types, payload, msgs)
+	if err != nil {
+		return "", err
+	}
+	b.WriteString(section)
 	return b.String(), nil
 }

@@ -15,8 +15,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/servecmd"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
@@ -147,8 +147,8 @@ func TestHalfMadeDirectory(t *testing.T) {
 		remove []string
 		want   string
 	}{
-		{"master only", []string{servecmd.KeyFileName, server.IDFileName}, "init was interrupted before it wrote the key file"},
-		{"key and master, no id", []string{server.IDFileName}, "has a key file but no installation id: init was interrupted"},
+		{"master only", []string{servecmd.KeyFileName, installation.IDFileName}, "init was interrupted before it wrote the key file"},
+		{"key and master, no id", []string{installation.IDFileName}, "has a key file but no installation id: init was interrupted"},
 		{"key and id, no master", []string{servecmd.MasterFileName}, "if init was interrupted, remove"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -175,7 +175,7 @@ func TestHalfMadeDirectory(t *testing.T) {
 		if _, err := run(t, nil, "init", "--data-dir", dir); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Remove(filepath.Join(dir, server.IDFileName)); err != nil {
+		if err := os.Remove(filepath.Join(dir, installation.IDFileName)); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.MkdirAll(filepath.Dir(backup.MarkerPath(dir)), 0o700); err != nil {

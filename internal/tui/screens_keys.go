@@ -173,6 +173,7 @@ func newKeyList(c *ctx) (screen, tea.Cmd) {
 		l.actions = append(l.actions, a)
 	}
 	l.actions = append(l.actions, keyRequestsAction(c)...)
+	l.actions = append(l.actions, blocksAction(c)...)
 	nl, cmd := l.start(c)
 	return nl, cmd
 }

@@ -131,6 +131,10 @@ func (c *Converter) build(method string, e *v1.AuditEntry) (*auditMessage, strin
 		return c.transferBegin(e, r), ""
 	case classReceptionEnded:
 		return c.receptionEnded(e), ""
+	case classStored:
+		return c.stored(e), ""
+	case classGathered:
+		return c.gathered(e), ""
 	case classImport:
 		return c.dataMove(e, evImport, r.action, roleDestination), ""
 	case classExport:
@@ -418,7 +422,7 @@ func (c *Converter) transferEnd(e *v1.AuditEntry) *auditMessage {
 	m := c.newMessage(event(evInstancesTransfer, actRead, e))
 	dst := activeParticipant{Roles: []codedValue{roleDestination}, UserID: token(d["destination"])}
 	m.Participants = []activeParticipant{c.app(false, roleSource), dst, c.requestor(e)}
-	m.Objects = []participantObject{c.jobObject(e, "job")}
+	m.Objects = append(c.retrievedStudies(e), c.jobObject(e, "job"))
 	return m
 }
 

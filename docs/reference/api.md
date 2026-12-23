@@ -122,6 +122,8 @@ AccessService manages keys and the grants that give them roles, and tells a call
 | `ListKeyRequests` | `/nopacs.v1.AccessService/ListKeyRequests` | no | admin on the installation, not masked: a masked key is answered permission denied with the message "a masked key may not make this decision; a person does" | ListKeyRequests answers the key requests, oldest first, without their codes or hashes. |
 | `ApproveKeyRequest` | `/nopacs.v1.AccessService/ApproveKeyRequest` | no | admin on the installation, not masked (as ListKeyRequests) | ApproveKeyRequest makes the key a pending request asks for, with one grant on its tenant, when the code the asker read out matches. |
 | `RefuseKeyRequest` | `/nopacs.v1.AccessService/RefuseKeyRequest` | no | admin on the installation, not masked (as ListKeyRequests) | RefuseKeyRequest refuses one pending request, or every pending one (all_pending), on one tenant or on all, with a reason the asker is shown by KeyRequestStatus. |
+| `ListBlocks` | `/nopacs.v1.AccessService/ListBlocks` | no | admin on the installation | ListBlocks answers the blocks of failed calls running now on the server that answers. |
+| `LiftBlock` | `/nopacs.v1.AccessService/LiftBlock` | no | admin on the installation, not masked (as ListKeyRequests) | LiftBlock ends one block before its time, and forgets the failed calls counted against the same address or key, so the next refusal starts a new count. |
 
 ### AuditService
 
@@ -312,7 +314,7 @@ QuarantineService reviews a tenant's quarantined files.
 |---|---|---|---|---|
 | `ListQuarantinedFiles` | `/nopacs.v1.QuarantineService/ListQuarantinedFiles` | no | reader on the tenant; operator on the tenant to filter by a UID, since looking a file up by an identifier the caller already holds is a search for a person's data | ListQuarantinedFiles answers a tenant's quarantined files, newest first by the time they were quarantined, filtered by state, reason, receiver, reception, time. |
 | `GetQuarantinedFile` | `/nopacs.v1.QuarantineService/GetQuarantinedFile` | no | reader on the tenant; operator on the tenant with include_header, since the header holds what the sender sent, identifying data included | GetQuarantinedFile answers one quarantined file, and its DICOM header when asked for and when one could be read. |
-| `ReleaseQuarantinedFile` | `/nopacs.v1.QuarantineService/ReleaseQuarantinedFile` | no | operator on the tenant; admin on the tenant to name a profile version, since a version decides what leaves a file, as a receiver's does | ReleaseQuarantinedFile runs a held file through the pipeline again, as if it arrived now at the receiver it first came to, or at the receiver the request names. |
+| `ReleaseQuarantinedFile` | `/nopacs.v1.QuarantineService/ReleaseQuarantinedFile` | no | operator on the tenant; admin on the tenant to name a profile version, since a version decides what leaves a file, as a receiver's does; admin on the installation to release a file undefaced (release_undefaced), since only that admin sets the tenant's setting deface | ReleaseQuarantinedFile runs a held file through the pipeline again, as if it arrived now at the receiver it first came to, or at the receiver the request names. |
 | `RejectQuarantinedFile` | `/nopacs.v1.QuarantineService/RejectQuarantinedFile` | no | operator on the tenant | RejectQuarantinedFile removes a held file's bytes from the server, for good, and keeps its record as rejected, with the reason given. |
 | `DecideQuarantinedFiles` | `/nopacs.v1.QuarantineService/DecideQuarantinedFiles` | no | operator on the tenant, never a masked key: a person decides how much of the archive goes at once, and where | DecideQuarantinedFiles releases, or rejects, the held files a filter matches, with the filters of ListQuarantinedFiles, in two calls. |
 
@@ -380,7 +382,7 @@ RetentionService keeps a tenant's rules of how long its data must be kept and wh
 | `UpdateRetentionRule` | `/nopacs.v1.RetentionService/UpdateRetentionRule` | no | admin on the tenant | UpdateRetentionRule changes some fields of a rule: those its update_mask names, and no other. |
 | `DeleteRetentionRule` | `/nopacs.v1.RetentionService/DeleteRetentionRule` | no | admin on the tenant | DeleteRetentionRule removes a rule at once; what it kept is kept until the notice ends, by the clamp (the service says how). |
 | `ListDueStudies` | `/nopacs.v1.RetentionService/ListDueStudies` | no | reader on the tenant | ListDueStudies answers the studies due now, by rule, oldest due first; it changes nothing. |
-| `Dispose` | `/nopacs.v1.RetentionService/Dispose` | no | admin on the tenant | Dispose queues a dispose job (DisposeJob) that deletes due studies of a rule as a preview listed them. |
+| `Dispose` | `/nopacs.v1.RetentionService/Dispose` | no | admin on the tenant, never a masked key: a person decides how much of the archive goes at once | Dispose queues a dispose job (DisposeJob) that deletes due studies of a rule as a preview listed them. |
 | `ConfirmClock` | `/nopacs.v1.RetentionService/ConfirmClock` | no | admin on the scope | ConfirmClock ends a pause of retention for a clock jump, on one tenant or, with the installation as its scope, on every tenant paused. |
 | `PlaceHold` | `/nopacs.v1.RetentionService/PlaceHold` | no | admin on the tenant | PlaceHold places a hold on a patient, a study of it, a series of that, or the whole tenant. |
 | `ReleaseHold` | `/nopacs.v1.RetentionService/ReleaseHold` | no | admin on the tenant | ReleaseHold releases a hold: its record on each primary is rewritten released (each replica's too, or owed), then its row; what it held may then be purged. |
@@ -500,6 +502,7 @@ TransferService copies or moves a patient or a study of a tenant into another te
 | `CreateTransfer` | `/nopacs.v1.TransferService/CreateTransfer` | no | admin on the tenant, and writer on the target tenant, never a masked key: where archived data goes is a person's choice | CreateTransfer previews, or makes, a transfer of a patient or a study of the tenant into another tenant, as a copy or, with move, as a move. |
 | `GetTransfer` | `/nopacs.v1.TransferService/GetTransfer` | no | operator on the tenant | GetTransfer answers one transfer of the tenant: its job, where it goes, its step and how many items are in each state. |
 | `ListTransfers` | `/nopacs.v1.TransferService/ListTransfers` | no | operator on the tenant | ListTransfers answers a page of the tenant's transfers, newest first. |
+| `GetTransferProvenance` | `/nopacs.v1.TransferService/GetTransferProvenance` | no | reader on the tenant | GetTransferProvenance answers where instances of the tenant came from, when a transfer put them there. |
 
 ### WebhookService
 
@@ -531,4 +534,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 32 services and 208 methods.
+The contract has 32 services and 211 methods.

@@ -148,7 +148,11 @@ func ValidateWebhookDelivery(rawURL string, types []EventType, f WebhookFormat, 
 // mode removes the credential held, which nothing else is sent; a change of
 // the URL of a webhook that holds a credential names the credential too,
 // given again or removed, so a credential is never sent where it was not
-// given. A c.IfUpdated not zero that is not w's Updated is StaleETag.
+// given. A c.IfUpdated not zero that is not w's Updated is StaleETag. A
+// webhook held for a credential an import left out
+// (WebhookReasonCredentialLeftOut) becomes a person's pause when c names
+// the credential or the result leaves the FHIR server mode, so it can be
+// resumed.
 func (c WebhookChange) Apply(w Webhook) (Webhook, error) {
 	if err := CheckUpdated("webhook", c.IfUpdated, w.Updated); err != nil {
 		return w, err
@@ -183,6 +187,12 @@ func (c WebhookChange) Apply(w Webhook) (Webhook, error) {
 	}
 	if err := ValidateWebhookDelivery(next.URL, next.EventTypes, next.Format, next.Mode, next.SealedCredential); err != nil {
 		return Webhook{}, err
+	}
+	if w.Reason == WebhookReasonCredentialLeftOut && (slices.Contains(c.Fields, WebhookFieldCredential) || next.Mode != WebhookModeFHIRServer) {
+		// A person has now said what the webhook is sent with: the
+		// credential given again, its removal, or no FHIR server at all. It
+		// stays paused, as a person's pause, until it is resumed.
+		next.Reason = WebhookReasonRequested
 	}
 	return next, nil
 }

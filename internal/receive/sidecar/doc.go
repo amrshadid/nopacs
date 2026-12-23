@@ -90,7 +90,11 @@
 // series (each "" when the catalog holds none), the study's routing when it
 // chose anything, the values the catalog keeps from the files' headers (the
 // study's study date, the series' modality, series description and series
-// number, each left out when the catalog holds none), and the times of the
+// number, each left out when the catalog holds none), what removing the face
+// did to the series when the catalog holds a record of it ("defacing":
+// "defaced", the "reason" it was not, the "method" and the fit's
+// "head_overlap", "mask_in_view" and "voxels_changed"; left out otherwise),
+// and the times of the
 // first and the latest commit into the series, in UTC to the microsecond. Every
 // value of the header is the catalog's after the commit that wrote it. Each
 // line then also has, after the fields of version 2 and in this order (each

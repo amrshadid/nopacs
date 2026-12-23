@@ -3,6 +3,7 @@
 
 import http.client
 import json
+import logging
 import os
 import secrets
 import time
@@ -31,6 +32,16 @@ _MAX_WAIT = 120.0
 # The account of up to 500 instances is a few hundred KiB; a longer answer is not read further.
 _MAX_ANSWER = 4 << 20
 _BLOCK = 1 << 20
+
+_log = logging.getLogger("nopacs")
+
+
+def _wait_reason(header: Optional[str]) -> str:
+    """Why the server asked for a wait: its reason token (lowercase) when it sent one, else "busy" (429 or a 503 with none)."""
+    if header is not None and header.strip():
+        return header.strip().lower()[:64]
+    return "busy"
+
 
 #: A file to store: a path, or the bytes of a Part 10 file held in memory.
 File = Union[str, "os.PathLike[str]", bytes, bytearray, memoryview]
@@ -328,6 +339,7 @@ def store(
     max_bytes: int = DEFAULT_MAX_BYTES,
     max_waits: int = DEFAULT_MAX_WAITS,
     sleep=time.sleep,
+    on_wait=None,
 ) -> StoreResult:
     """Store DICOM Part 10 files through ``POST /tenants/<tenant>/dicom-web/studies``; see ``Client.store``."""
     if max_parts < 1 or max_bytes < 1 or max_waits < 0:
@@ -336,6 +348,7 @@ def store(
         raise Error(grpc.StatusCode.UNAUTHENTICATED, "this client was made without a key: only health() can be called")
     path = "/tenants/" + urllib.parse.quote(tenant, safe="") + "/dicom-web/studies"
     result = StoreResult()
+    warned = False
     for batch in _batches(files, max_parts, max_bytes):
         waits = 0
         while True:
@@ -357,7 +370,15 @@ def store(
                         _CODES[status], f"the server was still busy (HTTP {status}) after {max_waits} waits", request_id
                     )
                 wait = _retry_after(response.getheader("Retry-After"))
-                sleep(min(_DEFAULT_WAIT if wait is None else wait, _MAX_WAIT))
+                seconds = min(_DEFAULT_WAIT if wait is None else wait, _MAX_WAIT)
+                reason = _wait_reason(response.getheader(REFUSAL_REASON_HEADER))
+                if on_wait is not None:
+                    on_wait(reason, seconds)
+                elif not warned:
+                    # One line for the whole call, so a long wait is not silent and a long upload is not flooded.
+                    warned = True
+                    _log.warning("the server asked the store to wait (%s); waiting %gs and sending again", reason, seconds)
+                sleep(seconds)
                 continue
             break
         result.requests += 1

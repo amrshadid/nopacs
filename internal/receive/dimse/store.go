@@ -113,7 +113,7 @@ func (h *handler) HandleCStoreStream(ctx context.Context, req *network.CStoreReq
 		TransferSyntaxUID: transferSyntax, Body: pr,
 	}
 	if info != nil {
-		a.Caller = callerOf(strings.TrimSpace(info.CallingAE), strings.TrimSpace(info.CalledAE), info.RemoteAddr)
+		a.Caller = callerOf(strings.TrimSpace(info.CallingAE), strings.TrimSpace(info.CalledAE), info.RemoteAddr, l.certOn(info))
 		if info.ID != 0 {
 			a.Association = l.associationID(info.ID)
 		}
@@ -151,6 +151,11 @@ func statusOf(out receive.Outcome, werr error) uint16 {
 		return network.StatusUnableToProcess
 	case out.Status == receive.Received && werr == nil:
 		return network.StatusSuccess
+	case out.Status == receive.Failed && out.Reason == receive.ReasonJoinRefused && werr == nil:
+		// A result that names no archived study this receiver joins it to:
+		// the data set does not match what the receiver takes (PS3.4 B.2.3,
+		// A900), kept and held for a person all the same.
+		return network.StatusDataSetNotMatch
 	}
 	return network.StatusOutOfResources
 }

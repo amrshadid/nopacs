@@ -730,3 +730,34 @@ func TestOpenForReadingChangesNothing(t *testing.T) {
 		t.Error("an open for reading made the temporary directory")
 	}
 }
+
+// TestFailedCallsAreCounted guards the count of the directory driver's
+// failures an operator alerts on: a put that fails at a step counts one
+// unavailable call, and a read of a key that holds nothing, which is no
+// failure of the storage, counts none.
+func TestFailedCallsAreCounted(t *testing.T) {
+	calls := func() uint64 {
+		for _, c := range blob.ErrorCounts() {
+			if c.Driver == blob.DriverDirectory && c.Class == blob.FailureUnavailable {
+				return c.Calls
+			}
+		}
+		t.Fatal("the counts hold no directory driver's unavailable calls")
+		return 0
+	}
+	s := openTemp(t)
+	before := calls()
+	if _, err := s.Stat(context.Background(), "no/such"); fault.KindOf(err) != fault.NotFound {
+		t.Fatalf("Stat of a key that holds nothing = %v, want NotFound", err)
+	}
+	if got := calls(); got != before {
+		t.Errorf("a key that holds nothing counted %d failures", got-before)
+	}
+	s.rename = func(*os.Root, string, string) error { return errors.New("broken on purpose") }
+	if _, err := s.Put(context.Background(), "x/y", strings.NewReader("data")); fault.KindOf(err) != fault.Unavailable {
+		t.Fatalf("Put with a failing rename = %v, want Unavailable", err)
+	}
+	if got := calls(); got <= before {
+		t.Errorf("a failed put left the count at %d, from %d", got, before)
+	}
+}

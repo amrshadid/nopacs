@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/amrshadid/nopacs/internal/server"
+	instdir "github.com/amrshadid/nopacs/internal/installation"
 )
 
 // The environment of the other-user test.
@@ -111,7 +111,7 @@ func TestSocketRefusesOtherUser(t *testing.T) {
 	if err := os.Chmod(dir, 0o711); err != nil { //nolint:gosec // G302: the other user must enter it to run the helper.
 		t.Fatal(err)
 	}
-	sock := server.SocketPath(e.dir)
+	sock := instdir.SocketPath(e.dir)
 	run := func() string {
 		cmd := exec.Command("sudo", "-n", "-u", other, "env", otherUserHelperEnv+"="+sock, helper) //nolint:gosec // G204: fixed program, test's own paths.
 		out, err := cmd.CombinedOutput()
@@ -125,7 +125,7 @@ func TestSocketRefusesOtherUser(t *testing.T) {
 		t.Fatalf("with the private directory, the other user got %q, want denied", got)
 	}
 
-	if err := os.Chmod(server.RunDir(e.dir), 0o711); err != nil { //nolint:gosec // G302: opened on purpose, so the peer check is the only guard.
+	if err := os.Chmod(instdir.RunDir(e.dir), 0o711); err != nil { //nolint:gosec // G302: opened on purpose, so the peer check is the only guard.
 		t.Fatal(err)
 	}
 	if err := os.Chmod(sock, 0o777); err != nil { //nolint:gosec // G302: opened on purpose, so the peer check is the only guard.

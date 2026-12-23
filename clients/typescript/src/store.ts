@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { Code } from "@connectrpc/connect";
 import { randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
@@ -7,7 +9,7 @@ import { request as httpsRequest, type RequestOptions } from "node:https";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-import { assertSecure } from "./core.js";
+import { assertSecure, resolveConnection, type NopacsClients } from "./core.js";
 import { NopacsError, REQUEST_ID_HEADER } from "./errors.js";
 import { connectError } from "./export.js";
 
@@ -63,12 +65,19 @@ export interface StoreResult {
   unlisted: number;
 }
 
-/** Options of {@link store}. */
+/**
+ * Options of {@link store}. Name the server either by `client`, the one made
+ * with `createNopacsClient` (its address, key and connection options are
+ * reused), or by `baseUrl` and `key`; what is named here wins over what the
+ * client holds.
+ */
 export interface StoreOptions {
-  /** The server's address, such as `https://nopacs.example.org:8443`. */
-  baseUrl: string;
-  /** The API key, `nopacs_<id>_<secret>`, with the writer role on the tenant or more, listed by one of the tenant's STOW-RS receivers. */
-  key: string;
+  /** The client whose address, key and connection options are used; absent when `baseUrl` and `key` are given. */
+  client?: NopacsClients;
+  /** The server's address, such as `https://nopacs.example.org:8443`; absent when `client` holds it. */
+  baseUrl?: string;
+  /** The API key, `nopacs_<id>_<secret>`, with the writer role on the tenant or more, listed by one of the tenant's STOW-RS receivers; absent when `client` holds it. */
+  key?: string;
   /** The tenant's name. */
   tenant: string;
   /**
@@ -83,6 +92,15 @@ export interface StoreOptions {
   maxBytes?: number;
   /** How many times one request waits and tries again when the server answers 429 or 503; 30 when absent. */
   maxWaits?: number;
+  /**
+   * Called before each wait with the server's reason (`rebuilding`,
+   * `switching`, `busy` when it named none, ...) and the seconds about to be
+   * waited. When absent, one warning per call goes to `console.warn`. A disk
+   * below its reserve is not waited out: it throws a {@link StorageFullError}.
+   * An exception thrown here ends the call: earlier requests stay stored and
+   * the one waited for is not sent again.
+   */
+  onWait?: (reason: string, seconds: number) => void;
   /** Node's own options for the connection, such as `{ ca }` for a private certificate authority, and `{ cert, key }` to present a TLS client certificate to a key bound to one. */
   nodeOptions?: RequestOptions;
   /** Send the key over plain `http:` to a host that is not this machine; off by default. */
@@ -239,8 +257,16 @@ interface Answer {
   body: Buffer;
 }
 
+/** What one request needs of the options, once the server is named. */
+interface Sending {
+  key: string;
+  nodeOptions: RequestOptions | undefined;
+  timeoutMs: number | undefined;
+  signal: AbortSignal | undefined;
+}
+
 /** Sends one request and answers its status, headers and body (at most 4 MiB). */
-function post(url: URL, options: StoreOptions, boundary: string, batch: Sized[]): Promise<Answer> {
+function post(url: URL, options: Sending, boundary: string, batch: Sized[]): Promise<Answer> {
   const { length, body } = parts(batch, boundary);
   return new Promise<Answer>((resolve, reject) => {
     let bodyError: unknown;
@@ -390,10 +416,12 @@ function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInst
  * files of its earlier requests; calling again with the same files is safe, and
  * the archive answers a copy it holds as a duplicate.
  *
- * This uses `node:http`, so it is on `nopacs/node` only.
+ * This uses `node:http` and `node:fs`, so it is on `nopacs/node` only: the
+ * browser entry has no `store`.
  *
  * @example
- * const result = await store({ baseUrl, key, tenant: "lab1", files: ["a.dcm", "b.dcm"] });
+ * const result = await store({ client, tenant: "lab1", files: ["a.dcm", "b.dcm"] });
+ * // or, naming the server again: store({ baseUrl, key, tenant: "lab1", files: [...] })
  * console.log(result.stored.length, "stored,", result.refused.length, "refused");
  */
 export async function store(options: StoreOptions): Promise<StoreResult> {
@@ -403,17 +431,24 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
   if (!Number.isSafeInteger(maxParts) || maxParts < 1 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || !Number.isSafeInteger(maxWaits) || maxWaits < 0) {
     throw new TypeError("maxParts and maxBytes are at least 1, maxWaits at least 0");
   }
-  if (!options.key) throw new TypeError("a key is required");
-  assertSecure(options.baseUrl, options.allowInsecure);
-  const url = new URL(`/tenants/${encodeURIComponent(options.tenant)}/dicom-web/studies`, options.baseUrl);
+  const conn = resolveConnection<RequestOptions>(options);
+  assertSecure(conn.baseUrl, conn.allowInsecure);
+  const sending: Sending = {
+    key: conn.key,
+    nodeOptions: conn.nodeOptions,
+    timeoutMs: options.timeoutMs ?? conn.timeoutMs,
+    signal: options.signal,
+  };
+  const url = new URL(`/tenants/${encodeURIComponent(options.tenant)}/dicom-web/studies`, conn.baseUrl);
   const result: StoreResult = { stored: [], refused: [], requests: 0, unlisted: 0 };
+  let warned = false;
   for await (const batch of batches(options.files, maxParts, maxBytes)) {
     let waits = 0;
     let answer: Answer;
     for (;;) {
       const boundary = `nopacs-${randomBytes(16).toString("hex")}`;
       try {
-        answer = await post(url, options, boundary, batch);
+        answer = await post(url, sending, boundary, batch);
       } catch (err) {
         if (err instanceof NopacsError) throw err;
         if (options.signal?.aborted) throw NopacsError.wrap(err);
@@ -431,6 +466,15 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
         throw new NopacsError(CODES[answer.status]!, `the server was still busy (HTTP ${answer.status}) after ${maxWaits} waits`, requestId);
       }
       const wait = Math.min(retryAfterMs(answer.headers["retry-after"]) ?? DEFAULT_WAIT_MS, MAX_WAIT_MS);
+      const header = answer.headers[REFUSAL_REASON_HEADER];
+      const named = (Array.isArray(header) ? header[0] : header)?.trim().toLowerCase().slice(0, 64);
+      const reason = named ? named : "busy";
+      if (options.onWait) options.onWait(reason, wait / 1000);
+      else if (!warned) {
+        // One line for the whole call, so a long wait is not silent and a long upload is not flooded.
+        warned = true;
+        console.warn(`nopacs: the server asked the store to wait (${reason}); waiting ${wait / 1000}s and sending again`);
+      }
       await new Promise<void>((resolve, reject) => {
         const signal = options.signal;
         const timer = setTimeout(() => {

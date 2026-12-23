@@ -224,6 +224,9 @@ func (q DeleteBatchQueue) Validate() error {
 	if err := validateCorrectionReason("batch's reason", q.Reason); err != nil {
 		return err
 	}
+	if strings.HasPrefix(q.Reason, RejectionReasonPrefix) {
+		return ValidatePersonsReason(q.Reason)
+	}
 	if q.KeyID != "" {
 		if err := master.ValidateID("key id", q.KeyID); err != nil {
 			return err

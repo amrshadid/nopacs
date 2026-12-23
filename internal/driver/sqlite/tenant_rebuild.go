@@ -66,6 +66,7 @@ var shadowOwnTables = []string{
 		content    TEXT NOT NULL
 	) STRICT, WITHOUT ROWID`,
 	fmt.Sprintf(shadowInstancesTable, ""),
+	fmt.Sprintf(shadowDefacingTable, ""),
 }
 
 // shadowInstancesTable holds what the instance search table holds of each
@@ -130,16 +131,18 @@ func (h shadowHost) Open(ctx context.Context, _ string) error {
 		return t.fail(ctx, err, "the rebuild's shadow cannot be attached")
 	}
 	// A shadow whose tables are made (Create makes them with rebuild_state,
-	// in one transaction) but lack the instance rows' table, which an
-	// earlier release did not make, is given it.
+	// in one transaction) but lack the instance rows' table or the series'
+	// defacing table, which an earlier release did not make, is given them.
 	var made int
 	if err := t.p.write.QueryRowContext(ctx, `SELECT count(*) FROM `+shadowSchema+`.sqlite_master WHERE type = 'table' AND name = 'rebuild_state'`).
 		Scan(&made); err != nil {
 		return t.fail(ctx, err, "the rebuild's shadow cannot be read")
 	}
 	if made > 0 {
-		if _, err := t.p.write.ExecContext(ctx, fmt.Sprintf(shadowInstancesTable, shadowSchema+".")); err != nil {
-			return t.fail(ctx, err, "the rebuild's shadow cannot be made")
+		for _, table := range []string{shadowInstancesTable, shadowDefacingTable} {
+			if _, err := t.p.write.ExecContext(ctx, fmt.Sprintf(table, shadowSchema+".")); err != nil {
+				return t.fail(ctx, err, "the rebuild's shadow cannot be made")
+			}
 		}
 	}
 	return nil

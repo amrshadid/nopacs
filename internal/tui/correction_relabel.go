@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
@@ -77,6 +78,9 @@ type relabelPreviewMsg struct {
 	level                    string
 	studies, instances       int64
 	bytes                    int64
+	// withheld says the catalog withheld the target's counts from the key
+	// (counts_withheld), so they are no count.
+	withheld bool
 }
 
 // afterPath is the path with its last label replaced by to.
@@ -91,12 +95,12 @@ func afterPath(path, to string) string {
 func previewRelabel(c *ctx, owner int, tenant, path string, t *v1.CorrectionTarget, to, reason string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		studies, instances, bytes, level, err := holdCovers(ctx, cl, tenant,
+		cv, err := holdCovers(ctx, cl, tenant,
 			&v1.HoldTarget{PatientLabel: t.GetPatientLabel(), StudyLabel: t.GetStudyLabel(), SeriesLabel: t.GetSeriesLabel()})
 		if err != nil {
 			return failMsg{err}
 		}
-		return relabelPreviewMsg{tenant: tenant, path: path, to: to, reason: reason, target: t, level: level, studies: studies, instances: instances, bytes: bytes}
+		return relabelPreviewMsg{tenant: tenant, path: path, to: to, reason: reason, target: t, level: cv.level, studies: cv.studies, instances: cv.instances, bytes: cv.bytes, withheld: cv.withheld}
 	})
 }
 
@@ -112,6 +116,10 @@ func newRelabelPreview(c *ctx, m relabelPreviewMsg) screen {
 				notes:  []string{"the data is copied under the new label, then switched; undo stops a relabel still copying"}}
 			plan.counts = []planCount{{"Studies", m.studies, ""}, {"Instances", m.instances, ""}}
 			plan.bytes, plan.hasBytes = m.bytes, true
+			if m.withheld {
+				plan.counts, plan.hasBytes = nil, false
+				plan.notes = append([]string{"what it changes is " + output.CountsWithheld}, plan.notes...)
+			}
 			return []panelSpec{
 				rowsPanel(c, "The relabel", []pair{{"Level", m.level}, {"Reason", m.reason}}),
 				{title: "What it would change", wide: true, lines: func(inner int) []string { return planLines(c.st, plan, inner) }},
@@ -127,7 +135,7 @@ func newRelabelConfirm(c *ctx, m relabelPreviewMsg) screen {
 		base:    base{c.newID()},
 		heading: "Relabel " + clean(m.path),
 		intro: []string{
-			"This relabels " + clean(m.path) + " as " + clean(afterPath(m.path, m.to)) + ": " + num(m.instances) + " instances are copied, then switched.",
+			"This relabels " + clean(m.path) + " as " + clean(afterPath(m.path, m.to)) + ": " + relabelCopied(m) + " copied, then switched.",
 		},
 		fields:   []formField{{label: lblTypeTarget, hint: m.path}},
 		want:     m.path,
@@ -141,4 +149,13 @@ func newRelabelConfirm(c *ctx, m relabelPreviewMsg) screen {
 		return relabelData(c, f.id, m.tenant, m.target, m.to, m.reason), nil
 	}
 	return f
+}
+
+// relabelCopied words what a relabel copies: its instances, counted, or
+// "its instances" when the catalog withheld the count from the key.
+func relabelCopied(m relabelPreviewMsg) string {
+	if m.withheld {
+		return "its instances are"
+	}
+	return num(m.instances) + " instances are"
 }

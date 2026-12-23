@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/grpchealth/v2"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 )
 
 // Start listens on the local socket and, when asked, on the network, and
@@ -45,7 +46,7 @@ func (s *Server) Start() error {
 		srv := s.newHTTPServer(false)
 		srv.ConnContext = connContext
 		all = append(all, opened{ln: pl, srv: srv})
-		s.log.Info("server: listening on the local socket", "path", SocketPath(s.cfg.DataDir), "peer_check", peerCheck, "directory", dirGuard)
+		s.log.Info("server: listening on the local socket", "path", installation.SocketPath(s.cfg.DataDir), "peer_check", peerCheck, "directory", dirGuard)
 	}
 	if s.cfg.Listen != "" {
 		ln, err := net.Listen("tcp", s.cfg.Listen)

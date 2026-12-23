@@ -106,6 +106,30 @@ func TestRunCountsByThePeersAnswer(t *testing.T) {
 	}
 }
 
+// TestRunNamesThePlannedStudies guards the study participants of a DIMSE
+// retrieve's audit message (PS3.15 A.5.3.7): its entry names each study it
+// planned, by the archive's labels, once each in the order first met, and
+// counts them all; an entry is still valid at the master's bounds.
+func TestRunNamesThePlannedStudies(t *testing.T) {
+	st := &fakeStore{}
+	s := runService(t, st, 1)
+	rv := plannedRetrieval(s, st, 4)
+	paths := [][2]string{{"pat-1", "st-1"}, {"pat-1", "st-2"}, {"pat-1", "st-1"}, {"pat-2", "st-9"}}
+	for i, p := range paths {
+		rv.items[i].path.Patient, rv.items[i].path.Study, rv.items[i].path.Series = p[0], p[1], "se-1"
+	}
+	if err := s.Run(t.Context(), rv, func(it Item) error {
+		it.Done(Outcome{Status: 0x0000, TransferSyntaxUID: explicitLE})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a := st.audits[0]
+	if a.Details[detailStudies] != "pat-1/st-1,pat-1/st-2,pat-2/st-9" || a.Details[detailStudiesTotal] != "3" || a.Validate() != nil {
+		t.Errorf("the retrieve's entry names its studies as %q (%q in all), valid: %v", a.Details[detailStudies], a.Details[detailStudiesTotal], a.Validate())
+	}
+}
+
 // TestRunWaitsForTheLastOutcome guards the end of a retrieve: its job is
 // ended only once the library has reported the outcome of the last
 // instance it took, however long after it was taken that comes, so the

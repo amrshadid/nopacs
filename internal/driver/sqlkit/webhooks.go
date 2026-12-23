@@ -256,6 +256,16 @@ func (k Webhooks) SetWebhook(ctx context.Context, c tenant.WebhookChange, audit 
 				return err
 			}
 		}
+		if next.Reason != stored.Reason {
+			// A hold for a credential left out ends as a person's pause
+			// (tenant.WebhookChange.Apply).
+			if _, err := tx.Exec(ctx, `UPDATE webhooks SET paused_reason = ? WHERE name = ?`, string(next.Reason), c.Name); err != nil {
+				return err
+			}
+			if err := healthEvent(ctx, tx, c.Name, c.Now); err != nil {
+				return err
+			}
+		}
 		if out, err = webhookInTx(ctx, tx, c.Name, ""); err != nil {
 			return err
 		}
@@ -448,6 +458,9 @@ func (k Webhooks) ResumeWebhook(ctx context.Context, name, fromNow string, now t
 		return tenant.Webhook{}, err
 	}
 	return k.control(ctx, "the webhook cannot be resumed", name, now, a, guard, func(tx SendingTx, w tenant.Webhook) (bool, master.AuditEntry, error) {
+		if err := w.ResumeRefusal(); err != nil {
+			return false, a, err
+		}
 		switch {
 		case fromNow != "":
 			_, err := tx.Exec(ctx, `UPDATE webhooks SET cursor = ?, history = ? WHERE name = ?`, fromNow, history, name)
@@ -463,6 +476,18 @@ func (k Webhooks) ResumeWebhook(ctx context.Context, name, fromNow string, now t
 		_, err := tx.Exec(ctx, `UPDATE webhooks SET state = 'active', paused_reason = '', attempt = 0, next_attempt = NULL,
 			consecutive_failures = 0, updated = ? WHERE name = ?`, k.D.Time(tenant.NextUpdated(w.Updated, now)), name)
 		return w.State != tenant.WebhookActive, a, err
+	})
+}
+
+// HoldWebhookCredential implements tenant.WebhookCredentialHolds.
+func (k Webhooks) HoldWebhookCredential(ctx context.Context, name string, now time.Time, audit master.AuditEntry) (tenant.Webhook, error) {
+	return k.control(ctx, "the webhook cannot be held for its credential", name, now, audit, nil, func(tx SendingTx, w tenant.Webhook) (bool, master.AuditEntry, error) {
+		if w.State == tenant.WebhookPaused && w.Reason == tenant.WebhookReasonCredentialLeftOut {
+			return false, audit, nil
+		}
+		_, err := tx.Exec(ctx, `UPDATE webhooks SET state = 'paused', paused_reason = ?, next_attempt = NULL, updated = ? WHERE name = ?`,
+			string(tenant.WebhookReasonCredentialLeftOut), k.D.Time(tenant.NextUpdated(w.Updated, now)), name)
+		return true, audit, err
 	})
 }
 

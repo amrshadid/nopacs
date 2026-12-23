@@ -186,6 +186,22 @@ func (e *Engine) writeEdit(ctx context.Context, c tenant.Correction, targets []t
 			}
 			lines[t.UID], files[t.UID] = line, file
 			cc.Edits = append(cc.Edits, written)
+			if line.DatasetOmitted {
+				bound, err := e.headerBound(ctx)
+				if err != nil {
+					return abandon(reasonStorage, err)
+				}
+				// The line holds no data set, so the transaction would write
+				// an empty row: the row is read here, from the new file.
+				row, _, err := instanceRowOf(ctx, st, written.Line, bound)
+				if err != nil {
+					return abandon(reasonStorage, err)
+				}
+				if cc.InstanceSearch == nil {
+					cc.InstanceSearch = map[string]search.InstanceRow{}
+				}
+				cc.InstanceSearch[t.UID] = row
+			}
 		}
 		var change func(*sidecar.Values)
 		if named {

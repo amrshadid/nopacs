@@ -187,9 +187,10 @@ func TestPathsAreOnlyTheServersOwn(t *testing.T) {
 }
 
 // TestLandSyncsBeforeItAnswers guards the order of a landing's durable
-// steps: the file is synced, then renamed, then its directory synced, all
-// before Land returns. A kill cannot show a missing sync (the page cache
-// survives a killed process); this test does.
+// steps: the file is synced, then renamed, then flushed under its new name
+// (a step that does something on Windows only), then its directory synced,
+// all before Land returns. A kill cannot show a missing sync (the page
+// cache survives a killed process); this test does.
 func TestLandSyncsBeforeItAnswers(t *testing.T) {
 	a, _ := openArea(t)
 	var log []string
@@ -197,8 +198,8 @@ func TestLandSyncsBeforeItAnswers(t *testing.T) {
 	if _, err := a.Land(context.Background(), "dimse", strings.NewReader("bytes"), 10); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(log, ","); got != "sync-file,rename,sync-dir" {
-		t.Fatalf("the steps were %q, want sync-file,rename,sync-dir", got)
+	if got, want := strings.Join(log, ","), "sync-file,rename,sync-new,sync-dir"; got != want {
+		t.Fatalf("the steps were %q, want %s", got, want)
 	}
 }
 
@@ -210,7 +211,7 @@ func TestLandSyncsBeforeItAnswers(t *testing.T) {
 // the disk is in a state a restart handles: nothing, a file being written,
 // or a landed file that is checked again.
 func TestLandAnswersNothingWhenAStepFails(t *testing.T) {
-	for _, step := range []string{"sync-file", "rename", "sync-dir"} {
+	for _, step := range []string{"sync-file", "rename", "sync-new", "sync-dir"} {
 		t.Run(step, func(t *testing.T) {
 			a, _ := openArea(t)
 			FailStep(a, step, errors.New("the disk reported an error"))

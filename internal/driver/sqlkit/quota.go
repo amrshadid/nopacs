@@ -10,7 +10,8 @@ import (
 
 // How a tenant's use is counted against its quota (tenant.Quotas). Three
 // running totals, each changed in the transaction of the change it counts,
-// so a read never sums the catalog or walks a storage:
+// and the bytes of the download packages' converted copies, summed from
+// their members, so a read never sums the catalog or walks a storage:
 //
 //   - what the catalog holds: catalog_totals' instances and the sum of
 //     storage_totals, which every commit and correction already moves;
@@ -19,6 +20,10 @@ import (
 //     are recorded, settled or let go;
 //   - what receptions received and have not decided yet: the receptions
 //     still holding files in the incoming area, a few rows by their index.
+//
+// The converted copies of a package in another transfer syntax are the
+// fourth part: the prepared members of the packages whose bytes are still on
+// a storage, so they count from their writing until their removal is recorded.
 
 // QuotaUse implements tenant.Quotas.
 func (k Sending) QuotaUse(ctx context.Context) (tenant.QuotaUse, error) {
@@ -46,9 +51,11 @@ func (k Sending) QuotaUse(ctx context.Context) (tenant.QuotaUse, error) {
 				FROM receptions WHERE ended = ? OR (state = 'failed' AND retry_reception = '' AND discard_reason = '')),
 			(SELECT coalesce(sum(CASE WHEN bytes_received > bytes_archived + bytes_duplicate + bytes_quarantined
 				THEN bytes_received - bytes_archived - bytes_duplicate - bytes_quarantined ELSE 0 END), 0)
-				FROM receptions WHERE ended = ? OR (state = 'failed' AND retry_reception = '' AND discard_reason = ''))`,
-			[]any{k.D.Bool(false), k.D.Bool(false)}, &u.HeldInstances, &u.HeldBytes, &u.PurgeInstances, &u.PurgeBytes,
-			&u.ReceivingInstances, &u.ReceivingBytes)
+				FROM receptions WHERE ended = ? OR (state = 'failed' AND retry_reception = '' AND discard_reason = '')),
+			(SELECT coalesce(sum(m.size), 0) FROM package_members m JOIN packages p ON p.id = m.package_id
+				WHERE p.prepared_storage <> '' AND p.prepared_removed = ? AND m.prepared = ?)`,
+			[]any{k.D.Bool(false), k.D.Bool(false), k.D.Bool(false), k.D.Bool(true)}, &u.HeldInstances, &u.HeldBytes, &u.PurgeInstances, &u.PurgeBytes,
+			&u.ReceivingInstances, &u.ReceivingBytes, &u.PreparedBytes)
 		return err
 	})
 	return u, err

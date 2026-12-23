@@ -52,6 +52,9 @@ type Decision struct {
 	Index int
 	// Rule is the rule that decides; nil when no rule does.
 	Rule *v1.ExpandedRule
+	// Tier is how specific the deciding rule's selector is; zero when no
+	// rule decides.
+	Tier Tier
 	// Action is what happens to the element: the rule's action, or keep or
 	// remove by the default.
 	Action *v1.ProfileAction
@@ -340,7 +343,7 @@ func (p *Program) decideIn(loc Location, f Facts, from, to int, unnamed v1.Unnam
 			} else if !r.sel.matches(loc) || !allHold(r.when, f) {
 				continue
 			}
-			return Decision{Index: i, Rule: p.expanded.GetRules()[i], Action: r.action, VRs: r.sel.vrs,
+			return Decision{Index: i, Rule: p.expanded.GetRules()[i], Tier: r.sel.tier, Action: r.action, VRs: r.sel.vrs,
 				PatternMatches: matches, PatternOver: over, PatternUnread: unread, Redact: r.redact, Lists: p.listMask[i]}
 		}
 	}

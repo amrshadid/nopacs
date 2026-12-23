@@ -64,8 +64,6 @@ type tenantTransfers struct {
 	st   tenantDB
 	base tenantDB
 	log  *slog.Logger
-	// waits remembers, across passes, since when each job has waited.
-	waits *transfer.Waiting
 	// wake rings when a job is made or resumed (tenantWork.WakeJobs).
 	wake *bell
 }
@@ -120,11 +118,8 @@ func (t *tenantTransfers) work(ctx context.Context, deps *transferDeps, tj tenan
 		return row.ID, err
 	}
 	opener := place.Opener{Values: deps.values, Keys: deps.d.Keys, StaleUploadAge: -1}
-	if t.waits == nil {
-		t.waits = transfer.NewWaiting()
-	}
 	runner, err := transfer.New(transfer.Config{
-		Wait: deps.values.OnTenant(t.st).TransferWait, Waiting: t.waits,
+		Wait:   deps.values.OnTenant(t.st).TransferWait,
 		Source: t.st, SourceID: id,
 		Storages: func(context.Context) (transfer.Storages, func(), error) {
 			s := checkedread.NewStores(opener, tenantID, t.st, t.name).WithCounts(deps.counts)

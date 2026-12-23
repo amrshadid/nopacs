@@ -352,10 +352,14 @@ func (a *app) retentionStatusPairs(rs *v1.RetentionStatus) []output.Pair {
 	if rs.GetClockStep() != nil {
 		step = output.Span(rs.GetClockStep().AsDuration())
 	}
+	due, next := fmt.Sprintf("%d (%d for review, %d held)", rs.GetStudiesDue(), rs.GetStudiesDueReview(), rs.GetStudiesDueHeld()), a.whenOr(rs.GetNextDueTime(), "-")
+	if rs.GetCountsWithheld() {
+		due, next = output.CountsWithheld, output.Withheld
+	}
 	return []output.Pair{
 		{Label: "Rules", Value: strconv.FormatInt(rs.GetRules(), 10)},
-		{Label: "Studies due", Value: fmt.Sprintf("%d (%d for review, %d held)", rs.GetStudiesDue(), rs.GetStudiesDueReview(), rs.GetStudiesDueHeld())},
-		{Label: "Next due", Value: a.whenOr(rs.GetNextDueTime(), "-")},
+		{Label: "Studies due", Value: due},
+		{Label: "Next due", Value: next},
 		{Label: "Last daily pass", Value: a.whenOr(rs.GetLastPassTime(), "-")},
 		{Label: "Next daily pass", Value: a.nextPassText(rs)},
 		{Label: "Paused", Value: paused},

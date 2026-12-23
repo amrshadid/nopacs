@@ -13,6 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/randid"
 )
 
 // This file is the screens of a tenant's dataset snapshots: the list, one
@@ -204,11 +205,19 @@ func newDatasetForm(c *ctx, tenant string) screen {
 		}
 		return cmd
 	}
+	attempt := &struct{ request, key string }{}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		req := &v1.CreateDatasetRequest{Tenant: tenant, Search: f.valueOf(lblDatasetSearch), Level: searchLevelOf(f.valueOf(lblDatasetLevel)), Description: f.valueOf(lblDatasetWhy)}
 		if req.GetSearch() == "" {
 			return nil, fault.New(fault.Invalid, "give the condition that finds what the snapshot holds")
 		}
+		// A form sent again after a lost answer sends the key it sent, so the
+		// server answers the snapshot the first made; the form edited between
+		// is another request and takes a key of its own.
+		if sent := req.GetTenant() + "\x00" + req.GetSearch() + "\x00" + req.GetLevel().String() + "\x00" + req.GetDescription(); sent != attempt.request {
+			attempt.request, attempt.key = sent, randid.Base32(10)
+		}
+		req.IdempotencyKey = attempt.key
 		cl := c.client
 		return c.call(f.id, func(ctx context.Context) tea.Msg {
 			res, err := client.Call(ctx, cl, "dataset snapshot create", func(ctx context.Context) (*v1.CreateDatasetResponse, error) {

@@ -100,7 +100,10 @@ func (a *app) serveMCPHTTP(ctx context.Context, cmd *cobra.Command, f *mcpListen
 	}
 	defer probe.Close()
 	archive := probe.Target()
-	keys, keyPath, err := a.gatewayKeys(f.keyFile)
+	// The lock is taken before the key file is read, so a gateway that
+	// starts while a rotation runs (which holds the same lock) is refused,
+	// rather than run on the keys of before it.
+	keyPath, err := a.gatewayKeyPath(f.keyFile)
 	if err != nil {
 		return err
 	}
@@ -109,6 +112,10 @@ func (a *app) serveMCPHTTP(ctx context.Context, cmd *cobra.Command, f *mcpListen
 		return err
 	}
 	defer unlock()
+	keys, _, err := a.gatewayKeys(keyPath)
+	if err != nil {
+		return err
+	}
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", f.listen)
 	if err != nil {
@@ -184,18 +191,9 @@ func (a *app) serveMCPHTTP(ctx context.Context, cmd *cobra.Command, f *mcpListen
 // private to the person, in the format of the installation's key file,
 // whose key seals the gateway's tokens and client ids with AES-256-GCM.
 func (a *app) gatewayKeys(path string) (*secret.Keys, string, error) {
-	if path == "" {
-		loc, err := contexts.Locate(a.env.Getenv)
-		if err != nil {
-			return nil, "", err
-		}
-		dir := filepath.Dir(loc.Path)
-		if loc.Own {
-			if err := os.MkdirAll(dir, 0o700); err != nil {
-				return nil, "", fault.Wrap(fault.Internal, err, "cannot make the directory "+dir+" for the gateway's secret: "+err.Error())
-			}
-		}
-		path = filepath.Join(dir, gatewaySecretName)
+	path, err := a.gatewayKeyPath(path)
+	if err != nil {
+		return nil, "", err
 	}
 	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
 		if err := secret.CreateKeyFile(path); err != nil {
@@ -205,6 +203,26 @@ func (a *app) gatewayKeys(path string) (*secret.Keys, string, error) {
 	}
 	keys, err := secret.LoadKeyFile(path)
 	return keys, path, err
+}
+
+// gatewayKeyPath returns the path of the gateway's key file: path when
+// given, else gatewaySecretName beside the contexts file, whose directory
+// is made, private to the person, when it is this program's own.
+func (a *app) gatewayKeyPath(path string) (string, error) {
+	if path != "" {
+		return path, nil
+	}
+	loc, err := contexts.Locate(a.env.Getenv)
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Dir(loc.Path)
+	if loc.Own {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return "", fault.Wrap(fault.Internal, err, "cannot make the directory "+dir+" for the gateway's secret: "+err.Error())
+		}
+	}
+	return filepath.Join(dir, gatewaySecretName), nil
 }
 
 // approvalsPath is the file of the table of approvals, beside the gateway's
@@ -224,11 +242,11 @@ func lockApprovals(path string) (func(), error) {
 		return nil, fault.Wrap(fault.Internal, err, "cannot lock "+lockPath+": "+err.Error())
 	}
 	if held {
-		msg := "another nopacs mcp --listen uses the table of approvals " + path
+		msg := "another nopacs mcp --listen, or a nopacs mcp rotate-key, uses the table of approvals " + path
 		if pid := filelock.Holder(lockPath); pid != "" {
 			msg += " (process " + pid + ")"
 		}
-		return nil, fault.New(fault.Conflict, msg+"; stop it first, or give this one another --gateway-key-file (which signs its assistants in apart)")
+		return nil, fault.New(fault.Conflict, msg+"; stop the gateway or wait for the rotation to end, or give this one another --gateway-key-file (which signs its assistants in apart)")
 	}
 	filelock.Mark(f)
 	return func() {

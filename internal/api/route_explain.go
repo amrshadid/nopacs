@@ -263,7 +263,8 @@ func (c *core) archivedFirst(ctx context.Context, p tenant.Pipeline, tenantName 
 		}
 		held = first[0]
 	}
-	src, _, err := c.metadataSource(ctx, p, tenantName, series, path, stores)
+	// The header is read to match routes, never answered.
+	src, _, err := c.metadataSource(ctx, p, tenantName, series, path, stores, false)
 	if err != nil {
 		return archivedInstance{}, err
 	}

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import type { BaseLayoutProps } from 'fumadocs-ui/layouts/shared';
 import { BookOpen, Braces, GitPullRequest, Rocket, ScrollText, SquareTerminal } from 'lucide-react';
 import { Logo } from '@/components/logo';

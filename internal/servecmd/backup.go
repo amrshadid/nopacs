@@ -21,8 +21,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/fileerr"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 )
 
@@ -167,7 +167,7 @@ func runBackupCreate(ctx context.Context, opts Options, dir, masterEnv, out stri
 	if err := checkMade(dir, masterEnv); err != nil {
 		return err
 	}
-	lock, err := server.TakeLock(dir)
+	lock, err := installation.TakeLock(dir)
 	if err != nil {
 		return err
 	}
@@ -200,7 +200,7 @@ func runBackupCreate(ctx context.Context, opts Options, dir, masterEnv, out stri
 	if err := checkKeyFile(ctx, m, dir, keys); err != nil {
 		return err
 	}
-	id, err := server.ReadInstallationID(dir)
+	id, err := installation.ReadInstallationID(dir)
 	if err != nil {
 		return err
 	}
@@ -349,9 +349,18 @@ or storage is read, kept by the restored installation, named in the report
 and in the restore's audit entry. Once any is given, every storage of every
 tenant must be pointed at a copy, or named with --leave-storage
 TENANT/STORAGE to be read where the backup names it; a storage left out is
-refused by name, before anything is written. A replica, or a primary with
-replicas, cannot be pointed at a copy. With --reconcile-only, only
---directory-root and --leave-storage.
+refused by name, before anything is written. A replica and a primary with
+replicas are pointed at copies the same way. With --reconcile-only too.
+
+A running server renews a liveness record beside each storage's owner record
+once a minute. A storage whose owner record the restore would take without
+--take-over, and that holds a liveness record of this installation not
+marked stopped (a server that stops cleanly marks its last one), is
+watched for three minutes, whatever time the record carries, before
+anything is written: renewed meanwhile, it is written by a
+running server of this installation, and the restore refuses, naming it,
+rather than take it and fence that server's tenant. Stop that server, or
+point the restore at copies; give --take-over only when no server writes it.
 
 --dry-run reads the backup with the key file and writes nothing: no data
 directory is made, no database loaded, no owner record written, and each
@@ -420,7 +429,7 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.`,
 	cmd.Flags().StringVar(&keyFile, "key-file", "", "the installation key file the backup was made with; default the data directory's")
 	cmd.Flags().StringVar(&masterEnv, "master-env", "", "the name of an environment variable holding the address of the empty database to restore the master into (with --reconcile-only, of the master the site restored), when it is not SQLite in the data directory")
 	cmd.Flags().StringVar(&scratch, "scratch-schema", "", "the Postgres schema the catalog of a tenant on Postgres is rebuilt in")
-	cmd.Flags().BoolVar(&takeOver, "take-over", false, "take a storage over even when its owner record names another installation or tenant, a later generation than the backup's (or the restored database's), or a record that database did not write there, or when it holds none where that database wrote one; for another installation's, only when its claim is known to be stale")
+	cmd.Flags().BoolVar(&takeOver, "take-over", false, "take a storage over even when its owner record names another installation or tenant, a later generation than the backup's (or the restored database's), or a record that database did not write there, or when it holds none where that database wrote one; for another installation's, only when its claim is known to be stale; it also skips the three-minute watch for a running server's liveness record")
 	cmd.Flags().BoolVar(&reconcileOnly, "reconcile-only", false, "read no backup: reconcile the databases the site restored itself, in place, with the storages")
 	cmd.Flags().StringArrayVar(&roots, "directory-root", nil, "NAME=PATH: read the directory storages under the root NAME at PATH, a copy, and keep reading them there (repeatable)")
 	cmd.Flags().StringArrayVar(&endpoints, "s3-endpoint", nil, "URL=URL: move an S3 endpoint the installation lists, and every S3 storage at it, to another, a copy's (repeatable)")

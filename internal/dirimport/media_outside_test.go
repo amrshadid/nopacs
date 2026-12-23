@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // The variables of the file-set import's outside check, listed in
@@ -28,7 +29,7 @@ func dcmtkTool(t *testing.T, dir, name string, args ...string) string {
 	t.Helper()
 	d := os.Getenv(dcmtkEnv)
 	if d == "" {
-		t.Skip(dcmtkEnv + " is not set; `make check-media` runs this check with dcmtk and pydicom's corpus")
+		testkit.NoDcmtk(t, dcmtkEnv+" is not set; `make check-media` runs this check with dcmtk and pydicom's corpus")
 	}
 	cmd := exec.Command(filepath.Join(d, name), args...) // #nosec G204 G702 -- dcmtk's directory is the operator's own.
 	cmd.Dir = dir

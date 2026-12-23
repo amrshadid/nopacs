@@ -182,6 +182,9 @@ func (l *longSearch) undo(id, before string) {
 	if _, err := l.e.Undo(l.ctx, id, "a mistake", l.audit(), nil); err != nil {
 		l.t.Fatal(err)
 	}
+	// Every search table is what it was, the instances' rows of a long
+	// header included: a correction reads them from the files, not from
+	// lines that hold no data set.
 	if after := l.tables(); after != before {
 		l.t.Errorf("after the undo the search tables hold\n%s\nwant\n%s", after, before)
 	}
@@ -226,6 +229,7 @@ func TestEditOfALongHeaderLeavesNoOldSearchValue(t *testing.T) {
 		l.wantFound("edited", `PatientName == "Third^Patient"`, 1)
 		l.wantFound("edited", `Modality == "MR" and RequestingPhysician absent and SeriesDescription absent`, 1)
 		l.wantNoTrace("edited", "First", "Later")
+		l.wantInstanceRows("edited", before)
 		l.undo(c.ID, before)
 	})
 }
@@ -243,6 +247,7 @@ func TestReviseOfALongHeaderLeavesNoOldSearchValue(t *testing.T) {
 		l.wantFound("run again", `PatientName == "First^Patient"`, 1)
 		l.wantFound("run again", `Modality == "MR" and RequestingPhysician absent and SeriesDescription absent`, 1)
 		l.wantNoTrace("run again", "First described", "First^Physician")
+		l.wantInstanceRows("run again", before)
 		l.undo(c.ID, before)
 	})
 }
@@ -286,6 +291,7 @@ func TestReplaceByALongHeaderLeavesNoOldSearchValue(t *testing.T) {
 		t.Run(fmt.Sprintf("line holds it %v", held), func(t *testing.T) {
 			onBoth(t, func(t *testing.T, pg bool) {
 				l := newLongSearch(t, pg)
+				before := l.tables()
 				path := pathOf(l.s)
 				in := l.held(path)[0]
 				corrected := longInstance(t, 1, "Third")
@@ -309,6 +315,7 @@ func TestReplaceByALongHeaderLeavesNoOldSearchValue(t *testing.T) {
 					t.Fatalf("the replace = %s (%q), %v", c.State, c.StateReason, err)
 				}
 				l.want("replaced", "Third", "First", "Later")
+				l.wantInstanceRows("replaced", before)
 			})
 		})
 	}
@@ -384,7 +391,7 @@ func TestALongRowIsHeldWithoutItsSequences(t *testing.T) {
 		t.Fatal(err)
 	}
 	row, err := searchRow(r.ctx, r.storage, sidecar.Instance{SOPInstanceUID: longSOP + "1", Key: "long.dcm", Size: int64(len(b)),
-		SHA256: sha256Text(sha256.Sum256(b)), DatasetOmitted: true})
+		SHA256: sha256Text(sha256.Sum256(b)), DatasetOmitted: true}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -397,5 +404,25 @@ func TestALongRowIsHeldWithoutItsSequences(t *testing.T) {
 	}
 	if got := search.ExtractExtras(row.Header, []search.Extra{x})["RequestingPhysician"]; !strings.Contains(fmt.Sprint(got), "First^Physician") {
 		t.Errorf("the extra attribute read from the row is %v", got)
+	}
+}
+
+// wantInstanceRows fails when the instance tables hold other than they did
+// in before, a listing of the search tables: a correction changes no
+// attribute of an instance, so the values a long header's instance was found
+// by stay, read from its new file.
+func (l *longSearch) wantInstanceRows(when, before string) {
+	l.t.Helper()
+	only := func(listing string) string {
+		var keep []string
+		for _, line := range strings.Split(listing, "\n") {
+			if strings.HasPrefix(line, search.InstanceTable) {
+				keep = append(keep, line)
+			}
+		}
+		return strings.Join(keep, "\n")
+	}
+	if got := only(l.tables()); got != only(before) {
+		l.t.Errorf("%s: the instance tables hold\n%s\nwant\n%s", when, got, only(before))
 	}
 }

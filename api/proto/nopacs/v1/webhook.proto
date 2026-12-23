@@ -288,8 +288,11 @@ service WebhookService {
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant; also a
   // masked key), invalid, not found (the tenant has no webhook with that
-  // name), precondition (an expired webhook without from_now), unavailable
-  // (the tenant's database does not answer, or the tenant is not ready).
+  // name), precondition (an expired webhook without from_now; a webhook
+  // paused for a credential its tenant's import left out,
+  // WEBHOOK_REASON_CREDENTIAL_LEFT_OUT, until UpdateWebhook gives it again
+  // or removes it), unavailable (the tenant's database does not answer, or
+  // the tenant is not ready).
   rpc ResumeWebhook(ResumeWebhookRequest) returns (ResumeWebhookResponse) {
     option idempotency_level = IDEMPOTENT;
   }
@@ -835,6 +838,16 @@ message WebhookDelivery {
 
   // The cursor of the event the attempt carried (as Event.cursor); opaque.
   string event_cursor = 5;
+
+  // The webhook-id header the attempt carried (Standard Webhooks): the same
+  // on every attempt at one event and for every webhook of the tenant that
+  // delivers it, so a platform matches an attempt here to the delivery it
+  // received and deduplicates by it. Derived from the event's cursor, so a
+  // row of an earlier version has it too. A webhook in the FHIR format
+  // delivers an event of a whole patient as one request for each of its
+  // studies, each with this id and a suffix "-1", "-2" and so on from the
+  // second; the row names the first.
+  string webhook_id = 6;
 }
 
 // ListWebhookDeliveriesRequest asks for a page of a webhook's delivery log.

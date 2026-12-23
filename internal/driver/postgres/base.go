@@ -63,6 +63,20 @@ func (b *base) connect(ctx context.Context, address, name, short string, opts po
 	return nil
 }
 
+// PoolStat reports the pool's connections now: those lent to a call, those
+// idle, all open, the most allowed, and how many times a call found none free
+// and had to wait. All zero for a pool not opened or closed. A pool whose
+// connections are all lent and whose waits keep growing is what a Postgres
+// server with too few connections, or a pool too small for the load, looks
+// like from here.
+func (b *base) PoolStat() (acquired, idle, total, maxConns int32, waits int64) {
+	if b.pool == nil || b.closed.Load() {
+		return 0, 0, 0, 0, 0
+	}
+	s := b.pool.Stat()
+	return s.AcquiredConns(), s.IdleConns(), s.TotalConns(), s.MaxConns(), s.EmptyAcquireCount()
+}
+
 // open fails once the store is closed, with a kind, rather than with pgx's
 // unclassified "closed pool".
 func (b *base) open() error {

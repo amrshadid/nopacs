@@ -7,7 +7,9 @@
 A tenant's events are its live feed: `nopacs tenant watch <tenant>` and `MonitorService.Watch` follow them, and
 `--type` (`types` in the call) keeps only the types named. An event is written in the same transaction as the
 change it reports, and is kept for the tenant's `events.retention`. A client skips an event of a type it does
-not know and takes its cursor, so a type added in a later version breaks no client.
+not know and takes its cursor, so a type added in a later version breaks no client. How to follow them (the
+webhook and the feed, order, duplicates, resuming, a masked key's view, the JSON encoding) is in
+[Events](../api/events.md).
 
 An event that names a patient, a study or a series carries their stable ids beside the labels (`patient_id`,
 `study_id`, `series_id`; a move's `from_patient_id` and `to_patient_id`), read from the catalog when the event is
@@ -24,62 +26,653 @@ opens it again. A tenant whose creation was interrupted and whose database is do
 event of its own for that: it is seen only through the types below (`TENANT_CHANGED` for its creation and, once
 it is ready or failed, for the change of state), and the status shows it unreachable meanwhile.
 
-| Event type | Number | What it reports |
+| Event type | Number | Payload | What it reports |
+|---|---|---|---|
+| `ASSOCIATION_FAILED` | 1 | [AssociationFailed](#associationfailed) | A receiver turned callers away. A caller no rule lists is also audited as dimse.Associate (refused) and logged once a minute per caller; the last such caller is in GetReceiver's refused_lately. |
+| `RECEPTION_STEP` | 2 | [ReceptionStepReached](#receptionstepreached) | A reception reached a step. |
+| `FILE_QUARANTINED` | 3 | [FileQuarantined](#filequarantined) | A file was quarantined. |
+| `QUARANTINE_DECIDED` | 4 | [QuarantineDecided](#quarantinedecided) | A quarantined file was released or rejected. |
+| `RECEIVER_HEALTH` | 5 | [ReceiverHealthChanged](#receiverhealthchanged) | A receiver went up or down, or down for another reason. |
+| `STORAGE_SPACE` | 6 | [StorageSpaceChanged](#storagespacechanged) | A storage became nearly full, or recovered. |
+| `FRAMES_ADDED` | 7 | [FramesAdded](#framesadded) | The pass that gives frame tables to the metadata of series archived before them rewrote a series' metadata, or ended. A masked key's stream carries it only for a series archived de-identified, with that series' own count and the pass's totals (series_done, instances_done) left out as 0: they count the series archived as received too. |
+| `JOB_STEP` | 8 | [JobStepReached](#jobstepreached) | A job was made or reached a state. |
+| `JOB_PROGRESS` | 9 | [JobProgressed](#jobprogressed) | A running job's counts, at most once every 10 seconds per job. |
+| `SENDER_HEALTH` | 10 | [SenderHealthChanged](#senderhealthchanged) | A sender went up or down, or down for another reason. |
+| `SCRUB_FINDING` | 11 | [ScrubFindingChanged](#scrubfindingchanged) | A scrub recorded a finding, or cleared one. |
+| `CATALOG_CHANGED` | 12 | [CatalogChanged](#catalogchanged) | A correction changed what the catalog shows: a delete committed, undone or purged; a relabel or a replace published. |
+| `CATALOG_REBUILT` | 13 | [CatalogRebuilt](#catalogrebuilt) | A rebuild made a new catalog the one in use, or a restore or an import rebuilt it; the first event of a new history. |
+| `REPLICA_BEHIND` | 14 | [ReplicaBehind](#replicabehind) | A replica's lag passed the tenant's replica.lag-alert, or fell back under it. |
+| `STORAGE_SWITCHED` | 15 | [StorageSwitched](#storageswitched) | A switch made a replica the primary (ReplicaService.SwitchStorage), or was refused and every write resumed on the old place. |
+| `HOLD_CHANGED` | 16 | [HoldChanged](#holdchanged) | A hold was placed or released, or found on a storage and made active. |
+| `RETENTION_CLOCK` | 17 | [RetentionClock](#retentionclock) | The tenant's retention was paused for a clock jump, or resumed when an admin confirmed the time. |
+| `QUARANTINE_AGING` | 18 | [QuarantineAging](#quarantineaging) | What the tenant holds in quarantine passed quarantine.warn-age or quarantine.warn-bytes, or is no longer past one of them. |
+| `SENDER_ALLOW_IDENTIFIED` | 19 | [SenderAllowIdentifiedChanged](#senderallowidentifiedchanged) | A sender's allow_identified was set or cleared (SenderService), or a sender was added with it set. |
+| `QUOTA` | 20 | [QuotaChanged](#quotachanged) | What the tenant holds against its storage quota passed quota.warn or reached a bound, or fell back. |
+| `STUDY_MOVED` | 21 | [StudyMoved](#studymoved) | A study was filed under another patient (CorrectionService.Move), or the move was undone. |
+| `PATIENT_MERGED` | 22 | [PatientMerged](#patientmerged) | A patient was merged into another (CorrectionService.Merge), or the merge was undone. |
+| `STUDY_SETTLED` | 23 | [StudySettled](#studysettled) | A reception reached an end (done, quarantined or failed): what the arrival brought, once per arrival (StudySettled). |
+| `WEBHOOK_HEALTH` | 24 | [WebhookHealthChanged](#webhookhealthchanged) | A webhook's state changed (WebhookService): paused, expired or disabled by its delivery or by a person, or active again (WebhookHealthChanged). |
+| `QR_REFUSED` | 25 | [QrRefused](#qrrefused) | A DIMSE receiver refused Query/Retrieve attempts of a caller: one its block does not list, one on plain TCP where the block requires TLS, or one past a per-caller bound (QrRefused). At most one a minute for a caller's refusals of one kind. |
+| `COMMITMENT_REQUESTED` | 26 | [CommitmentRequested](#commitmentrequested) | A DIMSE receiver took a storage commitment request (CommitmentRequested). |
+| `COMMITMENT_ANSWERED` | 27 | [CommitmentAnswered](#commitmentanswered) | A storage commitment ended: its report delivered to its requestor, or given up (CommitmentAnswered). |
+| `COMMITMENT_REFUSED` | 28 | [CommitmentRefused](#commitmentrefused) | A DIMSE receiver refused a storage commitment request (CommitmentRefused). |
+| `WORKLIST_STEP_CREATED` | 29 | [WorklistStepChanged](#workliststepchanged) | A worklist step was made (WorklistStepChanged). |
+| `WORKLIST_STEP_UPDATED` | 30 | [WorklistStepChanged](#workliststepchanged) | A worklist step's attributes were replaced, or its status moved by its MPPS (WorklistStepChanged). |
+| `WORKLIST_STEP_CANCELED` | 31 | [WorklistStepChanged](#workliststepchanged) | A worklist step was canceled (WorklistStepChanged). |
+| `WORKLIST_STEP_REMOVED` | 32 | [WorklistStepRemoved](#workliststepremoved) | A worklist step was removed by retention (WorklistStepRemoved). |
+| `WORKLIST_REFUSED` | 33 | [WorklistRefused](#worklistrefused) | A DIMSE receiver refused worklist or MPPS attempts of a caller (WorklistRefused). At most one a minute for a caller's refusals of one kind. |
+| `MPPS_IN_PROGRESS` | 34 | [MppsChanged](#mppschanged) | A DIMSE receiver took an N-CREATE of an MPPS (MppsChanged). |
+| `MPPS_COMPLETED` | 35 | [MppsChanged](#mppschanged) | An MPPS was completed (MppsChanged). |
+| `MPPS_DISCONTINUED` | 36 | [MppsChanged](#mppschanged) | An MPPS was discontinued (MppsChanged). |
+| `STUDY_COMPLETED` | 37 | [StudyCompleted](#studycompleted) | A completed MPPS's every instance is archived or quarantined: its study is complete (StudyCompleted). |
+| `RETENTION_DUE` | 38 | [RetentionDue](#retentiondue) | A study became due under a retention rule (RetentionDue): once for a study under a rule. |
+| `KEY_CHANGED` | 39 | [KeyChanged](#keychanged) | A key was created, revoked, rotated, its rules changed, extended, suspended, reinstated, or is expiring, expired or blocked, or a key was asked for by a person who holds none (KeyChanged). Only in the installation's feed. |
+| `GRANT_CHANGED` | 40 | [GrantChanged](#grantchanged) | A grant was set or removed (GrantChanged). Only in the installation's feed. |
+| `TENANT_CHANGED` | 41 | [TenantChanged](#tenantchanged) | A tenant was created, removed or its state changed (TenantChanged). Only in the installation's feed. |
+| `CONFIG_CHANGED` | 42 | [ConfigChanged](#configchanged) | A configuration was made, changed or removed (ConfigChanged): in a tenant's feed, the tenant's own; in the installation's feed, the installation's settings and webhooks, and a copy of every tenant's. It names the acting key and its audit entry, so a Watch tells it only to an admin of the tenant or of the installation: a reader's or an operator's stream leaves it out, as a filter leaves out a type. |
+| `MPPS_EXPIRED` | 43 | [MppsChanged](#mppschanged) | An MPPS ended without its study in the archive: removed at mpps.keep before its study was complete (never ended, or completed with an instance it names that never arrived), or completed with every instance accounted for while none of its studies is in the catalog (deleted, or every file held) (MppsChanged). A discontinued MPPS writes none. |
+| `RECEPTION_PROGRESS` | 44 | [ReceptionProgressed](#receptionprogressed) | A reception's counts while it receives or archives, at most once every 5 seconds per reception (ReceptionProgressed). A webhook that names no type is not sent it: it names this type to be. |
+| `TOPICS_CHANGED` | 45 | [TopicsChanged](#topicschanged) | Topics were added to or removed from a patient, a study or a series (TopicsChanged, TopicService): once for each change that added or removed any, and for the patient kept by a merge or an undo that gave it names, and for each row a transfer gave names in its target. |
+| `REJECTION_RECEIVED` | 46 | [RejectionChanged](#rejectionchanged) | A rejection note from a listed caller was archived (RejectionChanged). |
+| `REJECTION_APPLIED` | 47 | [RejectionChanged](#rejectionchanged) | A rejection's targets were matched and their corrections made, with the counts by outcome (RejectionChanged). |
+| `REJECTION_IGNORED` | 48 | [RejectionChanged](#rejectionchanged) | A rejection note was archived as a document, not applied, with the reason (RejectionChanged). |
+| `REJECTION_WITHDRAWN` | 49 | [RejectionChanged](#rejectionchanged) | A rejection was undone, by UndoRejection or a withdrawn note (RejectionChanged). |
+| `REJECTION_EXPIRED` | 50 | [RejectionChanged](#rejectionchanged) | A rejection's pending targets were not archived when before_storage ended (RejectionChanged). |
+| `DOWNLOAD_READY` | 51 | [DownloadChanged](#downloadchanged) | A download package that had to be prepared (a transfer syntax was asked) became ready: its link serves it from now (DownloadChanged). |
+| `DOWNLOAD_EXPIRED` | 52 | [DownloadChanged](#downloadchanged) | A download package reached its expiry without being revoked or gone, told once (DownloadChanged). |
+| `DOWNLOAD_REVOKED` | 53 | [DownloadChanged](#downloadchanged) | A download package's link was revoked, told once (DownloadChanged). |
+| `DOWNLOAD_GONE` | 54 | [DownloadChanged](#downloadchanged) | A download package will never serve: an instance it holds was deleted, replaced, edited or relabeled, or its preparation could not finish. A platform waiting for a package to become ready learns here that it never will (DownloadChanged; the reason is GetPackage's gone_reason). |
+| `STUDY_LINK_MADE` | 55 | [StudyLinkChanged](#studylinkchanged) | A study link was made (StudyLinkChanged). |
+| `STUDY_LINK_REVOKED` | 56 | [StudyLinkChanged](#studylinkchanged) | A study link was revoked, told once (StudyLinkChanged). |
+| `STUDY_LINK_EXPIRED` | 57 | [StudyLinkChanged](#studylinkchanged) | A study link reached its expiry without being revoked, told once (StudyLinkChanged). |
+
+## Payloads
+
+The field named for the event's type holds its payload, and only that one is set. A message here names its
+fields as the contract does; the JSON encoding of a webhook body writes them in camelCase
+([events](../api/events.md#the-json-encoding)).
+
+### AssociationFailed
+
+Carried by `ASSOCIATION_FAILED`. AssociationFailed is a receiver turning callers away. Failures are grouped by receiver, failure and the caller's host address (without its port): the first failure of a group makes an event at once, and further ones in the minute after it are counted and make one event at the end of that minute. When more than 64 distinct hosts fail at one receiver within a minute, the failures of the hosts beyond those 64 are folded into one event at the end of the minute, with caller empty. So a caller trying again and again, or many callers at once, cannot flood the feed.
+
+| Field | Type | Meaning |
 |---|---|---|
-| `ASSOCIATION_FAILED` | 1 | A receiver turned callers away. A caller no rule lists is also audited as dimse.Associate (refused) and logged once a minute per caller; the last such caller is in GetReceiver's refused_lately. |
-| `RECEPTION_STEP` | 2 | A reception reached a step. |
-| `FILE_QUARANTINED` | 3 | A file was quarantined. |
-| `QUARANTINE_DECIDED` | 4 | A quarantined file was released or rejected. |
-| `RECEIVER_HEALTH` | 5 | A receiver went up or down, or down for another reason. |
-| `STORAGE_SPACE` | 6 | A storage became nearly full, or recovered. |
-| `FRAMES_ADDED` | 7 | The pass that gives frame tables to the metadata of series archived before them rewrote a series' metadata, or ended. |
-| `JOB_STEP` | 8 | A job was made or reached a state. |
-| `JOB_PROGRESS` | 9 | A running job's counts, at most once every 10 seconds per job. |
-| `SENDER_HEALTH` | 10 | A sender went up or down, or down for another reason. |
-| `SCRUB_FINDING` | 11 | A scrub recorded a finding, or cleared one. |
-| `CATALOG_CHANGED` | 12 | A correction changed what the catalog shows: a delete committed, undone or purged; a relabel or a replace published. |
-| `CATALOG_REBUILT` | 13 | A rebuild made a new catalog the one in use, or a restore or an import rebuilt it; the first event of a new history. |
-| `REPLICA_BEHIND` | 14 | A replica's lag passed the tenant's replica.lag-alert, or fell back under it. |
-| `STORAGE_SWITCHED` | 15 | A switch made a replica the primary (ReplicaService.SwitchStorage), or was refused and every write resumed on the old place. |
-| `HOLD_CHANGED` | 16 | A hold was placed or released, or found on a storage and made active. |
-| `RETENTION_CLOCK` | 17 | The tenant's retention was paused for a clock jump, or resumed when an admin confirmed the time. |
-| `QUARANTINE_AGING` | 18 | What the tenant holds in quarantine passed quarantine.warn-age or quarantine.warn-bytes, or is no longer past one of them. |
-| `SENDER_ALLOW_IDENTIFIED` | 19 | A sender's allow_identified was set or cleared (SenderService), or a sender was added with it set. |
-| `QUOTA` | 20 | What the tenant holds against its storage quota passed quota.warn or reached a bound, or fell back. |
-| `STUDY_MOVED` | 21 | A study was filed under another patient (CorrectionService.Move), or the move was undone. |
-| `PATIENT_MERGED` | 22 | A patient was merged into another (CorrectionService.Merge), or the merge was undone. |
-| `STUDY_SETTLED` | 23 | A reception reached an end (done, quarantined or failed): what the arrival brought, once per arrival (StudySettled). |
-| `WEBHOOK_HEALTH` | 24 | A webhook's state changed (WebhookService): paused, expired or disabled by its delivery or by a person, or active again (WebhookHealthChanged). |
-| `QR_REFUSED` | 25 | A DIMSE receiver refused Query/Retrieve attempts of a caller: one its block does not list, one on plain TCP where the block requires TLS, or one past a per-caller bound (QrRefused). At most one a minute for a caller's refusals of one kind. |
-| `COMMITMENT_REQUESTED` | 26 | A DIMSE receiver took a storage commitment request (CommitmentRequested). |
-| `COMMITMENT_ANSWERED` | 27 | A storage commitment ended: its report delivered to its requestor, or given up (CommitmentAnswered). |
-| `COMMITMENT_REFUSED` | 28 | A DIMSE receiver refused a storage commitment request (CommitmentRefused). |
-| `WORKLIST_STEP_CREATED` | 29 | A worklist step was made (WorklistStepChanged). |
-| `WORKLIST_STEP_UPDATED` | 30 | A worklist step's attributes were replaced, or its status moved by its MPPS (WorklistStepChanged). |
-| `WORKLIST_STEP_CANCELED` | 31 | A worklist step was canceled (WorklistStepChanged). |
-| `WORKLIST_STEP_REMOVED` | 32 | A worklist step was removed by retention (WorklistStepRemoved). |
-| `WORKLIST_REFUSED` | 33 | A DIMSE receiver refused worklist or MPPS attempts of a caller (WorklistRefused). At most one a minute for a caller's refusals of one kind. |
-| `MPPS_IN_PROGRESS` | 34 | A DIMSE receiver took an N-CREATE of an MPPS (MppsChanged). |
-| `MPPS_COMPLETED` | 35 | An MPPS was completed (MppsChanged). |
-| `MPPS_DISCONTINUED` | 36 | An MPPS was discontinued (MppsChanged). |
-| `STUDY_COMPLETED` | 37 | A completed MPPS's every instance is archived or quarantined: its study is complete (StudyCompleted). |
-| `RETENTION_DUE` | 38 | A study became due under a retention rule (RetentionDue): once for a study under a rule. |
-| `KEY_CHANGED` | 39 | A key was created, revoked, rotated, its rules changed, extended, suspended, reinstated, or is expiring, expired or blocked, or a key was asked for by a person who holds none (KeyChanged). Only in the installation's feed. |
-| `GRANT_CHANGED` | 40 | A grant was set or removed (GrantChanged). Only in the installation's feed. |
-| `TENANT_CHANGED` | 41 | A tenant was created, removed or its state changed (TenantChanged). Only in the installation's feed. |
-| `CONFIG_CHANGED` | 42 | A configuration was made, changed or removed (ConfigChanged): in a tenant's feed, the tenant's own; in the installation's feed, the installation's settings and webhooks, and a copy of every tenant's. It names the acting key and its audit entry, so a Watch tells it only to an admin of the tenant or of the installation: a reader's or an operator's stream leaves it out, as a filter leaves out a type. |
-| `MPPS_EXPIRED` | 43 | An MPPS ended without its study in the archive: removed at mpps.keep before its study was complete (never ended, or completed with an instance it names that never arrived), or completed with every instance accounted for while none of its studies is in the catalog (deleted, or every file held) (MppsChanged). A discontinued MPPS writes none. |
-| `RECEPTION_PROGRESS` | 44 | A reception's counts while it receives or archives, at most once every 5 seconds per reception (ReceptionProgressed). A webhook that names no type is not sent it: it names this type to be. |
-| `TOPICS_CHANGED` | 45 | Topics were added to or removed from a patient, a study or a series (TopicsChanged, TopicService): once for each change that added or removed any. |
-| `REJECTION_RECEIVED` | 46 | A rejection note from a listed caller was archived (RejectionChanged). |
-| `REJECTION_APPLIED` | 47 | A rejection's targets were matched and their corrections made, with the counts by outcome (RejectionChanged). |
-| `REJECTION_IGNORED` | 48 | A rejection note was archived as a document, not applied, with the reason (RejectionChanged). |
-| `REJECTION_WITHDRAWN` | 49 | A rejection was undone, by UndoRejection or a withdrawn note (RejectionChanged). |
-| `REJECTION_EXPIRED` | 50 | A rejection's pending targets were not archived when before_storage ended (RejectionChanged). |
-| `DOWNLOAD_READY` | 51 | A download package that had to be prepared (a transfer syntax was asked) became ready: its link serves it from now (DownloadChanged). |
-| `DOWNLOAD_EXPIRED` | 52 | A download package reached its expiry without being revoked or gone, told once (DownloadChanged). |
-| `DOWNLOAD_REVOKED` | 53 | A download package's link was revoked, told once (DownloadChanged). |
-| `DOWNLOAD_GONE` | 54 | A download package will never serve: an instance it holds was deleted, replaced, edited or relabeled, or its preparation could not finish. A platform waiting for a package to become ready learns here that it never will (DownloadChanged; the reason is GetPackage's gone_reason). |
-| `STUDY_LINK_MADE` | 55 | A study link was made (StudyLinkChanged). |
-| `STUDY_LINK_REVOKED` | 56 | A study link was revoked, told once (StudyLinkChanged). |
-| `STUDY_LINK_EXPIRED` | 57 | A study link reached its expiry without being revoked, told once (StudyLinkChanged). |
+| `receiver` | `string` | The receiver's name. |
+| `caller` | `Caller` | Who called, as far as it is known: the host's address without its port, and the AE titles when they were read. Absent for the event that folds the failures of many hosts together. |
+| `failure` | `AssociationFailure` | Why the caller was turned away. |
+| `count` | `int64` | How many failures the event stands for: 1 for the first of a group, more for an event at the end of a minute. |
+| `hosts` | `int64` | How many distinct hosts the event stands for: 1, or more for the event that folds many hosts together. |
+| `sop_classes` | `repeated string` | The SOP classes the caller proposed, when none of its presentation contexts was acceptable: the first 16 that are written as UIDs. Empty for any other failure. |
+
+### ReceptionStepReached
+
+Carried by `RECEPTION_STEP`. ReceptionStepReached is a reception reaching a step.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `reception` | `string` | The reception's id. |
+| `receiver` | `string` | The name of the receiver it arrived at. |
+| `arrival` | `int32` | Its arrival number: 1 for the first reception of its study, more for a later one. |
+| `step` | `ReceptionStep` | The step it reached. |
+| `previous_step` | `ReceptionStep` | The step it left: RECEPTION_STEP_UNSPECIFIED for a reception's first step (receiving, or complete for one made by RetryReception). With it a client keeps the receptions in progress by step (TenantCounts) from a status and the events after its cursor, whatever step a reception fails from. |
+| `counts` | `ReceptionCounts` | Its totals when it reached the step. |
+| `patient_label` | `string` | Its patient's label. Empty before it is identified. |
+| `study_label` | `string` | Its study's label. Empty before it is identified. |
+| `retry_of` | `string` | The id of the failed reception it runs again. Empty unless it was made by RetryReception. |
+| `patient_id` | `string` | The stable ids of the patient and the study the reception archives into, beside their labels: kept by every relabel and move, so a platform follows the data by them. Empty when the catalog held none when the event was written. |
+| `study_id` | `string` | The study's stable id. |
+| `series_defaced` | `int64` | On RECEPTION_STEP_ARCHIVED, how many of the reception's series were defaced (Series.defacing); 0 on every other step and where defacing is off. |
+
+### FileQuarantined
+
+Carried by `FILE_QUARANTINED`. FileQuarantined is one file quarantined.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `file` | `string` | The quarantined file's record id. |
+| `reception` | `string` | The id of its reception. Empty when it had none. |
+| `receiver` | `string` | The name of the receiver it arrived at. |
+| `reason` | `QuarantineReason` | Why it was quarantined. |
+| `size_bytes` | `int64` | Its size in bytes. |
+| `held_files` | `int64` | The tenant's quarantined files held, this one included. |
+| `held_bytes` | `int64` | The bytes the server holds for the tenant's quarantined files held, as TenantCounts.quarantined_bytes counts them. |
+
+### QuarantineDecided
+
+Carried by `QUARANTINE_DECIDED`. QuarantineDecided is a quarantined file released or rejected.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `file` | `string` | The quarantined file's record id. |
+| `state` | `QuarantineState` | What was decided: released or rejected. |
+| `release_mode` | `ReleaseMode` | How it was released. RELEASE_MODE_UNSPECIFIED for a rejection. |
+| `release_reception` | `string` | The id of the reception its release joined. Empty for a rejection. |
+| `held_files` | `int64` | The tenant's quarantined files held after the decision. |
+| `held_bytes` | `int64` | The bytes the server holds for the tenant's quarantined files held after the decision, as TenantCounts.quarantined_bytes counts them. |
+
+### ReceiverHealthChanged
+
+Carried by `RECEIVER_HEALTH`. ReceiverHealthChanged is a receiver's state changing.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `receiver` | `string` | The receiver's name. |
+| `health` | `ReceiverHealth` | Its new state. |
+
+### StorageSpaceChanged
+
+Carried by `STORAGE_SPACE`. StorageSpaceChanged is a storage becoming nearly full or recovering.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `storage` | `string` | The storage's name. |
+| `state` | `StorageSpaceState` | Whether it is nearly full or recovered. |
+| `used_bytes` | `int64` | Its used bytes then. |
+| `free_bytes` | `optional int64` | Its free bytes then. Absent when unknown. |
+| `counts_withheld` | `bool` | True when used_bytes is 0 and free_bytes absent because this event leaves them out: set for a masked key while the tenant's mask is off (or cannot be read), as for StorageStatus. The state is still given. |
+
+### FramesAdded
+
+Carried by `FRAMES_ADDED`. FramesAdded is the progress of the pass that gives frame tables (where each frame of an instance's pixel data lies in its file) to the metadata of series archived before such tables were recorded. The server runs it once at each start; it reads only the metadata's first bytes for a series already done, so a pass with nothing to do writes no event. One event reports a series' metadata rewritten; one with finished set reports the end of a pass that rewrote any.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `patient_label` | `string` | The patient label of the series rewritten; empty when finished. |
+| `study_label` | `string` | Its study's label; empty when finished. |
+| `series_label` | `string` | Its label; empty when finished. |
+| `instances` | `int64` | How many of the series' instances were given a table; 0 when finished. |
+| `series_done` | `int64` | The pass's total so far of series rewritten. 0 in a masked key's stream, whose events leave the pass's totals out. |
+| `instances_done` | `int64` | The pass's total so far of instances given a table. 0 in a masked key's stream, as series_done. |
+| `finished` | `bool` | Set on the event that ends a pass, every series of the tenant checked. |
+| `patient_id` | `string` | The stable ids of the patient, the study and the series rewritten, beside their labels: kept by every relabel and move, so a platform follows the data by them. Empty when the catalog held none when the event was written. |
+| `study_id` | `string` | The study's stable id. |
+| `series_id` | `string` | The series' stable id. |
+
+### JobStepReached
+
+Carried by `JOB_STEP`. JobStepReached is a job made or reaching a state.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `job` | `string` | The job's id. |
+| `state` | `JobState` | The state it reached: queued for a job just made. |
+| `previous_state` | `JobState` | The state it left: JOB_STATE_UNSPECIFIED for a job just made. With it a client keeps the jobs in progress by state (TenantCounts) from a status and the events after its cursor. |
+| `counts` | `JobCounts` | Its counts when it reached the state. |
+| `sender` | `string` | For a send job, the name of its sender. |
+| `receiver` | `string` | For a job a receiver's forward made, the receiver's name. Empty otherwise. |
+| `reception` | `string` | For a job a receiver's forward made, the reception's id. Empty otherwise. |
+| `retry_of` | `string` | The id of the ended job whose unsent instances it sends. Empty unless RetryJob made it. |
+| `reason` | `string` | Why it is held back or why it ended as it did, as Job.reason. |
+
+### JobProgressed
+
+Carried by `JOB_PROGRESS`. JobProgressed is a running job's counts. At most one per job every 10 seconds, and none when its counts did not change; its state's events carry the counts at each state.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `job` | `string` | The job's id. |
+| `counts` | `JobCounts` | Its counts now. |
+| `sender` | `string` | For a send job, the name of its sender. |
+
+### SenderHealthChanged
+
+Carried by `SENDER_HEALTH`. SenderHealthChanged is a sender's state changing.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `sender` | `string` | The sender's name. |
+| `health` | `SenderHealth` | Its new state. |
+
+### ScrubFindingChanged
+
+Carried by `SCRUB_FINDING`. ScrubFindingChanged is a scrub finding recorded or cleared. It names the series by labels, never the object's key or the instance's id, which hold a UID as received.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `finding` | `string` | The finding's id (ListScrubFindings). |
+| `kind` | `ScrubFindingKind` | What was found. |
+| `storage` | `string` | The name of the storage it is on. |
+| `patient_label` | `string` | The label of the patient of the series it belongs to; empty for an orphan that names no series. |
+| `study_label` | `string` | The label of that series' study; empty as patient_label. |
+| `series_label` | `string` | The label of that series; empty as patient_label. |
+| `cleared` | `bool` | Set when a later scrub read it good again and cleared it. |
+| `job` | `string` | The id of the scrub job. |
+| `patient_id` | `string` | The stable ids of the patient, the study and the series of the finding, beside their labels: kept by every relabel and move, so a platform follows the data by them. Empty when the catalog held none when the event was written. |
+| `study_id` | `string` | The study's stable id. |
+| `series_id` | `string` | The series' stable id. |
+
+### CatalogChanged
+
+Carried by `CATALOG_CHANGED`. CatalogChanged is a correction changing what the catalog shows.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `correction` | `string` | The correction's id (CorrectionService). |
+| `kind` | `CorrectionKind` | What it does. |
+| `state` | `CorrectionState` | The state it reached. |
+| `patient_label` | `string` | The label of the patient it acts on. |
+| `study_label` | `string` | The label of the study it acts on; empty for a whole patient. |
+| `series_label` | `string` | The label of the series it acts on; empty for a whole study. |
+| `to_label` | `string` | For a relabel, the new label of the target's level. |
+| `instances` | `int64` | The instances the change covers; 0 for a masked key when it acts on a whole patient. |
+| `revision` | `int32` | For a replace, the instance's new revision; 0 otherwise. |
+| `origin` | `CorrectionOrigin` | Who asked for the correction: a person, or a retention rule. |
+| `patient_id` | `string` | The stable ids of the target and the rows above it, to its level, beside its labels: a relabel or a move keeps them, so a platform follows the data by them. Empty when the catalog held none when the event was written. |
+| `study_id` | `string` | The study's stable id. |
+| `series_id` | `string` | The series' stable id. |
+
+### CatalogRebuilt
+
+Carried by `CATALOG_REBUILT`. CatalogRebuilt is a catalog made again from the storages and put in use in one transaction. When it begins a new history (after a restore, an import or a load), it is that history's first event, and a consumer that sees it reads the catalog again from a status and lists rather than trusting what it built from the old feed.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `job` | `string` | The rebuild job's id (JobService); empty for one a restore or an import ran. |
+| `instances` | `int64` | The instances the new catalog holds. |
+| `new_history` | `bool` | Whether it begins a new history of the feed. |
+| `counts_withheld` | `bool` | True when instances is 0 because this event leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts, since a rebuilt catalog counts every instance, those archived as received too. |
+
+### ReplicaBehind
+
+Carried by `REPLICA_BEHIND`. ReplicaBehind is a replica's lag passing the tenant's replica.lag-alert, or falling back under it. One event each way, never one per series.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `replica` | `string` | The replica's name. |
+| `primary` | `string` | The name of its primary. |
+| `lag` | `google.protobuf.Duration` | Its lag then (ReplicaStatus.lag). |
+| `series_behind` | `int64` | The series not in step then: pending, copying or damaged. |
+| `recovered` | `bool` | Set on the event that says the lag fell back under the alert. |
+| `counts_withheld` | `bool` | True when series_behind is 0 because this event leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts, since the series behind count those archived as received too. The lag and recovered are still given. |
+
+### StorageSwitched
+
+Carried by `STORAGE_SWITCHED`. StorageSwitched is a switch's end: a replica made the primary in one step, after which the primary's name names the replica's former place and the replica's name the primary's former place, as a replica of the primary; or a switch refused, the places unchanged and every write resumed.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `primary` | `string` | The primary's name. |
+| `replica` | `string` | The replica's name, now on the former primary's place. |
+| `series_drained` | `int64` | The series the drain copied before the swap. |
+| `associations_refused` | `int64` | The associations and requests refused during the pause, each tried again by its sender. |
+| `pause` | `google.protobuf.Duration` | How long the receivers refused new data. |
+| `refused` | `bool` | Set when the switch was refused, the places unchanged. |
+| `refusal` | `string` | Why it was refused, from a fixed set of phrases the server has, such as "replica not in step when drain_timeout passed" or "server restarted" (the server stopped before the swap committed); at most 256 bytes. Empty for a switch made. |
+| `switch_generation` | `int64` | The primary's switch_generation after the event: raised by one for a switch made (the replica's is raised too), unchanged for one refused. |
+| `counts_withheld` | `bool` | True when series_drained is 0 because this event leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts, since the series drained count those archived as received too. The rest is still given. |
+
+### HoldChanged
+
+Carried by `HOLD_CHANGED`. HoldChanged is a hold placed, released, or found on a storage and made active. It names the target by labels, never its reason, which stays with the hold for an operator to read.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `hold` | `string` | The hold's id (RetentionService). |
+| `state` | `HoldState` | Its state now. |
+| `patient_label` | `string` | The label of the patient it covers; empty for the whole tenant. |
+| `study_label` | `string` | The label of the study it covers; empty for a whole patient. |
+| `series_label` | `string` | The label of the series it covers; empty for a whole study. |
+| `whole_tenant` | `bool` | Whether it covers the whole tenant. |
+| `found_on_storage` | `bool` | Whether a rebuild or a restore found its record on a storage with no row and made it active. |
+
+### RetentionClock
+
+Carried by `RETENTION_CLOCK`. RetentionClock is the tenant's retention paused for a clock jump, or resumed.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `paused` | `bool` | Whether it is paused now. |
+| `clock_step` | `google.protobuf.Duration` | How far the clock moved forward between the last pass and the one that paused. Absent on the event that resumes. |
+| `last_pass_time` | `google.protobuf.Timestamp` | The time of the last pass the server trusts: before the jump, or the time an admin confirmed. |
+
+### QuarantineAging
+
+Carried by `QUARANTINE_AGING`. QuarantineAging is what a tenant holds in quarantine passing one of its warnings (quarantine.warn-age, quarantine.warn-bytes), or no longer being past one. One event for each change of which warnings stand, never one per look.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `oldest_age` | `google.protobuf.Duration` | How long the oldest file held had been in quarantine then. |
+| `held_files` | `int64` | The files held then. |
+| `held_bytes` | `int64` | The bytes kept for them then. |
+| `age_passed` | `bool` | Whether the age warning stands after this change. |
+| `bytes_passed` | `bool` | Whether the bytes warning stands after this change. |
+| `recovered` | `bool` | Set on the event that says no warning stands any more. |
+
+### SenderAllowIdentifiedChanged
+
+Carried by `SENDER_ALLOW_IDENTIFIED`. SenderAllowIdentifiedChanged is a sender's allow_identified set or cleared, or a sender added with it set: a change of what the tenant lets leave the archive, written in the transaction of the change.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `sender` | `string` | The sender's name. |
+| `allow_identified` | `bool` | The mark after the change. |
+
+### QuotaChanged
+
+Carried by `QUOTA`. QuotaChanged is what a tenant holds against its storage quota moving to another state (TenantQuota): passing quota.warn, reaching a bound, or falling back under either. One event for each change of state, never one per file; the server looks about every minute, and after a restart a state that still stands is reported once more.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `state` | `QuotaState` | The state after the change. |
+| `used_bytes` | `int64` | The bytes of every file the tenant held or had received then. |
+| `used_instances` | `int64` | Those files. |
+| `bytes_bound` | `int64` | The setting quota.bytes then; 0 for no bound. |
+| `instances_bound` | `int64` | The setting quota.instances then; 0 for no bound. |
+| `counts_withheld` | `bool` | True when used_bytes and used_instances are 0 because this event leaves them out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantQuota. The state and bounds are still given. |
+
+### StudyMoved
+
+Carried by `STUDY_MOVED`. StudyMoved is a study filed under another patient, or that move undone, written in the transaction of the change. It names labels and counts only.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `correction` | `string` | The move's id (CorrectionService). |
+| `state` | `CorrectionState` | CORRECTION_STATE_COMMITTED for the move published, CORRECTION_STATE_UNDONE for it undone. |
+| `from_patient_label` | `string` | The patient the study was under. |
+| `to_patient_label` | `string` | The patient it went under. |
+| `study_label` | `string` | The study's label, the same under both patients. |
+| `series` | `int64` | The series that moved. |
+| `instances` | `int64` | The instances that moved. |
+| `from_patient_id` | `string` | The stable ids of the patient the study left, the patient it was filed under, and the study, which keeps its own. Empty when the catalog held none when the event was written. |
+| `to_patient_id` | `string` | The stable id of the patient the data went to. |
+| `study_id` | `string` | The study's stable id. |
+
+### PatientMerged
+
+Carried by `PATIENT_MERGED`. PatientMerged is a patient merged into another, or that merge undone, written in the transaction of the change. It names labels and counts only.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `correction` | `string` | The merge's id (CorrectionService). |
+| `state` | `CorrectionState` | CORRECTION_STATE_COMMITTED for the merge published, CORRECTION_STATE_UNDONE for it undone. |
+| `from_patient_label` | `string` | The patient merged. |
+| `to_patient_label` | `string` | The patient it merged into. |
+| `studies` | `int64` | The studies that moved; 0 for a masked key, as are the series and the instances. |
+| `series` | `int64` | The series that moved. |
+| `instances` | `int64` | The instances that moved. |
+| `from_patient_id` | `string` | The stable id of the patient merged, which then answers MERGED, and of the patient merged into, which the data keeps. Empty when the catalog held none when the event was written. |
+| `to_patient_id` | `string` | The stable id of the patient the data went to. |
+
+### StudySettled
+
+Carried by `STUDY_SETTLED`. StudySettled is a reception reaching an end, written in the transaction of the step that ended it, right after that step's ReceptionStepReached: a platform that waits for a study reads it to learn what the arrival brought and how it ended. Settled is quiet, not whole: a sender that pauses past the receiver's quiet period makes another arrival, which says first_arrival false. A retry of a failed reception is a new reception with its own event, naming retry_of. It names labels, codes, ids and counts only, never a UID, a Patient ID or a name, and none of the values read from a file (modality, series number or description): GetSeries answers those, to the callers allowed them. GetStudyIngest reads the same facts.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `reception` | `string` | The reception's id. |
+| `receiver` | `string` | The name of the receiver it arrived at. |
+| `arrival` | `int32` | Its arrival number among the receptions of the study, from 1. |
+| `first_arrival` | `bool` | Whether it is the study's first arrival at the tenant. |
+| `patient_label` | `string` | Its study's labels; empty for a reception that ended before it was identified (every file quarantined). |
+| `study_label` | `string` | The study's label. |
+| `end` | `ReceptionStep` | The end it reached: RECEPTION_STEP_DONE, RECEPTION_STEP_QUARANTINED or RECEPTION_STEP_FAILED. |
+| `counts` | `ReceptionCounts` | Its totals at the end. Duplicates are files_duplicate. |
+| `summary` | `IngestSummary` | The series it archived into and the files it quarantined by reason. |
+| `retry_of` | `string` | The failed reception it runs again; empty unless made by RetryReception. |
+| `patient_id` | `string` | The stable ids of the patient and the study named, beside their labels: kept by every relabel and move, so a platform follows the data by them. Empty when the catalog held none when the event was written. |
+| `study_id` | `string` | The study's stable id. |
+
+### WebhookHealthChanged
+
+Carried by `WEBHOOK_HEALTH`. WebhookHealthChanged is a webhook's state changing: its name, its state and reason after the change, and what its last attempt was answered; never its URL or a secret.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `webhook` | `string` | The webhook's name. |
+| `state` | `WebhookState` | Its state now. |
+| `reason` | `WebhookReason` | Why it is not active; unspecified when it is. |
+| `last_code` | `int32` | The HTTP status its last attempt was answered with; 0 for none. |
+| `consecutive_failures` | `int64` | How many of its attempts in a row failed. |
+
+### QrRefused
+
+Carried by `QR_REFUSED`. QrRefused is Query/Retrieve attempts of one caller a DIMSE receiver refused for one reason: the first at once, then at most one event a minute standing for those since the one before. Every attempt is also an entry of the tenant's audit log. It names the caller's AE titles and address, never a key's value.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `receiver` | `string` | The receiver's name. |
+| `caller` | `Caller` | Who called: the host's address without its port, and the AE titles. |
+| `operation` | `QrOperation` | What the last attempt the event stands for asked for. |
+| `refusal` | `QrRefusal` | Why it was refused. |
+| `count` | `int64` | How many attempts the event stands for, at least 1. |
+
+### CommitmentRequested
+
+Carried by `COMMITMENT_REQUESTED`. CommitmentRequested is a storage commitment request a DIMSE receiver took (StorageCommitment), written with it. It names the requestor's AE title and address and counts, never a UID of the request.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `receiver` | `string` | The receiver's name. |
+| `commitment` | `string` | The commitment's id, which its CommitmentAnswered names too. |
+| `caller` | `Caller` | Who asked: the host's address without its port, and its AE title. |
+| `instances` | `int64` | How many instances it names. |
+| `sender` | `string` | The sender its report goes to on a new association; empty for one answered on the request's own association only. |
+| `counts_withheld` | `bool` | True when instances is 0 because this event leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts, since a commitment counts instances a modality sent, which a receiver may have archived as received. |
+
+### CommitmentAnswered
+
+Carried by `COMMITMENT_ANSWERED`. CommitmentAnswered is a storage commitment ended, written with its end.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `receiver` | `string` | The receiver's name. |
+| `commitment` | `string` | The commitment's id. |
+| `outcome` | `CommitmentOutcome` | How it ended. |
+| `on_association` | `bool` | The report went on the request's own association. |
+| `sender` | `string` | The sender the report went to, or was owed to; empty on the association. |
+| `committed` | `int64` | How many instances were reported committed. |
+| `failed` | `int64` | How many instances were reported failed, each with its Failure Reason. |
+| `counts_withheld` | `bool` | True when committed and failed are 0 because this event leaves them out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts, as for CommitmentRequested. |
+
+### CommitmentRefused
+
+Carried by `COMMITMENT_REFUSED`. CommitmentRefused is a storage commitment request a DIMSE receiver refused. Every refusal is also an entry of the tenant's audit log.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `receiver` | `string` | The receiver's name. |
+| `caller` | `Caller` | Who asked: the host's address without its port, and the AE titles. |
+| `refusal` | `CommitmentRefusal` | Why it was refused. |
+
+### WorklistStepChanged
+
+Carried by `WORKLIST_STEP_CANCELED`, `WORKLIST_STEP_CREATED`, `WORKLIST_STEP_UPDATED`. WorklistStepChanged is a worklist step made, changed or canceled, written with the change. It names the step's id, status, modality and stations, never a patient's value, an accession number or a scheduled time.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `step` | `string` | The step's id. |
+| `status` | `WorklistStepStatus` | Its status after the change. |
+| `modality` | `string` | Its modality. |
+| `stations` | `repeated string` | Its scheduled stations' AE titles. |
+
+### WorklistStepRemoved
+
+Carried by `WORKLIST_STEP_REMOVED`. WorklistStepRemoved is a worklist step retention removed, its sealed values with it.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `step` | `string` | The step's id. |
+| `status` | `WorklistStepStatus` | Its status when it was removed. |
+| `reason` | `WorklistRemoval` | Why. |
+
+### WorklistRefused
+
+Carried by `WORKLIST_REFUSED`. WorklistRefused is worklist or MPPS attempts of one caller a DIMSE receiver refused for one reason; every refusal is also an entry of the tenant's audit log.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `receiver` | `string` | The receiver's name. |
+| `caller` | `Caller` | Who called: the host's address without its port, and the AE titles. |
+| `operation` | `WorklistOperation` | What the last attempt the event stands for asked for. |
+| `refusal` | `WorklistRefusal` | Why it was refused. |
+| `count` | `int64` | How many attempts the event stands for, at least 1. |
+
+### MppsChanged
+
+Carried by `MPPS_COMPLETED`, `MPPS_DISCONTINUED`, `MPPS_EXPIRED`, `MPPS_IN_PROGRESS`. MppsChanged is an MPPS taken in progress, completed or discontinued, written with the change. It names the MPPS by the archive's id and its study by labels, never by a UID.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `receiver` | `string` | The receiver that took it. |
+| `mpps` | `string` | The MPPS's id in the archive. |
+| `caller` | `Caller` | The modality: the host's address without its port, and its AE title. |
+| `modality` | `string` | Its modality, empty when it gave none. |
+| `step` | `string` | The worklist step it performs, empty for none found. |
+| `patient_label` | `string` | The labels of the patient and study its first instance was archived under; empty while the catalog holds none (an N-CREATE usually comes before any image). |
+| `study_label` | `string` | The study's label. |
+| `instances` | `int64` | How many instances it names. |
+| `series` | `int64` | How many series it names. |
+| `reason_code` | `string` | The code value of its discontinuation reason (PS3.16 CID 9300); empty for none. |
+| `incorrect_worklist_entry` | `bool` | The reason is 110514, "Incorrect Worklist Entry Selected": its images belong to another order. The archive hides nothing; the platform decides whether to delete or correct them. |
+| `patient_id` | `string` | The stable ids of the patient and the study its first instance was archived under, beside their labels: kept by every relabel and move, so a platform follows the data by them. Empty when the catalog held none when the event was written. |
+| `study_id` | `string` | The study's stable id. |
+
+### StudyCompleted
+
+Carried by `STUDY_COMPLETED`. StudyCompleted is a study whose completed MPPS's every instance is archived (or a duplicate of one held) or quarantined, written once per study and MPPS, when the final N-SET came or when the last image arrived after it.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `receiver` | `string` | The receiver that took the MPPS. |
+| `mpps` | `string` | The MPPS's id in the archive. |
+| `patient_label` | `string` | The study's labels; empty for a study of the MPPS every file of which was quarantined. |
+| `study_label` | `string` | The study's label. |
+| `expected` | `int64` | How many instances the MPPS names (series, for one that names series alone). |
+| `archived` | `int64` | How many of them the catalog holds. |
+| `quarantined` | `repeated IngestQuarantine` | Those quarantined, by reason, each reason once. |
+| `missing` | `int64` | How many are neither: 0. |
+| `patient_id` | `string` | The stable ids of the patient and the study named, beside their labels: kept by every relabel and move, so a platform follows the data by them. Empty when the catalog held none when the event was written. |
+| `study_id` | `string` | The study's stable id. |
+
+### RetentionDue
+
+Carried by `RETENTION_DUE`. RetentionDue is a study becoming due under a retention rule: its due time passed by the tenant's retention clock. Written once for a study under a rule, by the hourly check of retention's clock, so within about an hour of the due time; never while retention is paused. A study a hold keeps, or a review rule's, is due as well: the event says it may now be disposed of or reviewed, not that it was.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `patient_label` | `string` | The study's patient label. |
+| `study_label` | `string` | The study's label. |
+| `rule` | `string` | The name of the rule it became due under. |
+| `patient_id` | `string` | The stable ids of the patient and the study due, beside their labels: kept by every relabel and move, so a platform follows the data by them. Empty when the catalog held none when the event was written. |
+| `study_id` | `string` | The study's stable id. |
+
+### KeyChanged
+
+Carried by `KEY_CHANGED`. KeyChanged is a change of a key: its id, never its value or its hash.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `key` | `string` | The key's id. |
+| `change` | `KeyChange` | What happened. |
+| `successor` | `string` | With KEY_CHANGE_ROTATED, the id of the key that replaces it; empty otherwise. |
+| `until` | `google.protobuf.Timestamp` | When a rotated key stops working, an extended, expiring or expired key's expiry, or a blocked key's block ends; absent otherwise. |
+| `actor_key` | `string` | The id of the key that made the change; empty for the local operator, the server, and a change the server tells (expiring, expired). |
+| `audit_entry` | `string` | The id of the audit entry that records the change (AuditService); empty for a key expiring or expired. |
+| `tenant` | `string` | With KEY_CHANGE_REQUESTED, the name of the tenant the key is asked on; empty otherwise. |
+| `role` | `Role` | With KEY_CHANGE_REQUESTED, the role asked; unspecified otherwise. |
+| `masked` | `bool` | With KEY_CHANGE_REQUESTED, whether a masked key is asked. |
+
+### GrantChanged
+
+Carried by `GRANT_CHANGED`. GrantChanged is a grant set or removed. A tenant removed tells each grant it removed with it, one GrantChanged removed each, before its own TenantChanged.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `key` | `string` | The id of the key the grant is for. |
+| `tenant` | `string` | The tenant it applies to, by name as the request named it; empty for the installation. |
+| `tenant_id` | `string` | The tenant's id; empty for the installation. |
+| `change` | `GrantChange` | What happened. |
+| `role` | `Role` | The role after the change; unspecified for one removed. |
+| `previous_role` | `Role` | The role before; unspecified for none. |
+| `actor_key` | `string` | The id of the key that made the change; empty for the local operator. |
+| `audit_entry` | `string` | The id of the audit entry that records it. |
+
+### TenantChanged
+
+Carried by `TENANT_CHANGED`. TenantChanged is a tenant created, removed or its state changed.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `tenant` | `string` | The tenant's name. |
+| `tenant_id` | `string` | Its id. |
+| `change` | `TenantChange` | What happened. |
+| `state` | `TenantState` | Its state after the change; unspecified for one removed. |
+| `previous_state` | `TenantState` | Its state before a change of state; unspecified otherwise. |
+| `actor_key` | `string` | The id of the key that made the change; empty for the local operator and the server. |
+| `audit_entry` | `string` | The id of the audit entry that records it. |
+
+### ConfigChanged
+
+Carried by `CONFIG_CHANGED`. ConfigChanged is a change of configuration: what kind, its name, and the names of the fields a change named, never a value (a credential, a URL's query, a setting's value). In the installation's feed, Event.tenant names the tenant a copied change was made in, empty for the installation's own.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kind` | `ConfigKind` | What it changed. |
+| `name` | `string` | The name of what it changed (a storage's, a setting's), as its audit entry's object names it; empty for none. |
+| `change` | `ConfigChange` | Whether it was made, changed or removed. |
+| `fields` | `repeated string` | The paths of the fields a change named (its update_mask), sorted, at most 32; none for a change that names none. |
+| `actor_key` | `string` | The id of the key that made it; empty for the local operator. |
+| `audit_entry` | `string` | The id of the audit entry that records it. |
+
+### ReceptionProgressed
+
+Carried by `RECEPTION_PROGRESS`. ReceptionProgressed is a reception's counts while it is receiving, or identified and archiving: written with the write that moved them, at most once every 5 seconds per reception counted from its last progress event and from its step, and none when its counts did not change. Its step events carry the counts at each step, the last ones included; a reception that arrives and archives within 5 seconds of its steps has none.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `reception` | `string` | The reception's id. |
+| `receiver` | `string` | The name of the receiver it arrived at. |
+| `arrival` | `int32` | Its arrival number: 1 for the first reception of its study, more for a later one. |
+| `step` | `ReceptionStep` | The step it is at: RECEPTION_STEP_RECEIVING, or RECEPTION_STEP_IDENTIFIED while its files are archived. |
+| `counts` | `ReceptionCounts` | Its totals now. |
+
+### TopicsChanged
+
+Carried by `TOPICS_CHANGED`. TopicsChanged is a change of the topics of a patient, a study or a series (TopicService), written with the change: the row by the archive's labels and stable ids, and the names added and removed. It carries nothing read from a file, so a platform mirrors topics from the feed. A correction that moves topics with their rows (a delete, its undo, a merge) writes none: its own event tells it. A merge leaves the kept patient holding both patients' topics, and an undo of the merge gives the patient made again its own topics while the kept patient keeps both sets; a mirror reads those from GetTopics after the correction's event.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `level` | `TopicLevel` | The row's level. |
+| `patient_label` | `string` | The patient's label. |
+| `study_label` | `string` | The study's label; empty for a patient's topics. |
+| `series_label` | `string` | The series' label; empty above a series. |
+| `patient_id` | `string` | The stable ids of the row and the rows above it, to its level. |
+| `study_id` | `string` | The study's stable id. |
+| `series_id` | `string` | The series' stable id. |
+| `added` | `repeated string` | The names added, in order of name. |
+| `removed` | `repeated string` | The names removed, in order of name. |
+
+### RejectionChanged
+
+Carried by `REJECTION_APPLIED`, `REJECTION_EXPIRED`, `REJECTION_IGNORED`, `REJECTION_RECEIVED`, `REJECTION_WITHDRAWN`. RejectionChanged is an event of a rejection: received, applied (with its counts), ignored (with the reason), withdrawn, or expired (pending targets not found when before_storage ended). It carries the archive's labels and UIDs only, never a value of the note's original references.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `rejection_id` | `string` | The rejection's id. |
+| `title` | `RejectionTitle` | The note's title. |
+| `receiver` | `string` | The receiver it arrived through. |
+| `study_label` | `string` | The study's label, when its study is in the catalog. |
+| `state` | `RejectionState` | Where it stands now. |
+| `ignored_reason` | `string` | Why it was ignored; empty otherwise. |
+| `counts` | `repeated RejectionOutcomeCount` | Counts by outcome. |
+
+### DownloadChanged
+
+Carried by `DOWNLOAD_EXPIRED`, `DOWNLOAD_GONE`, `DOWNLOAD_READY`, `DOWNLOAD_REVOKED`. DownloadChanged is what the events of a download package carry: its id and its counts, and nothing of its link, its paths or its labels. A platform that waits on the feed learns that a package became ready or ended, then asks GetPackage for the rest.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `package_id` | `string` | The package's id. |
+| `files` | `int64` | How many instances it holds (those left out of a prepared package are not counted). |
+| `bytes` | `int64` | The sum of their bytes: as archived, or as prepared for a package served in another transfer syntax that is ready. |
+| `parts` | `int64` | How many parts its link serves. |
+| `counts_withheld` | `bool` | True when files, bytes and parts are 0 because this event leaves them out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts, since a package another key made may hold what was archived as received. A masked key reads its own packages whole (DownloadService). |
+
+### StudyLinkChanged
+
+Carried by `STUDY_LINK_EXPIRED`, `STUDY_LINK_MADE`, `STUDY_LINK_REVOKED`. StudyLinkChanged is what the events of a study link carry: its id, and nothing of its token, its path or the study it opens. A platform asks GetStudyLink for the rest.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `link_id` | `string` | The link's id. |

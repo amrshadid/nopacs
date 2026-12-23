@@ -328,3 +328,46 @@ var (
 	_ HiddenCatalog = tenant.Pipeline(nil)
 	_ StudyReads    = tenant.Pipeline(nil)
 )
+
+// rowCatalog is a catalog that also keeps the SOP Classes of its instance
+// search rows (tenant.SeriesClasses).
+type rowCatalog struct {
+	catalog
+	classes map[string]string
+}
+
+// SeriesSOPClasses implements tenant.SeriesClasses.
+func (c rowCatalog) SeriesSOPClasses(context.Context, label.Path) (map[string]string, error) {
+	return c.classes, nil
+}
+
+// TestLoadReadsAnOmittedLinesClassFromItsRow guards the SOP class of an
+// instance whose line of the series' metadata file left its data set out
+// for its length and so has none: the class its instance search row holds
+// is written in the payload (FHIR ImagingStudy series.instance.sopClass),
+// where it used to leave the whole series without its instances.
+func TestLoadReadsAnOmittedLinesClassFromItsRow(t *testing.T) {
+	omitted := func(_ context.Context, sc tenant.CatalogSeries) (map[string]InstanceFacts, error) {
+		if sc.Label == "a" {
+			return map[string]InstanceFacts{"2.25.9.3.1": {}}, nil
+		}
+		return testFacts(context.Background(), sc)
+	}
+	const class = "1.2.840.10008.5.1.4.1.1.88.22"
+	cat := rowCatalog{catalog: testCatalog(), classes: map[string]string{"2.25.9.3.1": class}}
+	s, err := Load(context.Background(), cat, omitted, "lab", "s", "e", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := s.Series[2].Listed
+	if len(got) != 1 || got[0].SOPClass != class {
+		t.Fatalf("series a's instances %+v, want one of the class its row holds", got)
+	}
+	js, err := ImagingStudy(s, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(js), `"urn:oid:`+class+`"`) {
+		t.Errorf("the payload does not carry the class of the omitted line: %s", js)
+	}
+}

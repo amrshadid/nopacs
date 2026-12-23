@@ -272,13 +272,15 @@ service RetentionService {
   // the rule now, or that a hold covers, refuses the whole request, so a
   // person never disposes of less than they chose without being told.
   //
-  // Role: admin on the tenant.
+  // Role: admin on the tenant, never a masked key: a person decides how
+  // much of the archive goes at once.
   // Audit: one entry in the tenant's log, with the rule's name as its
   // object, and validate_only, the studies, the number of studies
   // chosen, the job's id and the reason in details; and each delete's own
   // entry, as CorrectionService writes it.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
-  // does not exist, for a caller who may not list every tenant), invalid
+  // does not exist, for a caller who may not list every tenant; a masked
+  // key, which never deletes in bulk), invalid
   // (also a missing or too long reason; a confirm token with validate_only,
   // or none without it; max_studies outside 0 to 1000; more than 1000
   // studies, a study named twice, a study by both its id and its
@@ -508,6 +510,10 @@ message RetentionRule {
   // The studies due now under it, held ones included. Answered by the
   // server; ignored in a request.
   int64 studies_due = 9;
+
+  // True when studies_due is 0 because this answer leaves it out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts,
+  // since the studies due count those archived as received too.
+  bool counts_withheld = 11;
 }
 
 // DueStudy is one study due under a rule.
@@ -602,6 +608,14 @@ message RetentionStatus {
   // when the next hourly check makes the pass, and while retention is
   // paused, when no pass runs until an admin confirms the time.
   google.protobuf.Timestamp next_pass_time = 12;
+
+  // True when studies_due, studies_due_review and studies_due_held are 0
+  // and next_due_time absent because this answer leaves them out: set in a
+  // tenant's status (MonitorService.GetStatus) for a masked key while the
+  // tenant's mask is off (or cannot be read), as for TenantCounts, since
+  // they count studies archived as received too. The rules, the pass, its
+  // clock and the holds are still given.
+  bool counts_withheld = 13;
 }
 
 // HoldTarget names what a hold covers: a patient, a study of it, a series
@@ -772,6 +786,13 @@ message RetentionRulePreview {
   // Until when the notice would hold them back: the change's time plus
   // retention.shorten-notice. Absent when none is held back.
   google.protobuf.Timestamp notice_until = 9;
+
+  // True when the counts of studies and bytes, here and in months, are 0
+  // because this answer leaves them out, and studies lists only the
+  // studies the caller may read: set for a masked key while the tenant's
+  // mask is off (or cannot be read), as for TenantCounts, since they count
+  // studies archived as received too.
+  bool counts_withheld = 10;
 }
 
 // RetentionDueMonth is the studies that would become due in one month.
@@ -1145,6 +1166,13 @@ message HoldPreview {
 
   // The bytes of those instances' files.
   int64 bytes = 3;
+
+  // True when series, instances and bytes are 0 because this answer leaves
+  // them out: set for a masked key while the tenant's mask is off (or
+  // cannot be read), for a hold of the whole tenant or of a row the
+  // catalog withholds the counts of, as for TenantCounts, since they count
+  // what was archived as received.
+  bool counts_withheld = 4;
 }
 
 // ReleaseHoldRequest names the hold to release, and why.

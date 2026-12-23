@@ -423,7 +423,26 @@ func TestRestoreOfATenantRemovedByAnEarlierVersion(t *testing.T) {
 		t.Fatal(o.err)
 	}
 	db := openSQLite(t, filepath.Join(f.data, "tenants", "lab2.db"))
-	for _, q := range []string{`ALTER TABLE storage_owners DROP COLUMN previous`, `DROP TABLE dataset_members`, `DROP TABLE datasets`,
+	// What every migration from 16 on added is taken away, so the file is
+	// one a version at schema 15 left: the record of the instances ever
+	// corrected, the time a transfer began to wait,
+	// the indexes of the rows archived as received, the columns of a
+	// rejection caller's certificate, the order of the traces' writes (the
+	// trigger first, which names its columns), the owner rows' previous and
+	// tried columns, the datasets' tables, and a reception's counts of the
+	// files joined to their archived study. A table left behind would meet
+	// its own migration again at the upgrade, which no real file of that
+	// version does.
+	for _, q := range []string{`DROP TABLE corrected_instances`, `ALTER TABLE transfer_jobs DROP COLUMN waiting_since`,
+		`ALTER TABLE receptions DROP COLUMN files_joined`, `ALTER TABLE receptions DROP COLUMN uids_kept`,
+		`DROP INDEX series_by_as_received`, `DROP INDEX studies_by_as_received`,
+		`ALTER TABLE received_files DROP COLUMN caller_certificate`,
+		`ALTER TABLE rejections DROP COLUMN caller_certificate`, `ALTER TABLE quarantine DROP COLUMN caller_certificate`,
+		`DROP TRIGGER quarantine_decided_order`, `ALTER TABLE quarantine DROP COLUMN trace_order`,
+		`ALTER TABLE quarantine DROP COLUMN decided_order`, `ALTER TABLE received_files DROP COLUMN trace_order`,
+		`DROP TABLE trace_order_counter`,
+		`ALTER TABLE storage_owners DROP COLUMN previous`, `ALTER TABLE storage_owners DROP COLUMN tried`,
+		`DROP TABLE dataset_members`, `DROP TABLE datasets`,
 		`DELETE FROM schema_migrations WHERE version >= 16`} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatal(err)

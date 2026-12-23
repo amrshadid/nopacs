@@ -28,7 +28,8 @@ de-identified chest CT reads the same to both.
 ![The same catalog listing twice: a plain key sees the modality and description of a study kept as received; the masked key sees withheld](../images/screens/masked-catalog.svg)
 
 One study, shown in full to each key: its date, its UID and its series'
-descriptions are withheld from the masked key.
+descriptions are withheld from the masked key, and so are its counts and
+size, since they would count what was archived as received.
 
 ![The same study shown to a plain key with its date and description, and to a masked key with withheld in their place](../images/screens/masked-study.svg)
 
@@ -84,6 +85,14 @@ come from the archive's de-identified values only.
 A question that needs an original value (a patient's name, a date the profile
 removed) is refused, and the assistant can say so: the refusal names its
 reason.
+
+While the tenant's mask is off, the masked key's searches leave out every
+series archived as received, and every study that holds one. The `search`
+tool's answer then says so (`originalsMayBeOmitted` with a `note`), so an
+assistant answers "none of the rows this key may see" rather than "none": it
+is set for every such search, whether or not the tenant holds such a row, and
+never says how many were left out ([masked keys in
+searching](searching.md#masked-keys)).
 
 ## Other imaging servers with MCP
 

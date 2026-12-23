@@ -56,6 +56,10 @@ type seriesCatalog struct {
 	patientID string
 	// path is where it was read: the labels the commit writes.
 	path label.Path
+	// defacing is the series' defacing as the catalog holds it once the
+	// commit is made (keptDefacing), nil for none: the sidecar's header
+	// keeps it for a catalog made again from the storage.
+	defacing *tenant.SeriesDefacing
 }
 
 // ids returns the stable ids the series' metadata names and its commit
@@ -147,7 +151,7 @@ func (p *Pipeline) sidecarMetaFor(ctx context.Context, r tenant.Reception, c ser
 	ids tenant.CatalogIDs) sidecarMeta {
 	m := sidecarMeta{
 		series: sidecar.SeriesHeader{StudyUID: r.StudyUID, SeriesUID: seriesUID, IDs: sidecar.IDsOf(ids), StudyReceiver: r.Receiver,
-			Receiver: r.Receiver, Route: sidecar.RouteOf(r.Route), Created: at, Updated: at},
+			Receiver: r.Receiver, Route: sidecar.RouteOf(r.Route), Defacing: sidecar.DefacingOf(c.defacing), Created: at, Updated: at},
 		reception: r.ID,
 		at:        at,
 		version:   sidecar.SafeVersion(version.Get().Version),

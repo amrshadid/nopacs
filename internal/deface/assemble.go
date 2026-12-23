@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/amrshadid/go-dicom/dataset"
@@ -100,6 +101,9 @@ type head struct {
 	// working is the series averaged to workingSpacing, in physical units
 	// (Rescale Slope and Intercept applied).
 	working *grid
+	// depth is how far along the stack a slice's voxel reaches, in
+	// millimeters (see sliceDepth).
+	depth float64
 }
 
 // refusal is a series turned down, with why.
@@ -233,6 +237,33 @@ func stackSpacing(v *volume.Volume) float64 {
 	o := v.Orientation
 	normal := cross3([3]float64(o[:3]), [3]float64(o[3:]))
 	return math.Abs(dot3(v.Step, normal)) / math.Sqrt(dot3(normal, normal))
+}
+
+// sliceDepth is how far along the stack a slice reaches, the depth the
+// ears and the CT clearance are set by: the distance between slices, or the
+// median Slice Thickness (0018,0050) of its slices when that is more (PS3.3
+// C.7.6.2.1 for an image, C.7.6.16.2.1 for a frame's Pixel Measures). A
+// slice thicker than the distance between slices, such as 5 mm slices
+// reconstructed 2.5 mm apart, averages what lies half its thickness away
+// whatever the spacing, so an ear's rim and the brain's blurred edge reach
+// that far into it. The median, so that one odd slice does not widen the
+// whole stack; a thickness of none, or beyond maxSliceSpacing, is not
+// believed, since a stack that thick is refused.
+func sliceDepth(v *volume.Volume, series []*dataset.Dataset) float64 {
+	var thick []float64
+	for _, f := range v.Frames {
+		p, err := volume.PlaneOf(series[f.Source], f.Index)
+		if err != nil || p.SliceThickness <= 0 || p.SliceThickness > maxSliceSpacing {
+			continue
+		}
+		thick = append(thick, p.SliceThickness)
+	}
+	depth := stackSpacing(v)
+	if len(thick) > 0 {
+		slices.Sort(thick)
+		depth = max(depth, thick[len(thick)/2])
+	}
+	return depth
 }
 
 // extentOf checks the stack's size and spacing against what a head is.
@@ -381,7 +412,8 @@ func assemble(ctx context.Context, series []*dataset.Dataset) (*head, error) {
 	if r != nil {
 		return nil, r
 	}
-	h := &head{modality: modality, volume: v, toPatient: stackAffine(v), infos: infos, fills: make([]int64, len(v.Frames))}
+	h := &head{modality: modality, volume: v, toPatient: stackAffine(v), infos: infos, fills: make([]int64, len(v.Frames)),
+		depth: sliceDepth(v, series)}
 	// The fill is known from the attributes, so a series whose pixels cannot
 	// hold it is turned down before any pixel is read.
 	distinct := make([]map[int64]bool, len(series))

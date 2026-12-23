@@ -449,7 +449,7 @@ func newRuleForm(c *ctx, editor int, name string, prev *v1.ProfileRule, at int, 
 		fields: ruleFields(prev),
 		cmd:    "nopacs profile edit TENANT " + clean(name),
 	}
-	f.changed = func(_ *ctx, f formScreen, i int) (formScreen, tea.Cmd) { return ruleFormChanged(f, i), nil }
+	f.changed = func(_ *ctx, f formScreen, i int) (formScreen, tea.Cmd) { return ruleFormChanged(f, i, prev), nil }
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		r, err := ruleFromForm(f, prev)
 		if err != nil {

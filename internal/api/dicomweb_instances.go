@@ -294,7 +294,7 @@ func (x *webRequest) searchInstances(ctx context.Context, q dicomweb.Query, ls *
 			x.seriesAttributes(r, sess, s, want)
 			x.studyAttributes(r, sess, want)
 			r.FromDataset(datasetMembers(line.Dataset), func(key string) bool {
-				if pixelMembers[key] {
+				if pixelMembers[key] || !x.answerable(key) {
 					return false
 				}
 				return all || wantKey(want, key)

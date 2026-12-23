@@ -45,9 +45,12 @@ func labelRow(c *ctx, label string, labelW int, value string, inner int) []strin
 }
 
 // spaceTotal is what a storage's use is measured against: its capacity when
-// one is set, else what it uses and has free, or 0 when neither is known.
+// one is set, else what it uses and has free, or 0 when neither is known or
+// its use is withheld, so no bar is drawn for a use the answer left out.
 func spaceTotal(s *v1.StorageStatus) int64 {
 	switch {
+	case s.GetCountsWithheld():
+		return 0
 	case s.GetCapacityBytes() > 0:
 		return s.GetCapacityBytes()
 	case s.FreeBytes != nil:
@@ -57,11 +60,18 @@ func spaceTotal(s *v1.StorageStatus) int64 {
 }
 
 // spaceWords says a storage's use in numbers: used, of its capacity when it
-// has one, and free, and whether it is nearly full.
+// has one, and free, and whether it is nearly full; "use withheld" when the
+// answer left its use out.
 func spaceWords(s *v1.StorageStatus) string {
 	v := output.Human(s.GetUsedBytes()) + " used"
 	if s.GetCapacityBytes() > 0 {
 		v = output.Human(s.GetUsedBytes()) + " of " + output.Human(s.GetCapacityBytes())
+	}
+	if s.GetCountsWithheld() {
+		v = "use withheld"
+		if s.GetCapacityBytes() > 0 {
+			v += ", " + output.Human(s.GetCapacityBytes()) + " capacity"
+		}
 	}
 	if s.FreeBytes != nil {
 		v += ", " + output.Human(s.GetFreeBytes()) + " free"
@@ -79,6 +89,8 @@ func storageBar(s *v1.StorageStatus) string {
 	switch {
 	case s == nil:
 		return "-"
+	case s.GetCountsWithheld():
+		return "withheld"
 	case spaceTotal(s) > 0:
 		return percentBar(s.GetUsedBytes(), spaceTotal(s), barCells) + "  " + output.Human(s.GetUsedBytes())
 	}
@@ -117,6 +129,8 @@ func holdsPanel(c *ctx, st *v1.TenantStatus) panelSpec {
 			return []string{c.st.faint("reading the tenant's status")}
 		case n == nil:
 			return dotted(c, toneBad, "not read: the tenant's database does not answer", inner)
+		case n.GetCountsWithheld():
+			return hangLines("", output.CountsWithheld, inner)
 		}
 		cells := []barItem{{"Patients", n.GetPatients()}, {"Studies", n.GetStudies()}, {"Series", n.GetSeries()}, {"Instances", n.GetInstances()}}
 		numW := func(items ...barItem) int {
@@ -166,6 +180,9 @@ func quotaRows(c *ctx, q *v1.TenantQuota, nameW, inner int) []string {
 	}
 	state := output.QuotaState(q.GetState())
 	t := quotaTone(q)
+	if q.GetCountsWithheld() {
+		return labelRow(c, "Quota", nameW, output.Quota(q), inner)
+	}
 	var lines []string
 	if q.GetBytesBound() > 0 {
 		lines = append(lines, meterRows(c, "Quota", nameW, percentBar(q.GetUsedBytes(), q.GetBytesBound(), barCells),
@@ -435,6 +452,9 @@ func waitingPanel(c *ctx, st *v1.TenantStatus, q *v1.TenantQuota, ok keyOK) pane
 		}
 		if d := st.GetPendingDeletions(); d > 0 {
 			add(toneOff, num(d)+" delete(s) wait for their purge, "+output.Human(st.GetPendingDeletionBytes()))
+		}
+		if st.GetCountsWithheld() {
+			add(toneOff, "scrub findings, corrections, studies due and deletes waiting are "+output.CountsWithheld)
 		}
 		if !waits {
 			add(toneGood, "nothing else waits for a decision")

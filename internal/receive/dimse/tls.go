@@ -22,7 +22,7 @@ const maxTLSFile = 1 << 20
 
 // loadTLS reads a receiver's certificate chain and private key from the
 // tenant's TLS directory (receiver.proto, ReceiverTls) and returns the
-// server side of TLS (PS3.15 B.9: TLS 1.2 at least, BCP 195). Each file is
+// server side of TLS (TLS 1.2 at least, BCP 195). Each file is
 // opened through an os.Root of the directory, so a name cannot leave it. A
 // file that cannot be read, a chain whose first certificate does not parse,
 // a key that does not match it, or a certificate outside its validity at

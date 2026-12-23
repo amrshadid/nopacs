@@ -80,7 +80,7 @@ func (s jobService) pause(ctx context.Context, procedure, tenantName, id string,
 		// The send workers look again at once, so a resumed job's units
 		// are claimed without waiting for the next round.
 		c.sendersChanged(tenantName)
-		return c.newJobViews(p, tenantName).message(ctx, out), nil
+		return c.newJobViews(d, p, tenantName).message(ctx, out), nil
 	case j.Kind != tenant.JobDeleteBatch:
 		return nil, c.failIn(d, st, precondition("only a send job or a batch delete job pauses in this version; this job is of kind "+string(j.Kind)))
 	}
@@ -109,5 +109,5 @@ func (s jobService) pause(ctx context.Context, procedure, tenantName, id string,
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	return c.newJobViews(p, tenantName).message(ctx, bj.Job), nil
+	return c.newJobViews(d, p, tenantName).message(ctx, bj.Job), nil
 }

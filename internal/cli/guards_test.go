@@ -437,11 +437,11 @@ func TestEveryCommandHasHelp(t *testing.T) {
 // noun more, none less.
 func TestGrammar(t *testing.T) {
 	want := map[string]bool{
-		"version": true, "licenses": true, "whoami": true, "health": true, "agent-guide": true, "mcp config": true, "upload": true,
+		"version": true, "licenses": true, "whoami": true, "health": true, "agent-guide": true, "mcp config": true, "mcp rotate-key": true, "upload": true,
 		"context add": true, "context list": true, "context show": true, "context use": true, "context remove": true,
 		"tenant create": true, "tenant list": true, "tenant show": true, "tenant status": true, "tenant delete": true,
 		"tenant export": true, "tenant reclaim": true, "tenant restore": true,
-		"key create": true, "key list": true, "key show": true, "key revoke": true, "key rotate": true, "key extend": true, "key set": true, "key reinstate": true,
+		"key create": true, "key list": true, "key show": true, "key revoke": true, "key rotate": true, "key extend": true, "key set": true, "key reinstate": true, "key blocks": true, "key unblock": true,
 		"key request status": true, "key requests": true, "key approve": true, "key refuse": true,
 		"grant set": true, "grant list": true, "grant unset": true,
 		"setting get": true, "setting set": true, "setting add": true, "setting remove": true, "setting unset": true, "setting list": true,
@@ -470,7 +470,7 @@ func TestGrammar(t *testing.T) {
 		"rejection list": true, "rejection show": true, "rejection undo": true,
 		"correction delete-batch": true, "correction batch-targets": true, "job pause": true, "job resume": true,
 		"correction move": true, "correction merge": true,
-		"transfer create": true, "transfer show": true, "transfer list": true,
+		"transfer create": true, "transfer show": true, "transfer list": true, "transfer provenance": true,
 		"node create": true, "node list": true, "node show": true, "node update": true, "node delete": true, "node echo": true,
 		"worklist create": true, "worklist update": true, "worklist cancel": true, "worklist show": true, "worklist list": true,
 		"node query": true, "node retrieve": true, "job report": true,

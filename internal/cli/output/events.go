@@ -78,6 +78,9 @@ func EventSummaryIn(e *v1.Event, loc *time.Location) string {
 		return "receiver " + p.ReceiverHealth.GetReceiver() + " is " + ReceiverHealth(p.ReceiverHealth.GetHealth())
 	case *v1.Event_StorageSpace:
 		s := p.StorageSpace
+		if s.GetCountsWithheld() {
+			return fmt.Sprintf("storage %s is %s: its use withheld", s.GetStorage(), spacedWord(s.GetState().String(), "STORAGE_SPACE_STATE_"))
+		}
 		return fmt.Sprintf("storage %s is %s: %s used, %s free", s.GetStorage(), spacedWord(s.GetState().String(), "STORAGE_SPACE_STATE_"),
 			Human(s.GetUsedBytes()), Human(s.GetFreeBytes()))
 	case *v1.Event_FramesAdded:
@@ -347,7 +350,9 @@ func topicsChangedText(t *v1.TopicsChanged) string {
 // state placed, patient label pat-1". So an event added to the contract is
 // told from the day it is there. A yes or no is told either way, since the
 // change may be to no. The archive ids beside the labels are left out, as --json
-// has them. "" for an event with no payload this program knows.
+// has them. A payload whose counts the server left out (counts_withheld)
+// says so once at its end; its cleared numbers, 0, are left out as every
+// field not set is. "" for an event with no payload this program knows.
 func generalText(e *v1.Event, loc *time.Location) string {
 	m := e.ProtoReflect()
 	f := m.WhichOneof(m.Descriptor().Oneofs().ByName("payload"))
@@ -357,15 +362,23 @@ func generalText(e *v1.Event, loc *time.Location) string {
 	var parts []string
 	payload := m.Get(f).Message()
 	fields := payload.Descriptor().Fields()
+	withheld := fields.ByName("counts_withheld")
+	isWithheld := withheld != nil && payload.Get(withheld).Bool()
 	for i := range fields.Len() {
 		fd := fields.Get(i)
 		name := string(fd.Name())
 		if opts, _ := fd.Options().(*descriptorpb.FieldOptions); opts.GetDebugRedact() || besideLabel[name] || (!payload.Has(fd) && fd.Kind() != protoreflect.BoolKind) {
 			continue
 		}
+		if fd == withheld {
+			continue
+		}
 		if text := fieldText(fd, payload.Get(fd), loc); text != "" {
 			parts = append(parts, strings.ReplaceAll(name, "_", " ")+" "+text)
 		}
+	}
+	if isWithheld {
+		parts = append(parts, "counts withheld")
 	}
 	line := strings.ReplaceAll(string(f.Name()), "_", " ")
 	if len(parts) > 0 {

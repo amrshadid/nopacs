@@ -29,6 +29,7 @@ func (c *Client) OpenInstance(ctx context.Context, tenant, patient, study, serie
 	if c.key != "" {
 		req.Header.Set("Authorization", "Bearer "+c.key)
 	}
+	markHTTP(ctx, req.Header)
 	if from > 0 {
 		req.Header.Set("Range", "bytes="+strconv.FormatInt(from, 10)+"-")
 		req.Header.Set("If-Range", etag)
@@ -65,6 +66,7 @@ func (c *Client) OpenWADOInstance(ctx context.Context, tenant, studyUID, seriesU
 		req.Header.Set("Authorization", "Bearer "+c.key)
 	}
 	req.Header.Set("Accept", accept)
+	markHTTP(ctx, req.Header)
 	res, err := c.http.Do(req)
 	if err != nil {
 		return nil, c.classify(ctx, err)

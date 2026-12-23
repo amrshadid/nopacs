@@ -82,6 +82,9 @@ func TestAnEmbeddedOverlayIsClearedWithItsData(t *testing.T) {
 	if rec.Pixels == nil || len(rec.Pixels.OverlayBits) != 1 || rec.Pixels.OverlayBits[0] != overlayBit {
 		t.Fatalf("pixel work %+v, want bit %d cleared", rec.Pixels, overlayBit)
 	}
+	if got := rec.Pixels.OverlaysCleared; len(got) != 1 || got[0] != (OverlayCleared{Group: 0x6000, Bit: overlayBit}) {
+		t.Errorf("overlays cleared %+v, want group 6000 at bit %d", got, overlayBit)
+	}
 	after := samples(t, writeFile(t, ds))
 	for i, v := range after {
 		if v&(1<<overlayBit) != 0 {

@@ -232,20 +232,28 @@ for each; it also judges any file it meets above that depth. Each unit then walk
 its folder one directory at a time, in an order fixed by comparing paths segment by
 segment (so `a/b/c` comes before `a/b.d`).
 
-A directory is read as names only, at most `import.max-dir-entries` of them
-(installation only, default 200000, between 1000 and 10000000). A directory with
-more entries is not read further and is skipped whole as `directory_too_wide`.
-Nothing is lost: raise the setting (it applies at the next directory read, with no
-restart) and retry the job. A name read costs about its own bytes and 25 more
-(measured on 64-bit), so the default holds about 16 MiB of 60-byte names, and the
-largest setting about 0.8 GiB of them, up to 2.6 GiB of 255-byte ones, for each
-unit reading so wide a directory. A unit holds the names of the directory it reads
-whole and at most 64 KiB of the names of each directory above it; it reads a
-directory above again when those run out, so a directory of many subdirectories
-is read again once every few hundred of them. A directory the unit is already
-inside that grows past the setting fails the unit for now, spending an attempt:
-it goes on once the setting is raised, and the job fails if the directory stays
-too wide through every attempt.
+A directory is read as names only, a page of at most `import.max-dir-entries`
+of them at a time (installation only, default 200000, between 1000 and
+10000000): the smallest names after the last one the unit judged, in byte
+order. A directory of any width is imported whole, a flat folder of a million
+files too. Each page is one more pass over the directory, so a directory of
+n names costs about n / `import.max-dir-entries` passes; a narrower one is read
+once. A name held costs about its own bytes and 25 more (measured on 64-bit),
+so a page at the default holds about 16 MiB of 60-byte names, and at the largest
+setting about 0.8 GiB of them, up to 2.6 GiB of 255-byte ones, for each unit
+reading so wide a directory. A unit holds one page of the directory it reads and
+at most 64 KiB of the names of each directory above it; it reads a directory
+above again when those run out, so a directory of many subdirectories is read
+again once every few hundred of them. A name added to a directory while the
+unit walks it is found when it comes after the unit's place, and not otherwise;
+a name removed is not found. A unit resumed after a stop starts at its cursor's
+page, without reading the earlier pages again.
+
+A `dicomdir` layout reads the medium's directories whole, since a File ID is
+matched against every name of a directory by its spelling: its folder holding
+more names than the setting fails the unit for now, spending an attempt (it goes
+on once the setting is raised), and a record in a wider directory below it is
+counted as `missing_file`.
 
 A unit whose folder cannot be opened or read (no permission, too many open files,
 an input or output error) fails for now, spending an attempt; the job fails if the
@@ -262,6 +270,19 @@ after a crash or a lost lease the unit goes on after its cursor, and no file is
 handed in twice. A unit pauses with its place kept, using no attempt, while the
 receiver is disabled, the incoming area or storage is nearly full, or the tenant
 is not ready.
+
+A database put back to an earlier time (a restore, a failover to a replica that
+was behind) can lose a file's record and the cursor written with it, while the
+file's copy stays in the incoming area. The copy has no path, so at the next start
+it is not archived on its own: while an import job of that receiver has not ended,
+the copy is kept as it is, since the job's unit, going on after the cursor it
+still has, reads the file again from the root with its path and archives it. A
+later start removes the copy once the archive holds the same bytes, so the file is
+archived once. Only when no job of the receiver is left to hand it in is the copy
+taken in as it is: archived when the receiver's naming does not use the path's
+parts, and held in quarantine with its bytes (`bad_label`) when it does, for a
+person to release or reject. The copy is never removed while nothing holds its
+bytes.
 
 Two jobs on one receiver whose paths overlap by whole segments (`a` and `a/b`, not
 `a` and `ab`) are never queued or running together; the second is refused. Running
@@ -321,7 +342,7 @@ tree again after a correction does not bring an old version back.
 | `not_part10` | The first 132 bytes are not a Part 10 preamble and `DICM` (PS3.10 7.1): not DICOM, or a data set without its file header. Never reaches quarantine, so a tree's notes, images and index files do not fill it |
 | `outside_layout` | The path does not match the layout's pattern |
 | `unmapped_study` | The file's key is not a row of the map |
-| `directory_too_wide` | The directory has more entries than `import.max-dir-entries`; counted once |
+| `directory_too_wide` | Recorded by earlier versions only, for a directory with more entries than `import.max-dir-entries`, counted once; a directory of any width is now read in pages |
 | `unreadable` | Could not be opened or read (permission, input or output error, removed during the run) |
 | `not_regular` | A symbolic link, device, socket or pipe; never followed. On Unix systems also a file with more than one hard link, and a file or directory on another file system than the root's |
 | `too_large` | Larger than the receiver's largest file; not copied |

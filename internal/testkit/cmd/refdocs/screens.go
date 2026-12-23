@@ -51,6 +51,17 @@ func screenKeys(p tui.Place, ps []tui.Place) string {
 	return strings.Join(keys, ", ")
 }
 
+// screenActions lists what the place's own screen offers on a row or on the
+// whole list: a letter, where the action has one every screen shares, then its
+// words. Actions without a letter are reached by tab on a list and by enter on
+// a detail screen.
+func screenActions(p tui.Place) string {
+	if len(p.Actions) == 0 {
+		return "none"
+	}
+	return strings.Join(p.Actions, "; ")
+}
+
 // renderScreens lists every place of the interactive program, grouped as the
 // program's menus group them, from the registry the program itself runs on.
 func renderScreens(string) (string, error) {
@@ -76,14 +87,16 @@ func renderScreens(string) (string, error) {
 		"are on; those work everywhere and are not repeated in the table. The table lists what is particular to a place.\n\n" +
 		"Each table has these columns:\n\n" +
 		"- **Place** is the screen's title and, in code, its path: the name the bar (`/`) matches and tests use. TENANT and NAME stand for the tenant and the thing the screen is opened on.\n" +
-		"- **Purpose** is the line the program draws under the title. A form has none: it says what it is for in its own introduction.\n" +
+		"- **Purpose** is what the screen is for. The program draws it under the title; a form draws its own introduction instead, which says the same in more words.\n" +
 		"- **Who may open it** is who the program offers the screen to. It only keeps the program from offering what would be refused: the server checks every call whatever the screen is.\n" +
 		"- **Keys** are the letters on this screen that open another place.\n" +
+		"- **Actions** are what the screen's own list or detail view offers: a letter where the action has one that means the same on every screen (a add, e change, d remove, t test, u undo, space mark), then its words. The others are chosen from the menu that tab opens on a list, or with enter on a detail view.\n" +
 		"- **API methods** are every method of the nopacs API the screen calls, as `Service.Method`; see the [API reference](api.md).\n" +
 		"- **Command** is the command of the command line that does the same; see the [command reference](commands.md).\n" +
-		"- **Undo** says how a change made here is taken back, or that it cannot be. A screen that only reads says so.\n")
+		"- **Undo** says how a change made here is taken back, or that it cannot be. A screen that only reads says so.\n\n" +
+		"On a terminal too narrow for a list's columns the program leaves out the last columns, whole, rather than cutting every cell; what a left-out column holds is read in the pane under the list.\n")
 	for _, s := range order {
-		fmt.Fprintf(&b, "\n## %s\n\n| Place | Purpose | Who may open it | Keys | API methods | Command | Undo |\n|---|---|---|---|---|---|---|\n", s)
+		fmt.Fprintf(&b, "\n## %s\n\n| Place | Purpose | Who may open it | Keys | Actions | API methods | Command | Undo |\n|---|---|---|---|---|---|---|---|\n", s)
 		for _, p := range groups[s] {
 			methods := "none"
 			if len(p.Methods) > 0 {
@@ -105,9 +118,9 @@ func renderScreens(string) (string, error) {
 			if purpose == "" {
 				purpose = "a form: it explains itself in its introduction"
 			}
-			fmt.Fprintf(&b, "| %s (`%s`) | %s | %s | %s | %s | %s | %s |\n",
+			fmt.Fprintf(&b, "| %s (`%s`) | %s | %s | %s | %s | %s | %s | %s |\n",
 				cell(placeholders.Replace(p.Title)), p.ID, cell(purpose), cell(p.Audience()),
-				cell(screenKeys(p, ps)), cell(methods), cell(command), cell(undo))
+				cell(screenKeys(p, ps)), cell(screenActions(p)), cell(methods), cell(command), cell(undo))
 		}
 	}
 	return b.String(), nil

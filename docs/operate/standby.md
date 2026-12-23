@@ -200,6 +200,11 @@ What the check saw when the first server was started again by mistake:
 | With its own old Postgres, **before** step 6 | **Nothing refuses it.** Both servers receive and write the same storage, each with its own catalog. |
 | With the second host's Postgres (a name that moved) | **Nothing refuses it, and step 6 does not help**: the two are one installation. |
 
+The liveness record each running server renews on its storages ([A running
+server's storages](backup.md#a-running-servers-storages)) changes none of
+this: only a restore, or a reconcile of a site's own recovery, reads it, and
+neither runs in these steps.
+
 - **Before step 6** it takes studies that the second server knows nothing of.
   Stop it, do step 6, then rebuild the catalog (step 7): in the check that
   brought in what the first server had archived. What it still held in its own

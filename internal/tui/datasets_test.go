@@ -59,6 +59,34 @@ func TestDatasetIsMadeFromASearch(t *testing.T) {
 	})
 }
 
+// TestDatasetFormSendsOneKeyForOneRequest guards the form that makes a snapshot:
+// it sends an idempotency key, the same one when the same request is sent
+// again after a lost answer, and another when the fields were edited between,
+// so a repeat is answered the first snapshot and an edited form is never taken
+// for a repeat.
+func TestDatasetFormSendsOneKeyForOneRequest(t *testing.T) {
+	r := openDatasets(t, 140, 40, v1.Role_ROLE_OPERATOR)
+	keyOf := func() string {
+		req, _ := r.fake.LastRequest("/nopacs.v1.DatasetService/CreateDataset").(*v1.CreateDatasetRequest)
+		return req.GetIdempotencyKey()
+	}
+	r.key("a")
+	r.put("Condition", `Modality == "MR"`)
+	r.submit()
+	r.expect("Dataset snapshot snap0001")
+	first := keyOf()
+	if first == "" {
+		t.Fatal("the form sent no idempotency key")
+	}
+	r.key("esc", "a")
+	r.put("Condition", `Modality == "CT"`)
+	r.submit()
+	r.expect("Dataset snapshot snap0002")
+	if second := keyOf(); second == "" || second == first {
+		t.Errorf("a form for another request sent the key %q after %q, want a key of its own", second, first)
+	}
+}
+
 // TestDatasetShowsWhatBecameOfEachAndExports guards a snapshot's screen for a
 // reader: its instances are listed with what became of each, the export plans
 // a package of the snapshot and makes none before it is chosen, and the keys

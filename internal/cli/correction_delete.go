@@ -20,13 +20,20 @@ import (
 // previewDetails lists what a delete would remove as labeled values.
 func (a *app) previewDetails(t *v1.CorrectionTarget, p *v1.DeletePreview) []output.Pair {
 	c := p.GetCounts()
+	// Counts the server withheld (counts_withheld) read 0: each is said
+	// withheld, never shown as a delete of nothing.
+	w := p.GetCountsWithheld()
+	bytes := output.Human(c.GetBytes())
+	if w {
+		bytes = output.Withheld
+	}
 	pairs := []output.Pair{
 		{Label: "Target", Value: targetText(t)},
-		{Label: "Patients", Value: strconv.FormatInt(c.GetPatients(), 10)},
-		{Label: "Studies", Value: strconv.FormatInt(c.GetStudies(), 10)},
-		{Label: "Series", Value: strconv.FormatInt(c.GetSeries(), 10)},
-		{Label: "Instances", Value: strconv.FormatInt(c.GetInstances(), 10)},
-		{Label: "Bytes", Value: output.Human(c.GetBytes())},
+		{Label: "Patients", Value: output.Count(c.GetPatients(), w)},
+		{Label: "Studies", Value: output.Count(c.GetStudies(), w)},
+		{Label: "Series", Value: output.Count(c.GetSeries(), w)},
+		{Label: "Instances", Value: output.Count(c.GetInstances(), w)},
+		{Label: "Bytes", Value: bytes},
 		{Label: "Storages", Value: output.Dash(strings.Join(p.GetStorages(), ", "))},
 		{Label: "Purged after", Value: a.whenOr(p.GetPurgeTime(), "-")},
 	}
@@ -35,12 +42,16 @@ func (a *app) previewDetails(t *v1.CorrectionTarget, p *v1.DeletePreview) []outp
 			Value: enumWord(sp.GetExpected().String(), "OBJECT_DISPOSITION_") + " (" + output.Clean(sp.GetWhy()) + ")"})
 	}
 	pairs = append(pairs,
-		output.Pair{Label: "Quarantined files cleared", Value: strconv.FormatInt(p.GetQuarantined(), 10)},
-		output.Pair{Label: "Receptions cleared", Value: strconv.FormatInt(p.GetReceptions(), 10)},
+		output.Pair{Label: "Quarantined files cleared", Value: output.Count(p.GetQuarantined(), w)},
+		output.Pair{Label: "Receptions cleared", Value: output.Count(p.GetReceptions(), w)},
 		output.Pair{Label: "Held after purge", Value: output.Dash(output.Clean(strings.Join(p.GetHeldAfterPurge(), ", ")))})
 	for _, s := range p.GetSentTo() {
+		sent := sendsText(s.GetInstances(), c.GetInstances())
+		if w {
+			sent = "its sends " + output.Withheld
+		}
 		pairs = append(pairs, output.Pair{Label: "Sent to " + output.Clean(s.GetSender()),
-			Value: sendsText(s.GetInstances(), c.GetInstances()) + " (out of reach: ask the peer to delete them)"})
+			Value: sent + " (out of reach: ask the peer to delete them)"})
 	}
 	if h := p.GetHolds(); len(h) > 0 {
 		pairs = append(pairs, output.Pair{Label: "Blocked by", Value: "hold " + output.Clean(strings.Join(h, ", ")) + ": the delete is refused while a hold covers the data"})
@@ -49,7 +60,11 @@ func (a *app) previewDetails(t *v1.CorrectionTarget, p *v1.DeletePreview) []outp
 		pairs = append(pairs, output.Pair{Label: "Blocked by", Value: "correction " + output.Clean(strings.Join(b, ", ")) +
 			": the delete is refused until it is purged (nopacs correction purge TENANT ID, for a committed one) or its grace period ends"})
 	}
-	pairs = append(pairs, output.Pair{Label: "Jobs that would lose it", Value: nounCount(int64(len(p.GetJobs()))+p.GetJobsNotListed(), "job", "jobs")})
+	jobs := nounCount(int64(len(p.GetJobs()))+p.GetJobsNotListed(), "job", "jobs")
+	if w {
+		jobs = strconv.Itoa(len(p.GetJobs())) + " listed, the rest " + output.Withheld
+	}
+	pairs = append(pairs, output.Pair{Label: "Jobs that would lose it", Value: jobs})
 	return pairs
 }
 
@@ -121,7 +136,7 @@ that refuses it. A hold is never overridden: release it first.`,
   nopacs correction delete lab1 pat-3f9a --reason "consent withdrawn" --override-retention --override-reason "participant withdrew consent in writing" --preview`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			if err := checkReason(reason); err != nil {
+			if err := checkCorrectionReason(reason); err != nil {
 				return err
 			}
 			if override != (overrideReason != "") {
@@ -178,8 +193,7 @@ that refuses it. A hold is never overridden: release it first.`,
 					return err
 				}
 			}
-			if err := a.confirmTyped(yes, args[1], "deleted", fmt.Sprintf("delete %s (%s) from every read; its bytes are purged after the grace period",
-				targetText(target), nounCount(prev.GetPreview().GetCounts().GetInstances(), "instance", "instances"))); err != nil {
+			if err := a.confirmTyped(yes, args[1], "deleted", deleteConfirmText(targetText(target), prev.GetPreview())); err != nil {
 				return err
 			}
 			return a.deleteWithRetry(ctx, cmd, c, args[0], target, reason, args[1], prev.GetPreview(), yes, override, overrideReason)
@@ -218,4 +232,15 @@ func heldRefusal(tenant string, p *v1.DeletePreview) error {
 			" --yes, or the delete can be made when its grace period ends")
 	}
 	return nil
+}
+
+// deleteConfirmText is the line a person confirms before a delete. A
+// preview whose counts the server withheld says so, so a cleared count
+// never reads as a delete of nothing.
+func deleteConfirmText(target string, p *v1.DeletePreview) string {
+	count := nounCount(p.GetCounts().GetInstances(), "instance", "instances")
+	if p.GetCountsWithheld() {
+		count = "its count withheld"
+	}
+	return fmt.Sprintf("delete %s (%s) from every read; its bytes are purged after the grace period", target, count)
 }

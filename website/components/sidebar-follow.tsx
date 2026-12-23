@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 'use client';
 // Keeps the sidebar as the reader left it.
 //

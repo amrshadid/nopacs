@@ -129,7 +129,7 @@ func (t *mcpTools) readCall(tool string, args mcp.Args) (*mcpCommandCall, error)
 		return nil, mcpInvalid("%q is not %s %s of %s; its description lists them", clip(path, 64), article, selector, tool)
 	}
 	cc := &mcpCommandCall{tool: tool, path: path, cover: c, meta: m, flags: map[string][]string{}}
-	if cc.args, err = args.Strings("args", mcpMaxArgs, mcpMaxText); err != nil {
+	if cc.args, err = args.Strings("args", mcpArgsBound(tool), mcpMaxText); err != nil {
 		return nil, mcpInvalid("%s", err.Error())
 	}
 	for _, a := range cc.args {

@@ -4,7 +4,9 @@
 # servers. They take too long for every change, so the workflow runs only when
 # started by hand (Actions, "Scale", Run workflow), on Linux, whose disk
 # flushes are far cheaper than macOS's. Each job writes its numbers to the
-# run's summary.
+# run's summary, with the runner's processor beside them (a speed is a
+# number with its hardware), and keeps its whole log as an artifact. Beside
+# the catalog: every other scale test, and every benchmark of the tree.
 name: Scale
 
 # A push to a branch named scale/... starts it too, since a workflow started
@@ -19,6 +21,10 @@ on:
         description: Instances in the synthetic tenant
         required: true
         default: '10000000'
+      search_instances:
+        description: Instances in the tenant the search and image-value measurements build
+        required: true
+        default: '200000'
 
 permissions:
   contents: read
@@ -114,12 +120,164 @@ jobs:
       - name: The storage benchmark
         run: |
           {
-            go test -count=1 -run '^$' -bench BenchmarkPackedScan -benchtime 10x ./internal/blob/dir
+            go test -count=1 -run '^$' -bench BenchmarkPackedSeries -benchtime 10x ./internal/blob/dir
             for port in 59000 59001; do
-              NOPACS_TEST_S3="http://throwaway-key:throwaway-secret@127.0.0.1:$port/nopacs-scale" NOPACS_REQUIRE_S3=1 go test -count=1 -run '^$' -bench BenchmarkPackedScan -benchtime 10x ./internal/blob/s3
+              NOPACS_TEST_S3="http://throwaway-key:throwaway-secret@127.0.0.1:$port/nopacs-scale" NOPACS_REQUIRE_S3=1 go test -count=1 -run '^$' -bench BenchmarkPackedSeries -benchtime 10x ./internal/blob/s3
             done
           } | tee "$RUNNER_TEMP/bench.log"
       - name: Summary
         if: always()
         run: |
-          { echo "### Packed scans against one object per instance"; echo; echo '```'; grep -E '^Benchmark|ns/op|MB/s' "$RUNNER_TEMP/bench.log" 2> /dev/null | head -100; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Packed scans against one object per instance"; echo; echo '```'; grep -E '^Benchmark|ns/op|MB/s' "$RUNNER_TEMP/bench.log" 2> /dev/null | sed -n '1,100p' || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  scale-tests:
+    name: Scale test, ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: a thousand tenants
+            run: '^TestScaleThousandTenants$'
+            packages: ./internal/registry
+          - name: SQLite pipeline, search, events and image values
+            run: '^TestScale'
+            skip: '^TestScaleCatalog$'
+            packages: ./internal/driver/sqlite
+          - name: Postgres plans and search
+            run: '^(TestScalePipelinePlans|TestScaleSearch)$'
+            packages: ./internal/driver/postgres
+            postgres: true
+          - name: reception memory and the listener
+            run: '^TestScale'
+            packages: ./internal/receive ./internal/receive/dimse
+          - name: a patient's delete
+            run: '^TestScale'
+            packages: ./internal/correct
+    services:
+      postgres:
+        image: ${{ matrix.postgres && 'postgres:18' || '' }}
+        env:
+          POSTGRES_PASSWORD: ci-throwaway-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+      - name: The measurement
+        env:
+          NOPACS_TEST_SCALE: '1'
+          NOPACS_SCALE_INSTANCES: ${{ inputs.search_instances || '200000' }}
+          NOPACS_TEST_POSTGRES: ${{ matrix.postgres && 'postgres://postgres:ci-throwaway-password@127.0.0.1:5432/postgres?sslmode=disable' || '' }}
+          NOPACS_REQUIRE_POSTGRES: ${{ matrix.postgres && '1' || '' }}
+          RUN: ${{ matrix.run }}
+          SKIP: ${{ matrix.skip }}
+          PACKAGES: ${{ matrix.packages }}
+        run: |
+          # shellcheck disable=SC2086 # PACKAGES is a list of packages.
+          NOPACS_SCALE_SUMMARY="$GITHUB_STEP_SUMMARY" go test -count=1 -v -timeout 170m -run "$RUN" ${SKIP:+-skip "$SKIP"} $PACKAGES | tee "$RUNNER_TEMP/scale.log"
+      - name: Summary
+        if: always()
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          {
+            echo "### Scale test: $NAME"
+            echo
+            echo "Runner: $(lscpu | sed -n 's/^Model name: *//p' | head -1), $(nproc) processors, $(free -g | awk '/^Mem:/ {print $2}') GiB"
+            echo
+            echo '```'
+            grep -E -e '^(--- |ok |FAIL|PASS)' -e '[0-9.]+ ?(ns|µs|us|ms|s|MiB|MB|GiB|KiB|files/s|/s|rows|instances|allocs)\b' "$RUNNER_TEMP/scale.log" 2> /dev/null | sed -n '1,400p' || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scale-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/scale.log
+          retention-days: 30
+
+  benchmarks:
+    name: Benchmarks, ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: reception and its storage
+            packages: ./internal/receive ./internal/receive/incoming ./internal/blob/dir ./internal/checkedread
+          - name: de-identification and defacing
+            packages: ./internal/deid/engine ./internal/deid/check ./internal/deid/profile ./internal/deface
+          - name: the SQLite driver
+            packages: ./internal/driver/sqlite
+          - name: the Postgres driver
+            packages: ./internal/driver/postgres
+            postgres: true
+          - name: reading, sending, search and the rest
+            packages: ./internal/api ./internal/send ./internal/search ./internal/packaging ./internal/replicate ./internal/events ./internal/registry ./internal/access ./internal/server
+    services:
+      postgres:
+        image: ${{ matrix.postgres && 'postgres:18' || '' }}
+        env:
+          POSTGRES_PASSWORD: ci-throwaway-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+      - name: The benchmarks
+        env:
+          NOPACS_TEST_POSTGRES: ${{ matrix.postgres && 'postgres://postgres:ci-throwaway-password@127.0.0.1:5432/postgres?sslmode=disable' || '' }}
+          NOPACS_REQUIRE_POSTGRES: ${{ matrix.postgres && '1' || '' }}
+          PACKAGES: ${{ matrix.packages }}
+        run: |
+          # Five counts of each, so a reader can judge the spread (benchstat
+          # reads this log as it is).
+          # shellcheck disable=SC2086 # PACKAGES is a list of packages.
+          go test -count=5 -run '^$' -bench . -benchmem -timeout 110m $PACKAGES | tee "$RUNNER_TEMP/bench.log"
+      - name: Summary
+        if: always()
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          {
+            echo "### Benchmarks: $NAME"
+            echo
+            echo "Runner: $(lscpu | sed -n 's/^Model name: *//p' | head -1), $(nproc) processors, $(free -g | awk '/^Mem:/ {print $2}') GiB"
+            echo
+            echo '```'
+            grep -E '^(Benchmark|pkg:|ok |FAIL|--- )' "$RUNNER_TEMP/bench.log" 2> /dev/null | sed -n '1,600p' || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/bench.log
+          retention-days: 30

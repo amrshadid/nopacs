@@ -29,36 +29,56 @@ type orderFieldsMsg struct{ fields []orderChoice }
 // orderAddedMsg tells the search screen a field and a direction were picked.
 type orderAddedMsg struct{ order *v1.SearchOrder }
 
-// orderFieldsCall asks the server which fields sort the rows of a level: the
+// readOrderFields asks the server which fields sort the rows of a level: the
 // attributes of the series, and the catalog fields held at that level, each
 // as ListSearchAttributes marks it sortable.
+func readOrderFields(ctx context.Context, cl *client.Client, tenant string, level v1.SearchLevel) ([]orderChoice, error) {
+	res, err := client.Call(ctx, cl, "search", func(ctx context.Context) (*v1.ListSearchAttributesResponse, error) {
+		return cl.Search.ListSearchAttributes(ctx, &v1.ListSearchAttributesRequest{Tenant: tenant})
+	})
+	if err != nil {
+		return nil, err
+	}
+	var out []orderChoice
+	for _, f := range res.GetCatalogFields() {
+		if f.GetSortable() && f.GetLevel() == levelName(level) {
+			out = append(out, orderChoice{f.GetField(), orWords(f.GetDescription(), guideOf(f.GetField()).meaning)})
+		}
+	}
+	attrs := res.GetAttributes()
+	if level == v1.SearchLevel_SEARCH_LEVEL_INSTANCE {
+		attrs = res.GetInstanceAttributes()
+	}
+	if levelName(level) == "series" || level == v1.SearchLevel_SEARCH_LEVEL_INSTANCE {
+		for _, a := range attrs {
+			if a.GetSortable() {
+				out = append(out, orderChoice{a.GetField(), orWords(a.GetDescription(), guideOf(a.GetField()).meaning)})
+			}
+		}
+	}
+	return out, nil
+}
+
+// orderFieldsCall asks the server which fields sort the rows of a level
+// (readOrderFields); a refusal is the screen's failure.
 func orderFieldsCall(c *ctx, owner int, tenant string, level v1.SearchLevel) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "search", func(ctx context.Context) (*v1.ListSearchAttributesResponse, error) {
-			return cl.Search.ListSearchAttributes(ctx, &v1.ListSearchAttributesRequest{Tenant: tenant})
-		})
-		return answer(res, err, func(r *v1.ListSearchAttributesResponse) tea.Msg {
-			var out []orderChoice
-			for _, f := range r.GetCatalogFields() {
-				if f.GetSortable() && f.GetLevel() == levelName(level) {
-					out = append(out, orderChoice{f.GetField(), orWords(f.GetDescription(), guideOf(f.GetField()).meaning)})
-				}
-			}
-			attrs := r.GetAttributes()
-			if level == v1.SearchLevel_SEARCH_LEVEL_INSTANCE {
-				attrs = r.GetInstanceAttributes()
-			}
-			if levelName(level) == "series" || level == v1.SearchLevel_SEARCH_LEVEL_INSTANCE {
-				for _, a := range attrs {
-					if a.GetSortable() {
-						out = append(out, orderChoice{a.GetField(), orWords(a.GetDescription(), guideOf(a.GetField()).meaning)})
-					}
-				}
-			}
-			return orderFieldsMsg{fields: out}
-		})
+		fields, err := readOrderFields(ctx, cl, tenant, level)
+		if err != nil {
+			return failMsg{err}
+		}
+		return orderFieldsMsg{fields: fields}
 	})
+}
+
+// orderLabel is a field as the order form and the pane word it: the field the
+// search names, then what it holds, as the hint under the form's Field says.
+func orderLabel(field, meaning string) string {
+	if meaning == "" {
+		return clean(field)
+	}
+	return clean(field) + " (" + clean(meaning) + ")"
 }
 
 // orderDirections are the two ways a field sorts, as the form words them.
@@ -69,8 +89,10 @@ var orderDirections = []string{"smallest first", "largest first"}
 // holds. On enter it tells the search screen what was chosen.
 func newOrderForm(c *ctx, owner int, choices []orderChoice) screen {
 	names := make([]string, len(choices))
+	labels := make([]string, len(choices))
 	for i, ch := range choices {
 		names[i] = ch.field
+		labels[i] = orderLabel(ch.field, ch.meaning)
 	}
 	f := formScreen{
 		base:    base{c.newID()},
@@ -80,7 +102,7 @@ func newOrderForm(c *ctx, owner int, choices []orderChoice) screen {
 			"Left and right choose the field, then the direction; enter adds it.",
 		},
 		fields: []formField{
-			{label: "Field", choices: names, hint: choices[0].meaning},
+			{label: "Field", choices: names, labels: labels, hint: choices[0].meaning},
 			{label: "Direction", choices: orderDirections, hint: "text sorts without regard to case, numbers by value, dates by time"},
 		},
 		verb:  "add",

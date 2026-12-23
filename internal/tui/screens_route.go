@@ -127,7 +127,12 @@ func newActivateForm(c *ctx, tenant, receiver string, version int32, tried *v1.D
 		cmd:      "nopacs route activate " + clean(tenant) + " " + clean(receiver) + " " + word,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		return activateRuleSet(c, f.id, tenant, receiver, version, false, ""), nil
+		return activateRuleSet(c, f.id, tenant, receiver, version, false, "", false), nil
+	}
+	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
+		return keepIdentifyingLabels(c, f, msg, func(c *ctx, owner int) tea.Cmd {
+			return activateRuleSet(c, owner, tenant, receiver, version, false, "", true)
+		}, nil)
 	}
 	return f
 }

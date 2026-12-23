@@ -320,6 +320,18 @@ message Reception {
   // receptions from another key's at the same receiver. Empty for files
   // that came by DICOM or an import.
   repeated string key_ids = 22;
+
+  // Of counts.files_archived, the files filed in the archived study they
+  // name (Receiver.join_archived): results of an application joined to their
+  // source study. 0 at any other receiver.
+  int64 files_joined = 23;
+
+  // How many UIDs those files kept as the archive gave them: their Study
+  // Instance UID and every series, instance and frame of reference UID of
+  // that same study they reference (a frame of reference read from the
+  // study's first 64 series); a UID of another study is remapped. A count
+  // only; the UIDs are never recorded with it.
+  int64 uids_kept = 24;
 }
 
 // ReceptionSeries is one series a reception archived files into.

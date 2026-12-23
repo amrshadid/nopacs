@@ -116,6 +116,22 @@ func (c *core) downloadAnswer(ctx context.Context, w http.ResponseWriter, r *htt
 		// instance is sent, whatever was asked (a range, a window, HEAD).
 		return c.failIn(d, st, instanceFailure(err, path))
 	}
+	// The place among the reads is taken before anything of the file is
+	// read, the masked key's judgment of its header included, and held
+	// through a redirect, which reads nothing more but answers within the
+	// same bound.
+	release, err := c.reads.Take(ownerOf(d))
+	if err != nil {
+		return c.failIn(d, st, err)
+	}
+	defer release()
+	// The file, or a window of it, holds the instance's pixels: a masked
+	// key is given them only as it would be a picture of them, whether it
+	// asks by its key or by a link it made, and before a link is sent on to
+	// the storage itself.
+	if err := c.pixelGateFor(d, st).denied(ctx, stores.Source(obj).Store(), in); err != nil {
+		return c.failIn(d, st, err)
+	}
 	win, err := windowOf(query)
 	if err != nil {
 		return c.failIn(d, st, err)
@@ -129,11 +145,6 @@ func (c *core) downloadAnswer(ctx context.Context, w http.ResponseWriter, r *htt
 			return nil
 		}
 	}
-	release, err := c.reads.Take(ownerOf(d))
-	if err != nil {
-		return c.failIn(d, st, err)
-	}
-	defer release()
 	sent := func(n int64) access.Facts {
 		more := map[string]string{detailBytes: strconv.FormatInt(n, 10)}
 		maps.Copy(more, servedDetails(stores))

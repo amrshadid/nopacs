@@ -406,7 +406,11 @@ func (r *run) needle(kind NeedleKind, vr, fileVR, value, path string, src textSo
 func (r *run) addNeedle(kind NeedleKind, vr, value, path string) {
 	add := func(v string) {
 		v = profile.NFC(strings.Trim(v, " \x00"))
-		if v == "" || (kind == NeedleUID && Registered(v)) || (temporalVRs[vr] && allZeros(v)) {
+		// A UID the reception proved is the archive's own (Reception.Archived)
+		// is no trace of an original either: the file keeps it where its
+		// rule keeps it, and a copy the profile removed elsewhere must not
+		// hold the file for it.
+		if v == "" || (kind == NeedleUID && (Registered(v) || r.keptUID(v))) || (temporalVRs[vr] && allZeros(v)) {
 			return
 		}
 		n := Needle{Kind: kind, Value: v, Path: path}

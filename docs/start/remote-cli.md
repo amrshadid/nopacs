@@ -53,7 +53,7 @@ server's machine.
 
 Each release carries one `nopacs` file for each system, named for the program, the
 system and the processor, and a file `SHA256SUMS` that lists the SHA-256 of every
-file of the release. The newest one, v0.1.0-rc.2, is a pre-release. You can also build
+file of the release. The newest one, v1.0.0, is a stable release. You can also build
 from a checkout ([install](install.md#build)).
 
 | System | File |
@@ -108,7 +108,7 @@ program with `--entrypoint`. A one-off command needs no terminal:
 ```sh
 export NOPACS_KEY=$(cat ~/.nopacs/lab1.key)
 docker run --rm -e NOPACS_KEY -v ~/.nopacs/ca.pem:/ca.pem:ro \
-  --entrypoint nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2 \
+  --entrypoint nopacs ghcr.io/amrshadid/nopacs:1.0.0 \
   --server https://archive.example.org:8443 --ca-file /ca.pem tenant list
 ```
 

@@ -115,8 +115,17 @@ func (t *Tenant) RetryReception(ctx context.Context, id, newID, receiver string,
 		// reception's claim answers it SameFile.
 		if _, err := tx.ExecContext(ctx, `INSERT INTO received_files (`+receivedColumns+`)
 			SELECT ?, sop_instance_uid, sha256, series_uid, study_uid, sop_class_uid, transfer_syntax_uid, size, incoming,
-				calling_ae, called_ae, remote_addr, association, released, ?, deidentified, must_deidentify
+				calling_ae, called_ae, remote_addr, association, released, ?, deidentified, must_deidentify, caller_certificate
 			FROM received_files WHERE reception_id = ?`, newID, micros(now), f.ID); err != nil {
+			return err
+		}
+		// The copies of files a release put back are written now, and
+		// ordered so.
+		order, err := nextTraceOrder(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE received_files SET trace_order = ? WHERE reception_id = ? AND released = 1`, order, newID); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE receptions SET

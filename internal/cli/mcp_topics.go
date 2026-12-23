@@ -7,7 +7,20 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/mcp"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
+
+// mcpArgsBound is how many arguments a call of tool may give. The tools
+// that add and remove topics take the tenant, the row and then each name, so
+// they take as many names as one change may carry and a row may hold
+// (tenant.MaxTopicsPerChange): a lower bound made an assistant split one
+// person's change into several calls, each its own event and audit entry.
+func mcpArgsBound(tool string) int {
+	if tool == toolAddTopics || tool == toolRemoveTopics {
+		return 2 + tenant.MaxTopicsPerChange
+	}
+	return mcpMaxArgs
+}
 
 // The views of the tool that reads topics: the topics on one row, and the
 // names in use.

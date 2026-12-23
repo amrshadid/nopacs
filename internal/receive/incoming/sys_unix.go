@@ -24,6 +24,11 @@ func syncDirectory(root *os.Root, dir string) error {
 	return errors.Join(serr, f.Close())
 }
 
+// syncLanded does nothing on Unix: the file's bytes were synced before its
+// rename, and the rename is made durable by the sync of its directory that
+// follows (fsync(2)).
+func syncLanded(*os.Root, string) error { return nil }
+
 // openNonblock is added to every open for reading, so opening a name that
 // something swapped for a FIFO returns at once instead of waiting for a
 // writer (open(2): O_NONBLOCK); Open then checks it is a regular file.

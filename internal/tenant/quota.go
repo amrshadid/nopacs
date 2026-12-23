@@ -23,6 +23,12 @@ type QuotaUse struct {
 	// quarantined: acknowledged to their senders, so they are archived
 	// whatever the quota says, and count from the moment they are recorded.
 	ReceivingInstances, ReceivingBytes int64
+	// PreparedBytes are the bytes of the converted copies that download
+	// packages in another transfer syntax hold on a storage until they end:
+	// derived from the catalog's instances, yet written to the tenant's
+	// storage, so they count against quota.bytes while they live. They are
+	// no instances, so quota.instances never counts them.
+	PreparedBytes int64
 }
 
 // Instances returns every instance file the use counts.
@@ -31,7 +37,9 @@ func (u QuotaUse) Instances() int64 {
 }
 
 // Bytes returns the bytes of every file the use counts.
-func (u QuotaUse) Bytes() int64 { return u.HeldBytes + u.PurgeBytes + u.ReceivingBytes }
+func (u QuotaUse) Bytes() int64 {
+	return u.HeldBytes + u.PurgeBytes + u.ReceivingBytes + u.PreparedBytes
+}
 
 // Plus returns u with files more instances of bytes more bytes received.
 func (u QuotaUse) Plus(files, bytes int64) QuotaUse {
@@ -121,6 +129,10 @@ type QuotaChanged struct {
 	BytesBound int64 `json:"bytes_bound"`
 	// InstancesBound is quota.instances then, 0 for none.
 	InstancesBound int64 `json:"instances_bound"`
+	// CountsWithheld is set on the copy told to a key that may not read the
+	// totals, whose UsedBytes and UsedInstances were cleared. It is never
+	// stored: the event written holds the totals.
+	CountsWithheld bool `json:"-"`
 }
 
 // EventType implements EventPayload.

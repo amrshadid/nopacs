@@ -452,7 +452,10 @@ func TestTrialRunsTheReceiversChecks(t *testing.T) {
 	named.Naming = &v1.NamingRule{Patient: "pat-{#PatientID}", Study: "stu-{#StudyInstanceUID}", Series: "ser-{#SeriesInstanceUID}",
 		Extractors: []*v1.NamingExtractor{{Attribute: "PatientComments", Pattern: "(?P<site>[A-Z]+)-.*"}}}
 	named.Naming.Patient = "pat-{site}{#PatientID}"
-	mustCall[*v1.CreateReceiverResponse](t, "add named", createReceiver("lab1", named)(f.as(local)))
+	// The part of PatientComments is kept readable in the labels by choice.
+	mustCall[*v1.CreateReceiverResponse](t, "add named", func(c clients) outcome {
+		return call(c.receivers.CreateReceiver, &v1.CreateReceiverRequest{Tenant: "lab1", Receiver: named, AllowIdentifyingLabels: true})
+	}(f.as(local)))
 
 	ct := corpusFile(t, "ct5n-2062.dcm")
 	root := "1.2.840.10008.99."

@@ -9,7 +9,7 @@
 Receive DICOM, de-identify it, keep it whole and serve it through one API with keys.</p>
 
 <p align="center">
-  <a href="https://github.com/amrshadid/nopacs/releases"><img src="https://img.shields.io/github/v/release/amrshadid/nopacs?include_prereleases&amp;sort=semver" alt="Latest release, including prereleases"></a>
+  <a href="https://github.com/amrshadid/nopacs/releases"><img src="https://img.shields.io/github/v/release/amrshadid/nopacs?sort=semver" alt="Latest stable release"></a>
   <a href="https://github.com/amrshadid/nopacs/actions/workflows/checks.yml?query=branch%3Adevelop"><img src="https://github.com/amrshadid/nopacs/actions/workflows/checks.yml/badge.svg?branch=develop" alt="Tests and checks on develop"></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/contributions-DCO-315ba2" alt="Contributor guide and DCO sign-off"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-3c5974" alt="Apache License 2.0"></a>
@@ -19,9 +19,11 @@ Receive DICOM, de-identify it, keep it whole and serve it through one API with k
   <a href="https://nopacs.shadid.dev/docs/start/first-archive">First archive</a> ·
   <a href="https://nopacs.shadid.dev/docs/api/overview">API guide</a> ·
   <a href="https://nopacs.shadid.dev/docs/use/mcp">MCP guide</a> ·
-  <a href="https://github.com/amrshadid/nopacs/releases/tag/v0.1.0-rc.2">Download</a> ·
+  <a href="https://github.com/amrshadid/nopacs/releases/tag/v1.0.0">Download</a> ·
   <a href="CONFORMANCE.md">DICOM conformance</a>
 </p>
+
+**Who it is for.** nopacs is the imaging core of research and clinical platforms: AI services, research data platforms, long-term archives and viewers build on its API instead of handling DICOM themselves.
 
 **Not a cleared medical device.** nopacs has no regulatory clearance as a medical device. A site that uses it in clinical care is responsible for its own validation and for the regulatory obligations where it operates. This statement is outside the license.
 
@@ -55,7 +57,7 @@ flowchart TB
 
 `nopacs-server` handles DICOM reception, de-identification profiles, storage, access grants and audit. Your application chooses how users see a study or what runs when one arrives. It uses the same public API as the `nopacs` command-line and terminal client. [Integration guide](docs/api/integration.md) · [Backend architecture](docs/develop/architecture.md)
 
-**Release candidate · v0.1.0-rc.2.** Try it with synthetic or public test data that you can import again. A later version upgrades its installations in place ([upgrading](docs/operate/upgrading.md)). Until you have checked a profile on test data with `nopacs profile try`, send only synthetic or public test data. Read the known limits before evaluating data handling, restore, or assistant access. [Release notes](https://github.com/amrshadid/nopacs/releases/tag/v0.1.0-rc.2)
+**Stable release · v1.0.0.** Installations made by v0.1.0-rc.1 and v0.1.0-rc.2 are upgraded in place when the new server starts on them; make a backup first ([upgrading](docs/operate/upgrading.md)). Until you have checked a profile on test data with `nopacs profile try`, send only synthetic or public test data. Read the known limits before evaluating data handling, restore, or assistant access. [Release notes](https://github.com/amrshadid/nopacs/releases/tag/v1.0.0)
 
 ## AI assistants, with masked keys
 
@@ -99,7 +101,7 @@ A configured webhook reports how an arrival ended. Verify the signature, dedupli
 
 ## Try a local archive
 
-Download the server and CLI for your platform, verify both against the release checksums, and put them on your path as `nopacs-server` and `nopacs`. A container image and a pure-Go source build are also available. [Install guide](https://nopacs.shadid.dev/docs/start/install) · [Release binaries and checksums](https://github.com/amrshadid/nopacs/releases/tag/v0.1.0-rc.2)
+Download the server and CLI for your platform, verify both against the release checksums, and put them on your path as `nopacs-server` and `nopacs`. A container image and a pure-Go source build are also available. [Install guide](https://nopacs.shadid.dev/docs/start/install) · [Release binaries and checksums](https://github.com/amrshadid/nopacs/releases/tag/v1.0.0)
 
 On macOS or Linux, start in a fresh local directory. The server runs in the foreground.
 
@@ -168,7 +170,7 @@ The response identifies the local operator and returns the server version and co
 
 - **Receive and exchange.** Configure DICOM receivers per tenant, query and retrieve studies, send to another archive, and connect modalities using worklist, MPPS and Storage Commitment. The conformance statement lists the supported services, SOP classes and transfer syntaxes. [DICOM conformance](CONFORMANCE.md)
 - **Control how studies are stored.** Use SQLite or PostgreSQL for the catalog and a directory or S3 for image files. The archive records manifests and checksums. Failed arrivals can be inspected in quarantine. [Archive concepts](https://nopacs.shadid.dev/docs/concepts/archive) · [Reception lifecycle](https://nopacs.shadid.dev/docs/use/receiving)
-- **Review what leaves the system.** Configure and test a de-identification profile, scope access by tenant and role, and inspect the audit trail. Stored pixels can still contain identifying text. A masked key also leaves the assistant host's own filesystem permissions in effect. [Profiles](https://nopacs.shadid.dev/docs/use/profiles) · [Security model](https://nopacs.shadid.dev/docs/concepts/security) · [Release limitations](https://github.com/amrshadid/nopacs/releases/tag/v0.1.0-rc.2)
+- **Review what leaves the system.** Configure and test a de-identification profile, scope access by tenant and role, and inspect the audit trail. Stored pixels can still contain identifying text. A masked key also leaves the assistant host's own filesystem permissions in effect. [Profiles](https://nopacs.shadid.dev/docs/use/profiles) · [Security model](https://nopacs.shadid.dev/docs/concepts/security) · [Release limitations](https://github.com/amrshadid/nopacs/releases/tag/v1.0.0)
 - **Remove faces.** Head MR and CT can lose the face and ears at reception, off unless a tenant asks for it. [Face removal](docs/use/defacing.md)
 - **Rehearse recovery.** Follow the restore procedure on copies of storage, with the originals out of reach. A restore that reaches live storage can take over its ownership records. [Backup and restore](https://nopacs.shadid.dev/docs/operate/backup)
 

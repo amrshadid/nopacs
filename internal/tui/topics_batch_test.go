@@ -3,7 +3,9 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -106,5 +108,34 @@ func TestChangeTopicsKeyIsLeftOutWhereItDoesNotApply(t *testing.T) {
 		if _, ok := topicsBatchLevel(level); !ok {
 			t.Errorf("level %v cannot change topics, and its rows hold them", level)
 		}
+	}
+}
+
+// TestTheBatchConfirmHoldsTheFirstRowsOnly guards the memory a change of
+// topics by search takes in the program: the change is sent as its search,
+// and the job reads the rows from the server in pages, so the confirmation
+// keeps only the first rows the server names, at most the preview's bound,
+// even when a preview answers a hundred thousand of them.
+func TestTheBatchConfirmHoldsTheFirstRowsOnly(t *testing.T) {
+	r := newRig(t, 120, 40, catalogSetup)
+	const rows = 100000
+	first := make([]*v1.TopicTarget, rows)
+	for i := range first {
+		first[i] = &v1.TopicTarget{PatientLabel: fmt.Sprintf("pat-%06d", i)}
+	}
+	req := &v1.ChangeTopicsBySearchRequest{Tenant: "t000", Level: v1.TopicLevel_TOPIC_LEVEL_PATIENT, Add: []string{"a"}}
+	f, ok := newTopicsBatchConfirm(r.m.c, topicsBatchPreviewMsg{prev: &v1.ChangeTopicsBySearchResponse{Rows: rows, First: first}, req: req}).(formScreen)
+	if !ok {
+		t.Fatal("the confirmation is not a form")
+	}
+	text := strings.Join(f.intro, "\n")
+	if n := strings.Count(text, "pat-"); n != 20 {
+		t.Errorf("the confirmation names %d rows, want the first 20: %.300s", n, text)
+	}
+	if !strings.Contains(text, "The first 20: pat-000000") || !strings.Contains(text, "and 99980 more") || strings.Contains(text, "pat-000020") {
+		t.Errorf("the confirmation says %.400s", text)
+	}
+	if len(text) > 4096 {
+		t.Errorf("the confirmation holds %d bytes of text, want it bounded by the first rows", len(text))
 	}
 }

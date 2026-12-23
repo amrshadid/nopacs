@@ -20,6 +20,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
+	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -450,6 +451,9 @@ func (e *Engine) continueUndo(ctx context.Context, c tenant.Correction) (tenant.
 		if err != nil {
 			return c, err
 		}
+		if err := e.oldInstanceRows(ctx, stores[i], edits, s.seriesUID, &u); err != nil {
+			return c, err
+		}
 		u.Manifests[s.seriesUID] = meta.after
 		if !meta.metadata.IsZero() {
 			u.Sidecars[s.seriesUID] = meta.metadata
@@ -556,4 +560,32 @@ func (e *Engine) sweepEdit(ctx context.Context, c tenant.Correction) error {
 		}
 	}
 	return e.cfg.Store.MarkSwept(ctx, c.ID)
+}
+
+// oldInstanceRows adds to u the instance search row of each instance of the
+// series whose old line kept no data set, read from the old revision's file
+// (still in place: its purge has not begun), so the undo writes back the
+// values the instance was found by and not an empty row.
+func (e *Engine) oldInstanceRows(ctx context.Context, st blob.Store, edits []tenant.EditedInstance, seriesUID string, u *tenant.EditUndo) error {
+	bound, err := e.headerBound(ctx)
+	if err != nil {
+		return err
+	}
+	for _, in := range edits {
+		if in.SeriesUID != seriesUID || len(in.RestoreLine) == 0 {
+			continue
+		}
+		row, from, err := instanceRowOf(ctx, st, in.RestoreLine, bound)
+		if err != nil {
+			return err
+		}
+		if !from {
+			continue
+		}
+		if u.InstanceSearch == nil {
+			u.InstanceSearch = map[string]search.InstanceRow{}
+		}
+		u.InstanceSearch[in.UID] = row
+	}
+	return nil
 }

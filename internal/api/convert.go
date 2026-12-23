@@ -3,6 +3,7 @@
 package api
 
 import (
+	"maps"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -318,6 +319,13 @@ func masterOutcome(o v1.AuditOutcome) (master.Outcome, bool) {
 
 // entryMessage returns an audit entry as the contract writes it.
 func entryMessage(e master.AuditEntry) *v1.AuditEntry {
+	// The run is kept among the details, so the hash chain and every export
+	// carry it; the contract answers it as a field of its own.
+	details, run := e.Details, e.Details[access.DetailClientRun]
+	if _, ok := e.Details[access.DetailClientRun]; ok {
+		details = maps.Clone(e.Details)
+		delete(details, access.DetailClientRun)
+	}
 	return &v1.AuditEntry{
 		Id:            e.ID,
 		Time:          timestamp(e.Time),
@@ -329,10 +337,11 @@ func entryMessage(e master.AuditEntry) *v1.AuditEntry {
 		Object:        e.Object,
 		Outcome:       outcomeMessage(e.Outcome),
 		RequestId:     e.RequestID,
-		Details:       e.Details,
+		Details:       details,
 		Reason:        e.Reason,
 		Read:          isRead(e),
 		Seq:           e.Seq,
 		Sealed:        e.Sealed,
+		ClientRun:     run,
 	}
 }

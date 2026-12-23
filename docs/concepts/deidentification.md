@@ -64,6 +64,17 @@ received. A release may name the profile version it is de-identified with
 (`nopacs quarantine release lab1 q_7Zr2 --profile research@2`, admin; the
 version must pass the same checks as a receiver's), in place of the one its
 route or receiver names, for that reception's files.
+
+A structured report's content items are judged by what each is about, its
+concept, as PS3.15 Table E.3.4-1 lists them, over a profile built on the basic
+profile: an observer's name becomes a dummy, an observer's organization or a
+comment goes, and an option the profile is built on keeps or cleans what it
+says. With the Clean Structured Content option the report keeps its other
+items, each treated by its value type (a text cleaned, a name a dummy, a date
+by the date option); with the basic profile alone it keeps only a dummy of each
+listed item and the containers that hold them
+([profiles](../use/profiles.md#structured-reports-text-a-person-typed)).
+
 An image whose header says its pixels may carry burned-in text (Burned In
 Annotation `YES`; or not `NO` on a secondary capture, an ultrasound, a visible
 light (endoscopy, microscopy, photography) or ophthalmic image, or a modality
@@ -79,7 +90,8 @@ inside a sequence item, and the Icon Image Sequence, are always removed. An
 overlay embedded in the unused high bits of uncompressed pixels (a retired form
 with no Overlay Data of its own) follows the profile's rule for its group's
 Overlay Data: the basic profile removes Overlay Data, so the overlay's bit is
-cleared in every sample and the record says which bit. What no rule names of an
+cleared in every sample, the record says which bit, and a trial's answer lists
+each group cleared with its bit (`overlays_cleared`). What no rule names of an
 overlay whose Overlay Data the profile does not keep (its description, its label,
 its rows and columns) is removed with it: the table names only the data and the
 comments, and the description is free text. An overlay in a group the standard

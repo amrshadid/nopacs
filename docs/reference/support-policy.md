@@ -13,25 +13,46 @@ nopacs uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
 `MAJOR.MINOR.PATCH`. The server, the command line, the container image and the
 Python and TypeScript clients are released together with one number.
 
-**There is no stable release yet.** The versions so far are pre-releases
-(`-rc.`). A pre-release, and any version 0.x, may change anything. Read the
-[changelog](../../CHANGELOG.md) before each upgrade. From version 1.0.0 on, a
-change that breaks something in the table below needs a new major version.
+From **1.0.0** the versions are stable releases. A pre-release (`-rc.`) and
+any version 0.x promised nothing; 1.0.0 is the first version that does. A change
+that breaks something in the table below needs a new major version, and the
+[changelog](../../CHANGELOG.md) says each change under *Added*, *Changed*,
+*Deprecated*, *Removed* and *Fixed*.
 
-| Part | What stays the same | What holds it today |
+## What a platform may rely on
+
+A platform, a script or a client may rely on all of the following from 1.0.0 on,
+for every 1.x release.
+
+| Part | What stays the same | What holds it |
 |---|---|---|
-| **The API**, package `nopacs.v1` | No method, message or field is removed or renamed; new ones are added. A change that breaks clients becomes `nopacs.v2`, beside `v1`. A client must ignore fields and values it does not know | `make proto-breaking`, on every change. Two lists of exceptions, [renamed.txt](../../api/renamed.txt) and [renamed-methods.txt](../../api/renamed-methods.txt), exist because nothing is stable yet |
+| **The API**, package `nopacs.v1` | No method, message, field or enum value is removed, renamed or changes its number or type; none changes what it means. New methods, new fields and new enum values are added in a minor release. A change that breaks clients becomes `nopacs.v2`, beside `v1`. A client must ignore fields and enum values it does not know | `make proto-breaking`, with buf's `FILE` rule, the strictest: it also refuses a rename, a moved type or a deleted method, which would break generated code. It compares each change with the last release, and the two lists of exceptions, [renamed.txt](../../api/renamed.txt) and [renamed-methods.txt](../../api/renamed-methods.txt), are frozen: `make check-renamed-frozen` fails when one gains a line the last release did not have |
+| **HTTP routes** (DICOMweb with STOW-RS, instance downloads, the export of a search, study links, download packages) | A route keeps its path, its method, its parameters, its answer's shape and its status codes. Parameters, headers and fields may be added; a client ignores what it does not know | The route tests, and the clients' tests that drive the store, export, link and package routes against a real server |
+| **Webhooks** | The headers `webhook-id`, `webhook-timestamp` and `webhook-signature`, the signature scheme (Standard Webhooks), the envelope (`type`, `timestamp`, `data.tenant`, `data.history`, `data.event`) and the JSON encoding of an event in a webhook body as [events](../api/events.md#the-json-encoding) says (the command line's `--json` output has its own row below) | The same rule as the API, since the body is the API's `Event` message |
+| **Events** | An event type keeps its number, its name and the meaning of its payload's fields. New types appear in a minor release: skip those you do not know and take their cursor | `make proto-breaking` |
 | **`--json` output** | Each document has `schemaVersion`, now `2`. A change that breaks a script raises it; a new field does not | `make check-json` looks for the field. **No check finds a field that was renamed** |
-| **Commands and flags** | A name in [the commands](commands.md) keeps its meaning | `make check-docs` shows every change of the list to a reviewer. No check refuses one |
-| **Exit codes** | Their meaning, as `nopacs help exit-codes` prints it | Tests |
+| **Commands and flags** | A name in [the commands](commands.md) keeps its meaning, and so does an exit code, as `nopacs help exit-codes` prints it | `make check-docs` shows every change of the list to a reviewer. No check refuses one |
 | **Settings** | A setting keeps its name and the form of its value. A default may change, and the changelog says so | `make check-docs`, as above |
-| **Events and webhooks** | The events are messages of the API, so the same rule holds. New types appear: ignore those you do not know | `make proto-breaking` |
+| **The clients** (Python, TypeScript) | Their calls, helpers and the names of their errors and reasons follow the same rule: nothing is removed or renamed within 1.x. They are released with the server, with one number | The clients' own tests, run on every change |
 | **Log lines** | The fields and event names of [the log](log.md). The sentences are for people: do not match them | `make check-docs`, as above |
-| **The assistant's tools** (MCP) | Nothing yet. An assistant reads the list of tools at each start | - |
-| **Text tables and screens** | Nothing: they are for people. Use `--json` in scripts | - |
-| **Go packages** | Nothing: all are under `internal` | - |
 
-There is no fixed time yet between marking something as old and removing it.
+**Not covered.** The assistant's tools (MCP): a tool's name, its arguments and its
+answer may change in any release, and an assistant reads the list of tools at
+each start. A platform that must keep working calls the API. Also not covered:
+the text of tables and screens, which are for people (use `--json` in scripts),
+the text of an error's message (read its code and reason), and the Go packages,
+all of which are under `internal`.
+
+### Deprecation
+
+Within `nopacs.v1` nothing is removed. A method, field or enum value that is
+replaced is **marked deprecated** in the contract in a release, with the one to
+use instead, and the changelog says so. It keeps working,
+unchanged, for at least **one minor release** after the release that marked it,
+and is removed only in the next major version (`nopacs.v2`, served beside `v1`
+while `v1` is supported). The same period holds for a command, a flag, a
+setting and an HTTP route's parameter. A security fix may be the one reason to
+change a deprecated thing sooner, and the changelog says so.
 
 ## Your data
 
@@ -53,7 +74,7 @@ There is no fixed time yet between marking something as old and removing it.
 | Client and server | State |
 |---|---|
 | The same version | Tested on every change: `make client-python-test`, `make client-ts-test`, `make check-client-packages` |
-| Different versions | **Not tested.** An older client can work with a newer server by the API's rule above, but nobody checks it. Upgrade them together |
+| Different versions | **Not tested.** An older client can work with a newer server of the same major version by the API's rule above, but nobody checks it. Upgrade them together |
 
 `nopacs version` prints the version of the command line, and `nopacs-server
 version` the server's. `nopacs context list --check` marks each saved server
@@ -64,8 +85,9 @@ supports is in the [DICOM Conformance Statement](../../CONFORMANCE.md).
 
 ## What gets fixes
 
-Security fixes are made for the **newest release only**, until there is a stable
-line. [The security policy](../../SECURITY.md) says which versions, how to report
+Security fixes are made for the **newest release**, and, once there is a newer
+stable one, for a time for the stable release before it.
+[The security policy](../../SECURITY.md) says which versions, how to report
 a problem and the target times. These are targets of a small team, not a
 contract.
 
@@ -97,4 +119,13 @@ The ones to know before you choose nopacs:
   sample from each scanner.
 - **No login with your site's accounts** (no single sign-on): access is by keys.
 - **Many speeds were never measured** ([the list](service-levels.md#not-measured)).
+  The long-running proof is a mixed load of 5.5 hours repeated nightly, not one
+  process running for days: growth that shows only over days of one server's
+  life is not ruled out.
+- **An assistant on the same computer as `nopacs mcp` can read that computer's
+  files.** Masking binds the key, not the computer: give such an assistant no
+  shell or file tool, or reach nopacs through the
+  [gateway](../use/mcp.md#3-an-assistant-in-a-browser-the-gateway) from an
+  assistant that runs elsewhere
+  ([what masking protects](../use/mcp.md#what-masking-protects-and-what-it-does-not)).
 - **No certification**, and not a cleared medical device.

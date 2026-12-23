@@ -119,7 +119,7 @@ func (s jobService) createImportJob(ctx context.Context, d access.Decision, p te
 		return nil, c.failIn(d, st, fieldOf("import_job", err))
 	}
 	c.sendersChanged(req.GetTenant())
-	return &v1.CreateJobResponse{Job: c.newJobViews(p, req.GetTenant()).message(ctx, out)}, nil
+	return &v1.CreateJobResponse{Job: c.newJobViews(d, p, req.GetTenant()).message(ctx, out)}, nil
 }
 
 // importCheckTimeout bounds the check of an import job (dirimport.CheckJob):

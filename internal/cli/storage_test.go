@@ -329,13 +329,13 @@ func TestStorageEndpointRules(t *testing.T) {
 	r.must("setting", "set", "storage.s3-endpoints", "https://s3.example private-address\nhttps://other.example")
 	private := append([]string{}, s3Args...)
 	private[3] = "cold2"
-	if res := r.run(private...); res.code != 5 || res.stdout != "" || !strings.Contains(res.stderr, "storage.s3.path_style") {
+	if res := r.run(private...); res.code != 5 || res.stdout != "" || !strings.Contains(res.stderr, "--path-style:") {
 		t.Errorf("host-name addressing at a private-address endpoint: %+v", res)
 	}
 	if res := r.run(append(private, "--path-style")...); res.code != 0 {
 		t.Errorf("path-style at a private-address endpoint: %+v", res)
 	}
-	if res := r.run("storage", "set", "lab1", "cold2", "--path-style=false"); res.code != 5 || !strings.Contains(res.stderr, "storage.s3.path_style") {
+	if res := r.run("storage", "set", "lab1", "cold2", "--path-style=false"); res.code != 5 || !strings.Contains(res.stderr, "--path-style:") {
 		t.Errorf("a change back to host-name addressing at a private-address endpoint: %+v", res)
 	}
 	// An endpoint without the flag takes either addressing.

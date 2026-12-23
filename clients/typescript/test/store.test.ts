@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import { createConnectTransport } from "@connectrpc/connect-node";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { createServer, type Server as HttpServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import { Code, createNopacsClient, download, failureWords, NopacsError, pages, StorageFullError, store } from "../src/node.js";
 import type { StoreResult } from "../src/node.js";
@@ -225,6 +228,28 @@ describe("store against a stand-in service", () => {
     expect(result.unlisted).toBe(0);
   });
 
+  it("takes the server and the key from the client it is given; what the call names wins", async () => {
+    seen = [];
+    script = [
+      { status: 202, headers: { "content-type": "application/dicom+json" }, body: account(["1.2.3"], []) },
+      { status: 202, headers: { "content-type": "application/dicom+json" }, body: account(["1.2.4"], []) },
+    ];
+    const client = createNopacsClient({ baseUrl: base, key: "nopacs_a_b" });
+    const first = await store({ client, tenant: "t1", files: [Buffer.from("AAAA")] });
+    expect(first.stored.map((s) => s.sopInstanceUid)).toEqual(["1.2.3"]);
+    expect(seen[0]!.auth).toBe("Bearer nopacs_a_b");
+    await store({ client, key: "nopacs_c_d", tenant: "t1", files: [Buffer.from("AAAA")] });
+    expect(seen[1]!.auth).toBe("Bearer nopacs_c_d");
+  });
+
+  it("needs baseUrl and key when the client was made from a transport that names no address", async () => {
+    const client = createNopacsClient({ transport: createConnectTransport({ baseUrl: base, httpVersion: "1.1" }) });
+    await expect(store({ client, tenant: "t1", files: [Buffer.from("AAAA")] })).rejects.toThrow(TypeError);
+    script = [{ status: 202, headers: { "content-type": "application/dicom+json" }, body: account(["1.2.3"], []) }];
+    const result = await store({ client, baseUrl: base, key: "nopacs_a_b", tenant: "t1", files: [Buffer.from("AAAA")] });
+    expect(result.stored).toHaveLength(1);
+  });
+
   it("ends the call with ResourceExhausted when the server stays busy past maxWaits", async () => {
     seen = [];
     script = [1, 2, 3].map(() => ({ status: 429, headers: { "retry-after": "0" }, body: "" }));
@@ -271,6 +296,40 @@ describe("store against a stand-in service", () => {
     const result = await store({ baseUrl: base, key: "nopacs_a_b", tenant: "t1", files: [Buffer.from("AAAA")] });
     expect(seen).toHaveLength(3);
     expect(result.stored).toHaveLength(1);
+  });
+
+  it("tells onWait the reason and the seconds of each wait, and warns once without it", async () => {
+    seen = [];
+    script = [
+      { status: 503, headers: { "retry-after": "0", "nopacs-refusal-reason": "rebuilding" }, body: "x\n" },
+      { status: 429, headers: { "retry-after": "0" }, body: "" },
+      { status: 202, headers: { "content-type": "application/dicom+json" }, body: account(["1.2.3"], []) },
+    ];
+    const told: Array<[string, number]> = [];
+    await store({ baseUrl: base, key: "nopacs_a_b", tenant: "t1", files: [Buffer.from("AAAA")], onWait: (r, s) => told.push([r, s]) });
+    expect(told).toEqual([["rebuilding", 0], ["busy", 0]]);
+
+    script = [
+      { status: 503, headers: { "retry-after": "0", "nopacs-refusal-reason": "switching" }, body: "x\n" },
+      { status: 503, headers: { "retry-after": "0", "nopacs-refusal-reason": "switching" }, body: "x\n" },
+      { status: 202, headers: { "content-type": "application/dicom+json" }, body: account(["1.2.3"], []) },
+    ];
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await store({ baseUrl: base, key: "nopacs_a_b", tenant: "t1", files: [Buffer.from("AAAA")] });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]![0])).toContain("switching");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("never calls onWait for a disk below its reserve", async () => {
+    seen = [];
+    script = [{ status: 503, headers: { "nopacs-refusal-reason": "storage_nearly_full" }, body: "x\n" }];
+    const told: string[] = [];
+    await failure(() => store({ baseUrl: base, key: "nopacs_a_b", tenant: "t1", files: [Buffer.from("AAAA")], onWait: (r) => told.push(r) }));
+    expect(told).toEqual([]);
   });
 
   it("carries the server's words of a refusal, on one line, and never the key", async () => {

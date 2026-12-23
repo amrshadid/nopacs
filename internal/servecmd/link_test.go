@@ -58,7 +58,9 @@ type linkRig struct {
 // is the one the link and the catalog give, saved as an attachment; a link
 // fetched with a key beside it, used for another instance, past its end,
 // or after its key was revoked, is refused; a masked key makes no link to
-// a series archived as received, and fetches its de-identified series; the
+// a series archived as received, nor to a de-identified CT that may show a
+// face never defaced until the tenant allows it, and then fetches its
+// de-identified series; the
 // making and each fetch are audited without a token. With an S3 storage
 // and download.direct set, a de-identified instance's link redirects to
 // the storage with the archive's digest, and an instance archived as
@@ -194,10 +196,14 @@ func checkLinks(t *testing.T, scu, s3Address string) {
 	}
 	r.makeLinksFor(reader, plain, "", `"lifetime":"1200s",`, http.StatusBadRequest)
 
-	// A masked key: no link to a series archived as received; its
+	// A masked key: no link to a series archived as received, nor to the
+	// de-identified CT while the tenant does not allow masked keys images
+	// that may show a face never defaced (it names no body part); then its
 	// de-identified series' links fetch.
 	r.makeLinks(masked, plain, "", http.StatusForbidden)
 	r.makeLinks(masked, plain, first.InstanceID, http.StatusForbidden)
+	r.makeLinks(masked, deid, "", http.StatusForbidden)
+	r.setting("deface.masked-pictures", "true")
 	mlinks := r.makeLinks(masked, deid, "", http.StatusOK)
 	if len(mlinks.Links) != len(deidLinkFiles) {
 		t.Fatalf("the de-identified series made %d links, want %d", len(mlinks.Links), len(deidLinkFiles))
@@ -215,6 +221,13 @@ func checkLinks(t *testing.T, scu, s3Address string) {
 			t.Errorf("a masked key's link of a de-identified instance: %d, SHA-256 %x, want 200 and %s", status, sum, l.SHA256)
 		}
 	}
+	// A link made while the tenant allowed it is judged at its fetch: with
+	// the setting off again it fetches nothing, and is not redirected.
+	r.setting("deface.masked-pictures", "false")
+	if status, _, body := r.fetch(mlinks.Links[0].URL, nil, false); status != http.StatusForbidden || !strings.Contains(string(body), "can show the face") {
+		t.Errorf("a masked key's link once its images are refused: %d %q, want 403 naming the face", status, body)
+	}
+	r.setting("deface.masked-pictures", "true")
 
 	// The key revoked: its links fetch nothing.
 	post(t, hc, "/nopacs.v1.AccessService/RevokeKey", `{"id":"`+masked[0]+`"}`)

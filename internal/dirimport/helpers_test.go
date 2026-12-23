@@ -379,8 +379,9 @@ type file struct {
 // (not_part10), a link (not_regular), a file deeper than the layout and
 // one at the listing's level (outside_layout), a study the map does not
 // list (unmapped_study), a file larger than the receiver's largest
-// (too_large), a folder of nine files past the lowered
-// import.max-dir-entries of 8 (directory_too_wide), a path past 2048 bytes
+// (too_large), a unit's folder of nine files past the lowered
+// import.max-dir-entries of 8, walked in two pages, each of its files
+// lacking the layout's series folder (outside_layout), a path past 2048 bytes
 // (path_too_long), and one instance in two study folders (archived once,
 // already held once).
 func testTree() []file {
@@ -401,11 +402,21 @@ func testTree() []file {
 	for _, n := range []string{"2062", "2392", "2693", "3023", "3353"} {
 		out = append(out, file{path: "proj1/sessA/ct5/ct5n-" + n + ".dcm", corpus: "ct5n-" + n + ".dcm", labels: series(a, "ct5")})
 	}
-	for i := range 9 {
+	for i := range wideFiles {
 		out = append(out, file{path: "proj1/wide/f" + strconv.Itoa(i) + ".dcm", corpus: "MR_small_RLE.dcm"})
 	}
 	return out
 }
+
+const (
+	// wideFiles is how many files the tree's folder proj1/wide holds: one
+	// more than the lowered import.max-dir-entries of 8.
+	wideFiles = 9
+	// treeEntries is how many entries a walk of the whole tree finds: its
+	// files, the link, the path too long (one entry, its subtree not
+	// entered), and proj1/wide's files each.
+	treeEntries = 26
+)
 
 // longSegment is one segment of the path past 2048 bytes.
 var longSegment = strings.Repeat("d", 200)

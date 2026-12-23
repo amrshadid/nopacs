@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -27,7 +28,7 @@ const importBound = 90 * time.Second
 
 // wantSkipped is what the test tree's traps are skipped as.
 var wantSkipped = map[tenant.ImportSkipCode]int64{
-	tenant.SkipOutsideLayout: 2, tenant.SkipDirectoryTooWide: 1, tenant.SkipTooLarge: 1, tenant.SkipNotRegular: 1,
+	tenant.SkipOutsideLayout: 2 + wideFiles, tenant.SkipTooLarge: 1, tenant.SkipNotRegular: 1,
 	tenant.SkipNotPart10: 1, tenant.SkipUnmappedStudy: 1, tenant.SkipPathTooLong: 1,
 }
 
@@ -163,11 +164,11 @@ func (e *env) checkImport(files []file, j tenant.Job) {
 		t.Errorf("the counts do not reconcile: %s: %+v", msg, c)
 	}
 	if j.State != tenant.JobPartial {
-		t.Errorf("job %s (%q), want partial: a directory too wide and a path too long may hide DICOM", j.State, j.Reason)
+		t.Errorf("job %s (%q), want partial: a file too large and a path too long may hide DICOM", j.State, j.Reason)
 	}
-	if c.Found != 18 || c.HandedIn != 10 || c.HandedAgain != 0 || c.Archived != 9 || c.AlreadyHeld != 1 || c.Processing != 0 ||
-		c.QuarantinedTotal() != 0 || c.Units != 6 || c.UnitsWalked != 6 {
-		t.Errorf("counts %+v, want 18 found, 10 handed in, 9 archived, 1 already held, 6 units walked", c)
+	if c.Found != treeEntries || c.HandedIn != 10 || c.HandedAgain != 0 || c.Archived != 9 || c.AlreadyHeld != 1 || c.Processing != 0 ||
+		c.QuarantinedTotal() != 0 || c.Units != 7 || c.UnitsWalked != 7 {
+		t.Errorf("counts %+v, want %d found, 10 handed in, 9 archived, 1 already held, 7 units walked", c, treeEntries)
 		e.logFailedFiles(j.ID)
 	}
 	if !maps.Equal(c.Skipped, wantSkipped) {
@@ -184,10 +185,13 @@ func (e *env) checkImport(files []file, j tenant.Job) {
 	}
 	long := "proj1/sessL" + strings.Repeat("/"+longSegment, 11)
 	want := map[string]tenant.ImportSkipCode{
-		"proj1/readme.txt": tenant.SkipOutsideLayout, "proj1/wide": tenant.SkipDirectoryTooWide,
+		"proj1/readme.txt":                      tenant.SkipOutsideLayout,
 		"proj1/sessA/big/jpeg_3frame_nobot.dcm": tenant.SkipTooLarge, "proj1/sessA/ct5/link.dcm": tenant.SkipNotRegular,
 		"proj1/sessA/ct5/notes.txt": tenant.SkipNotPart10, "proj1/sessB/mr/extra/deep.dcm": tenant.SkipOutsideLayout,
 		"proj1/sessGone/x/liver_1frame.dcm": tenant.SkipUnmappedStudy, importpath.Fitting(long): tenant.SkipPathTooLong,
+	}
+	for i := range wideFiles {
+		want["proj1/wide/f"+strconv.Itoa(i)+".dcm"] = tenant.SkipOutsideLayout
 	}
 	if !maps.Equal(got, want) {
 		t.Errorf("listed skips %v, want %v", got, want)
@@ -290,8 +294,8 @@ func TestEachUnitJudgesItsEntriesInTheWalksOrder(t *testing.T) {
 	e.waitEnded(s, j.ID, importBound)
 	mu.Lock()
 	defer mu.Unlock()
-	if len(seen) != 18 {
-		t.Fatalf("%d entries recorded, want 18: %v", len(seen), seen)
+	if len(seen) != treeEntries {
+		t.Fatalf("%d entries recorded, want %d: %v", len(seen), treeEntries, seen)
 	}
 	unitOf := func(p string) string {
 		if strings.Count(p, "/") < 2 {

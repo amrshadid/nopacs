@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"hash/crc32"
 	"log/slog"
 	"strings"
@@ -43,6 +44,9 @@ const (
 	// goneTooManyPrepared: the converted copies of the tenant's packages
 	// would hold more than download.prepared-bytes.
 	goneTooManyPrepared = "the converted copies of the tenant's packages would hold more bytes than its download.prepared-bytes allows"
+	// goneOverQuota: the converted copies are written to the tenant's
+	// storage, so they count against quota.bytes as every file there does.
+	goneOverQuota = tenant.PackageGoneOverQuota
 )
 
 // prepareBatch is how many members one look at the database takes up.
@@ -85,6 +89,10 @@ type PrepareConfig struct {
 	// Catalog is what the files the archive writes itself are made from
 	// (Computed).
 	Catalog CatalogReads
+	// Headers and HeaderLimit read the header of a member whose metadata line
+	// omitted its data set (Computed); both may be nil.
+	Headers     HeaderSource
+	HeaderLimit func(ctx context.Context) (int64, error)
 	// Decode bounds the transcodes.
 	Decode Decoder
 	// Open opens the storage a package's converted bytes are written to,
@@ -92,6 +100,12 @@ type PrepareConfig struct {
 	Open func(ctx context.Context, storage string) (blob.Store, error)
 	// MaxBytes returns the tenant's download.package-bytes.
 	MaxBytes func(ctx context.Context) (int64, error)
+	// Quota returns the tenant's quota bounds; nil, or a quota.bytes of 0,
+	// sets none.
+	Quota func(ctx context.Context) (tenant.QuotaBounds, error)
+	// Use returns what the tenant holds against its quota (tenant.Quotas);
+	// it is read when Quota names a bound.
+	Use func(ctx context.Context) (tenant.QuotaUse, error)
 	// MaxPrepared returns the tenant's download.prepared-bytes.
 	MaxPrepared func(ctx context.Context) (int64, error)
 	// Reserve returns the installation's storage.reserve, the free space a
@@ -155,6 +169,19 @@ func (p *Preparer) Prepare(ctx context.Context, id string) error {
 	if b.reserve, err = p.cfg.Reserve(ctx); err != nil {
 		return err
 	}
+	if p.cfg.Quota != nil {
+		bounds, err := p.cfg.Quota(ctx)
+		if err != nil {
+			return err
+		}
+		if bounds.Bytes > 0 && p.cfg.Use != nil {
+			use, err := p.cfg.Use(ctx)
+			if err != nil {
+				return err
+			}
+			b.quota, b.elsewhere = bounds.Bytes, use.Bytes()-use.PreparedBytes
+		}
+	}
 	for {
 		todo, err := p.cfg.DB.PackageMembersToPrepare(ctx, id, prepareBatch)
 		if err != nil {
@@ -202,6 +229,10 @@ const (
 type budget struct {
 	used, most int64
 	reserve    settings.Reserve
+	// quota is the tenant's quota.bytes, 0 for none, and elsewhere what the
+	// quota counts besides the prepared copies (the catalog's files, what
+	// corrections have not purged, what receptions hold).
+	quota, elsewhere int64
 }
 
 // room refuses a write of n bytes: the reason the package ends when it
@@ -212,6 +243,12 @@ type budget struct {
 func (b *budget) room(ctx context.Context, store blob.Store, storage string, n int64) (string, error) {
 	if b.used+n > b.most {
 		return goneTooManyPrepared, nil
+	}
+	// A package whose copies would pass the quota is ended, as a file a
+	// reception receives is refused then; the copies already written stay
+	// counted in the use, so the check is the whole use plus this write.
+	if b.quota > 0 && b.elsewhere+b.used+n > b.quota {
+		return goneOverQuota, nil
 	}
 	u, err := store.Usage(ctx)
 	if err == nil && u.Known && u.Free-n < b.reserve.Of(u.Total) {
@@ -257,8 +294,18 @@ func (p *Preparer) member(ctx context.Context, pk tenant.Package, m tenant.Packa
 		return stepDone, err
 	}
 	b.used += w.Size
-	return stepDone, p.cfg.DB.RecordPreparedMember(ctx, pk.ID, m.Ord, tenant.PreparedMember{
-		Size: w.Size, SHA256: tenant.SHA256(w.SHA256), CRC32: crc32.ChecksumIEEE(out)})
+	err = p.cfg.DB.RecordPreparedMember(ctx, pk.ID, m.Ord, tenant.PreparedMember{
+		Size: w.Size, SHA256: tenant.SHA256(w.SHA256), CRC32: crc32.ChecksumIEEE(out), Storage: pk.PreparedStorage})
+	if fault.KindOf(err) == fault.Precondition {
+		// The record was refused (the package ended, or a storage switch
+		// changed which storage its name stands for): the object just written
+		// is a converted copy no row names, so it is removed now, not left
+		// for a clean-up that looks only where the row says.
+		if _, perr := store.Purge(ctx, tenant.PreparedKey(pk.ID, m.Ord)); perr != nil {
+			return stepDone, fmt.Errorf("%w; and the converted copy just written could not be removed: %s", err, perr.Error())
+		}
+	}
+	return stepDone, err
 }
 
 // convert returns the bytes of member m in the package's transfer syntax, or
@@ -380,7 +427,7 @@ func (p *Preparer) finish(ctx context.Context, pk tenant.Package) error {
 	if err != nil {
 		return err
 	}
-	files, err := Computed{DB: p.cfg.Catalog, Source: p.cfg.Source}.Files(ctx, cur, members, left)
+	files, err := Computed{DB: p.cfg.Catalog, Source: p.cfg.Source, Headers: p.cfg.Headers, HeaderLimit: p.cfg.HeaderLimit}.Files(ctx, cur, members, left)
 	switch {
 	case fault.KindOf(err) == fault.Precondition || fault.KindOf(err) == fault.Invalid:
 		// An instance that cannot be indexed stays so: the package ends with

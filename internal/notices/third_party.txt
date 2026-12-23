@@ -43,7 +43,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
 Module: charm.land/bubbletea/v2
-Version: v2.1.1
+Version: v2.4.1
 License: MIT
 Linked by: nopacs
 ==============================================================================
@@ -103,7 +103,7 @@ SOFTWARE.
 
 ==============================================================================
 Module: connectrpc.com/connect/v2
-Version: v2.0.2
+Version: v2.2.0
 License: Apache-2.0
 Linked by: nopacs, nopacs-server
 ==============================================================================
@@ -623,7 +623,7 @@ THE SOFTWARE.
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2
-Version: v1.48.0
+Version: v1.51.1
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -839,7 +839,7 @@ Copyright 2014-2015 Stripe, Inc.
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream
-Version: v1.7.27
+Version: v1.8.1
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -1049,7 +1049,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/internal/configsources
-Version: v1.5.12
+Version: v1.5.19
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -1259,7 +1259,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/internal/endpoints/v2
-Version: v2.8.12
+Version: v2.8.19
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -1469,7 +1469,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/internal/v4a
-Version: v1.5.12
+Version: v1.5.19
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -1679,7 +1679,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding
-Version: v1.13.25
+Version: v1.13.31
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -1889,7 +1889,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/service/internal/checksum
-Version: v1.11.13
+Version: v1.11.20
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -2099,7 +2099,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/service/internal/presigned-url
-Version: v1.14.12
+Version: v1.14.19
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -2309,7 +2309,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/service/internal/s3shared
-Version: v1.20.12
+Version: v1.21.1
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -2519,7 +2519,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/service/s3
-Version: v1.114.10
+Version: v1.119.2
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -2729,7 +2729,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/smithy-go
-Version: v1.28.9
+Version: v1.31.2
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -2915,6 +2915,42 @@ Linked by: nopacs-server
 Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 
 ==============================================================================
+Module: github.com/bits-and-blooms/bitset
+Version: v1.24.6
+License: BSD-3-Clause
+Linked by: nopacs
+==============================================================================
+--- LICENSE (license) ---
+
+Copyright (c) 2014 the bitset authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
 Module: github.com/charmbracelet/colorprofile
 Version: v0.4.3
 License: MIT
@@ -2946,7 +2982,7 @@ SOFTWARE.
 
 ==============================================================================
 Module: github.com/charmbracelet/ultraviolet
-Version: v0.0.0-20261008173134-6b8d4baf91b4
+Version: v0.0.0-20261204153200-39a299002c94
 License: MIT
 Linked by: nopacs
 ==============================================================================
@@ -2976,7 +3012,7 @@ SOFTWARE.
 
 ==============================================================================
 Module: github.com/charmbracelet/x/ansi
-Version: v0.11.9
+Version: v0.12.0
 License: MIT
 Linked by: nopacs
 ==============================================================================
@@ -3153,6 +3189,28 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+==============================================================================
+Module: github.com/coder/websocket
+Version: v1.8.15
+License: ISC
+Linked by: nopacs, nopacs-server
+==============================================================================
+--- LICENSE.txt (license) ---
+
+Copyright (c) 2025 Coder
+
+Permission to use, copy, modify, and distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ==============================================================================
 Module: github.com/dustin/go-humanize
@@ -3929,7 +3987,7 @@ Linked by: nopacs, nopacs-server
 
 ==============================================================================
 Module: github.com/spf13/pflag
-Version: v1.0.9
+Version: v1.1.0
 License: BSD-3-Clause
 Linked by: nopacs, nopacs-server
 ==============================================================================
@@ -3996,7 +4054,7 @@ SOFTWARE.
 
 ==============================================================================
 Module: golang.org/x/sync
-Version: v0.24.0
+Version: v0.25.0
 License: BSD-3-Clause
 Linked by: nopacs, nopacs-server
 ==============================================================================
@@ -4118,7 +4176,7 @@ shall terminate as of the date such litigation is filed.
 
 ==============================================================================
 Module: golang.org/x/text
-Version: v0.41.0
+Version: v0.45.0
 License: BSD-3-Clause
 Linked by: nopacs, nopacs-server
 ==============================================================================
@@ -4923,7 +4981,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
 Module: modernc.org/sqlite
-Version: v1.62.0
+Version: v1.64.0
 License: BSD-3-Clause, MIT, SQLite-public-domain
 Linked by: nopacs-server
 ==============================================================================

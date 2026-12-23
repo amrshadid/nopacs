@@ -49,6 +49,10 @@ tenant's, newest first, optionally only those of one key (--key-id takes the key
 public id), one outcome, a span of time, or one request (--request-id, the id an
 error or the Nopacs-Request-Id header names). --exclude-reads leaves out the
 reads that succeeded, so what is left is every change, refusal and failure.
+The CLIENT RUN column is the run the caller said the request belongs to (the
+header Nopacs-Client-Run, which nopacs mcp --client-run sends): the caller's
+own claim, never checked, so it helps find a run's entries and proves nothing
+of who made them; WHO does.
 The SEALED column says whether a signed checkpoint covers the entry yet.
 
 Who read or changed one patient, study or series: --object takes its labels,
@@ -133,10 +137,10 @@ zone with the offset.`,
 					if e.GetSealed() {
 						sealed = "yes"
 					}
-					rows = append(rows, []string{a.when(e.GetTime()), whoText(e), methodText(e.GetMethod()), output.Dash(e.GetTenant()), output.Dash(e.GetObject()), outcomeText(e.GetOutcome()), e.GetRequestId(), sealed, output.Dash(e.GetReason())})
+					rows = append(rows, []string{a.when(e.GetTime()), whoText(e), methodText(e.GetMethod()), output.Dash(e.GetTenant()), output.Dash(e.GetObject()), outcomeText(e.GetOutcome()), e.GetRequestId(), output.Dash(output.Clean(e.GetClientRun())), sealed, output.Dash(e.GetReason())})
 				}
 				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"TIME", "WHO", "METHOD", "TENANT", "OBJECT", "OUTCOME", "REQUEST ID", "SEALED", "REASON"}, rows)
+					return output.Table(w, a.style(), []string{"TIME", "WHO", "METHOD", "TENANT", "OBJECT", "OUTCOME", "REQUEST ID", "CLIENT RUN", "SEALED", "REASON"}, rows)
 				})
 			})
 		}),

@@ -109,6 +109,13 @@ func (w webhookStudies) studyUID(ctx context.Context, tenantName, patientLabel, 
 		// delete hides.
 		err = fhir.NoStudy(ctx, st, patientLabel, studyLabel, identified)
 	}
+	if err == nil {
+		// Read at each study, so a change of server.public-url applies to
+		// the next resource built. An unreadable value names no endpoint.
+		if public, perr := values.PublicURL(ctx); perr == nil && public != "" {
+			study.DICOMwebBase = public + api.TenantWebPath(tenantName)
+		}
+	}
 	return study, err
 }
 

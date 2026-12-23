@@ -33,6 +33,10 @@ type Counter struct {
 	// none. Counters of one name with different labels are one metric:
 	// they are given one after another, with the same Help.
 	Labels []string
+	// Empty says the metric has no sample now (no tenant has a pipeline
+	// running, no send has failed): its HELP and TYPE are written so the
+	// metric is described, and Value and Labels are ignored.
+	Empty bool
 }
 
 // Gauge is one value read from its owner at the moment of a scrape, which
@@ -158,7 +162,9 @@ func (m *Metrics) WriteText(w io.Writer) error {
 				header(b, c.Name, "counter", c.Help)
 				last = c.Name
 			}
-			sample(b, c.Name, c.Labels, strconv.FormatUint(c.Value, 10))
+			if !c.Empty {
+				sample(b, c.Name, c.Labels, strconv.FormatUint(c.Value, 10))
+			}
 		}
 	}
 	if f := m.sources.Gauges; f != nil {

@@ -232,9 +232,16 @@ func TestValuePatternIsFastOnAHostileValue(t *testing.T) {
 		rl("hostile-whole", valuePat(`(a*)*b`, false, ""), remove()),
 	}}, testCatalog(t))
 	value := strings.Repeat("a", profile.MaxPatternValue)
+	// One second is a hundred times the measured time; the race detector
+	// slows the matcher about a hundredfold, so its bound is wider. An
+	// engine that backtracks takes far longer than either on this value.
+	bound := time.Second
+	if raceOn {
+		bound = 20 * time.Second
+	}
 	start := time.Now()
 	d := p.Decide(profile.Location{Tag: 0x0040A160, VR: "UT", Value: value}, facts{})
-	if took := time.Since(start); took > time.Second {
+	if took := time.Since(start); took > bound {
 		t.Errorf("deciding a %d-byte value took %v", len(value), took)
 	}
 	if d.Index != -1 {

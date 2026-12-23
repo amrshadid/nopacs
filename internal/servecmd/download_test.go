@@ -25,7 +25,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/blob"
-	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/installation"
 )
 
 // downloadPythonEnv names the Python that runs the download's outside
@@ -204,7 +204,7 @@ func checkDownloads(t *testing.T, hc *http.Client, dataDir, tenantName string, s
 		}
 		paths = append(paths, name)
 	}
-	cfg, err := json.Marshal(map[string]any{"base": "http://local", "tenant": tenantName, "socket": server.SocketPath(dataDir), "manifests": paths})
+	cfg, err := json.Marshal(map[string]any{"base": "http://local", "tenant": tenantName, "socket": installation.SocketPath(dataDir), "manifests": paths})
 	if err != nil {
 		t.Fatal(err)
 	}

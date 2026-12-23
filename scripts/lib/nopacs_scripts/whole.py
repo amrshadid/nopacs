@@ -98,8 +98,8 @@ class Proof(Reporting, Programs):
         else:
             build_binaries(self.args.go, self.bin, self.sbin)
 
-    def run(self, *args, data=None):
-        return subprocess.run([self.exe(*args), "--data-dir", data or self.data, *args], capture_output=True, text=True, timeout=170,
+    def run(self, *args, data=None, timeout=170):
+        return subprocess.run([self.exe(*args), "--data-dir", data or self.data, *args], capture_output=True, text=True, timeout=timeout,
                               env={k: v for k, v in os.environ.items() if k not in ("NOPACS_SERVER", "NOPACS_KEY")})
 
     def m(self, *args):

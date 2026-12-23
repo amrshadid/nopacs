@@ -13,8 +13,10 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
+	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -52,7 +54,7 @@ const ReconcileMarkerName = "reconciling"
 
 // ReconcileMarkerPath returns the path of the reconcile's marker in dataDir.
 func ReconcileMarkerPath(dataDir string) string {
-	return filepath.Join(server.RunDir(dataDir), ReconcileMarkerName)
+	return filepath.Join(installation.RunDir(dataDir), ReconcileMarkerName)
 }
 
 // ReconcileInterrupted reports whether a reconcile of a site's own copy was
@@ -121,11 +123,13 @@ type ReconcileConfig struct {
 	// a quarantined file held whose bytes are there whole is kept
 	// (keptQuarantine). Empty is DefaultIncomingDir in DataDir.
 	IncomingRoot string
-	// Relocation points the reconcile at copies of the directory storages
-	// (RestoreConfig.Relocation), written into the master before any owner
-	// record is read. Only roots: an S3 storage that holds files is not
-	// moved by its row, and the databases a site restored hold their
-	// catalog.
+	// Relocation points the reconcile at copies of the storages
+	// (RestoreConfig.Relocation): the roots and endpoints written into the
+	// master, and each S3 storage moved, replicas and primaries with
+	// replicas too, written into its tenant's database
+	// (tenant.InPlaceRelocating). Every owner and liveness record is read
+	// at the copies before any of it is written. The copies hold the
+	// objects the restored catalog names.
 	Relocation Relocation
 	// SkipObjectCheck leaves out the check of every object the rebuilt
 	// catalog names (RestoreConfig.SkipObjectCheck).
@@ -164,13 +168,6 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
 	if cfg.RebuildTimeout <= 0 {
 		cfg.RebuildTimeout = DefaultRebuildTimeout
 	}
-	// Refused before anything is read: the databases a site restored hold
-	// their catalog, and the port refuses to move an S3 storage that holds
-	// files by its row.
-	if len(cfg.Relocation.Endpoints) > 0 || len(cfg.Relocation.Buckets) > 0 {
-		return Report{}, fault.New(fault.Invalid, "backup: --s3-endpoint and --s3-bucket are for a restore from a backup: the databases a site "+
-			"restored hold their catalog, and an S3 storage that holds files is not moved by its row; nothing was written")
-	}
 	// A data directory a restore was interrupted in holds databases loaded
 	// part way: reconciling them would serve a part of a backup.
 	if Interrupted(cfg.DataDir) {
@@ -179,7 +176,7 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
 	if _, err := os.Stat(cfg.DataDir); err != nil {
 		return Report{}, fault.Wrap(fault.Invalid, err, "backup: the data directory "+cfg.DataDir+" cannot be read; a reconcile runs on the installation in place")
 	}
-	lock, err := server.TakeLock(cfg.DataDir)
+	lock, err := installation.TakeLock(cfg.DataDir)
 	if fault.KindOf(err) == fault.Conflict {
 		return Report{}, prefixed(err, "backup: the data directory "+cfg.DataDir+" is locked by another process, a server or a restore: stop it first; ")
 	}
@@ -208,48 +205,50 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
 	// reconciled or fenced, so a run that stops shows only what was done.
 	pending := rep.Tenants
 	rep.Tenants = make([]TenantResult, 0, len(pending))
-	// Written before anything changes, removed once all has: a server does
-	// not start on a reconcile left half way.
-	marked := false
-	mark := func() error {
-		if marked {
-			return nil
-		}
-		if err := os.WriteFile(ReconcileMarkerPath(cfg.DataDir), []byte("a reconcile of the restored databases writes this data directory\n"), 0o600); err != nil {
-			return fault.Wrap(fault.Internal, err, "backup: the reconcile's marker cannot be written")
-		}
-		marked = true
-		return nil
-	}
+	// Every owner record and liveness record is read and judged before
+	// anything is written, the marker included: a tenant whose storage
+	// another installation writes now is left to it, and any other refusal
+	// stops the reconcile with nothing written. A relocation is checked
+	// first and the storages read at the copies it names, as its settings
+	// and rows will say once written.
+	values := place.Values(settingvalue.Reader{Master: l.master})
+	var where places
+	var moves map[string]map[string]storageMove
 	if !cfg.Relocation.IsZero() {
-		where, err := livePlaces(ctx, l.master, l.tenants)
+		if where, err = livePlaces(ctx, l.master, l.tenants); err != nil {
+			return rep, err
+		}
+		roots, endpoints, err := cfg.Relocation.check(where)
 		if err != nil {
 			return rep, err
 		}
-		// The relocation is checked first, then the marker written before
-		// the settings change: a run that stops after them, a refused owner
-		// record among them, would otherwise leave an installation reading
-		// its copies that a server starts on as if it were whole.
-		if _, _, err := cfg.Relocation.check(where); err != nil {
-			return rep, err
-		}
-		if err := mark(); err != nil {
-			return rep, err
-		}
-		if rep.Relocated, err = relocate(ctx, rcfg, l.master, cfg.Relocation, where, cfg.Now().UTC().Truncate(time.Microsecond)); err != nil {
-			return rep, err
-		}
+		values = staticValues{roots: roots, endpoints: endpoints}
+		moves, _ = cfg.Relocation.storageMoves(where)
 	}
-	// Every owner record is read and judged before anything else is
-	// written: a tenant whose storage another installation writes now is
-	// left to it, and any other refusal stops the reconcile before a key is
-	// suspended or a storage taken.
-	others, err := claimsOf(ctx, rcfg, l.master, id, l.tenants)
+	others, err := claimsOf(ctx, rcfg, values, moves, id, l.tenants)
 	if err != nil {
 		return rep, err
 	}
-	if err := mark(); err != nil {
-		return rep, err
+	// The marker is written before anything changes, the settings first,
+	// and removed once all has: a server does not start on a reconcile left
+	// half way, such as one reading its copies as if it were whole.
+	if err := os.WriteFile(ReconcileMarkerPath(cfg.DataDir), []byte("a reconcile of the restored databases writes this data directory\n"), 0o600); err != nil {
+		return rep, fault.Wrap(fault.Internal, err, "backup: the reconcile's marker cannot be written")
+	}
+	if !cfg.Relocation.IsZero() {
+		at := cfg.Now().UTC().Truncate(time.Microsecond)
+		if rep.Relocated, err = relocate(ctx, rcfg, l.master, cfg.Relocation, where, at); err != nil {
+			return rep, err
+		}
+		// The S3 storages' rows, which a restore moves as it loads them.
+		if err := relocateInPlace(ctx, cfg.Relocation, where, l.tenants, at); err != nil {
+			return rep, err
+		}
+		if cfg.seams.afterRelocate != nil {
+			if err := cfg.seams.afterRelocate(); err != nil {
+				return rep, err
+			}
+		}
 	}
 	now := cfg.Now().UTC().Truncate(time.Microsecond)
 	if rep.KeysSuspended, err = suspendKeys(ctx, l.master, reconcileMethod, reconcileUser, now); err != nil {
@@ -268,8 +267,8 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
 		return rep, err
 	}
 	l.close()
-	if _, err := server.ReadInstallationID(cfg.DataDir); fault.KindOf(err) == fault.NotFound {
-		if err := server.WriteInstallationID(cfg.DataDir, id); err != nil {
+	if _, err := installation.ReadInstallationID(cfg.DataDir); fault.KindOf(err) == fault.NotFound {
+		if err := installation.WriteInstallationID(cfg.DataDir, id); err != nil {
 			return rep, err
 		}
 	}
@@ -297,7 +296,7 @@ func openInPlace(ctx context.Context, cfg RestoreConfig) (*loaded, string, error
 	if err := refuseEmpty(ctx, m, "the master database"); err != nil {
 		return l, "", err
 	}
-	id, err := m.Setting(ctx, server.InstallationIDSetting)
+	id, err := m.Setting(ctx, installation.InstallationIDSetting)
 	if fault.KindOf(err) == fault.NotFound {
 		return l, "", fault.New(fault.Invalid, "backup: the master database holds no installation id: it is not an installation's master; "+
 			"check the address (--master-env)")
@@ -308,7 +307,7 @@ func openInPlace(ctx context.Context, cfg RestoreConfig) (*loaded, string, error
 	if err := checkIdentity(ctx, m, cfg.Keys, id); err != nil {
 		return l, "", err
 	}
-	switch got, err := server.ReadInstallationID(cfg.DataDir); {
+	switch got, err := installation.ReadInstallationID(cfg.DataDir); {
 	case err == nil && got != id:
 		return l, "", fault.New(fault.Invalid, "backup: the master database belongs to another installation than the data directory "+cfg.DataDir+
 			"; check the address (--master-env) and the data directory")

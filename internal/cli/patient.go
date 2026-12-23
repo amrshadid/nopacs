@@ -68,9 +68,9 @@ their size, when it was first archived and last changed. "catalog studies
 				pairs := []output.Pair{{Label: "Patient", Value: s.GetLabel()}}
 				pairs = append(pairs, a.verboseOnly("ID", s.GetId())...)
 				pairs = append(pairs,
-					output.Pair{Label: "Studies", Value: count(s.GetStudyCount())},
-					output.Pair{Label: "Instances", Value: count(s.GetInstanceCount())},
-					output.Pair{Label: "Size", Value: output.Human(s.GetSizeBytes())},
+					output.Pair{Label: "Studies", Value: output.Count(s.GetStudyCount(), s.GetCountsWithheld())},
+					output.Pair{Label: "Instances", Value: output.Count(s.GetInstanceCount(), s.GetCountsWithheld())},
+					output.Pair{Label: "Size", Value: sizeOr(s.GetSizeBytes(), s.GetCountsWithheld())},
 					output.Pair{Label: "Archived", Value: a.when(s.GetArchiveTime())},
 					output.Pair{Label: "Updated", Value: a.when(s.GetUpdateTime())})
 				if held != "" {
@@ -135,9 +135,9 @@ shows how it arrived.`,
 					{Label: "Study UID", Value: output.Value(withheld, s.GetStudyInstanceUid())},
 					{Label: "Study date", Value: output.Value(withheld, s.GetStudyDate())},
 					{Label: "Modalities", Value: output.Value(withheld, strings.Join(s.GetModalities(), ", "))},
-					{Label: "Series", Value: count(s.GetSeriesCount())},
-					{Label: "Instances", Value: count(s.GetInstanceCount())},
-					{Label: "Size", Value: output.Human(s.GetSizeBytes())},
+					{Label: "Series", Value: output.Count(s.GetSeriesCount(), s.GetCountsWithheld())},
+					{Label: "Instances", Value: output.Count(s.GetInstanceCount(), s.GetCountsWithheld())},
+					{Label: "Size", Value: sizeOr(s.GetSizeBytes(), s.GetCountsWithheld())},
 					{Label: "Storage", Value: output.Dash(s.GetStorage())},
 					{Label: "Receiver", Value: output.Dash(s.GetReceiver())},
 					{Label: "Archived", Value: a.when(s.GetArchiveTime())},

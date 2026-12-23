@@ -261,8 +261,12 @@ func jobProgress(c *v1.JobCounts, sentWord, refusedWord string) string {
 }
 
 // jobProgressOf is jobProgress counting the given unit, with the words of a
-// unit that has no series to count.
+// unit that has no series to count. Counts the server left out
+// (counts_withheld) are said so, never drawn as a job that did nothing.
 func jobProgressOf(c *v1.JobCounts, sentWord, refusedWord, unit string) string {
+	if c.GetCountsWithheld() {
+		return "counts withheld"
+	}
 	warned := "with a warning"
 	if unit != "instances" {
 		warned = "unchanged"

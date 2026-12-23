@@ -300,6 +300,10 @@ const (
 	// panicky panics in an open or a ping, with the password in the panic's
 	// value.
 	panicky
+	// slowMigrate opens and pings at once and migrates only after the time
+	// the driver's migrateFor gives, giving up when the migration's context
+	// ends first, as a database does when its call is canceled.
+	slowMigrate
 )
 
 // flaky is the test driver. A tenant on it is a real SQLite database in its
@@ -318,6 +322,15 @@ type flaky struct {
 	// again and again, which the rule against taking over a removed
 	// tenant's database would otherwise refuse after the first removal.
 	leftOK atomic.Bool
+
+	// migrateFor is how long a slowMigrate tenant's migration takes; migrates
+	// counts the migrations begun and migrated the ones that ended whole.
+	migrateFor         time.Duration
+	migrates, migrated atomic.Int64
+	// plainOnCancel makes a slowMigrate migration return, when its context
+	// ends, a plain error that wraps the context's, as a driver's client
+	// library may, and not a fault.
+	plainOnCancel bool
 
 	opens, closes atomic.Int64 // stores opened and closed
 	opening       atomic.Int64 // opens running now
@@ -465,6 +478,19 @@ func (s *flakyStore) Migrate(ctx context.Context) error {
 	s.f.mu.Unlock()
 	if m == broken {
 		return fault.Wrap(fault.Internal, errors.New("migration 0002 failed at "+flakyAddress(s.name)), "the database cannot be migrated")
+	}
+	if m == slowMigrate {
+		s.f.migrates.Add(1)
+		select {
+		case <-time.After(s.f.migrateFor):
+		case <-ctx.Done():
+			// The database rolls the migration back when its call ends.
+			if s.f.plainOnCancel {
+				return fmt.Errorf("canceling statement: %w", ctx.Err())
+			}
+			return fault.Wrap(fault.Unavailable, ctx.Err(), "the database cannot be migrated")
+		}
+		s.f.migrated.Add(1)
 	}
 	return s.Store.Migrate(s.f.ctxFor(ctx, s.name))
 }

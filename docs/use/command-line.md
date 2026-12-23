@@ -200,7 +200,7 @@ DONE, OK, NOT OK, REMAINING and CREATED.
 - **Running a create again.** Every command that makes something (`storage`,
   `receiver`, `sender`, `node`, `webhook`, `tenant`, `key`, `job`, `transfer` and
   `worklist create`, `route create`, `retention rule create`, `hold place`,
-  `deid template create` and `import`) takes `--idempotency-key KEY` (1 to 64 of
+  `dataset snapshot create`, `deid template create` and `import`) takes `--idempotency-key KEY` (1 to 64 of
   `A-Z a-z 0-9 . _ : -`, of your choosing). Run again with the same key from the
   same caller within a day, after a lost answer or a timeout, the command answers
   what the first run made instead of making it twice. A key's or a webhook's
@@ -413,9 +413,12 @@ Endian; instances archived in another syntax (compressed, or implicit VR) keep i
 through WADO-RS (`transfer-syntax`, PS3.18 8.7.3.5): an instance already in it
 is taken as stored, one the server can convert without loss is replaced by the
 converted copy (checked: same SOP Instance UID, the syntax asked for), and one
-it cannot (a lossy source, a size over the server's bound, a tenant that
-de-identifies and so answers by other UIDs) stays as stored and is named in
-the result. The set claims the profile (`Profile` in the `--json` `media`
+it cannot (a lossy source, a size over the server's bound) stays as stored
+and is named in the result. The request names the UIDs in the instance's own header, which are the ones
+the archive answers by even at a tenant that de-identifies (the receiver
+replaced them before the file was archived). A few
+instances are converted at a time, and a rerun keeps the copies already made
+and asks only for the rest. The set claims the profile (`Profile` in the `--json` `media`
 document) only when every instance ended in Explicit VR Little Endian;
 otherwise the result lists the syntaxes it holds and claims none. The
 `DICOMDIR` is checked against dcmtk's `dcmmkdir` and pydicom's `FileSet`,

@@ -277,9 +277,9 @@ func TestAnnexEBasesAreFrozen(t *testing.T) {
 // TestMethodCodesFollowTheStoredNames guards that the codes a version
 // records follow the options its stored base names give, whatever their
 // edition, in the order of the profile and its options, that a base of
-// another family has none, and that Clean Structured Content records none: its
-// rules leave the text typed into a report, which its code (113104) would say
-// was cleaned.
+// another family has none, and that Clean Structured Content records its
+// code (113104) beside the basic profile alone, over which the engine
+// treats each content item by its concept, and none without it.
 func TestMethodCodesFollowTheStoredNames(t *testing.T) {
 	var got []string
 	for _, c := range MethodCodes([]string{"annex-e/retain-uids:2026d", "nopacs/strict:1", "annex-e/basic:2025a"}) {
@@ -288,10 +288,24 @@ func TestMethodCodesFollowTheStoredNames(t *testing.T) {
 	if strings.Join(got, " ") != "113100 113110" {
 		t.Errorf("codes %v", got)
 	}
-	for _, c := range MethodCodes([]string{AnnexE("basic"), AnnexE("clean-structured-content")}) {
-		if c.Value != "113100" {
-			t.Errorf("the code %s (%s) is recorded for Clean Structured Content", c.Value, c.Meaning)
+	for bases, want := range map[string]string{
+		AnnexE("basic") + " " + AnnexE("clean-structured-content"): "113100 113104",
+		AnnexE("clean-structured-content"):                         "",
+	} {
+		var codes []string
+		for _, c := range MethodCodes(strings.Fields(bases)) {
+			codes = append(codes, c.Value)
 		}
+		if got := strings.Join(codes, " "); got != want {
+			t.Errorf("%s records the codes %q, want %q", bases, got, want)
+		}
+	}
+	if basic, cols := ContentColumns([]string{AnnexE("basic"), AnnexE("clean-descriptors"), AnnexE("retain-uids")}); !basic ||
+		len(cols) != 2 || cols[0] != anonymize.ColumnCleanDescriptors || cols[1] != anonymize.ColumnRetainUIDs {
+		t.Errorf("ContentColumns = %v, %v; want the basic profile and Clean Descriptors, Retain UIDs", basic, cols)
+	}
+	if basic, cols := ContentColumns([]string{AnnexE("clean-structured-content")}); basic || len(cols) != 1 {
+		t.Errorf("ContentColumns without the basic profile = %v, %v", basic, cols)
 	}
 	if _, _, ok := AnnexEName("nopacs/strict:1"); ok {
 		t.Error("a composite read as an Annex E base")

@@ -22,8 +22,10 @@ approves each change only if the host asks before each tool call: set it to.
 It runs only with a **masked key**: a key that is never answered a value
 outside its de-identified form, and that the server refuses whatever chooses
 where data goes ([masked keys](../concepts/security.md#keys-for-ai-agents-masked-keys)).
-No tool sends data out, retrieves or transfers it, or makes a key. Two tools
-make a link to data, which works without a key until it expires or is
+No tool retrieves or transfers data, or makes a key. One tool, `send_data`,
+sends: only to a sender the tenant's setting `mask.send-to` lists for masked
+keys, after a preview and a confirmation ([sending](sending.md#sending-with-a-masked-key)).
+Two tools make a link to data, which works without a key until it expires or is
 revoked: `manage_packages` makes a [download package](packages.md), whose link
 fetches the chosen data, and `manage_study_links` makes a
 [study link](study-links.md), which opens one study in an outside viewer. Each
@@ -249,7 +251,9 @@ reachable from the internet. So:
     way, on purpose, so a caller cannot learn which keys exist: a network
     rule set wrong for a few minutes, or another client on the gateway's
     address getting it blocked, refuses the assistants for that long and
-    signs nobody out;
+    signs nobody out (an installation's admin sees the block with `nopacs
+    key blocks` and, once its cause is fixed, lifts it with `nopacs key
+    unblock ADDRESS`);
   - it lets the archive refuse at most `--lookup-budget` keys a minute (8 by
     default, from 2 to 1000), split in two halves: one for keys it does not
     know yet (new sign-ins and new bearer keys), of which one client address
@@ -299,7 +303,7 @@ reachable from the internet. So:
 | "this form was not sent from the page this gateway showed" | The page was open across a restart of the gateway, or cookies are blocked. Start the connection again from the assistant. |
 | 401 with `invalid_token` after it worked | The access token expired and the provider will refresh it; or the key was revoked; or the gateway's key file was replaced, which signs everyone out. Connect again. |
 | `429` with `Retry-After`, or "Too many keys were refused here lately" | Many keys the archive does not know were tried through the gateway in the last minute, so it stopped asking the archive to keep its own address from being blocked there. Wait the seconds it names. New keys and known keys have separate halves of the budget, so a flood of made-up keys does not hold back a key that worked in the last hour or a token the gateway issued. |
-| "another nopacs mcp --listen uses the table of approvals" | A gateway already runs with this key file. Stop it, or give the new one its own `--gateway-key-file` (its assistants then sign in to it apart). |
+| "another nopacs mcp --listen, or a nopacs mcp rotate-key, uses the table of approvals" | A gateway already runs with this key file, or its key file is being rotated. Stop the gateway or wait for the rotation to end, or give the new one its own `--gateway-key-file` (its assistants then sign in to it apart). |
 | Every assistant must sign in again after a restart | The approvals file beside the gateway's key file was lost, could not be read, or the key file was replaced. |
 | 403 `insufficient_scope` with a key sent as a header | The key is not masked. Use a masked key. |
 | A tool call answers `PERMISSION_DENIED` | The key lacks a grant for that tenant or that change. Change its grants; the gateway passes the archive's refusals on unchanged. |
@@ -328,10 +332,10 @@ list.
 | `show_record` | One patient, study or series (view `patient`, `study`, `series`) | `nopacs patient show`, `study show`, `series show` |
 | `job_details` | What a job did: its failures, files, units and findings (views `failures`, `files`, `units`, `finding`, `findings`) | `nopacs job failures`, `job files`, `job units`, `job finding`, `job findings` |
 | `read_storage` | The storages and their replicas: list, show, status | `nopacs storage list`, `storage show`, `storage status`, `replica list` |
-| `read_endpoints` | Receivers (and their naming presets), senders, nodes, webhooks (and their deliveries), transfers and worklists: list and show | `nopacs receiver list`, `receiver show`, `receiver naming presets`, `sender list`, `sender show`, `node list`, `node show`, `webhook list`, `webhook show`, `webhook deliveries`, `transfer list`, `transfer show`, `worklist list`, `worklist show` |
+| `read_endpoints` | Receivers (and their naming presets), senders, nodes, webhooks (and their deliveries), transfers and worklists: list and show | `nopacs receiver list`, `receiver show`, `receiver naming presets`, `sender list`, `sender show`, `node list`, `node show`, `webhook list`, `webhook show`, `webhook deliveries`, `transfer list`, `transfer show`, `transfer provenance`, `worklist list`, `worklist show` |
 | `read_profiles` | De-identification profiles, their bases, versions, exports, lookups and templates, and the coverage of a profile | `nopacs profile list`, `profile show`, `profile bases`, `profile versions`, `profile export`, `profile lookup list`, `deid template list`, `deid coverage` |
 | `read_routes` | A tenant's routes: list, get, hits, export | `nopacs route list`, `route get`, `route hits`, `route export` |
-| `read_access` | Keys, grants and who the key is | `nopacs key list`, `key show`, `grant list`, `whoami` |
+| `read_access` | Keys, grants and who the key is, and the addresses and keys blocked for failed calls | `nopacs key list`, `key show`, `key blocks`, `grant list`, `whoami` |
 | `read_audit` | The audit entries, their checkpoints and the public key that signs them | `nopacs audit list`, `audit checkpoints`, `audit public-key` |
 | `read_retention` | Retention rules, what is due, and the holds | `nopacs retention rule list`, `retention rule show`, `retention due`, `hold list`, `hold show` |
 | `read_held` | What is held back: quarantined files, receptions, corrections (and their batch targets) and rejection notes | `nopacs quarantine list`, `quarantine show`, `reception list`, `reception show`, `correction list`, `correction show`, `correction batch-targets`, `rejection list`, `rejection show` |
@@ -365,8 +369,8 @@ instructions tell the assistant to pass it on to the person.
 | Chooses a destination (the archive refuses it to every masked key) | `correction merge`, `correction move`, `node create`, `node delete`, `node update`, `replica attach`, `replica backfill`, `route activate`, `sender create`, `sender update`, `storage create`, `storage update`, `transfer create`, `webhook create`, `webhook delete`, `webhook pause`, `webhook resume`, `webhook rotate`, `webhook skip`, `webhook test`, `webhook update` |
 | Answers or writes values that are not de-identified | `correction edit`, `deid code`, `node query`, `node retrieve`, `profile lookup import`, `worklist cancel`, `worklist create`, `worklist update` |
 | Answers a secret shown once | `key create`, `key rotate` |
-| Acts in bulk | `correction delete-batch` |
-| Refused to masked keys by the archive | `correction allow`, `deid rerun`, `deid template create`, `deid template delete`, `deid template import`, `deid template update`, `key approve`, `key refuse`, `key requests`, `receiver try-profile`, `rejection undo`, `search attribute add`, `search attribute remove`, `tenant delete`, `tenant restore` |
+| Acts in bulk | `correction delete-batch`, `retention dispose` |
+| Refused to masked keys by the archive | `correction allow`, `deid rerun`, `deid template create`, `deid template delete`, `deid template import`, `deid template update`, `key approve`, `key refuse`, `key requests`, `key unblock`, `receiver try-profile`, `rejection undo`, `search attribute add`, `search attribute remove`, `tenant delete`, `tenant restore` |
 | Moves data itself | `search export` (its rows are the tool `export_search`), `series link`, `upload` (the disc tools above) |
 | Only the local operator may do it | `key reinstate`, `tenant reclaim` |
 | Follows a stream | `job watch`, `tenant watch` (`get_job` and `read_tenant` answer the same state once) |
@@ -427,8 +431,11 @@ a person can find it in the audit log.
   de-identified values only: a search leaves out every series archived as
   received, and the metadata of such a series is refused. What the assistant
   reads is what the profile left.
-- **Move data or choose where it goes.** There is no send, retrieve, transfer,
-  header edit or batch delete tool (a download goes only into a new
+- **Move data or choose where it goes.** There is no retrieve, transfer,
+  header edit or batch delete tool. The one send, `send_data`, goes only to
+  a sender a person listed in `mask.send-to` (empty by default, so nowhere),
+  never to one marked allow-identified, and is previewed and confirmed (a
+  download goes only into a new
   subfolder of the folder you started the server with, after you approve its
   plan), and the server refuses the
   masked key every change that chooses a destination (below). A download
@@ -479,22 +486,24 @@ It protects against:
 
 - **An original value reaching the assistant through nopacs**, and so its
   host and its model's vendor.
-- **A confused or manipulated assistant moving data.** No tool sends or
-  retrieves, a download writes only inside the folder you named, a package's
-  link is written to a private file in `--links-dir` and never answered, and
-  the server refuses a masked key
-  everything that chooses a destination. Data cannot be sent out through
-  nopacs, whatever the assistant is told; a package's link leaves your
-  computer only if you pass its file on.
+- **A confused or manipulated assistant moving data.** No tool retrieves, the
+  one send goes only to a sender a person listed in `mask.send-to` and only
+  what is archived de-identified, a download writes only inside the folder you
+  named, a package's link is written to a private file in `--links-dir` and
+  never answered, and the server refuses a masked key everything that chooses
+  a destination. Data cannot be sent anywhere a person did not list,
+  whatever the assistant is told; a package's link leaves your computer only
+  if you pass its file on.
 - **Bulk or irreversible acts**: batch deletes, lifting a delete's hold,
   changes to keys, administrator grants.
-- **Names burned into pictures**: an image is drawn only when the archive
-  knows its pixels clean ([what the assistant is shown](#what-the-assistant-is-shown)).
-- **Faces in the pictures the server draws** (the image tools, and the
-  rendered and thumbnail resources of DICOMweb): a head MR or CT, or a
-  rendering of a head, is drawn only once its face was removed by
-  [defacing](defacing.md), unless an administrator of the installation set
-  `deface.masked-pictures` for the tenant.
+- **Names burned into pixels**: an image's pixels reach a masked key only
+  when the archive knows them clean
+  ([what the assistant is shown](#what-the-assistant-is-shown)), however the
+  key asks for them: a picture the server draws, or the file as stored.
+- **Faces**: a head MR or CT, or a rendering of a head, reaches a masked key
+  only once its face was removed by [defacing](defacing.md), unless an
+  administrator of the installation set `deface.masked-pictures` for the
+  tenant.
 - **Use nobody sees**: every call is in the audit under the key, marked
   masked, and revoking the key stops it.
 
@@ -505,12 +514,20 @@ It does not protect against:
 - **Re-identification of de-identified data.** Dates, rare findings and free
   text a profile keeps can point to a person. The assistant sees what the
   profile left.
-- **The pixels themselves, outside the image tools.** No MCP tool
-  retrieves files, but a masked key that holds a read grant can, through
-  DICOMweb, retrieve an instance or its frames, from which a head's face (or
-  burned-in text) can be drawn by the caller. The rules above apply to the
-  pictures the server draws; keep the assistant's key inside the MCP server
-  and give it to nothing else.
+- **What the judgment of pixels believes.** The rules below read the
+  archived header: a device's Burned In Annotation NO and a defacing record
+  that arrived with the file are believed as they are archived. An image they
+  clear is given to a masked key as stored, by every route, so keep the
+  assistant's key inside the MCP server and give it to nothing else.
+- **Instances without pixels.** An encapsulated PDF or CDA document, a
+  structured report or another instance with no Pixel Data is given to a
+  masked key as stored, unless it holds an overlay or an icon (below). Only
+  the de-identification check, which reads its values when it is received,
+  judges it. Text drawn into a scanned page inside a PDF is not read.
+- **What a sender sends.** A send to a sender named in `mask.send-to` is
+  judged by how the instance was archived (de-identified, or as received),
+  not by this judgment of pixels: an image a masked key is refused here can
+  still go to that sender.
 - **Faces where a person allowed them.** With `deface.masked-pictures` set,
   the image tools draw head series that keep their face. Defacing also leaves
   the ears' and the brain's shape where its mask does not reach
@@ -520,7 +537,7 @@ It does not protect against:
 - **Instructions hidden in the data.** A study description, a report's text
   or an encapsulated document is text from outside, and a model may obey it
   as if it were an instruction (prompt injection). nopacs answers such text
-  marked as data and cut to a bound, and moves no data whatever it says; but
+  marked as data and cut to a bound, and sends nowhere a person did not list, whatever it says; but
   if the same assistant also has a web, mail or shell tool, injected text
   can make it send what it read elsewhere. Give the assistant no tool that
   sends data out in the same session, and keep the host's approval of each
@@ -583,8 +600,17 @@ A conversation, with a T1-weighted MR series:
 ### What the assistant is shown
 
 A picture shows whatever text is burned into the pixels, and no header rule
-removes it, so the server draws one for a masked key only when the archive
-knows the pixels clean, by the rules it already keeps:
+removes it, so the server gives a masked key an image's pixels only when the
+archive knows them clean, by the rules it already keeps. The same rules hold
+on every route that hands out pixels: the rendered and thumbnail resources
+the image tools use, and a DICOMweb retrieve of an instance, a series or a
+study, its frames and its bulk data, a download of the instance or a link to
+it, a `ReadFiles` stream and a package. A retrieve of several instances leaves
+out those refused, answers 206 with a `Warning` that says so, and is refused
+with the first one's reason when it leaves nothing; a package names them in its
+list of what was left out; a `ReadFiles` stream and a page of download links,
+which cannot say an instance was left out, are refused whole with the reason,
+as a request for one instance is. An image is given only when:
 
 - the instance was archived through a de-identifying receiver (or a re-run),
   never as received: a series archived as received is refused before any
@@ -602,7 +628,7 @@ knows the pixels clean, by the rules it already keeps:
   Burned In Annotation NO. A scanner stores its screen saves and dose pages
   under its own SOP class, with the person's name on them, so this rule is
   stricter than a reception's: such images are still archived and sent as
-  before, and only their pictures are refused to a masked key;
+  before, and only refused to a masked key;
 - it is not an image that may show a face and was never defaced. An MR or
   CT image whose Body Part Examined (0018,0015) names the head or the neck,
   or names no part at all, and a rendering of the head (no Modality, or OT
@@ -611,7 +637,7 @@ knows the pixels clean, by the rules it already keeps:
   face was removed (code 113102 in De-identification Method Code Sequence
   (0012,0064), which [defacing](defacing.md) writes), or when an
   administrator of the installation set `deface.masked-pictures` to `true`
-  for the tenant. A slice through a head shows a profile, and a sheet of
+  for the tenant, which then allows such images on every route. A slice through a head shows a profile, and a sheet of
   slices can be stacked again into the face's shape, which a person can be
   recognized by. A series whose body part names another part (CHEST, KNEE)
   is drawn as before. The record is believed as it is archived: a file that
@@ -624,10 +650,32 @@ Anything else is refused, the tool
 error naming the reason and what an administrator can do (fill the text with
 a redact rule or a pixel template for the device and run de-identification
 of the pixels again, `nopacs deid rerun --pixels`; for a head, turn on
-defacing or allow its pictures), and no picture. When the
+defacing or allow its pictures), and no pixels. An image whose archived header
+cannot be read to judge it is refused too. When the
 archived header holds no Burned In Annotation at all, because a profile that
 keeps only the attributes it names dropped it, the refusal says so and
 suggests keeping (0028,0301) in the profile, where the device records NO.
+
+An overlay is a plane of bits a viewer draws over the image, and a device
+can write text there. A picture drawn for a masked key leaves every overlay
+out. The file as stored keeps it, so a route that hands out the stored
+pixels (a retrieve, frames, bulk data, a download, a link, a `ReadFiles`
+stream, a package) refuses an instance whose archived header keeps Overlay
+Data (60xx,3000), or an overlay embedded in the samples' unused bits. It
+also refuses one that holds an Icon Image Sequence (0088,0200), a small copy
+of an image with pixels of its own. This holds for an instance with no Pixel
+Data too, such as a presentation state or a standalone overlay. The basic
+profile removes overlays, and the pipeline removes every icon. A masked
+key's metadata leaves out Overlay Data and the Icon Image Sequence, in a
+sequence's item too.
+
+A masked key's package is judged again each time a part is fetched, with
+the tenant's settings as they are then. A package planned while
+`deface.masked-pictures` was on, fetched after it was turned off, is refused
+with the reason: its bytes and its list of files were fixed when it was
+planned, so a member cannot be dropped from it. Make a new package, which
+leaves such instances out and lists them. A link to one instance is judged
+at its fetch the same way.
 
 The text of `view_images` in its modes `series`, `instance` and `sheet` holds labels,
 positions and technique values, never a UID. `view_images` in mode `attributes` answers every
@@ -765,7 +813,7 @@ its `action` is the command's own name:
 | `manage_peers` | `sender test`, `delete`; `node echo` |
 | `manage_profiles` | `profile create`, `validate`, `describe`, `diff` |
 | `manage_routes` | `route create`, `dry-run`, `explain` |
-| `manage_retention` | `retention rule create`, `update`, `delete`; `retention clock`; `retention dispose`; `hold place`, `release` |
+| `manage_retention` | `retention rule create`, `update`, `delete`; `retention clock`; `hold place`, `release` |
 | `manage_quarantine` | `quarantine release`, `reject` (one file); `reception retry`, `discard` |
 | `manage_corrections` | `correction delete` (one target), `relabel`, `replace`, `undo`, `purge` |
 | `manage_packages` | `dataset package create` (previewed with its plan, then made; the link fetches without a key, and is written to a new private file in `--links-dir`, never answered), `revoke`; `show` and `list` |
@@ -773,7 +821,7 @@ its `action` is the command's own name:
 | `manage_datasets` | `dataset snapshot create` (from a search or UIDs; previewed, then made of what the key may read), `delete`; `show`, `list`, `members` and `resolve` ([dataset snapshots](datasets.md)) |
 | `manage_jobs` | `job cancel`, `pause`, `resume`, `retry`, `scrub`, `rebuild`, `import`; `deid check`, `dry-run`; `search backfill` |
 | `saved_searches` | `search saved` (list, or show one); `search save`; `search unsave` |
-| `add_topics` | `topic add`: put [topics](searching.md#topics) on a patient, study or series (at most 6 names a call) |
+| `add_topics` | `topic add`: put [topics](searching.md#topics) on a patient, study or series (at most 32 names a call, as many as a row holds) |
 | `remove_topics` | `topic remove`: take topics off a row |
 | `verify_audit` | `audit verify` |
 
@@ -816,8 +864,8 @@ arguments it was issued for: a second use, other arguments, a token past its
 time, or one from another run of `nopacs mcp` is refused with
 `INVALID_ARGUMENT` and the assistant previews again. The token is an HMAC
 under a key that each run of `nopacs mcp` draws at random and never writes
-down. Where the server's two steps are the command's own (`retention
-dispose`, `switch`), a call without `--confirm` answers the server's preview
+down. Where the server's two steps are the command's own (`replica
+switch`), a call without `--confirm` answers the server's preview
 and its token, and no `confirmToken`; the call with `--confirm` and that token
 is then previewed (the server's preview shown again) and confirmed as any
 other change. The tools' hints tell the host
