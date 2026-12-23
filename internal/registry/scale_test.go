@@ -13,6 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/secret"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // TestStoreDoesNotReachMaster guards that getting a ready tenant's store,
@@ -221,19 +222,25 @@ func waitAllReady(t *testing.T, r *Registry, n int, when string) time.Duration {
 	begin := time.Now()
 	deadline := begin.Add(10 * time.Minute)
 	for i := range n {
-		name := fmt.Sprintf("t%04d", i)
-		for {
-			_, err := r.Store(name)
-			if err == nil {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("tenant %d is not ready%s within 10 minutes of the start: %v", i, when, err)
-			}
-			time.Sleep(50 * time.Millisecond)
+		if _, err := waitServed(r, fmt.Sprintf("t%04d", i), deadline); err != nil {
+			t.Fatalf("tenant %d is not ready%s within 10 minutes of the start: %v", i, when, err)
 		}
 	}
 	return time.Since(begin)
+}
+
+// waitServed waits until r serves the tenant named name, or deadline
+// passes, and returns its store or the last refusal. Start waits for a
+// tenant's migration only as long as an open may take, so on a slow machine
+// a tenant may still be migrating when Start returns.
+func waitServed(r *Registry, name string, deadline time.Time) (tenant.Store, error) {
+	for {
+		s, err := r.Store(name)
+		if err == nil || time.Now().After(deadline) {
+			return s, err
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // mib returns bytes in MiB.

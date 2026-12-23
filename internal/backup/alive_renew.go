@@ -52,9 +52,9 @@ type Alive struct {
 	// storages whose last renewal failed, by tenant id and storage name.
 	last    map[aliveKey]time.Time
 	failing map[aliveKey]bool
-	// wrote is the counter of the record this process last wrote on each
-	// storage, which the stopped mark is written over only while it is
-	// still the one there (Stop).
+	// wrote is the counter of the record this process last saw written on
+	// each storage: the stopped mark is written over a record of this run
+	// no older than it (stillOurs).
 	wrote map[aliveKey]int64
 }
 
@@ -178,26 +178,28 @@ func (a *Alive) put(ctx context.Context, l aliveLease, s tenant.Storage, force, 
 	}
 }
 
-// stillOurs reports whether the storage s still holds the record this
-// process last wrote there (its run and counter, verified). Another server
-// of the installation, started by mistake on the same storages, may have
-// renewed it since: marking that record stopped would let a restore take a
-// storage a server still writes, so it is left as it is. A record that
-// cannot be read is left too: the restore then watches it.
+// stillOurs reports whether the storage s still holds a record this process
+// wrote there: its run (a random id each process draws), verified, with a
+// counter this process gave out, at least the last it saw written. Another
+// server of the installation, started by mistake on the same storages, may
+// have renewed it since: its records carry its own run, and marking one
+// stopped would let a restore take a storage a server still writes, so it is
+// left as it is. A renewal this process saw fail may still have been stored
+// (a write cut by the renewer's stop, or an answer lost after the storage
+// kept it); its record is this run's all the same, and is marked. A record
+// that cannot be read is left too: the restore then watches it.
 func (a *Alive) stillOurs(ctx context.Context, l aliveLease, s tenant.Storage, k aliveKey) bool {
 	a.mu.Lock()
-	want, ok := a.wrote[k]
+	floor, issued := a.wrote[k], a.counter
 	a.mu.Unlock()
-	if !ok {
-		return false
-	}
 	bs, err := l.check.Opener.OpenForReading(ctx, l.pt, s)
 	if err != nil {
 		return false
 	}
 	defer func() { _ = bs.Close() }()
 	seen, err := readAlive(ctx, bs, l.check.Installation, l.pt.ID, l.check.Keys)
-	return err == nil && seen.ok && !seen.record.Stopped && seen.record.Run == a.run && seen.record.Counter == want
+	return err == nil && seen.ok && !seen.record.Stopped && seen.record.Run == a.run &&
+		seen.record.Counter >= floor && seen.record.Counter <= issued
 }
 
 // putAlive writes b as the liveness record of the storage s, opened as an
@@ -238,6 +240,8 @@ type AliveRenewer struct {
 	turn int
 
 	stop context.CancelFunc
+	// cut ends the round still running when Stop's grace runs out.
+	cut  context.CancelFunc
 	done sync.WaitGroup
 }
 
@@ -259,7 +263,12 @@ func (r *AliveRenewer) Start(ctx context.Context) error {
 		every = r.seams.every
 	}
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	r.stop = cancel
+	// A round runs under its own context, which Stop ends only when its
+	// grace runs out, so a renewal being written when the server stops is
+	// finished, not cut: a cut write may still be stored after the clean
+	// stop's mark and leave the storage's record running.
+	roundCtx, cut := context.WithCancel(context.WithoutCancel(ctx))
+	r.stop, r.cut = cancel, cut
 	r.done.Add(1)
 	go func() {
 		defer r.done.Done()
@@ -270,19 +279,42 @@ func (r *AliveRenewer) Start(ctx context.Context) error {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
-				r.round(ctx)
+				// A tick and the stop may be ready together: the stop wins.
+				if ctx.Err() != nil {
+					return
+				}
+				r.round(roundCtx)
 			}
 		}
 	}()
 	return nil
 }
 
-// Stop ends the rounds and waits for the one running.
+// aliveStopGrace is how long Stop lets the round running finish its writes
+// before it cuts them: a renewal takes milliseconds, so a second lets one
+// finish without holding up the server's stop behind a storage that hangs.
+// A write slower than that is cut and may still be stored after the clean
+// stop's mark; the record then reads as running, and a restore watches it.
+const aliveStopGrace = time.Second
+
+// Stop ends the rounds: none starts once it is called, and the one running
+// is waited for, cut after aliveStopGrace; none runs once it returns.
 func (r *AliveRenewer) Stop(context.Context) error {
-	if r.stop != nil {
-		r.stop()
+	if r.stop == nil {
+		return nil
 	}
-	r.done.Wait()
+	r.stop()
+	finished := make(chan struct{})
+	go func() { r.done.Wait(); close(finished) }()
+	t := time.NewTimer(aliveStopGrace)
+	defer t.Stop()
+	select {
+	case <-finished:
+	case <-t.C:
+		r.cut()
+		<-finished
+	}
+	r.cut()
 	return nil
 }
 

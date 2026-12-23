@@ -311,13 +311,17 @@ func (r *rig) arrive(bodies ...[]byte) {
 		if err != nil {
 			r.t.Fatal(err)
 		}
-		ended := len(rs) > 0
+		// Every file sent is counted by a reception, and every reception
+		// has ended: a reception that ended before the next file's row was
+		// written would otherwise end the wait with that file not archived.
+		ended, received := len(rs) > 0, int64(0)
 		for _, rc := range rs {
+			received += rc.Counts.FilesReceived
 			if !rc.State.Ended() {
 				ended = false
 			}
 		}
-		if ended {
+		if ended && received >= int64(len(bodies)) {
 			return
 		}
 		if time.Now().After(deadline) {

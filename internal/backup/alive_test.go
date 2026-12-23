@@ -15,6 +15,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -596,5 +597,116 @@ func TestAStopAfterAFailedStepMarksNothingStopped(t *testing.T) {
 	}
 	if got := r.aliveBytes(); !bytes.Equal(got, before) {
 		t.Errorf("a check after the stop renewed the record: %q", got)
+	}
+}
+
+// TestAStopMarksARenewalThatLandedAfterItFailed guards the stopped mark
+// against a renewal the server saw fail that the storage kept anyway (a
+// write cut by the renewer's stop, or one whose answer was lost after the
+// storage stored it): the record there is this run's, with a counter this
+// process gave out but never saw written, so the clean stop still marks it
+// stopped and a restore does not wait on a server that has gone.
+func TestAStopMarksARenewalThatLandedAfterItFailed(t *testing.T) {
+	r, live, _, _ := liveRig(t)
+	a := live.Alive
+	a.mu.Lock()
+	a.counter++
+	landed := a.counter
+	a.mu.Unlock()
+	b, err := record.EncodeOwnerAlive(record.OwnerAlive{Format: record.Format, Installation: r.id, Tenant: tenantID, Run: a.run,
+		Counter: landed, Written: time.Now().UTC().Truncate(time.Microsecond)}, r.keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.storage.Put(r.ctx, layout.OwnerAliveKey, bytes.NewReader(b)); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Stop(r.ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	got, err := record.DecodeOwnerAlive(bytes.NewReader(r.aliveBytes()))
+	if err != nil || !got.Stopped || got.Run != a.run || record.VerifyOwnerAlive(got, r.keys) != nil {
+		t.Fatalf("after the clean stop the record is %+v (%v), want this run's marked stopped", got, err)
+	}
+}
+
+// gatedValues answers as inner, but its first answer after it is armed
+// waits until the gate opens or the caller gives up: a storage opened by it
+// is slow, not dead.
+type gatedValues struct {
+	inner   place.Values
+	entered chan struct{}
+	open    chan struct{}
+	once    *sync.Once
+}
+
+// wait holds the first call until the gate opens.
+func (g gatedValues) wait(ctx context.Context) error {
+	var err error
+	g.once.Do(func() {
+		close(g.entered)
+		select {
+		case <-g.open:
+		case <-ctx.Done():
+			err = ctx.Err()
+		}
+	})
+	return err
+}
+
+// DirectoryRoots implements place.Values.
+func (g gatedValues) DirectoryRoots(ctx context.Context) (settings.DirectoryRoots, error) {
+	if err := g.wait(ctx); err != nil {
+		return nil, err
+	}
+	return g.inner.DirectoryRoots(ctx)
+}
+
+// S3Endpoints implements place.Values.
+func (g gatedValues) S3Endpoints(ctx context.Context) (settings.S3Endpoints, error) {
+	if err := g.wait(ctx); err != nil {
+		return nil, err
+	}
+	return g.inner.S3Endpoints(ctx)
+}
+
+// TestARenewerStopFinishesTheRenewalBeingWritten guards the server's stop
+// against cutting a renewal in flight: the renewer's Stop lets the round
+// running finish its write to a slow storage, so the renewal is stored and
+// known to be, and the clean stop's mark that follows is not overwritten
+// later by a cut write the storage still kept.
+func TestARenewerStopFinishesTheRenewalBeingWritten(t *testing.T) {
+	r, live, _, _ := liveRig(t)
+	a := live.Alive
+	g := gatedValues{entered: make(chan struct{}), open: make(chan struct{}), once: &sync.Once{}}
+	a.mu.Lock()
+	l := a.leases[tenantID]
+	g.inner = l.check.Opener.Values
+	l.check.Opener.Values = g
+	a.leases[tenantID] = l
+	a.mu.Unlock()
+	before := r.aliveBytes()
+
+	rn := a.Renewer(func(string) (bool, string, bool) { return true, tenantID, true })
+	rn.seams.every = 10 * time.Millisecond
+	if err := rn.Start(r.ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-g.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no round began to write")
+	}
+	stopped := make(chan struct{})
+	go func() { _ = rn.Stop(r.ctx); close(stopped) }()
+	time.Sleep(100 * time.Millisecond)
+	close(g.open)
+	<-stopped
+
+	a.mu.Lock()
+	failing := len(a.failing)
+	a.mu.Unlock()
+	if failing != 0 || bytes.Equal(r.aliveBytes(), before) {
+		t.Fatalf("the renewal being written at the stop failed (%d failing) or was not stored", failing)
 	}
 }

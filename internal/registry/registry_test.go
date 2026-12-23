@@ -332,7 +332,7 @@ func TestCrashBetweenRowAndUpgrade(t *testing.T) {
 					t.Fatalf("repeated Create = %s, %v; want ready", tn.State, err)
 				}
 			}
-			s, err := r.Store("lab")
+			s, err := waitServed(r, "lab", time.Now().Add(2*time.Minute))
 			if err != nil {
 				t.Fatalf("after the %s the tenant is not served: %v", finish, err)
 			}
