@@ -41,6 +41,11 @@ defaults:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  # The same image is also pushed to Docker Hub when the repository holds
+  # the secret DOCKERHUB_TOKEN (a token that may only push to this
+  # repository) beside DOCKERHUB_USERNAME; without them the release goes to
+  # ghcr.io alone, so a release never fails for a registry not set up yet.
+  DOCKERHUB_IMAGE: docker.io/amrshadid/nopacs
   # The Go release every published file is built with, written once: the
   # programs and the image are one build of one version, so they must not
   # differ in a runtime or standard library fix. Both jobs take its newest
@@ -247,6 +252,22 @@ jobs:
         id: go
         run: echo "version=$(go env GOVERSION | sed 's/^go//')" >> "$GITHUB_OUTPUT"
 
+      # Which registries this run pushes to: ghcr.io always, Docker Hub only
+      # when its token is set (see DOCKERHUB_IMAGE above).
+      - name: Which registries
+        id: registries
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          if [ -n "$DOCKERHUB_TOKEN" ] && [ -n "$DOCKERHUB_USERNAME" ]; then
+            echo "dockerhub=true" >> "$GITHUB_OUTPUT"
+            printf 'images<<EOF\n%s\n%s\nEOF\n' "$IMAGE" "$DOCKERHUB_IMAGE" >> "$GITHUB_OUTPUT"
+          else
+            echo "dockerhub=false" >> "$GITHUB_OUTPUT"
+            printf 'images<<EOF\n%s\nEOF\n' "$IMAGE" >> "$GITHUB_OUTPUT"
+          fi
+
       # Tags: the full version, its major.minor and major, and latest. A
       # pre-release (1.0.0-rc.1) gets its own version tag only: a person who
       # pulls latest, or a minor line, never lands on a candidate.
@@ -254,7 +275,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ${{ env.IMAGE }}
+          images: ${{ steps.registries.outputs.images }}
           tags: |
             type=semver,pattern={{version}},value=v${{ needs.decide.outputs.version }}
             type=semver,pattern={{major}}.{{minor}},value=v${{ needs.decide.outputs.version }},enable=${{ needs.decide.outputs.prerelease == 'false' }}
@@ -275,6 +296,14 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to Docker Hub
+        if: needs.decide.outputs.publish == 'true' && steps.registries.outputs.dockerhub == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # The commit as the binaries name it, its first twelve characters, so a
       # client compares the image's build with its own in one form.
@@ -337,6 +366,16 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      # The image on Docker Hub is the same image (one build, one digest), so
+      # its provenance is the same statement, stored there too.
+      - name: Attest the image's provenance on Docker Hub
+        if: needs.decide.outputs.publish == 'true' && steps.registries.outputs.dockerhub == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.DOCKERHUB_IMAGE }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 

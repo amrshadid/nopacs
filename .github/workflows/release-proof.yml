@@ -76,10 +76,25 @@ jobs:
             requirements: prove-reception
             orthanc: true
             args: PROVE_ORTHANC=http://127.0.0.1:8042 PROVE_ORTHANC_DIMSE=ORTHANC@127.0.0.1:4242
+          # Orthanc in a container of the target's own reaches the runner
+          # at the address of Docker's default bridge.
+          - step: 3 Serve the right version
+            target: check-retrieve
+            requirements: prove-reception
+            args: RETRIEVE_HOST=172.17.0.1
+          - step: 3 Serve the right version
+            target: prove-viewer
+            requirements: check-server prove-reading
+          - step: 3 Serve the right version
+            target: prove-reading-s3
+            requirements: check-server prove-reading
+            s3: silo
+            args: S3_SERVERS=silo
           - step: 3 Serve the right version
             target: outside-services
             requirements: prove-kinds prove-downloads check-webhook check-seal
             corpus: true
+            dcm4che: true
           - step: 4 Correct and withdraw
             target: prove-whole
             requirements: prove-whole
@@ -88,6 +103,9 @@ jobs:
             requirements: prove-reception
           - step: 5 Recover
             target: check-upgrade
+            requirements: prove-reception
+          - step: 5 Recover
+            target: check-upgrade-first
             requirements: prove-reception
           - step: 5 Recover
             target: check-standby
@@ -167,6 +185,25 @@ jobs:
         env:
           VENV_PYTHON: ${{ steps.python.outputs.python }}
         run: make fetch-corpus PYTHON="$VENV_PYTHON"
+
+      # dcm4che's tools (Java, which the runner has), a third reader of the
+      # DICOMDIR a media download writes, pinned by version and SHA-256.
+      # make reads DCM4CHE from the environment.
+      - name: dcm4che's tools
+        if: matrix.dcm4che
+        env:
+          DCM4CHE_VERSION: '5.35.2'
+          DCM4CHE_SHA256: fbb9ec00858d61f6e9f0e05990d544a0a9a92f3ddacdc59cf66e188f9a0617a8
+        run: |
+          dir="$RUNNER_TEMP/dcm4che"
+          mkdir -p "$dir"
+          tarball="dcm4che-assembly-${DCM4CHE_VERSION}-bin.tar.gz"
+          curl -fsSL -o "$dir/$tarball" \
+            "https://www.dcm4che.org/maven2/org/dcm4che/dcm4che-assembly/${DCM4CHE_VERSION}/${tarball}"
+          echo "${DCM4CHE_SHA256}  $dir/$tarball" | sha256sum -c -
+          tar -xzf "$dir/$tarball" -C "$dir"
+          "$dir/dcm4che-${DCM4CHE_VERSION}/bin/dcmdir" -V
+          echo "DCM4CHE=$dir/dcm4che-${DCM4CHE_VERSION}/bin" >> "$GITHUB_ENV"
 
       - name: An S3 server
         if: matrix.s3

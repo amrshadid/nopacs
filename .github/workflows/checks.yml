@@ -105,6 +105,23 @@ jobs:
       - name: Comments and pages cite nothing outside the repository
         run: make check-comments PYTHON=python3
 
+      # The alert rules a page ships are read by Prometheus' own checker: a
+      # rule with a broken expression would load nowhere. promtool comes from
+      # Prometheus' release, pinned by version and SHA-256.
+      - name: The shipped alert rules load in Prometheus
+        env:
+          PROM_VERSION: '3.17.0'
+          PROM_SHA256: 9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
+        run: |
+          dir="$RUNNER_TEMP/prometheus"
+          mkdir -p "$dir"
+          tarball="prometheus-${PROM_VERSION}.linux-amd64.tar.gz"
+          curl -fsSL -o "$dir/$tarball" \
+            "https://github.com/prometheus/prometheus/releases/download/v${PROM_VERSION}/${tarball}"
+          echo "${PROM_SHA256}  $dir/$tarball" | sha256sum -c -
+          tar -xzf "$dir/$tarball" -C "$dir" --strip-components=1 "prometheus-${PROM_VERSION}.linux-amd64/promtool"
+          "$dir/promtool" check rules docs/operate/prometheus-alerts.yml
+
   linux:
     name: Linux - Go ${{ matrix.go }}
     needs: changes
@@ -463,6 +480,66 @@ jobs:
           make check-tenant-postgres \
             PSQL="docker run --rm -i --network host postgres:${{ matrix.postgres }} psql" \
             PG_DUMP="docker run --rm -i --network host postgres:${{ matrix.postgres }} pg_dump"
+
+  # The tests outside the drivers that also run on Postgres when an address
+  # is set: backups, rebuilds, corrections, key rotation, imports, search,
+  # the audit seal, the leak tests, and the named Postgres tests of the
+  # reception and of serve (make test-postgres-packages). Every other job
+  # leaves the address unset, so without this one they skipped and passed.
+  # One server version, the newest; NOPACS_REQUIRE_POSTGRES and
+  # NOPACS_REQUIRE_DCMTK turn a missing service or tool into a failure.
+  postgres-packages:
+    name: Postgres, the packages beyond the drivers
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-throwaway-password
+          POSTGRES_DB: nopacs_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nopacs_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NOPACS_TEST_POSTGRES: postgres://postgres:ci-throwaway-password@127.0.0.1:5432/nopacs_test?sslmode=disable
+      NOPACS_REQUIRE_POSTGRES: '1'
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A cache of its own, for the reason the Postgres job gives.
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+          cache-dependency-path: |
+            go.sum
+            internal/backup/doc.go
+
+      - name: dcmtk
+        run: |
+          bash scripts/tools/apt-install.sh dcmtk
+
+      - name: go test on Postgres, the packages beyond the drivers
+        run: make test-postgres-packages DCMTK=/usr/bin
+
+      # The leak proof once more with the tenant on SQLite: the step above
+      # ran it with the tenant on Postgres. The race job has no dcmtk, so
+      # without this step the SQLite run skipped there.
+      - name: The leak proof on SQLite
+        env:
+          NOPACS_TEST_POSTGRES: ''
+          NOPACS_REQUIRE_POSTGRES: ''
+        run: make check-leaks DCMTK=/usr/bin
 
   # The server's outside checks, in a job of their own so the Linux job keeps
   # its time: the local socket refused to a second operating system user, and
@@ -1085,6 +1162,7 @@ jobs:
       - race
       - builds
       - postgres
+      - postgres-packages
       - crash
       - server
       - proof
