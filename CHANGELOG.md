@@ -4,7 +4,7 @@ All notable changes to nopacs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - 2026-12-23
+## [1.0.0] - 2026-12-24
 
 The first stable release. nopacs is the imaging core of research and clinical
 platforms; it is not a cleared medical device. From this version on, the API
