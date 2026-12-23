@@ -318,7 +318,7 @@ func (x *webRequest) fillFrom(ctx context.Context, r *dicomweb.Result, s tenant.
 	if in.DatasetOmitted {
 		return x.fillOmitted(ctx, r, s, in.SOPInstanceUID, want, sl)
 	}
-	r.FromDataset(datasetMembers(in.Dataset), func(key string) bool { return wantKey(want, key) })
+	r.FromDataset(datasetMembers(in.Dataset), func(key string) bool { return x.answerable(key) && wantKey(want, key) })
 	return nil
 }
 

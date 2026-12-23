@@ -130,7 +130,7 @@ type Join struct {
 // as received and sopUID is no instance the tenant holds de-identified. It
 // then keeps a UID only when the catalog holds it de-identified in that same
 // study: the archive's own value, no original, and one the file names to
-// say where it was derived from (PS3.3 C.7.6.1.1.3). A UID of another study
+// say where it was derived from (PS3.3 C.7.6.1.1.4). A UID of another study
 // is remapped as for any file, even one the archive gave: a result never
 // carries a reference into a study it did not join, where it could link two
 // patients' records. A UID found as received is never kept: it is the

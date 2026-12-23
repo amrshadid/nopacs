@@ -133,6 +133,11 @@ studies. So who may ask is decided more strictly than who may store:
   destinations before and after; a list too long for one detail is recorded
   by its count and the SHA-256 of the whole list (its items joined by `,`),
   with as much of it as the entry holds in numbered details.
+- **Several sites.** A receiver has one list of callers and one of C-MOVE
+  destinations, so every caller it lists may move to every destination it
+  lists (always the tenant's own senders, never an address a caller names).
+  To give each site only its own destinations, give each site a receiver of
+  its own, on its own port or AE title.
 - **Bounds per caller.** One caller (by its certificate when it presents
   one, otherwise by its address, an IPv6 address by its `/64`) may hold
   `qr.caller-associations` (8) Query/Retrieve associations open and make
@@ -199,10 +204,10 @@ key can be masked, scoped to a tenant and revoked; a DIMSE caller cannot.
 
 ## What a query matches and answers
 
-Matching is hierarchical (PS3.4 C.4.1.2.2): a query below the top level
+Matching is hierarchical (PS3.4 C.4.1.3.1.1): a query below the top level
 carries the unique key of each level above as one value. What desktop
 viewers send beside that is answered, as the standard lets an SCP treat keys
-of other levels as keys it does not support (C.4.1.2.2.1):
+of other levels as keys it does not support (C.2.2.1.3, C.4.1.1.4):
 
 - A key of a level above the one asked (Horos opens a study with a SERIES
   query that carries the study's keys; Slicer sends the patient's) is
@@ -288,7 +293,7 @@ of Image Type `ORIGINAL\PRIMARY\AXIAL`, which is answered with all three.
 
 A key the archive holds no column for is not matched, is answered with no
 value, and each match is sent with the pending status `FF01`, as PS3.4
-C.2.2.1.2 allows. The counts (Number of Study Related Series and Instances,
+C.4.1.1.4 allows. The counts (Number of Study Related Series and Instances,
 Number of Series Related Instances, Number of Patient Related Studies and
 Instances) and Modalities in Study come from the catalog.
 
@@ -374,6 +379,14 @@ transfer syntax it is stored in whenever the peer accepted a context of it.
   caller with no context for the class at all gets nothing of it: that
   instance fails alone and is listed. A caller that proposes no SCP/SCU role
   selection is sent to all the same.
+- Each context a caller proposes is accepted in one transfer syntax: the
+  first one it lists that the archive supports, before any instance is known.
+  A C-GET caller that lists Explicit VR Little Endian first and a compressed
+  syntax after it on one context gets every instance of that class decoded,
+  and one past `transcode.max-bytes` fails though it could have gone as
+  stored. To have instances sent as stored, propose one context per transfer
+  syntax, or list the stored syntax first. A C-MOVE is not affected: the
+  archive proposes each stored syntax on a context of its own.
 - An instance whose bytes are not what was archived fails alone. The final
   response lists every failed instance in Failed SOP Instance UID List
   (0008,0058); a retrieve none of whose instances went ends `A702`, some

@@ -56,7 +56,7 @@ package.
 | `format` | `TAR` (the default) or `ZIP`. A ZIP carries each member's CRC-32, which the archive records when it receives a file; one it does not hold yet is read once from its storage, within 5,000 instances and 8 GiB, past which the request is refused and a tar is asked for. |
 | `layout` | `PLAIN` (the default): a `manifest-sha256.txt` that `sha256sum -c` reads, then the files. `BAGIT`: a BagIt bag (RFC 8493), the files under `data/`, with `bagit.txt`, `bag-info.txt` and both manifests. `MEDIA`: a DICOM file-set ([below](#a-dicom-file-set)). Every layout sits in one folder named for the package; a package of several parts, or one with `part_bytes`, has a folder `<package id>-part-<n>` in each part, which is whole on its own: its own manifest, its own bag (with `Bag-Group-Identifier` and `Bag-Count`, RFC 8493 2.2.2) or its own file-set with its `DICOMDIR`, so parts extracted side by side never write into one another. |
 | `metadata` | `NONE` (the default), `CSV` or `JSONL`: a table of the files beside them ([below](#a-table-and-a-list-beside-the-files)). |
-| `path_template` | Where each file sits. Names in braces from a closed list: `{patient}`, `{study}`, `{series}` (the archive's labels), `{modality}`, `{series_number}`, `{series_description}`, `{instance_number}`, `{instance}`. The default is `{patient}/{study}/{series}/{instance}.dcm`. Anything else in braces is refused, and no original identifier is ever available. Every value is made safe as a path component on Linux, macOS and Windows; a collision gets a fixed suffix. `{instance_number}` is read from the search rows, so it is empty (written `_`) for an instance whose rows are not filled yet. |
+| `path_template` | Where each file sits. Names in braces from a closed list: `{patient}`, `{study}`, `{series}` (the archive's labels), `{modality}`, `{series_number}`, `{series_description}`, `{instance_number}`, `{instance}`. The default is `{patient}/{study}/{series}/{instance}.dcm`. Anything else in braces is refused, and no original identifier is ever available. Every value is made safe as a path component on Linux, macOS and Windows: letters, digits and their accents of every script are kept (`Тело`, `頭部`, `Kopf_ärztlich`), and spaces, punctuation, symbols, emoji and invisible characters become `_`; a collision, as a case-insensitive system sees it (`É` and `é`, `Straße` and `STRASSE`), gets a fixed suffix. `{instance_number}` is read from the search rows, so it is empty (written `_`) for an instance whose rows are not filled yet. |
 | `part_bytes` | 0 for no byte bound. At least 64 MiB to cut the set at file boundaries into archives of at most that many bytes, each with its own URL (a file larger than the bound is a part of its own). Whatever the bound, a part holds at most 50,000 files, so a larger set is several parts. The bound counts the whole archive of a part: its instances, the layout's own files, and the DICOMDIR, the table and the list of what was left out, which are written after the cut within room each part keeps for them. |
 | `lifetime` | From a minute to the tenant's `download.package-lifetime` (7 days by default, 30 at most). |
 | `transfer_syntax` | The transfer syntax the instances are served in; empty for the instances as archived ([below](#in-another-transfer-syntax)). |
@@ -287,7 +287,13 @@ The tool `manage_packages` runs these commands for an assistant started with
 assistant](mcp.md#changing-things-through-the-assistant)): `create` is
 previewed (the plan, as `--dry-run` shows it) and made only after the person
 approves; `show` and `list` run at once; `revoke` is previewed and confirmed.
-A masked key makes a package of de-identified instances only. The link is a
+A masked key makes a package of de-identified instances only, and leaves out
+those whose pixels are not known free of burned-in text or of a face not
+defaced, naming them by series in the list of what was left out
+([what the assistant is shown](mcp.md#what-the-assistant-is-shown)). Its
+package is judged again at each fetch: a part holding an instance refused
+by then (`deface.masked-pictures` turned off since) is refused with the
+reason, and a new package leaves it out. The link is a
 credential, so it never enters the conversation: the confirmed call of `create`
 writes it to a new private file (mode 0600) in the folder `nopacs mcp
 --links-dir` names, by default `package-links` beside the contexts file, and
@@ -320,10 +326,34 @@ The local operator holds no key and is offered none of these.
   archived labels and an empty rest.
 - Making a ZIP of instances whose CRC-32 the archive does not hold reads them
   once, so it is slower the first time.
-- A path is made safe by version 2 of the rules: a file whose path is another
-  member's folder (`x` beside `x/y`) is renamed with a fixed suffix, so the same
-  set always makes the same paths. A package made before keeps the paths it
-  was made with.
+- A path is made safe by version 4 of the rules, and the package keeps the
+  version it was made with, so it gives the same bytes every time it is
+  fetched:
+  - a value is put in Unicode's composed form (NFC), so a name typed with
+    separate accents and one typed with accented letters give one path;
+  - letters, digits and the accents that follow them are kept in every
+    script; spaces, punctuation, symbols, emoji, controls and invisible
+    characters (bidirectional overrides, zero-width characters, variation
+    selectors) become `_`, as do the fullwidth forms of `/`, `\` and `:`;
+  - a Windows device name (`CON`, `NUL.txt`, `COM0` to `COM9`, `LPT0` to
+    `LPT9`, their fullwidth forms such as `ＣＯＮ`, and accented forms such as
+    `ĆON` a program could turn back into one) gets `_` in front, also after a
+    name is shortened, and a trailing dot becomes `_`;
+  - a component is at most 100 bytes and a path at most 240 bytes of UTF-8,
+    cut between characters, never inside one or between a letter and its
+    accent, with a final extension such as `.dcm` kept;
+  - two paths that a case-insensitive file system sees as one (`É` and `é`,
+    `Straße` and `STRASSE`) and a file whose path is another member's folder
+    (`x` beside `x/y`) get a fixed suffix (`-2`), so the same set always
+    makes the same paths.
+
+  A package made under versions 1 to 3 keeps its paths, in which every
+  character outside `A-Z`, `a-z`, `0-9`, `.`, `_` and `-` is `_`. A ZIP marks
+  its names as UTF-8 and a tar stores them in a pax record, which unzip,
+  bsdtar and Python's `zipfile` and `tarfile` read back byte for byte;
+  Windows' own `tar.exe` reads names through the ANSI code page and skips a
+  name it cannot map, so on Windows extract a tar with another tool or ask
+  for a ZIP.
 
 ## From Python and TypeScript
 

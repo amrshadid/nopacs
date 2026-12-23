@@ -136,7 +136,10 @@ func (r *recorder) tally(in tenant.SeriesInstance, res result) {
 		}
 		b.Tallies[jobmeet.TallyTranscodedPrefix+res.transcodedTo]++
 	}
-	if res.revision >= tenant.MinReplacedRevision && (res.kind == resultSent || res.kind == resultWarned) {
+	// Every revision sent is named; the store keeps a first revision only
+	// for an instance ever corrected (tenant.JobProgress.Revisions), the
+	// one a later Duplicate answer is judged by (judgeRepeat).
+	if res.revision >= 1 && (res.kind == resultSent || res.kind == resultWarned) {
 		if b.Revisions == nil {
 			b.Revisions = map[string]int{}
 		}

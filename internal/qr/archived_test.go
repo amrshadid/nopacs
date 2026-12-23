@@ -44,7 +44,7 @@ func dataSetOf(t *testing.T, file []byte) []byte {
 // TestARetrieveTakesAnAccessionNumber guards a C-GET or C-MOVE whose
 // identifier carries Accession Number (0008,0050), as SCUs that copy a
 // study's answer into the retrieve send it, though it is no unique key
-// (PS3.4 C.4.3.1.3, C.6.2.1.2): empty it is ignored and the study is
+// (PS3.4 C.4.3.1.3, C.2.2.1.2): empty it is ignored and the study is
 // planned and sent; with the study's own number the same; with another
 // study's number the retrieve is refused A900, so the key narrows a
 // retrieve and never widens one; and a Patient ID of another patient is

@@ -40,7 +40,10 @@ type Restoring interface {
 	SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now, previous time.Time) error
 	// AdoptCorrection brings the database's row of the correction a
 	// storage's record names up to the record (AdoptCorrection's rules
-	// below), and answers what it did.
+	// below), and answers what it did. Whatever state it takes the row
+	// in, each instance of an edit whose record says it was published or
+	// undone, and of a published replace, is recorded as ever corrected
+	// (EverCorrected): the record says the instance's bytes were replaced.
 	AdoptCorrection(ctx context.Context, rec record.Correction, storage string, now time.Time) (Adopted, error)
 	// RelinkHidden points the rows a committed delete hid at the catalog
 	// rows they hang from, by name, once the catalog is rebuilt under new

@@ -269,6 +269,42 @@ func TestCreatePastItsDeadlineLeavesTheNameFree(t *testing.T) {
 	}
 }
 
+// TestCreateOpenFollowsTheRequestsDeadline guards that a creation's open of
+// the file it has just made is bounded by the request's deadline, less what
+// its answer needs, and not only by the open timeout sized for a server's
+// start: an open slower than that timeout, within the time the person said
+// they wait, makes the tenant ready instead of undoing it, as a new SQLite
+// file on a loaded machine does.
+func TestCreateOpenFollowsTheRequestsDeadline(t *testing.T) {
+	e := newEnv(t)
+	cfg := e.config()
+	cfg.OpenTimeout = 100 * time.Millisecond
+	cfg.MigrateTimeout = time.Minute // as the server's: a bound of its own
+	r := e.newRegistry(cfg)
+	r.lateWait = 200 * time.Millisecond
+	e.flaky.set("lab", late)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	type created struct {
+		row master.Tenant
+		err error
+	}
+	done := make(chan created, 1)
+	go func() {
+		row, _, err := r.Create(ctx, NewTenant{ID: "id-lab", Name: "lab", Driver: flakyDriver, Address: flakyAddress("lab")}, e.audit("CreateTenant"), master.LocalOperator())
+		done <- created{row, err}
+	}()
+	waitFor(t, "the open to begin", func() bool { return e.flaky.opensOf("lab") > 0 })
+	// Several open timeouts pass with the open still running; the request
+	// allows about 54 seconds more.
+	time.Sleep(5 * cfg.OpenTimeout)
+	e.flaky.unstick()
+	got := <-done
+	if got.err != nil || got.row.State != master.StateReady {
+		t.Fatalf("a creation whose open took longer than the open timeout and less than its request allows = %s, %v; want ready", got.row.State, got.err)
+	}
+}
+
 // fileExists reports whether path names anything.
 func fileExists(path string) bool {
 	_, err := os.Lstat(path)

@@ -169,20 +169,25 @@ data is refused before its first message. So a masked key cannot learn a value b
 answer, at any level: its debug lines give the procedure, the request id and the
 size of each message.
 
-A rendered picture or thumbnail shows whatever text is burned into the pixels,
-which no header rule removes, so the server draws one for a masked key only of
-an instance whose pixels it knows clean: archived de-identified, not let
-through at risk by a pixel rule that accepted it as received, whose archived
-header is not at risk of burned-in text by the same judgment a reception holds
-images by (Burned In Annotation YES; a secondary capture, an ultrasound or
-another modality or SOP class commonly drawn on, without Burned In Annotation
-NO; a slide's label), and whose Image Type does not name a screen save, a
-screen capture, a dose page or a report without Burned In Annotation NO (a
-rule stricter than reception's, for pictures only). An image a redact rule or
-a pixel template filled records Burned In Annotation NO and is drawn; one a
-detector filled keeps its header as received and is not. Any other picture is
-refused `403` with the reason and what an administrator can do, and the
-refusal is audited.
+An instance's pixels show whatever text is burned into them, which no header
+rule removes, and a slice of a head shows the face, so the server gives a masked
+key an instance's pixels, drawn (a rendered picture or thumbnail) or as stored
+(a retrieve, its frames or bulk data, a download, a link, a package, a
+`ReadFiles` stream), only of an instance whose pixels it knows clean: archived
+de-identified, not let through at risk by a pixel rule that accepted it as
+received, whose archived header is not at risk of burned-in text by the same
+judgment a reception holds images by (Burned In Annotation YES; a secondary
+capture, an ultrasound or another modality or SOP class commonly drawn on,
+without Burned In Annotation NO; a slide's label), whose Image Type does not
+name a screen save, a screen capture, a dose page or a report without Burned In
+Annotation NO (a rule stricter than reception's, for masked keys only), and
+that is not a head MR or CT never defaced, unless the tenant's
+`deface.masked-pictures` allows it. An image a redact rule or a pixel template
+filled records Burned In Annotation NO and is given; one a detector filled
+keeps its header as received and is not. Any other is refused `403` (or
+`PERMISSION_DENIED`) with the reason and what an administrator can do, and the
+refusal is audited; a retrieve of several instances and a package leave it out
+and say so.
 
 A masked key also never chooses where archived data goes: a send job, attaching or
 filling a replica, adding or changing a storage or a sender, and a receiver made to
@@ -450,8 +455,11 @@ it came ([de-identification](deidentification.md)).
 - Entries of reads and refusals can be lost under load or a kill within the flush
   interval; the loss is counted.
 - Limits on failed calls are kept in memory per server process: a restart, or
-  the end of `access.block-time`, lifts a block, and there is no command to lift
-  one sooner. While an address is blocked, a value of a key's exact form is
+  the end of `access.block-time`, lifts a block. An installation's admin whose
+  key is not masked lifts one sooner with `nopacs key unblock` (`nopacs key
+  blocks` lists them), audited before the block is lifted; it lists and lifts
+  the blocks of the server that answers the call only. While an address is
+  blocked, a value of a key's exact form is
   still checked, so good keys behind a shared address (NAT, a proxy) keep
   working; a flood of well-formed random keys from such an address still costs
   one read of the master database each, counts against the address and, past

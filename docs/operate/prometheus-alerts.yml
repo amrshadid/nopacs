@@ -59,7 +59,7 @@ groups:
         for: 1h
         labels: {severity: warn}
         annotations:
-          summary: "Tenant {{ $labels.tenant }} has failed receptions; read them with nopacs reception list --step failed, then retry or discard them"
+          summary: "Tenant {{ $labels.tenant }} has failed receptions; read them with nopacs reception list {{ $labels.tenant }} --step failed, then retry or discard each with nopacs reception retry or discard {{ $labels.tenant }} ID"
       - alert: NopacsReceptionStepsFailing
         expr: increase(nopacs_receive_step_failures_total[15m]) > 20
         for: 15m
@@ -80,7 +80,7 @@ groups:
         for: 5m
         labels: {severity: warn}
         annotations:
-          summary: "Instances failed to send with {{ $labels.code }}; read them with nopacs job failures"
+          summary: "Instances failed to send with {{ $labels.code }}; read them with nopacs job failures TENANT JOB_ID, for the job that sent them (nopacs job list TENANT names it)"
       - alert: NopacsJobBacklog
         expr: sum by (tenant) (nopacs_jobs_in_progress{state="queued"}) > 100
         for: 1h

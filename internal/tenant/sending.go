@@ -344,10 +344,13 @@ type JobProgress struct {
 	// or Refused, and is no longer owed. A write that only settles names
 	// From equal to To.
 	Settled []string
-	// Revisions maps the SOP Instance UID of each instance the write counts
-	// as sent or sent with a warning, and that had been replaced, to the
-	// revision (MinReplacedRevision or later) its send carried. An instance
-	// never replaced is not named.
+	// Revisions maps the SOP Instance UID of instances the write counts as
+	// sent or sent with a warning to the revision (1 or later) its send
+	// carried. The store keeps a replaced revision (MinReplacedRevision or
+	// later) always, and a first revision only for an instance a correction
+	// ever replaced (EverCorrected), read in the write's own transaction:
+	// a writer may name every instance it sent, and the record of a job
+	// that sent no corrected instance stays empty.
 	Revisions map[string]int
 	// FailuresKept is the setting job.failures-kept, the most failures
 	// the job lists.

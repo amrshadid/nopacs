@@ -107,6 +107,7 @@ down before a line can carry it. The kinds are below the table.
 | `hold` | id | The identifier of a hold. |
 | `http_status` | count | The HTTP status a request was answered with. |
 | `import_unit` | id | The identifier of a unit of an import. |
+| `import_waits` | count | Files of the incoming area whose rows the database had lost, kept until their import job hands them in again. |
 | `in` | program text | The part of the program where a panic was recovered. |
 | `instances` | count | How many instances a step handled. |
 | `job` | id | The identifier of a job. |
@@ -238,7 +239,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 618 events.
+Every line the server can write, by message, with its level and the package that writes it. 623 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -263,12 +264,14 @@ Every line the server can write, by message, with its level and the package that
 | `a file being written when the server stopped may be one its sender was told was kept; it is held in quarantine for a person to look at` | error | `internal/receive` |
 | `a file in the incoming area has no row and nothing says it was let go; it is taken in again` | warn | `internal/receive` |
 | `a file in the incoming area with no row cannot be read; it is kept` | error | `internal/receive` |
+| `a file of an import in the incoming area has no row; it is kept until its import hands it in again` | info | `internal/receive` |
 | `a file the database keeps in the incoming area is not there` | error | `internal/receive` |
 | `a file the database names is under the name it had while being written and cannot be read; it is kept as it is` | error | `internal/receive` |
 | `a file the database names is under the name it had while being written and cannot be renamed; it is kept as it is` | error | `internal/receive` |
 | `a file the database names is under the name it had while being written and its size is not the recorded one; its bytes are held apart` | error | `internal/receive` |
 | `a file too large could not be recorded in quarantine` | warn | `internal/receive` |
 | `a file whose size is not the recorded one cannot be moved apart; it is kept as it is` | error | `internal/receive` |
+| `a held file whose release failed could not be recorded again` | warn | `internal/receive` |
 | `a held file's record was not written, since its id is taken by another; the file keeps its landed name` | error | `internal/receive` |
 | `a landed file found at start could not be checked yet; it is kept and checked again` | warn | `internal/receive` |
 | `a landed file in the incoming area cannot be read; it is kept` | error | `internal/receive` |
@@ -351,6 +354,7 @@ Every line the server can write, by message, with its level and the package that
 | `an error answer could not be written` | debug | `internal/server` |
 | `an extra search attribute breaks the rules of one now (built in by this release, or changed in the data dictionary) and is left out of searches; remove it to free its number and its rows` | warn | `internal/driver/sqlkit` |
 | `api: a DICOMweb answer was cut: an instance's bytes on its storage do not match its manifest` | error | `internal/api` |
+| `api: a block of failed calls was lifted` | info | `internal/api` |
 | `api: a download was cut: an instance's bytes on its storage do not match its manifest` | error | `internal/api` |
 | `api: a forward lookup of a value's codes was answered` | info | `internal/api` |
 | `api: a frame cannot be decoded for a picture or a decoded frame; answered 406` | warn | `internal/api` |
@@ -365,6 +369,7 @@ Every line the server can write, by message, with its level and the package that
 | `api: an edit was abandoned` | warn | `internal/api` |
 | `api: bytes found wrong by a read could not be recorded as damage` | warn | `internal/api` |
 | `api: internal error` | error | `internal/api` |
+| `api: the entry of a block's lift could not be written; the block was not lifted` | error | `internal/api` |
 | `api: the entry that opens a backup could not be written; the backup was refused` | error | `internal/api` |
 | `api: the files of a discarded reception were not removed yet` | warn | `internal/api` |
 | `api: the grant of an approved key was not read back` | warn | `internal/api` |
@@ -738,6 +743,7 @@ Every line the server can write, by message, with its level and the package that
 | `sender: the unit's lease could not be renewed` | warn | `internal/send` |
 | `sender: the unit's lease was lost; it stops and writes nothing more` | info | `internal/send` |
 | `sender: the unit's lease was lost; it writes nothing more` | info | `internal/send` |
+| `sender: whether an instance was ever corrected could not be read; a Duplicate answer is refused` | warn | `internal/send` |
 | `sender: whether an instance was replaced while it was sent could not be read` | warn | `internal/send` |
 | `senders: a sender's credential could not be read; it is left as it runs` | warn | `internal/send` |
 | `senders: an event the supervisor made is not valid; it is not written` | error | `internal/send` |

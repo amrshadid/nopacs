@@ -32,7 +32,7 @@ func (x *webRequest) fillOmitted(ctx context.Context, r *dicomweb.Result, s tena
 	if err == nil {
 		set, ferr := sl.ofFile(ctx, held)
 		if ferr == nil {
-			r.FromDataset(set, func(key string) bool { return wantKey(want, key) })
+			r.FromDataset(set, func(key string) bool { return x.answerable(key) && wantKey(want, key) })
 			return nil
 		}
 		if ctx.Err() != nil {

@@ -5,7 +5,7 @@ package tenant
 import "testing"
 
 // TestRejectionCallerByCertificate guards the matching of a rejection caller
-// named by certificate (IHE RAD-66 over PS3.15 B.9): "+sha256:<hex>" admits
+// named by certificate (IHE RAD-66, over mutual TLS): "+sha256:<hex>" admits
 // any title with that verified certificate, "TITLE+sha256:<hex>" only that
 // title with it; a caller with another certificate, with none (plain TCP,
 // whatever its title and address), or at a stow receiver is ignored as a

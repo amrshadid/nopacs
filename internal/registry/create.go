@@ -176,10 +176,12 @@ func (r *Registry) Create(ctx context.Context, nt NewTenant, audit master.AuditE
 	// The state write that settles the creation is this call's, with the
 	// request's entry, so the open does not write one of its own.
 	e.holdWrite = true
+	e.openBound = r.createOpenBound(ctx)
 	if e.store == nil || e.view.Load().state != master.StateReady {
 		r.refresh(e, true)
 	}
 	e.holdWrite = false
+	e.openBound = 0
 	v := e.view.Load()
 	if v.state == master.StateReady {
 		// The row this call wrote was checked against by; the write that
@@ -447,6 +449,35 @@ func (r *Registry) discard(e *entry, drv Driver, address string, found Found) (d
 		return false, false
 	}
 	return true, false
+}
+
+// A creation opens a database file it has just made, which takes longer
+// than opening one that exists, and on a loaded machine longer than
+// Config.OpenTimeout, which is sized for a server's start and checks: a new
+// SQLite file is written and synced several times as it is switched to
+// write-ahead mode, and SQLite's own wait for a lock another process holds
+// on it is as long as the server's open timeout, so one such wait used the
+// whole of it and the creation was undone while SQLite still waited within
+// its bound. The person who asked chose how long they wait (the request's
+// deadline), so the open of a creation may use that time, less what the
+// answer itself needs: the undoing's wait for an open that outlived its
+// deadline (lateWait) and createAnswerMargin for the master's writes. It is
+// never more than maxCreateOpen, so a request's deadline of hours does not
+// hold one of the opening slots for hours. A request with no deadline, or
+// too short a one, keeps Config.OpenTimeout.
+const (
+	createAnswerMargin = 5 * time.Second
+	maxCreateOpen      = 2 * time.Minute
+)
+
+// createOpenBound returns the deadline of a creation's open under the
+// request's ctx, or zero to keep Config.OpenTimeout (see maxCreateOpen).
+func (r *Registry) createOpenBound(ctx context.Context) time.Duration {
+	dl, ok := ctx.Deadline()
+	if !ok {
+		return 0
+	}
+	return max(0, min(time.Until(dl)-r.lateWait-createAnswerMargin, maxCreateOpen))
 }
 
 // lateOpenWait is how long the undoing of a failed creation waits, in the

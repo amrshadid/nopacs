@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package postgres
+
+import (
+	"testing"
+
+	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/tenant/tenanttest"
+)
+
+// TestCorrectedBackfill guards, on Postgres, the upgrade of a database whose
+// corrections were made before it recorded the instances ever corrected:
+// the record is filled from what the database still holds.
+func TestCorrectedBackfill(t *testing.T) {
+	address := ""
+	tenanttest.RunCorrectedBackfill(t, func(tb testing.TB, id string) tenanttest.EventStore {
+		address = newSchema(tb)
+		return openTenantAt(tb, address, id)
+	}, func(tb testing.TB, _ tenant.Pipeline) {
+		mustExec(tb, admin(tb, address), `DROP TABLE corrected_instances`, `DELETE FROM schema_migrations WHERE version >= 25`)
+	})
+}

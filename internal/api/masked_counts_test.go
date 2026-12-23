@@ -170,7 +170,7 @@ var maskedNumbers = map[string]string{
 	"ProfileProblem.rule": notCount, "ProfileRuleChange.from_position": notCount, "ProfileRuleChange.to_position": notCount,
 	"ProfileSummary.latest_version": notCount, "ProfileVersion.version": notCount, "ProfileVersionName.version": notCount,
 	"ProfileVersionRef.version": notCount, "QuotaChanged.bytes_bound": notCount, "QuotaChanged.instances_bound": notCount,
-	"Receiver.max_file_bytes": notCount, "Receiver.rule_set_version": notCount, "ReinstateKeysResponse.reinstated": notCount,
+	"Receiver.max_file_bytes": notCount, "Receiver.rule_set_version": notCount, "ReinstateKeysResponse.reinstated": notCount, "ListBlocksResponse.total": notCount,
 	"ResolvedInstance.current_revision": notCount, "RetentionPeriod.days": notCount, "RetentionPeriod.years": notCount,
 	"RouteHit.version": notCount, "RuleSet.version": notCount, "S3Storage.recall_days": notCount, "SampledObject.revision": notCount,
 	"ScrubFinding.expected_size": notCount, "ScrubFinding.found_size": notCount, "ScrubFinding.revision": notCount,

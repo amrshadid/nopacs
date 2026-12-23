@@ -804,7 +804,7 @@ erDiagram
         text job_id PK
         int series_id PK
         text sop_instance_uid PK
-        int revision "2 or later"
+        int revision "2 or later, or 1 of an instance ever corrected"
     }
     jobs ||..o{ job_unit_revisions : "job_id"
     senders ||..o{ jobs : "sender"
@@ -827,7 +827,10 @@ more than its instances and bytes. `job_series` is one series of a job and the u
 carries it (`work_id` is unique). `job_failures` lists the instances that failed or warned, and
 `job_tallies` holds a de-identification job's counts per key. `job_unit_revisions` lists, per
 send unit, each replaced instance (revision 2 or later) the unit sent with the revision its send
-carried, so the job's report can say which revision went. A C-MOVE or C-GET a DIMSE
+carried, so the job's report can say which revision went, and the first revision of an
+instance ever corrected (`corrected_instances`) when that is what went, so a later Duplicate
+SOP Instance answer to it can be told a repeat of the send; the job's report lists only the
+replaced revisions. A C-MOVE or C-GET a DIMSE
 receiver answered is a job of kind `qr_move` or `qr_get` with no unit of work, made running
 (the requestor waits on its association); `qr_jobs` holds its requestor's AE title and
 address, the sender a move went to and the level asked, and its failures are `job_failures`
@@ -1447,6 +1450,11 @@ erDiagram
         text fate "superseded or deleted"
         int purged
     }
+    corrected_instances {
+        text sop_instance_uid PK
+        text correction_id "the first to replace its bytes"
+        timestamp corrected_at
+    }
     purged_instances {
         text correction_id PK
         text sop_instance_uid PK
@@ -1506,6 +1514,7 @@ erDiagram
     corrections ||..o{ correction_copies_abandoned : "correction_id"
     corrections ||..o{ deleted_targets : "correction_id"
     corrections ||..o{ instance_revisions : "correction_id"
+    corrections ||..o{ corrected_instances : "correction_id"
     corrections ||..o{ purged_instances : "correction_id"
     corrections ||..o{ withdrawn_paths : "correction_id"
     corrections ||..o{ correction_sent_to : "correction_id"
@@ -1524,7 +1533,11 @@ when it names a retention rule, and that an override of retention carries its re
 the id of the patient it went into, so a lookup by the absorbed id answers where the data went
 (an undo removes the row and gives the patient its id back).
 `instance_revisions` keeps every revision of an instance so an edit can be undone until its
-purge. `purged_instances` records, per delete and instance, where each instance a purge
+purge. `corrected_instances` records, for the tenant's life, each instance whose bytes a replace
+or an edit ever replaced, written in the transaction that publishes the new revision and kept
+through an undo, a purge and a delete; it holds no bytes. An undone edit puts the first
+revision's file back under the same SOP Instance UID, so a sender judges a peer's Duplicate
+SOP Instance answer by this record rather than by the file's revision. `purged_instances` records, per delete and instance, where each instance a purge
 removed was held (its series' id and Series Instance UID, its reception, its size and its held
 time), copied from the hidden rows when the purge drops them, so a job's unit that starts
 after the purge still lists the instance as deleted; an index by series finds a purged

@@ -185,6 +185,13 @@ var textFields = []string{
 	"nopacs.v1.SetKeyRulesRequest.id",
 	"nopacs.v1.SetKeyRulesRequest.networks",
 	"nopacs.v1.SetKeyRulesRequest.client_cert_sha256",
+	// A block of failed calls names an address or a key's id, never the
+	// key itself: the id is read as KeyObject reads it, so a whole key
+	// sent in its place is refused and never repeated.
+	"nopacs.v1.Block.address",
+	"nopacs.v1.Block.key_id",
+	"nopacs.v1.LiftBlockRequest.address",
+	"nopacs.v1.LiftBlockRequest.key_id",
 	// A key request as an admin lists it and as its asker writes it: ids,
 	// a tenant's name, an address, a page token, a refusal's reason, and
 	// what the asker claims of itself (holder, justification), never its
@@ -1705,6 +1712,14 @@ var textFields = []string{
 	"nopacs.v1.ListTransfersRequest.tenant",
 	"nopacs.v1.ListTransfersRequest.page_token",
 	"nopacs.v1.ListTransfersResponse.next_page_token",
+	"nopacs.v1.GetTransferProvenanceRequest.tenant",
+	"nopacs.v1.GetTransferProvenanceRequest.sop_instance_uids",
+	"nopacs.v1.InstanceProvenance.sop_instance_uid",
+	"nopacs.v1.InstanceProvenance.source_tenant_id",
+	"nopacs.v1.InstanceProvenance.patient_label",
+	"nopacs.v1.InstanceProvenance.study_label",
+	"nopacs.v1.InstanceProvenance.series_label",
+	"nopacs.v1.InstanceProvenance.job_id",
 
 	// webhook.proto, and its event in monitor.proto. A webhook's URL is
 	// where a person points the archive's events, shown to a reader; the

@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/transfer.proto.
  */
 export const file_nopacs_v1_transfer: GenFile = /*@__PURE__*/
-  fileDesc("Chhub3BhY3MvdjEvdHJhbnNmZXIucHJvdG8SCW5vcGFjcy52MSJXChJUcmFuc2Zlckl0ZW1Db3VudHMSDgoGbGlzdGVkGAEgASgDEg4KBmNvcGllZBgCIAEoAxIRCgljb25maXJtZWQYAyABKAMSDgoGZmFpbGVkGAQgASgDIo0CCghUcmFuc2ZlchIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iEhUKDXBhdGllbnRfbGFiZWwYAiABKAkSEwoLc3R1ZHlfbGFiZWwYAyABKAkSFQoNdGFyZ2V0X3RlbmFudBgEIAEoCRIQCghyZWNlaXZlchgFIAEoCRIMCgRtb3ZlGAYgASgIEg4KBnJlYXNvbhgHIAEoCRIlCgRzdGVwGAggASgOMhcubm9wYWNzLnYxLlRyYW5zZmVyU3RlcBIsCgVpdGVtcxgJIAEoCzIdLm5vcGFjcy52MS5UcmFuc2Zlckl0ZW1Db3VudHMSHAoUZGVsZXRlX2NvcnJlY3Rpb25faWQYCiABKAkiugEKD1RyYW5zZmVyUHJldmlldxIPCgdzdHVkaWVzGAEgASgDEg4KBnNlcmllcxgCIAEoAxIRCglpbnN0YW5jZXMYAyABKAMSDQoFYnl0ZXMYBCABKAMSEAoIcmVjZWl2ZXIYBSABKAkSHQoVcmVjZWl2ZXJfZGVpZGVudGlmaWVzGAYgASgIEhkKEXJlZnVzZWRfaW5zdGFuY2VzGAcgASgDEhgKEHJlZnVzYWxzX2NvdW50ZWQYCCABKAgi1gEKFUNyZWF0ZVRyYW5zZmVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFQoNcGF0aWVudF9sYWJlbBgCIAEoCRITCgtzdHVkeV9sYWJlbBgDIAEoCRIVCg10YXJnZXRfdGVuYW50GAQgASgJEhAKCHJlY2VpdmVyGAUgASgJEgwKBG1vdmUYBiABKAgSDgoGcmVhc29uGAcgASgJEhUKDXZhbGlkYXRlX29ubHkYCCABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAkgASgJEgoKAmlkGAogASgJImwKFkNyZWF0ZVRyYW5zZmVyUmVzcG9uc2USKwoHcHJldmlldxgBIAEoCzIaLm5vcGFjcy52MS5UcmFuc2ZlclByZXZpZXcSJQoIdHJhbnNmZXIYAiABKAsyEy5ub3BhY3MudjEuVHJhbnNmZXIiMAoSR2V0VHJhbnNmZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCSI8ChNHZXRUcmFuc2ZlclJlc3BvbnNlEiUKCHRyYW5zZmVyGAEgASgLMhMubm9wYWNzLnYxLlRyYW5zZmVyIk0KFExpc3RUcmFuc2ZlcnNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJYChVMaXN0VHJhbnNmZXJzUmVzcG9uc2USJgoJdHJhbnNmZXJzGAEgAygLMhMubm9wYWNzLnYxLlRyYW5zZmVyEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSq2AQoMVHJhbnNmZXJTdGVwEh0KGVRSQU5TRkVSX1NURVBfVU5TUEVDSUZJRUQQABIZChVUUkFOU0ZFUl9TVEVQX0xJU1RJTkcQARIZChVUUkFOU0ZFUl9TVEVQX0NPUFlJTkcQAhIcChhUUkFOU0ZFUl9TVEVQX0NPTkZJUk1JTkcQAxIaChZUUkFOU0ZFUl9TVEVQX0RFTEVUSU5HEAQSFwoTVFJBTlNGRVJfU1RFUF9FTkRFRBAFMpQCCg9UcmFuc2ZlclNlcnZpY2USVQoOQ3JlYXRlVHJhbnNmZXISIC5ub3BhY3MudjEuQ3JlYXRlVHJhbnNmZXJSZXF1ZXN0GiEubm9wYWNzLnYxLkNyZWF0ZVRyYW5zZmVyUmVzcG9uc2USUQoLR2V0VHJhbnNmZXISHS5ub3BhY3MudjEuR2V0VHJhbnNmZXJSZXF1ZXN0Gh4ubm9wYWNzLnYxLkdldFRyYW5zZmVyUmVzcG9uc2UiA5ACARJXCg1MaXN0VHJhbnNmZXJzEh8ubm9wYWNzLnYxLkxpc3RUcmFuc2ZlcnNSZXF1ZXN0GiAubm9wYWNzLnYxLkxpc3RUcmFuc2ZlcnNSZXNwb25zZSIDkAIBYgZwcm90bzM", [file_nopacs_v1_job]);
+  fileDesc("Chhub3BhY3MvdjEvdHJhbnNmZXIucHJvdG8SCW5vcGFjcy52MSJXChJUcmFuc2Zlckl0ZW1Db3VudHMSDgoGbGlzdGVkGAEgASgDEg4KBmNvcGllZBgCIAEoAxIRCgljb25maXJtZWQYAyABKAMSDgoGZmFpbGVkGAQgASgDIo0CCghUcmFuc2ZlchIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iEhUKDXBhdGllbnRfbGFiZWwYAiABKAkSEwoLc3R1ZHlfbGFiZWwYAyABKAkSFQoNdGFyZ2V0X3RlbmFudBgEIAEoCRIQCghyZWNlaXZlchgFIAEoCRIMCgRtb3ZlGAYgASgIEg4KBnJlYXNvbhgHIAEoCRIlCgRzdGVwGAggASgOMhcubm9wYWNzLnYxLlRyYW5zZmVyU3RlcBIsCgVpdGVtcxgJIAEoCzIdLm5vcGFjcy52MS5UcmFuc2Zlckl0ZW1Db3VudHMSHAoUZGVsZXRlX2NvcnJlY3Rpb25faWQYCiABKAkiugEKD1RyYW5zZmVyUHJldmlldxIPCgdzdHVkaWVzGAEgASgDEg4KBnNlcmllcxgCIAEoAxIRCglpbnN0YW5jZXMYAyABKAMSDQoFYnl0ZXMYBCABKAMSEAoIcmVjZWl2ZXIYBSABKAkSHQoVcmVjZWl2ZXJfZGVpZGVudGlmaWVzGAYgASgIEhkKEXJlZnVzZWRfaW5zdGFuY2VzGAcgASgDEhgKEHJlZnVzYWxzX2NvdW50ZWQYCCABKAgi1gEKFUNyZWF0ZVRyYW5zZmVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFQoNcGF0aWVudF9sYWJlbBgCIAEoCRITCgtzdHVkeV9sYWJlbBgDIAEoCRIVCg10YXJnZXRfdGVuYW50GAQgASgJEhAKCHJlY2VpdmVyGAUgASgJEgwKBG1vdmUYBiABKAgSDgoGcmVhc29uGAcgASgJEhUKDXZhbGlkYXRlX29ubHkYCCABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAkgASgJEgoKAmlkGAogASgJImwKFkNyZWF0ZVRyYW5zZmVyUmVzcG9uc2USKwoHcHJldmlldxgBIAEoCzIaLm5vcGFjcy52MS5UcmFuc2ZlclByZXZpZXcSJQoIdHJhbnNmZXIYAiABKAsyEy5ub3BhY3MudjEuVHJhbnNmZXIiMAoSR2V0VHJhbnNmZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCSI8ChNHZXRUcmFuc2ZlclJlc3BvbnNlEiUKCHRyYW5zZmVyGAEgASgLMhMubm9wYWNzLnYxLlRyYW5zZmVyIk0KFExpc3RUcmFuc2ZlcnNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJYChVMaXN0VHJhbnNmZXJzUmVzcG9uc2USJgoJdHJhbnNmZXJzGAEgAygLMhMubm9wYWNzLnYxLlRyYW5zZmVyEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSJJChxHZXRUcmFuc2ZlclByb3ZlbmFuY2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIZChFzb3BfaW5zdGFuY2VfdWlkcxgCIAMoCSKsAQoSSW5zdGFuY2VQcm92ZW5hbmNlEhgKEHNvcF9pbnN0YW5jZV91aWQYASABKAkSGAoQc291cmNlX3RlbmFudF9pZBgCIAEoCRIVCg1wYXRpZW50X2xhYmVsGAMgASgJEhMKC3N0dWR5X2xhYmVsGAQgASgJEhQKDHNlcmllc19sYWJlbBgFIAEoCRIQCghyZXZpc2lvbhgGIAEoBRIOCgZqb2JfaWQYByABKAkiUgodR2V0VHJhbnNmZXJQcm92ZW5hbmNlUmVzcG9uc2USMQoKcHJvdmVuYW5jZRgBIAMoCzIdLm5vcGFjcy52MS5JbnN0YW5jZVByb3ZlbmFuY2UqtgEKDFRyYW5zZmVyU3RlcBIdChlUUkFOU0ZFUl9TVEVQX1VOU1BFQ0lGSUVEEAASGQoVVFJBTlNGRVJfU1RFUF9MSVNUSU5HEAESGQoVVFJBTlNGRVJfU1RFUF9DT1BZSU5HEAISHAoYVFJBTlNGRVJfU1RFUF9DT05GSVJNSU5HEAMSGgoWVFJBTlNGRVJfU1RFUF9ERUxFVElORxAEEhcKE1RSQU5TRkVSX1NURVBfRU5ERUQQBTKFAwoPVHJhbnNmZXJTZXJ2aWNlElUKDkNyZWF0ZVRyYW5zZmVyEiAubm9wYWNzLnYxLkNyZWF0ZVRyYW5zZmVyUmVxdWVzdBohLm5vcGFjcy52MS5DcmVhdGVUcmFuc2ZlclJlc3BvbnNlElEKC0dldFRyYW5zZmVyEh0ubm9wYWNzLnYxLkdldFRyYW5zZmVyUmVxdWVzdBoeLm5vcGFjcy52MS5HZXRUcmFuc2ZlclJlc3BvbnNlIgOQAgESVwoNTGlzdFRyYW5zZmVycxIfLm5vcGFjcy52MS5MaXN0VHJhbnNmZXJzUmVxdWVzdBogLm5vcGFjcy52MS5MaXN0VHJhbnNmZXJzUmVzcG9uc2UiA5ACARJvChVHZXRUcmFuc2ZlclByb3ZlbmFuY2USJy5ub3BhY3MudjEuR2V0VHJhbnNmZXJQcm92ZW5hbmNlUmVxdWVzdBooLm5vcGFjcy52MS5HZXRUcmFuc2ZlclByb3ZlbmFuY2VSZXNwb25zZSIDkAIBYgZwcm90bzM", [file_nopacs_v1_job]);
 
 /**
  * TransferItemCounts is how many instances of a transfer are in each state.
@@ -461,6 +461,122 @@ export const ListTransfersResponseSchema: GenMessage<ListTransfersResponse> = /*
   messageDesc(file_nopacs_v1_transfer, 8);
 
 /**
+ * GetTransferProvenanceRequest asks where instances came from.
+ *
+ * @generated from message nopacs.v1.GetTransferProvenanceRequest
+ */
+export type GetTransferProvenanceRequest = Message<"nopacs.v1.GetTransferProvenanceRequest"> & {
+  /**
+   * The target tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The SOP Instance UIDs, in the target, to look up: 1 to 1000, each valid.
+   *
+   * @generated from field: repeated string sop_instance_uids = 2;
+   */
+  sopInstanceUids: string[];
+};
+
+/**
+ * Describes the message nopacs.v1.GetTransferProvenanceRequest.
+ * Use `create(GetTransferProvenanceRequestSchema)` to create a new message.
+ */
+export const GetTransferProvenanceRequestSchema: GenMessage<GetTransferProvenanceRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_transfer, 9);
+
+/**
+ * InstanceProvenance is where one instance of the target came from. It holds
+ * no UID of the source and no original identifier.
+ *
+ * @generated from message nopacs.v1.InstanceProvenance
+ */
+export type InstanceProvenance = Message<"nopacs.v1.InstanceProvenance"> & {
+  /**
+   * The instance's SOP Instance UID in the target.
+   *
+   * @generated from field: string sop_instance_uid = 1;
+   */
+  sopInstanceUid: string;
+
+  /**
+   * The source tenant's id (not its name, which may change).
+   *
+   * @generated from field: string source_tenant_id = 2;
+   */
+  sourceTenantId: string;
+
+  /**
+   * The label of the instance's patient in the source. Empty, with the
+   * study and series labels, for an instance the source archived as
+   * received, whose labels may be an original identifier.
+   *
+   * @generated from field: string patient_label = 3;
+   */
+  patientLabel: string;
+
+  /**
+   * The label of its study in the source; empty as patient_label is.
+   *
+   * @generated from field: string study_label = 4;
+   */
+  studyLabel: string;
+
+  /**
+   * The label of its series in the source; empty as patient_label is.
+   *
+   * @generated from field: string series_label = 5;
+   */
+  seriesLabel: string;
+
+  /**
+   * The instance's revision in the source when it was copied, 1 or more.
+   *
+   * @generated from field: int32 revision = 6;
+   */
+  revision: number;
+
+  /**
+   * The source's transfer job, which the source's JobService shows.
+   *
+   * @generated from field: string job_id = 7;
+   */
+  jobId: string;
+};
+
+/**
+ * Describes the message nopacs.v1.InstanceProvenance.
+ * Use `create(InstanceProvenanceSchema)` to create a new message.
+ */
+export const InstanceProvenanceSchema: GenMessage<InstanceProvenance> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_transfer, 10);
+
+/**
+ * GetTransferProvenanceResponse answers where instances came from.
+ *
+ * @generated from message nopacs.v1.GetTransferProvenanceResponse
+ */
+export type GetTransferProvenanceResponse = Message<"nopacs.v1.GetTransferProvenanceResponse"> & {
+  /**
+   * One entry for each UID that has provenance, in the order the UIDs were
+   * asked; a UID that has none is not listed.
+   *
+   * @generated from field: repeated nopacs.v1.InstanceProvenance provenance = 1;
+   */
+  provenance: InstanceProvenance[];
+};
+
+/**
+ * Describes the message nopacs.v1.GetTransferProvenanceResponse.
+ * Use `create(GetTransferProvenanceResponseSchema)` to create a new message.
+ */
+export const GetTransferProvenanceResponseSchema: GenMessage<GetTransferProvenanceResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_transfer, 11);
+
+/**
  * TransferStep is where a transfer is, in the order it goes through.
  *
  * @generated from enum nopacs.v1.TransferStep
@@ -574,7 +690,7 @@ export const TransferStepSchema: GenEnum<TransferStep> = /*@__PURE__*/
  * in the source, its revision there and the job's id; the labels are left
  * out for an instance the source archived as received, whose labels may be
  * an original identifier. It holds no UID of the source and no original
- * identifier.
+ * identifier. GetTransferProvenance reads it back.
  *
  * Access. A transfer needs admin on the source and writer on the target; the
  * server checks both when the job is made and again each time it runs, and a
@@ -662,6 +778,36 @@ export const TransferService: GenService<{
     methodKind: "unary";
     input: typeof ListTransfersRequestSchema;
     output: typeof ListTransfersResponseSchema;
+  },
+  /**
+   * GetTransferProvenance answers where instances of the tenant came from,
+   * when a transfer put them there: for each of up to 1000 SOP Instance UIDs
+   * of the tenant, the source tenant, the labels the instance had in the
+   * source, its revision there and the job. The tenant is the target of the
+   * transfers. A UID that has no provenance (the instance was received, not
+   * transferred, or the archive does not hold it) is left out of the
+   * answer, so the two are not told apart. A copy keeps the provenance it
+   * had first: a later transfer that finds it held does not replace it.
+   *
+   * A masked key, whether or not the tenant's mask is on, is answered only the
+   * instances whose source archived them de-identified: an instance the
+   * source archived as received has no labels to show, and its UID may be
+   * an original value, so it is left out as an unknown one is.
+   *
+   * Role: reader on the tenant.
+   * Audit: one entry in the tenant's log, batched as every read is.
+   * Errors: unauthenticated, permission denied (no grant; also a tenant that
+   * does not exist, for a caller who may not list every tenant), invalid (no
+   * UID, more than 1000, a UID that is not one), not found (a tenant that
+   * does not exist, for a caller who may list every tenant), unavailable
+   * (the tenant's database does not answer, or the tenant is not ready).
+   *
+   * @generated from rpc nopacs.v1.TransferService.GetTransferProvenance
+   */
+  getTransferProvenance: {
+    methodKind: "unary";
+    input: typeof GetTransferProvenanceRequestSchema;
+    output: typeof GetTransferProvenanceResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nopacs_v1_transfer, 0);

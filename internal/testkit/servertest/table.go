@@ -150,6 +150,10 @@ func Contract() Table {
 		// KeyRequestStatus ("Role: none; the caller holds no key") are not
 		// in the table: the server judges them without a key
 		// (KeylessProcedures).
+		// The blocks of failed calls: "Role: admin on the installation", and
+		// for a lift "not masked", which its handler judges after the check.
+		nopacsv1connect.AccessServiceListBlocksProcedure:        admin,
+		nopacsv1connect.AccessServiceLiftBlockProcedure:         admin,
 		nopacsv1connect.AccessServiceListKeyRequestsProcedure:   admin,
 		nopacsv1connect.AccessServiceApproveKeyRequestProcedure: admin,
 		nopacsv1connect.AccessServiceRefuseKeyRequestProcedure:  admin,
@@ -264,9 +268,10 @@ func Contract() Table {
 		// TransferService: "admin on the tenant, and writer on the target
 		// tenant" to make a transfer (the table holds the source's role), and
 		// "operator on the tenant." to read one.
-		nopacsv1connect.TransferServiceCreateTransferProcedure: onTenant(func() *nopacsv1.CreateTransferRequest { return &nopacsv1.CreateTransferRequest{} }, master.RoleAdmin),
-		nopacsv1connect.TransferServiceGetTransferProcedure:    onTenant(func() *nopacsv1.GetTransferRequest { return &nopacsv1.GetTransferRequest{} }, master.RoleOperator),
-		nopacsv1connect.TransferServiceListTransfersProcedure:  onTenant(func() *nopacsv1.ListTransfersRequest { return &nopacsv1.ListTransfersRequest{} }, master.RoleOperator),
+		nopacsv1connect.TransferServiceCreateTransferProcedure:        onTenant(func() *nopacsv1.CreateTransferRequest { return &nopacsv1.CreateTransferRequest{} }, master.RoleAdmin),
+		nopacsv1connect.TransferServiceGetTransferProcedure:           onTenant(func() *nopacsv1.GetTransferRequest { return &nopacsv1.GetTransferRequest{} }, master.RoleOperator),
+		nopacsv1connect.TransferServiceGetTransferProvenanceProcedure: onTenant(func() *nopacsv1.GetTransferProvenanceRequest { return &nopacsv1.GetTransferProvenanceRequest{} }, master.RoleReader),
+		nopacsv1connect.TransferServiceListTransfersProcedure:         onTenant(func() *nopacsv1.ListTransfersRequest { return &nopacsv1.ListTransfersRequest{} }, master.RoleOperator),
 
 		// ReceptionService: reader to read, operator to filter by Study
 		// Instance UID and to settle a failed reception.

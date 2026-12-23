@@ -165,7 +165,10 @@ func (w *walker) readIndex(dir *os.Root, index string) (*fileset.DICOMDIR, outco
 // listedDir is the names of one directory of the disc, read once: byName
 // maps each name's File ID spelling (dicomdir.NormalName) to the name on the disc, the
 // exact one first when two spell alike. A directory that could not be read,
-// or holds more names than import.max-dir-entries, has none.
+// or holds more names than import.max-dir-entries, has none: a File ID's
+// component is matched by its spelling against every name at once, which a
+// page of names in byte order (readPage) cannot answer, so here the setting
+// stays a bound on a directory, not a page.
 type listedDir struct {
 	byName map[string]string
 	exact  map[string]bool

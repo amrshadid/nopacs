@@ -116,6 +116,7 @@ var rules = map[string]rule{
 	"AccessService/ReinstateKeys":           {class: classAlert, action: actExecute, alert: etUserSecurityAttr},
 	"AccessService/SetKeyRules":             {class: classAlert, action: actExecute, alert: etUserSecurityAttr},
 	"AccessService/ApproveKeyRequest":       {class: classAlert, action: actExecute, alert: etUserSecurityAttr},
+	"AccessService/LiftBlock":               {class: classAlert, action: actExecute, alert: etSecurityConfig},
 	"AccessService/SetGrant":                {class: classAlert, action: actExecute, alert: etSecurityRoles},
 	"AccessService/UnsetGrant":              {class: classAlert, action: actExecute, alert: etSecurityRoles},
 	"ReceiverService/CreateReceiver":        {class: classAlert, action: actExecute, alert: etNetworkConfig},

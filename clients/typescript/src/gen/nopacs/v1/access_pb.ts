@@ -325,7 +325,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/access.proto.
  */
 export const file_nopacs_v1_access: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvYWNjZXNzLnByb3RvEglub3BhY3MudjEi0AMKA0tleRIKCgJpZBgBIAEoCRIOCgZob2xkZXIYAiABKAkSLwoLY3JlYXRlX3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2V4cGlyZV90aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCg1sYXN0X3VzZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtyZXZva2VfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIbmV0d29ya3MYByADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAggASgJEhgKEGxhc3RfdXNlX2FkZHJlc3MYCSABKAkSFAoMc3VjY2Vzc29yX2lkGAogASgJEhEKCXN1c3BlbmRlZBgLIAEoCBIwCgxzdXNwZW5kX3RpbWUYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBm1hc2tlZBgNIAEoCBIgCgZncmFudHMYDiADKAsyEC5ub3BhY3MudjEuR3JhbnQSEgoKZ3JhbnRzX2N1dBgPIAEoCCJXCgVHcmFudBIOCgZrZXlfaWQYASABKAkSHwoFc2NvcGUYAiABKAsyEC5ub3BhY3MudjEuU2NvcGUSHQoEcm9sZRgDIAEoDjIPLm5vcGFjcy52MS5Sb2xlIooBCglQcmluY2lwYWwSHQoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleUgAEjIKDmxvY2FsX29wZXJhdG9yGAIgASgLMhgubm9wYWNzLnYxLkxvY2FsT3BlcmF0b3JIABIgCgZncmFudHMYAyADKAsyEC5ub3BhY3MudjEuR3JhbnRCCAoGY2FsbGVyIiAKDUxvY2FsT3BlcmF0b3ISDwoHdXNlcl9pZBgBIAEoCSLwAQoQQ3JlYXRlS2V5UmVxdWVzdBIOCgZob2xkZXIYASABKAkSMQoMZXhwaXJlX2FmdGVyGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uSAASFgoMbmV2ZXJfZXhwaXJlGAMgASgISAASEAoIbmV0d29ya3MYBCADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAUgASgJEg4KBm1hc2tlZBgGIAEoCBIXCg9pZGVtcG90ZW5jeV9rZXkYByABKAkSIAoGZ3JhbnRzGAggAygLMhAubm9wYWNzLnYxLkdyYW50QggKBmV4cGlyeSJFChFDcmVhdGVLZXlSZXNwb25zZRIbCgNrZXkYASABKAsyDi5ub3BhY3MudjEuS2V5EhMKBnNlY3JldBgCIAEoCUIDgAEBIhsKDUdldEtleVJlcXVlc3QSCgoCaWQYASABKAkiLQoOR2V0S2V5UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSJbCg9MaXN0S2V5c1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFEhIKCnBhZ2VfdG9rZW4YAiABKAkSDgoGdGVuYW50GAMgASgJEhEKCWlkX3ByZWZpeBgEIAEoCSJJChBMaXN0S2V5c1Jlc3BvbnNlEhwKBGtleXMYASADKAsyDi5ub3BhY3MudjEuS2V5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIeChBSZXZva2VLZXlSZXF1ZXN0EgoKAmlkGAEgASgJIjAKEVJldm9rZUtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkiYQoPU2V0R3JhbnRSZXF1ZXN0Eg4KBmtleV9pZBgBIAEoCRIfCgVzY29wZRgCIAEoCzIQLm5vcGFjcy52MS5TY29wZRIdCgRyb2xlGAMgASgOMg8ubm9wYWNzLnYxLlJvbGUiWwoQU2V0R3JhbnRSZXNwb25zZRIfCgVncmFudBgBIAEoCzIQLm5vcGFjcy52MS5HcmFudBImCg1wcmV2aW91c19yb2xlGAIgASgOMg8ubm9wYWNzLnYxLlJvbGUieQoRTGlzdEdyYW50c1JlcXVlc3QSEAoGa2V5X2lkGAEgASgJSAASIQoFc2NvcGUYAiABKAsyEC5ub3BhY3MudjEuU2NvcGVIABIRCglwYWdlX3NpemUYAyABKAUSEgoKcGFnZV90b2tlbhgEIAEoCUIICgZmaWx0ZXIiTwoSTGlzdEdyYW50c1Jlc3BvbnNlEiAKBmdyYW50cxgBIAMoCzIQLm5vcGFjcy52MS5HcmFudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiRAoRVW5zZXRHcmFudFJlcXVlc3QSDgoGa2V5X2lkGAEgASgJEh8KBXNjb3BlGAIgASgLMhAubm9wYWNzLnYxLlNjb3BlIjwKElVuc2V0R3JhbnRSZXNwb25zZRImCg1wcmV2aW91c19yb2xlGAEgASgOMg8ubm9wYWNzLnYxLlJvbGUiDwoNV2hvQW1JUmVxdWVzdCJoCg5XaG9BbUlSZXNwb25zZRInCglwcmluY2lwYWwYASABKAsyFC5ub3BhY3MudjEuUHJpbmNpcGFsEhYKDnNlcnZlcl92ZXJzaW9uGAIgASgJEhUKDXNlcnZlcl9jb21taXQYAyABKAkiSgoQUm90YXRlS2V5UmVxdWVzdBIKCgJpZBgBIAEoCRIqCgdvdmVybGFwGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uImYKEVJvdGF0ZUtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkSEwoGc2VjcmV0GAIgASgJQgOAAQESHwoHcm90YXRlZBgDIAEoCzIOLm5vcGFjcy52MS5LZXkiTwoQRXh0ZW5kS2V5UmVxdWVzdBIKCgJpZBgBIAEoCRIvCgtleHBpcmVfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiMAoRRXh0ZW5kS2V5UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSJOChJTZXRLZXlSdWxlc1JlcXVlc3QSCgoCaWQYASABKAkSEAoIbmV0d29ya3MYAiADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAMgASgJIjIKE1NldEtleVJ1bGVzUmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSI0ChRSZWluc3RhdGVLZXlzUmVxdWVzdBIPCgdrZXlfaWRzGAEgAygJEgsKA2FsbBgCIAEoCCJJChVSZWluc3RhdGVLZXlzUmVzcG9uc2USHAoEa2V5cxgBIAMoCzIOLm5vcGFjcy52MS5LZXkSEgoKcmVpbnN0YXRlZBgCIAEoAyKGAwoKS2V5UmVxdWVzdBIKCgJpZBgBIAEoCRIOCgZ0ZW5hbnQYAiABKAkSDgoGaG9sZGVyGAMgASgJEh0KBHJvbGUYBCABKA4yDy5ub3BhY3MudjEuUm9sZRIOCgZtYXNrZWQYBSABKAgSFQoNanVzdGlmaWNhdGlvbhgGIAEoCRIPCgdhZGRyZXNzGAcgASgJEi8KC2NyZWF0ZV90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtleHBpcmVfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKQoFc3RhdGUYCiABKA4yGi5ub3BhY3MudjEuS2V5UmVxdWVzdFN0YXRlEhMKC3dyb25nX2NvZGVzGAsgASgFEhIKCmRlY2lkZWRfYnkYDCABKAkSLwoLZGVjaWRlX3RpbWUYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBnJlYXNvbhgOIAEoCSKMAQoRUmVxdWVzdEtleVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEh0KBHJvbGUYAiABKA4yDy5ub3BhY3MudjEuUm9sZRIOCgZob2xkZXIYAyABKAkSDgoGbWFza2VkGAQgASgIEhUKDWp1c3RpZmljYXRpb24YBSABKAkSEQoEaGFzaBgGIAEoDEIDgAEBIpYBChJSZXF1ZXN0S2V5UmVzcG9uc2USCgoCaWQYASABKAkSEQoEY29kZRgCIAEoCUIDgAEBEi8KC2V4cGlyZV90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCg1wb2xsX2ludGVydmFsGAQgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uIhkKF0tleVJlcXVlc3RTdGF0dXNSZXF1ZXN0IooCChhLZXlSZXF1ZXN0U3RhdHVzUmVzcG9uc2USKQoFc3RhdGUYASABKA4yGi5ub3BhY3MudjEuS2V5UmVxdWVzdFN0YXRlEhEKBGNvZGUYAiABKAlCA4ABARIOCgZ0ZW5hbnQYAyABKAkSHQoEcm9sZRgEIAEoDjIPLm5vcGFjcy52MS5Sb2xlEg4KBm1hc2tlZBgFIAEoCBIvCgtleHBpcmVfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGcmVhc29uGAcgASgJEjAKDXBvbGxfaW50ZXJ2YWwYCCABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24iegoWTGlzdEtleVJlcXVlc3RzUmVxdWVzdBIpCgVzdGF0ZRgBIAEoDjIaLm5vcGFjcy52MS5LZXlSZXF1ZXN0U3RhdGUSDgoGdGVuYW50GAIgASgJEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIl8KF0xpc3RLZXlSZXF1ZXN0c1Jlc3BvbnNlEisKDGtleV9yZXF1ZXN0cxgBIAMoCzIVLm5vcGFjcy52MS5LZXlSZXF1ZXN0EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSLXAQoYQXBwcm92ZUtleVJlcXVlc3RSZXF1ZXN0EgoKAmlkGAEgASgJEhEKBGNvZGUYAiABKAlCA4ABARIdCgRyb2xlGAMgASgOMg8ubm9wYWNzLnYxLlJvbGUSLwoMZXhwaXJlX2FmdGVyGAQgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEg4KBm1hc2tlZBgFIAEoCBIOCgZob2xkZXIYBiABKAkSEAoIbmV0d29ya3MYByADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAggASgJIjgKGUFwcHJvdmVLZXlSZXF1ZXN0UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSJaChdSZWZ1c2VLZXlSZXF1ZXN0UmVxdWVzdBIKCgJpZBgBIAEoCRITCgthbGxfcGVuZGluZxgCIAEoCBIOCgZ0ZW5hbnQYAyABKAkSDgoGcmVhc29uGAQgASgJIisKGFJlZnVzZUtleVJlcXVlc3RSZXNwb25zZRIPCgdyZWZ1c2VkGAEgASgDKmEKBFJvbGUSFAoQUk9MRV9VTlNQRUNJRklFRBAAEg8KC1JPTEVfUkVBREVSEAESDwoLUk9MRV9XUklURVIQAhIRCg1ST0xFX09QRVJBVE9SEAMSDgoKUk9MRV9BRE1JThAEKrEBCg9LZXlSZXF1ZXN0U3RhdGUSIQodS0VZX1JFUVVFU1RfU1RBVEVfVU5TUEVDSUZJRUQQABIdChlLRVlfUkVRVUVTVF9TVEFURV9QRU5ESU5HEAESHgoaS0VZX1JFUVVFU1RfU1RBVEVfQVBQUk9WRUQQAhIdChlLRVlfUkVRVUVTVF9TVEFURV9SRUZVU0VEEAMSHQoZS0VZX1JFUVVFU1RfU1RBVEVfRVhQSVJFRBAEMuAKCg1BY2Nlc3NTZXJ2aWNlEkYKCUNyZWF0ZUtleRIbLm5vcGFjcy52MS5DcmVhdGVLZXlSZXF1ZXN0Ghwubm9wYWNzLnYxLkNyZWF0ZUtleVJlc3BvbnNlEkIKBkdldEtleRIYLm5vcGFjcy52MS5HZXRLZXlSZXF1ZXN0Ghkubm9wYWNzLnYxLkdldEtleVJlc3BvbnNlIgOQAgESSAoITGlzdEtleXMSGi5ub3BhY3MudjEuTGlzdEtleXNSZXF1ZXN0Ghsubm9wYWNzLnYxLkxpc3RLZXlzUmVzcG9uc2UiA5ACARJLCglSZXZva2VLZXkSGy5ub3BhY3MudjEuUmV2b2tlS2V5UmVxdWVzdBocLm5vcGFjcy52MS5SZXZva2VLZXlSZXNwb25zZSIDkAICEkgKCFNldEdyYW50Ehoubm9wYWNzLnYxLlNldEdyYW50UmVxdWVzdBobLm5vcGFjcy52MS5TZXRHcmFudFJlc3BvbnNlIgOQAgISTgoKTGlzdEdyYW50cxIcLm5vcGFjcy52MS5MaXN0R3JhbnRzUmVxdWVzdBodLm5vcGFjcy52MS5MaXN0R3JhbnRzUmVzcG9uc2UiA5ACARJOCgpVbnNldEdyYW50Ehwubm9wYWNzLnYxLlVuc2V0R3JhbnRSZXF1ZXN0Gh0ubm9wYWNzLnYxLlVuc2V0R3JhbnRSZXNwb25zZSIDkAICEkIKBldob0FtSRIYLm5vcGFjcy52MS5XaG9BbUlSZXF1ZXN0Ghkubm9wYWNzLnYxLldob0FtSVJlc3BvbnNlIgOQAgESRgoJUm90YXRlS2V5Ehsubm9wYWNzLnYxLlJvdGF0ZUtleVJlcXVlc3QaHC5ub3BhY3MudjEuUm90YXRlS2V5UmVzcG9uc2USRgoJRXh0ZW5kS2V5Ehsubm9wYWNzLnYxLkV4dGVuZEtleVJlcXVlc3QaHC5ub3BhY3MudjEuRXh0ZW5kS2V5UmVzcG9uc2USUQoLU2V0S2V5UnVsZXMSHS5ub3BhY3MudjEuU2V0S2V5UnVsZXNSZXF1ZXN0Gh4ubm9wYWNzLnYxLlNldEtleVJ1bGVzUmVzcG9uc2UiA5ACAhJXCg1SZWluc3RhdGVLZXlzEh8ubm9wYWNzLnYxLlJlaW5zdGF0ZUtleXNSZXF1ZXN0GiAubm9wYWNzLnYxLlJlaW5zdGF0ZUtleXNSZXNwb25zZSIDkAICEkkKClJlcXVlc3RLZXkSHC5ub3BhY3MudjEuUmVxdWVzdEtleVJlcXVlc3QaHS5ub3BhY3MudjEuUmVxdWVzdEtleVJlc3BvbnNlElsKEEtleVJlcXVlc3RTdGF0dXMSIi5ub3BhY3MudjEuS2V5UmVxdWVzdFN0YXR1c1JlcXVlc3QaIy5ub3BhY3MudjEuS2V5UmVxdWVzdFN0YXR1c1Jlc3BvbnNlEl0KD0xpc3RLZXlSZXF1ZXN0cxIhLm5vcGFjcy52MS5MaXN0S2V5UmVxdWVzdHNSZXF1ZXN0GiIubm9wYWNzLnYxLkxpc3RLZXlSZXF1ZXN0c1Jlc3BvbnNlIgOQAgESXgoRQXBwcm92ZUtleVJlcXVlc3QSIy5ub3BhY3MudjEuQXBwcm92ZUtleVJlcXVlc3RSZXF1ZXN0GiQubm9wYWNzLnYxLkFwcHJvdmVLZXlSZXF1ZXN0UmVzcG9uc2USWwoQUmVmdXNlS2V5UmVxdWVzdBIiLm5vcGFjcy52MS5SZWZ1c2VLZXlSZXF1ZXN0UmVxdWVzdBojLm5vcGFjcy52MS5SZWZ1c2VLZXlSZXF1ZXN0UmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_nopacs_v1_scope]);
+  fileDesc("ChZub3BhY3MvdjEvYWNjZXNzLnByb3RvEglub3BhY3MudjEi0AMKA0tleRIKCgJpZBgBIAEoCRIOCgZob2xkZXIYAiABKAkSLwoLY3JlYXRlX3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2V4cGlyZV90aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCg1sYXN0X3VzZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtyZXZva2VfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIbmV0d29ya3MYByADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAggASgJEhgKEGxhc3RfdXNlX2FkZHJlc3MYCSABKAkSFAoMc3VjY2Vzc29yX2lkGAogASgJEhEKCXN1c3BlbmRlZBgLIAEoCBIwCgxzdXNwZW5kX3RpbWUYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBm1hc2tlZBgNIAEoCBIgCgZncmFudHMYDiADKAsyEC5ub3BhY3MudjEuR3JhbnQSEgoKZ3JhbnRzX2N1dBgPIAEoCCJXCgVHcmFudBIOCgZrZXlfaWQYASABKAkSHwoFc2NvcGUYAiABKAsyEC5ub3BhY3MudjEuU2NvcGUSHQoEcm9sZRgDIAEoDjIPLm5vcGFjcy52MS5Sb2xlIooBCglQcmluY2lwYWwSHQoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleUgAEjIKDmxvY2FsX29wZXJhdG9yGAIgASgLMhgubm9wYWNzLnYxLkxvY2FsT3BlcmF0b3JIABIgCgZncmFudHMYAyADKAsyEC5ub3BhY3MudjEuR3JhbnRCCAoGY2FsbGVyIiAKDUxvY2FsT3BlcmF0b3ISDwoHdXNlcl9pZBgBIAEoCSLwAQoQQ3JlYXRlS2V5UmVxdWVzdBIOCgZob2xkZXIYASABKAkSMQoMZXhwaXJlX2FmdGVyGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uSAASFgoMbmV2ZXJfZXhwaXJlGAMgASgISAASEAoIbmV0d29ya3MYBCADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAUgASgJEg4KBm1hc2tlZBgGIAEoCBIXCg9pZGVtcG90ZW5jeV9rZXkYByABKAkSIAoGZ3JhbnRzGAggAygLMhAubm9wYWNzLnYxLkdyYW50QggKBmV4cGlyeSJFChFDcmVhdGVLZXlSZXNwb25zZRIbCgNrZXkYASABKAsyDi5ub3BhY3MudjEuS2V5EhMKBnNlY3JldBgCIAEoCUIDgAEBIhsKDUdldEtleVJlcXVlc3QSCgoCaWQYASABKAkiLQoOR2V0S2V5UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSJbCg9MaXN0S2V5c1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFEhIKCnBhZ2VfdG9rZW4YAiABKAkSDgoGdGVuYW50GAMgASgJEhEKCWlkX3ByZWZpeBgEIAEoCSJJChBMaXN0S2V5c1Jlc3BvbnNlEhwKBGtleXMYASADKAsyDi5ub3BhY3MudjEuS2V5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIeChBSZXZva2VLZXlSZXF1ZXN0EgoKAmlkGAEgASgJIjAKEVJldm9rZUtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkiYQoPU2V0R3JhbnRSZXF1ZXN0Eg4KBmtleV9pZBgBIAEoCRIfCgVzY29wZRgCIAEoCzIQLm5vcGFjcy52MS5TY29wZRIdCgRyb2xlGAMgASgOMg8ubm9wYWNzLnYxLlJvbGUiWwoQU2V0R3JhbnRSZXNwb25zZRIfCgVncmFudBgBIAEoCzIQLm5vcGFjcy52MS5HcmFudBImCg1wcmV2aW91c19yb2xlGAIgASgOMg8ubm9wYWNzLnYxLlJvbGUieQoRTGlzdEdyYW50c1JlcXVlc3QSEAoGa2V5X2lkGAEgASgJSAASIQoFc2NvcGUYAiABKAsyEC5ub3BhY3MudjEuU2NvcGVIABIRCglwYWdlX3NpemUYAyABKAUSEgoKcGFnZV90b2tlbhgEIAEoCUIICgZmaWx0ZXIiTwoSTGlzdEdyYW50c1Jlc3BvbnNlEiAKBmdyYW50cxgBIAMoCzIQLm5vcGFjcy52MS5HcmFudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiRAoRVW5zZXRHcmFudFJlcXVlc3QSDgoGa2V5X2lkGAEgASgJEh8KBXNjb3BlGAIgASgLMhAubm9wYWNzLnYxLlNjb3BlIjwKElVuc2V0R3JhbnRSZXNwb25zZRImCg1wcmV2aW91c19yb2xlGAEgASgOMg8ubm9wYWNzLnYxLlJvbGUiDwoNV2hvQW1JUmVxdWVzdCJoCg5XaG9BbUlSZXNwb25zZRInCglwcmluY2lwYWwYASABKAsyFC5ub3BhY3MudjEuUHJpbmNpcGFsEhYKDnNlcnZlcl92ZXJzaW9uGAIgASgJEhUKDXNlcnZlcl9jb21taXQYAyABKAkiSgoQUm90YXRlS2V5UmVxdWVzdBIKCgJpZBgBIAEoCRIqCgdvdmVybGFwGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uImYKEVJvdGF0ZUtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkSEwoGc2VjcmV0GAIgASgJQgOAAQESHwoHcm90YXRlZBgDIAEoCzIOLm5vcGFjcy52MS5LZXkiTwoQRXh0ZW5kS2V5UmVxdWVzdBIKCgJpZBgBIAEoCRIvCgtleHBpcmVfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiMAoRRXh0ZW5kS2V5UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSJOChJTZXRLZXlSdWxlc1JlcXVlc3QSCgoCaWQYASABKAkSEAoIbmV0d29ya3MYAiADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAMgASgJIjIKE1NldEtleVJ1bGVzUmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSI0ChRSZWluc3RhdGVLZXlzUmVxdWVzdBIPCgdrZXlfaWRzGAEgAygJEgsKA2FsbBgCIAEoCCJJChVSZWluc3RhdGVLZXlzUmVzcG9uc2USHAoEa2V5cxgBIAMoCzIOLm5vcGFjcy52MS5LZXkSEgoKcmVpbnN0YXRlZBgCIAEoAyKGAwoKS2V5UmVxdWVzdBIKCgJpZBgBIAEoCRIOCgZ0ZW5hbnQYAiABKAkSDgoGaG9sZGVyGAMgASgJEh0KBHJvbGUYBCABKA4yDy5ub3BhY3MudjEuUm9sZRIOCgZtYXNrZWQYBSABKAgSFQoNanVzdGlmaWNhdGlvbhgGIAEoCRIPCgdhZGRyZXNzGAcgASgJEi8KC2NyZWF0ZV90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtleHBpcmVfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKQoFc3RhdGUYCiABKA4yGi5ub3BhY3MudjEuS2V5UmVxdWVzdFN0YXRlEhMKC3dyb25nX2NvZGVzGAsgASgFEhIKCmRlY2lkZWRfYnkYDCABKAkSLwoLZGVjaWRlX3RpbWUYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBnJlYXNvbhgOIAEoCSKMAQoRUmVxdWVzdEtleVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEh0KBHJvbGUYAiABKA4yDy5ub3BhY3MudjEuUm9sZRIOCgZob2xkZXIYAyABKAkSDgoGbWFza2VkGAQgASgIEhUKDWp1c3RpZmljYXRpb24YBSABKAkSEQoEaGFzaBgGIAEoDEIDgAEBIpYBChJSZXF1ZXN0S2V5UmVzcG9uc2USCgoCaWQYASABKAkSEQoEY29kZRgCIAEoCUIDgAEBEi8KC2V4cGlyZV90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCg1wb2xsX2ludGVydmFsGAQgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uIhkKF0tleVJlcXVlc3RTdGF0dXNSZXF1ZXN0IooCChhLZXlSZXF1ZXN0U3RhdHVzUmVzcG9uc2USKQoFc3RhdGUYASABKA4yGi5ub3BhY3MudjEuS2V5UmVxdWVzdFN0YXRlEhEKBGNvZGUYAiABKAlCA4ABARIOCgZ0ZW5hbnQYAyABKAkSHQoEcm9sZRgEIAEoDjIPLm5vcGFjcy52MS5Sb2xlEg4KBm1hc2tlZBgFIAEoCBIvCgtleHBpcmVfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGcmVhc29uGAcgASgJEjAKDXBvbGxfaW50ZXJ2YWwYCCABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24iegoWTGlzdEtleVJlcXVlc3RzUmVxdWVzdBIpCgVzdGF0ZRgBIAEoDjIaLm5vcGFjcy52MS5LZXlSZXF1ZXN0U3RhdGUSDgoGdGVuYW50GAIgASgJEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIl8KF0xpc3RLZXlSZXF1ZXN0c1Jlc3BvbnNlEisKDGtleV9yZXF1ZXN0cxgBIAMoCzIVLm5vcGFjcy52MS5LZXlSZXF1ZXN0EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSLXAQoYQXBwcm92ZUtleVJlcXVlc3RSZXF1ZXN0EgoKAmlkGAEgASgJEhEKBGNvZGUYAiABKAlCA4ABARIdCgRyb2xlGAMgASgOMg8ubm9wYWNzLnYxLlJvbGUSLwoMZXhwaXJlX2FmdGVyGAQgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEg4KBm1hc2tlZBgFIAEoCBIOCgZob2xkZXIYBiABKAkSEAoIbmV0d29ya3MYByADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAggASgJIjgKGUFwcHJvdmVLZXlSZXF1ZXN0UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSJaChdSZWZ1c2VLZXlSZXF1ZXN0UmVxdWVzdBIKCgJpZBgBIAEoCRITCgthbGxfcGVuZGluZxgCIAEoCBIOCgZ0ZW5hbnQYAyABKAkSDgoGcmVhc29uGAQgASgJIisKGFJlZnVzZUtleVJlcXVlc3RSZXNwb25zZRIPCgdyZWZ1c2VkGAEgASgDIq4BCgVCbG9jaxIiCgRraW5kGAEgASgOMhQubm9wYWNzLnYxLkJsb2NrS2luZBIPCgdhZGRyZXNzGAIgASgJEg4KBmtleV9pZBgDIAEoCRIwCgxibG9ja2VkX3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVudGlsX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhMKEUxpc3RCbG9ja3NSZXF1ZXN0IkUKEkxpc3RCbG9ja3NSZXNwb25zZRIgCgZibG9ja3MYASADKAsyEC5ub3BhY3MudjEuQmxvY2sSDQoFdG90YWwYAiABKAMiMwoQTGlmdEJsb2NrUmVxdWVzdBIPCgdhZGRyZXNzGAEgASgJEg4KBmtleV9pZBgCIAEoCSI0ChFMaWZ0QmxvY2tSZXNwb25zZRIfCgVibG9jaxgBIAEoCzIQLm5vcGFjcy52MS5CbG9jayphCgRSb2xlEhQKEFJPTEVfVU5TUEVDSUZJRUQQABIPCgtST0xFX1JFQURFUhABEg8KC1JPTEVfV1JJVEVSEAISEQoNUk9MRV9PUEVSQVRPUhADEg4KClJPTEVfQURNSU4QBCqxAQoPS2V5UmVxdWVzdFN0YXRlEiEKHUtFWV9SRVFVRVNUX1NUQVRFX1VOU1BFQ0lGSUVEEAASHQoZS0VZX1JFUVVFU1RfU1RBVEVfUEVORElORxABEh4KGktFWV9SRVFVRVNUX1NUQVRFX0FQUFJPVkVEEAISHQoZS0VZX1JFUVVFU1RfU1RBVEVfUkVGVVNFRBADEh0KGUtFWV9SRVFVRVNUX1NUQVRFX0VYUElSRUQQBCpTCglCbG9ja0tpbmQSGgoWQkxPQ0tfS0lORF9VTlNQRUNJRklFRBAAEhYKEkJMT0NLX0tJTkRfQUREUkVTUxABEhIKDkJMT0NLX0tJTkRfS0VZEAIy+AsKDUFjY2Vzc1NlcnZpY2USRgoJQ3JlYXRlS2V5Ehsubm9wYWNzLnYxLkNyZWF0ZUtleVJlcXVlc3QaHC5ub3BhY3MudjEuQ3JlYXRlS2V5UmVzcG9uc2USQgoGR2V0S2V5Ehgubm9wYWNzLnYxLkdldEtleVJlcXVlc3QaGS5ub3BhY3MudjEuR2V0S2V5UmVzcG9uc2UiA5ACARJICghMaXN0S2V5cxIaLm5vcGFjcy52MS5MaXN0S2V5c1JlcXVlc3QaGy5ub3BhY3MudjEuTGlzdEtleXNSZXNwb25zZSIDkAIBEksKCVJldm9rZUtleRIbLm5vcGFjcy52MS5SZXZva2VLZXlSZXF1ZXN0Ghwubm9wYWNzLnYxLlJldm9rZUtleVJlc3BvbnNlIgOQAgISSAoIU2V0R3JhbnQSGi5ub3BhY3MudjEuU2V0R3JhbnRSZXF1ZXN0Ghsubm9wYWNzLnYxLlNldEdyYW50UmVzcG9uc2UiA5ACAhJOCgpMaXN0R3JhbnRzEhwubm9wYWNzLnYxLkxpc3RHcmFudHNSZXF1ZXN0Gh0ubm9wYWNzLnYxLkxpc3RHcmFudHNSZXNwb25zZSIDkAIBEk4KClVuc2V0R3JhbnQSHC5ub3BhY3MudjEuVW5zZXRHcmFudFJlcXVlc3QaHS5ub3BhY3MudjEuVW5zZXRHcmFudFJlc3BvbnNlIgOQAgISQgoGV2hvQW1JEhgubm9wYWNzLnYxLldob0FtSVJlcXVlc3QaGS5ub3BhY3MudjEuV2hvQW1JUmVzcG9uc2UiA5ACARJGCglSb3RhdGVLZXkSGy5ub3BhY3MudjEuUm90YXRlS2V5UmVxdWVzdBocLm5vcGFjcy52MS5Sb3RhdGVLZXlSZXNwb25zZRJGCglFeHRlbmRLZXkSGy5ub3BhY3MudjEuRXh0ZW5kS2V5UmVxdWVzdBocLm5vcGFjcy52MS5FeHRlbmRLZXlSZXNwb25zZRJRCgtTZXRLZXlSdWxlcxIdLm5vcGFjcy52MS5TZXRLZXlSdWxlc1JlcXVlc3QaHi5ub3BhY3MudjEuU2V0S2V5UnVsZXNSZXNwb25zZSIDkAICElcKDVJlaW5zdGF0ZUtleXMSHy5ub3BhY3MudjEuUmVpbnN0YXRlS2V5c1JlcXVlc3QaIC5ub3BhY3MudjEuUmVpbnN0YXRlS2V5c1Jlc3BvbnNlIgOQAgISSQoKUmVxdWVzdEtleRIcLm5vcGFjcy52MS5SZXF1ZXN0S2V5UmVxdWVzdBodLm5vcGFjcy52MS5SZXF1ZXN0S2V5UmVzcG9uc2USWwoQS2V5UmVxdWVzdFN0YXR1cxIiLm5vcGFjcy52MS5LZXlSZXF1ZXN0U3RhdHVzUmVxdWVzdBojLm5vcGFjcy52MS5LZXlSZXF1ZXN0U3RhdHVzUmVzcG9uc2USXQoPTGlzdEtleVJlcXVlc3RzEiEubm9wYWNzLnYxLkxpc3RLZXlSZXF1ZXN0c1JlcXVlc3QaIi5ub3BhY3MudjEuTGlzdEtleVJlcXVlc3RzUmVzcG9uc2UiA5ACARJeChFBcHByb3ZlS2V5UmVxdWVzdBIjLm5vcGFjcy52MS5BcHByb3ZlS2V5UmVxdWVzdFJlcXVlc3QaJC5ub3BhY3MudjEuQXBwcm92ZUtleVJlcXVlc3RSZXNwb25zZRJbChBSZWZ1c2VLZXlSZXF1ZXN0EiIubm9wYWNzLnYxLlJlZnVzZUtleVJlcXVlc3RSZXF1ZXN0GiMubm9wYWNzLnYxLlJlZnVzZUtleVJlcXVlc3RSZXNwb25zZRJOCgpMaXN0QmxvY2tzEhwubm9wYWNzLnYxLkxpc3RCbG9ja3NSZXF1ZXN0Gh0ubm9wYWNzLnYxLkxpc3RCbG9ja3NSZXNwb25zZSIDkAIBEkYKCUxpZnRCbG9jaxIbLm5vcGFjcy52MS5MaWZ0QmxvY2tSZXF1ZXN0Ghwubm9wYWNzLnYxLkxpZnRCbG9ja1Jlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_nopacs_v1_scope]);
 
 /**
  * Key is a credential held by a person or a system. It never carries its
@@ -1924,6 +1924,152 @@ export const RefuseKeyRequestResponseSchema: GenMessage<RefuseKeyRequestResponse
   messageDesc(file_nopacs_v1_access, 38);
 
 /**
+ * Block is one block of failed calls. It never carries a secret: an
+ * address, or a key's id.
+ *
+ * @generated from message nopacs.v1.Block
+ */
+export type Block = Message<"nopacs.v1.Block"> & {
+  /**
+   * What is blocked.
+   *
+   * @generated from field: nopacs.v1.BlockKind kind = 1;
+   */
+  kind: BlockKind;
+
+  /**
+   * With BLOCK_KIND_ADDRESS, the address: an IPv4 address, or the /64
+   * network of an IPv6 address, which is counted as one caller. Empty
+   * otherwise.
+   *
+   * @generated from field: string address = 2;
+   */
+  address: string;
+
+  /**
+   * With BLOCK_KIND_KEY, the key's id. Empty otherwise.
+   *
+   * @generated from field: string key_id = 3;
+   */
+  keyId: string;
+
+  /**
+   * When the block started: the refusal that reached twice the limit.
+   *
+   * @generated from field: google.protobuf.Timestamp blocked_time = 4;
+   */
+  blockedTime?: Timestamp | undefined;
+
+  /**
+   * When the block ends by itself.
+   *
+   * @generated from field: google.protobuf.Timestamp until_time = 5;
+   */
+  untilTime?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.Block.
+ * Use `create(BlockSchema)` to create a new message.
+ */
+export const BlockSchema: GenMessage<Block> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 39);
+
+/**
+ * ListBlocksRequest asks for the blocks running now.
+ *
+ * @generated from message nopacs.v1.ListBlocksRequest
+ */
+export type ListBlocksRequest = Message<"nopacs.v1.ListBlocksRequest"> & {
+};
+
+/**
+ * Describes the message nopacs.v1.ListBlocksRequest.
+ * Use `create(ListBlocksRequestSchema)` to create a new message.
+ */
+export const ListBlocksRequestSchema: GenMessage<ListBlocksRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 40);
+
+/**
+ * ListBlocksResponse is the blocks running now.
+ *
+ * @generated from message nopacs.v1.ListBlocksResponse
+ */
+export type ListBlocksResponse = Message<"nopacs.v1.ListBlocksResponse"> & {
+  /**
+   * The blocks, the one started last first; at most 1000.
+   *
+   * @generated from field: repeated nopacs.v1.Block blocks = 1;
+   */
+  blocks: Block[];
+
+  /**
+   * How many blocks run now, those past the first 1000 included.
+   *
+   * @generated from field: int64 total = 2;
+   */
+  total: bigint;
+};
+
+/**
+ * Describes the message nopacs.v1.ListBlocksResponse.
+ * Use `create(ListBlocksResponseSchema)` to create a new message.
+ */
+export const ListBlocksResponseSchema: GenMessage<ListBlocksResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 41);
+
+/**
+ * LiftBlockRequest names the block to lift: by address or by key id, one
+ * of the two.
+ *
+ * @generated from message nopacs.v1.LiftBlockRequest
+ */
+export type LiftBlockRequest = Message<"nopacs.v1.LiftBlockRequest"> & {
+  /**
+   * The address, as Block.address gives it; an IPv6 address is read as its
+   * /64 network. Empty with key_id.
+   *
+   * @generated from field: string address = 1;
+   */
+  address: string;
+
+  /**
+   * The key's id. Empty with address.
+   *
+   * @generated from field: string key_id = 2;
+   */
+  keyId: string;
+};
+
+/**
+ * Describes the message nopacs.v1.LiftBlockRequest.
+ * Use `create(LiftBlockRequestSchema)` to create a new message.
+ */
+export const LiftBlockRequestSchema: GenMessage<LiftBlockRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 42);
+
+/**
+ * LiftBlockResponse is the block lifted.
+ *
+ * @generated from message nopacs.v1.LiftBlockResponse
+ */
+export type LiftBlockResponse = Message<"nopacs.v1.LiftBlockResponse"> & {
+  /**
+   * The block as it stood when it was lifted.
+   *
+   * @generated from field: nopacs.v1.Block block = 1;
+   */
+  block?: Block | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.LiftBlockResponse.
+ * Use `create(LiftBlockResponseSchema)` to create a new message.
+ */
+export const LiftBlockResponseSchema: GenMessage<LiftBlockResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 43);
+
+/**
  * Role is what a grant allows. Each role includes every role listed before it.
  * On a tenant, a role acts on that tenant only; on the installation, it acts
  * on the installation's own objects, not on what is inside a tenant. The local
@@ -2034,6 +2180,43 @@ export enum KeyRequestState {
  */
 export const KeyRequestStateSchema: GenEnum<KeyRequestState> = /*@__PURE__*/
   enumDesc(file_nopacs_v1_access, 1);
+
+/**
+ * BlockKind is what a block of failed calls holds back.
+ *
+ * @generated from enum nopacs.v1.BlockKind
+ */
+export enum BlockKind {
+  /**
+   * No kind; never in an answer.
+   *
+   * @generated from enum value: BLOCK_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * An address that sent keys that were no good: anything from it but a
+   * value of a key's exact form is refused at once, so a good key behind a
+   * shared address still works.
+   *
+   * @generated from enum value: BLOCK_KIND_ADDRESS = 1;
+   */
+  ADDRESS = 1,
+
+  /**
+   * A good key that kept being refused for its grants: every request with
+   * it is refused.
+   *
+   * @generated from enum value: BLOCK_KIND_KEY = 2;
+   */
+  KEY = 2,
+}
+
+/**
+ * Describes the enum nopacs.v1.BlockKind.
+ */
+export const BlockKindSchema: GenEnum<BlockKind> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_access, 2);
 
 /**
  * AccessService manages keys and the grants that give them roles, and tells a
@@ -2528,6 +2711,54 @@ export const AccessService: GenService<{
     methodKind: "unary";
     input: typeof RefuseKeyRequestRequestSchema;
     output: typeof RefuseKeyRequestResponseSchema;
+  },
+  /**
+   * ListBlocks answers the blocks of failed calls running now on the server
+   * that answers: an address, or a key, that failed twice
+   * access.failure-limit within access.failure-window, and is refused at
+   * once until access.block-time has passed (Block). Blocks are held in the
+   * server's memory, so a restart ends them all, and each server of an
+   * installation holds its own. The blocks started last come first, at
+   * most 1000; total counts them all.
+   *
+   * Role: admin on the installation.
+   * Audit: one entry in the installation's log.
+   * Errors: unauthenticated, permission denied, unavailable (the master
+   * database does not answer the check of the caller's key).
+   *
+   * @generated from rpc nopacs.v1.AccessService.ListBlocks
+   */
+  listBlocks: {
+    methodKind: "unary";
+    input: typeof ListBlocksRequestSchema;
+    output: typeof ListBlocksResponseSchema;
+  },
+  /**
+   * LiftBlock ends one block before its time, and forgets the failed calls
+   * counted against the same address or key, so the next refusal starts a
+   * new count. Lifting a key's block changes nothing else of the key: one
+   * revoked, expired, suspended or refused by its network rules stays so.
+   * A person decides it: lifting a block undoes a guard against guessing
+   * keys, so a masked key may not.
+   *
+   * Role: admin on the installation, not masked (as ListKeyRequests).
+   * Audit: one entry in the installation's log, with the address or the
+   * key's id as its object and "block_kind", "blocked_at" and "until" in
+   * details; written before the block is lifted, so a block is never lifted
+   * unaudited.
+   * Errors: unauthenticated, permission denied (also a masked key), invalid
+   * (also both address and key_id, or neither; an address that is not an
+   * IP address, or an IPv6 network other than a /64; an id that is not a
+   * key id), not found (no block of that address or key runs now),
+   * unavailable (the master database does not answer, and nothing was
+   * lifted).
+   *
+   * @generated from rpc nopacs.v1.AccessService.LiftBlock
+   */
+  liftBlock: {
+    methodKind: "unary";
+    input: typeof LiftBlockRequestSchema;
+    output: typeof LiftBlockResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nopacs_v1_access, 0);

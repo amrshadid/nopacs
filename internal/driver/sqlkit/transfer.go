@@ -217,11 +217,21 @@ func (k Sending) AddTransferItems(ctx context.Context, id string, items []tenant
 			return tenant.Precondition("the transfer job lists no more: it is at the step " + string(tj.Step))
 		}
 		for _, it := range items {
+			// The revision is the one of the file the catalog holds now, read
+			// from its key: a count of the superseded revisions overcounts an
+			// instance whose edit was undone (its edited revision stays in the
+			// history as superseded) and one received again after a purged
+			// delete. An instance the catalog no longer holds is listed at 1;
+			// its copy fails as a missing file.
+			var key string
+			if _, err := tx.QueryRow(ctx, `SELECT storage_key FROM instances WHERE sop_instance_uid = ?`, []any{it.SOPInstanceUID},
+				&key); err != nil {
+				return err
+			}
 			n, err := tx.Exec(ctx, `INSERT INTO transfer_items (job_id, patient_label, study_label, series_label, sop_instance_uid, size,
 				sha256, revision, as_received, state, target_uid, copied_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, 1 + (SELECT count(*) FROM instance_revisions WHERE sop_instance_uid = ? AND fate = 'superseded'),
-				?, 'listed', '', NULL) ON CONFLICT DO NOTHING`, id, it.Path.Patient, it.Path.Study, it.Path.Series, it.SOPInstanceUID,
-				it.Size, it.SHA256[:], it.SOPInstanceUID, k.D.Bool(it.AsReceived))
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'listed', '', NULL) ON CONFLICT DO NOTHING`, id, it.Path.Patient, it.Path.Study,
+				it.Path.Series, it.SOPInstanceUID, it.Size, it.SHA256[:], tenant.RevisionOfKey(key), k.D.Bool(it.AsReceived))
 			if err != nil {
 				return err
 			}
@@ -639,6 +649,34 @@ func (k Sending) TransferProvenanceOf(ctx context.Context, uid string) (tenant.T
 		})
 	})
 	return out, found, err
+}
+
+// ReadTransferProvenance implements tenant.TransferTargets.
+func (k Sending) ReadTransferProvenance(ctx context.Context, uids []string) (map[string]tenant.TransferProvenance, error) {
+	if err := tenant.ValidateTransferUIDs(uids); err != nil {
+		return nil, err
+	}
+	out := make(map[string]tenant.TransferProvenance, len(uids))
+	if len(uids) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(uids))
+	for i, u := range uids {
+		args[i] = u
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?, ", len(uids)), ", ")
+	err := k.Host.Read(ctx, "the provenance cannot be read", func(tx SendingTx) error {
+		clear(out)
+		return tx.Query(ctx, `SELECT `+provenanceColumns+` FROM transfer_provenance WHERE sop_instance_uid IN (`+marks+`)`, args, func(row Row) error { // #nosec G202 -- only placeholders are joined; values are parameters.
+			p, err := scanProvenance(row)
+			if err != nil {
+				return err
+			}
+			out[p.SOPInstanceUID] = p
+			return nil
+		})
+	})
+	return out, err
 }
 
 // listTransferProvenance is the name of the list of one job's provenance

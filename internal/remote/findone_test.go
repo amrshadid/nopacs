@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // dcmqrscpPort is the port the outside check's dcmqrscp listens on.
@@ -29,7 +30,7 @@ const dcmqrscpPort = 11451
 func TestFindOneStudyAgainstDcmqrscp(t *testing.T) {
 	dir := os.Getenv("NOPACS_DCMTK")
 	if dir == "" {
-		t.Skip("NOPACS_DCMTK names no dcmtk; the outside check is skipped")
+		testkit.NoDcmtk(t, "NOPACS_DCMTK names no dcmtk; the outside check is skipped")
 	}
 	bin := filepath.Join(dir, "dcmqrscp")
 	if _, err := os.Stat(bin); err != nil { // #nosec G703 -- the test's own tool, from its environment.

@@ -136,9 +136,55 @@ func (p *Pipeline) unkept(ctx context.Context, files []incoming.Entry, rep *Reco
 			p.takingIn(e, rep)
 			return p.holdOtherForm(ctx, l, rcv)
 		}
+		if from == "" && rcv.Type == tenant.ReceiverImport {
+			waits, err := p.importWillHandIn(ctx, rcv.Name)
+			if err != nil {
+				return err
+			}
+			if waits {
+				rep.ImportWaits++
+				p.log.Info("a file of an import in the incoming area has no row; it is kept until its import hands it in again",
+					"receiver", e.Receiver, "file", e.ID)
+				return nil
+			}
+		}
 		p.takeInAgain(ctx, e, l, rcv, rep)
 		return nil
 	})
+}
+
+// importWillHandIn reports whether an import job of the import receiver
+// named name has not ended: then a recorded file of that receiver whose
+// row the database lost is one the job hands in again. An import writes a
+// file's row in the same transaction as its unit's cursor (package
+// dirimport), and a unit's walk ends only after the files it handed in, so
+// a database that lost the row lost the cursor that passed the file and
+// the end of that walk with it: the job is not ended, and its unit,
+// resuming after the cursor it still has, reads the file again from the
+// import's root, which an import never changes. That copy comes with its
+// path and its parts, which this one lost, so it is the one archived; this
+// copy is kept as it is, neither archived beside it nor held for a person,
+// and a later start removes it once the catalog holds its bytes
+// (archivedAs), or takes it in once no job of the receiver is left to hand
+// it in. Only jobs that have not ended are listed, which a tenant has few
+// of.
+func (p *Pipeline) importWillHandIn(ctx context.Context, name string) (bool, error) {
+	page := master.Page{Limit: master.MaxPageLimit}
+	for {
+		jobs, next, err := p.store.ListJobs(ctx, tenant.JobFilter{InProgress: true}, page)
+		if err != nil {
+			return false, err
+		}
+		for _, j := range jobs {
+			if j.Kind == tenant.JobImport && j.Receiver == name {
+				return true, nil
+			}
+		}
+		if next == "" {
+			return false, nil
+		}
+		page.Cursor = next
+	}
 }
 
 // removeLetGo removes a file the database shows was let go.
@@ -169,8 +215,11 @@ func (p *Pipeline) takingIn(e incoming.Entry, rep *RecoverReport) {
 //     row says its transfer did not require it (MarkAsReceived): the row
 //     that said so is lost, and without the mark, whole and readable, the
 //     requirement is not known;
-//   - at an import receiver, its path is not known: a naming rule that uses
-//     the path's parts finds one missing, and the file is held.
+//   - at an import receiver, its path is not known: while a job of the
+//     receiver has not ended the file is not taken in at all, since the job
+//     hands it in again with its path (importWillHandIn); with none left, a
+//     naming rule that uses the path's parts finds one missing, and the file
+//     is held.
 func (p *Pipeline) takeInAgain(ctx context.Context, e incoming.Entry, l landed, rcv tenant.Receiver, rep *RecoverReport) {
 	l.told.RequireDeidentified = l.releasedFrom == "" && rcv.Type == tenant.ReceiverJob && !p.area.MarkedAsReceived(e.Path)
 	p.takingIn(e, rep)

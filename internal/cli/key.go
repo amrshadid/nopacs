@@ -38,9 +38,10 @@ func (a *app) newKey() *cobra.Command {
 		`A key is a credential held by a person or a system. A key has no rights of its
 own: grants give it roles (see "nopacs grant"). Only the local operator may
 reinstate the keys a restore suspended. A key's secret is shown once, when it
-is made or rotated, and cannot be shown again.`,
+is made or rotated, and cannot be shown again. "key blocks" lists the
+addresses and keys blocked for failed calls, and "key unblock" lifts one.`,
 		a.newKeyCreate(), a.newKeyList(), a.newKeyShow(), a.newKeyRevoke(), a.newKeyRotate(), a.newKeyExtend(), a.newKeySet(), a.newKeyReinstate(),
-		a.newKeyRequest(), a.newKeyRequests(), a.newKeyApprove(), a.newKeyRefuse())
+		a.newKeyRequest(), a.newKeyRequests(), a.newKeyApprove(), a.newKeyRefuse(), a.newKeyBlocks(), a.newKeyUnblock())
 }
 
 // keyDetails writes one key as labeled lines: its rules and its successor

@@ -5,6 +5,7 @@ package server
 import (
 	"math"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -205,5 +206,123 @@ func TestFailureTableHugeLimit(t *testing.T) {
 		if v.slow || v.blocked {
 			t.Errorf("limit %d: the first refusal gave %+v, want neither slowed nor blocked", limit, v)
 		}
+	}
+}
+
+// TestFailureTableListAndLift guards list and lift: list answers only the
+// blocks running, with when each started and ends; lift ends one block and
+// forgets its caller's count, so the caller's next failures count from
+// none, leaves every other block as it was, and reports false for a block
+// that ended or never ran; and a table full of blocks, then lifted and
+// blocked again many times, never holds more names in its queues than it
+// may, so a later block of a new caller still starts.
+func TestFailureTableListAndLift(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	tab := newFailureTable(3)
+	blockOf := func(who string, at time.Time) {
+		t.Helper()
+		for range 4 {
+			tab.fail(who, at, 2, time.Minute, time.Hour)
+		}
+		if b, _ := tab.blocked(who, at); !b {
+			t.Fatalf("%s is not blocked", who)
+		}
+	}
+	blockOf("a", now)
+	blockOf("b", now.Add(time.Minute))
+	got := tab.list(now.Add(2 * time.Minute))
+	if len(got) != 2 {
+		t.Fatalf("listed %+v, want a and b", got)
+	}
+	for _, l := range got {
+		want := now
+		if l.who == "b" {
+			want = now.Add(time.Minute)
+		}
+		if !l.since.Equal(want) || !l.until.Equal(want.Add(time.Hour)) {
+			t.Errorf("block %+v: want started %v, ending an hour later", l, want)
+		}
+	}
+	if got := tab.list(now.Add(time.Hour + 30*time.Second)); len(got) != 1 || got[0].who != "b" {
+		t.Errorf("after a's block ended, listed %+v, want only b", got)
+	}
+
+	b, ok := tab.lift("a", now.Add(2*time.Minute))
+	if !ok || !b.since.Equal(now) {
+		t.Fatalf("lift of a: %+v %v", b, ok)
+	}
+	if blocked, _ := tab.blocked("a", now.Add(2*time.Minute)); blocked {
+		t.Error("a is still blocked after its lift")
+	}
+	if blocked, _ := tab.blocked("b", now.Add(2*time.Minute)); !blocked {
+		t.Error("the lift of a lifted b")
+	}
+	// The count was forgotten: the failures counted while the block ran (a
+	// blocked address still has values of a key's form judged) do not
+	// carry over, so a failure after the lift is neither slowed nor a block.
+	at := now.Add(2 * time.Minute)
+	blockOf("c", at)
+	tab.fail("c", at, 2, time.Minute, time.Hour)
+	tab.fail("c", at, 2, time.Minute, time.Hour)
+	if _, ok := tab.lift("c", at); !ok {
+		t.Fatal("c not lifted")
+	}
+	if v := tab.fail("c", at, 2, time.Minute, time.Hour); v.slow || v.blocked {
+		t.Errorf("c's first failure after its lift: %+v, want its count started afresh", v)
+	}
+	if _, ok := tab.lift("a", now.Add(2*time.Minute)); ok {
+		t.Error("a second lift of a reported a block")
+	}
+	if _, ok := tab.lift("never", now); ok {
+		t.Error("a lift of a caller never blocked reported a block")
+	}
+	if _, ok := tab.lift("b", now.Add(2*time.Hour)); ok {
+		t.Error("a lift of a block that ended reported a block")
+	}
+
+	// Block and lift again and again: the queues never overflow.
+	for i := range 50 {
+		at := now.Add(time.Duration(3+i) * time.Minute)
+		who := floodAddress(7, i%4)
+		blockOf(who, at)
+		if _, ok := tab.lift(who, at); !ok {
+			t.Fatalf("round %d: %s not lifted", i, who)
+		}
+		if tab.blockOrder.size > 3 || tab.countOrder.size > 3 {
+			t.Fatalf("round %d: queues of %d and %d names, bound 3", i, tab.blockOrder.size, tab.countOrder.size)
+		}
+	}
+	end := now.Add(3 * time.Hour)
+	for _, who := range []string{"x", "y", "z"} {
+		blockOf(who, end)
+	}
+	if got := tab.list(end); len(got) != 3 {
+		t.Errorf("after the rounds, a full table lists %+v, want x, y and z", got)
+	}
+}
+
+// TestFIFORemove guards the removal of a name from a queue that has wrapped
+// around its ring: every copy goes, the others keep their order, and the
+// queue takes pushes up to its capacity again.
+func TestFIFORemove(t *testing.T) {
+	q := newFIFO(4)
+	for _, n := range []string{"a", "b", "c"} {
+		q.push(n)
+	}
+	q.pop()
+	q.push("b")
+	q.push("d") // the ring wrapped: b c b d
+	q.remove("b")
+	if q.size != 2 {
+		t.Fatalf("size %d after removing b, want 2", q.size)
+	}
+	q.push("e")
+	q.push("f")
+	var got []string
+	for q.size > 0 {
+		got = append(got, q.pop())
+	}
+	if strings.Join(got, " ") != "c d e f" {
+		t.Errorf("order %v, want c d e f", got)
 	}
 }

@@ -320,7 +320,8 @@ size:
 	done
 
 # The outside check of internal/secret: scripts/check/seal.py opens what Go
-# sealed and seals what Go then opens. -count=1 so a cached pass is never
+# sealed and seals what Go then opens, and opens a value a key rotation
+# sealed again. -count=1 so a cached pass is never
 # reported for a Python that changed. The test skips only when the variable is
 # unset; this target always sets it, so here the check runs or fails, and an
 # empty PYTHON or an interpreter that is not there fails before the test.
@@ -329,6 +330,7 @@ check-seal:
 	@test -n "$(PYTHON)" || { echo "check-seal: PYTHON is empty; name an interpreter that has the cryptography package" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-seal: no interpreter $(PYTHON)" >&2; exit 1; }
 	NOPACS_CHECK_SEAL_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -run '^TestSealOpensInPython$$' ./internal/secret
+	NOPACS_CHECK_SEAL_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -run '^TestResealedValueOpensInPython$$' ./internal/keyrotate
 
 # The outside check of internal/secret's backup format:
 # scripts/check/backup-cipher.py derives the keys with hmac and hashlib,
@@ -472,7 +474,8 @@ check-transcode:
 
 .PHONY: check-media
 # DICOM media checked outside nopacs: a file-set that "download --layout
-# media" writes is read by pydicom's FileSet and dcmtk's dcmdump, appended to
+# media" writes is read by pydicom's FileSet and dcmtk's dcmdump (and by
+# dcm4che's dcmdir -l when DCM4CHE names its bin directory), appended to
 # by dcmmkdir +A, and, with --media-syntax explicit, indexed whole by
 # dcmmkdir -Pgp (the same files as stored claim no profile and dcmmkdir
 # refuses them); file-sets made by dcmmkdir and pydicom's dicomdirtests (the
@@ -482,8 +485,8 @@ check-transcode:
 check-media:
 	@test -n "$(PYTHON)" || { echo "check-media: PYTHON is empty; name an interpreter with pydicom" >&2; exit 1; }
 	@test -n "$(PYDICOM_CORPUS)" || { echo "check-media: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
-	NOPACS_CHECK_MEDIA_PYTHON="$(PYTHON)" NOPACS_DCMTK="$(DCMTK)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^(TestMediaSetsWithOutsideTools|TestExplicitMediaSetIsAcceptedByTheGeneralPurposeProfile)$$' ./internal/cli/download
-	NOPACS_DCMTK="$(DCMTK)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestFileSetsMadeByOutsideToolsImport$$' ./internal/dirimport
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_CHECK_MEDIA_PYTHON="$(PYTHON)" NOPACS_DCMTK="$(DCMTK)" $(if $(DCM4CHE),NOPACS_DCM4CHE="$(DCM4CHE)") NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^(TestMediaSetsWithOutsideTools|TestExplicitMediaSetIsAcceptedByTheGeneralPurposeProfile)$$' ./internal/cli/download
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestFileSetsMadeByOutsideToolsImport$$' ./internal/dirimport
 
 .PHONY: check-qr
 check-qr:
@@ -559,13 +562,19 @@ check-install-systemd:
 # (http://KEY:SECRET@HOST:PORT/BUCKET, such as a test server of s3-up) adds
 # an S3 storage. Needs dcmtk, curl, shasum and the tag in this
 # clone.
-UPGRADE_FROM ?= v0.1.0-rc.1
-.PHONY: check-upgrade
+UPGRADE_FROM ?= v0.1.0-rc.2
+.PHONY: check-upgrade check-upgrade-first
 check-upgrade:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-upgrade: no interpreter $(PYTHON)" >&2; exit 1; }
 	"$(PYTHON)" scripts/check/upgrade.py --go "$(GO)" --dcmtk "$(DCMTK)" --tag "$(UPGRADE_FROM)" \
 		$(if $(PROVE_POSTGRES),--postgres "$(PROVE_POSTGRES)" --psql "$(PROVE_PSQL)") \
 		$(if $(UPGRADE_S3),--s3 "$(UPGRADE_S3)")
+
+# The same upgrade from the first published version, which a site may still
+# run: its schema is older than the latest one's, so it takes more migrations.
+UPGRADE_FIRST ?= v0.1.0-rc.1
+check-upgrade-first:
+	@$(MAKE) --no-print-directory check-upgrade UPGRADE_FROM="$(UPGRADE_FIRST)"
 
 # A second server that takes over an installation on Postgres whose host is
 # lost (scripts/check/standby.py): two Postgres servers of its own in Docker,
@@ -1529,7 +1538,7 @@ PG_URL        = postgres://postgres:$(PG_PASSWORD)@127.0.0.1:$(PG_PORT)/nopacs_t
 PG_INNER_URL  = postgres://postgres:$(PG_PASSWORD)@127.0.0.1:5432/nopacs_test?sslmode=disable
 pg-running    = [ -n "$$($(DOCKER) ps -q --filter 'name=^/$(PG_CONTAINER)$$' 2> /dev/null)" ]
 
-.PHONY: pg-up pg-down test-postgres outside-postgres
+.PHONY: pg-up pg-down test-postgres test-postgres-packages outside-postgres
 
 # Ready means answering on TCP: during its first start the image runs a
 # server on its Unix socket only, then restarts it, so pg_isready on the
@@ -1578,6 +1587,32 @@ test-postgres:
 	echo "the reception end to end on Postgres: the pipeline, and serve with a study from storescu"; \
 	NOPACS_TEST_POSTGRES="$$url" NOPACS_REQUIRE_POSTGRES=1 NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" \
 		$(GO) test -race -count=1 -v -run '^(TestStudyIsArchivedOnPostgres|TestAStudyIsArchivedThroughServe)$$' ./internal/receive ./internal/servecmd
+
+# The tests outside the drivers that run on Postgres too when
+# NOPACS_TEST_POSTGRES is set: whole packages whose suites run once per
+# database (backups, rebuilds, corrections, key rotation, imports, search,
+# the audit seal, the leak tests), and the named Postgres tests of the
+# reception and of serve, whose packages are too long to run whole twice.
+# Without this target they ran nowhere: every other job leaves the address
+# unset, so they skipped. No race detector: their SQLite runs are raced in
+# the race job, and this run proves the second database, not the scheduling.
+POSTGRES_PACKAGES = ./internal/auditseal ./internal/backup ./internal/correct \
+	./internal/dirimport ./internal/keyrotate ./internal/leaktest \
+	./internal/query ./internal/rebuild ./internal/search
+POSTGRES_NAMED = TestDefaceRuleModeWinsOverTheTenantsAndTheEventCountsIt|TestRestartLeavesALiveSendUnitOnPostgres|TestServeRefusesAnEarlierBuildMaster|$(shell sed -n 's/^func \(Test[A-Za-z0-9_]*\)(t \*testing\.T).*/\1/p' internal/receive/recover_decisions_test.go internal/receive/recover_lost_test.go | paste -sd'|' -)
+test-postgres-packages:
+	@set -e; url="$${NOPACS_TEST_POSTGRES:-}"; \
+	if [ -z "$$url" ]; then \
+		$(docker-answers); \
+		$(pg-running) || { echo "test-postgres-packages: no Postgres: run make pg-up, or set NOPACS_TEST_POSTGRES" >&2; exit 2; }; \
+		url='$(PG_URL)'; \
+	fi; \
+	echo "NOPACS_REQUIRE_POSTGRES=1 $(GO) test -count=1 -timeout 45m $(POSTGRES_PACKAGES)"; \
+	NOPACS_TEST_POSTGRES="$$url" NOPACS_REQUIRE_POSTGRES=1 NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" \
+		$(GO) test -count=1 -timeout 45m -v $(POSTGRES_PACKAGES); \
+	echo "the named Postgres tests of the reception and of serve"; \
+	NOPACS_TEST_POSTGRES="$$url" NOPACS_REQUIRE_POSTGRES=1 NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" \
+		$(GO) test -count=1 -timeout 30m -v -run '^($(POSTGRES_NAMED))$$' ./internal/receive ./internal/servecmd
 
 # The two outside checks of Postgres against the same database. With pg-up's
 # container, psql and pg_dump are the ones inside it, so their version is the
@@ -1665,7 +1700,7 @@ test-s3:
 		echo "test-s3: the reception end to end on $$s: the pipeline, and serve with a study from storescu"; \
 		NOPACS_TEST_S3="http://$(S3_KEY):$(S3_SECRET)@127.0.0.1:$$port/nopacs-test" NOPACS_REQUIRE_S3=1 \
 			NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" \
-			$(GO) test -race -count=1 -v -run '^(TestStudyIsArchivedOnS3|TestAStudyIsArchivedThroughServe)$$' ./internal/receive ./internal/servecmd; \
+			$(GO) test -race -count=1 -v -run '^(TestStudyIsArchivedOnS3|TestAStudyIsArchivedThroughServe|TestDownloadLinksThroughServe|TestAnS3PlaceIsReadBeforeItIsSaved|TestALiveServerOnS3IsSeenByARestore)$$' ./internal/receive ./internal/servecmd ./internal/api ./internal/backup; \
 	done
 
 # Each binary was built with CGO_ENABLED=0; this shows the Linux one is in

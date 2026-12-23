@@ -153,8 +153,8 @@ func silentPeer(t *testing.T) string {
 	return ln.Addr().String()
 }
 
-// TestADIMSESenderOverTLS guards a DIMSE sender's TLS connection (PS3.15
-// B.9): with the peer's authority in its CA file and the name the peer's
+// TestADIMSESenderOverTLS guards a DIMSE sender's TLS connection (TLS 1.2
+// at least, BCP 195): with the peer's authority in its CA file and the name the peer's
 // certificate is issued for, the handshake asks for that name (SNI) and the
 // study is stored; a certificate of another authority, or issued for
 // another name, fails as tls_failed with the certificate phrase; a peer

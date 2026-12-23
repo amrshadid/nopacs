@@ -30,6 +30,10 @@ func StudyLinkPath(tenantName, token string) string {
 // tenantWebPath returns the path of the DICOMweb root of the tenant named.
 func tenantWebPath(tenantName string) string { return "/tenants/" + tenantName + "/dicom-web" }
 
+// TenantWebPath returns the path of a tenant's DICOMweb root, which a webhook
+// names as the study's access endpoint.
+func TenantWebPath(tenantName string) string { return tenantWebPath(tenantName) }
+
 // newStudyLinkToken returns a link's token and the SHA-256 the tenant keeps
 // of it.
 func newStudyLinkToken() (string, tenant.SHA256) {

@@ -202,16 +202,21 @@ and take more room once archived.
 ## Pictures for masked keys
 
 A masked key, the kind given to an AI assistant
-([masked keys](mcp.md#what-masking-protects-and-what-it-does-not)), is drawn
-no picture of an image that may show a face and whose record holds no code
-`113102`: an MR or CT image whose Body Part Examined (0018,0015) names the
-head or the neck, or names no part at all, and a rendering of the head saved
-with no Modality or as OT or SC. The rule covers the pictures the server
-draws (the rendered and thumbnail resources, and so the MCP image tools); a
-masked key with a read grant can still retrieve the instance itself. The request is refused 403, naming why
-and what changes it, and the refusal is in the audit. A series whose body
-part names another part (CHEST, KNEE) is drawn as before, and a key that is
-not masked is drawn every picture.
+([masked keys](mcp.md#what-masking-protects-and-what-it-does-not)), is given
+neither a picture nor the pixels of an image that may show a face and whose
+record holds no code `113102`: an MR or CT image whose Body Part Examined
+(0018,0015) names the head or the neck, or names no part at all, and a
+rendering of the head saved with no Modality or as OT or SC. The rule covers
+every route that hands out pixels: the pictures the server draws (the
+rendered and thumbnail resources, and so the MCP image tools), and the
+instance as stored (a DICOMweb retrieve, its frames and bulk data, a
+download, a link, a package, a `ReadFiles` stream). The request is refused
+403, naming why and what changes it, and the refusal is in the audit; a
+retrieve of several instances leaves the image out and says so, and a
+package lists it as left out
+([what the assistant is shown](mcp.md#what-the-assistant-is-shown)). A
+series whose body part names another part (CHEST, KNEE) is given as before,
+and a key that is not masked is given every image.
 
 Turning defacing on removes the face from head series as they arrive, and
 their pictures are drawn from then on; series archived before keep their
@@ -315,6 +320,16 @@ face's surface where an affine fit of an adult template places it:
   proves that it can for every head. One it misses would be recorded as defaced
   with its face left, and with part of its brain filled. Check how a scanner
   records the patient position before relying on defacing.
+- **The evidence is a sample.** The engine was checked on 30 public series
+  (28 defaced) from IXI, CQ500 and OpenNeuro, with a second look at 11 more MR
+  and 42 more CT, on one computer. Faces were judged by a stand-in for
+  recognition (a face detector on rendered surfaces), not by people or
+  photographs. On MR the brain was judged by HD-BET; on CT, which HD-BET does
+  not take, by a rougher stand-in mask, so "no brain voxel changed" is weaker
+  evidence on CT. The mask keeps 12 mm from the template's brain on thin CT,
+  and the most a real brain needed in that sample was 11.0 mm, on one
+  pathological scan: a CT whose brain lies farther out could have a brain
+  voxel changed. Children's heads were not in the sample.
 - **Pictures out of order.** A program that gave a series' pictures to its
   positions in another order (by file name: 1, 10, 11, 2) leaves slices that do
   not follow each other, and the series is refused; on 41 public scans put in

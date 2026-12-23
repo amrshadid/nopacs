@@ -22,9 +22,9 @@ import (
 // search table: the keys of an IMAGE query on an attribute that table holds
 // and the series' metadata line does not (Image Type, Acquisition Number),
 // read one search a series. Each image is then matched on its own values,
-// a single value matching any value of a multi-valued attribute (PS3.4
-// C.2.2.2.1, applied to each value of the attribute), and answered with
-// them, rather than every image answered unmatched (FF01).
+// a single value matching any value of a multi-valued attribute, and
+// answered with all of them (PS3.4 C.2.2.3), rather than every image
+// answered unmatched (FF01).
 type imageValues struct {
 	// keys are those keys' keywords by tag; none for a query without one.
 	keys map[uint32]string

@@ -95,7 +95,7 @@ func (x *webRequest) metadata(ctx context.Context) error {
 // the one instance when only is not nil, and returns how many it wrote.
 func (x *webRequest) seriesMetadata(ctx context.Context, s tenant.CatalogSeries, only *tenant.SeriesInstance, write func(string) error) (int, error) {
 	path := pathOf(s)
-	src, closeSrc, err := x.c.metadataSource(ctx, x.p, x.tenant, s, path, x.stores)
+	src, closeSrc, err := x.c.metadataSource(ctx, x.p, x.tenant, s, path, x.stores, x.d.Masked())
 	if err != nil {
 		return 0, err
 	}

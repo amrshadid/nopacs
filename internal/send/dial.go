@@ -218,7 +218,7 @@ func dialAssociation(ap netip.AddrPort, timeout time.Duration, cfg *tls.Config) 
 // tlsConfig returns the TLS configuration of a sender's connections: the
 // peer verified against the authorities of t's CA file, or the system roots
 // when it names none (a stow sender), for t's server name or host; the
-// client certificate shown when t names one (PS3.15 B.9, BCP 195). Each file
+// client certificate shown when t names one (TLS 1.2 at least, BCP 195). Each file
 // is a name in the tenant's TLS directory dir; a name with a path in it is
 // refused, though the store refuses it first.
 func tlsConfig(dir string, t *tenant.SenderTLS, host string) (*tls.Config, error) {

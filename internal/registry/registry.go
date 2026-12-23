@@ -165,7 +165,9 @@ type Config struct {
 	// Interval is how often every tenant is checked, and the registry
 	// reconciled with the master, after Start.
 	Interval time.Duration
-	// OpenTimeout is the deadline of one tenant's open and ping.
+	// OpenTimeout is the deadline of one tenant's open and ping; a
+	// creation's open may take longer when its request allows it
+	// (createOpenBound).
 	OpenTimeout time.Duration
 	// MigrateTimeout is the deadline of one tenant's migration, which starts
 	// once its database answers. A large tenant's migration may take far
@@ -336,6 +338,9 @@ type entry struct {
 	// holdWrite is set by Create while it opens the tenant: the state write
 	// that settles the creation is its own, with the request's entry.
 	holdWrite bool
+	// openBound is the deadline of the open Create runs, when longer than
+	// Config.OpenTimeout (createOpenBound); zero otherwise.
+	openBound time.Duration
 	// readOnly is the read-only state the tenant is held in (moved or
 	// fenced; "" for none), with its reason: read from the master's row
 	// at registration, set by SetHandoff and by a fence check. A database

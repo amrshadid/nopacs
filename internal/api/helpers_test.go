@@ -370,6 +370,9 @@ type env struct {
 	// switches is the switch runner the handlers are given, which a test
 	// sets (testSwitches).
 	switches testSwitches
+	// blocks is the server's blocks of failed calls the handlers are given,
+	// which a test fills (testBlocks).
+	blocks testBlocks
 	// reports is what the handlers are told of storages beyond the
 	// database (testReports).
 	reports testReports
@@ -485,7 +488,7 @@ func (e *env) serve() {
 	h, err := api.New(api.Config{ReadCounts: e.readCounts(), Access: e.access, Registry: e.registry, Master: e.faulty, NewID: e.newTenantID, Log: e.logger, Settings: e.known, Keys: e.keys, Now: e.now,
 		Incoming: e.parts, Headers: e.parts, HeldFiles: e.parts, Receivers: e.parts, Feeds: e.feeds, Installation: testInstallation,
 		Corrections: e.engines, ReplaceSources: testReplaceSources{e}, Handoffs: &e.handoffs, Switches: &e.switches, StorageReports: &e.reports,
-		Holds: e.holdWriter,
+		Holds: e.holdWriter, Blocks: &e.blocks,
 		SealPause: func(context.Context) (func(), error) {
 			e.sealPauses.Add(1)
 			return func() { e.sealPauses.Add(-1) }, nil

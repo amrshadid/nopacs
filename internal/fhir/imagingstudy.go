@@ -49,6 +49,25 @@ const (
 	// written with: ImagingStudy.series.modality is required (1..1), and
 	// DICOM's "OT" (Other, PS3.3 C.7.3.1.1.1) says nothing more than that.
 	OtherModality = "OT"
+	// EndpointConnectionSystem is the code system of an Endpoint's
+	// connectionType (FHIR 4.0.1 Endpoint.connectionType, example binding
+	// to the endpoint-connection-type value set).
+	EndpointConnectionSystem = "http://terminology.hl7.org/CodeSystem/endpoint-connection-type"
+	// EndpointConnectionDICOMweb is the connection type of a DICOMweb
+	// WADO-RS service, the one that serves a study's instances and frames.
+	EndpointConnectionDICOMweb = "dicom-wado-rs"
+	// EndpointPayloadSystem is the code system of an Endpoint's
+	// payloadType (FHIR 4.0.1 Endpoint.payloadType, example binding to the
+	// endpoint-payload-type value set).
+	EndpointPayloadSystem = "http://terminology.hl7.org/CodeSystem/endpoint-payload-type"
+	// EndpointPayloadAny says the endpoint serves any payload: payloadType
+	// is required (1..*), and a WADO-RS root serves DICOM objects, metadata
+	// and renderings rather than one document type a code of that value set
+	// could name.
+	EndpointPayloadAny = "any"
+	// endpointID is the id of the contained Endpoint that
+	// ImagingStudy.endpoint refers to as "#dicomweb".
+	endpointID = "dicomweb"
 	// maxUnsignedInt is the largest FHIR unsignedInt (FHIR 4.0.1 datatypes:
 	// a 32-bit signed integer that is not negative); an instance number
 	// past it is left out.
@@ -130,6 +149,11 @@ type Study struct {
 	// totals, which name no value.
 	SeriesLeftOut    int
 	InstancesLeftOut int64
+	// DICOMwebBase is the absolute URL of the tenant's DICOMweb root, which
+	// the resource names as its study access endpoint so a FHIR client can
+	// fetch the images; empty names none, and the resource is then what it
+	// was without the field.
+	DICOMwebBase string
 }
 
 // Series is one series of a Study.
@@ -193,18 +217,38 @@ type (
 		NumberOfInstances int64          `json:"numberOfInstances"`
 		Instance          []instanceJSON `json:"instance,omitempty"`
 	}
+	codeableConcept struct {
+		Coding []coding `json:"coding"`
+	}
+	// endpointJSON is a contained Endpoint (FHIR 4.0.1 Endpoint: status,
+	// connectionType, payloadType and address are required).
+	endpointJSON struct {
+		ResourceType   string            `json:"resourceType"`
+		ID             string            `json:"id"`
+		Status         string            `json:"status"`
+		ConnectionType coding            `json:"connectionType"`
+		PayloadType    []codeableConcept `json:"payloadType"`
+		Address        string            `json:"address"`
+	}
+	resourceRef struct {
+		Reference string `json:"reference"`
+	}
 	imagingStudy struct {
-		ResourceType string       `json:"resourceType"`
-		Identifier   []identifier `json:"identifier"`
-		Status       string       `json:"status"`
-		Modality     []coding     `json:"modality,omitempty"`
+		ResourceType string         `json:"resourceType"`
+		Contained    []endpointJSON `json:"contained,omitempty"`
+		Identifier   []identifier   `json:"identifier"`
+		Status       string         `json:"status"`
+		Modality     []coding       `json:"modality,omitempty"`
 		// Subject is the Patient the study is of: FHIR names the element
 		// ImagingStudy.subject (1..1), whatever the archive calls the level.
-		Subject           reference    `json:"subject"`
-		Started           string       `json:"started,omitempty"`
-		NumberOfSeries    int          `json:"numberOfSeries"`
-		NumberOfInstances int64        `json:"numberOfInstances"`
-		Series            []seriesJSON `json:"series,omitempty"`
+		Subject reference `json:"subject"`
+		Started string    `json:"started,omitempty"`
+		// Endpoint is the study's access endpoint (ImagingStudy.endpoint,
+		// 0..*), which applies to every series that names none of its own.
+		Endpoint          []resourceRef `json:"endpoint,omitempty"`
+		NumberOfSeries    int           `json:"numberOfSeries"`
+		NumberOfInstances int64         `json:"numberOfInstances"`
+		Series            []seriesJSON  `json:"series,omitempty"`
 	}
 )
 
@@ -231,6 +275,17 @@ func ImagingStudy(s Study, withInstances bool) ([]byte, error) {
 		// The series left out are counted: a count names no value.
 		NumberOfSeries:    len(s.Series) + s.SeriesLeftOut,
 		NumberOfInstances: s.InstancesLeftOut,
+	}
+	if base := strings.TrimRight(s.DICOMwebBase, "/"); base != "" {
+		// Contained, so the resource stands alone: a receiving FHIR server
+		// needs no Endpoint of its own to resolve the reference. One
+		// endpoint at the study applies to all its series (ImagingStudy.endpoint),
+		// so no series names one.
+		r.Contained = []endpointJSON{{ResourceType: "Endpoint", ID: endpointID, Status: "active",
+			ConnectionType: coding{System: EndpointConnectionSystem, Code: EndpointConnectionDICOMweb},
+			PayloadType:    []codeableConcept{{Coding: []coding{{System: EndpointPayloadSystem, Code: EndpointPayloadAny}}}},
+			Address:        base}}
+		r.Endpoint = []resourceRef{{Reference: "#" + endpointID}}
 	}
 	if s.UID != "" {
 		r.Identifier = append(r.Identifier, identifier{Use: "official", System: StudyIdentifierSystem, Value: "urn:oid:" + s.UID})

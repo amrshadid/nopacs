@@ -33,10 +33,20 @@ through more than the one that made the file (loosens_lower_layer: it would need
 the original, which de-identified data does not keep); an element the newer
 version would shift or look up that the older one left, or would hash or remap
 when the older one did not keep it as received (deid_failed/rerun_needs_original;
-a value kept as received is hashed or remapped under the tenant's keys); a
-version with pixel rules; a version that would change an image's pixels, such
-as one that clears an overlay embedded in them which the older version kept
-(deid_failed/rerun_pixel_changed); a file a hold covers (held_by_hold); a file another
+a value kept as received is hashed or remapped under the tenant's keys). A
+version with pixel rules, or one that clears an overlay embedded in the pixels
+which the older version kept, changes an image as a reception under it would,
+over pixels archived as received, its pixel rules stacked over the tenant's base;
+when it has a pixel rule, even one that changes nothing, it is refused for an image
+whose older version has pixel rules too or whose record says one filled it
+(deid_failed/rerun_pixel_rules), whose series was defaced or which a correction
+rewrote (deid_failed/rerun_pixels_not_original), whose pixel rule reads an element
+the older version changed (deid_failed/rerun_pixel_conditions), or whose fill would
+write it uncompressed (deid_failed/rerun_catalog_element). A new revision keeps the
+defacing record of a defaced image and the Clean Pixel Data record of an image
+filled at reception; a defaced image whose series names no defacing method is
+refused (deid_failed/rerun_defacing_record).
+Also refused: a file a hold covers (held_by_hold); a file another
 correction not ended holds (held_by_correction): a relabel or an edit keeps its
 target until it is purged, so a re-run straight after one rewrites none of its
 files and ends partial; purge it ("correction purge", or wait for its grace

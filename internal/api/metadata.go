@@ -117,7 +117,7 @@ func (s metadataService) GetSeriesMetadata(ctx context.Context, req *v1.GetSerie
 	stores := c.newReadStores(p, req.GetTenant())
 	defer stores.Close()
 	if len(held) > 0 {
-		src, _, err := c.metadataSource(ctx, p, req.GetTenant(), series, path, stores)
+		src, _, err := c.metadataSource(ctx, p, req.GetTenant(), series, path, stores, d.Masked())
 		if err != nil {
 			return nil, c.failIn(d, st, err)
 		}
@@ -200,7 +200,7 @@ func (s metadataService) GetInstanceMetadata(ctx context.Context, req *v1.GetIns
 	// served it, a replica among them when the primary could not.
 	stores := c.newReadStores(p, req.GetTenant())
 	defer stores.Close()
-	src, _, err := c.metadataSource(ctx, p, req.GetTenant(), series, path, stores)
+	src, _, err := c.metadataSource(ctx, p, req.GetTenant(), series, path, stores, d.Masked())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -223,8 +223,9 @@ func (s metadataService) GetInstanceMetadata(ctx context.Context, req *v1.GetIns
 // the function that ends it. The storages are those of stores, which the
 // caller closes; nil gives the source storages of its own, closed by the
 // function returned. A storage that cannot be opened is the server's or the
-// storage's, as the opener says, met at the first read.
-func (c *core) metadataSource(ctx context.Context, p tenant.Pipeline, tenantName string, series tenant.CatalogSeries, path label.Path, stores *checkedread.Stores) (*metaSource, func(), error) {
+// storage's, as the opener says, met at the first read. masked says the
+// headers are answered to a masked key (metaSource.masked).
+func (c *core) metadataSource(ctx context.Context, p tenant.Pipeline, tenantName string, series tenant.CatalogSeries, path label.Path, stores *checkedread.Stores, masked bool) (*metaSource, func(), error) {
 	limit, err := c.values().HeaderLimit(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -240,7 +241,7 @@ func (c *core) metadataSource(ctx context.Context, p tenant.Pipeline, tenantName
 	}
 	file := stores.Source(checkedread.Object{Storage: series.Storage, Key: key, SeriesUID: series.SeriesUID, Path: path})
 	src := &metaSource{store: file.Store(), stores: stores, storage: series.Storage, seriesUID: series.SeriesUID,
-		tenant: tenantName, path: path, key: key, limit: limit}
+		tenant: tenantName, path: path, key: key, limit: limit, masked: masked}
 	return src, end, nil
 }
 

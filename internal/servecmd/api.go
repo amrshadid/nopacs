@@ -320,6 +320,7 @@ func APIServices(d Deps) (Built, error) {
 		Holds:    work.HoldWriter,
 		Webhooks: webhookDeliveries{hooks},
 		Nodes:    nodeClients{s: senders, keys: d.Keys, log: d.Log},
+		Blocks:   apiBlocks(d.Blocks),
 		TLSDir:   func(tenantName string) string { return installation.TLSDir(d.DataDir, tenantName) },
 		// A switch request runs through the tenant's switcher, made when
 		// its reception pipeline starts; none yet is answered as the
@@ -567,4 +568,14 @@ func tenantAreas(dataDir string) func(name string) []registry.Area {
 				Note:  "to give them to the new tenant on purpose, move them back once it is made"},
 		}
 	}
+}
+
+// apiBlocks returns b as the API's Blocks, or nil for none, so a missing
+// table reaches the API as no tables at all and never as a nil pointer
+// inside an interface.
+func apiBlocks(b *server.Blocks) api.Blocks {
+	if b == nil {
+		return nil
+	}
+	return b
 }

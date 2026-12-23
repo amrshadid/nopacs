@@ -86,15 +86,22 @@ func TestAnswersAreBounded(t *testing.T) {
 	ctx := context.Background()
 	var mode atomic.Value
 	mode.Store("")
+	// answered counts the requests given the oversized answer: for an
+	// upload, only one whose body arrived whole. A request the SDK repeats
+	// because the network failed under it is not one of them, so the check
+	// below can ask for exactly one.
+	var answered atomic.Int64
 	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		switch mode.Load().(string) {
 		case "listing":
 			if r.Method == http.MethodGet {
+				answered.Add(1)
 				writeHuge(w, 0, `<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>`, `</Key></Contents></ListBucketResult>`, huge)
 				return true
 			}
 		case "error":
 			if r.Method == http.MethodGet {
+				answered.Add(1)
 				writeHuge(w, 500, `<Error><Code>InternalError</Code><Message>`, `</Message></Error>`, huge)
 				return true
 			}
@@ -104,12 +111,19 @@ func TestAnswersAreBounded(t *testing.T) {
 				// an answer begun while the client still sends can break
 				// the connection under it, which the SDK sends again as a
 				// failure of the network, not of the answer.
-				_, _ = io.Copy(io.Discard, r.Body)
+				// A body cut short is the network's failure, not the
+				// answer's: the connection is dropped, as it would be, and
+				// the request is not counted as answered.
+				if n, err := io.Copy(io.Discard, r.Body); err != nil || n != 1 {
+					panic(http.ErrAbortHandler)
+				}
+				answered.Add(1)
 				writeHuge(w, 0, `<Error><Message>`, `</Message></Error>`, huge)
 				return true
 			}
 		case "headers":
 			if r.Method == http.MethodGet {
+				answered.Add(1)
 				w.Header().Set("Content-Length", fmt.Sprint(huge))
 				w.WriteHeader(500)
 				return true
@@ -120,6 +134,7 @@ func TestAnswersAreBounded(t *testing.T) {
 	for _, m := range []string{"listing", "error", "put", "headers"} {
 		mode.Store(m)
 		before := f.hits.Load()
+		answeredBefore := answered.Load()
 		f.mu.Lock()
 		seenBefore := len(f.seen)
 		f.mu.Unlock()
@@ -138,26 +153,15 @@ func TestAnswersAreBounded(t *testing.T) {
 		if grew > 48<<20 {
 			t.Errorf("%s: the heap grew by %d MiB for an answer of %d MiB", m, grew>>20, huge>>20)
 		}
+		// An answer too large is marked not retryable, so it is given once.
+		if n := answered.Load() - answeredBefore; n != 1 {
+			t.Errorf("%s: the oversized answer was given %d times, want 1: an answer that is too large is not retried", m, n)
+		}
+		// Any other request in the call is the SDK's repeat of a network
+		// failure under the fake (seen on 32-bit builds on a loaded machine),
+		// which it is right to try again.
 		if n := f.hits.Load() - before; n != 1 {
-			// Plainly: on a 32-bit build a second request was seen for some of
-			// these answers, and its cause is not known. This check used to
-			// fail on any second request; it now fails only when every
-			// attempt the SDK allows is used, which is what a retry of the
-			// answer's size would look like. A quiet repeat of one request
-			// is logged, not accepted as understood.
-			// An answer too large is never what the SDK repeats: the driver
-			// marks it not retryable, so were it repeated, every attempt
-			// the SDK allows would be used. A single repeat is the SDK's
-			// own answer to something else that went wrong in that one
-			// call (on a slow machine the connection read by a client in a
-			// hurry may break under the fake before its answer), which it
-			// is right to try again; the call still ends as the malformed
-			// answer it is, which is what is asserted above.
-			if n >= maxAttempts {
-				t.Errorf("%s: %d requests, every attempt the SDK allows: an answer that is too large is not retried", m, n)
-			} else {
-				t.Logf("%s: %d requests, %d of them retries by the SDK (the SDK's own repeat of a failure that was not the answer's size)", m, n, sdkRetries(f, seenBefore))
-			}
+			t.Logf("%s: %d requests, %d of them retries by the SDK after a failure that was not the answer's size", m, n, sdkRetries(f, seenBefore))
 		}
 		t.Logf("%s: heap grew by %d MiB", m, grew>>20)
 	}

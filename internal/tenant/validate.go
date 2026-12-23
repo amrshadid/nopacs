@@ -106,7 +106,7 @@ type Caller struct {
 	// person who uploaded can find the receptions of their own key.
 	KeyID string
 	// CertificateSHA256 is the SHA-256 of the DER of the certificate the
-	// caller proved itself with over mutual TLS (PS3.15 B.9), the leaf of a
+	// caller proved itself with over mutual TLS, the leaf of a
 	// chain the receiver verified against its client CA file, in lowercase
 	// hexadecimal; empty for a caller over plain TCP or without one. A
 	// rejection policy may name a caller by it: an AE title is a label any

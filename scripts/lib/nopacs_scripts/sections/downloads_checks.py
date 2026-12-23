@@ -207,6 +207,14 @@ def masked(p):
     """A masked key's package leaves out what was archived as received; a template naming an identifying attribute is refused."""
     anon = p.anon_refs["lab"][0].rsplit("/", 1)[0]
     refs = ["stuA", anon.split("/")[0]]
+    # The de-identified study's CT and MR images name no body part, so they may
+    # be slices of a head never defaced, whose pixels show the face: a masked
+    # key is refused them until the installation's admin allows such images on
+    # the tenant. The checks after it are of what was archived as received.
+    status, doc = p.api("DownloadService/CreatePackage", {"tenant": "lab", "references": [anon.split("/")[0]]}, p.masked)
+    p.result("masked: a de-identified study of CT and MR images that name no body part, never defaced, is refused for the face they can show",
+             status == 403 and "can show the face" in str(doc), "%s %s" % (status, str(doc)[:110]))
+    p.m("setting", "set", "deface.masked-pictures", "true", "--tenant", "lab")
     made, url = package(p, "masked", {"tenant": "lab", "references": refs}, p.masked)
     pk = made["package"]
     left = pk.get("leftOut", [])

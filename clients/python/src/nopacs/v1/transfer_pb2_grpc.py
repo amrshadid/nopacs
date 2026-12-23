@@ -84,7 +84,7 @@ class TransferServiceStub:
     in the source, its revision there and the job's id; the labels are left
     out for an instance the source archived as received, whose labels may be
     an original identifier. It holds no UID of the source and no original
-    identifier.
+    identifier. GetTransferProvenance reads it back.
 
     Access. A transfer needs admin on the source and writer on the target; the
     server checks both when the job is made and again each time it runs, and a
@@ -113,6 +113,11 @@ class TransferServiceStub:
                 '/nopacs.v1.TransferService/ListTransfers',
                 request_serializer=nopacs_dot_v1_dot_transfer__pb2.ListTransfersRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_transfer__pb2.ListTransfersResponse.FromString,
+                _registered_method=True)
+        self.GetTransferProvenance = channel.unary_unary(
+                '/nopacs.v1.TransferService/GetTransferProvenance',
+                request_serializer=nopacs_dot_v1_dot_transfer__pb2.GetTransferProvenanceRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_transfer__pb2.GetTransferProvenanceResponse.FromString,
                 _registered_method=True)
 
 
@@ -175,7 +180,7 @@ class TransferServiceServicer:
     in the source, its revision there and the job's id; the labels are left
     out for an instance the source archived as received, whose labels may be
     an original identifier. It holds no UID of the source and no original
-    identifier.
+    identifier. GetTransferProvenance reads it back.
 
     Access. A transfer needs admin on the source and writer on the target; the
     server checks both when the job is made and again each time it runs, and a
@@ -253,6 +258,33 @@ class TransferServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetTransferProvenance(self, request, context):
+        """GetTransferProvenance answers where instances of the tenant came from,
+        when a transfer put them there: for each of up to 1000 SOP Instance UIDs
+        of the tenant, the source tenant, the labels the instance had in the
+        source, its revision there and the job. The tenant is the target of the
+        transfers. A UID that has no provenance (the instance was received, not
+        transferred, or the archive does not hold it) is left out of the
+        answer, so the two are not told apart. A copy keeps the provenance it
+        had first: a later transfer that finds it held does not replace it.
+
+        A masked key, whether or not the tenant's mask is on, is answered only the
+        instances whose source archived them de-identified: an instance the
+        source archived as received has no labels to show, and its UID may be
+        an original value, so it is left out as an unknown one is.
+
+        Role: reader on the tenant.
+        Audit: one entry in the tenant's log, batched as every read is.
+        Errors: unauthenticated, permission denied (no grant; also a tenant that
+        does not exist, for a caller who may not list every tenant), invalid (no
+        UID, more than 1000, a UID that is not one), not found (a tenant that
+        does not exist, for a caller who may list every tenant), unavailable
+        (the tenant's database does not answer, or the tenant is not ready).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_TransferServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -270,6 +302,11 @@ def add_TransferServiceServicer_to_server(servicer, server):
                     servicer.ListTransfers,
                     request_deserializer=nopacs_dot_v1_dot_transfer__pb2.ListTransfersRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_transfer__pb2.ListTransfersResponse.SerializeToString,
+            ),
+            'GetTransferProvenance': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetTransferProvenance,
+                    request_deserializer=nopacs_dot_v1_dot_transfer__pb2.GetTransferProvenanceRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_transfer__pb2.GetTransferProvenanceResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -338,7 +375,7 @@ class TransferService:
     in the source, its revision there and the job's id; the labels are left
     out for an instance the source archived as received, whose labels may be
     an original identifier. It holds no UID of the source and no original
-    identifier.
+    identifier. GetTransferProvenance reads it back.
 
     Access. A transfer needs admin on the source and writer on the target; the
     server checks both when the job is made and again each time it runs, and a
@@ -418,6 +455,33 @@ class TransferService:
             '/nopacs.v1.TransferService/ListTransfers',
             nopacs_dot_v1_dot_transfer__pb2.ListTransfersRequest.SerializeToString,
             nopacs_dot_v1_dot_transfer__pb2.ListTransfersResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetTransferProvenance(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.TransferService/GetTransferProvenance',
+            nopacs_dot_v1_dot_transfer__pb2.GetTransferProvenanceRequest.SerializeToString,
+            nopacs_dot_v1_dot_transfer__pb2.GetTransferProvenanceResponse.FromString,
             options,
             channel_credentials,
             insecure,

@@ -125,7 +125,7 @@ type Reception struct {
 	// joins, as the caller proved by a look-up. A result an application
 	// derived from what it read (a segmentation, a structured report) names
 	// them so its study, references and frame of reference stay the source's
-	// (PS3.3 C.7.6.1.1.3, IHE RAD AI Results): the UID action leaves exactly
+	// (PS3.3 C.7.6.1.1.4, IHE RAD AI Results): the UID action leaves exactly
 	// these values as they are, but the file's own Series Instance UID,
 	// which it remaps so a result is a new series of the study; and none of
 	// them is a needle of the check after, since each is already the

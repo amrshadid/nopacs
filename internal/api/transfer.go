@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"math"
 	"strconv"
 
 	"google.golang.org/protobuf/proto"
@@ -11,6 +12,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -266,6 +268,53 @@ func (s transferService) GetTransfer(ctx context.Context, req *v1.GetTransferReq
 	}
 	c.done(d, st)
 	return &v1.GetTransferResponse{Transfer: transferMessage(tj)}, nil
+}
+
+// GetTransferProvenance answers where instances of the target came from.
+// For a masked key, whatever the tenant's mask says, an instance the source
+// archived as received (no labels recorded) is left out as an unknown UID
+// is: its UID in the target may be an original value, and answering
+// whether the target holds it would be a lookup of originals.
+func (s transferService) GetTransferProvenance(ctx context.Context, req *v1.GetTransferProvenanceRequest) (*v1.GetTransferProvenanceResponse, error) {
+	c := s.c
+	d, err := c.decision(ctx, nopacsv1connect.TransferServiceGetTransferProvenanceProcedure)
+	if err != nil {
+		return nil, err
+	}
+	_, st, err := c.inTenant(ctx, d, req.GetTenant(), nil)
+	if err != nil {
+		return nil, err
+	}
+	uids := req.GetSopInstanceUids()
+	if len(uids) == 0 {
+		return nil, c.failIn(d, st, invalid("sop_instance_uids", "is required"))
+	}
+	if err := tenant.ValidateTransferUIDs(uids); err != nil {
+		return nil, c.failIn(d, st, fieldOf("sop_instance_uids", err))
+	}
+	db, ok := st.(tenant.TransferTargets)
+	if !ok {
+		return nil, c.failIn(d, st, fault.New(fault.Internal, "api: the tenant's store keeps no transfer provenance"))
+	}
+	masked := d.Masked()
+	got, err := db.ReadTransferProvenance(ctx, uids)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	out := &v1.GetTransferProvenanceResponse{}
+	seen := make(map[string]bool, len(uids))
+	for _, u := range uids {
+		p, found := got[u]
+		if !found || seen[u] || masked && p.Path == (label.Path{}) {
+			continue
+		}
+		seen[u] = true
+		out.Provenance = append(out.Provenance, &v1.InstanceProvenance{SopInstanceUid: p.SOPInstanceUID, SourceTenantId: p.SourceTenantID,
+			PatientLabel: p.Path.Patient, StudyLabel: p.Path.Study, SeriesLabel: p.Path.Series, Revision: int32(min(p.Revision, math.MaxInt32)), //nolint:gosec // G115: bounded just here.
+			JobId: p.JobID})
+	}
+	c.done(d, st)
+	return out, nil
 }
 
 // ListTransfers answers a page of transfers.

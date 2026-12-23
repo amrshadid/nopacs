@@ -103,9 +103,10 @@ type webRequest struct {
 	// transcoded counts the instances the answer converted, by the
 	// transfer syntax they were converted into.
 	transcoded map[string]int
-	// headPictures is the tenant's deface.masked-pictures, read when a
-	// masked key's picture is first judged; nil before.
-	headPictures *bool
+	// pixels judges, for a masked key, the instances whose pixels the
+	// request would draw or hand out (pixelGateFor), made when first asked;
+	// nil before.
+	pixels *pixelGate
 	// link is the one study the request may read when it came by a study
 	// link, nil for a request by a key (bindLink).
 	link *linkedStudy

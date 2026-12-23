@@ -195,6 +195,26 @@ table is `transfer_provenance` in the target's database. An instance the target
 already held keeps the provenance it had first: a later transfer that finds it there
 does not replace it.
 
+To read it, ask the target tenant for the instances' SOP Instance UIDs in the
+target, up to 1000 at once:
+
+```sh
+nopacs transfer provenance lab2 UID1 UID2
+nopacs transfer provenance lab2 UID1 --json
+```
+
+For each instance that has provenance the answer gives the source tenant's id, the
+patient, study and series labels it had in the source (blank when the source
+archived it as received), its revision there and the source's transfer job, which
+`nopacs job show` describes on the source tenant. An instance with no provenance is
+left out of the answer, so an instance that was received, not transferred, is not
+told apart from one the tenant does not hold. The call needs the reader role on the
+target. A masked key, whether or not the tenant's mask is on, is answered only the instances
+the source archived de-identified; a source profile that retains UIDs (PS3.15 E.3.9)
+gives the target the original UID with labels, so such a row is answered too, as
+the catalog shows such series' UIDs to a masked key. The API's call is `GetTransferProvenance` of
+`TransferService`, and `nopacs mcp` reads it through `read_endpoints`.
+
 ## What is weak
 
 - A source that is very large is held in memory by a move's check that the source

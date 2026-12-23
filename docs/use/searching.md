@@ -694,9 +694,16 @@ their values withheld, and with their counts and sizes withheld too
 (`countsWithheld`): a patient that holds such a study is listed with no
 instance or byte totals, since they would count what the search leaves out
 (its studies are still listed, values withheld, so how many it has is not
-hidden). The tenant's own totals in its status (`nopacs status`) still
-count every series; they are not yet withheld from a masked key. Counts and facets over a masked key's rows are exact over
-the rows it may see.
+hidden). The tenant's own totals in its status (`nopacs status`) count every series, so a
+masked key is not answered them while the tenant's mask is off (or when the mask
+cannot be read): the counts of patients, studies, series and instances, each
+storage's use, each replica's series, the quota's use, the studies due to
+retention, the recalls and the throughput are answered as 0 with
+`countsWithheld` set (the command line prints "withheld"), and the pending
+deletes, unresolved corrections and findings are 0 with the status's own flag.
+What says how the tenant is set up (bounds, states, times) is kept. Once the
+mask is on, the totals are given, as the catalog's are. Counts and facets over
+a masked key's rows are exact over the rows it may see.
 
 Every such answer says rows may have been left out: `originalsMayBeOmitted` is
 `true` in the answer (and in `nopacs search --json`), `nopacs search` writes a

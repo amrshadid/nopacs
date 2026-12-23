@@ -1208,6 +1208,14 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked 
 | `--network` | stringArray |  | a network the key may be used from, such as 10.0.0.0/8 or 192.0.2.7; give it once per network (default: every network) |
 | `--role` | string |  | give this role instead of the one asked, never a higher one: reader, writer or operator |
 
+#### `nopacs key blocks`
+
+List the addresses and keys blocked for failed calls
+
+Usage: `nopacs key blocks`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_access`.
+
 #### `nopacs key create`
 
 Make a key and show it once
@@ -1379,6 +1387,14 @@ Show one key
 Usage: `nopacs key show <id>`
 
 In an assistant ([over MCP](../use/mcp.md)): the tool `read_access`.
+
+#### `nopacs key unblock`
+
+Lift the block of an address or a key before its time
+
+Usage: `nopacs key unblock <address | key-id>`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
 
 ### `nopacs licenses`
 
@@ -3621,6 +3637,14 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
 | `--all` | bool |  | fetch every item, page after page |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 
+#### `nopacs transfer provenance`
+
+Show where instances of a tenant came from, when a transfer put them there
+
+Usage: `nopacs transfer provenance <tenant> <sop-uid>...`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
+
 #### `nopacs transfer show`
 
 Show one transfer: where it goes, its step and how many instances are in each state
@@ -3932,7 +3956,7 @@ Usage: `nopacs-server backup restore FILE | --reconcile-only [flags]`
 | `--s3-endpoint` | stringArray |  | URL=URL: move an S3 endpoint the installation lists, and every S3 storage at it, to another, a copy's (repeatable) |
 | `--scratch-schema` | string |  | the Postgres schema the catalog of a tenant on Postgres is rebuilt in |
 | `--skip-object-check` | bool |  | do not ask each object the rebuilt catalog names for its size on its storage; run a scrub instead |
-| `--take-over` | bool |  | take a storage over even when its owner record names another installation or tenant, a later generation than the backup's (or the restored database's), or a record that database did not write there, or when it holds none where that database wrote one; for another installation's, only when its claim is known to be stale |
+| `--take-over` | bool |  | take a storage over even when its owner record names another installation or tenant, a later generation than the backup's (or the restored database's), or a record that database did not write there, or when it holds none where that database wrote one; for another installation's, only when its claim is known to be stale; it also skips the three-minute watch for a running server's liveness record |
 
 #### `nopacs-server backup verify`
 

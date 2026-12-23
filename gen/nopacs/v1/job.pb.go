@@ -50,7 +50,8 @@ const (
 	// deid job, every instance passed, some perhaps with a note; for an
 	// import, every file found has an outcome and none was quarantined,
 	// lost, failed, discarded, or skipped for a cause that may hide DICOM
-	// (unreadable, too large, a directory too wide).
+	// (unreadable, too large, a directory too wide (a dicomdir layout, or
+	// earlier versions)).
 	JobState_JOB_STATE_DONE JobState = 3
 	// Ended. Some instances were refused; every other one was sent. For a
 	// deid job: some did not pass. For an import: some files were
@@ -485,10 +486,9 @@ const (
 	// Its key (its values of the parts map_key_parts names) is not a row of
 	// the job's map; most often a study folder its source no longer lists.
 	ImportSkipCode_IMPORT_SKIP_CODE_UNMAPPED_STUDY ImportSkipCode = 3
-	// A directory holding more entries than the setting
-	// import.max-dir-entries, skipped whole without reading its files; it
-	// counts once, as one entry found. Raising the setting and retrying the
-	// job imports it.
+	// A directory holding more entries than import.max-dir-entries, recorded
+	// by earlier versions only (and by a dicomdir layout's directory wider
+	// than it); a directory of any width is now read in pages.
 	ImportSkipCode_IMPORT_SKIP_CODE_DIRECTORY_TOO_WIDE ImportSkipCode = 4
 	// A file or directory the server could not open or read through (no
 	// permission, an input or output error, removed while the unit ran).
@@ -5518,9 +5518,9 @@ type ImportFile struct {
 	// directory skipped whole.
 	SizeBytes int64 `protobuf:"varint,7,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
 	// More about it, in words for a person, from a fixed set of phrases the
-	// server has, such as "import.max-dir-entries" for a directory too wide;
-	// at most 256 bytes. Never the operating system's own text, which can
-	// repeat a path.
+	// server has, such as "import.max-dir-entries" for a directory too wide
+	// (a dicomdir layout, or earlier versions); at most 256 bytes. Never the
+	// operating system's own text, which can repeat a path.
 	Detail string `protobuf:"bytes,8,opt,name=detail,proto3" json:"detail,omitempty"`
 	// When it was listed.
 	Time *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=time,proto3" json:"time,omitempty"`

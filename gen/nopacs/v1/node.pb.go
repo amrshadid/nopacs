@@ -458,7 +458,7 @@ type DimseNode struct {
 	// called_ae_title.
 	CallingAeTitle string `protobuf:"bytes,4,opt,name=calling_ae_title,json=callingAeTitle,proto3" json:"calling_ae_title,omitempty"`
 	// The TLS settings; absent for plain TCP. A CA file is required with
-	// TLS (PS3.15 B.9).
+	// TLS.
 	Tls *SenderTls `protobuf:"bytes,5,opt,name=tls,proto3" json:"tls,omitempty"`
 	// The information model asked; unspecified is Study Root.
 	Model NodeModel `protobuf:"varint,6,opt,name=model,proto3,enum=nopacs.v1.NodeModel" json:"model,omitempty"`

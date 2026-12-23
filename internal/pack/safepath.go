@@ -25,13 +25,39 @@ import (
 // folder's name is shortened by what the rest of the path needs, and a later
 // member under the renamed folder has its file name shortened to fit.
 // Version 2 could give such a path a few bytes past the bound.
-const SafePathVersion = 3
+//
+// Version 4 keeps the letters and digits of every script instead of mapping
+// every non-ASCII character to "_" (the rules are at safeComponent4), and
+// finds collisions with Unicode's full case folding on the canonical form, as
+// APFS and NTFS compare names. Versions 1 to 3 give what they always gave.
+//
+// A package's member paths are made once, when it is planned, and stored
+// with it; a stored package is served from those paths and they are never
+// made again, so the version stored beside them names the rules that made
+// them and enters the package's entity tag. Version 4's results follow the
+// Unicode tables of the Go toolchain and golang.org/x/text the binary is
+// built with: a later toolchain may keep a letter assigned after Unicode 15
+// that an earlier one maps to "_", which changes only the paths of packages
+// planned after it.
+const SafePathVersion = 4
+
+// PathRules is a version of the rules of SafeComponent, SafePath and
+// UniquePaths, as a package stores it (SafePathVersion). Versions 1 to 3 are
+// one rule set, which maps every character outside [A-Za-z0-9._-] to "_";
+// version 4 and any version after it the current one. The zero value is the
+// current version.
+type PathRules int
+
+// unicode reports whether the rules keep letters of every script (version 4
+// and after).
+func (r PathRules) unicode() bool { return r <= 0 || r >= 4 }
 
 const (
-	// MaxComponentLen is the longest path component, in bytes. After mapping
-	// every component is ASCII, so bytes, UTF-16 units (the bound on APFS and
-	// NTFS, 255) and characters are the same count; 100 also keeps a name
-	// within ustar's name field, so a tar needs no pax block for it.
+	// MaxComponentLen is the longest path component, in bytes. A UTF-8 name
+	// never has fewer bytes than UTF-16 units, so the bound also keeps a name
+	// within the 255 units APFS and NTFS allow; an ASCII name of 100 bytes
+	// also fits ustar's name field, so a tar needs no pax block for it (a
+	// non-ASCII name always takes one, POSIX.1-2001 pax "path").
 	MaxComponentLen = 100
 	// MaxPathLen is the longest whole path, in bytes: Windows' MAX_PATH of 260
 	// leaves room for the folder a person extracts into.
@@ -51,7 +77,19 @@ var deviceNames = map[string]bool{
 }
 
 // SafeComponent turns any value into one path component that is safe to
-// extract on Linux, macOS and Windows:
+// extract on Linux, macOS and Windows, under the current rules
+// (SafePathVersion; they are described at safeComponent4).
+func SafeComponent(s string) string { return PathRules(SafePathVersion).Component(s) }
+
+// Component is SafeComponent under the rules of version r.
+func (r PathRules) Component(s string) string {
+	if r.unicode() {
+		return safeComponent4(s)
+	}
+	return safeComponent3(s)
+}
+
+// safeComponent3 is SafeComponent under versions 1 to 3:
 //
 //   - every character outside [A-Za-z0-9._-] becomes "_", which removes the
 //     Windows reserved characters (< > : " / \ | ? * and controls), "/" and
@@ -67,9 +105,7 @@ var deviceNames = map[string]bool{
 //     case (NUL, NUL.txt, COM1, COM¹) gets "_" in front;
 //   - the result is cut to MaxComponentLen bytes, keeping a final extension of
 //     one to seven characters, then the trailing-dot rule is applied again.
-//
-// The rules are those of SafePathVersion.
-func SafeComponent(s string) string {
+func safeComponent3(s string) string {
 	reserved := isDevice(s)
 	var b strings.Builder
 	for _, r := range s {
@@ -115,15 +151,23 @@ func isDevice(s string) bool {
 // SafePath joins components made safe by SafeComponent with "/". When the
 // path is longer than MaxPathLen the longest components are shortened one
 // byte at a time (the last keeps its extension) until it fits; it is an
-// error when it cannot.
+// error when it cannot. Under version 4 one character with its combining
+// marks is removed at a time instead of one byte, so no cut splits a
+// character or parts a letter from its marks. The rules are the current ones
+// (SafePathVersion).
 func SafePath(components ...string) (string, error) {
+	return PathRules(SafePathVersion).Path(components...)
+}
+
+// Path is SafePath under the rules of version r.
+func (r PathRules) Path(components ...string) (string, error) {
 	if len(components) == 0 {
 		return "", fmt.Errorf("pack: a path needs at least one component")
 	}
 	parts := make([]string, len(components))
 	total := len(components) - 1
 	for i, c := range components {
-		parts[i] = SafeComponent(c)
+		parts[i] = r.Component(c)
 		total += len(parts[i])
 	}
 	for total > MaxPathLen {
@@ -133,11 +177,20 @@ func SafePath(components ...string) (string, error) {
 				longest = i
 			}
 		}
-		if len(parts[longest]) <= 1 {
+		if !r.unicode() {
+			if len(parts[longest]) <= 1 {
+				return "", fmt.Errorf("pack: %d components cannot fit in %d bytes", len(parts), MaxPathLen)
+			}
+			parts[longest] = cutOne(parts[longest], longest == len(parts)-1)
+			total--
+			continue
+		}
+		if lastCluster(parts[longest]) == 0 {
 			return "", fmt.Errorf("pack: %d components cannot fit in %d bytes", len(parts), MaxPathLen)
 		}
-		parts[longest] = cutOne(parts[longest], longest == len(parts)-1)
-		total--
+		before := len(parts[longest])
+		parts[longest] = cutOneCluster(parts[longest], longest == len(parts)-1)
+		total -= before - len(parts[longest])
 	}
 	return strings.Join(parts, "/"), nil
 }
@@ -180,8 +233,16 @@ func noTrailingDot(s string) string {
 //     then "x" gives "x/y" and "x-2". Every later member under the renamed
 //     folder follows it.
 //
+// Under version 4 "ignoring case" is Unicode's full case folding of the
+// canonical form, so "É" and "é", "Ω" and "ω", "Straße" and "STRASSE" are one
+// name, as APFS (case-insensitive and normalization-insensitive) and NTFS
+// may see them; a shortened stem is cut between characters, never inside one
+// or between a letter and its marks. Versions 1 to 3 fold ASCII case only
+// (strings.ToLower), which is all their paths hold.
+//
 // The first of a set of colliding paths is unchanged, so the same input gives
-// the same output on every run. The rules are those of SafePathVersion.
+// the same output on every run. The rules are the current ones
+// (SafePathVersion).
 func UniquePaths(paths []string) []string { return UniquePathsAvoiding(nil, paths) }
 
 // UniquePathsAvoiding is UniquePaths for a set that shares its folder with
@@ -191,10 +252,26 @@ func UniquePaths(paths []string) []string { return UniquePathsAvoiding(nil, path
 // plain layout; the bag's tag files cannot collide, as its payload sits under
 // data/.
 func UniquePathsAvoiding(reserved, paths []string) []string {
+	return PathRules(SafePathVersion).UniqueAvoiding(reserved, paths)
+}
+
+// Unique is UniquePaths under the rules of version r.
+func (r PathRules) Unique(paths []string) []string { return r.UniqueAvoiding(nil, paths) }
+
+// UniqueAvoiding is UniquePathsAvoiding under the rules of version r.
+func (r PathRules) UniqueAvoiding(reserved, paths []string) []string {
+	fold := strings.ToLower
+	if r.unicode() {
+		fold = newNameFolder()
+	}
+	suffixed := suffixedBytes
+	if r.unicode() {
+		suffixed = suffixedClusters
+	}
 	dirs := make(map[string]string) // folded directory path, "a/b/" -> its spelling
 	taken := make(map[string]bool)  // folded full path of a file
-	for _, r := range reserved {
-		taken[strings.ToLower(r)] = true
+	for _, res := range reserved {
+		taken[fold(res)] = true
 	}
 	// used says a name is a file or a folder already, in any case.
 	used := func(folded string) bool { _, dir := dirs[folded+"/"]; return taken[folded] || dir }
@@ -203,7 +280,7 @@ func UniquePathsAvoiding(reserved, paths []string) []string {
 		comps := strings.Split(p, "/")
 		prefix, foldedPrefix := "", ""
 		for j := 0; j < len(comps)-1; j++ {
-			folded := foldedPrefix + strings.ToLower(comps[j])
+			folded := foldedPrefix + fold(comps[j])
 			foldedPrefix = folded + "/"
 			spelled, ok := dirs[foldedPrefix]
 			if !ok {
@@ -212,7 +289,7 @@ func UniquePathsAvoiding(reserved, paths []string) []string {
 				// within what the rest of this path leaves of MaxPathLen, so
 				// the longer folder never pushes the whole path past it.
 				rest := len(p) - (len(strings.Join(comps[:j+1], "/")))
-				for n := 2; taken[strings.ToLower(prefix+name)]; n++ {
+				for n := 2; taken[fold(prefix+name)]; n++ {
 					name = suffixed(comps[j], "-"+strconv.Itoa(n), MaxPathLen-len(prefix)-rest)
 				}
 				spelled = prefix + name + "/"
@@ -220,8 +297,8 @@ func UniquePathsAvoiding(reserved, paths []string) []string {
 				if name != comps[j] {
 					// The new name is a folder from now on, so a later file of
 					// that name is renamed instead of shadowing it.
-					if _, ok := dirs[strings.ToLower(spelled)]; !ok {
-						dirs[strings.ToLower(spelled)] = spelled
+					if _, ok := dirs[fold(spelled)]; !ok {
+						dirs[fold(spelled)] = spelled
 					}
 				}
 			}
@@ -234,24 +311,56 @@ func UniquePathsAvoiding(reserved, paths []string) []string {
 			name = suffixed(name, "", MaxPathLen-len(prefix))
 		}
 		cand := prefix + name
-		for n := 2; used(strings.ToLower(cand)); n++ {
+		for n := 2; used(fold(cand)); n++ {
 			cand = prefix + suffixed(name, "-"+strconv.Itoa(n), MaxPathLen-len(prefix))
 		}
-		taken[strings.ToLower(cand)] = true
+		taken[fold(cand)] = true
 		out[i] = cand
 	}
 	return out
 }
 
-// suffixed puts suffix before the last extension of name, shortening the stem
-// so the whole is at most limit bytes.
-func suffixed(name, suffix string, limit int) string {
-	stem, ext := name, ""
+// splitExt splits name before its last extension: a final dot part of at
+// most 8 bytes that is not the whole name.
+func splitExt(name string) (stem, ext string) {
 	if i := strings.LastIndexByte(name, '.'); i > 0 && len(name)-i <= 8 {
-		stem, ext = name[:i], name[i:]
+		return name[:i], name[i:]
 	}
+	return name, ""
+}
+
+// suffixedBytes puts suffix before the last extension of name, shortening the
+// stem by bytes so the whole is at most limit bytes (versions 1 to 3, whose
+// names are ASCII).
+func suffixedBytes(name, suffix string, limit int) string {
+	stem, ext := splitExt(name)
 	if over := len(stem) + len(suffix) + len(ext) - min(limit, MaxComponentLen); over > 0 {
 		stem = stem[:max(len(stem)-over, 1)]
 	}
 	return stem + suffix + ext
+}
+
+// suffixedClusters is suffixedBytes for names of any script: the stem is cut
+// between characters, a letter kept with its marks, and keeps at least its
+// first character. A cut name has the trailing-dot and device rules applied
+// again (finish4): "CONab.dcm" cut to "CON.dcm", or "qqqq.dddddddddd" (no
+// extension of at most 8 bytes) cut to "qqqq.", would otherwise be a device
+// or lose its dot on Windows. When the device prefix takes the name past the
+// bound, one more character is cut.
+func suffixedClusters(name, suffix string, limit int) string {
+	stem, ext := splitExt(name)
+	lim := min(limit, MaxComponentLen)
+	over := len(stem) + len(suffix) + len(ext) - lim
+	if over <= 0 {
+		return stem + suffix + ext
+	}
+	first := firstCluster(stem)
+	keep := max(clusterCut(stem, len(stem)-over), first)
+	for {
+		out := finish4(stem[:keep] + suffix + ext)
+		if len(out) <= lim || keep <= first {
+			return out
+		}
+		keep = max(lastCluster(stem[:keep]), first)
+	}
 }

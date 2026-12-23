@@ -67,7 +67,7 @@ import "nopacs/v1/job.proto";
 // in the source, its revision there and the job's id; the labels are left
 // out for an instance the source archived as received, whose labels may be
 // an original identifier. It holds no UID of the source and no original
-// identifier.
+// identifier. GetTransferProvenance reads it back.
 //
 // Access. A transfer needs admin on the source and writer on the target; the
 // server checks both when the job is made and again each time it runs, and a
@@ -133,6 +133,31 @@ service TransferService {
   // unavailable (the tenant's database does not answer, or the tenant is not
   // ready).
   rpc ListTransfers(ListTransfersRequest) returns (ListTransfersResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GetTransferProvenance answers where instances of the tenant came from,
+  // when a transfer put them there: for each of up to 1000 SOP Instance UIDs
+  // of the tenant, the source tenant, the labels the instance had in the
+  // source, its revision there and the job. The tenant is the target of the
+  // transfers. A UID that has no provenance (the instance was received, not
+  // transferred, or the archive does not hold it) is left out of the
+  // answer, so the two are not told apart. A copy keeps the provenance it
+  // had first: a later transfer that finds it held does not replace it.
+  //
+  // A masked key, whether or not the tenant's mask is on, is answered only the
+  // instances whose source archived them de-identified: an instance the
+  // source archived as received has no labels to show, and its UID may be
+  // an original value, so it is left out as an unknown one is.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, batched as every read is.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (no
+  // UID, more than 1000, a UID that is not one), not found (a tenant that
+  // does not exist, for a caller who may list every tenant), unavailable
+  // (the tenant's database does not answer, or the tenant is not ready).
+  rpc GetTransferProvenance(GetTransferProvenanceRequest) returns (GetTransferProvenanceResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 }
@@ -321,4 +346,47 @@ message ListTransfersResponse {
 
   // Pass it as page_token for the next page; empty after the last.
   string next_page_token = 2;
+}
+
+// GetTransferProvenanceRequest asks where instances came from.
+message GetTransferProvenanceRequest {
+  // The target tenant, by name. Required.
+  string tenant = 1;
+
+  // The SOP Instance UIDs, in the target, to look up: 1 to 1000, each valid.
+  repeated string sop_instance_uids = 2;
+}
+
+// InstanceProvenance is where one instance of the target came from. It holds
+// no UID of the source and no original identifier.
+message InstanceProvenance {
+  // The instance's SOP Instance UID in the target.
+  string sop_instance_uid = 1;
+
+  // The source tenant's id (not its name, which may change).
+  string source_tenant_id = 2;
+
+  // The label of the instance's patient in the source. Empty, with the
+  // study and series labels, for an instance the source archived as
+  // received, whose labels may be an original identifier.
+  string patient_label = 3;
+
+  // The label of its study in the source; empty as patient_label is.
+  string study_label = 4;
+
+  // The label of its series in the source; empty as patient_label is.
+  string series_label = 5;
+
+  // The instance's revision in the source when it was copied, 1 or more.
+  int32 revision = 6;
+
+  // The source's transfer job, which the source's JobService shows.
+  string job_id = 7;
+}
+
+// GetTransferProvenanceResponse answers where instances came from.
+message GetTransferProvenanceResponse {
+  // One entry for each UID that has provenance, in the order the UIDs were
+  // asked; a UID that has none is not listed.
+  repeated InstanceProvenance provenance = 1;
 }

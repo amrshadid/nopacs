@@ -49,6 +49,10 @@ type RecoverReport struct {
 	// ImportLetGo counts landed files of an import receiver with no row,
 	// removed: their import units hand them in again.
 	ImportLetGo int
+	// ImportWaits counts recorded files of an import receiver no row
+	// keeps, kept as they are while an import job of the receiver that
+	// has not ended hands them in again (importWillHandIn).
+	ImportWaits int
 	// TransferLetGo counts landed files of a receiver of type job with no
 	// row, removed: their transfer jobs, never told they were received,
 	// hand them in again.
@@ -135,6 +139,9 @@ type owed struct {
 //     type job is removed: those files are recorded before their job is
 //     answered (intakeAtOnce), so the job was never told it was received
 //     and hands it in again;
+//   - a recorded file with no row of an import receiver, one of whose
+//     import jobs has not ended, is kept as it is: the job hands it in
+//     again with its path, which this copy lost (importWillHandIn);
 //   - a landed file with no row that a release into no reception waits for
 //     (tenant.JudgeIncoming), whichever receiver it came to and whichever
 //     step held it, is checked again as a release of that record, by the
@@ -210,6 +217,8 @@ func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 	seen := make(map[[16]byte]bool, len(known))
 	var recheck, unkept, marks, unfinished, diverted []incoming.Entry
 	strangers, err := p.area.Scan(func(e incoming.Entry) error {
+		// Scan passes only entries whose ID is IDLength hex digits
+		// (incoming's validID), so the decode cannot fail.
 		var k [16]byte
 		_, _ = hex.Decode(k[:], []byte(e.ID))
 		o, isKnown := known[k]

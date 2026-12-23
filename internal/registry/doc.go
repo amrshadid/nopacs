@@ -51,8 +51,10 @@
 //
 // # Opening, checking, and their limits
 //
-// Every open runs under the tenant's own OpenTimeout, and its migration, once
-// the database answers, under MigrateTimeout (longer: a large tenant's may
+// Every open runs under the tenant's own OpenTimeout (a creation's open, of a
+// file it has just made, under the request's deadline when that is longer,
+// up to a bound; createOpenBound), and its migration, once the database
+// answers, under MigrateTimeout (longer: a large tenant's may
 // take minutes), at most MaxOpening at once. A tenant migrating is shown
 // upgrading, not unreachable. A migration that passes its bound is rolled
 // back and the tenant is failed with that reason, since trying again at the

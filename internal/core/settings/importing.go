@@ -31,9 +31,10 @@ const (
 	// ImportServerMaxUnits is the most import units of every tenant the
 	// server works at once (ParseImportServerMaxUnits). Installation-only.
 	ImportServerMaxUnits = "import.server-max-units"
-	// ImportMaxDirEntries is the most names one directory read by an import
-	// may hold (ParseMaxDirEntries). Installation-only, since it bounds the
-	// server's memory.
+	// ImportMaxDirEntries is the most names of one directory an import
+	// holds in memory at once (ParseMaxDirEntries): a wider directory is
+	// read a page of that many names at a time, each page one more pass
+	// over it. Installation-only, since it bounds the server's memory.
 	ImportMaxDirEntries = "import.max-dir-entries"
 )
 
@@ -48,8 +49,9 @@ const (
 	// (measured with Go 1.26 on 64-bit: 43 bytes for a 20-byte name, 227
 	// for a 200-byte one), per import unit, so 10,000,000 names are about
 	// 0.8 GiB of 60-byte names and up to 2.6 GiB of 255-byte ones, for
-	// each unit reading so wide a directory at once; 1,000 is the least
-	// any real tree needs.
+	// each unit reading a page that wide at once. A lower value skips no
+	// directory but costs more passes over a wide one, one per page, so
+	// 1,000 is the least allowed.
 	MinDirEntries = 1000
 	MaxDirEntries = 10000000
 )

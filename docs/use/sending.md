@@ -319,15 +319,31 @@ taken off that list, or marked, after.
   holds an instance under that UID. The copy it kept may be an earlier
   revision (a correction keeps an instance's UID and changes its bytes), or
   another sender's instance under that UID, such as the modality's original
-  when the profile keeps UIDs: check it with the peer. What is checked is the
-  revision of the stored file. When the stored file is the instance's first
-  revision, the job counts it as sent with a warning, lists it among the
-  warnings with that status (`--warnings`), and does not end partial for it;
-  an edit undone puts the first revision back, so its send counts so too, even
-  where the peer kept the edited copy. When the stored file is a later
-  revision, it stays refused, listed with that status and "which may be an
-  earlier revision: this revision did not reach it"; remove the old copy at
-  the peer, then retry the job's failures.
+  when the profile keeps UIDs: check it with the peer. What is checked is
+  whether a correction (a replace or an edit) ever changed the instance's
+  bytes, and the revision of the stored file. For an instance never
+  corrected, the job counts it as sent with a warning, lists it among the
+  warnings with that status (`--warnings`), and does not end partial for it.
+  For an instance ever corrected, at any revision, it counts as sent with a
+  warning only if this job, or a job it retries (up to ten back, to the same
+  sender), already sent that same revision; otherwise it stays refused,
+  listed with that status and "which may be an earlier revision: this
+  revision did not reach it": remove the old copy at the peer, then retry the
+  job's failures. That holds when an edit was undone too: the undo puts the
+  first revision's file back under the same UID, and a peer that took the
+  edited copy answers `0111` while it still holds it. The archive keeps the
+  record that an instance was corrected for the tenant's life, through an
+  undo and a purge. A database made before that record existed has it filled
+  in at its upgrade from the corrections it still holds; an edit published
+  and undone then is found, since its undo keeps the edited revision as
+  superseded. Two cases stay on the safe side, refused where the peer may in
+  fact hold this revision: a send the peer took whose progress was not yet
+  written when the server stopped is refused on its repeat for a corrected
+  instance, since the job has no record that it went (retry the job's
+  failures once the peer's copy is checked); and a transfer to another
+  tenant that keeps the UIDs carries no record of corrections with it, so
+  the target tenant counts a held copy of such an instance as a repeat, the
+  way it counts any instance it never corrected itself.
 - What a sender may send is judged from what the catalog records, not from the
   file: an instance a profile de-identified is trusted as de-identified as far as
   that profile and the check after it go.

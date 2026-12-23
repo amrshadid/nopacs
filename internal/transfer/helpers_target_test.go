@@ -180,6 +180,19 @@ func (t *fakeTarget) TransferProvenanceOf(_ context.Context, uid string) (tenant
 	return p, ok, nil
 }
 
+// ReadTransferProvenance answers the rows held for the UIDs.
+func (t *fakeTarget) ReadTransferProvenance(_ context.Context, uids []string) (map[string]tenant.TransferProvenance, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := map[string]tenant.TransferProvenance{}
+	for _, u := range uids {
+		if p, ok := t.prov[u]; ok {
+			out[u] = p
+		}
+	}
+	return out, nil
+}
+
 // ListTransferProvenance is not used by the runner.
 func (t *fakeTarget) ListTransferProvenance(context.Context, string, master.Page) ([]tenant.TransferProvenance, string, error) {
 	return nil, "", nil

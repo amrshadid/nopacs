@@ -102,7 +102,7 @@ func (p *RejectionPolicy) validate(t ReceiverType) error {
 // validateOn returns an Invalid error unless the policy can be kept on a
 // DIMSE receiver of the TLS tls: a caller named by certificate needs the
 // receiver's TLS with a client CA file, since only the leaf of a chain the
-// handshake verified is compared (PS3.15 B.9); a certificate a caller
+// handshake verified is compared; a certificate a caller
 // merely presents proves nothing.
 func (p *RejectionPolicy) validateOn(tls *ReceiverTLS) error {
 	for _, c := range p.Callers {

@@ -438,6 +438,8 @@ type PipelineParts interface {
 	Scrubbing
 	Rebuilding
 	Corrections
+	EverCorrected
+	JobRevisions
 	Replication
 	Recalls
 	Repairs

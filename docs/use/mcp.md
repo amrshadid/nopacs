@@ -251,7 +251,9 @@ reachable from the internet. So:
     way, on purpose, so a caller cannot learn which keys exist: a network
     rule set wrong for a few minutes, or another client on the gateway's
     address getting it blocked, refuses the assistants for that long and
-    signs nobody out;
+    signs nobody out (an installation's admin sees the block with `nopacs
+    key blocks` and, once its cause is fixed, lifts it with `nopacs key
+    unblock ADDRESS`);
   - it lets the archive refuse at most `--lookup-budget` keys a minute (8 by
     default, from 2 to 1000), split in two halves: one for keys it does not
     know yet (new sign-ins and new bearer keys), of which one client address
@@ -330,10 +332,10 @@ list.
 | `show_record` | One patient, study or series (view `patient`, `study`, `series`) | `nopacs patient show`, `study show`, `series show` |
 | `job_details` | What a job did: its failures, files, units and findings (views `failures`, `files`, `units`, `finding`, `findings`) | `nopacs job failures`, `job files`, `job units`, `job finding`, `job findings` |
 | `read_storage` | The storages and their replicas: list, show, status | `nopacs storage list`, `storage show`, `storage status`, `replica list` |
-| `read_endpoints` | Receivers (and their naming presets), senders, nodes, webhooks (and their deliveries), transfers and worklists: list and show | `nopacs receiver list`, `receiver show`, `receiver naming presets`, `sender list`, `sender show`, `node list`, `node show`, `webhook list`, `webhook show`, `webhook deliveries`, `transfer list`, `transfer show`, `worklist list`, `worklist show` |
+| `read_endpoints` | Receivers (and their naming presets), senders, nodes, webhooks (and their deliveries), transfers and worklists: list and show | `nopacs receiver list`, `receiver show`, `receiver naming presets`, `sender list`, `sender show`, `node list`, `node show`, `webhook list`, `webhook show`, `webhook deliveries`, `transfer list`, `transfer show`, `transfer provenance`, `worklist list`, `worklist show` |
 | `read_profiles` | De-identification profiles, their bases, versions, exports, lookups and templates, and the coverage of a profile | `nopacs profile list`, `profile show`, `profile bases`, `profile versions`, `profile export`, `profile lookup list`, `deid template list`, `deid coverage` |
 | `read_routes` | A tenant's routes: list, get, hits, export | `nopacs route list`, `route get`, `route hits`, `route export` |
-| `read_access` | Keys, grants and who the key is | `nopacs key list`, `key show`, `grant list`, `whoami` |
+| `read_access` | Keys, grants and who the key is, and the addresses and keys blocked for failed calls | `nopacs key list`, `key show`, `key blocks`, `grant list`, `whoami` |
 | `read_audit` | The audit entries, their checkpoints and the public key that signs them | `nopacs audit list`, `audit checkpoints`, `audit public-key` |
 | `read_retention` | Retention rules, what is due, and the holds | `nopacs retention rule list`, `retention rule show`, `retention due`, `hold list`, `hold show` |
 | `read_held` | What is held back: quarantined files, receptions, corrections (and their batch targets) and rejection notes | `nopacs quarantine list`, `quarantine show`, `reception list`, `reception show`, `correction list`, `correction show`, `correction batch-targets`, `rejection list`, `rejection show` |
@@ -368,7 +370,7 @@ instructions tell the assistant to pass it on to the person.
 | Answers or writes values that are not de-identified | `correction edit`, `deid code`, `node query`, `node retrieve`, `profile lookup import`, `worklist cancel`, `worklist create`, `worklist update` |
 | Answers a secret shown once | `key create`, `key rotate` |
 | Acts in bulk | `correction delete-batch`, `retention dispose` |
-| Refused to masked keys by the archive | `correction allow`, `deid rerun`, `deid template create`, `deid template delete`, `deid template import`, `deid template update`, `key approve`, `key refuse`, `key requests`, `receiver try-profile`, `rejection undo`, `search attribute add`, `search attribute remove`, `tenant delete`, `tenant restore` |
+| Refused to masked keys by the archive | `correction allow`, `deid rerun`, `deid template create`, `deid template delete`, `deid template import`, `deid template update`, `key approve`, `key refuse`, `key requests`, `key unblock`, `receiver try-profile`, `rejection undo`, `search attribute add`, `search attribute remove`, `tenant delete`, `tenant restore` |
 | Moves data itself | `search export` (its rows are the tool `export_search`), `series link`, `upload` (the disc tools above) |
 | Only the local operator may do it | `key reinstate`, `tenant reclaim` |
 | Follows a stream | `job watch`, `tenant watch` (`get_job` and `read_tenant` answer the same state once) |
@@ -494,13 +496,14 @@ It protects against:
   if you pass its file on.
 - **Bulk or irreversible acts**: batch deletes, lifting a delete's hold,
   changes to keys, administrator grants.
-- **Names burned into pictures**: an image is drawn only when the archive
-  knows its pixels clean ([what the assistant is shown](#what-the-assistant-is-shown)).
-- **Faces in the pictures the server draws** (the image tools, and the
-  rendered and thumbnail resources of DICOMweb): a head MR or CT, or a
-  rendering of a head, is drawn only once its face was removed by
-  [defacing](defacing.md), unless an administrator of the installation set
-  `deface.masked-pictures` for the tenant.
+- **Names burned into pixels**: an image's pixels reach a masked key only
+  when the archive knows them clean
+  ([what the assistant is shown](#what-the-assistant-is-shown)), however the
+  key asks for them: a picture the server draws, or the file as stored.
+- **Faces**: a head MR or CT, or a rendering of a head, reaches a masked key
+  only once its face was removed by [defacing](defacing.md), unless an
+  administrator of the installation set `deface.masked-pictures` for the
+  tenant.
 - **Use nobody sees**: every call is in the audit under the key, marked
   masked, and revoking the key stops it.
 
@@ -511,12 +514,20 @@ It does not protect against:
 - **Re-identification of de-identified data.** Dates, rare findings and free
   text a profile keeps can point to a person. The assistant sees what the
   profile left.
-- **The pixels themselves, outside the image tools.** No MCP tool
-  retrieves files, but a masked key that holds a read grant can, through
-  DICOMweb, retrieve an instance or its frames, from which a head's face (or
-  burned-in text) can be drawn by the caller. The rules above apply to the
-  pictures the server draws; keep the assistant's key inside the MCP server
-  and give it to nothing else.
+- **What the judgment of pixels believes.** The rules below read the
+  archived header: a device's Burned In Annotation NO and a defacing record
+  that arrived with the file are believed as they are archived. An image they
+  clear is given to a masked key as stored, by every route, so keep the
+  assistant's key inside the MCP server and give it to nothing else.
+- **Instances without pixels.** An encapsulated PDF or CDA document, a
+  structured report or another instance with no Pixel Data is given to a
+  masked key as stored, unless it holds an overlay or an icon (below). Only
+  the de-identification check, which reads its values when it is received,
+  judges it. Text drawn into a scanned page inside a PDF is not read.
+- **What a sender sends.** A send to a sender named in `mask.send-to` is
+  judged by how the instance was archived (de-identified, or as received),
+  not by this judgment of pixels: an image a masked key is refused here can
+  still go to that sender.
 - **Faces where a person allowed them.** With `deface.masked-pictures` set,
   the image tools draw head series that keep their face. Defacing also leaves
   the ears' and the brain's shape where its mask does not reach
@@ -589,8 +600,17 @@ A conversation, with a T1-weighted MR series:
 ### What the assistant is shown
 
 A picture shows whatever text is burned into the pixels, and no header rule
-removes it, so the server draws one for a masked key only when the archive
-knows the pixels clean, by the rules it already keeps:
+removes it, so the server gives a masked key an image's pixels only when the
+archive knows them clean, by the rules it already keeps. The same rules hold
+on every route that hands out pixels: the rendered and thumbnail resources
+the image tools use, and a DICOMweb retrieve of an instance, a series or a
+study, its frames and its bulk data, a download of the instance or a link to
+it, a `ReadFiles` stream and a package. A retrieve of several instances leaves
+out those refused, answers 206 with a `Warning` that says so, and is refused
+with the first one's reason when it leaves nothing; a package names them in its
+list of what was left out; a `ReadFiles` stream and a page of download links,
+which cannot say an instance was left out, are refused whole with the reason,
+as a request for one instance is. An image is given only when:
 
 - the instance was archived through a de-identifying receiver (or a re-run),
   never as received: a series archived as received is refused before any
@@ -608,7 +628,7 @@ knows the pixels clean, by the rules it already keeps:
   Burned In Annotation NO. A scanner stores its screen saves and dose pages
   under its own SOP class, with the person's name on them, so this rule is
   stricter than a reception's: such images are still archived and sent as
-  before, and only their pictures are refused to a masked key;
+  before, and only refused to a masked key;
 - it is not an image that may show a face and was never defaced. An MR or
   CT image whose Body Part Examined (0018,0015) names the head or the neck,
   or names no part at all, and a rendering of the head (no Modality, or OT
@@ -617,7 +637,7 @@ knows the pixels clean, by the rules it already keeps:
   face was removed (code 113102 in De-identification Method Code Sequence
   (0012,0064), which [defacing](defacing.md) writes), or when an
   administrator of the installation set `deface.masked-pictures` to `true`
-  for the tenant. A slice through a head shows a profile, and a sheet of
+  for the tenant, which then allows such images on every route. A slice through a head shows a profile, and a sheet of
   slices can be stacked again into the face's shape, which a person can be
   recognized by. A series whose body part names another part (CHEST, KNEE)
   is drawn as before. The record is believed as it is archived: a file that
@@ -630,10 +650,32 @@ Anything else is refused, the tool
 error naming the reason and what an administrator can do (fill the text with
 a redact rule or a pixel template for the device and run de-identification
 of the pixels again, `nopacs deid rerun --pixels`; for a head, turn on
-defacing or allow its pictures), and no picture. When the
+defacing or allow its pictures), and no pixels. An image whose archived header
+cannot be read to judge it is refused too. When the
 archived header holds no Burned In Annotation at all, because a profile that
 keeps only the attributes it names dropped it, the refusal says so and
 suggests keeping (0028,0301) in the profile, where the device records NO.
+
+An overlay is a plane of bits a viewer draws over the image, and a device
+can write text there. A picture drawn for a masked key leaves every overlay
+out. The file as stored keeps it, so a route that hands out the stored
+pixels (a retrieve, frames, bulk data, a download, a link, a `ReadFiles`
+stream, a package) refuses an instance whose archived header keeps Overlay
+Data (60xx,3000), or an overlay embedded in the samples' unused bits. It
+also refuses one that holds an Icon Image Sequence (0088,0200), a small copy
+of an image with pixels of its own. This holds for an instance with no Pixel
+Data too, such as a presentation state or a standalone overlay. The basic
+profile removes overlays, and the pipeline removes every icon. A masked
+key's metadata leaves out Overlay Data and the Icon Image Sequence, in a
+sequence's item too.
+
+A masked key's package is judged again each time a part is fetched, with
+the tenant's settings as they are then. A package planned while
+`deface.masked-pictures` was on, fetched after it was turned off, is refused
+with the reason: its bytes and its list of files were fixed when it was
+planned, so a member cannot be dropped from it. Make a new package, which
+leaves such instances out and lists them. A link to one instance is judged
+at its fetch the same way.
 
 The text of `view_images` in its modes `series`, `instance` and `sheet` holds labels,
 positions and technique values, never a UID. `view_images` in mode `attributes` answers every

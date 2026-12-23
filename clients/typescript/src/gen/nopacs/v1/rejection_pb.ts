@@ -167,7 +167,7 @@ export type Rejection = Message<"nopacs.v1.Rejection"> & {
 
   /**
    * The SHA-256 of the certificate the caller proved itself with over
-   * mutual TLS (PS3.15 B.9), in lowercase hexadecimal: the value a
+   * mutual TLS, in lowercase hexadecimal: the value a
    * receiver's rejection policy matches as TITLE+sha256:DIGEST. Empty for
    * a caller over plain TCP or without a certificate, and for STOW-RS.
    *

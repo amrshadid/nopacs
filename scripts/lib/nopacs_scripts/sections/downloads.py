@@ -18,7 +18,8 @@ holds a package to the tools that are not nopacs:
     members was deleted and purged answers 410, and what was purged before a
     package is made is not in it;
   * a masked key's package leaves out what was archived as received and names
-    it, and a path template naming an identifying attribute is refused for a
+    it, a study whose images may show a face not defaced is refused to it, and
+    a path template naming an identifying attribute is refused for a
     masked key and on a de-identified tenant.
 
 A member over 4 GiB is not made here (no heavy tests on this machine): the

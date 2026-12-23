@@ -12,7 +12,7 @@
 //   - Closed apart from storing. A request from a caller the receiver's
 //     Query/Retrieve block does not list is refused before anything is
 //     read (Unable to process, with the Error Comment "not permitted").
-//   - Hierarchical matching (PS3.4 C.4.1.2.2) unless the association agreed
+//   - Hierarchical matching (PS3.4 C.4.1.3.1.1) unless the association agreed
 //     otherwise, by the library's one reading of the hierarchy
 //     (matching.CheckHierarchyWith): a key of a level below the one asked,
 //     or a unique key above it given as a list or a wildcard, is refused
@@ -35,7 +35,7 @@
 //     value, as a QIDO-RS search decides it, and the image level's keys by
 //     the same comparisons over the row's values. An optional key no column
 //     holds is not matched, is answered empty, and each match is sent with
-//     the pending status FF01 (C.2.2.1.2).
+//     the pending status FF01 (C.4.1.1.4).
 //   - Archived values only. An answer holds the values the archive holds,
 //     after de-identification, and the archived (remapped) UIDs; Patient ID
 //     is the patient's label, as a QIDO-RS search answers it. No answer and

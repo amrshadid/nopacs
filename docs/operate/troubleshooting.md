@@ -65,6 +65,9 @@ key used from a network it is not limited to, and a key with no grant for what i
   `nopacs key reinstate` ([backup](backup.md#keys-come-back-suspended)).
 - After repeated failures an address or a key is slowed, then blocked for
   `access.block-time`: the audit log (`nopacs audit list --outcome refused`) says why.
+  `nopacs key blocks` lists the blocks running on the server, and, once the cause is
+  fixed (a client given a wrong key), `nopacs key unblock ADDRESS` or
+  `nopacs key unblock KEY-ID` lifts one at once; the lift is audited.
 - On the server's own socket there is no key and no network rule.
 
 `nopacs: ...: no tenant has this name` is answered to a caller who may list every

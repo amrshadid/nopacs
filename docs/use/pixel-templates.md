@@ -206,10 +206,13 @@ only a template for any station fits.
   file: an image a template covers is cleaned, not held. A trial run in the
   command line's own process (`profile try --local`) has no tenant and so no
   template: it counts an image at risk as held for want of one.
-- A profile re-run over the archive refuses a version that has pixel rules, a
-  template rule among them (`rerun_pixel_rules`): it rewrites headers and does not
-  touch pixels. To apply a template to files already archived, run a pixel re-run
-  (above).
+- A profile re-run over the archive applies a newer version's pixel rules, a
+  template rule among them, only to images archived as received under a version
+  with no pixel rules, never defaced or rewritten since, and whose Manufacturer,
+  Manufacturer's Model Name and Station Name the older version kept; it holds the
+  others ([profiles](profiles.md), the re-run's list). To apply a template to
+  files already archived under a version with a template rule, run a pixel
+  re-run (above).
 
 ## In the interactive program
 

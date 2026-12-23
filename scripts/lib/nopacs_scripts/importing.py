@@ -23,7 +23,7 @@ from pydicom.uid import ExplicitVRLittleEndian, generate_uid
 
 from nopacs_scripts.db import query
 
-WIDE = 1001  # entries in the too-wide directory: one more than the least import.max-dir-entries, 1000
+WIDE = 1001  # entries in the wide directory: one more than the least import.max-dir-entries, 1000
 LEVELS = 10  # nested folders of the too-long path
 NAME = 240  # bytes of each folder name of the too-long path; 9 of them pass 2048 bytes
 MAX_FILE = 128 * 1024  # the receivers' largest file; the corpus files used are all smaller
@@ -168,12 +168,13 @@ def build_xnat(model, root, corpus, mapping):
         rel = "projB/arc001/s1/SCANS/1/DICOM/%05d.dcm" % i
         write(model, ct, os.path.join(root, rel), s4, sd, "Treeman^Gamma", "TREE-G1", i + 1, labels=("projB_P-GAMMA", "projB_s1", "1"))
         model.add("projB", rel, "hand")
-    # A directory with more entries than import.max-dir-entries (set to its least).
-    folder = os.path.join(root, "projB/arc001/wide/SCANS/1/DICOM")
+    # A directory with more entries than import.max-dir-entries (set to its least), in a study the map lists:
+    # read in two pages, every file of it judged, each counted not_part10.
+    folder = os.path.join(root, "projB/arc001/s1/SCANS/wide/DICOM")
     os.makedirs(folder)
     for i in range(WIDE):
         open(os.path.join(folder, "f%05d.txt" % i), "wb").close()
-    model.add("projB", "projB/arc001/wide/SCANS/1/DICOM", "directory_too_wide")
+        model.add("projB", "projB/arc001/s1/SCANS/wide/DICOM/f%05d.txt" % i, "not_part10")
     # A path longer than 2048 bytes, made by descriptors since no path of that length can be written whole.
     fd = os.open(os.path.join(root, "projB/arc001/long"), os.O_RDONLY | os.O_DIRECTORY) if os.path.isdir(os.path.join(root, "projB/arc001/long")) \
         else None

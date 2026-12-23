@@ -406,7 +406,7 @@ type Rejection struct {
 	// When it last changed.
 	Changed *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=changed,proto3" json:"changed,omitempty"`
 	// The SHA-256 of the certificate the caller proved itself with over
-	// mutual TLS (PS3.15 B.9), in lowercase hexadecimal: the value a
+	// mutual TLS, in lowercase hexadecimal: the value a
 	// receiver's rejection policy matches as TITLE+sha256:DIGEST. Empty for
 	// a caller over plain TCP or without a certificate, and for STOW-RS.
 	CallerCertificateSha256 string `protobuf:"bytes,14,opt,name=caller_certificate_sha256,json=callerCertificateSha256,proto3" json:"caller_certificate_sha256,omitempty"`

@@ -673,7 +673,7 @@ type Receiver struct {
 	// study, not inside the study it came from. True keeps, as the archive
 	// holds them, the UIDs of the file that are this tenant's archived,
 	// de-identified study, series and instance UIDs (its Study Instance UID, and its references:
-	// Source Image Sequence, PS3.3 C.7.6.1.1.3; Referenced Series Sequence;
+	// Source Image Sequence, PS3.3 C.7.6.1.1.4; Referenced Series Sequence;
 	// the UIDREF items of a structured report), and its Frame of Reference
 	// UID when an instance of the study holds it (IHE RAD AI Results); every
 	// other UID, its own SOP Instance UID among them, is remapped as for any
@@ -1411,7 +1411,7 @@ type DimseReceiver struct {
 	//	*DimseReceiver_AllowedCallers
 	//	*DimseReceiver_AnyCaller
 	Callers isDimseReceiver_Callers `protobuf_oneof:"callers"`
-	// TLS for the receiver's associations (PS3.15 B.9, BCP 195). Absent for
+	// TLS for the receiver's associations (TLS 1.2 at least, BCP 195). Absent for
 	// none: associations are then in plain TCP, which crosses the network
 	// unencrypted and is fit only for a network the site trusts.
 	Tls *ReceiverTls `protobuf:"bytes,6,opt,name=tls,proto3" json:"tls,omitempty"`
@@ -1943,8 +1943,8 @@ func (x *StorageCommitment) GetProtected() bool {
 // QueryRetrieve is the Query/Retrieve service of a DIMSE receiver: C-FIND,
 // C-MOVE and C-GET in the Patient Root and Study Root models (PS3.4 C.6.1,
 // C.6.2; Patient/Study Only, retired, never), hierarchical matching only
-// (C.4.1.2.2; relational is not negotiated, and a query without the unique
-// keys above its level is answered A900).
+// (C.4.1.3.1.1; relational, C.4.1.3.2.1, is not negotiated, and a query
+// without the unique keys above its level is answered A900).
 //
 // It is closed apart from storing: a caller the receiver admits to store
 // may not query unless callers lists it, and one callers lists may query
@@ -1955,11 +1955,12 @@ func (x *StorageCommitment) GetProtected() bool {
 // What it answers is what the archive holds: the archived (de-identified)
 // values and the archived (remapped) UIDs. Patient ID is the patient's
 // label, as a QIDO-RS search answers it; a query by an original value
-// matches nothing. A required key is always matched; an optional key no
-// search attribute holds is not matched, is answered empty, and each match
-// is sent with the pending status FF01 (C.2.2.1.2). A C-FIND answers at
-// most qr.max-matches, then ends A700 with an Error Comment asking to
-// narrow the query; a retrieve plans at most as many instances.
+// matches nothing. A required key (C.2.2.1.2) is always matched; an
+// optional key (C.2.2.1.3) no search attribute holds is not matched, is
+// answered empty, and each match is sent with the pending status FF01
+// (C.4.1.1.4). A C-FIND answers at most qr.max-matches, then ends A700
+// with an Error Comment asking to narrow the query; a retrieve plans at
+// most as many instances.
 //
 // A retrieve sends each instance as archived, read through the checked
 // reads (length and SHA-256), in the transfer syntax it is stored in;
@@ -2627,7 +2628,7 @@ type ReceiverTls struct {
 	// The file of the certificate's private key, in PEM form. Required.
 	PrivateKeyFile string `protobuf:"bytes,2,opt,name=private_key_file,json=privateKeyFile,proto3" json:"private_key_file,omitempty"`
 	// The file of the CA certificates, in PEM form, a caller's client
-	// certificate is verified against (mutual TLS, PS3.15 B.9). With it the
+	// certificate is verified against (mutual TLS). With it the
 	// receiver asks each caller for a certificate and verifies one that is
 	// presented; a caller with none is still served what a rule naming no
 	// certificate admits, so a modality storing needs none. Empty for none.

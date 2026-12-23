@@ -81,7 +81,7 @@ func (u *unitRun) sendDIMSE(series tenant.JobSeries, rec *recorder) outcome {
 			if out != nil {
 				return *out
 			}
-			res = u.judgeRepeat(judgeDuplicate(res, m.Revision), in.SOPInstanceUID, m.Revision)
+			res = u.judgeHeld(res, in.SOPInstanceUID, m.Revision)
 			if res.kind == resultSent || res.kind == resultWarned {
 				res.superseded = u.supersededByReplace(in.SOPInstanceUID, m.Revision)
 				res.revision = m.Revision
@@ -262,8 +262,9 @@ func (s *dimseAssociation) readEnded(st *stream, err error) (result, *outcome) {
 // classifyStatus reads a C-STORE response's status as the contract says
 // (PS3.4 B.2.3, PS3.7 Annex C): 0000 sent; B000, B006 and B007 sent with a
 // warning; 0111, the peer already holding an instance of that UID, sent
-// with a warning, then judged by the revision sent (judgeDuplicate); A7xx (out of resources) a temporary failure of the
-// unit; any other refuses the instance with it.
+// with a warning, then judged by the revision sent and the instance's
+// corrections (judgeHeld); A7xx (out of resources) a temporary failure of
+// the unit; any other refuses the instance with it.
 func classifyStatus(status uint16) (result, bool) {
 	switch {
 	case status == 0x0000:
@@ -279,48 +280,6 @@ func classifyStatus(status uint16) (result, bool) {
 		return result{}, true
 	}
 	return refused(tenant.FailurePeerRefused, int32(status), detailRefused), false
-}
-
-// statusDuplicate is Duplicate SOP Instance (PS3.7 Annex C, 0111H): the
-// peer answers that it already holds an instance of that SOP Instance UID.
-const statusDuplicate = 0x0111
-
-// heldByPeer reports whether a peer's status says it holds an instance of
-// that SOP Instance UID already. What it holds is judged by duplicateResult.
-func heldByPeer(status uint16) bool { return status == statusDuplicate }
-
-// duplicateResult is what a Duplicate SOP Instance answer to a send that
-// carried revision rev of the instance counts as. A send is at least once:
-// after a crash, or an answer lost, an instance the peer took is sent
-// again, and a peer that answers the repeat Duplicate holds it, so a send
-// of the instance's first revision is counted sent with a warning, not
-// refused, and the job does not end partial for an instance that reached
-// its peer. A replaced instance keeps its SOP Instance UID with other bytes
-// (a correction that removed a value): the copy the peer kept may be an
-// earlier revision, still holding what the correction removed, so the send
-// of a later revision stays refused, as does one of revision 0, which no
-// stored file has. The revision is the stored file's (its storage key): an
-// edit undone puts the first revision's key back, and its send counts as
-// one of the first revision.
-func duplicateResult(rev int) result {
-	if rev > 0 && rev < tenant.MinReplacedRevision {
-		r := warned(statusDuplicate)
-		r.detail = detailHeldByPeer
-		return r
-	}
-	return refused(tenant.FailurePeerRefused, statusDuplicate, detailHeldEarlier)
-}
-
-// judgeDuplicate returns res, a send's result, with a Duplicate SOP
-// Instance answer judged by the revision rev the send carried
-// (duplicateResult); any other result is returned as it is.
-func judgeDuplicate(res result, rev int) result {
-	if res.status != statusDuplicate || res.kind != resultWarned {
-		return res
-	}
-	judged := duplicateResult(rev)
-	judged.sopClass, judged.syntax, judged.transcodedTo = res.sopClass, res.syntax, res.transcodedTo
-	return judged
 }
 
 // ensure makes sure an association is open that proposed p, opening one

@@ -17,9 +17,9 @@ import "errors"
 const Deface = "deface"
 
 // DefaceMaskedPictures is "true" when a masked key, a key held by a
-// service outside the site (an AI assistant among them), may be drawn
-// pictures of MR and CT images that may show a head and are not recorded
-// as defaced (ParseBool). Such a picture shows the face's shape, which a
+// service outside the site (an AI assistant among them), may be given the
+// pictures and the pixels of MR and CT images that may show a head and are
+// not recorded as defaced (ParseBool). Such an image shows the face's shape, which a
 // person can be recognized by, to the service and to whoever runs its
 // model, so it is "false" by default and set on a tenant by the
 // installation's admin only.

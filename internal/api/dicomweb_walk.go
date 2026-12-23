@@ -213,7 +213,7 @@ func (l *lines) of(ctx context.Context, s tenant.CatalogSeries) (*seriesLines, e
 		return l.cur, nil
 	}
 	l.closeAll()
-	src, closeSrc, err := l.x.c.metadataSource(ctx, l.x.p, l.x.tenant, s, path, l.x.stores)
+	src, closeSrc, err := l.x.c.metadataSource(ctx, l.x.p, l.x.tenant, s, path, l.x.stores, l.x.d.Masked())
 	if err != nil {
 		return nil, err
 	}

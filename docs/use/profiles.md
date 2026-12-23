@@ -384,8 +384,12 @@ and the items inside it, follow the profile's rules.
   that item. A version that removes every element no rule
   names (`nopacs/strict:1`) keeps removing a text the table would only clean.
 - The table's codes are matched by Code Value and Coding Scheme Designator as
-  the edition the DICOM library holds writes them; a retired code (an SRT or
-  99SDM code PS3.16 replaced) is not matched and counts as not listed.
+  the edition the DICOM library holds writes them. The value is read from Code
+  Value, or from Long Code Value or URN Code Value when the item codes its
+  concept that way. A retired SNOMED-RT style code (designators SRT, SNM3 or
+  99SDM) is read as its SNOMED CT concept where PS3.16 Annex O gives the
+  equivalence, for the concepts the table lists; a retired code with no
+  equivalence in the standard (a retired DCM code, say) counts as not listed.
 
 Cleaning takes out the names and identifiers the file holds elsewhere, not
 every kind of text a person may type (a telephone number, an address). To take
@@ -751,12 +755,51 @@ A file is not written, and `job failures` lists it with a fixed detail, when:
   the study date, the character set or how the pixel data is laid out
   (`deid_failed/rerun_catalog_element`);
 - the file's character set would not be kept by a rewrite
-  (`deid_failed/rerun_charset`), or the newer version has pixel rules
-  (`deid_failed/rerun_pixel_rules`);
-- the newer version would change the image's pixels, as when it clears an
-  overlay embedded in them (an overlay with no Overlay Data, in a bit of every
-  sample) that the older version kept (`deid_failed/rerun_pixel_changed`,
-  naming Pixel Data): a rewrite of the header does not change the pixels;
+  (`deid_failed/rerun_charset`);
+- the newer version would change the image's pixels, by a pixel rule's fill or
+  by clearing an overlay embedded in them (an overlay with no Overlay Data, in a
+  bit of every sample) that the older version kept, and the archived pixels are
+  not known to be those received. A re-run makes that change only over pixels
+  archived as received, with the same pixel step a reception under the newer
+  version runs (its fill, its check of frames and sizes against
+  `deid.pixel-limit`, and what it records: Burned In Annotation NO and the Clean
+  Pixel Data code for a fill by rectangles), so the new revision's image is the
+  one that reception archives. The newer version's pixel rules are judged
+  stacked over the tenant's base profile, as a reception runs them, and the
+  checks below about the pixels and the instance's history apply whenever the
+  newer version has a pixel rule, even when it would change nothing in the
+  file. It holds the file instead when:
+  - the older version has pixel rules too, or the file's method record says a
+    pixel rule filled it at reception (the Clean Pixel Data code, or the
+    detector's note), such as one of the base profile in force then: the fill
+    is already in the pixels (`deid_failed/rerun_pixel_rules`);
+  - the series was defaced, wholly or in part, or a correction (an edit, a
+    relabel, an earlier re-run, a replace) rewrote the instance since its
+    reception (`deid_failed/rerun_pixels_not_original`): only an instance never
+    rewritten is known to hold the pixels received, and the values a rule's
+    condition reads, such as Modality, as received;
+  - a condition of a newer pixel rule reads an element the older version
+    removed or changed, or a fact of the reception no longer known, or a rule
+    that fills by template needs Manufacturer, Manufacturer's Model Name or
+    Station Name and the older version did not keep them
+    (`deid_failed/rerun_pixel_conditions`): whether the rule matched the file
+    received cannot be told, so the file is held even when nothing of it would
+    change;
+  - the fill would write the image uncompressed (a lossy syntax, or one no coder
+    here writes) or describe its samples otherwise, which changes what the
+    catalog is built on (`deid_failed/rerun_catalog_element`, naming Transfer
+    Syntax UID or Photometric Interpretation);
+  - the pixel step itself refuses the image or a frame does not decode, as a
+    reception would hold it (`deid_failed/pixel_region_outside`,
+    `deid_failed/pixels_undecodable` and the other causes of a pixel rule);
+  - the newer version would change Float or Double Float Pixel Data
+    (`deid_failed/rerun_pixel_changed`);
+- the file records its face removed and the series' defacing record names no
+  method, or one the file does not record (`deid_failed/rerun_defacing_record`).
+  A new revision keeps what the archived file records of work the re-run leaves
+  in it: the defacing code and method of a defaced image, and the Clean Pixel
+  Data code and Burned In Annotation NO of an image filled at reception that the
+  re-run does not fill again; every other code is the newer version's own;
 - the newer version lets through more than the older one, or cannot be compared
   with it, by the layer rule of [the tenant's base profile](#a-tenants-base-profile-and-the-effective-profile-of-a-receiver)
   (`loosens_lower_layer`, `incomparable_actions`): a looser version would need the
@@ -766,8 +809,9 @@ A file is not written, and `job failures` lists it with a fixed detail, when:
   edit or a move still undoable keeps what it covers until
   it is purged. The file is rewritten by a re-run after that purge.
 
-A re-run does not touch pixels. To blank images already archived by the tenant's
-pixel templates, run `nopacs deid rerun <tenant> [target] --pixels --reason TEXT`
+A re-run touches pixels only as described above. To blank images already
+archived by the tenant's pixel templates as they are now, under the version that
+archived them, run `nopacs deid rerun <tenant> [target] --pixels --reason TEXT`
 (see [pixel templates](pixel-templates.md)).
 
 The files a series' run changes are published together, up to 64 instances or

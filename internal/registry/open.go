@@ -139,7 +139,7 @@ func (r *Registry) open(e *entry, first, background bool) {
 	if first {
 		e.view.Store(&view{state: master.StateUpgrading, since: r.cfg.Now()})
 	}
-	s, err := r.attempt(e, r.cfg.OpenTimeout, func(ctx context.Context) (tenant.Store, error) {
+	s, err := r.attempt(e, max(r.cfg.OpenTimeout, e.openBound), func(ctx context.Context) (tenant.Store, error) {
 		s, err := drv.Open(ctx, e.id, e.name, plain)
 		if err != nil {
 			return nil, &stepError{"open", err}

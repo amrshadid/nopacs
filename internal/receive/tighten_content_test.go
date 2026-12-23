@@ -93,6 +93,26 @@ func u16(v uint16) []byte { return binary.LittleEndian.AppendUint16(nil, v) }
 // cause of its own, rerun_pixel_changed, naming Pixel Data, never as an
 // element of the catalog; nothing is written.
 func TestTightenFileHoldsAChangedPixelData(t *testing.T) {
+	basic := []string{profile.AnnexE("basic")}
+	older := tightenEngineOver(t, tenant.ProfileRef{Name: "research", Version: 1}, basic,
+		&v1.ProfileRule{Name: "overlay", Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Path{Path: "60003000"}},
+			Action: &v1.ProfileAction{Kind: &v1.ProfileAction_Keep{Keep: &v1.KeepAction{}}}})
+	newer := tightenEngineOver(t, tenant.ProfileRef{Name: "research", Version: 2}, basic)
+	archived := archivedBy(t, older, overlayImage(t))
+	got, err := TightenFile(t.Context(), newer, older, archived, engine.Reception{}, tightenOptions())
+	if err != nil || got.Hold == nil || got.Written != nil {
+		t.Fatalf("a re-run that clears an embedded overlay: hold %+v written %v err %v", got.Hold, got.Written != nil, err)
+	}
+	if got.Hold.Details["cause"] != TightenPixelChanged || got.Hold.Details["path"] != "7FE00010" {
+		t.Errorf("held with %v, want the cause %s at Pixel Data", got.Hold.Details, TightenPixelChanged)
+	}
+}
+
+// overlayImage is a native CT image of 8 by 10 samples whose overlay of
+// group 6000 is embedded in bit 12 of every third sample (PS3.5 8.1.2),
+// with no Overlay Data.
+func overlayImage(t *testing.T) []byte {
+	t.Helper()
 	const rows, cols = 8, 10
 	px := make([]byte, 0, rows*cols*2)
 	for i := range rows * cols {
@@ -112,19 +132,7 @@ func TestTightenFileHoldsAChangedPixelData(t *testing.T) {
 		element{0x60000010, "US", u16(rows)}, element{0x60000011, "US", u16(cols)}, element{0x60000040, "CS", "G"},
 		element{0x60000050, "SS", append(u16(1), u16(1)...)}, element{0x60000100, "US", u16(16)}, element{0x60000102, "US", u16(12)},
 		element{0x7FE00010, "OW", px})
-	basic := []string{profile.AnnexE("basic")}
-	older := tightenEngineOver(t, tenant.ProfileRef{Name: "research", Version: 1}, basic,
-		&v1.ProfileRule{Name: "overlay", Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Path{Path: "60003000"}},
-			Action: &v1.ProfileAction{Kind: &v1.ProfileAction_Keep{Keep: &v1.KeepAction{}}}})
-	newer := tightenEngineOver(t, tenant.ProfileRef{Name: "research", Version: 2}, basic)
-	archived := archivedBy(t, older, datasetBytes(t, ds))
-	got, err := TightenFile(t.Context(), newer, older, archived, engine.Reception{}, tightenOptions())
-	if err != nil || got.Hold == nil || got.Written != nil {
-		t.Fatalf("a re-run that clears an embedded overlay: hold %+v written %v err %v", got.Hold, got.Written != nil, err)
-	}
-	if got.Hold.Details["cause"] != TightenPixelChanged || got.Hold.Details["path"] != "7FE00010" {
-		t.Errorf("held with %v, want the cause %s at Pixel Data", got.Hold.Details, TightenPixelChanged)
-	}
+	return datasetBytes(t, ds)
 }
 
 // srItem is a content item of a concept of the coding scheme given, its

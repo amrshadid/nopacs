@@ -23,8 +23,9 @@ var readExceptions = map[string]string{
 	// installation out: a person looking for what happened wants to see it.
 	"BackupService/CreateBackup": "a backup is shown among the changes",
 	// Reads the API does not mark NO_SIDE_EFFECTS.
-	"TransferService/GetTransfer":   "a read",
-	"TransferService/ListTransfers": "a read",
+	"TransferService/GetTransfer":           "a read",
+	"TransferService/ListTransfers":         "a read",
+	"TransferService/GetTransferProvenance": "a read",
 }
 
 // serverMethods are the methods the server records for HTTP routes, DICOM

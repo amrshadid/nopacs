@@ -126,6 +126,9 @@ type Server struct {
 	instFeed []*v1.Event
 	mpps     map[string]*v1.MppsSummary
 	kreq     keyRequests
+	// blocks are the blocks of failed calls AddBlock put, the one added
+	// last first (access_blocks.go).
+	blocks []*v1.Block
 }
 
 // keyRecord is a key and the secret it was made with; a key made by approving

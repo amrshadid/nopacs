@@ -30,7 +30,9 @@ import (
 // (application/octet-stream in Explicit VR Little Endian) or encoded into the
 // compressed type it names, without loss unless it names a lossy syntax and
 // the frames are not already lossy (convertedFrames); 406 when no such form
-// can be made, 413 when a decoded frame passes transcode.max-bytes. Frames that are not byte
+// can be made, 413 when a decoded frame passes transcode.max-bytes. A
+// masked key is refused, 403, the frames of an instance whose pixels are not
+// known clean (pixelGate.stored). Frames that are not byte
 // ranges of the file (a deflated data set, 1-bit pixels that start inside
 // a byte) are 406. An instance without pixel data, or a frame number past
 // its frames, is 404.
@@ -51,6 +53,14 @@ func (x *webRequest) frames(ctx context.Context) error {
 	sl, err := ls.of(ctx, t.series)
 	if err != nil {
 		return x.fail(err)
+	}
+	// Frames are the instance's pixels, as stored, decoded or converted:
+	// a masked key is given them only as it would be a picture of them.
+	if perr, err := x.storedRefusal(ctx, sl, in); err != nil || perr != nil {
+		if err != nil {
+			return x.fail(err)
+		}
+		return x.refuse(perr)
 	}
 	line, err := sl.line(ctx, in.SOPInstanceUID)
 	if err != nil {

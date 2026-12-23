@@ -706,6 +706,42 @@ service AccessService {
   // precondition (the request is no longer pending, or has expired),
   // unavailable (the master database does not answer).
   rpc RefuseKeyRequest(RefuseKeyRequestRequest) returns (RefuseKeyRequestResponse);
+
+  // ListBlocks answers the blocks of failed calls running now on the server
+  // that answers: an address, or a key, that failed twice
+  // access.failure-limit within access.failure-window, and is refused at
+  // once until access.block-time has passed (Block). Blocks are held in the
+  // server's memory, so a restart ends them all, and each server of an
+  // installation holds its own. The blocks started last come first, at
+  // most 1000; total counts them all.
+  //
+  // Role: admin on the installation.
+  // Audit: one entry in the installation's log.
+  // Errors: unauthenticated, permission denied, unavailable (the master
+  // database does not answer the check of the caller's key).
+  rpc ListBlocks(ListBlocksRequest) returns (ListBlocksResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // LiftBlock ends one block before its time, and forgets the failed calls
+  // counted against the same address or key, so the next refusal starts a
+  // new count. Lifting a key's block changes nothing else of the key: one
+  // revoked, expired, suspended or refused by its network rules stays so.
+  // A person decides it: lifting a block undoes a guard against guessing
+  // keys, so a masked key may not.
+  //
+  // Role: admin on the installation, not masked (as ListKeyRequests).
+  // Audit: one entry in the installation's log, with the address or the
+  // key's id as its object and "block_kind", "blocked_at" and "until" in
+  // details; written before the block is lifted, so a block is never lifted
+  // unaudited.
+  // Errors: unauthenticated, permission denied (also a masked key), invalid
+  // (also both address and key_id, or neither; an address that is not an
+  // IP address, or an IPv6 network other than a /64; an id that is not a
+  // key id), not found (no block of that address or key runs now),
+  // unavailable (the master database does not answer, and nothing was
+  // lifted).
+  rpc LiftBlock(LiftBlockRequest) returns (LiftBlockResponse);
 }
 
 // Role is what a grant allows. Each role includes every role listed before it.
@@ -1397,4 +1433,69 @@ message RefuseKeyRequestRequest {
 message RefuseKeyRequestResponse {
   // How many requests this call refused.
   int64 refused = 1;
+}
+
+// BlockKind is what a block of failed calls holds back.
+enum BlockKind {
+  // No kind; never in an answer.
+  BLOCK_KIND_UNSPECIFIED = 0;
+
+  // An address that sent keys that were no good: anything from it but a
+  // value of a key's exact form is refused at once, so a good key behind a
+  // shared address still works.
+  BLOCK_KIND_ADDRESS = 1;
+
+  // A good key that kept being refused for its grants: every request with
+  // it is refused.
+  BLOCK_KIND_KEY = 2;
+}
+
+// Block is one block of failed calls. It never carries a secret: an
+// address, or a key's id.
+message Block {
+  // What is blocked.
+  BlockKind kind = 1;
+
+  // With BLOCK_KIND_ADDRESS, the address: an IPv4 address, or the /64
+  // network of an IPv6 address, which is counted as one caller. Empty
+  // otherwise.
+  string address = 2;
+
+  // With BLOCK_KIND_KEY, the key's id. Empty otherwise.
+  string key_id = 3;
+
+  // When the block started: the refusal that reached twice the limit.
+  google.protobuf.Timestamp blocked_time = 4;
+
+  // When the block ends by itself.
+  google.protobuf.Timestamp until_time = 5;
+}
+
+// ListBlocksRequest asks for the blocks running now.
+message ListBlocksRequest {}
+
+// ListBlocksResponse is the blocks running now.
+message ListBlocksResponse {
+  // The blocks, the one started last first; at most 1000.
+  repeated Block blocks = 1;
+
+  // How many blocks run now, those past the first 1000 included.
+  int64 total = 2;
+}
+
+// LiftBlockRequest names the block to lift: by address or by key id, one
+// of the two.
+message LiftBlockRequest {
+  // The address, as Block.address gives it; an IPv6 address is read as its
+  // /64 network. Empty with key_id.
+  string address = 1;
+
+  // The key's id. Empty with address.
+  string key_id = 2;
+}
+
+// LiftBlockResponse is the block lifted.
+message LiftBlockResponse {
+  // The block as it stood when it was lifted.
+  Block block = 1;
 }

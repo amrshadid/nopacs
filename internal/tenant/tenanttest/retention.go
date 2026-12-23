@@ -63,6 +63,7 @@ func runRetention(t *testing.T, open OpenEvents) {
 		{"BatchDeletes", testBatchDeletes},
 		{"TransferQueue", testTransferQueue},
 		{"TransferItems", testTransferItems},
+		{"TransferItemRevision", testTransferItemRevision},
 		{"TransferRecords", testTransferRecords},
 		{"TransferMoveGate", testTransferMoveGate},
 		{"TransferProvenance", testTransferProvenance},

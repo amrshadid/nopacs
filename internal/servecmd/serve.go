@@ -49,6 +49,9 @@ type Deps struct {
 	// MigrateTimeout bounds one tenant's migration; zero means
 	// DefaultMigrateTimeout.
 	MigrateTimeout time.Duration
+	// Blocks is the server's tables of failed calls, which the front step
+	// fills and the API lists and lifts; nil for none to list.
+	Blocks *server.Blocks
 }
 
 // Built is what Services returns: how to register the handlers, and the
@@ -445,8 +448,12 @@ func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, 
 		return nil, nil, err
 	}
 	built := Built{Register: func(*connect.Server) {}}
+	// The tables of failed calls are made here, before both the services
+	// and the server, so the front step counts in the same tables the API
+	// lists and lifts.
+	blocks := server.NewBlocks(nil)
 	if opts.Services != nil {
-		built, err = opts.Services(Deps{Access: a, Master: m, Keys: keys, DataDir: dir, Log: log, MigrateTimeout: f.migrateTimeout})
+		built, err = opts.Services(Deps{Access: a, Master: m, Keys: keys, DataDir: dir, Log: log, MigrateTimeout: f.migrateTimeout, Blocks: blocks})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -488,6 +495,7 @@ func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, 
 		LongMethods:     built.LongMethods,
 		CORSOrigins:     values.CORSOrigins,
 		AccessRules:     accessRules(values),
+		Blocks:          blocks,
 		Drain:           f.drain,
 		DefaultDeadline: f.deadline,
 	})

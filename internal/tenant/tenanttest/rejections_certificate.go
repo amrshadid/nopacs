@@ -18,10 +18,10 @@ const (
 )
 
 // testRejectionCallerCertificate guards a rejection caller named by the
-// certificate it proves itself with over mutual TLS (IHE RAD-66 over
-// PS3.15 B.9): "+sha256:<hex>" and "TITLE+sha256:<hex>" are kept on a DIMSE
-// receiver whose TLS verifies callers against a client CA file and read
-// back; refused on one without TLS, on one whose TLS has no client CA file,
+// certificate it proves itself with over mutual TLS (IHE RAD-66): "+sha256:<hex>" and
+// "TITLE+sha256:<hex>" are kept on a DIMSE receiver whose TLS verifies
+// callers against a client CA file and read back; refused on one without
+// TLS, on one whose TLS has no client CA file,
 // with a digest not of 64 lowercase hexadecimal digits, and on a stow
 // receiver; a received file keeps its caller's certificate and reads it
 // back, as a received file over plain TCP keeps none; and a note's

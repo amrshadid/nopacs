@@ -127,6 +127,7 @@ var fields = []Field{
 	{"hold", KindID, "The identifier of a hold."},
 	{"http_status", KindCount, "The HTTP status a request was answered with."},
 	{"import_unit", KindID, "The identifier of a unit of an import."},
+	{"import_waits", KindCount, "Files of the incoming area whose rows the database had lost, kept until their import job hands them in again."},
 	{"in", KindProgramText, "The part of the program where a panic was recovered."},
 	{"instances", KindCount, "How many instances a step handled."},
 	{"job", KindID, "The identifier of a job."},

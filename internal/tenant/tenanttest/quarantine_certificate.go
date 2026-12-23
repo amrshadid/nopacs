@@ -10,7 +10,7 @@ import (
 )
 
 // testQuarantineKeepsCallerCertificate guards the certificate a caller
-// proved itself with over mutual TLS (PS3.15 B.9) on a file held in
+// proved itself with over mutual TLS on a file held in
 // quarantine: the record reads it back, and a release puts it on the file
 // received again, whether the file was de-identified or not, so a rejection
 // note released (IHE RAD-66) is judged by the caller that sent it; a file

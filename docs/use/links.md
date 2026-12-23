@@ -67,8 +67,11 @@ download has:
   read at all, so the request carries no key (401). A link never makes
   another link.
 - **Masked keys.** A masked key makes no link to an instance, or a series,
-  archived as received; its fetches answer only de-identified files, as its
-  own downloads do.
+  archived as received, nor to one whose pixels are not known free of
+  burned-in text or of a face not defaced
+  ([what the assistant is shown](mcp.md#what-the-assistant-is-shown)): a page
+  of links that would hold one is refused with its reason. Its fetches answer
+  only such files, as its own downloads do.
 - **Its end.** Past its end a link is refused (401). Links live at most the
   tenant's `download.link-lifetime` (15 minutes by default), and never more
   than 15 minutes, whatever is set.

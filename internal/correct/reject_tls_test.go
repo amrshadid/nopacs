@@ -131,7 +131,7 @@ func freeTCPPort(t *testing.T) int {
 
 // TestRejectionCallerNamedByCertificateOverMutualTLS guards a rejection
 // policy that names its caller by the certificate it proves itself with
-// (IHE RAD-66 over PS3.15 B.9), end to end with dcmtk's storescu over
+// (IHE RAD-66, over mutual TLS), end to end with dcmtk's storescu over
 // mutual TLS: a note sent with the listed certificate is recorded with that
 // certificate's digest, applied, and hides the instance it names; a note
 // sent with another certificate the same CA signed, under the same AE

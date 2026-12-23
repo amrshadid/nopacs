@@ -33,7 +33,21 @@ const (
 	// RequireS3Env, set to anything, fails a test that needs S3 when S3Env
 	// is not set.
 	RequireS3Env = "NOPACS_REQUIRE_S3"
+	// RequireDcmtkEnv, set to anything, fails a test that needs one of
+	// dcmtk's programs when it is not found.
+	RequireDcmtkEnv = "NOPACS_REQUIRE_DCMTK"
 )
+
+// NoDcmtk ends a test that needs dcmtk and did not find it: a skip saying
+// why, or a failure when RequireDcmtkEnv is set, so a job that installs
+// dcmtk cannot pass by running nothing when the install went wrong.
+func NoDcmtk(tb testing.TB, why string) {
+	tb.Helper()
+	if os.Getenv(RequireDcmtkEnv) != "" {
+		tb.Fatalf("%s, and %s is set", why, RequireDcmtkEnv)
+	}
+	tb.Skip(why)
+}
 
 // PostgresExtensions is the statement that makes, in public, the
 // extensions a tenant's tables use, before any test schema exists. pg_trgm

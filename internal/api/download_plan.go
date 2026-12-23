@@ -209,6 +209,9 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 	if err != nil {
 		return builtPackage{}, err
 	}
+	if err := c.leaveOutMaskedPixels(ctx, d, p, st, ask.tenant, &res); err != nil {
+		return builtPackage{}, err
+	}
 	res.LeftOut = append(set.left, res.LeftOut...)
 	if ask.transferSyntax != "" {
 		if err := c.refuseOverQuota(ctx, st, res.Bytes, ask.transferSyntax); err != nil {

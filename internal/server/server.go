@@ -206,6 +206,10 @@ type Config struct {
 	// server reads it at most every rulesRefresh. Nil applies
 	// DefaultAccessRules: no proxy trusted, every network allowed.
 	AccessRules func(ctx context.Context) (AccessRules, error)
+	// Blocks holds the counts and the blocks of failed calls, shared with
+	// the API that lists and lifts the blocks. Nil gives the server tables
+	// of its own, which nothing else reaches.
+	Blocks *Blocks
 
 	// DefaultDeadline, MaxDeadline and BodyReadTimeout replace the
 	// constants of the same names; zero keeps them. Tests shorten them.
@@ -323,7 +327,7 @@ func New(cfg Config) (*Server, error) {
 		s.log = slog.New(slog.DiscardHandler)
 		s.cors.log = s.log
 	}
-	s.guard = newGuard(cfg.AccessRules, s.log)
+	s.guard = newGuard(cfg.AccessRules, s.log, cfg.Blocks)
 	if cfg.TLSCert != "" {
 		certs, err := loadCertFiles(cfg.TLSCert, cfg.TLSKey, s.log)
 		if err != nil {

@@ -15,7 +15,7 @@ import (
 // UIDValues returns the UIDs a data set holds in any element of VR UI, at
 // any depth of its sequences, each once and in byte order: the values a
 // reception looks up in the archive before the engine runs, so a derived
-// object's references to archived instances (PS3.3 C.7.6.1.1.3 Source Image
+// object's references to archived instances (PS3.3 C.7.6.1.1.4 Source Image
 // Sequence, C.12.2 Referenced Series Sequence, C.17.3 the UIDREF content
 // items) can be kept as the archive holds them. A registered UID (Registered)
 // and an empty one are left out: they are never remapped. More than limit

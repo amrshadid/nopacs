@@ -144,6 +144,9 @@ func (s dataService) MakeLinks(ctx context.Context, req *v1.MakeLinksRequest) (*
 			return nil, c.failIn(d, st, err)
 		}
 	}
+	if err := c.refuseMaskedLinks(ctx, d, p, st, name, series.SeriesUID, path, ins); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	// One end for every link of the answer, in whole seconds as a link
 	// carries it, at least a second away.
 	expires := c.now().Add(life).Truncate(time.Second)

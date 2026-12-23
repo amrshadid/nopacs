@@ -41,7 +41,20 @@ func (k Sending) AdoptCorrection(ctx context.Context, rec corr.Correction, stora
 	}
 	var out tenant.Adopted
 	err := k.Host.Write(ctx, "the correction cannot be brought up to its record", func(tx SendingTx) error {
-		out = tenant.AdoptedNone
+		var err error
+		if out, err = k.adoptIn(ctx, tx, rec, storage, now); err != nil {
+			return err
+		}
+		return recordAdoptedCorrected(ctx, tx, rec)
+	})
+	return out, err
+}
+
+// adoptIn brings the row of rec up to its record, in tx, and says how
+// (AdoptCorrection).
+func (k Sending) adoptIn(ctx context.Context, tx SendingTx, rec corr.Correction, storage string, now time.Time) (tenant.Adopted, error) {
+	out := tenant.AdoptedNone
+	err := func() error {
 		var row adoptedRow
 		var kind, state string
 		var unresolved bool
@@ -110,7 +123,7 @@ func (k Sending) AdoptCorrection(ctx context.Context, rec corr.Correction, stora
 			return err
 		}
 		return nil
-	})
+	}()
 	return out, err
 }
 

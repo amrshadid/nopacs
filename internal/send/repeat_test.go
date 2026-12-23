@@ -34,7 +34,7 @@ func TestARepeatOfARevisionTheJobSentIsAWarning(t *testing.T) {
 
 	// The restarted unit reads the job's record when the peer answers 0111.
 	u := &unitRun{p: f.p, job: j, ctx: context.Background(), log: slog.New(slog.DiscardHandler)}
-	dup := func(rev int) result { return judgeDuplicate(warned(statusDuplicate), rev) }
+	dup := func(rev int) result { return judgeDuplicate(warned(statusDuplicate), rev, true) }
 	rev := tenant.MinReplacedRevision
 	got := u.judgeRepeat(dup(rev), uids[1], rev)
 	if got.kind != resultWarned || got.status != statusDuplicate || got.detail != detailHeldByPeer {
@@ -67,7 +67,7 @@ func TestARetryRepeatOfARevisionTheEndedJobSentIsAWarning(t *testing.T) {
 		t.Fatalf("the first run ended %s %+v, want done", j.State, j.Counts)
 	}
 	rev := tenant.MinReplacedRevision
-	dup := judgeDuplicate(warned(statusDuplicate), rev)
+	dup := judgeDuplicate(warned(statusDuplicate), rev, true)
 	retry := j
 	retry.ID, retry.RetryOf = "retry-not-run", j.ID
 	u := &unitRun{p: f.p, job: retry, ctx: context.Background(), log: slog.New(slog.DiscardHandler)}

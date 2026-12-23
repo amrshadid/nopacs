@@ -190,7 +190,7 @@ func hostOf(a net.Addr) (netip.Addr, uint16) {
 // callerOf returns who called, as a received file records it: the AE titles,
 // the address with its port, and cert, the SHA-256 of the certificate the
 // TLS handshake verified for the connection (empty for none), by which a
-// rejection policy may name the caller (IHE RAD-66 over PS3.15 B.9).
+// rejection policy may name the caller (IHE RAD-66, over mutual TLS).
 func callerOf(callingAE, calledAE string, remote net.Addr, cert string) tenant.Caller {
 	c := tenant.Caller{CertificateSHA256: cert}
 	if tenant.ValidateAETitle(callingAE) == nil {

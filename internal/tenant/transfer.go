@@ -179,6 +179,11 @@ type TransferTargets interface {
 	// TransferProvenanceOf answers the provenance of the instance with that
 	// UID, and false when it has none.
 	TransferProvenanceOf(ctx context.Context, uid string) (TransferProvenance, bool, error)
+	// ReadTransferProvenance answers the provenance of each of at most
+	// MaxTransferFound UIDs, as the target holds them; a UID with none is
+	// absent from the answer, and more UIDs than the bound, or one that is
+	// not a UID, is Invalid.
+	ReadTransferProvenance(ctx context.Context, uids []string) (map[string]TransferProvenance, error)
 	// ListTransferProvenance returns a page of the provenance rows of one
 	// source job, in UID order.
 	ListTransferProvenance(ctx context.Context, sourceJob string, page master.Page) ([]TransferProvenance, string, error)

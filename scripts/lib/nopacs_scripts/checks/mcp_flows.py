@@ -143,6 +143,9 @@ def synthetic(path, patient, study_uid, series_uid, date, description, modality,
     ds.StudyInstanceUID, ds.SeriesInstanceUID = study_uid, series_uid
     ds.PatientName, ds.PatientID = "Synthetic^" + patient, patient
     ds.Modality, ds.StudyDate = modality, date
+    # A CT or MR image that names no body part may be a slice of a head, whose
+    # pixels a masked key is refused until it is defaced; these are not.
+    ds.BodyPartExamined = "CHEST" if modality == "CT" else "KNEE"
     ds.StudyDescription, ds.SeriesDescription = description, series_description
     ds.SeriesNumber, ds.InstanceNumber = 1, number
     ds.Rows = ds.Columns = 2

@@ -372,6 +372,26 @@ func testTransferProvenance(e *tenv) {
 	if ok {
 		e.Fatalf("an instance with no provenance was found")
 	}
+	// The batched read answers each UID that has provenance, exactly as
+	// recorded, and leaves out one that has none.
+	read, err := e.p.ReadTransferProvenance(e.ctx, []string{uidOf(3, 500), uidOf(3, 501), uidOf(3, 999)})
+	e.ok("ReadTransferProvenance", err)
+	if len(read) != 2 || read[uidOf(3, 500)] != rows[0] || read[uidOf(3, 501)] != rows[1] {
+		e.Fatalf("ReadTransferProvenance answered %+v, want the first two rows as recorded", read)
+	}
+	none, err := e.p.ReadTransferProvenance(e.ctx, nil)
+	e.ok("ReadTransferProvenance of none", err)
+	if len(none) != 0 {
+		e.Fatalf("ReadTransferProvenance of none answered %+v", none)
+	}
+	_, err = e.p.ReadTransferProvenance(e.ctx, []string{"not a uid"})
+	e.wantKind("a provenance read of a UID that is not one", err, fault.Invalid)
+	tooMany := make([]string, tenant.MaxTransferFound+1)
+	for i := range tooMany {
+		tooMany[i] = uidOf(3, 2000+i)
+	}
+	_, err = e.p.ReadTransferProvenance(e.ctx, tooMany)
+	e.wantKind("a provenance read past the bound", err, fault.Invalid)
 	pg, next, err := e.p.ListTransferProvenance(e.ctx, "job-1", master.Page{Limit: 1})
 	e.ok("ListTransferProvenance", err)
 	if len(pg) != 1 || next == "" || pg[0].SOPInstanceUID != uidOf(3, 500) {
@@ -397,5 +417,48 @@ func testTransferProvenance(e *tenv) {
 		{SOPInstanceUID: uidOf(3, 503), SourceTenantID: "t-src", Revision: 0, JobID: "j", Recorded: at(1)},
 	} {
 		e.wantKind("a provenance row that is not valid", e.p.RecordTransferProvenance(e.ctx, []tenant.TransferProvenance{bad}), fault.Invalid)
+	}
+}
+
+// testTransferItemRevision guards the revision a transfer item is listed
+// with (TransferItem.Revision, which the provenance the target records
+// carries): the revision of the file the source's catalog holds now, read
+// from its storage key. An instance whose edit was undone is back at its
+// first revision, though its history keeps the undone revision as
+// superseded; an instance edited and kept is at its second.
+func testTransferItemRevision(e *tenv) {
+	items := e.transferSetup()
+	revOf := map[string]int{}
+	for i, it := range items {
+		c, targets, err := e.prepareEdit(tenant.CorrectionTarget{Patient: it.Path.Patient, Study: it.Path.Study, Series: it.Path.Series}, 500+100*i)
+		e.ok("PrepareCorrection of an edit", err)
+		e.commitEdit(c, targets, 510+100*i)
+		revOf[it.SOPInstanceUID] = 2
+		if i == 0 {
+			sc, err := e.p.CatalogSeries(e.ctx, it.Path)
+			e.ok("CatalogSeries", err)
+			ed := e.editsOf()
+			_, err = ed.BeginEditUndo(e.ctx, c.ID, "the description was right", at(520), e.audit(), nil)
+			e.ok("BeginEditUndo", err)
+			_, err = ed.UndoEdit(e.ctx, tenant.EditUndo{ID: c.ID, Now: at(530), Manifests: map[string]tenant.SHA256{sc.SeriesUID: sum(9530)}})
+			e.ok("UndoEdit", err)
+			revOf[it.SOPInstanceUID] = 1
+		}
+	}
+	id := e.id("j")
+	_, err := e.queueTransfer(id, tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-1"}, false, 1000)
+	e.ok("QueueTransfer", err)
+	_, err = e.p.AddTransferItems(e.ctx, id, items)
+	e.ok("AddTransferItems", err)
+	got, err := e.p.TransferItems(e.ctx, id, tenant.TransferItemListed, tenant.TransferItemKey{}, 10)
+	e.ok("TransferItems", err)
+	if len(got) != len(items) {
+		e.Fatalf("the listed items are %+v, want %d", got, len(items))
+	}
+	for _, it := range got {
+		if it.Revision != revOf[it.SOPInstanceUID] {
+			e.Errorf("item %s is listed at revision %d, want %d, the revision its catalog's file is", it.SOPInstanceUID, it.Revision,
+				revOf[it.SOPInstanceUID])
+		}
 	}
 }

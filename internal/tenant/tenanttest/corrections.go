@@ -50,6 +50,8 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"ReplaceProvenance", testReplaceProvenance},
 		{"AsReceivedFlag", testAsReceivedFlag},
 		{"Edit", testEdit},
+		{"EverCorrected", testEverCorrected},
+		{"EverCorrectedLasts", testEverCorrectedLasts},
 		{"EditSubset", testEditSubset},
 		{"EditSubsetAfterALaterPurge", testEditSubsetAfterALaterPurge},
 		{"KeepRolledBack", testKeepRolledBack},

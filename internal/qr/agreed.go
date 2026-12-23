@@ -20,7 +20,7 @@ import (
 // a date and a time matched each alone, and names as written.
 type Agreed struct {
 	// Relational allows keys of any level of the model, and needs no unique
-	// key of the levels above the one asked (C.4.1.2.2.1).
+	// key of the levels above the one asked (C.4.1.3.2.1).
 	Relational bool
 	// CombinedDateTime matches a range of Study Date and one of Study Time
 	// as one period (C.2.2.2.5.4).
@@ -37,7 +37,7 @@ func (a Agreed) options() matching.Options {
 }
 
 // takeBelow removes from the identifier the keys of levels below the one
-// asked, which a relational query may hold (PS3.4 C.4.1.2.2.1): they select
+// asked, which a relational query may hold (PS3.4 C.4.1.3.2.2): they select
 // the rows with something below that matches, and are answered empty, since
 // a row may have many below it with a value each.
 func (id *prepared) takeBelow(keys []tag.Tag) {

@@ -82,6 +82,11 @@ func (t *Tenant) TransferProvenanceOf(ctx context.Context, uid string) (tenant.T
 	return t.sending().TransferProvenanceOf(ctx, uid)
 }
 
+// ReadTransferProvenance implements tenant.TransferTargets.
+func (t *Tenant) ReadTransferProvenance(ctx context.Context, uids []string) (map[string]tenant.TransferProvenance, error) {
+	return t.sending().ReadTransferProvenance(ctx, uids)
+}
+
 // ListTransferProvenance implements tenant.TransferTargets.
 func (t *Tenant) ListTransferProvenance(ctx context.Context, sourceJob string, page master.Page) ([]tenant.TransferProvenance, string, error) {
 	return t.sending().ListTransferProvenance(ctx, sourceJob, page)

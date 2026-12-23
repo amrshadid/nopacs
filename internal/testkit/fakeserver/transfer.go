@@ -19,6 +19,9 @@ import (
 // hold.
 type transfers struct {
 	made map[string]*v1.Transfer
+	// provenance is the provenance of instances a transfer brought, by tenant
+	// and SOP Instance UID.
+	provenance map[string]*v1.InstanceProvenance
 }
 
 // transferHandler is the fake's TransferService.
@@ -103,6 +106,35 @@ func (h transferHandler) GetTransfer(_ context.Context, req *v1.GetTransferReque
 		return nil, fault.New(fault.NotFound, "the tenant has no transfer with this id")
 	}
 	return &v1.GetTransferResponse{Transfer: t}, nil
+}
+
+// AddTransferProvenance records where an instance of the tenant came from,
+// as a transfer's confirmation does, for GetTransferProvenance to answer.
+func (s *Server) AddTransferProvenance(tenant string, p *v1.InstanceProvenance) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.xfers.provenance == nil {
+		s.xfers.provenance = map[string]*v1.InstanceProvenance{}
+	}
+	s.xfers.provenance[key(tenant, p.GetSopInstanceUid())] = p
+}
+
+// GetTransferProvenance answers the provenance added for the UIDs, in the
+// order asked, and leaves out a UID with none.
+func (h transferHandler) GetTransferProvenance(_ context.Context, req *v1.GetTransferProvenanceRequest) (*v1.GetTransferProvenanceResponse, error) {
+	s := h.s
+	err := s.begin(req.GetTenant())
+	defer s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	out := &v1.GetTransferProvenanceResponse{}
+	for _, u := range req.GetSopInstanceUids() {
+		if p, ok := s.xfers.provenance[key(req.GetTenant(), u)]; ok {
+			out.Provenance = append(out.Provenance, p)
+		}
+	}
+	return out, nil
 }
 
 // ListTransfers answers a page of the tenant's transfers, newest first.

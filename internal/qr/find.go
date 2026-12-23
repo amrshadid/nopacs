@@ -69,7 +69,7 @@ func held(level matching.Level, t uint32) bool {
 // that the identifier matches, as an answer holding the keys it asked for
 // with the archive's values (matching.Response), handed to emit with
 // whether an optional key was left unmatched (the pending status FF01,
-// C.2.2.1.2). It ends with nil once every match is handed over, with the
+// C.4.1.1.4). It ends with nil once every match is handed over, with the
 // Refusal A700 once qr.max-matches were and another matches, with ctx's
 // error when the requestor canceled, or with a refusal before any match is
 // read: a caller not permitted, an identifier the model does not allow
@@ -111,7 +111,7 @@ func (s *Service) find(ctx context.Context, r Request, emit func(*dataset.Datase
 		return level, &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: "the identifier cannot be read"}
 	}
 	// A key is matched on each row when the row holds its attribute; one no
-	// row holds is not matched (C.2.2.1.2), answered empty, and said so.
+	// row holds is not matched (C.2.2.1.3), answered empty, and said so.
 	below, unserved, err := id.belowParts()
 	if err != nil {
 		return level, err

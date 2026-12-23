@@ -159,6 +159,19 @@ body:
   a webhook `--allow-identified`, as for a sender, and only they may change
   the URL of a marked webhook; a tenant's admin and a masked key are refused,
   the refusal recorded in the installation's log.
+- **The images are named by an endpoint, when the server knows its address.**
+  When the installation's [`server.public-url`](../reference/settings.md) is
+  set, the ImagingStudy holds a contained
+  [Endpoint](https://hl7.org/fhir/r4/endpoint.html) (`#dicomweb`, status
+  `active`, connection type `dicom-wado-rs`, payload type `any`) whose
+  address is the tenant's DICOMweb root, `<server.public-url>/tenants/<tenant>/dicom-web`,
+  and `ImagingStudy.endpoint` refers to it, so a FHIR client follows the
+  study to its images (WADO-RS) with a key that holds a grant. Contained, the
+  resource needs no Endpoint on the receiving FHIR server; the one endpoint
+  applies to every series. Without the setting the resource names no
+  endpoint, as before. A change of the setting applies to the resources
+  built after it; a study already sent keeps its address until it is sent
+  again.
 - **The patient is a reference by identifier**, to a Patient, holding the
   patient's label; no Patient resource is made or named, since the archive
   holds no person's record. A platform joins the study to its own Patient by
@@ -193,5 +206,6 @@ not best practice.
 
 HL7 v2 (ORM, ORU) is not sent by the server; a site that needs it bridges
 from these webhooks or from event JSON with an interface engine. The Endpoint
-of the tenant's DICOMweb service is not named in the resource (the server does
-not know the address its readers reach it by); a platform knows its own.
+of the tenant's DICOMweb service is named only when `server.public-url` is
+set (the server otherwise does not know the address its readers reach it by);
+a platform knows its own.

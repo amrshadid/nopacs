@@ -26,11 +26,16 @@ const (
 )
 
 // layoutKey names a layout: the package, its part and the package's tag,
-// which changes whenever a byte of the archive could.
+// which changes whenever a byte of the archive could, and, for a masked
+// key's package, the tenant's deface.masked-pictures and the header bound
+// its members were judged under (judgeMasked): a header that could not be
+// read within one bound may be read within a larger one.
 type layoutKey struct {
-	id   string
-	part int
-	etag string
+	id    string
+	part  int
+	etag  string
+	heads bool
+	bound int64
 }
 
 // layoutEntry is a built layout and when it was built.

@@ -472,6 +472,62 @@ func (KeyRequestState) EnumDescriptor() ([]byte, []int) {
 	return file_nopacs_v1_access_proto_rawDescGZIP(), []int{1}
 }
 
+// BlockKind is what a block of failed calls holds back.
+type BlockKind int32
+
+const (
+	// No kind; never in an answer.
+	BlockKind_BLOCK_KIND_UNSPECIFIED BlockKind = 0
+	// An address that sent keys that were no good: anything from it but a
+	// value of a key's exact form is refused at once, so a good key behind a
+	// shared address still works.
+	BlockKind_BLOCK_KIND_ADDRESS BlockKind = 1
+	// A good key that kept being refused for its grants: every request with
+	// it is refused.
+	BlockKind_BLOCK_KIND_KEY BlockKind = 2
+)
+
+// Enum value maps for BlockKind.
+var (
+	BlockKind_name = map[int32]string{
+		0: "BLOCK_KIND_UNSPECIFIED",
+		1: "BLOCK_KIND_ADDRESS",
+		2: "BLOCK_KIND_KEY",
+	}
+	BlockKind_value = map[string]int32{
+		"BLOCK_KIND_UNSPECIFIED": 0,
+		"BLOCK_KIND_ADDRESS":     1,
+		"BLOCK_KIND_KEY":         2,
+	}
+)
+
+func (x BlockKind) Enum() *BlockKind {
+	p := new(BlockKind)
+	*p = x
+	return p
+}
+
+func (x BlockKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (BlockKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_access_proto_enumTypes[2].Descriptor()
+}
+
+func (BlockKind) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_access_proto_enumTypes[2]
+}
+
+func (x BlockKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use BlockKind.Descriptor instead.
+func (BlockKind) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_access_proto_rawDescGZIP(), []int{2}
+}
+
 // Key is a credential held by a person or a system. It never carries its
 // secret: the server keeps only the secret's SHA-256, and the secret is
 // answered once, by CreateKey.
@@ -3286,6 +3342,286 @@ func (x *RefuseKeyRequestResponse) GetRefused() int64 {
 	return 0
 }
 
+// Block is one block of failed calls. It never carries a secret: an
+// address, or a key's id.
+type Block struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What is blocked.
+	Kind BlockKind `protobuf:"varint,1,opt,name=kind,proto3,enum=nopacs.v1.BlockKind" json:"kind,omitempty"`
+	// With BLOCK_KIND_ADDRESS, the address: an IPv4 address, or the /64
+	// network of an IPv6 address, which is counted as one caller. Empty
+	// otherwise.
+	Address string `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
+	// With BLOCK_KIND_KEY, the key's id. Empty otherwise.
+	KeyId string `protobuf:"bytes,3,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+	// When the block started: the refusal that reached twice the limit.
+	BlockedTime *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=blocked_time,json=blockedTime,proto3" json:"blocked_time,omitempty"`
+	// When the block ends by itself.
+	UntilTime     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=until_time,json=untilTime,proto3" json:"until_time,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Block) Reset() {
+	*x = Block{}
+	mi := &file_nopacs_v1_access_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Block) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Block) ProtoMessage() {}
+
+func (x *Block) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_access_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Block.ProtoReflect.Descriptor instead.
+func (*Block) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_access_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *Block) GetKind() BlockKind {
+	if x != nil {
+		return x.Kind
+	}
+	return BlockKind_BLOCK_KIND_UNSPECIFIED
+}
+
+func (x *Block) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *Block) GetKeyId() string {
+	if x != nil {
+		return x.KeyId
+	}
+	return ""
+}
+
+func (x *Block) GetBlockedTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.BlockedTime
+	}
+	return nil
+}
+
+func (x *Block) GetUntilTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UntilTime
+	}
+	return nil
+}
+
+// ListBlocksRequest asks for the blocks running now.
+type ListBlocksRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListBlocksRequest) Reset() {
+	*x = ListBlocksRequest{}
+	mi := &file_nopacs_v1_access_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListBlocksRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListBlocksRequest) ProtoMessage() {}
+
+func (x *ListBlocksRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_access_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListBlocksRequest.ProtoReflect.Descriptor instead.
+func (*ListBlocksRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_access_proto_rawDescGZIP(), []int{40}
+}
+
+// ListBlocksResponse is the blocks running now.
+type ListBlocksResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The blocks, the one started last first; at most 1000.
+	Blocks []*Block `protobuf:"bytes,1,rep,name=blocks,proto3" json:"blocks,omitempty"`
+	// How many blocks run now, those past the first 1000 included.
+	Total         int64 `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListBlocksResponse) Reset() {
+	*x = ListBlocksResponse{}
+	mi := &file_nopacs_v1_access_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListBlocksResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListBlocksResponse) ProtoMessage() {}
+
+func (x *ListBlocksResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_access_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListBlocksResponse.ProtoReflect.Descriptor instead.
+func (*ListBlocksResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_access_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ListBlocksResponse) GetBlocks() []*Block {
+	if x != nil {
+		return x.Blocks
+	}
+	return nil
+}
+
+func (x *ListBlocksResponse) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+// LiftBlockRequest names the block to lift: by address or by key id, one
+// of the two.
+type LiftBlockRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The address, as Block.address gives it; an IPv6 address is read as its
+	// /64 network. Empty with key_id.
+	Address string `protobuf:"bytes,1,opt,name=address,proto3" json:"address,omitempty"`
+	// The key's id. Empty with address.
+	KeyId         string `protobuf:"bytes,2,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LiftBlockRequest) Reset() {
+	*x = LiftBlockRequest{}
+	mi := &file_nopacs_v1_access_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LiftBlockRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LiftBlockRequest) ProtoMessage() {}
+
+func (x *LiftBlockRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_access_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LiftBlockRequest.ProtoReflect.Descriptor instead.
+func (*LiftBlockRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_access_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *LiftBlockRequest) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *LiftBlockRequest) GetKeyId() string {
+	if x != nil {
+		return x.KeyId
+	}
+	return ""
+}
+
+// LiftBlockResponse is the block lifted.
+type LiftBlockResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The block as it stood when it was lifted.
+	Block         *Block `protobuf:"bytes,1,opt,name=block,proto3" json:"block,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LiftBlockResponse) Reset() {
+	*x = LiftBlockResponse{}
+	mi := &file_nopacs_v1_access_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LiftBlockResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LiftBlockResponse) ProtoMessage() {}
+
+func (x *LiftBlockResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_access_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LiftBlockResponse.ProtoReflect.Descriptor instead.
+func (*LiftBlockResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_access_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *LiftBlockResponse) GetBlock() *Block {
+	if x != nil {
+		return x.Block
+	}
+	return nil
+}
+
 var File_nopacs_v1_access_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_access_proto_rawDesc = "" +
@@ -3480,7 +3816,23 @@ const file_nopacs_v1_access_proto_rawDesc = "" +
 	"\x06tenant\x18\x03 \x01(\tR\x06tenant\x12\x16\n" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\"4\n" +
 	"\x18RefuseKeyRequestResponse\x12\x18\n" +
-	"\arefused\x18\x01 \x01(\x03R\arefused*a\n" +
+	"\arefused\x18\x01 \x01(\x03R\arefused\"\xdc\x01\n" +
+	"\x05Block\x12(\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x14.nopacs.v1.BlockKindR\x04kind\x12\x18\n" +
+	"\aaddress\x18\x02 \x01(\tR\aaddress\x12\x15\n" +
+	"\x06key_id\x18\x03 \x01(\tR\x05keyId\x12=\n" +
+	"\fblocked_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\vblockedTime\x129\n" +
+	"\n" +
+	"until_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tuntilTime\"\x13\n" +
+	"\x11ListBlocksRequest\"T\n" +
+	"\x12ListBlocksResponse\x12(\n" +
+	"\x06blocks\x18\x01 \x03(\v2\x10.nopacs.v1.BlockR\x06blocks\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x03R\x05total\"C\n" +
+	"\x10LiftBlockRequest\x12\x18\n" +
+	"\aaddress\x18\x01 \x01(\tR\aaddress\x12\x15\n" +
+	"\x06key_id\x18\x02 \x01(\tR\x05keyId\";\n" +
+	"\x11LiftBlockResponse\x12&\n" +
+	"\x05block\x18\x01 \x01(\v2\x10.nopacs.v1.BlockR\x05block*a\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vROLE_READER\x10\x01\x12\x0f\n" +
@@ -3493,8 +3845,11 @@ const file_nopacs_v1_access_proto_rawDesc = "" +
 	"\x19KEY_REQUEST_STATE_PENDING\x10\x01\x12\x1e\n" +
 	"\x1aKEY_REQUEST_STATE_APPROVED\x10\x02\x12\x1d\n" +
 	"\x19KEY_REQUEST_STATE_REFUSED\x10\x03\x12\x1d\n" +
-	"\x19KEY_REQUEST_STATE_EXPIRED\x10\x042\xe0\n" +
-	"\n" +
+	"\x19KEY_REQUEST_STATE_EXPIRED\x10\x04*S\n" +
+	"\tBlockKind\x12\x1a\n" +
+	"\x16BLOCK_KIND_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12BLOCK_KIND_ADDRESS\x10\x01\x12\x12\n" +
+	"\x0eBLOCK_KIND_KEY\x10\x022\xf8\v\n" +
 	"\rAccessService\x12F\n" +
 	"\tCreateKey\x12\x1b.nopacs.v1.CreateKeyRequest\x1a\x1c.nopacs.v1.CreateKeyResponse\x12B\n" +
 	"\x06GetKey\x12\x18.nopacs.v1.GetKeyRequest\x1a\x19.nopacs.v1.GetKeyResponse\"\x03\x90\x02\x01\x12H\n" +
@@ -3515,7 +3870,10 @@ const file_nopacs_v1_access_proto_rawDesc = "" +
 	"\x10KeyRequestStatus\x12\".nopacs.v1.KeyRequestStatusRequest\x1a#.nopacs.v1.KeyRequestStatusResponse\x12]\n" +
 	"\x0fListKeyRequests\x12!.nopacs.v1.ListKeyRequestsRequest\x1a\".nopacs.v1.ListKeyRequestsResponse\"\x03\x90\x02\x01\x12^\n" +
 	"\x11ApproveKeyRequest\x12#.nopacs.v1.ApproveKeyRequestRequest\x1a$.nopacs.v1.ApproveKeyRequestResponse\x12[\n" +
-	"\x10RefuseKeyRequest\x12\".nopacs.v1.RefuseKeyRequestRequest\x1a#.nopacs.v1.RefuseKeyRequestResponseB\x95\x01\n" +
+	"\x10RefuseKeyRequest\x12\".nopacs.v1.RefuseKeyRequestRequest\x1a#.nopacs.v1.RefuseKeyRequestResponse\x12N\n" +
+	"\n" +
+	"ListBlocks\x12\x1c.nopacs.v1.ListBlocksRequest\x1a\x1d.nopacs.v1.ListBlocksResponse\"\x03\x90\x02\x01\x12F\n" +
+	"\tLiftBlock\x12\x1b.nopacs.v1.LiftBlockRequest\x1a\x1c.nopacs.v1.LiftBlockResponseB\x95\x01\n" +
 	"\rcom.nopacs.v1B\vAccessProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
 	"Nopacs::V1b\x06proto3"
 
@@ -3531,144 +3889,159 @@ func file_nopacs_v1_access_proto_rawDescGZIP() []byte {
 	return file_nopacs_v1_access_proto_rawDescData
 }
 
-var file_nopacs_v1_access_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_nopacs_v1_access_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
+var file_nopacs_v1_access_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_nopacs_v1_access_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
 var file_nopacs_v1_access_proto_goTypes = []any{
 	(Role)(0),                         // 0: nopacs.v1.Role
 	(KeyRequestState)(0),              // 1: nopacs.v1.KeyRequestState
-	(*Key)(nil),                       // 2: nopacs.v1.Key
-	(*Grant)(nil),                     // 3: nopacs.v1.Grant
-	(*Principal)(nil),                 // 4: nopacs.v1.Principal
-	(*LocalOperator)(nil),             // 5: nopacs.v1.LocalOperator
-	(*CreateKeyRequest)(nil),          // 6: nopacs.v1.CreateKeyRequest
-	(*CreateKeyResponse)(nil),         // 7: nopacs.v1.CreateKeyResponse
-	(*GetKeyRequest)(nil),             // 8: nopacs.v1.GetKeyRequest
-	(*GetKeyResponse)(nil),            // 9: nopacs.v1.GetKeyResponse
-	(*ListKeysRequest)(nil),           // 10: nopacs.v1.ListKeysRequest
-	(*ListKeysResponse)(nil),          // 11: nopacs.v1.ListKeysResponse
-	(*RevokeKeyRequest)(nil),          // 12: nopacs.v1.RevokeKeyRequest
-	(*RevokeKeyResponse)(nil),         // 13: nopacs.v1.RevokeKeyResponse
-	(*SetGrantRequest)(nil),           // 14: nopacs.v1.SetGrantRequest
-	(*SetGrantResponse)(nil),          // 15: nopacs.v1.SetGrantResponse
-	(*ListGrantsRequest)(nil),         // 16: nopacs.v1.ListGrantsRequest
-	(*ListGrantsResponse)(nil),        // 17: nopacs.v1.ListGrantsResponse
-	(*UnsetGrantRequest)(nil),         // 18: nopacs.v1.UnsetGrantRequest
-	(*UnsetGrantResponse)(nil),        // 19: nopacs.v1.UnsetGrantResponse
-	(*WhoAmIRequest)(nil),             // 20: nopacs.v1.WhoAmIRequest
-	(*WhoAmIResponse)(nil),            // 21: nopacs.v1.WhoAmIResponse
-	(*RotateKeyRequest)(nil),          // 22: nopacs.v1.RotateKeyRequest
-	(*RotateKeyResponse)(nil),         // 23: nopacs.v1.RotateKeyResponse
-	(*ExtendKeyRequest)(nil),          // 24: nopacs.v1.ExtendKeyRequest
-	(*ExtendKeyResponse)(nil),         // 25: nopacs.v1.ExtendKeyResponse
-	(*SetKeyRulesRequest)(nil),        // 26: nopacs.v1.SetKeyRulesRequest
-	(*SetKeyRulesResponse)(nil),       // 27: nopacs.v1.SetKeyRulesResponse
-	(*ReinstateKeysRequest)(nil),      // 28: nopacs.v1.ReinstateKeysRequest
-	(*ReinstateKeysResponse)(nil),     // 29: nopacs.v1.ReinstateKeysResponse
-	(*KeyRequest)(nil),                // 30: nopacs.v1.KeyRequest
-	(*RequestKeyRequest)(nil),         // 31: nopacs.v1.RequestKeyRequest
-	(*RequestKeyResponse)(nil),        // 32: nopacs.v1.RequestKeyResponse
-	(*KeyRequestStatusRequest)(nil),   // 33: nopacs.v1.KeyRequestStatusRequest
-	(*KeyRequestStatusResponse)(nil),  // 34: nopacs.v1.KeyRequestStatusResponse
-	(*ListKeyRequestsRequest)(nil),    // 35: nopacs.v1.ListKeyRequestsRequest
-	(*ListKeyRequestsResponse)(nil),   // 36: nopacs.v1.ListKeyRequestsResponse
-	(*ApproveKeyRequestRequest)(nil),  // 37: nopacs.v1.ApproveKeyRequestRequest
-	(*ApproveKeyRequestResponse)(nil), // 38: nopacs.v1.ApproveKeyRequestResponse
-	(*RefuseKeyRequestRequest)(nil),   // 39: nopacs.v1.RefuseKeyRequestRequest
-	(*RefuseKeyRequestResponse)(nil),  // 40: nopacs.v1.RefuseKeyRequestResponse
-	(*timestamppb.Timestamp)(nil),     // 41: google.protobuf.Timestamp
-	(*Scope)(nil),                     // 42: nopacs.v1.Scope
-	(*durationpb.Duration)(nil),       // 43: google.protobuf.Duration
+	(BlockKind)(0),                    // 2: nopacs.v1.BlockKind
+	(*Key)(nil),                       // 3: nopacs.v1.Key
+	(*Grant)(nil),                     // 4: nopacs.v1.Grant
+	(*Principal)(nil),                 // 5: nopacs.v1.Principal
+	(*LocalOperator)(nil),             // 6: nopacs.v1.LocalOperator
+	(*CreateKeyRequest)(nil),          // 7: nopacs.v1.CreateKeyRequest
+	(*CreateKeyResponse)(nil),         // 8: nopacs.v1.CreateKeyResponse
+	(*GetKeyRequest)(nil),             // 9: nopacs.v1.GetKeyRequest
+	(*GetKeyResponse)(nil),            // 10: nopacs.v1.GetKeyResponse
+	(*ListKeysRequest)(nil),           // 11: nopacs.v1.ListKeysRequest
+	(*ListKeysResponse)(nil),          // 12: nopacs.v1.ListKeysResponse
+	(*RevokeKeyRequest)(nil),          // 13: nopacs.v1.RevokeKeyRequest
+	(*RevokeKeyResponse)(nil),         // 14: nopacs.v1.RevokeKeyResponse
+	(*SetGrantRequest)(nil),           // 15: nopacs.v1.SetGrantRequest
+	(*SetGrantResponse)(nil),          // 16: nopacs.v1.SetGrantResponse
+	(*ListGrantsRequest)(nil),         // 17: nopacs.v1.ListGrantsRequest
+	(*ListGrantsResponse)(nil),        // 18: nopacs.v1.ListGrantsResponse
+	(*UnsetGrantRequest)(nil),         // 19: nopacs.v1.UnsetGrantRequest
+	(*UnsetGrantResponse)(nil),        // 20: nopacs.v1.UnsetGrantResponse
+	(*WhoAmIRequest)(nil),             // 21: nopacs.v1.WhoAmIRequest
+	(*WhoAmIResponse)(nil),            // 22: nopacs.v1.WhoAmIResponse
+	(*RotateKeyRequest)(nil),          // 23: nopacs.v1.RotateKeyRequest
+	(*RotateKeyResponse)(nil),         // 24: nopacs.v1.RotateKeyResponse
+	(*ExtendKeyRequest)(nil),          // 25: nopacs.v1.ExtendKeyRequest
+	(*ExtendKeyResponse)(nil),         // 26: nopacs.v1.ExtendKeyResponse
+	(*SetKeyRulesRequest)(nil),        // 27: nopacs.v1.SetKeyRulesRequest
+	(*SetKeyRulesResponse)(nil),       // 28: nopacs.v1.SetKeyRulesResponse
+	(*ReinstateKeysRequest)(nil),      // 29: nopacs.v1.ReinstateKeysRequest
+	(*ReinstateKeysResponse)(nil),     // 30: nopacs.v1.ReinstateKeysResponse
+	(*KeyRequest)(nil),                // 31: nopacs.v1.KeyRequest
+	(*RequestKeyRequest)(nil),         // 32: nopacs.v1.RequestKeyRequest
+	(*RequestKeyResponse)(nil),        // 33: nopacs.v1.RequestKeyResponse
+	(*KeyRequestStatusRequest)(nil),   // 34: nopacs.v1.KeyRequestStatusRequest
+	(*KeyRequestStatusResponse)(nil),  // 35: nopacs.v1.KeyRequestStatusResponse
+	(*ListKeyRequestsRequest)(nil),    // 36: nopacs.v1.ListKeyRequestsRequest
+	(*ListKeyRequestsResponse)(nil),   // 37: nopacs.v1.ListKeyRequestsResponse
+	(*ApproveKeyRequestRequest)(nil),  // 38: nopacs.v1.ApproveKeyRequestRequest
+	(*ApproveKeyRequestResponse)(nil), // 39: nopacs.v1.ApproveKeyRequestResponse
+	(*RefuseKeyRequestRequest)(nil),   // 40: nopacs.v1.RefuseKeyRequestRequest
+	(*RefuseKeyRequestResponse)(nil),  // 41: nopacs.v1.RefuseKeyRequestResponse
+	(*Block)(nil),                     // 42: nopacs.v1.Block
+	(*ListBlocksRequest)(nil),         // 43: nopacs.v1.ListBlocksRequest
+	(*ListBlocksResponse)(nil),        // 44: nopacs.v1.ListBlocksResponse
+	(*LiftBlockRequest)(nil),          // 45: nopacs.v1.LiftBlockRequest
+	(*LiftBlockResponse)(nil),         // 46: nopacs.v1.LiftBlockResponse
+	(*timestamppb.Timestamp)(nil),     // 47: google.protobuf.Timestamp
+	(*Scope)(nil),                     // 48: nopacs.v1.Scope
+	(*durationpb.Duration)(nil),       // 49: google.protobuf.Duration
 }
 var file_nopacs_v1_access_proto_depIdxs = []int32{
-	41, // 0: nopacs.v1.Key.create_time:type_name -> google.protobuf.Timestamp
-	41, // 1: nopacs.v1.Key.expire_time:type_name -> google.protobuf.Timestamp
-	41, // 2: nopacs.v1.Key.last_use_time:type_name -> google.protobuf.Timestamp
-	41, // 3: nopacs.v1.Key.revoke_time:type_name -> google.protobuf.Timestamp
-	41, // 4: nopacs.v1.Key.suspend_time:type_name -> google.protobuf.Timestamp
-	3,  // 5: nopacs.v1.Key.grants:type_name -> nopacs.v1.Grant
-	42, // 6: nopacs.v1.Grant.scope:type_name -> nopacs.v1.Scope
+	47, // 0: nopacs.v1.Key.create_time:type_name -> google.protobuf.Timestamp
+	47, // 1: nopacs.v1.Key.expire_time:type_name -> google.protobuf.Timestamp
+	47, // 2: nopacs.v1.Key.last_use_time:type_name -> google.protobuf.Timestamp
+	47, // 3: nopacs.v1.Key.revoke_time:type_name -> google.protobuf.Timestamp
+	47, // 4: nopacs.v1.Key.suspend_time:type_name -> google.protobuf.Timestamp
+	4,  // 5: nopacs.v1.Key.grants:type_name -> nopacs.v1.Grant
+	48, // 6: nopacs.v1.Grant.scope:type_name -> nopacs.v1.Scope
 	0,  // 7: nopacs.v1.Grant.role:type_name -> nopacs.v1.Role
-	2,  // 8: nopacs.v1.Principal.key:type_name -> nopacs.v1.Key
-	5,  // 9: nopacs.v1.Principal.local_operator:type_name -> nopacs.v1.LocalOperator
-	3,  // 10: nopacs.v1.Principal.grants:type_name -> nopacs.v1.Grant
-	43, // 11: nopacs.v1.CreateKeyRequest.expire_after:type_name -> google.protobuf.Duration
-	3,  // 12: nopacs.v1.CreateKeyRequest.grants:type_name -> nopacs.v1.Grant
-	2,  // 13: nopacs.v1.CreateKeyResponse.key:type_name -> nopacs.v1.Key
-	2,  // 14: nopacs.v1.GetKeyResponse.key:type_name -> nopacs.v1.Key
-	2,  // 15: nopacs.v1.ListKeysResponse.keys:type_name -> nopacs.v1.Key
-	2,  // 16: nopacs.v1.RevokeKeyResponse.key:type_name -> nopacs.v1.Key
-	42, // 17: nopacs.v1.SetGrantRequest.scope:type_name -> nopacs.v1.Scope
+	3,  // 8: nopacs.v1.Principal.key:type_name -> nopacs.v1.Key
+	6,  // 9: nopacs.v1.Principal.local_operator:type_name -> nopacs.v1.LocalOperator
+	4,  // 10: nopacs.v1.Principal.grants:type_name -> nopacs.v1.Grant
+	49, // 11: nopacs.v1.CreateKeyRequest.expire_after:type_name -> google.protobuf.Duration
+	4,  // 12: nopacs.v1.CreateKeyRequest.grants:type_name -> nopacs.v1.Grant
+	3,  // 13: nopacs.v1.CreateKeyResponse.key:type_name -> nopacs.v1.Key
+	3,  // 14: nopacs.v1.GetKeyResponse.key:type_name -> nopacs.v1.Key
+	3,  // 15: nopacs.v1.ListKeysResponse.keys:type_name -> nopacs.v1.Key
+	3,  // 16: nopacs.v1.RevokeKeyResponse.key:type_name -> nopacs.v1.Key
+	48, // 17: nopacs.v1.SetGrantRequest.scope:type_name -> nopacs.v1.Scope
 	0,  // 18: nopacs.v1.SetGrantRequest.role:type_name -> nopacs.v1.Role
-	3,  // 19: nopacs.v1.SetGrantResponse.grant:type_name -> nopacs.v1.Grant
+	4,  // 19: nopacs.v1.SetGrantResponse.grant:type_name -> nopacs.v1.Grant
 	0,  // 20: nopacs.v1.SetGrantResponse.previous_role:type_name -> nopacs.v1.Role
-	42, // 21: nopacs.v1.ListGrantsRequest.scope:type_name -> nopacs.v1.Scope
-	3,  // 22: nopacs.v1.ListGrantsResponse.grants:type_name -> nopacs.v1.Grant
-	42, // 23: nopacs.v1.UnsetGrantRequest.scope:type_name -> nopacs.v1.Scope
+	48, // 21: nopacs.v1.ListGrantsRequest.scope:type_name -> nopacs.v1.Scope
+	4,  // 22: nopacs.v1.ListGrantsResponse.grants:type_name -> nopacs.v1.Grant
+	48, // 23: nopacs.v1.UnsetGrantRequest.scope:type_name -> nopacs.v1.Scope
 	0,  // 24: nopacs.v1.UnsetGrantResponse.previous_role:type_name -> nopacs.v1.Role
-	4,  // 25: nopacs.v1.WhoAmIResponse.principal:type_name -> nopacs.v1.Principal
-	43, // 26: nopacs.v1.RotateKeyRequest.overlap:type_name -> google.protobuf.Duration
-	2,  // 27: nopacs.v1.RotateKeyResponse.key:type_name -> nopacs.v1.Key
-	2,  // 28: nopacs.v1.RotateKeyResponse.rotated:type_name -> nopacs.v1.Key
-	41, // 29: nopacs.v1.ExtendKeyRequest.expire_time:type_name -> google.protobuf.Timestamp
-	2,  // 30: nopacs.v1.ExtendKeyResponse.key:type_name -> nopacs.v1.Key
-	2,  // 31: nopacs.v1.SetKeyRulesResponse.key:type_name -> nopacs.v1.Key
-	2,  // 32: nopacs.v1.ReinstateKeysResponse.keys:type_name -> nopacs.v1.Key
+	5,  // 25: nopacs.v1.WhoAmIResponse.principal:type_name -> nopacs.v1.Principal
+	49, // 26: nopacs.v1.RotateKeyRequest.overlap:type_name -> google.protobuf.Duration
+	3,  // 27: nopacs.v1.RotateKeyResponse.key:type_name -> nopacs.v1.Key
+	3,  // 28: nopacs.v1.RotateKeyResponse.rotated:type_name -> nopacs.v1.Key
+	47, // 29: nopacs.v1.ExtendKeyRequest.expire_time:type_name -> google.protobuf.Timestamp
+	3,  // 30: nopacs.v1.ExtendKeyResponse.key:type_name -> nopacs.v1.Key
+	3,  // 31: nopacs.v1.SetKeyRulesResponse.key:type_name -> nopacs.v1.Key
+	3,  // 32: nopacs.v1.ReinstateKeysResponse.keys:type_name -> nopacs.v1.Key
 	0,  // 33: nopacs.v1.KeyRequest.role:type_name -> nopacs.v1.Role
-	41, // 34: nopacs.v1.KeyRequest.create_time:type_name -> google.protobuf.Timestamp
-	41, // 35: nopacs.v1.KeyRequest.expire_time:type_name -> google.protobuf.Timestamp
+	47, // 34: nopacs.v1.KeyRequest.create_time:type_name -> google.protobuf.Timestamp
+	47, // 35: nopacs.v1.KeyRequest.expire_time:type_name -> google.protobuf.Timestamp
 	1,  // 36: nopacs.v1.KeyRequest.state:type_name -> nopacs.v1.KeyRequestState
-	41, // 37: nopacs.v1.KeyRequest.decide_time:type_name -> google.protobuf.Timestamp
+	47, // 37: nopacs.v1.KeyRequest.decide_time:type_name -> google.protobuf.Timestamp
 	0,  // 38: nopacs.v1.RequestKeyRequest.role:type_name -> nopacs.v1.Role
-	41, // 39: nopacs.v1.RequestKeyResponse.expire_time:type_name -> google.protobuf.Timestamp
-	43, // 40: nopacs.v1.RequestKeyResponse.poll_interval:type_name -> google.protobuf.Duration
+	47, // 39: nopacs.v1.RequestKeyResponse.expire_time:type_name -> google.protobuf.Timestamp
+	49, // 40: nopacs.v1.RequestKeyResponse.poll_interval:type_name -> google.protobuf.Duration
 	1,  // 41: nopacs.v1.KeyRequestStatusResponse.state:type_name -> nopacs.v1.KeyRequestState
 	0,  // 42: nopacs.v1.KeyRequestStatusResponse.role:type_name -> nopacs.v1.Role
-	41, // 43: nopacs.v1.KeyRequestStatusResponse.expire_time:type_name -> google.protobuf.Timestamp
-	43, // 44: nopacs.v1.KeyRequestStatusResponse.poll_interval:type_name -> google.protobuf.Duration
+	47, // 43: nopacs.v1.KeyRequestStatusResponse.expire_time:type_name -> google.protobuf.Timestamp
+	49, // 44: nopacs.v1.KeyRequestStatusResponse.poll_interval:type_name -> google.protobuf.Duration
 	1,  // 45: nopacs.v1.ListKeyRequestsRequest.state:type_name -> nopacs.v1.KeyRequestState
-	30, // 46: nopacs.v1.ListKeyRequestsResponse.key_requests:type_name -> nopacs.v1.KeyRequest
+	31, // 46: nopacs.v1.ListKeyRequestsResponse.key_requests:type_name -> nopacs.v1.KeyRequest
 	0,  // 47: nopacs.v1.ApproveKeyRequestRequest.role:type_name -> nopacs.v1.Role
-	43, // 48: nopacs.v1.ApproveKeyRequestRequest.expire_after:type_name -> google.protobuf.Duration
-	2,  // 49: nopacs.v1.ApproveKeyRequestResponse.key:type_name -> nopacs.v1.Key
-	6,  // 50: nopacs.v1.AccessService.CreateKey:input_type -> nopacs.v1.CreateKeyRequest
-	8,  // 51: nopacs.v1.AccessService.GetKey:input_type -> nopacs.v1.GetKeyRequest
-	10, // 52: nopacs.v1.AccessService.ListKeys:input_type -> nopacs.v1.ListKeysRequest
-	12, // 53: nopacs.v1.AccessService.RevokeKey:input_type -> nopacs.v1.RevokeKeyRequest
-	14, // 54: nopacs.v1.AccessService.SetGrant:input_type -> nopacs.v1.SetGrantRequest
-	16, // 55: nopacs.v1.AccessService.ListGrants:input_type -> nopacs.v1.ListGrantsRequest
-	18, // 56: nopacs.v1.AccessService.UnsetGrant:input_type -> nopacs.v1.UnsetGrantRequest
-	20, // 57: nopacs.v1.AccessService.WhoAmI:input_type -> nopacs.v1.WhoAmIRequest
-	22, // 58: nopacs.v1.AccessService.RotateKey:input_type -> nopacs.v1.RotateKeyRequest
-	24, // 59: nopacs.v1.AccessService.ExtendKey:input_type -> nopacs.v1.ExtendKeyRequest
-	26, // 60: nopacs.v1.AccessService.SetKeyRules:input_type -> nopacs.v1.SetKeyRulesRequest
-	28, // 61: nopacs.v1.AccessService.ReinstateKeys:input_type -> nopacs.v1.ReinstateKeysRequest
-	31, // 62: nopacs.v1.AccessService.RequestKey:input_type -> nopacs.v1.RequestKeyRequest
-	33, // 63: nopacs.v1.AccessService.KeyRequestStatus:input_type -> nopacs.v1.KeyRequestStatusRequest
-	35, // 64: nopacs.v1.AccessService.ListKeyRequests:input_type -> nopacs.v1.ListKeyRequestsRequest
-	37, // 65: nopacs.v1.AccessService.ApproveKeyRequest:input_type -> nopacs.v1.ApproveKeyRequestRequest
-	39, // 66: nopacs.v1.AccessService.RefuseKeyRequest:input_type -> nopacs.v1.RefuseKeyRequestRequest
-	7,  // 67: nopacs.v1.AccessService.CreateKey:output_type -> nopacs.v1.CreateKeyResponse
-	9,  // 68: nopacs.v1.AccessService.GetKey:output_type -> nopacs.v1.GetKeyResponse
-	11, // 69: nopacs.v1.AccessService.ListKeys:output_type -> nopacs.v1.ListKeysResponse
-	13, // 70: nopacs.v1.AccessService.RevokeKey:output_type -> nopacs.v1.RevokeKeyResponse
-	15, // 71: nopacs.v1.AccessService.SetGrant:output_type -> nopacs.v1.SetGrantResponse
-	17, // 72: nopacs.v1.AccessService.ListGrants:output_type -> nopacs.v1.ListGrantsResponse
-	19, // 73: nopacs.v1.AccessService.UnsetGrant:output_type -> nopacs.v1.UnsetGrantResponse
-	21, // 74: nopacs.v1.AccessService.WhoAmI:output_type -> nopacs.v1.WhoAmIResponse
-	23, // 75: nopacs.v1.AccessService.RotateKey:output_type -> nopacs.v1.RotateKeyResponse
-	25, // 76: nopacs.v1.AccessService.ExtendKey:output_type -> nopacs.v1.ExtendKeyResponse
-	27, // 77: nopacs.v1.AccessService.SetKeyRules:output_type -> nopacs.v1.SetKeyRulesResponse
-	29, // 78: nopacs.v1.AccessService.ReinstateKeys:output_type -> nopacs.v1.ReinstateKeysResponse
-	32, // 79: nopacs.v1.AccessService.RequestKey:output_type -> nopacs.v1.RequestKeyResponse
-	34, // 80: nopacs.v1.AccessService.KeyRequestStatus:output_type -> nopacs.v1.KeyRequestStatusResponse
-	36, // 81: nopacs.v1.AccessService.ListKeyRequests:output_type -> nopacs.v1.ListKeyRequestsResponse
-	38, // 82: nopacs.v1.AccessService.ApproveKeyRequest:output_type -> nopacs.v1.ApproveKeyRequestResponse
-	40, // 83: nopacs.v1.AccessService.RefuseKeyRequest:output_type -> nopacs.v1.RefuseKeyRequestResponse
-	67, // [67:84] is the sub-list for method output_type
-	50, // [50:67] is the sub-list for method input_type
-	50, // [50:50] is the sub-list for extension type_name
-	50, // [50:50] is the sub-list for extension extendee
-	0,  // [0:50] is the sub-list for field type_name
+	49, // 48: nopacs.v1.ApproveKeyRequestRequest.expire_after:type_name -> google.protobuf.Duration
+	3,  // 49: nopacs.v1.ApproveKeyRequestResponse.key:type_name -> nopacs.v1.Key
+	2,  // 50: nopacs.v1.Block.kind:type_name -> nopacs.v1.BlockKind
+	47, // 51: nopacs.v1.Block.blocked_time:type_name -> google.protobuf.Timestamp
+	47, // 52: nopacs.v1.Block.until_time:type_name -> google.protobuf.Timestamp
+	42, // 53: nopacs.v1.ListBlocksResponse.blocks:type_name -> nopacs.v1.Block
+	42, // 54: nopacs.v1.LiftBlockResponse.block:type_name -> nopacs.v1.Block
+	7,  // 55: nopacs.v1.AccessService.CreateKey:input_type -> nopacs.v1.CreateKeyRequest
+	9,  // 56: nopacs.v1.AccessService.GetKey:input_type -> nopacs.v1.GetKeyRequest
+	11, // 57: nopacs.v1.AccessService.ListKeys:input_type -> nopacs.v1.ListKeysRequest
+	13, // 58: nopacs.v1.AccessService.RevokeKey:input_type -> nopacs.v1.RevokeKeyRequest
+	15, // 59: nopacs.v1.AccessService.SetGrant:input_type -> nopacs.v1.SetGrantRequest
+	17, // 60: nopacs.v1.AccessService.ListGrants:input_type -> nopacs.v1.ListGrantsRequest
+	19, // 61: nopacs.v1.AccessService.UnsetGrant:input_type -> nopacs.v1.UnsetGrantRequest
+	21, // 62: nopacs.v1.AccessService.WhoAmI:input_type -> nopacs.v1.WhoAmIRequest
+	23, // 63: nopacs.v1.AccessService.RotateKey:input_type -> nopacs.v1.RotateKeyRequest
+	25, // 64: nopacs.v1.AccessService.ExtendKey:input_type -> nopacs.v1.ExtendKeyRequest
+	27, // 65: nopacs.v1.AccessService.SetKeyRules:input_type -> nopacs.v1.SetKeyRulesRequest
+	29, // 66: nopacs.v1.AccessService.ReinstateKeys:input_type -> nopacs.v1.ReinstateKeysRequest
+	32, // 67: nopacs.v1.AccessService.RequestKey:input_type -> nopacs.v1.RequestKeyRequest
+	34, // 68: nopacs.v1.AccessService.KeyRequestStatus:input_type -> nopacs.v1.KeyRequestStatusRequest
+	36, // 69: nopacs.v1.AccessService.ListKeyRequests:input_type -> nopacs.v1.ListKeyRequestsRequest
+	38, // 70: nopacs.v1.AccessService.ApproveKeyRequest:input_type -> nopacs.v1.ApproveKeyRequestRequest
+	40, // 71: nopacs.v1.AccessService.RefuseKeyRequest:input_type -> nopacs.v1.RefuseKeyRequestRequest
+	43, // 72: nopacs.v1.AccessService.ListBlocks:input_type -> nopacs.v1.ListBlocksRequest
+	45, // 73: nopacs.v1.AccessService.LiftBlock:input_type -> nopacs.v1.LiftBlockRequest
+	8,  // 74: nopacs.v1.AccessService.CreateKey:output_type -> nopacs.v1.CreateKeyResponse
+	10, // 75: nopacs.v1.AccessService.GetKey:output_type -> nopacs.v1.GetKeyResponse
+	12, // 76: nopacs.v1.AccessService.ListKeys:output_type -> nopacs.v1.ListKeysResponse
+	14, // 77: nopacs.v1.AccessService.RevokeKey:output_type -> nopacs.v1.RevokeKeyResponse
+	16, // 78: nopacs.v1.AccessService.SetGrant:output_type -> nopacs.v1.SetGrantResponse
+	18, // 79: nopacs.v1.AccessService.ListGrants:output_type -> nopacs.v1.ListGrantsResponse
+	20, // 80: nopacs.v1.AccessService.UnsetGrant:output_type -> nopacs.v1.UnsetGrantResponse
+	22, // 81: nopacs.v1.AccessService.WhoAmI:output_type -> nopacs.v1.WhoAmIResponse
+	24, // 82: nopacs.v1.AccessService.RotateKey:output_type -> nopacs.v1.RotateKeyResponse
+	26, // 83: nopacs.v1.AccessService.ExtendKey:output_type -> nopacs.v1.ExtendKeyResponse
+	28, // 84: nopacs.v1.AccessService.SetKeyRules:output_type -> nopacs.v1.SetKeyRulesResponse
+	30, // 85: nopacs.v1.AccessService.ReinstateKeys:output_type -> nopacs.v1.ReinstateKeysResponse
+	33, // 86: nopacs.v1.AccessService.RequestKey:output_type -> nopacs.v1.RequestKeyResponse
+	35, // 87: nopacs.v1.AccessService.KeyRequestStatus:output_type -> nopacs.v1.KeyRequestStatusResponse
+	37, // 88: nopacs.v1.AccessService.ListKeyRequests:output_type -> nopacs.v1.ListKeyRequestsResponse
+	39, // 89: nopacs.v1.AccessService.ApproveKeyRequest:output_type -> nopacs.v1.ApproveKeyRequestResponse
+	41, // 90: nopacs.v1.AccessService.RefuseKeyRequest:output_type -> nopacs.v1.RefuseKeyRequestResponse
+	44, // 91: nopacs.v1.AccessService.ListBlocks:output_type -> nopacs.v1.ListBlocksResponse
+	46, // 92: nopacs.v1.AccessService.LiftBlock:output_type -> nopacs.v1.LiftBlockResponse
+	74, // [74:93] is the sub-list for method output_type
+	55, // [55:74] is the sub-list for method input_type
+	55, // [55:55] is the sub-list for extension type_name
+	55, // [55:55] is the sub-list for extension extendee
+	0,  // [0:55] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_access_proto_init() }
@@ -3694,8 +4067,8 @@ func file_nopacs_v1_access_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_access_proto_rawDesc), len(file_nopacs_v1_access_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   39,
+			NumEnums:      3,
+			NumMessages:   44,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

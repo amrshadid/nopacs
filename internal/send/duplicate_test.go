@@ -158,28 +158,32 @@ func TestARevisionThePeerHoldsUnderItsUIDIsRefused(t *testing.T) {
 
 // TestADuplicateIsJudgedByTheStoredRevision guards what a Duplicate SOP
 // Instance answer (0111H, PS3.7 Annex C) is judged by: the revision of the
-// stored file the send carried, read from its storage key. The first
-// revision, which an undone edit restores, is a warning with its phrase;
-// every later revision is refused with the phrase that says the peer's copy
-// may be an earlier one; revision 0, which no stored file has, is refused.
+// stored file the send carried, read from its storage key, and whether a
+// correction ever replaced the instance's bytes. The first revision of an
+// instance never corrected is a warning with its phrase; the first revision
+// of one ever corrected (an undone edit restores it), and every later
+// revision, is refused with the phrase that says the peer's copy may be an
+// earlier one; revision 0, which no stored file has, is refused.
 func TestADuplicateIsJudgedByTheStoredRevision(t *testing.T) {
 	for _, c := range []struct {
-		rev    int
-		kind   resultKind
-		code   tenant.JobFailureCode
-		detail string
+		rev       int
+		corrected bool
+		kind      resultKind
+		code      tenant.JobFailureCode
+		detail    string
 	}{
-		{0, resultRefused, tenant.FailurePeerRefused, detailHeldEarlier},
-		{1, resultWarned, tenant.FailurePeerWarning, detailHeldByPeer},
-		{tenant.MinReplacedRevision, resultRefused, tenant.FailurePeerRefused, detailHeldEarlier},
-		{tenant.MinReplacedRevision + 5, resultRefused, tenant.FailurePeerRefused, detailHeldEarlier},
+		{0, false, resultRefused, tenant.FailurePeerRefused, detailHeldEarlier},
+		{1, false, resultWarned, tenant.FailurePeerWarning, detailHeldByPeer},
+		{1, true, resultRefused, tenant.FailurePeerRefused, detailHeldEarlier},
+		{tenant.MinReplacedRevision, true, resultRefused, tenant.FailurePeerRefused, detailHeldEarlier},
+		{tenant.MinReplacedRevision + 5, true, resultRefused, tenant.FailurePeerRefused, detailHeldEarlier},
 	} {
-		got := judgeDuplicate(warned(statusDuplicate), c.rev)
+		got := judgeDuplicate(warned(statusDuplicate), c.rev, c.corrected)
 		if got.kind != c.kind || got.code != c.code || got.status != statusDuplicate || got.detail != c.detail {
-			t.Errorf("revision %d: %+v, want %v %s with 0111 and %q", c.rev, got, c.kind, c.code, c.detail)
+			t.Errorf("revision %d corrected %v: %+v, want %v %s with 0111 and %q", c.rev, c.corrected, got, c.kind, c.code, c.detail)
 		}
 	}
-	if got := judgeDuplicate(warned(0xB000), 3); got.kind != resultWarned || got.detail != detailWarning {
+	if got := judgeDuplicate(warned(0xB000), 3, true); got.kind != resultWarned || got.detail != detailWarning {
 		t.Errorf("a B000 warning of revision 3: %+v, want it as it was", got)
 	}
 }

@@ -110,7 +110,7 @@ func checkWithDcmdump(t *testing.T, index []byte, fileID string) {
 		dump, err = filepath.Join(dir, "dcmdump"), nil
 	}
 	if err != nil {
-		t.Skip("dcmtk is not installed")
+		testkit.NoDcmtk(t, "dcmtk is not installed")
 	}
 	f := filepath.Join(t.TempDir(), "DICOMDIR")
 	if err := os.WriteFile(f, index, 0o600); err != nil {

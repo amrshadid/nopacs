@@ -21,13 +21,13 @@ import (
 )
 
 // Desktop viewers do not all send what hierarchical matching (PS3.4
-// C.4.1.2.2) asks. Horos opens a study with a SERIES query that carries
+// C.4.1.3.1.1) asks. Horos opens a study with a SERIES query that carries
 // study keys as return keys, and lists a study's images with an IMAGE query
 // whose series key is universal; Slicer sends Patient ID in its series and
 // image queries and in every Study Root retrieve; Horos with one preference
 // off sends Modality at the STUDY level. The standard lets an SCP treat
-// keys of other levels as keys it does not support (C.4.1.2.2.1,
-// C.2.2.1.2), and the strictest common SCP, dcmqrscp, answers all of these.
+// keys of other levels as keys it does not support (C.2.2.1.3,
+// C.4.1.1.4), and the strictest common SCP, dcmqrscp, answers all of these.
 //
 // The library's lenient check (matching.CheckHierarchyWith) allows a C-FIND
 // key of a level above the one asked, listing it as a parent key, and an

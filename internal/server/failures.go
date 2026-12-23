@@ -95,7 +95,7 @@ type failureTable struct {
 	countOrder fifo
 
 	bmu    sync.RWMutex
-	blocks map[string]time.Time
+	blocks map[string]blockSpan
 	// blockOrder holds the blocked callers in the order their blocks
 	// started, which is nearly the order they end.
 	blockOrder fifo
@@ -105,13 +105,18 @@ type failureTable struct {
 	untracked atomic.Uint64
 }
 
+// blockSpan is when one block started and when it ends.
+type blockSpan struct {
+	since, until time.Time
+}
+
 // newFailureTable returns a table that counts at most max callers and
 // holds at most max blocks.
 func newFailureTable(max int) *failureTable {
 	return &failureTable{
 		max:    max,
 		counts: make(map[string]*failureCount), countOrder: newFIFO(max),
-		blocks: make(map[string]time.Time), blockOrder: newFIFO(max),
+		blocks: make(map[string]blockSpan), blockOrder: newFIFO(max),
 	}
 }
 
@@ -119,12 +124,73 @@ func newFailureTable(max int) *failureTable {
 // only the blocks' read lock.
 func (t *failureTable) blocked(who string, now time.Time) (bool, time.Time) {
 	t.bmu.RLock()
-	until, ok := t.blocks[who]
+	b, ok := t.blocks[who]
 	t.bmu.RUnlock()
-	if !ok || !now.Before(until) {
+	if !ok || !now.Before(b.until) {
 		return false, time.Time{}
 	}
-	return true, until
+	return true, b.until
+}
+
+// listedBlock is one block running, as list answers it.
+type listedBlock struct {
+	who string
+	blockSpan
+}
+
+// list returns the blocks running at now, in no order. The table holds at
+// most max blocks, so the answer is bounded; it is read under the blocks'
+// read lock, which the check of a request shares.
+func (t *failureTable) list(now time.Time) []listedBlock {
+	t.bmu.RLock()
+	defer t.bmu.RUnlock()
+	out := make([]listedBlock, 0, len(t.blocks))
+	for who, b := range t.blocks {
+		if now.Before(b.until) {
+			out = append(out, listedBlock{who: who, blockSpan: b})
+		}
+	}
+	return out
+}
+
+// find returns the block of who running at now, if one is.
+func (t *failureTable) find(who string, now time.Time) (blockSpan, bool) {
+	t.bmu.RLock()
+	b, ok := t.blocks[who]
+	t.bmu.RUnlock()
+	if !ok || !now.Before(b.until) {
+		return blockSpan{}, false
+	}
+	return b, true
+}
+
+// lift ends the block of who running at now, and forgets the failures
+// counted against who, so its next refusal starts a count of its own and
+// is not one step from a new block. It reports the block lifted, and false
+// when none ran. The block is removed under the blocks' lock and the count
+// under the counts' lock, one after the other, never both held, as
+// elsewhere. Each name is also taken out of its queue of order, so the
+// queue never holds more names than its capacity once who is counted or
+// blocked again; that walks the queue once, a cost only a person's lift
+// pays.
+func (t *failureTable) lift(who string, now time.Time) (blockSpan, bool) {
+	t.bmu.Lock()
+	b, ok := t.blocks[who]
+	if ok {
+		delete(t.blocks, who)
+		t.blockOrder.remove(who)
+	}
+	t.bmu.Unlock()
+	if !ok || !now.Before(b.until) {
+		return blockSpan{}, false
+	}
+	t.mu.Lock()
+	if _, counted := t.counts[who]; counted {
+		delete(t.counts, who)
+		t.countOrder.remove(who)
+	}
+	t.mu.Unlock()
+	return b, true
 }
 
 // fail counts one failed call of who at now under the limits, and says what
@@ -183,12 +249,12 @@ func (t *failureTable) block(who string, now, until time.Time) bool {
 	t.bmu.Lock()
 	defer t.bmu.Unlock()
 	if _, ok := t.blocks[who]; ok {
-		t.blocks[who] = until
+		t.blocks[who] = blockSpan{since: now, until: until}
 		return true
 	}
 	for tries := 0; len(t.blocks) >= t.max && tries < blockLookahead; tries++ {
 		oldest := t.blockOrder.pop()
-		if !now.Before(t.blocks[oldest]) {
+		if !now.Before(t.blocks[oldest].until) {
 			delete(t.blocks, oldest)
 			break
 		}
@@ -199,7 +265,7 @@ func (t *failureTable) block(who string, now, until time.Time) bool {
 	if len(t.blocks) >= t.max {
 		return false
 	}
-	t.blocks[who] = until
+	t.blocks[who] = blockSpan{since: now, until: until}
 	t.blockOrder.push(who)
 	return true
 }
@@ -239,6 +305,24 @@ func (q *fifo) pop() string {
 	q.head = (q.head + 1) % len(q.names)
 	q.size--
 	return name
+}
+
+// remove takes every copy of name out of the queue, keeping the order of
+// the others. It walks the whole queue once.
+func (q *fifo) remove(name string) {
+	kept := 0
+	for i := range q.size {
+		n := q.names[(q.head+i)%len(q.names)]
+		if n == name {
+			continue
+		}
+		q.names[(q.head+kept)%len(q.names)] = n
+		kept++
+	}
+	for i := kept; i < q.size; i++ {
+		q.names[(q.head+i)%len(q.names)] = ""
+	}
+	q.size = kept
 }
 
 // addressKey returns the key an address is counted under
