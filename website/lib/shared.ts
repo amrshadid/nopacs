@@ -22,6 +22,4 @@ export const siteDescription =
 // The docs are written for the release being prepared, ahead of it. While
 // that is so, every page carries a notice; when the first release is out, set
 // prerelease to undefined and the notice goes.
-export const prerelease: { notice: string } | undefined = {
-  notice: 'v0.1.0-rc.2 · a pre-release for evaluation.',
-};
+export const prerelease: { notice: string } | undefined = undefined;

@@ -256,7 +256,7 @@ one; the file is written on the host:
 docker run --rm --user "$(id -u nopacs)" \
   -v /etc/nopacs/backup.key:/key:ro -v /etc/nopacs/ca.pem:/ca.pem:ro \
   -v /var/backups/nopacs:/backups \
-  --entrypoint nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2 backup create \
+  --entrypoint nopacs ghcr.io/amrshadid/nopacs:1.0.0 backup create \
   --server https://archive.example.org:8443 --key-file /key --ca-file /ca.pem \
   --out /backups/nopacs-$(date -u +%Y-%m-%dT%H%M%SZ).backup
 ```
@@ -910,10 +910,10 @@ or digest (a third-party S3 image did), and the rehearsal must be repeatable
 with the same bytes.
 
 ```sh
-for i in ghcr.io/amrshadid/nopacs:0.1.0-rc.2 postgres:17 "$S3_IMAGE" alpine:3.20; do
+for i in ghcr.io/amrshadid/nopacs:1.0.0 postgres:17 "$S3_IMAGE" alpine:3.20; do
   docker image inspect -f '{{.Id}} {{.Os}}/{{.Architecture}} {{index .RepoTags 0}}' "$i"
 done
-docker save -o rehearsal-images.tar ghcr.io/amrshadid/nopacs:0.1.0-rc.2 postgres:17 "$S3_IMAGE" alpine:3.20
+docker save -o rehearsal-images.tar ghcr.io/amrshadid/nopacs:1.0.0 postgres:17 "$S3_IMAGE" alpine:3.20
 ```
 
 The run's images (the nopacs image was built from the checkout with `make
@@ -1050,7 +1050,7 @@ these mounts:
 ```sh
 alias rehearse='docker run --rm --network rehearsal -e MASTER_DB -e SSL_CERT_FILE=/ca/ca.crt \
   -v rehearsal-ca:/ca:ro -v rehearsal-keys:/keys:ro -v rehearsal-backup:/backup:ro \
-  -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2'
+  -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:1.0.0'
 export MASTER_DB="postgres://nopacs:$MASTER_PASSWORD@postgres:5432/nopacs?sslmode=disable"
 ```
 
@@ -1102,7 +1102,7 @@ Make it readable again (`chmod 0444`), then restore and serve:
 rehearse backup restore /backup/nopacs.backup --data-dir /var/lib/nopacs --key-file /keys/nopacs.key \
   --master-env MASTER_DB --scratch-schema rebuild
 docker run -d --name rehearsal-nopacs --network rehearsal -e MASTER_DB -e SSL_CERT_FILE=/ca/ca.crt \
-  -v rehearsal-ca:/ca:ro -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2 serve --master-env MASTER_DB
+  -v rehearsal-ca:/ca:ro -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:1.0.0 serve --master-env MASTER_DB
 alias restored='docker exec rehearsal-nopacs nopacs'
 ```
 

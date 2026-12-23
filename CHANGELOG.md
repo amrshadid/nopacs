@@ -4,202 +4,557 @@ All notable changes to nopacs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-23
 
-### Fixed
-
-- A withdrawal note (CID 7010 131360) that names some instances of a series a rejection note hid whole, but not its last instance, now shows those instances again and keeps the rest hidden, its targets applied: the series' delete is narrowed to its own instance in the same transaction that undoes the others' deletes, recorded under the audit method `correction.rejection_narrowed`. It used to leave every instance hidden and end its targets not_found.
-- At start, a file found under the name it had while being written whose size is not the one recorded for it is no longer given its recorded name and archived: the bytes of a received file's row are moved to a path of their own and held in quarantine, at a receiver of type job too, and the row is not counted as lost; a quarantine record's file stays as found.
-- On Postgres, giving the orders to the files a release put back takes one statement per batch instead of one per file; the orders written are unchanged.
-- A replaced instance sent again to a peer that kept its first revision no longer ends the job partial when the job's own record, or that of a job it retries, shows this revision already went to that peer: the repeat is counted as sent with a warning.
-- Storage Commitment and the FHIR webhook now read the SOP class of an instance whose metadata line omitted its data set from the instance's search row: a commitment request naming another class for such an instance is failed with 0119H instead of committed unchecked, and the webhook's ImagingStudy lists its instances instead of leaving the series out.
-- De-identification: a structured report's content item named with a retired SNOMED-RT style code (designators SRT, SNM3 or 99SDM) or with the Long Code Value or URN Code Value is treated as its current SNOMED CT concept in the content-item table, as the standard's mapping gives it (PS3.16 Annex O); a retired code with no equivalence stays unlisted.
-- `nopacs receiver update` with only naming flags at an import receiver now names the placeholders that identify a person, read with the receiver's stored import layout, and names a part the layout does not give.
-- A test of a naming rule (`TestNaming`) now refuses a rule that saving would refuse, with the same reason, so a preview no longer passes it.
-- `nopacs receiver list`, `nopacs tenant status` and the program's receivers screens now warn of a stored naming rule whose labels hold a value identifying a person; such a rule is not refused, so reception goes on.
-- The command line and the program read a naming rule through one implementation.
-- A masked key's STOW-RS upload to a receiver that archives as received is refused at upload time, not only when the receiver is set up.
-- A package fetch that fails its check deletes its archive, so the next fetch starts again; Python's fetch raises `nopacs.Error` with the same codes as TypeScript's (`DATA_LOSS`, `UNAVAILABLE`, `UNIMPLEMENTED`, `RESOURCE_EXHAUSTED`, `UNKNOWN`), checks every member before writing any and follows no redirect.
-- A TypeScript `DownloadLink` no longer prints its URL when logged.
-- The TypeScript `follow-job` example never ran; `follow_job` resumes on `DEADLINE_EXCEEDED`; the examples read the command line's variables (`NOPACS_INSECURE=0` had turned TLS off); wrong deadline comments are corrected.
-- An installation-role key refused on tenant data is told why and what to do, and a bad event cursor gets its own message.
-- `docs/api/errors.md` lists `TENANT_DATA_LEFT`; the MCP page states what `send_data` may send and where.
-- A rebuild of the catalog lost each series' defacing record; it now keeps them, and a catalog rebuilt by an earlier release gets them back once.
-- A defaced series received in a lossless compressed syntax was archived in Explicit VR Little Endian; it now keeps its syntax (checked against pydicom).
-- A defaced head sent again was archived as a second copy; it is now a duplicate of the copy already held.
-- An RT Structure Set drawn on a head defaced only in part is held, as one drawn on a defaced head is.
-- Slices thicker than 2.5 mm (by spacing or by the median Slice Thickness) get the fill around the ears 10 mm further, and a CT a clearance from the brain of 12 mm plus 0.85 mm for each mm beyond 3 mm (13.7 mm at 5 mm); an MR keeps its clearance whatever its header says.
-- A FHIR server webhook whose credential an import left out could be resumed and then call its server with no credential; it is now held, and the resume is refused until the credential is given again or removed.
-- `nopacs-server key rotate` exited 0 when it only finished an earlier rotation and added no version; it now exits 11.
-- An import over a storage this installation's own stopped import had taken said another installation took it; it now names the stopped import and what to move aside.
-- A masked key is no longer answered, while the tenant's mask is off, a total of what the tenant holds, since one counts what was archived as received: the status's counts, storages, replicas, quota and retention, a storage's use, a replica's series, a sample's population, a retention rule's studies due, a search attribute's series skipped, the coverage report's series and instances, the route hits of a receiver that does not de-identify, the counts of every job but a change of topics by search it made, and, for an admin's masked key, the counts of a change of retention rules' preview, of a hold of the whole tenant or of a withheld row, of a delete of a patient or a study holding a withheld row, and the series a storage switch finds not in step, and to any masked key the counts of a correction (as answered, and by GetCorrection and ListCorrections) and of a batch delete's target (ListDeleteBatchTargets) that touched a withheld row or whose places the catalog no longer holds, are answered as 0 with `counts_withheld`. A sample of a storage is drawn from the objects it may read alone, and the studies due and those a rule change moves name only studies the catalog answers it; a page of the studies due is read on past the studies left out, so it is not answered empty with a token. Its event stream carries a storage's space, the quota, a replica behind, a storage switched, a catalog rebuilt, a storage commitment, another key's download package and a job's steps and progress with those counts cleared and marked; its own packages keep their counts. The command line and the program print "withheld".
-- A masked key is refused a retention disposal and its preview, as it is a batch delete.
-- `nopacs mcp` offered `retention dispose`, which the server refuses to a masked key as it does a batch delete; it is now listed with the commands that act in bulk, and no tool takes it.
-- A batch send had no audit message in DICOM's format.
-- A large tenant's database migration no longer holds up the server's start: the server serves, the tenant shows `upgrading`, and the migration runs on until `--migrate-timeout`. One that passes its bound fails the tenant once, with its reason, and is not tried again at every check; one ended by a shutdown is rolled back, not failed. An export, a hand-off or a fence check on a tenant that is still migrating is refused at once as upgrading, and removing such a tenant closes its database before the removal returns.
-- A failed migration's reason never quotes a row's value: Postgres gives its message only when it names objects the migration file wrote (a "does not exist" message only in its one plain form), otherwise the SQLSTATE and the table, column or constraint; SQLite gives its result code when the message holds quoted text.
-- The standby check counts the files that are on the storage but not in the catalog, and requires each lost file to be listed in quarantine.
-- A SQLite backup restores onto Postgres, and a Postgres backup onto SQLite.
-- `nopacs_last_backup_timestamp_seconds` is the time the last backup made through the API started (the audit log stamps an entry when its request began), and the watch reads back up to `backup.max-duration` before its last look, so a backup that streams for hours is found; it no longer reads forty days of the audit log every five minutes on an installation that makes no backup through the API.
-- The Python `follow_studies` example counts a study from the catalog and not on top of it, drops a study deleted or rejected before it was read, and resumes from the event before a study whose read failed.
-- A transfer's confirmation accepts a copy only when the target archived it through the transfer's receiver, de-identified it when it had to, and recorded the profile version its routing chose, or the receiver's own when the routing chose none. A copy the target already held from another receiver, under that one's profile, was confirmed before, and a move then deleted the source; now such a copy fails and a move keeps the source.
-- A transfer does not confirm an instance whose row in the target a correction moved before its topics were carried.
-- A transfer's `transfer.wait` is counted from the first pass that waited even across a restart, and each instance copied or confirmed starts the count again; it was counted again from zero after a restart, and a long copy through refusals now and then could be ended by it.
-- A merge of patients and its undo write `topics_changed` for the patient that gained names.
-- The assistant's `add_topics` and `remove_topics` take up to 32 names a call (were 6).
-- The program's topic forms offer every name in use, read page after page up to 1000 names or 10 pages (only the first 100 were offered).
-- Prepared copies of a package count in the tenant quota: a prepared package that would take the tenant past `quota.bytes` ends as gone, and a package converted to a compressed syntax is refused at the request only when the tenant is already at its quota (its copies' size is known only as they are made).
-- A storage switch while packages are prepared or removed ends them as gone with the reason "the storage was switched"; a copy or a removal recorded against the storage the package no longer names is refused, and a copy whose record is refused is removed from the storage it was written to.
-- A changed file of a frozen download set is named and counted once, not at each resume; a converted copy only touched since it was made is kept on a rerun, and one whose bytes changed is fetched again.
-- A saved search's order is checked as a search runs it, so an order the database cannot sort is refused when the search is saved (`search.sort-rows` still applies only when it runs); the holder shown with a saved search is the owner key's holder now.
-- A search of the series of one study no longer reads the whole search table on SQLite, and a masked key's search on Postgres no longer reads the series and study tables whole to find the rows archived as received (new indexes, tenant schema 21; built in 0.04 s at 200,000 series).
-- A tenant restored from a backup links each rejection to its deletes again by the note id every record carries, instead of ending its targets `not_found`, so the instances it hid stay hidden and purge as before.
-- A hand purge of an instance delete while its series' delete stands beside it starts that series delete's purge first when it is the same note's or its grace has ended, and answers with its id; another note's delete still in its grace, or waiting for a person's purge, is never purged for you: the purge is refused, naming it.
-- A person's correction reason may not begin with `rejected: `, which marks the deletes a rejection note makes.
-- Frame 1 of a video instance (MPEG-2, MPEG-4 AVC/H.264, HEVC/H.265) is its whole stream in the media type PS3.18 Table 8.7.3-5 names: `video/mp4` for H.264, `video/H265` for H.265, `video/mpeg` for MPEG-2; frames of a video were refused 406 before. A stream cut into more than about a million fragments is refused 406 as video, saying why.
-- An instance whose header is longer than its series' metadata line keeps (1 MiB) has its SOP Class UID, Instance Number and its other instance values in its search row, at archive, rebuild, search backfill and after an edit, a revise, a replace or their undo; a DICOMweb search of series or studies by SOPClassUID or InstanceNumber finds it.
-- An IMAGE C-FIND for such an instance answers its SOP Class UID and Instance Number, read from its file within `receiver.header-limit`; a thumbnail or a conversion of it is sized from its file.
-- Undoing a delete of an instance with a very long header no longer parses the header inside the database transaction (100 MiB of JSON: about 1 s of write lock before, microseconds now); a correction and a restore read such a header within `receiver.header-limit`.
-- Under the Clean Structured Content option, the items of a structured report's Content Sequence are removed, kept, replaced or cleaned by their concept name as PS3.15 Table E.3.4-1 says; an item of a concept the table does not list is treated by its value type (a text cleaned, a name a dummy, a date by the date option, a UID remapped); the value of a removed item that names a person, an organization, a device or a place, or identifies, is searched for in what the file keeps (not when the file keeps the same value at its top level); and the method code 113104 is recorded beside the basic profile's 113100.
-- Under the basic profile alone, a structured report's Content Sequence is kept as a dummy of itself, item by item; an item the table does not list is removed unless it is a container; the meaning of a kept container's concept is a dummy, under the option too.
-- A re-run also takes out what an earlier build of the older version let through and the older version now removes, empties or replaces by a dummy.
-- A C-GET or C-MOVE whose identifier carries Accession Number, as Orthanc sends it with a C-GET, is answered: an empty one is ignored, and one with another study's number is refused A900. Orthanc's C-GET now retrieves every file.
-- An IMAGE C-FIND key on an attribute with several values, such as Image Type, matches an image when one of its values does, and is answered with all of them instead of FF01.
-- A retrieve whose UID key lists more than 10,000 UIDs is refused C000 before anything is read.
-- A peer that answers a send with 0111 (Duplicate SOP Instance, over DIMSE or as a STOW Failure Reason) is counted as holding the instance when the stored file is its first revision: it is listed as a warning, and the job does not end partial for it. A later revision keeps its UID with other bytes, so the peer's copy may be an earlier one; it stays refused, with a phrase that says so.
-- On Linux, a DIMSE or DICOMweb sender's connection keeps about 64 KiB unsent in the kernel, so a large instance on a slow, steady link is not ended by the response timeout.
-- A naming rule that puts a value identifying a person (`{PatientID}`, an attribute PS3.15 Table E.1-1 removes, a private attribute) into the labels of a receiver that archives as received, its own or an archive rule's of a rule set, is refused unless `allow_identifying_labels` (`--allow-identifying-labels`, or the program's Save anyway) says it is meant; the assistant must name it in its call, so the person sees it in the preview. The audit entry names the placeholders, `receiver show` warns of such a rule, and a masked key is refused such a rule set at a receiver that archives as received.
-- A start no longer judges whether a quarantine record or a received file came after a release by the times the rows carry, which a wall clock set back or ahead dated on the wrong side, holding a file for a person or letting one go wrongly: each record, decision and file a release put back now carries the order the database gave its write, kept through a backup and a restore, and rows written before the upgrade are judged by their times as before.
-- A tenant creation whose database open outlived its deadline no longer
-  leaves a database that refuses every retry of the name: what it made is
-  removed once the open ends, recorded in the audit, and a retry until then
-  is answered unavailable with a retry delay, to try again shortly, instead
-  of TENANT_DATA_LEFT. A server stopped before that open ended still leaves
-  it, with the instructions TENANT_DATA_LEFT gives.
-- A masked key's search now says when the rows archived as received may
-  have been left out of its answer: `originals_may_be_omitted` in
-  `SearchResponse` (`originalsMayBeOmitted` in `nopacs search --json`), a
-  line beside `nopacs search`'s table, and a `note` in the assistant's
-  `search` tool. Before, the answer was only shorter, and an empty one read
-  as "nothing found". The flag says "may": it is set for every search of a
-  masked key while the tenant's mask is off, and never says how many rows
-  or which.
-- A masked key reading the catalog while the tenant's mask is off is no
-  longer answered, by the catalog's reads, counts that include what its
-  searches leave out: a
-  series or study archived as received is answered with its counts and
-  size as 0 and `counts_withheld`, and so is a patient holding such a
-  study.
-- A masked key's event stream no longer carries the running totals of the
-  pass that adds frame tables (`series_done` and `instances_done` are 0 in
-  `FRAMES_ADDED`): they counted series archived as received too.
-- A search's series rows now carry `defacing`, as `ListSeries` and
-  `GetSeries` do.
-
-- On Windows a received file is flushed again under its new name before the
-  sender is answered, and its directory is flushed through a handle opened
-  for writing, where the account and file system allow it (a refusal is
-  logged once). A file a power loss left under the name it had while being
-  written is never removed at start and never archived: it is held in
-  quarantine with its bytes, as `landing_unfinished`, its record protected
-  at a receiver that de-identifies (and at a receiver since removed), for a
-  person to look at; a transfer job's such file is let go, as the job hands
-  it in again, and one the database already names is recorded as usual. A
-  release checks it as a file just received and holds again an image whose
-  pixel data never arrived (`no_pixel_data`); a file that is not an image,
-  or one cut after its pixels, passes that check, so a release is the
-  person's judgment that the file is whole
-  ([Receiving](https://nopacs.shadid.dev/docs/use/receiving#when-a-sender-may-delete-its-copy)).
-- A file of a transfer that did not require de-identification, whose row a
-  database put back to an earlier time lost, is archived as received again
-  at start, by a mark written beside it before its row; without the mark,
-  whole and readable, it is archived only de-identified or held.
-- A retry of a reception that had let a duplicate's copy go before it failed,
-  directly or through earlier retries, ends done with that file counted a
-  duplicate, no longer quarantined with the file held as lost.
-- The start reads the files the database does not name a few at a time.
-- `backup restore` and `--reconcile-only` no longer take a storage that a
-  running server of the same installation still writes. Each server renews
-  a signed liveness record on every storage once a minute, on its own timer,
-  and marks it stopped when it stops cleanly. A restore takes a storage
-  whose last server stopped cleanly at once; otherwise it watches the record
-  for three minutes, whatever time it carries, and refuses with nothing
-  written if it is renewed, unless `--take-over` is given.
-- When a storage's owner record write is tried twice and the first try
-  lands late, the tenant is no longer fenced.
-- `backup restore --reconcile-only` takes `--s3-endpoint` and
-  `--s3-bucket`, and replicas and primaries with replicas can be pointed at
-  copies. A set of moves is judged on where it ends, so two storages can
-  swap buckets, and the records are read at the copies before anything is
-  written.
-- The dry run of `nopacs study link create` says it would be refused when
-  `study-link.enabled` is off, and names the setting that allows it.
-- A refusal of a create or an update of a storage, retention rule, tenant,
-  transfer, key, study link or webhook names the command's flag
-  (`--root`), not the field's path in the request.
-- The program's line after an export or a references file keeps "readable
-  by you only" before a long path.
-- The program's grants list says "more keys than shown" in its HOLDER
-  column when it read only part of the keys.
-- Every screen of the program has a line saying what it is for, and the
-  screens page lists the actions each screen offers.
-- The program's search order form and pane say what each sort field holds.
+The first stable release. nopacs is the imaging core of research and clinical
+platforms; it is not a cleared medical device. From this version on, the API
+(`nopacs.v1`), the HTTP routes, webhooks, events, `--json` output, commands,
+settings and both clients keep what they are for every 1.x release
+([what a version promises](https://nopacs.shadid.dev/docs/reference/support-policy)).
+An installation made by v0.1.0-rc.1 or v0.1.0-rc.2 is upgraded in place when
+this version's server starts on it; take a backup first
+([Upgrading](https://nopacs.shadid.dev/docs/operate/upgrading)). The limits to
+know before choosing nopacs are listed in the
+[support policy](https://nopacs.shadid.dev/docs/reference/support-policy#known-limits).
 
 ### Added
 
-- The Rejection answer carries the SHA-256 of the certificate its caller proved itself with (`caller_certificate_sha256`), and `rejection show` and the program print it.
-- ListPatients, ListStudies and ListSeries carry each row's topics (none for a row a masked key may not read), and the program's catalog panes show a Topics line.
-- QIDO-RS series and study searches take SOPInstanceUID, and study searches take series attributes such as ImageType.
-- `TestNaming` takes `allow_identifying_labels`, and `nopacs receiver naming test` has `--allow-identifying-labels`, so a rule meant to be saved with the allowance can be previewed.
-- A de-identifying receiver can file a result in the study it was derived from (`join_archived`, `--join-archived`, off by default; set by an admin, never a masked key). An application that read a study and sends back a segmentation, an SR or a secondary capture keeps that study's UIDs, patient and General Study values and Frame of Reference, so its Source Image and Referenced Series references resolve. Those values are taken only from a series metadata file the archive vouches for (its catalog digest, or the series' own sealed manifest as the catalog records it) and that names the joined study and series; one changed, swapped or replayed on the storage holds the result as `join_refused`, `no_identity`. Everything else goes through the profile and the check after. Only UIDs the tenant archived de-identified in the joined study are kept; the result is always a new series, and a rejection note is never joined, whichever element holds its title's code (one placed in the study all the same is held, `join_refused`, `rejection_note`). A study that is unknown, held as received or past its bounds is refused (`join_refused` with its cause; A900 or the STOW-RS refusal when decided while the sender waits), or, with `join_unknown` (`--join-unknown`), an unknown study is filed as a new one. A lookup that fails on the database is a temporary failure (A700; STOW-RS `503` with `Retry-After`). The join cannot be set with a profile that retains UIDs. A reception counts `files_joined` and `uids_kept`, never their values. A masked key reads `study_as_received` as `study_unknown`, by record and by filter.
-- `follow_events` / `followEvents` in the Python and TypeScript clients follow the tenant's events from a cursor, raising `EventsLostError` when the cursor is older than the events kept.
-- An opt-in `Retry` in both clients (`Retry(attempts=3, max_wait=30)`, `retry: {attempts, maxWait}`), used only for calls the contract marks idempotent or that carry an idempotency key.
-- `fetch_package` / `fetchPackage` download a package through its link with resume, check every member against its manifest, follow no redirect and refuse a package over `max_bytes` / `maxBytes` (64 GiB by default) before fetching a byte; a resume is tied to its link.
-- `Client.from_env` (Python) and `clientFromEnv` (TypeScript) read `NOPACS_SERVER` (an `http` or `https` URL), `NOPACS_KEY` and `NOPACS_CA_FILE`, as the command line does; the Python client takes URL addresses.
+- ListPatients, ListStudies and ListSeries carry each row's topics (none for a
+  row a masked key may not read), and the program's catalog panes show a
+  Topics line.
+- QIDO-RS series and study searches take SOPInstanceUID, and study searches
+  take series attributes such as ImageType.
+- A naming rule that puts a value identifying a person (`{PatientID}`, an
+  attribute PS3.15 Table E.1-1 removes, a private attribute) into the labels
+  of a receiver that archives as received, its own or an archive rule's of a
+  rule set, is refused unless `allow_identifying_labels`
+  (`--allow-identifying-labels`, or the program's Save anyway) says it is
+  meant; the assistant must name it in its call, so the person sees it in the
+  preview. `TestNaming` takes `allow_identifying_labels`, and `nopacs receiver
+  naming test` has `--allow-identifying-labels`, so a rule meant to be saved
+  with the allowance can be previewed; a test refuses a rule that saving would
+  refuse, with the same reason, so a preview never passes it. `nopacs receiver
+  update` with only naming flags at an import receiver names the placeholders
+  that identify a person, read with the receiver's stored import layout, and
+  names a part the layout does not give. The audit entry names the
+  placeholders; `receiver show`, `nopacs receiver list`, `nopacs tenant
+  status` and the program's receivers screens warn of a stored rule whose
+  labels hold such a value (such a rule is not refused, so reception goes on);
+  and a masked key is refused such a rule set at a receiver that archives as
+  received. The command line and the program read a naming rule through one
+  implementation.
+- A de-identifying receiver can file a result in the study it was derived from
+  (`join_archived`, `--join-archived`, off by default; set by an admin, never
+  a masked key). An application that read a study and sends back a
+  segmentation, an SR or a secondary capture keeps that study's UIDs, patient
+  and General Study values and Frame of Reference, so its Source Image and
+  Referenced Series references resolve. Those values are taken only from a
+  series metadata file the archive vouches for (its catalog digest, or the
+  series' own sealed manifest as the catalog records it) and that names the
+  joined study and series; one changed, swapped or replayed on the storage
+  holds the result as `join_refused`, `no_identity`. Everything else goes
+  through the profile and the check after. Only UIDs the tenant archived
+  de-identified in the joined study are kept; the result is always a new
+  series, and a rejection note is never joined, whichever element holds its
+  title's code (one placed in the study all the same is held, `join_refused`,
+  `rejection_note`). A study that is unknown, held as received or past its
+  bounds is refused (`join_refused` with its cause; A900 or the STOW-RS
+  refusal when decided while the sender waits), or, with `join_unknown` set to
+  `new_study` (`--join-unknown new-study`; the default is `refuse`), an
+  unknown study is filed as a new one. A lookup that fails on the database is
+  a temporary failure (A700; STOW-RS `503` with `Retry-After`). The join
+  cannot be set with a profile that retains UIDs. A reception counts
+  `files_joined` and `uids_kept`, never their values. A masked key reads
+  `study_as_received` as `study_unknown`, by record and by filter.
+- `follow_events` / `followEvents` in the Python and TypeScript clients follow
+  the tenant's events from a cursor, raising `EventsLostError` when the cursor
+  is older than the events kept.
+- An opt-in `Retry` in both clients (`Retry(attempts=3, max_wait=30)`, `retry:
+  {attempts, maxWait}`), used only for calls the contract marks idempotent or
+  that carry an idempotency key.
+- `fetch_package` / `fetchPackage` download a package through its link with
+  resume, check every member against its manifest, follow no redirect and
+  refuse a package over `max_bytes` / `maxBytes` (64 GiB by default) before
+  fetching a byte; a resume is tied to its link. A fetch that fails its check
+  deletes its archive, so the next fetch starts again. Python's raises
+  `nopacs.Error` with the same codes as TypeScript's (`DATA_LOSS`,
+  `UNAVAILABLE`, `UNIMPLEMENTED`, `RESOURCE_EXHAUSTED`, `UNKNOWN`) and checks
+  every member before writing any.
+- `Client.from_env` (Python) and `clientFromEnv` (TypeScript) read
+  `NOPACS_SERVER` (an `http` or `https` URL), `NOPACS_KEY` and
+  `NOPACS_CA_FILE`, as the command line does; the Python client takes URL
+  addresses.
 - The TypeScript `store` and `exportRows` take the client.
-- Worked examples that run the same in both clients: `health`, `follow_job`, `follow_studies`, `download_package` and `label_new_studies` (`label-new-studies`).
-- Guides for both clients (`docs/api/python.md`, `docs/api/typescript.md`), and a "From Python and TypeScript" section on the feature pages.
-- `docs/api/events.md`, a guide to the events, with the generated events page listing each payload's fields.
-- Each row of a webhook's delivery log names the `webhook-id` the endpoint received (`webhook_id`), shown by `nopacs webhook deliveries` and its screen.
-- The integration docs gain a fourth model (MCP), the control plane's SetGrant step, how to tell an application's own results apart, a service key's lifecycle, DICOMweb sign-in examples, viewer and AI-pipeline compatibility rows, and the stability promise with a deprecation period.
-- `make check-renamed-frozen` keeps the contract's names frozen from the first stable release, and `make check-doc-snippets` checks that the guides' code samples use names the clients have; both run in the checks workflow.
+- The Python client's examples gain `follow_studies` and `label_new_studies`,
+  and the TypeScript client's gain `download-package`, `follow-studies` and
+  `label-new-studies`, so both carry the same five (`health`, `follow_job`,
+  `follow_studies`, `download_package` and `label_new_studies`;
+  `label-new-studies` in TypeScript). The Python `follow_studies` counts a
+  study from the catalog and not on top of it, drops a study deleted or
+  rejected before it was read, and resumes from the event before a study whose
+  read failed.
+- Guides for both clients (`docs/api/python.md`, `docs/api/typescript.md`),
+  and a "From Python and TypeScript" section on the feature pages.
+- `docs/api/events.md`, a guide to the events, with the generated events page
+  listing each payload's fields.
+- Each row of a webhook's delivery log names the `webhook-id` the endpoint
+  received (`webhook_id`), shown by `nopacs webhook deliveries` and its
+  screen.
+- The integration docs gain a fourth model (MCP), the control plane's SetGrant
+  step, how to tell an application's own results apart, a service key's
+  lifecycle, DICOMweb sign-in examples, viewer and AI-pipeline compatibility
+  rows, and the stability promise with a deprecation period.
+- `make check-renamed-frozen` fails when `api/renamed.txt` or
+  `api/renamed-methods.txt` gains a line after a stable release, so no name of
+  the contract is renamed again after the first stable release; `make
+  check-doc-snippets` checks that the guides' code samples use names the
+  clients have. Both run in the checks workflow.
 - The SPDX check covers `.ts`, `.tsx` and `.mjs` files.
-- An admin of the installation can release one file held as `deface_failed` to be archived with its face (`nopacs quarantine release --undefaced --reason TEXT`, `release_undefaced` in the API). The file is named by its SOP Instance UID and checksum and joins its own reception, the release is audited with `undefaced=true`, a refusal is written in the installation's audit log, and the same release asked again is answered as it stands.
-- Under `required`, an RT Structure Set received before the series it is drawn on is held as `awaiting_referenced_series`, and the reception that brings the series decides it after the series. One whose references cannot be checked is held as `contours_unreadable`.
-- Defacing refuses a series whose slices at both ends look alike while a block between them moved, and the face-removal check renders each head from both sides as well as from the front.
-- `nopacs mcp rotate-key` adds a new version to the HTTPS gateway's key file and seals its table of approvals again; assistants stay signed in, a stopped rotation is finished by the next run (exit 11 when that is all it did), and a gateway started during a rotation is refused.
-- `nopacs-server key rotate --json` prints what the rotation did (`addedVersion`, `finishedEarlier`, `version`, `resealed`, `keyFile`, `valuesOlder`, `tenantsLeft`); a failure is one JSON error line on standard error.
-- A caller can name the run its requests belong to with the header `Nopacs-Client-Run` (1 to 128 bytes of printable ASCII, allowed by the API's CORS rules), or `nopacs mcp --client-run`; each audit entry carries it as `client_run`, shown in `nopacs audit list`. It is the caller's own claim and is never used for access.
-- The audit in DICOM's format names each study a DIMSE retrieve planned, gives a STOW-RS request a DICOM Instances Transferred message with the key's network address, and gives a defacing gathering a DICOM Instances Accessed message.
+- An admin of the installation can release one file held as `deface_failed` to
+  be archived with its face (`nopacs quarantine release --undefaced --reason
+  TEXT`, `release_undefaced` in the API). The file is named by its SOP
+  Instance UID and checksum and joins its own reception, the release is
+  audited with `undefaced=true`, a refusal is written in the installation's
+  audit log, and the same release asked again is answered as it stands.
+- Under `required`, an RT Structure Set received before the series it is drawn
+  on is held as `awaiting_referenced_series`, and the reception that brings
+  the series decides it after the series. One whose references cannot be
+  checked is held as `contours_unreadable`.
+- Defacing refuses a series whose slices at both ends look alike while a block
+  between them moved, and the face-removal check renders each head from both
+  sides as well as from the front.
+- `nopacs mcp rotate-key` adds a new version to the HTTPS gateway's key file
+  and seals its table of approvals again; assistants stay signed in, a stopped
+  rotation is finished by the next run (exit 11 when that is all it did), and
+  a gateway started during a rotation is refused.
+- `nopacs-server key rotate --json` prints what the rotation did
+  (`addedVersion`, `finishedEarlier`, `version`, `resealed`, `keyFile`,
+  `valuesOlder`, `tenantsLeft`); a failure is one JSON error line on standard
+  error.
+- A caller can name the run its requests belong to with the header
+  `Nopacs-Client-Run` (1 to 128 bytes of printable ASCII, allowed by the API's
+  CORS rules), or `nopacs mcp --client-run`; each audit entry carries it as
+  `client_run`, shown in `nopacs audit list`. It is the caller's own claim and
+  is never used for access.
+- The audit in DICOM's format gives a batch send a message, names each study a
+  DIMSE retrieve planned, gives a STOW-RS request a DICOM Instances
+  Transferred message with the key's network address, and gives a defacing
+  gathering a DICOM Instances Accessed message.
 - A threat model of the whole product (`docs/concepts/threat-model.md`).
-- Operations metrics: files landed, held and refused on reception and the failed steps, by tenant; receptions and jobs in progress; receptions failed and not yet answered (`nopacs_receptions_failed`); send failures by code; storage errors by driver and class; the oldest event a webhook has not delivered; the Postgres pools' connections and waits, by kind (master or tenant) and database; the incoming area's free and total bytes; and the start of the last backup made through the API. `docs/operate/prometheus-alerts.yml` holds alert rules over them.
-- `--migrate-timeout` (30 minutes) bounds one tenant's database migration; the tenant shows `upgrading` meanwhile, and a migration that fails or passes its bound leaves the tenant failed with the database's reason.
-- `make check-upgrade` upgrades an installation with a second tenant holding a storage and its replica, on SQLite and Postgres, and with `UPGRADE_S3` an S3 storage.
-- A transfer carries the topics of the patient, its studies and its series: as each instance is confirmed, the rows it lands in in the target get the names of the rows it came from, added by the key that made the transfer, each with a `topics_changed` event in the target.
-- A download sends `Nopacs-Download` with one id kept in its selection file across resumes; the audit entries of its reads record it as detail `download`.
-- A resumed download moves the files of a relabeled series on disk instead of fetching them again.
-- `--media-syntax explicit` converts a few instances at a time, and a rerun keeps the copies already made and asks only for the rest.
-- The DICOMDIR of a package indexes an instance whose header is past its series' metadata line.
-- A snapshot made with `CreateDataset` takes an `idempotency_key`, as every other create does (`dataset snapshot create --idempotency-key`; the program's snapshot form sends one per request): sent again with the key, even while the first is still being made, it answers the first snapshot and makes none; another request under the key is refused as `IDEMPOTENCY_KEY_REUSED`.
-- The program's export form offers the fields the server sorts the level by, beside the search's own order and the order of archiving.
-- A DIMSE receiver's rejection policy can name a caller by the SHA-256 of the client certificate it proves itself with over mutual TLS (`TITLE+sha256:DIGEST` or `+sha256:DIGEST`); the receiver needs a TLS client CA file, the certificate is recorded with the note, kept through quarantine and release, and named in its audit entry, and a note sent with any other certificate, or none, is stored as an ordinary instance.
-- A trial's pixel answer lists each overlay group whose embedded overlay was cleared, with its bit (`overlays_cleared`).
-- A re-run holds a file whose newer version would change its Pixel Data (deid_failed, cause `rerun_pixel_changed`), and removes the content items the newer version removes.
-- Receivers take two new negotiation choices, off by default: `accept_unknown_classes` and `accept_unknown_syntaxes` (`--accept-unknown-classes`, `--accept-unknown-syntaxes`, and the receiver's form). They take a vendor's private storage class or transfer syntax and keep the file as sent; a file in an unknown syntax is never de-identified, and a masked key cannot turn them on at a receiver that archives as received.
+- Operations metrics: files landed, held and refused on reception and the
+  failed steps, by tenant; receptions and jobs in progress; receptions failed
+  and not yet answered (`nopacs_receptions_failed`); send failures by code;
+  storage errors by driver and class; the oldest event a webhook has not
+  delivered; the Postgres pools' connections and waits, by kind (master or
+  tenant) and database; the incoming area's free and total bytes; and the
+  start of the last backup made through the API
+  (`nopacs_last_backup_timestamp_seconds`: the time the backup started, as the
+  audit log stamps an entry when its request began; the watch reads back up to
+  `backup.max-duration` before its last look, so a backup that streams for
+  hours is found, and an installation that makes no backup through the API
+  does not read the audit log far back every five minutes).
+  `docs/operate/prometheus-alerts.yml` holds alert rules over them.
+- A large tenant's database migration no longer holds up the server's start:
+  the server serves, the tenant shows `upgrading`, and the migration runs on
+  until `--migrate-timeout` (30 minutes by default). One that fails or passes
+  its bound fails the tenant once, with its reason, and is not tried again at
+  every check; one ended by a shutdown is rolled back, not failed. An export,
+  a hand-off or a fence check on a tenant that is still migrating is refused
+  at once as upgrading, and removing such a tenant closes its database before
+  the removal returns. A failed migration's reason never quotes a row's value:
+  Postgres gives its message only when it names objects the migration file
+  wrote (a "does not exist" message only in its one plain form), otherwise the
+  SQLSTATE and the table, column or constraint; SQLite gives its result code
+  when the message holds quoted text.
+- `make check-upgrade` upgrades an installation with a second tenant holding a
+  storage and its replica, on SQLite and Postgres, and with `UPGRADE_S3` an S3
+  storage.
+- A transfer carries the topics of the patient, its studies and its series: as
+  each instance is confirmed, the rows it lands in in the target get the names
+  of the rows it came from, added by the key that made the transfer, each with
+  a `topics_changed` event in the target. An instance whose row in the target
+  a correction moved before its topics were carried is not confirmed.
+- A download sends `Nopacs-Download` with one id kept in its selection file
+  across resumes; the audit entries of its reads record it as detail
+  `download`.
+- A resumed download moves the files of a relabeled series on disk instead of
+  fetching them again.
+- `--media-syntax explicit` converts a few instances at a time, and a rerun
+  keeps the copies already made and asks only for the rest.
+- The DICOMDIR of a package indexes an instance whose header is past its
+  series' metadata line.
+- A snapshot made with `CreateDataset` takes an `idempotency_key`, as every
+  other create does (`dataset snapshot create --idempotency-key`; the
+  program's snapshot form sends one per request): sent again with the key,
+  even while the first is still being made, it answers the first snapshot and
+  makes none; another request under the key is refused as
+  `IDEMPOTENCY_KEY_REUSED`.
+- The program's export form offers the fields the server sorts the level by,
+  beside the search's own order and the order of archiving.
+- A DIMSE receiver's rejection policy can name a caller by the SHA-256 of the
+  client certificate it proves itself with over mutual TLS
+  (`TITLE+sha256:DIGEST` or `+sha256:DIGEST`); the receiver needs a TLS client
+  CA file, the certificate is recorded with the note, kept through quarantine
+  and release, named in its audit entry and in the Rejection answer
+  (`caller_certificate_sha256`, which `rejection show` and the program print),
+  and a note sent with any other certificate, or none, is stored as an
+  ordinary instance.
+- A trial's pixel answer lists each overlay group whose embedded overlay was
+  cleared, with its bit (`overlays_cleared`).
+- A re-run holds a file whose newer version would change its Pixel Data
+  (deid_failed, cause `rerun_pixel_changed`), and removes the content items
+  the newer version removes.
+- Receivers take two new negotiation choices, off by default:
+  `accept_unknown_classes` and `accept_unknown_syntaxes`
+  (`--accept-unknown-classes`, `--accept-unknown-syntaxes`, and the receiver's
+  form). They take a vendor's private storage class or transfer syntax and
+  keep the file as sent; a file in an unknown syntax is never de-identified,
+  and a masked key cannot turn them on at a receiver that archives as
+  received.
 - The program's rules editor writes private-element, content-item and
   value-pattern selectors and several or negated conditions; a rule whose
   values a form field would not keep exactly (surrounding spaces, control
   characters, more than a field holds) opens as its document, so opening and
   saving a rule unchanged never changes it.
-- The AE title fields of nodes and senders in the program offer the titles
-  the tenant already knows.
-- Exporting a sorted search in the program can keep its order or use the
-  order of archiving.
+- The AE title fields of nodes and senders in the program offer the titles the
+  tenant already knows.
+- Exporting a sorted search in the program can keep its order or use the order
+  of archiving.
 - `store` in the Python and TypeScript clients takes `on_wait` / `onWait`,
-  called with the reason and the seconds of each wait; with none, one
-  warning per call names the reason.
+  called with the reason and the seconds of each wait; with none, one warning
+  per call names the reason.
 - The quarantine reason `landing_unfinished`
-  (`QUARANTINE_REASON_LANDING_UNFINISHED` in the API).
+  (`QUARANTINE_REASON_LANDING_UNFINISHED` in the API) holds a file a power
+  loss left under the name it had while being written, which its sender may
+  have been told was kept. At start such a file is not removed and not
+  archived: it is held in quarantine with its bytes, its record protected at a
+  receiver that de-identifies (and at a receiver since removed), for a person
+  to look at. Only at a receiver of type job is such a file let go, as the job
+  hands it in again, and one the database already names is recorded as usual.
+  A file the database names whose size is not the one recorded for it (a write
+  a power loss cut short) is not given its recorded name and archived: its
+  bytes are moved to a path of their own and held in quarantine, at a receiver
+  of type job too, and the row is not counted as lost; a quarantine record's
+  file stays as found. A release checks the file as a file just received and
+  holds it again if its pixel data never arrived (`no_pixel_data`); a file
+  that is not an image, or one cut after its pixels, passes that check, so a
+  release is the person's judgment that the file is whole
+  ([Receiving](https://nopacs.shadid.dev/docs/use/receiving#when-a-sender-may-delete-its-copy)).
+
+- A FHIR webhook's ImagingStudy names the tenant's DICOMweb service as its
+  endpoint, a contained Endpoint of type dicom-wado-rs, when
+  `server.public-url` is set.
+
+- `nopacs key blocks` lists the addresses and keys blocked for failed calls,
+  and `nopacs key unblock` lifts one before `access.block-time` ends, audited
+  first (AccessService ListBlocks and LiftBlock, a screen of the program); a
+  masked key may list them but not lift one.
+
+- A transfer's provenance can be read: `GetTransferProvenance`, `nopacs
+  transfer provenance` and the assistant's `read_endpoints` answer, for up
+  to 1000 UIDs of the target, where each instance came from; a masked key
+  is answered only instances the source archived de-identified.
+
+### Fixed
+
+- A masked key is no longer given the pixels of an instance not known free of
+  burned-in text, or of a head MR or CT not defaced, through a route other
+  than a rendered picture: a DICOMweb retrieve, frames or bulk data, an
+  instance download or a link to it, a ReadFiles stream and a package now
+  apply the same judgment the rendered and thumbnail resources apply
+  (deface.masked-pictures still allows heads). A retrieve of a series or study
+  leaves such instances out and answers 206 with a Warning, a package lists
+  them as left out, and the other routes refuse with the reason; an instance
+  whose header cannot be read to judge it is refused. The routes that hand out
+  stored pixels also refuse an instance whose archived header keeps an overlay
+  (Overlay Data (60xx,3000), or an overlay embedded in the samples' unused
+  bits) or an Icon Image Sequence (0088,0200), with Pixel Data of its own or
+  without (a presentation state, a standalone overlay), which a picture leaves
+  out; a masked key's metadata leaves out Overlay Data and the Icon Image
+  Sequence, nested ones included. A masked key's packages are judged at fetch:
+  a part holding an instance refused since it was planned (deface.masked-
+  pictures turned off, say) is refused with the reason, and a new package
+  leaves it out. A retrieve answers only the instances it judged before its
+  first byte, and judges them within the key's place among the reads. Each of
+  those judgments is made within the key's place among the server's reads, so
+  with the reads all taken it answers 429 before any header is read; a
+  download link that redirects to the storage takes that place too.
+- A withdrawal note (CID 7010 131360) that names some instances of a series a
+  rejection note hid whole, but not its last instance, now shows those
+  instances again and keeps the rest hidden, its targets applied: the series'
+  delete is narrowed to its own instance in the same transaction that undoes
+  the others' deletes, recorded under the audit method
+  `correction.rejection_narrowed`. It used to leave every instance hidden and
+  end its targets not_found.
+- Storage Commitment and the FHIR webhook now read the SOP class of an
+  instance whose metadata line omitted its data set from the instance's search
+  row: a commitment request naming another class for such an instance is
+  failed with 0119H instead of committed unchecked, and the webhook's
+  ImagingStudy lists its instances instead of leaving the series out.
+- A receiver that archives as received can no longer be set with a masked key
+  among its STOW-RS keys, and a masked key's STOW-RS upload to such a receiver
+  is refused by the server at each upload, so a receiver stored before the
+  first rule, or whose key was made masked after it was listed, never archives
+  what a masked key sends with every original value.
+- A TypeScript `DownloadLink` no longer prints its URL when logged.
+- The TypeScript `follow-job` example never ran; `follow_job` resumes on
+  `DEADLINE_EXCEEDED`; the examples read the command line's variables
+  (`NOPACS_INSECURE=0` had turned TLS off); wrong deadline comments are
+  corrected.
+- An installation-role key refused on tenant data is told why and what to do,
+  and a bad event cursor gets its own message.
+- `docs/api/errors.md` lists `TENANT_DATA_LEFT`; the MCP page states what
+  `send_data` may send and where.
+- A rebuild of the catalog lost each series' defacing record; it now keeps
+  them, and a catalog rebuilt by an earlier release gets them back once.
+- A defaced series received in a lossless compressed syntax was archived in
+  Explicit VR Little Endian; it now keeps its syntax (checked against
+  pydicom).
+- A defaced head sent again was archived as a second copy; it is now a
+  duplicate of the copy already held.
+- An RT Structure Set drawn on a head defaced only in part is held, as one
+  drawn on a defaced head is.
+- Slices thicker than 2.5 mm (by spacing or by the median Slice Thickness) get
+  the fill around the ears 10 mm further, and a CT a clearance from the brain
+  of 12 mm plus 0.85 mm for each mm beyond 3 mm (13.7 mm at 5 mm); an MR keeps
+  its clearance whatever its header says.
+- A FHIR server webhook whose credential an import left out could be resumed
+  and then call its server with no credential; it is now held, and the resume
+  is refused until the credential is given again or removed.
+- `nopacs-server key rotate` exited 0 when it only finished an earlier
+  rotation and added no version; it now exits 11.
+- An import over a storage this installation's own stopped import had taken
+  said another installation took it; it now names the stopped import and what
+  to move aside.
+- A masked key is no longer answered, while the tenant's mask is off, a total
+  of what the tenant holds, since one counts what was archived as received:
+  the counts and size of a series or study archived as received and of a
+  patient holding such a study (as the catalog's reads answer them), the
+  status's counts, storages, replicas, quota and retention, a storage's use, a
+  replica's series, a sample's population, a retention rule's studies due, a
+  search attribute's series skipped, the coverage report's series and
+  instances, the route hits of a receiver that does not de-identify, the
+  counts of every job but a change of topics by search it made, and, for an
+  admin's masked key, the counts of a change of retention rules' preview, of a
+  hold of the whole tenant or of a withheld row, of a delete of a patient or a
+  study holding a withheld row, and the series a storage switch finds not in
+  step, and to any masked key the counts of a correction (as answered, and by
+  GetCorrection and ListCorrections) and of a batch delete's target
+  (ListDeleteBatchTargets) that touched a withheld row or whose places the
+  catalog no longer holds, are answered as 0 with `counts_withheld`. A sample
+  of a storage is drawn from the objects it may read alone, and the studies
+  due and those a rule change moves name only studies the catalog answers it;
+  a page of the studies due is read on past the studies left out, so it is not
+  answered empty with a token. Its event stream carries a storage's space, the
+  quota, a replica behind, a storage switched, a catalog rebuilt, a storage
+  commitment, another key's download package and a job's steps and progress
+  with those counts cleared and marked; its own packages keep their counts.
+  The command line and the program print "withheld".
+- A masked key is refused a retention disposal and its preview, as it is a
+  batch delete.
+- `nopacs mcp` offered `retention dispose`, which the server refuses to a
+  masked key as it does a batch delete; it is now listed with the commands
+  that act in bulk, and no tool takes it.
+- The standby check counts the files that are on the storage but not in the
+  catalog, and requires each lost file to be listed in quarantine.
+- A SQLite backup restores onto Postgres, and a Postgres backup onto SQLite.
+- A transfer's confirmation accepts a copy only when the target archived it
+  through the transfer's receiver, de-identified it when it had to, and
+  recorded the profile version its routing chose, or the receiver's own when
+  the routing chose none. A copy the target already held from another
+  receiver, under that one's profile, was confirmed before, and a move then
+  deleted the source; now such a copy fails and a move keeps the source.
+- A transfer's `transfer.wait` is counted from the first pass that waited even
+  across a restart, and each instance copied or confirmed starts the count
+  again; it was counted again from zero after a restart, and a long copy
+  through refusals now and then could be ended by it.
+- A merge of patients and its undo write `topics_changed` for the patient that
+  gained names.
+- The assistant's `add_topics` and `remove_topics` take up to 32 names a call
+  (were 6).
+- The program's topic forms offer every name in use, read page after page up
+  to 1000 names or 10 pages (only the first 100 were offered).
+- Prepared copies of a package count in the tenant quota: a prepared package
+  that would take the tenant past `quota.bytes` ends as gone, and a package
+  converted to a compressed syntax is refused at the request only when the
+  tenant is already at its quota (its copies' size is known only as they are
+  made).
+- A storage switch while packages are prepared or removed ends them as gone
+  with the reason "the storage was switched"; a copy or a removal recorded
+  against the storage the package no longer names is refused, and a copy whose
+  record is refused is removed from the storage it was written to.
+- A changed file of a frozen download set is named and counted once, not at
+  each resume; a converted copy only touched since it was made is kept on a
+  rerun, and one whose bytes changed is fetched again.
+- A saved search's order is checked as a search runs it, so an order the
+  database cannot sort is refused when the search is saved (`search.sort-rows`
+  still applies only when it runs); the holder shown with a saved search is
+  the owner key's holder now.
+- A search of the series of one study no longer reads the whole search table
+  on SQLite, and a masked key's search on Postgres no longer reads the series
+  and study tables whole to find the rows archived as received (new indexes;
+  built in 0.04 s at 200,000 series).
+- A tenant restored from a backup links each rejection to its deletes again by
+  the note id every record carries, instead of ending its targets `not_found`,
+  so the instances it hid stay hidden and purge as before.
+- A hand purge of an instance delete while its series' delete stands beside it
+  starts that series delete's purge first when it is the same note's or its
+  grace has ended, and answers with its id; another note's delete still in its
+  grace, or waiting for a person's purge, is never purged for you: the purge
+  is refused, naming it.
+- A person's correction reason may not begin with `rejected: `, which marks
+  the deletes a rejection note makes.
+- Frame 1 of a video instance (MPEG-2, MPEG-4 AVC/H.264, HEVC/H.265) is its
+  whole stream in the media type PS3.18 Table 8.7.3-5 names: `video/mp4` for
+  H.264, `video/H265` for H.265, `video/mpeg` for MPEG-2; frames of a video
+  were refused 406 before. A stream cut into more than about a million
+  fragments is refused 406 as video, saying why.
+- An instance whose header is longer than its series' metadata line keeps (1
+  MiB) has its SOP Class UID, Instance Number and its other instance values in
+  its search row, at archive, rebuild, search backfill and after an edit, a
+  revise, a replace or their undo; a DICOMweb search of series or studies by
+  SOPClassUID or InstanceNumber finds it.
+- An IMAGE C-FIND for such an instance answers its SOP Class UID and Instance
+  Number, read from its file within `receiver.header-limit`; a thumbnail or a
+  conversion of it is sized from its file.
+- Undoing a delete of an instance with a very long header no longer parses the
+  header inside the database transaction (100 MiB of JSON: about 1 s of write
+  lock before, microseconds now); a correction and a restore read such a
+  header within `receiver.header-limit`.
+- Under the Clean Structured Content option, the items of a structured
+  report's Content Sequence are removed, kept, replaced or cleaned by their
+  concept name as PS3.15 Table E.3.4-1 says; an item of a concept the table
+  does not list is treated by its value type (a text cleaned, a name a dummy,
+  a date by the date option, a UID remapped); a content item named with a
+  retired SNOMED-RT style code (designators SRT, SNM3 or 99SDM), or with the
+  Long Code Value or URN Code Value, is read as its current SNOMED CT concept
+  where the standard gives the equivalence (PS3.16 Annex O), and a retired
+  code with no equivalence stays unlisted; the value of a removed item that
+  names a person, an organization, a device or a place, or identifies, is
+  searched for in what the file keeps (not when the file keeps the same value
+  at its top level); and the method code 113104 is recorded beside the basic
+  profile's 113100.
+- Under the basic profile alone, a structured report's Content Sequence is
+  kept as a dummy of itself, item by item; an item the table does not list is
+  removed unless it is a container; the meaning of a kept container's concept
+  is a dummy, under the option too.
+- A re-run also takes out what an earlier build of the older version let
+  through and the older version now removes, empties or replaces by a dummy.
+- A C-GET or C-MOVE whose identifier carries Accession Number, as Orthanc
+  sends it with a C-GET, is answered: an empty one is ignored, and one with
+  another study's number is refused A900. Orthanc's C-GET now retrieves every
+  file.
+- An IMAGE C-FIND key on an attribute with several values, such as Image Type,
+  matches an image when one of its values does, and is answered with all of
+  them instead of FF01.
+- A retrieve whose UID key lists more than 10,000 UIDs is refused C000 before
+  anything is read.
+- A peer that answers a send with 0111 (Duplicate SOP Instance, over DIMSE or
+  as a STOW Failure Reason) is counted as holding the instance when no
+  correction ever changed it, or when the job's own record, or that of a job
+  it retries, shows this revision already went to that sender: it is listed as
+  a warning, and the job does not end partial for it. An instance a correction
+  changed (a replace or an edit, undone or not) keeps its UID with other
+  bytes, so the peer's copy may be another revision; unless the record shows
+  this revision went to that sender, it stays refused, with a phrase that says
+  so, and when whether it was corrected cannot be read it is refused too. The
+  archive records each corrected instance for the tenant's life, through an
+  undo, a purge, a delete and a restore from backup, and a database made
+  before that record has it filled in at its upgrade from the corrections and
+  their records it still holds; a send job's record of revisions sent holds
+  the first revision of a corrected instance too, while the job's report still
+  lists only revisions 2 and later.
+- A transfer item is listed with the revision of the file the source's catalog
+  holds, so the provenance the target records names the right revision for an
+  instance whose edit was undone, or that was received again after a purged
+  delete; it counted the superseded revisions before.
+- A file of a directory import whose record a database restore lost is no
+  longer held for a person at start while its import job is still running: the
+  job hands it in again with its path and it is archived once, and the
+  leftover copy is removed once the archive holds its bytes.
+- A path template keeps the letters of every script in package paths (Тело,
+  頭部, ärztlich) instead of writing `_` for each; packages made before keep
+  their paths.
+- A profile re-run applies a newer version's pixel rules, stacked over the
+  tenant's base profile, to images archived as received (no pixel rule filled
+  them, never defaced or rewritten), as a reception would; any other image
+  stays held, with a cause that says why, also when the rules would change
+  nothing in it.
+- A profile re-run that changes only an image's header keeps what its record
+  says of the pixels: the defacing code and method of a defaced image, and the
+  Clean Pixel Data code and Burned In Annotation NO of an image filled at
+  reception; a defaced image whose series names no defacing method is held
+  (`rerun_defacing_record`).
+- An import reads a directory wider than `import.max-dir-entries` in pages
+  of that many names, so a flat folder of a million files is imported whole,
+  in order and resumable, rather than skipped as `directory_too_wide`; a
+  dicomdir layout still reads a medium's directories whole.
+- On Linux, a DIMSE or DICOMweb sender's connection keeps about 64 KiB unsent
+  in the kernel, so a large instance on a slow, steady link is not ended by
+  the response timeout.
+- A start no longer judges whether a quarantine record or a received file came
+  after a release by the times the rows carry, which a wall clock set back or
+  ahead dated on the wrong side, holding a file for a person or letting one go
+  wrongly: each record, decision and file a release put back now carries the
+  order the database gave its write, kept through a backup and a restore, and
+  rows written before the upgrade are judged by their times as before. On
+  Postgres the orders of the files a release put back are given in one
+  statement per batch, not one per file.
+- A tenant creation whose database open outlived its deadline no longer leaves
+  a database that refuses every retry of the name: what it made is removed
+  once the open ends, recorded in the audit, and a retry until then is
+  answered unavailable with a retry delay, to try again shortly, instead of
+  TENANT_DATA_LEFT. A server stopped before that open ended still leaves it,
+  with the instructions TENANT_DATA_LEFT gives.
+- A masked key's search now says when the rows archived as received may have
+  been left out of its answer: `originals_may_be_omitted` in `SearchResponse`
+  (`originalsMayBeOmitted` in `nopacs search --json`), a line beside `nopacs
+  search`'s table, and a `note` in the assistant's `search` tool. Before, the
+  answer was only shorter, and an empty one read as "nothing found". The flag
+  says "may": it is set for every search of a masked key while the tenant's
+  mask is off, and never says how many rows or which.
+- A masked key's event stream no longer carries the running totals of the pass
+  that adds frame tables (`series_done` and `instances_done` are 0 in
+  `FRAMES_ADDED`): they counted series archived as received too.
+- A search's series rows now carry `defacing`, as `ListSeries` and `GetSeries`
+  do.
+- On Windows a received file is flushed again under its new name before the
+  sender is answered, and its directory is flushed through a handle opened for
+  writing, where the account and file system allow it (a refusal is logged
+  once).
+- A file of a transfer that did not require de-identification, whose row a
+  database put back to an earlier time lost, is archived as received again at
+  start, by a mark written beside it before its row; without the mark, whole
+  and readable, it is archived only de-identified or held.
+- A retry of a reception that had let a duplicate's copy go before it failed,
+  directly or through earlier retries, ends done with that file counted a
+  duplicate, no longer quarantined with the file held as lost.
+- The start reads the files the database does not name a few at a time.
+- `backup restore` and `--reconcile-only` no longer take a storage that a
+  running server of the same installation still writes. Each server renews a
+  signed liveness record on every storage once a minute, on its own timer, and
+  marks it stopped when it stops cleanly. A restore takes a storage whose last
+  server stopped cleanly at once; otherwise it watches the record for three
+  minutes, whatever time it carries, and refuses with nothing written if it is
+  renewed, unless `--take-over` is given.
+- When a storage's owner record write is tried twice and the first try lands
+  late, the tenant is no longer fenced.
+- `backup restore --reconcile-only` takes `--s3-endpoint` and `--s3-bucket`,
+  and replicas and primaries with replicas can be pointed at copies. A set of
+  moves is judged on where it ends, so two storages can swap buckets, and the
+  records are read at the copies before anything is written.
+- The dry run of `nopacs study link create` says it would be refused when
+  `study-link.enabled` is off, and names the setting that allows it.
+- A refusal of a create or an update of a storage, retention rule, tenant,
+  transfer, key, study link or webhook names the command's flag (`--root`),
+  not the field's path in the request.
+- The program's line after an export or a references file keeps "readable by
+  you only" before a long path.
+- The program's grants list says "more keys than shown" in its HOLDER column
+  when it read only part of the keys.
+- Every screen of the program has a line saying what it is for, and the
+  screens page lists the actions each screen offers.
+- The program's search order form and pane say what each sort field holds.
 
 ## [0.1.0-rc.2] - 2026-12-20
 

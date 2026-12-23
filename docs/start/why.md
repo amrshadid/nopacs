@@ -22,6 +22,10 @@ it as patient / study / series, keeps it whole, and serves it through an API
 with keys. A platform built on it talks to an API and receives events; it never
 parses a DICOM file unless it wants to.
 
+**Who it is for.** nopacs is the imaging core of research and clinical platforms:
+AI services, research data platforms, long-term archives and viewers build on
+its API instead of handling DICOM themselves.
+
 **Not a cleared medical device.** nopacs has no regulatory clearance as a medical
 device. A site that uses it in clinical care is responsible for its own
 validation and for the regulatory obligations where it operates.
