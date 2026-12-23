@@ -78,7 +78,9 @@ def add_tls(p):
 def prepare(p, replication):
     """The two hosts before the loss: the second server's data directory, and
     an attempt to start it too early. Returns the second host."""
-    fill(p)
+    # One tenant: the takeover is proven on the installation the upgrade
+    # starts from, without the upgrade's second tenant and its storages.
+    fill(p, second=False)
     add_tls(p)
     p.wait_receivers(("raw", "deid", "secure"))
     q = p.second(COPIED)

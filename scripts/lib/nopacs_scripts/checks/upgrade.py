@@ -22,9 +22,10 @@ master and the tenant on SQLite and once with both on Postgres:
   killed    the copy put back; the new server killed (SIGKILL) while it
             migrates; each database is at a whole version with every row; the
             next start ends with the schema of an upgrade never interrupted
-  refused   the copy put back with a table in the way of a migration, in the
-            master and then in the tenant: what the server says, what it
-            leaves, and who opens the data after
+  refused   the copy put back with something in the way of a migration, in
+            the master (when the versions differ there) and then in the
+            tenant: what the server says, what it leaves, and who opens the
+            data after
   back      the copy put back serves under the old program; the old server
             refuses the upgraded databases and changes nothing; the backup
             restored by the old program serves, with every instance of the
@@ -118,8 +119,9 @@ def patient_of(p, paths):
     raise Failure("%d files sent to the de-identifying receiver were not archived" % len(paths))
 
 
-def fill(p):
-    """The old version's installation, with its commands and storescu."""
+def fill(p, second=True):
+    """The old version's installation, with its commands and storescu; with
+    second, the second tenant too (fill_second)."""
     p.setup()
     p.wait_receivers()
     p.studies = os.path.join(p.work, "studies")
@@ -139,7 +141,8 @@ def fill(p):
     p.wait_receptions_ended(expected=4)
     if n != 2 or len(p.pseudonym) != 1 or len(p.quarantined) != 1:
         raise Failure("the old version: %d of 2 files de-identified, patients %s, %d files held" % (n, p.pseudonym, len(p.quarantined)))
-    fill_second(p)
+    if second:
+        fill_second(p)
 
 
 def fill_second(p):
@@ -338,35 +341,84 @@ def killed(p):
         p.stop()
 
 
-def refused(p):
-    """A migration that cannot be applied: a table of the name it makes is
-    in the way."""
-    put_back(p, "new")
-    p.db.execute("master", "CREATE TABLE key_requests (in_the_way integer)")
-    code, said = p.refused()
-    p.result("a migration of the master that fails stops the start, naming the database and the file", code not in (None, 0) and "master" in said and "0002_key_requests.sql" in said,
-             "exit %s: %s" % (code, said))
-    at = p.versions()
-    p.use("old")
-    p.serve()
-    code, wrong = same_study(p, p.raw)
-    p.result("both databases are as they were, and the old program serves them", at == p.old_versions and code == 200 and not wrong,
-             "versions %s; the old server: HTTP %d, differences: %s" % (at, code, wrong or "none"))
+# A way to make a migration fail, by the version it takes its database to:
+# something of the name it makes put in its way, and what takes it out. The
+# step blocks the last of these the old version lacks: from an old enough
+# version the files before it are applied first, and from the latest one it
+# is the first migration of all.
+BLOCKS = {
+    "master": {
+        2: ("0002_key_requests.sql", "CREATE TABLE key_requests (in_the_way integer)", "DROP TABLE key_requests"),
+    },
+    "tenant": {
+        17: ("0017_datasets.sql", "CREATE TABLE datasets (in_the_way integer)", "DROP TABLE datasets"),
+        18: ("0018_owner_tried.sql", "ALTER TABLE storage_owners ADD COLUMN tried integer", "ALTER TABLE storage_owners DROP COLUMN tried"),
+    },
+}
 
+
+def block_of(p, which, index):
+    """The block of the last migration of a database the old version lacks,
+    or None when the two versions share every migration of it."""
+    old, new = p.old_versions[index], p.new_versions[index]
+    if old == new:
+        return None
+    known = [v for v in BLOCKS[which] if old < v <= new]
+    if not known:
+        raise Failure("no way to make a migration of the %s between %d and %d fail: add one to BLOCKS" % (which, old, new))
+    return BLOCKS[which][max(known)]
+
+
+def refused(p):
+    """A migration that cannot be applied: something of the name it makes is
+    in the way."""
+    block = block_of(p, "master", 0)
+    if block is None:
+        print("--   no migration of the master between the two versions: a refused one is shown "
+              "by an upgrade from an older version", flush=True)
+    else:
+        name, put, _ = block
+        put_back(p, "new")
+        p.db.execute("master", put)
+        code, said = p.refused()
+        p.result("a migration of the master that fails stops the start, naming the database and the file", code not in (None, 0) and "master" in said and name in said,
+                 "exit %s: %s" % (code, said))
+        at = p.versions()
+        p.use("old")
+        p.serve()
+        code, wrong = same_study(p, p.raw)
+        p.result("both databases are as they were, and the old program serves them", at == p.old_versions and code == 200 and not wrong,
+                 "versions %s; the old server: HTTP %d, differences: %s" % (at, code, wrong or "none"))
+
+    name, put, take = block_of(p, "tenant", 1)
     put_back(p, "new")
-    p.db.execute("tenant", "CREATE TABLE datasets (in_the_way integer)")
+    p.db.execute("tenant", put)
     p.serve()
     shown = p.mj("tenant", "show", TENANT)
     shown = shown.get("tenant", shown)
     code, _, body, _ = p.curl("/tenants/%s/dicom-web/studies" % TENANT)
     p.result("a migration of a tenant that fails leaves the server up and the tenant failed, naming the file", shown["state"] == "TENANT_STATE_FAILED"
-             and "0017_datasets.sql" in shown.get("stateReason", shown.get("reason", "")), "%s: %s; versions %s; a read of it: HTTP %d %s" %
+             and name in shown.get("stateReason", shown.get("reason", "")), "%s: %s; versions %s; a read of it: HTTP %d %s" %
              (shown["state"], shown.get("stateReason", shown.get("reason")), p.versions(), code, body[:160]))
     p.stop()
+    at = p.versions()
     p.use("old")
-    code, said = p.refused()
-    p.result("the old program then refuses, since the master and the files before are applied", code not in (None, 0) and "newer" in said, "exit %s: %s" % (code, said))
-    p.db.execute("tenant", "DROP TABLE datasets")
+    if block is not None or at[1] > p.old_versions[1]:
+        # The new server applied what it could before the failure: the
+        # master's migrations, or the tenant's files before the blocked one.
+        code, said = p.refused()
+        p.result("the old program then refuses, since the master and the files before are applied", code not in (None, 0) and "newer" in said, "exit %s: %s" % (code, said))
+        p.db.execute("tenant", take)
+    else:
+        # Nothing was applied: the failed migration was the tenant's first,
+        # and the master has none, so the old program opens the data as it
+        # was.
+        p.db.execute("tenant", take)
+        p.serve()
+        code, wrong = same_study(p, p.raw)
+        p.result("nothing was applied, and the old program serves the tenant as it was", at == p.old_versions and code == 200 and not wrong,
+                 "versions %s; the old server: HTTP %d, differences: %s" % (at, code, wrong or "none"))
+        p.stop()
     p.use("new")
     p.serve()
     gone = lost(p.before, p.rows(p.before))
