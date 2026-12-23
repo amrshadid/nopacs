@@ -720,6 +720,24 @@ jobs:
           corpus="$("$VENV_PYTHON" -c 'import os, pydicom; print(os.path.join(os.path.dirname(pydicom.__file__), "data", "test_files"))')"
           make check-docs-showcase PYTHON="$VENV_PYTHON" DCMTK=/usr/bin PYDICOM_CORPUS="$corpus"
 
+      # When they differ, the pictures the program makes now are kept, so a
+      # person can look at them and commit them.
+      - name: The pictures as the program makes them now
+        if: failure()
+        env:
+          VENV_PYTHON: ${{ steps.python.outputs.python }}
+        run: |
+          corpus="$("$VENV_PYTHON" -c 'import os, pydicom; print(os.path.join(os.path.dirname(pydicom.__file__), "data", "test_files"))')"
+          make docs-showcase PYTHON="$VENV_PYTHON" DCMTK=/usr/bin PYDICOM_CORPUS="$corpus" SHOWCASE_OUT="$RUNNER_TEMP/showcase"
+
+      - name: Keep them
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-showcase
+          path: ${{ runner.temp }}/showcase
+          retention-days: 14
+
   # The proof of reception (make prove-reception): the real program receives
   # public studies from dcmtk and pynetdicom, and dcmdump, pydicom, hashlib
   # and sqlite3 check what it archived, quarantined and counted, through

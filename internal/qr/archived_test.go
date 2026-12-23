@@ -268,7 +268,11 @@ func TestAHeaderPastTheLimitSpendsOnlyItsOwnShare(t *testing.T) {
 		t.Fatal(err)
 	}
 	budget := int64(1 << 20)
-	if _, err := s.completeLine(t.Context(), s.cfg.Stores(p), a.series, a.held, instanceLine{omitted: true}, 64, &budget); err != nil {
+	// The storages it opens are closed before the test's directory is
+	// removed: Windows refuses to remove a file still open.
+	stores := s.cfg.Stores(p)
+	defer stores.Close()
+	if _, err := s.completeLine(t.Context(), stores, a.series, a.held, instanceLine{omitted: true}, 64, &budget); err != nil {
 		t.Fatal(err)
 	}
 	if want := int64(1<<20 - 64); budget != want {

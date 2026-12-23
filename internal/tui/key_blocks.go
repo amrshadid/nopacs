@@ -71,7 +71,7 @@ func newBlockList(c *ctx) (screen, tea.Cmd) {
 			{"Why", "it failed twice access.failure-limit times within access.failure-window"},
 			{"Since", whenText(c, b.GetBlockedTime())},
 			{"Ends", whenText(c, b.GetUntilTime()) + " by itself, or at the server's restart"},
-			{"Lift", "u: ends it now and forgets its failed calls; a revoked or expired key stays so"},
+			{"Lift", "enter: ends it now and forgets its failed calls; a revoked or expired key stays so"},
 		})
 	}
 	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd { return blocksPage(c, l.id, l.gen) }
@@ -83,7 +83,7 @@ func newBlockList(c *ctx) (screen, tea.Cmd) {
 		return liftBlock(c, self.sid(), b)
 	}
 	l.open = func(c *ctx, self listScreen, r row) tea.Cmd { return lift(c, self, r.ref) }
-	l.actions = []action{{key: "u", help: "lift the block", group: "Change", needsRow: true, do: lift}}
+	l.actions = []action{{key: "l", help: "lift the block", group: "Change", needsRow: true, do: lift}}
 	nl, cmd := l.start(c)
 	return nl, cmd
 }

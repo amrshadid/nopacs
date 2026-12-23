@@ -357,12 +357,12 @@ func searchTable(a *app, w io.Writer, items []proto.Message) error {
 		switch s := it.(type) {
 		case *v1.Series:
 			seriesList = append(seriesList, []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()),
-				seriesNumber(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), topicCell(s.GetTopics())})
+				seriesNumber(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), output.Count(s.GetInstanceCount(), s.GetCountsWithheld()), sizeOr(s.GetSizeBytes(), s.GetCountsWithheld()), topicCell(s.GetTopics())})
 		case *v1.Study:
 			studies = append(studies, []string{s.GetPatientLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()),
-				count(s.GetSeriesCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), topicCell(s.GetTopics())})
+				output.Count(s.GetSeriesCount(), s.GetCountsWithheld()), output.Count(s.GetInstanceCount(), s.GetCountsWithheld()), sizeOr(s.GetSizeBytes(), s.GetCountsWithheld()), topicCell(s.GetTopics())})
 		case *v1.Patient:
-			patients = append(patients, []string{s.GetLabel(), count(s.GetStudyCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), topicCell(s.GetTopics())})
+			patients = append(patients, []string{s.GetLabel(), output.Count(s.GetStudyCount(), s.GetCountsWithheld()), output.Count(s.GetInstanceCount(), s.GetCountsWithheld()), sizeOr(s.GetSizeBytes(), s.GetCountsWithheld()), topicCell(s.GetTopics())})
 		case *v1.SearchInstance:
 			instances = append(instances, []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetSeriesLabel(), output.Clean(s.GetSopInstanceUid()),
 				instanceNumber(s), output.Clean(s.GetSopClassUid()), output.Human(s.GetSizeBytes())})

@@ -26,7 +26,7 @@ func patientsPage(c *ctx, owner, gen int, token, tenant string, order v1.Catalog
 		return answer(res, err, func(r *v1.ListPatientsResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetPatients()))
 			for _, s := range r.GetPatients() {
-				rows = append(rows, row{cells: []string{s.GetLabel(), num(s.GetStudyCount()), num(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), listDate(s.GetArchiveTime(), loc, "-"), listDate(s.GetUpdateTime(), loc, "-")}, ref: s})
+				rows = append(rows, row{cells: []string{s.GetLabel(), heldCount(s.GetStudyCount(), s.GetCountsWithheld()), heldCount(s.GetInstanceCount(), s.GetCountsWithheld()), heldSize(s.GetSizeBytes(), s.GetCountsWithheld()), listDate(s.GetArchiveTime(), loc, "-"), listDate(s.GetUpdateTime(), loc, "-")}, ref: s})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
@@ -58,7 +58,7 @@ func studiesPage(c *ctx, owner, gen int, token, tenant, patient string, order v1
 				if visits {
 					cells = append(cells, num(s.GetVisitIndex()), num(s.GetVisitNumber()))
 				}
-				cells = append(cells, output.Value(s.GetValuesWithheld(), s.GetStudyDate()), output.Value(s.GetValuesWithheld(), mods), num(s.GetSeriesCount()), num(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), listDate(s.GetArchiveTime(), loc, "-"))
+				cells = append(cells, output.Value(s.GetValuesWithheld(), s.GetStudyDate()), output.Value(s.GetValuesWithheld(), mods), heldCount(s.GetSeriesCount(), s.GetCountsWithheld()), heldCount(s.GetInstanceCount(), s.GetCountsWithheld()), heldSize(s.GetSizeBytes(), s.GetCountsWithheld()), listDate(s.GetArchiveTime(), loc, "-"))
 				rows = append(rows, row{cells: cells, ref: s})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken(), cols: studyColumns(visits)}
@@ -84,7 +84,7 @@ func seriesPage(c *ctx, owner, gen int, token, tenant, patient, study string) te
 				if runs {
 					cells = append(cells, orDash(s.GetRunNumber()))
 				}
-				cells = append(cells, output.Value(s.GetValuesWithheld(), s.GetModality()), seriesText(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), num(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), listDate(s.GetArchiveTime(), loc, "-"))
+				cells = append(cells, output.Value(s.GetValuesWithheld(), s.GetModality()), seriesText(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), heldCount(s.GetInstanceCount(), s.GetCountsWithheld()), heldSize(s.GetSizeBytes(), s.GetCountsWithheld()), listDate(s.GetArchiveTime(), loc, "-"))
 				rows = append(rows, row{cells: cells, ref: s})
 			}
 			if token == "" && r.GetNextPageToken() == "" {

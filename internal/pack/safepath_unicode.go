@@ -220,7 +220,7 @@ func isDevice4(s string) bool {
 
 // newNameFolder returns the function that gives the form two names are
 // compared in under version 4: Unicode's canonical caseless match (The
-// Unicode Standard 3.13, D145: NFD, full case folding, NFD again), then each
+// Unicode Standard, section 3.13: NFD, full case folding, NFD again), then each
 // character mapped to its simple upper case and the result decomposed once
 // more, so names that APFS, case- and normalization-insensitive, or NTFS, by
 // its upcase table, may store as one file compare equal. The upper-case step

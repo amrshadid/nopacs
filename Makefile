@@ -1454,7 +1454,16 @@ check-docs-screens:
 # refusing a plain key, an assistant's session): fetches the public chest CT
 # series they show, then fails when one differs from what the program does.
 SHOWCASE_SCENES := masked-catalog,masked-study,masked-refused,masked-audit,mcp-plain-key,mcp-session
-.PHONY: check-docs-showcase
+.PHONY: check-docs-showcase docs-showcase
+# docs-showcase makes the AI assistant pictures again into SHOWCASE_OUT (the
+# documentation's own folder unless set), as check-docs-showcase compares
+# them.
+SHOWCASE_OUT ?= docs/images/screens
+docs-showcase:
+	@command -v "$(PYTHON)" > /dev/null || { echo "docs-showcase: no interpreter $(PYTHON)" >&2; exit 1; }
+	"$(PYTHON)" -I scripts/tools/fetch-corpus.py --kind chest-ct
+	@CGO_ENABLED=0 $(PYTHON) scripts/tools/docs_screens.py --only $(SHOWCASE_SCENES) --out "$(SHOWCASE_OUT)" --go "$(GO)" $(if $(DCMTK),--dcmtk "$(DCMTK)") $(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
+
 check-docs-showcase:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-docs-showcase: no interpreter $(PYTHON)" >&2; exit 1; }
 	"$(PYTHON)" -I scripts/tools/fetch-corpus.py --kind chest-ct

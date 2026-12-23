@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+
+	"github.com/amrshadid/nopacs/internal/cli/output"
 )
 
 // num writes a count with thousands separators: 12345 as 12,345. Every count a
@@ -234,4 +236,33 @@ func (s styler) warn(t string) string {
 // off marks something switched off or paused: gray.
 func (s styler) off(t string) string {
 	return s.apply(lipgloss.NewStyle().Foreground(lipgloss.Color("8")), t)
+}
+
+// heldCount is num of a catalog row's count, or "withheld" when the server
+// withheld the row's counts from a key that reads only de-identified data:
+// a 0 there would say the row is empty, which it is not.
+func heldCount(n int64, withheld bool) string {
+	if withheld {
+		return output.Withheld
+	}
+	return num(n)
+}
+
+// heldSize is output.Human of a catalog row's size, or "withheld" as
+// heldCount says.
+func heldSize(n int64, withheld bool) string {
+	if withheld {
+		return output.Withheld
+	}
+	return output.Human(n)
+}
+
+// heldText is text that words a catalog row's counts, or "counts withheld"
+// when the server withheld them from the key (heldCount): one phrase reads
+// better there than a "withheld" for each number.
+func heldText(withheld bool, text string) string {
+	if withheld {
+		return "counts " + output.Withheld
+	}
+	return text
 }

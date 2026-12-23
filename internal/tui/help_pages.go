@@ -123,7 +123,7 @@ func pagesGeneral() map[topic]helpPage {
 				{"f", "on a pending request: refuses it with a reason its asker is shown; a summary comes first"},
 				{"F", "refuses every pending request, or those of one tenant, with a reason; the summary says how many"},
 				{"b", "the addresses and keys blocked for failed calls: each refused at once until access.block-time passes"},
-				{"u", "on a block: lifts it now and forgets its failed calls; a revoked or expired key stays so, and a masked key may not lift one"},
+				{"l", "on a block: lifts it now and forgets its failed calls; a revoked or expired key stays so, and a masked key may not lift one"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs key list", "the keys"),

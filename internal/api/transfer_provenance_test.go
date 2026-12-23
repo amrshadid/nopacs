@@ -37,7 +37,7 @@ func testGetTransferProvenance(t *testing.T) {
 		uidNone     = "1.2.826.0.1.3680043.2.1125.7.3"
 	)
 	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	labeled := tenant.TransferProvenance{SOPInstanceUID: uidLabeled, SourceTenantID: "src-tenant", Path: label.Path{Patient: "P1", Study: "S1", Series: "R1"},
+	labeled := tenant.TransferProvenance{SOPInstanceUID: uidLabeled, SourceTenantID: "src-tenant", Path: label.Path{Patient: "P1", Study: "S1", Series: "SE1"},
 		Revision: 3, JobID: "job-one", Recorded: at}
 	received := tenant.TransferProvenance{SOPInstanceUID: uidReceived, SourceTenantID: "src-tenant", Revision: 1, JobID: "job-two", Recorded: at}
 	if err := st.(tenant.TransferTargets).RecordTransferProvenance(context.Background(), []tenant.TransferProvenance{labeled, received}); err != nil {
@@ -66,7 +66,7 @@ func testGetTransferProvenance(t *testing.T) {
 			}
 		}
 	}
-	wantLabeled := &v1.InstanceProvenance{SopInstanceUid: uidLabeled, SourceTenantId: "src-tenant", PatientLabel: "P1", StudyLabel: "S1", SeriesLabel: "R1", Revision: 3, JobId: "job-one"}
+	wantLabeled := &v1.InstanceProvenance{SopInstanceUid: uidLabeled, SourceTenantId: "src-tenant", PatientLabel: "P1", StudyLabel: "S1", SeriesLabel: "SE1", Revision: 3, JobId: "job-one"}
 	wantReceived := &v1.InstanceProvenance{SopInstanceUid: uidReceived, SourceTenantId: "src-tenant", Revision: 1, JobId: "job-two"}
 	c.run(t, []tcase{
 		{name: "no grant", as: c.noGrant, call: read(uidLabeled), code: connect.CodePermissionDenied},

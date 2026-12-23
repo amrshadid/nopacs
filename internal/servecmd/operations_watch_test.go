@@ -31,7 +31,10 @@ import (
 func TestOperationsWatchMeasuresWebhookLag(t *testing.T) {
 	r := newWorkRig(t)
 	ev := r.db.(tenant.Events)
-	now := time.Now()
+	// A store keeps times to the microsecond (tenant.NewEvent), so a clock
+	// read to the nanosecond would add its fraction of a microsecond to
+	// every lag measured from it.
+	now := time.Now().Truncate(time.Microsecond)
 	addHook := func(name string) {
 		t.Helper()
 		sec, err := secret.MakeWebhookSecret()

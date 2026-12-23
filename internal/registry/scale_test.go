@@ -129,6 +129,9 @@ func BenchmarkStoreParallel(b *testing.B) {
 // change. It reports the time until every tenant is ready, the memory in use
 // and the open files at that size.
 //
+// Start returns once each tenant is ready or still migrating in the
+// background; the time reported runs until the last one is ready.
+//
 // It runs once per CI run, without the race detector, as its own step (make
 // test-scale): under the detector it measured the detector, not the
 // registry, and made the race step a third longer; the 32-bit step leaves it
@@ -159,11 +162,7 @@ func TestScaleThousandTenants(t *testing.T) {
 	runtime.ReadMemStats(&msBefore)
 
 	r, m, drv, took := startMany(t, n, maxOpening)
-	for i := range n {
-		if _, err := r.Store(fmt.Sprintf("t%04d", i)); err != nil {
-			t.Fatalf("tenant %d is not ready: %v", i, err)
-		}
-	}
+	took += waitAllReady(t, r, n, "")
 	if peak := drv.maxOpening.Load(); peak > maxOpening {
 		t.Errorf("%d tenants opened at once, want at most %d", peak, maxOpening)
 	}
@@ -187,11 +186,7 @@ func TestScaleThousandTenants(t *testing.T) {
 	}
 	closed := time.Since(closeBegin)
 	r, again := startOn(t, m, r.cfg.Keys, drv, maxOpening)
-	for i := range n {
-		if _, err := r.Store(fmt.Sprintf("t%04d", i)); err != nil {
-			t.Fatalf("tenant %d is not ready after the restart: %v", i, err)
-		}
-	}
+	again += waitAllReady(t, r, n, " after the restart")
 	at1000 := testing.Benchmark(func(b *testing.B) { benchStore(b, r, "t0500") })
 
 	t.Logf("1,000 tenants ready in %v when each is created and migrated, %v when each exists (a restart); Close took %v; at most %d opening at once (limit %d)",
@@ -212,6 +207,33 @@ func TestScaleThousandTenants(t *testing.T) {
 	if at1000.NsPerOp() > 3*at10.NsPerOp()+50 {
 		t.Errorf("Store costs %d ns among 1,000 and %d ns among 10", at1000.NsPerOp(), at10.NsPerOp())
 	}
+}
+
+// waitAllReady waits until each of the n tenants of r serves its store and
+// returns how long that took after Start returned. Start waits for a
+// tenant's migration only as long as an open may take and leaves the rest
+// running, so the server listens meanwhile: with a thousand new databases
+// sharing MaxOpening slots, the last ones migrate after Start is over, and
+// they are counted here. A tenant not ready within ten minutes fails the
+// test with its error, which says why.
+func waitAllReady(t *testing.T, r *Registry, n int, when string) time.Duration {
+	t.Helper()
+	begin := time.Now()
+	deadline := begin.Add(10 * time.Minute)
+	for i := range n {
+		name := fmt.Sprintf("t%04d", i)
+		for {
+			_, err := r.Store(name)
+			if err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("tenant %d is not ready%s within 10 minutes of the start: %v", i, when, err)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	return time.Since(begin)
 }
 
 // mib returns bytes in MiB.

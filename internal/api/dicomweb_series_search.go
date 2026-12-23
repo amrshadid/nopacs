@@ -71,8 +71,16 @@ func instanceKey(k dicomweb.Key) bool {
 // seriesHeldKey reports whether the search tables hold the attribute k
 // names at the series level and no higher: a search of studies that names
 // one (an Image Type) matches the study that holds a series with the
-// value, as a search of series matches it on the series' own row.
+// value, as a search of series matches it on the series' own row. A key a
+// search of studies matches as the patient's or the study's own (studyKeys,
+// studyIndexedKey) is not one: Patient ID is held on a series' row as the
+// file gave it, while a study is matched by its patient's label, as a
+// C-FIND's study-level key is (PS3.4 C.6.2.1), so a study found through
+// its series' rows would answer another set of studies.
 func seriesHeldKey(k dicomweb.Key) bool {
+	if slices.Contains(studyKeys, k.Tag) || studyIndexedKey(k.Tag) {
+		return false
+	}
 	f, err := query.ParseField(k.Keyword)
 	if err != nil {
 		return false

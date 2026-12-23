@@ -106,7 +106,7 @@ func readCatalogLevel(ctx context.Context, cl *client.Client, tenant string, lev
 				return cl.Catalog.ListPatients(ctx, &v1.ListPatientsRequest{Tenant: tenant, LabelPrefix: prefix, Order: order, PageSize: pageSize, PageToken: token})
 			})
 			for _, s := range res.GetPatients() {
-				rows = append(rows, pickItem{word: s.GetLabel(), desc: num(s.GetStudyCount()) + " studies, " + output.Human(s.GetSizeBytes())})
+				rows = append(rows, pickItem{word: s.GetLabel(), desc: heldText(s.GetCountsWithheld(), num(s.GetStudyCount())+" studies, "+output.Human(s.GetSizeBytes()))})
 			}
 			return len(res.GetPatients()), res.GetNextPageToken(), err
 		case levelStudy:
@@ -114,7 +114,7 @@ func readCatalogLevel(ctx context.Context, cl *client.Client, tenant string, lev
 				return cl.Catalog.ListStudies(ctx, &v1.ListStudiesRequest{Tenant: tenant, PatientLabel: path[0], LabelPrefix: prefix, Order: order, PageSize: pageSize, PageToken: token})
 			})
 			for _, s := range res.GetStudies() {
-				rows = append(rows, pickItem{word: s.GetLabel(), desc: output.Value(s.GetValuesWithheld(), s.GetStudyDate()) + ", " + num(s.GetSeriesCount()) + " series"})
+				rows = append(rows, pickItem{word: s.GetLabel(), desc: output.Value(s.GetValuesWithheld(), s.GetStudyDate()) + ", " + heldText(s.GetCountsWithheld(), num(s.GetSeriesCount())+" series")})
 			}
 			return len(res.GetStudies()), res.GetNextPageToken(), err
 		case levelSeries:
@@ -126,7 +126,7 @@ func readCatalogLevel(ctx context.Context, cl *client.Client, tenant string, lev
 				if d := output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()); d != "" {
 					desc += " " + d
 				}
-				rows = append(rows, pickItem{word: s.GetLabel(), desc: desc + ", " + num(s.GetInstanceCount()) + " instances"})
+				rows = append(rows, pickItem{word: s.GetLabel(), desc: desc + ", " + heldText(s.GetCountsWithheld(), num(s.GetInstanceCount())+" instances")})
 			}
 			return len(res.GetSeries()), res.GetNextPageToken(), err
 		}
