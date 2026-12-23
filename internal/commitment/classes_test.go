@@ -222,3 +222,30 @@ func TestEditedReceiverKeepsAcknowledgedRequests(t *testing.T) {
 		t.Errorf("the acknowledged request is %s, want it left pending", row.rec.State)
 	}
 }
+
+// TestAnOmittedLineIsCheckedAgainstItsRow guards the class of an instance
+// whose line of the series' metadata file left its data set out for its
+// length, and so records none: the class its instance search row holds is
+// checked against the reference, so a row of another class fails the
+// instance with 0119H (PS3.4 J.3.3) instead of committing it unchecked, and
+// a row of the class named leaves it committed.
+func TestAnOmittedLineIsCheckedAgainstItsRow(t *testing.T) {
+	h := newHarness(t)
+	h.classesHeld(refs[0].SOPClassUID, "")
+	h.store.rowClasses = map[label.Path]map[string]string{seriesPath: {"9.1.2.3.4.200": "1.2.840.10008.5.1.4.1.1.7"}}
+	h.restart(t, 0)
+	res, err := h.svc.Handle(context.Background(), request(listed(5*time.Second), "2.25.34"), nil)
+	wantFailed := []commitment.Failure{{Reference: refs[1], Reason: 0x0119}}
+	if err != nil || !reflect.DeepEqual(res.Successful, refs[:1]) || !reflect.DeepEqual(res.Failed, wantFailed) {
+		t.Fatalf("an omitted line whose row holds another class: %+v, %v; want the second failed 0119H", res, err)
+	}
+
+	h = newHarness(t)
+	h.classesHeld(refs[0].SOPClassUID, "")
+	h.store.rowClasses = map[label.Path]map[string]string{seriesPath: {"9.1.2.3.4.200": refs[1].SOPClassUID}}
+	h.restart(t, 0)
+	res, err = h.svc.Handle(context.Background(), request(listed(5*time.Second), "2.25.35"), nil)
+	if err != nil || !reflect.DeepEqual(res.Successful, refs) || len(res.Failed) != 0 {
+		t.Errorf("an omitted line whose row holds the class named: %+v, %v; want both committed", res, err)
+	}
+}

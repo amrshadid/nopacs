@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
@@ -125,4 +127,21 @@ func TestIdentifyingLabelsOfAnImportReadTheParts(t *testing.T) {
 	if got := identifyingLabels(rc, rule); !slices.Equal(got, []string{"PatientName"}) {
 		t.Errorf("the rule of the import is judged %v, want [PatientName]", got)
 	}
+}
+
+// TestStoredIdentifyingRuleIsWarnedOnTheReceiversScreens guards a naming
+// rule stored before the check existed (or brought by a restore): it is not
+// refused, and the receivers list's pane and the receiver's own screen say
+// that its labels hold a value identifying a person.
+func TestStoredIdentifyingRuleIsWarnedOnTheReceiversScreens(t *testing.T) {
+	r := newRig(t, 140, 50, addPeers)
+	if _, err := r.m.c.client.Receivers.UpdateReceiver(t.Context(), &v1.UpdateReceiverRequest{Tenant: "lab1", AllowIdentifyingLabels: true,
+		Receiver:   &v1.Receiver{Name: "scanner1", Naming: &v1.NamingRule{Patient: "sub-{PatientID}", Study: "{#StudyInstanceUID}", Series: "{SeriesNumber}"}},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"naming"}}}); err != nil {
+		t.Fatal(err)
+	}
+	r.key("1", "enter", "r")
+	r.expect("Receivers of lab1", "Warning", "labels hold PatientID as received")
+	r.key("enter")
+	r.expect("Receiver scanner1", "Naming warning", "labels hold PatientID as received")
 }

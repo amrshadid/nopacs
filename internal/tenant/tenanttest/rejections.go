@@ -38,6 +38,7 @@ func runRejections(t *testing.T, open OpenEvents) {
 		{"RejectionBlocked", testRejectionBlocked},
 		{"RejectionDeletesShareSeries", testRejectionDeletesShareSeries},
 		{"RejectionPartlyUndone", testRejectionPartlyUndone},
+		{"RejectionSeriesNarrowed", testRejectionSeriesNarrowed},
 		{"RejectionAudited", testRejectionAudited},
 		{"RejectionCallerCertificate", testRejectionCallerCertificate},
 	}

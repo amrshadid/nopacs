@@ -178,3 +178,43 @@ func TestRuleSetLabelsAreJudgedAsTheReceivers(t *testing.T) {
 		{name: "plain at the de-identifying receiver by a masked key", as: masked, call: atDeid(plain), code: connect.CodeFailedPrecondition, msg: deidPlain},
 	})
 }
+
+// TestNamingPreviewRefusesWhatSavingRefuses guards the test of a naming rule:
+// a rule that puts a value identifying a person into the labels of a receiver
+// that archives as received is refused by the preview with the words saving
+// uses, so a preview never passes a rule the save refuses; a hashed rule
+// passes, a receiver that de-identifies is judged by its own check, and the
+// receiver's stored rule, tested with none given, is not refused.
+func TestNamingPreviewRefusesWhatSavingRefuses(t *testing.T) {
+	t.Parallel()
+	f := doorsFixture(t) // "plain" archives as received, "deid" runs alpha
+	sample := &v1.NamingSample{Values: map[string]string{"PatientID": "P1", "StudyInstanceUID": "1.2.3", "SeriesNumber": "4", "Modality": "MR"}}
+	preview := func(receiver string, n *v1.NamingRule) func(clients) outcome {
+		return func(c clients) outcome {
+			return call(c.receivers.TestNaming, &v1.TestNamingRequest{Tenant: "lab1", Receiver: receiver, Naming: n, Samples: []*v1.NamingSample{sample}})
+		}
+	}
+	allowed := func(receiver string, n *v1.NamingRule) func(clients) outcome {
+		return func(c clients) outcome {
+			return call(c.receivers.TestNaming, &v1.TestNamingRequest{Tenant: "lab1", Receiver: receiver, Naming: n, Samples: []*v1.NamingSample{sample},
+				AllowIdentifyingLabels: true})
+		}
+	}
+	identifying := &v1.NamingRule{Patient: "sub-{PatientID}", Study: "{#StudyInstanceUID}", Series: "{SeriesNumber}_{Modality}"}
+	harmless := &v1.NamingRule{Patient: "sub-{#PatientID}", Study: "{#StudyInstanceUID}", Series: "{SeriesNumber}_{Modality}"}
+	f.run(t, []tcase{
+		{name: "an identifying rule", as: f.lab1Admin, call: preview("plain", identifying), code: connect.CodeFailedPrecondition,
+			msg: "puts {PatientID} into labels as received", audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed}},
+		{name: "the refusal names the hashed form", as: f.lab1Admin, call: preview("plain", identifying), code: connect.CodeFailedPrecondition, msg: "{#PatientID}"},
+		{name: "an identifying rule with the allowance saving takes", as: f.lab1Admin, call: allowed("plain", identifying), check: func(t *testing.T, o outcome) {
+			r := o.res.(*v1.TestNamingResponse).GetResults()
+			if len(r) != 1 || r[0].GetPatientLabel() != "sub-P1" || r[0].GetFault() != "" {
+				t.Errorf("the preview with the allowance answered %v, want the label sub-P1", r)
+			}
+		}},
+		{name: "the allowance at a receiver that de-identifies", as: f.lab1Admin, call: allowed("deid", identifying), code: connect.CodeFailedPrecondition, msg: "de-identifies"},
+		{name: "a hashed rule", as: f.lab1Admin, call: preview("plain", harmless)},
+		{name: "the stored rule", as: f.lab1Admin, call: preview("plain", nil)},
+		{name: "a receiver that de-identifies", as: f.lab1Admin, call: preview("deid", identifying), code: connect.CodeFailedPrecondition, msg: "de-identifies"},
+	})
+}

@@ -87,7 +87,8 @@ func rejectionMessage(r tenant.Rejection) *v1.Rejection {
 	return &v1.Rejection{Id: r.ID, Title: rejectionTitles[r.Title], NoteInstanceUid: r.NoteInstanceUID, Receiver: r.Receiver,
 		CallerAeTitle: r.Caller.CallingAETitle, CallerKeyId: r.Caller.KeyID, CallerAddress: r.Caller.Address,
 		State: rejectionStates[r.State], IgnoredReason: r.IgnoredReason, Counts: rejectionCountsMessage(r.Counts),
-		CorrectionIds: append([]string{}, r.Corrections...), Received: timestamp(r.Received), Changed: timestamp(r.Changed)}
+		CorrectionIds: append([]string{}, r.Corrections...), Received: timestamp(r.Received), Changed: timestamp(r.Changed),
+		CallerCertificateSha256: r.Caller.CertificateSHA256}
 }
 
 // rejectionTargetMessage returns a target as the contract writes it.

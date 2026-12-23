@@ -12,7 +12,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
-	"github.com/amrshadid/nopacs/internal/core/naming"
+	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
@@ -180,43 +180,18 @@ func namingPresetField(set choiceSet) (formField, bool) {
 	return pickerField(lblNaming, "how the labels of what it archives are made; a rule of your own is built on the receiver's screen (naming of labels) after it is added", "ready-made naming rule", items, defaultNamingPreset), true
 }
 
-// identifyingOf returns the placeholders of a naming rule that put a value
-// identifying a person into labels as received, as the server judges them
-// (naming.Rule.Identifying over PS3.15 Table E.1-1 through
-// profile.Identifies); none for the default rule or a preset this program
-// does not know, which the server alone judges. The rule of an import
-// receiver im is read with the parts its path gives.
-func identifyingOf(n *v1.NamingRule, im *v1.ImportReceiver) []string {
-	if n == nil {
-		return nil
-	}
-	spec, ok := naming.PresetSpec(n.GetPreset())
-	if n.GetPreset() == "" {
-		spec, ok = naming.Spec{Patient: n.GetPatient(), Study: n.GetStudy(), Series: n.GetSeries()}, true
-		for _, e := range n.GetExtractors() {
-			spec.Extractors = append(spec.Extractors, naming.Extractor{Attribute: e.GetAttribute(), Pattern: e.GetPattern(), Optional: e.GetOptional()})
-		}
-	}
-	if !ok {
-		return nil
-	}
-	rule, err := naming.ParseWithParts(spec, naming.ImportGiven(im.GetPathPattern(), im.GetMapGives()))
-	if err != nil {
-		return nil
-	}
-	return rule.Identifying(func(t naming.Tag) bool { return profile.Identifies(uint32(t)) })
-}
-
 // identifyingLabels returns the placeholders of rule that would put a value
 // identifying a person into the labels of rc, a receiver that archives as
 // received; none at a receiver that de-identifies, which takes no plain
 // value at all. A receiver with no profile archives as received, as the
-// server judges it.
+// server judges it. The rule is read by the one conversion the command line
+// uses, with the parts of rc's import configuration.
 func identifyingLabels(rc *v1.Receiver, rule *v1.NamingRule) []string {
-	if rc.GetProfile() != nil {
+	if rc.GetProfile() != nil || rule == nil {
 		return nil
 	}
-	return identifyingOf(rule, rc.GetImporter())
+	names, _ := output.IdentifyingPlaceholders(rule, rc.GetImporter())
+	return names
 }
 
 // identifyingStep is the step of a test that says what such placeholders let

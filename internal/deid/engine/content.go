@@ -127,8 +127,8 @@ type itemDecision struct {
 func (ct *contentTable) decide(concept *profile.Concept, vt string, dummy bool) (itemDecision, bool) {
 	var row anonymize.ContentItemEntry
 	listed := false
-	if concept != nil {
-		row, listed = anonymize.LookupContentItem(concept.Value, concept.Scheme, vt)
+	if c := currentConcept(concept); c != nil {
+		row, listed = anonymize.LookupContentItem(c.Value, c.Scheme, vt)
 	}
 	if !listed {
 		switch {

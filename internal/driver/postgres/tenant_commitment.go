@@ -6,6 +6,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -67,4 +68,9 @@ func (t *Tenant) EndCommitment(ctx context.Context, e tenant.CommitmentEnd, audi
 // Commitment implements tenant.Commitments.
 func (t *Tenant) Commitment(ctx context.Context, id string) (tenant.CommitmentRecord, error) {
 	return t.sending().Commitment(ctx, id)
+}
+
+// SeriesSOPClasses implements tenant.SeriesClasses.
+func (t *Tenant) SeriesSOPClasses(ctx context.Context, series label.Path) (map[string]string, error) {
+	return t.sending().SeriesSOPClasses(ctx, series)
 }

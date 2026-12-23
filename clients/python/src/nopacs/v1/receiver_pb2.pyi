@@ -397,18 +397,20 @@ class ListNamingPresetsResponse(_message.Message):
     def __init__(self, presets: _Optional[_Iterable[_Union[NamingPreset, _Mapping]]] = ...) -> None: ...
 
 class TestNamingRequest(_message.Message):
-    __slots__ = ("tenant", "receiver", "naming", "samples", "show_values")
+    __slots__ = ("tenant", "receiver", "naming", "samples", "show_values", "allow_identifying_labels")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     NAMING_FIELD_NUMBER: _ClassVar[int]
     SAMPLES_FIELD_NUMBER: _ClassVar[int]
     SHOW_VALUES_FIELD_NUMBER: _ClassVar[int]
+    ALLOW_IDENTIFYING_LABELS_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     receiver: str
     naming: NamingRule
     samples: _containers.RepeatedCompositeFieldContainer[NamingSample]
     show_values: bool
-    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., naming: _Optional[_Union[NamingRule, _Mapping]] = ..., samples: _Optional[_Iterable[_Union[NamingSample, _Mapping]]] = ..., show_values: _Optional[bool] = ...) -> None: ...
+    allow_identifying_labels: bool
+    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., naming: _Optional[_Union[NamingRule, _Mapping]] = ..., samples: _Optional[_Iterable[_Union[NamingSample, _Mapping]]] = ..., show_values: _Optional[bool] = ..., allow_identifying_labels: _Optional[bool] = ...) -> None: ...
 
 class NamingSample(_message.Message):
     __slots__ = ("values",)

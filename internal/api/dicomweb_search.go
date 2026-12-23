@@ -218,7 +218,7 @@ func checkKeys(q dicomweb.Query) *dicomweb.Error {
 		// At the series level every attribute the search tables index is
 		// matched by them; at the study level, the patient's and the study's;
 		// at both, an instance's, by the instance rows.
-		ok = ok || (q.Level == dicomweb.Series && (indexedKey(k) || instanceKey(k))) || (q.Level == dicomweb.Study && (studyIndexedKey(k.Tag) || instanceKey(k)))
+		ok = ok || (q.Level == dicomweb.Series && (indexedKey(k) || instanceKey(k))) || (q.Level == dicomweb.Study && (studyIndexedKey(k.Tag) || instanceKey(k) || seriesHeldKey(k)))
 		if !ok {
 			names := make([]string, len(allowed))
 			for i, t := range allowed {

@@ -404,9 +404,14 @@ type Rejection struct {
 	// When it was received and last changed.
 	Received *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=received,proto3" json:"received,omitempty"`
 	// When it last changed.
-	Changed       *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=changed,proto3" json:"changed,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Changed *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=changed,proto3" json:"changed,omitempty"`
+	// The SHA-256 of the certificate the caller proved itself with over
+	// mutual TLS (PS3.15 B.9), in lowercase hexadecimal: the value a
+	// receiver's rejection policy matches as TITLE+sha256:DIGEST. Empty for
+	// a caller over plain TCP or without a certificate, and for STOW-RS.
+	CallerCertificateSha256 string `protobuf:"bytes,14,opt,name=caller_certificate_sha256,json=callerCertificateSha256,proto3" json:"caller_certificate_sha256,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *Rejection) Reset() {
@@ -528,6 +533,13 @@ func (x *Rejection) GetChanged() *timestamppb.Timestamp {
 		return x.Changed
 	}
 	return nil
+}
+
+func (x *Rejection) GetCallerCertificateSha256() string {
+	if x != nil {
+		return x.CallerCertificateSha256
+	}
+	return ""
 }
 
 // RejectionOutcomeCount is how many targets of a rejection had one outcome.
@@ -1225,7 +1237,7 @@ const file_nopacs_v1_rejection_proto_rawDesc = "" +
 	"\acallers\x18\x01 \x03(\tR\acallers\x121\n" +
 	"\x06titles\x18\x02 \x03(\x0e2\x19.nopacs.v1.RejectionTitleR\x06titles\x12/\n" +
 	"\x05scope\x18\x03 \x01(\x0e2\x19.nopacs.v1.RejectionScopeR\x05scope\x12@\n" +
-	"\x0ebefore_storage\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\rbeforeStorage\"\xae\x04\n" +
+	"\x0ebefore_storage\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\rbeforeStorage\"\xea\x04\n" +
 	"\tRejection\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12/\n" +
 	"\x05title\x18\x02 \x01(\x0e2\x19.nopacs.v1.RejectionTitleR\x05title\x12*\n" +
@@ -1240,7 +1252,8 @@ const file_nopacs_v1_rejection_proto_rawDesc = "" +
 	" \x03(\v2 .nopacs.v1.RejectionOutcomeCountR\x06counts\x12%\n" +
 	"\x0ecorrection_ids\x18\v \x03(\tR\rcorrectionIds\x126\n" +
 	"\breceived\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\breceived\x124\n" +
-	"\achanged\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\achanged\"d\n" +
+	"\achanged\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\achanged\x12:\n" +
+	"\x19caller_certificate_sha256\x18\x0e \x01(\tR\x17callerCertificateSha256\"d\n" +
 	"\x15RejectionOutcomeCount\x125\n" +
 	"\aoutcome\x18\x01 \x01(\x0e2\x1b.nopacs.v1.RejectionOutcomeR\aoutcome\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\x03R\x05count\"\xfe\x01\n" +

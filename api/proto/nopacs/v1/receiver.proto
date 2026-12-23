@@ -1585,6 +1585,13 @@ message TestNamingRequest {
   // that may not learn original values (a masked key) is never answered
   // them, whatever this says.
   bool show_values = 4;
+
+  // True to preview a rule that puts values identifying a person into the
+  // labels of a receiver that archives as received, with the allowance
+  // CreateReceiverRequest.allow_identifying_labels gives when the rule is
+  // saved. Without it such a rule is refused here as saving would refuse
+  // it. Nothing is written either way.
+  bool allow_identifying_labels = 6;
 }
 
 // NamingSample is one file's attributes, for TestNaming.

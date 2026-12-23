@@ -105,6 +105,9 @@ func (a *app) tenantStatusText(w io.Writer, st *v1.TenantStatus, rd *readiness) 
 				pairs = append(pairs, output.Pair{Label: "Refused lately", Value: output.Clean(r.GetName()) + ": " + a.refusedText(st.GetTenant(), r.GetName(), rc)})
 			}
 		}
+		for _, warn := range identifyingWarnings(rd.receivers) {
+			pairs = append(pairs, output.Pair{Label: "Warning", Value: warn})
+		}
 	}
 	if err := output.Details(w, a.style(), pairs); err != nil {
 		return err

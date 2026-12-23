@@ -81,7 +81,7 @@ func (u *unitRun) sendDIMSE(series tenant.JobSeries, rec *recorder) outcome {
 			if out != nil {
 				return *out
 			}
-			res = judgeDuplicate(res, m.Revision)
+			res = u.judgeRepeat(judgeDuplicate(res, m.Revision), in.SOPInstanceUID, m.Revision)
 			if res.kind == resultSent || res.kind == resultWarned {
 				res.superseded = u.supersededByReplace(in.SOPInstanceUID, m.Revision)
 				res.revision = m.Revision

@@ -280,6 +280,9 @@ func (r *rig) rejectRun() RejectRun {
 		Done: func(_ tenant.Rejection, now time.Time) master.AuditEntry { return entry("dimse.Rejection", now) },
 		Undo: func(_ tenant.Rejection, _ string, now time.Time) master.AuditEntry {
 			return entry("correction.rejection_withdrawn", now)
+		},
+		Narrow: func(_ tenant.Rejection, _ string, now time.Time) master.AuditEntry {
+			return entry("correction.rejection_narrowed", now)
 		}}
 }
 

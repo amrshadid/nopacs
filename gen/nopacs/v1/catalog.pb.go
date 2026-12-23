@@ -138,9 +138,11 @@ type Patient struct {
 	// never a value of the data. A merge keeps the surviving patient's id; the
 	// merged one's then answers not found with the reason MERGED.
 	Id string `protobuf:"bytes,7,opt,name=id,proto3" json:"id,omitempty"`
-	// Its own topics, in order of name. Filled by SearchService.Search;
-	// empty in other answers (TopicService.GetTopics reads a row's topics
-	// with who added each and when).
+	// Its own topics, in order of name. Filled by SearchService.Search and
+	// by the list that answers it, except for a row whose counts are
+	// withheld (counts_withheld: a masked key's search never lists it); empty
+	// in a Get answer (TopicService.GetTopics reads a row's topics with who
+	// added each and when).
 	Topics []string `protobuf:"bytes,8,rep,name=topics,proto3" json:"topics,omitempty"`
 	// True when study_count, instance_count and size_bytes are 0 because
 	// this answer leaves them out: the caller is a masked key (a key made
@@ -315,9 +317,11 @@ type Study struct {
 	// whose studies have values_withheld, it still counts those studies by
 	// their dates.
 	VisitIndex int64 `protobuf:"varint,17,opt,name=visit_index,json=visitIndex,proto3" json:"visit_index,omitempty"`
-	// Its own topics, in order of name. Filled by SearchService.Search;
-	// empty in other answers (TopicService.GetTopics reads a row's topics
-	// with who added each and when).
+	// Its own topics, in order of name. Filled by SearchService.Search and
+	// by the list that answers it, except for a row whose counts are
+	// withheld (counts_withheld: a masked key's search never lists it); empty
+	// in a Get answer (TopicService.GetTopics reads a row's topics with who
+	// added each and when).
 	Topics []string `protobuf:"bytes,18,rep,name=topics,proto3" json:"topics,omitempty"`
 	// True when series_count, instance_count and size_bytes are 0 because
 	// this answer leaves them out: set with values_withheld for a masked key
@@ -647,9 +651,11 @@ type Series struct {
 	// {@run} writes: 1 for the first such series to reach the archive, then
 	// one more for each next. 0 for a series whose label holds none.
 	RunNumber int64 `protobuf:"varint,19,opt,name=run_number,json=runNumber,proto3" json:"run_number,omitempty"`
-	// Its own topics, in order of name. Filled by SearchService.Search;
-	// empty in other answers (TopicService.GetTopics reads a row's topics
-	// with who added each and when).
+	// Its own topics, in order of name. Filled by SearchService.Search and
+	// by the list that answers it, except for a row whose counts are
+	// withheld (counts_withheld: a masked key's search never lists it); empty
+	// in a Get answer (TopicService.GetTopics reads a row's topics with who
+	// added each and when).
 	Topics []string `protobuf:"bytes,20,rep,name=topics,proto3" json:"topics,omitempty"`
 	// What defacing did to the series; absent when defacing did not apply
 	// (off, or not a head volume).

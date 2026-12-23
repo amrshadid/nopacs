@@ -11,6 +11,8 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/query"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -73,12 +75,16 @@ func TestHandPurgeOfAnInstanceDeleteBesideItsSeriesDelete(t *testing.T) {
 	})
 }
 
-// TestPartialWithdrawalOfASeriesHiddenWhole pins what a withdrawal (CID 7010
-// 131360) does to a series a note hid whole, one delete per instance, the
-// last of them a delete of the series: one that names only an earlier
-// instance cannot show it under a series still hidden, so its target ends
-// not_found and the instance stays hidden; one that names every instance
-// shows the series whole again.
+// TestPartialWithdrawalOfASeriesHiddenWhole guards what a withdrawal (CID
+// 7010 131360) does to a series a note hid whole, one delete per instance,
+// the last of them a delete of the series. One that names some instances
+// but not the last shows exactly those again, in the catalog, its counts
+// and the search, its targets applied: the series' delete is narrowed to
+// its own instance in the store step that undoes the others' deletes, so
+// the series shows again rather than leaving them hidden under it and the
+// targets not_found, which is what the withdrawal ended as before; the
+// entries in the log name the withdrawal. The same withdrawal sent again
+// changes nothing; one that names every instance shows the series whole.
 func TestPartialWithdrawalOfASeriesHiddenWhole(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(ctFiles...)
@@ -92,14 +98,130 @@ func TestPartialWithdrawalOfASeriesHiddenWhole(t *testing.T) {
 	if got := r.rejection(n.ID); got.Counts[tenant.RejectionTargetApplied] != 5 {
 		t.Fatalf("the note naming the whole series is %s with %v, want 5 applied", got.State, got.Counts)
 	}
-	part := r.sendNote("notes", noteOf(t, "131360", ct[0], ct[0]))
+	var last string
+	for _, id := range r.rejection(n.ID).Corrections {
+		if r.state(id).Level == record.LevelSeries {
+			last = id
+		}
+	}
+	shownAre := func(what string, want ...int) {
+		t.Helper()
+		shown := r.shownUIDs(series)
+		for _, i := range want {
+			if !shown[ct[i].sop] {
+				t.Errorf("%s: CT instance %d is hidden, want it shown", what, i)
+			}
+		}
+		if len(shown) != len(want) {
+			t.Errorf("%s: %d instances are shown, want %d", what, len(shown), len(want))
+		}
+		got, err := r.p.CatalogSeries(r.ctx, pathOf(series))
+		if err != nil || got.Instances != int64(len(want)) {
+			t.Errorf("%s: the series counts %d instances (%v), want %d", what, got.Instances, err, len(want))
+		}
+		if found := r.instancesFound(); found != len(want) {
+			t.Errorf("%s: a search finds %d instances, want %d", what, found, len(want))
+		}
+	}
+
+	part := r.sendNote("notes", noteOf(t, "131360", ct[0], ct[0], ct[2]))
 	r.passes(e, run, 1)
-	if got := r.rejection(part.ID); got.Counts[tenant.RejectionNotFound] != 1 {
-		t.Errorf("a withdrawal of one instance of a series hidden whole is %s with %v, want its target not_found", got.State, got.Counts)
+	if got := r.rejection(part.ID); got.Counts[tenant.RejectionTargetApplied] != 2 || got.Counts[tenant.RejectionNotFound] != 0 {
+		t.Errorf("a withdrawal of two instances of a series hidden whole is %s with %v, want both applied", got.State, got.Counts)
 	}
-	if shown := r.shownUIDs(series); len(shown) != 0 {
-		t.Errorf("after a withdrawal of one instance of a series hidden whole, %d instances are shown, want none", len(shown))
+	shownAre("after a withdrawal of two instances", 0, 2)
+	if got := r.rejection(n.ID); got.State != tenant.RejectionApplied || got.Counts[tenant.RejectionTargetUndone] != 2 ||
+		got.Counts[tenant.RejectionTargetApplied] != 3 {
+		t.Errorf("the note partly withdrawn is %s with %v, want applied with 2 undone and 3 applied", got.State, got.Counts)
 	}
+	if c := r.state(last); c.Level != record.LevelInstance || c.State != record.StateCommitted || c.Target.Instance != ct[4].sop {
+		t.Errorf("the delete of the series' last instance is %s at level %s, want committed, of that instance alone", c.State, c.Level)
+	}
+	if rec := r.correctionRecord(last); rec.Level != record.LevelInstance || len(rec.Instances) != 1 || rec.Instances[0] != ct[4].sop {
+		t.Errorf("the record of the narrowed delete is at level %s naming %v, want the one instance", rec.Level, rec.Instances)
+	}
+	entries, _, err := r.p.(tenant.Store).ListAudit(r.ctx, master.AuditFilter{}, master.Page{Limit: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	narrowed, undone := 0, 0
+	for _, a := range entries {
+		if a.Details["withdrawal"] != part.ID {
+			continue
+		}
+		switch {
+		case a.Method == "correction.rejection_narrowed" && a.Details["narrowed_to"] == record.LevelInstance:
+			narrowed++
+		case a.Method == "correction.rejection_withdrawn" && a.Details["narrowed_to"] == "":
+			undone++
+		default:
+			t.Errorf("the withdrawal wrote an entry of method %s with %v", a.Method, a.Details)
+		}
+	}
+	if narrowed != 1 || undone != 2 {
+		t.Errorf("the log holds %d entries of the series' delete narrowed and %d of deletes undone by the withdrawal, want 1 and 2",
+			narrowed, undone)
+	}
+
+	again := r.sendNote("notes", noteOf(t, "131360", ct[0], ct[0], ct[2]))
+	r.passes(e, run, 1)
+	if got := r.rejection(again.ID); got.Counts[tenant.RejectionNotFound] != 2 || got.Counts[tenant.RejectionTargetApplied] != 0 {
+		t.Errorf("the same withdrawal sent again is %s with %v, want both targets not_found, nothing left to withdraw", got.State, got.Counts)
+	}
+	shownAre("after the same withdrawal sent again", 0, 2)
+
+	whole := r.sendNote("notes", noteOf(t, "131360", ct[0], ct...))
+	r.passes(e, run, 1)
+	if got := r.rejection(whole.ID); got.Counts[tenant.RejectionTargetApplied] != 3 {
+		t.Errorf("a withdrawal of every instance is %s with %v, want the three still hidden applied", got.State, got.Counts)
+	}
+	if got := r.rejection(n.ID); got.State != tenant.RejectionUndone {
+		t.Errorf("the note wholly withdrawn is %s with %v, want undone", got.State, got.Counts)
+	}
+	shownAre("after a withdrawal of every instance", 0, 1, 2, 3, 4)
+}
+
+// TestPartialWithdrawalGivesTheSeriesAShownFilesValues guards the series'
+// search values after a withdrawal over a series hidden whole whose last
+// delete hides a file with a lower UID than the one withdrawn: the series'
+// row was read from that hidden file, and is read again from the file
+// shown, so a search by the hidden file's slice location no longer finds
+// the series and one by the shown file's does.
+func TestPartialWithdrawalGivesTheSeriesAShownFilesValues(t *testing.T) {
+	r := newRig(t, false)
+	r.archive(ctFiles...)
+	r.noteReceiver("notes", tenant.ScopeTenant, time.Hour)
+	ct := ctRefs(t)
+	e := r.engineWith(func(c *Config) { c.Now = r.clock.Now })
+	r.fill(e, r.addFilled("SliceLocation"))
+	run := r.rejectRun()
+	// The note's order makes ct[1] (slice location 6.2625) the last
+	// instance the series shows, hidden by the delete of the series.
+	r.sendNote("notes", noteOf(t, "113001", ct[0], ct[4], ct[0], ct[2], ct[3], ct[1]))
+	r.passes(e, run, 1)
+	part := r.sendNote("notes", noteOf(t, "131360", ct[0], ct[4]))
+	r.passes(e, run, 1)
+	if got := r.rejection(part.ID); got.Counts[tenant.RejectionTargetApplied] != 1 {
+		t.Fatalf("the withdrawal of one instance is %s with %v, want it applied", got.State, got.Counts)
+	}
+	r.wantFound("after the withdrawal, by the hidden file's slice location", "SliceLocation == 6.2625", 0)
+	r.wantFound("after the withdrawal, by the shown file's slice location", "SliceLocation == -1.2375", 1)
+}
+
+// TestWholeWithdrawalOfASeriesHiddenWhole guards a withdrawal that names
+// every instance of a series a note hid whole: the series is shown whole
+// again by the deletes' own undos, the delete of its last instance first,
+// with no delete narrowed.
+func TestWholeWithdrawalOfASeriesHiddenWhole(t *testing.T) {
+	r := newRig(t, false)
+	r.archive(ctFiles...)
+	r.noteReceiver("notes", tenant.ScopeTenant, time.Hour)
+	ct := ctRefs(t)
+	series := r.seriesWith(5)
+	e := r.engineWith(func(c *Config) { c.Now = r.clock.Now })
+	run := r.rejectRun()
+	n := r.sendNote("notes", noteOf(t, "113001", ct[0], ct...))
+	r.passes(e, run, 1)
 	whole := r.sendNote("notes", noteOf(t, "131360", ct[0], ct...))
 	r.passes(e, run, 1)
 	if got := r.rejection(whole.ID); got.Counts[tenant.RejectionTargetApplied] != 5 {
@@ -111,6 +233,30 @@ func TestPartialWithdrawalOfASeriesHiddenWhole(t *testing.T) {
 	if shown := r.shownUIDs(series); len(shown) != 5 {
 		t.Errorf("after a withdrawal of every instance, %d instances are shown, want 5", len(shown))
 	}
+	entries, _, err := r.p.(tenant.Store).ListAudit(r.ctx, master.AuditFilter{}, master.Page{Limit: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range entries {
+		if a.Details["narrowed_to"] != "" {
+			t.Errorf("a withdrawal of every instance narrowed a delete: %+v", a)
+		}
+	}
+}
+
+// instancesFound counts the instances a search of the tenant's CT finds.
+func (r *rig) instancesFound() int {
+	r.t.Helper()
+	node, err := query.Parse(`has series (Modality == "CT")`)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	res, err := r.p.(tenant.Searching).Search(r.ctx, tenant.SearchQuery{Level: query.LevelInstance, Condition: node,
+		Page: master.Page{Limit: 100}, Now: time.Now()})
+	if err != nil {
+		r.t.Fatalf("Search of instances: %v", err)
+	}
+	return len(res.Instances)
 }
 
 // TestHandPurgeLeavesAnotherRejectionsDeleteInItsGrace guards a person's

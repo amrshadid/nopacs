@@ -7,7 +7,10 @@ import (
 	"errors"
 	"strings"
 
+	"google.golang.org/protobuf/proto"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -143,6 +146,9 @@ func (h receiverHandler) TestNaming(_ context.Context, req *v1.TestNamingRequest
 	n := req.GetNaming()
 	if n == nil {
 		n = r.GetNaming()
+	} else if names := output.IdentifyingLabels(withNaming(r, n)); len(names) > 0 && !req.GetAllowIdentifyingLabels() {
+		// A rule given to test is judged as saving it would judge it.
+		return nil, fault.New(fault.Precondition, "receiver.naming: the rule puts "+strings.Join(names, ", ")+" into labels as received; set allow_identifying_labels to keep them")
 	}
 	rule := naming.Default()
 	if n != nil {
@@ -208,4 +214,12 @@ func (h receiverHandler) ListNamingPresets(_ context.Context, req *v1.ListNaming
 		out.Presets = append(out.Presets, &v1.NamingPreset{Name: p.Name, Description: p.About, Rule: m})
 	}
 	return out, nil
+}
+
+// withNaming returns a copy of r whose rule is n: the receiver as a change of
+// its rule would leave it.
+func withNaming(r *v1.Receiver, n *v1.NamingRule) *v1.Receiver {
+	c := proto.Clone(r).(*v1.Receiver)
+	c.Naming = n
+	return c
 }

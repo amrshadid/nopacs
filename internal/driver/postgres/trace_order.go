@@ -27,19 +27,33 @@ import (
 const traceOrderVersion = 19
 
 // orderReleasedFiles gives each file of files that a release put back and
-// that added holds, written by this transaction, the next order.
+// that added holds, written by this transaction, the next order, in one
+// statement: the orders are taken in the order the files were given, which
+// the sorted subquery fixes (a volatile function in the select list of the
+// statement itself would be called in the join's order).
 func orderReleasedFiles(ctx context.Context, tx pgx.Tx, files []tenant.ReceivedFile, added map[fileKey]bool) error {
+	var rids, uids []string
+	var sums [][]byte
+	done := make(map[fileKey]bool, len(added))
 	for _, f := range files {
-		if !f.Released || !added[fileKey{uid: f.SOPInstanceUID, sum: f.SHA256}] {
+		k := fileKey{uid: f.SOPInstanceUID, sum: f.SHA256}
+		if !f.Released || !added[k] || done[k] {
 			continue
 		}
-		if _, err := tx.Exec(ctx, `UPDATE received_files SET trace_order = nextval('trace_order_counter')
-			WHERE reception_id = $1 AND sop_instance_uid = $2 AND sha256 = $3 AND trace_order = 0`,
-			f.ReceptionID, f.SOPInstanceUID, sumBytes(f.SHA256)); err != nil {
-			return err
-		}
+		done[k] = true
+		rids, uids, sums = append(rids, f.ReceptionID), append(uids, f.SOPInstanceUID), append(sums, sumBytes(f.SHA256))
 	}
-	return nil
+	if len(uids) == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `WITH v AS (
+		SELECT rid, uid, sha, nextval('trace_order_counter') AS n FROM (
+			SELECT * FROM unnest($1::text[], $2::text[], $3::bytea[]) WITH ORDINALITY AS u(rid, uid, sha, ord)
+			ORDER BY ord OFFSET 0) AS s)
+		UPDATE received_files r SET trace_order = v.n FROM v
+		WHERE r.reception_id = v.rid AND r.sop_instance_uid = v.uid AND r.sha256 = v.sha AND r.trace_order = 0`,
+		rids, uids, sums)
+	return err
 }
 
 // raiseTraceOrder sets the sequence past every order the tenant's rows

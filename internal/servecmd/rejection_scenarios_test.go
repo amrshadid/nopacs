@@ -153,6 +153,10 @@ func checkRejections(t *testing.T, r *rejRig, grep bool) {
 	}
 	r.waitVisible("two notes of one series", s.Study, []string{noteS1.Sop, noteS2.Sop})
 
+	// 10. A withdrawal of part of a series a note hid whole.
+	var pw rejStudy
+	pw, n = checkPartialWithdrawal(t, r, n)
+
 	// 4. A note before its images: those that arrive within the receiver's
 	// before-storage window (20 s) are hidden as they arrive; those that
 	// never come are not_found once it ends.
@@ -204,7 +208,7 @@ func checkRejections(t *testing.T, r *rejRig, grep bool) {
 	}
 	var mapped string
 	for uid := range known {
-		if uid != a.Study && uid != b.Study && uid != c.Study && uid != d.Study && uid != e.Study && uid != h.Study && uid != k.Study && uid != g.Study && uid != p.Study && uid != s.Study {
+		if uid != a.Study && uid != b.Study && uid != c.Study && uid != d.Study && uid != e.Study && uid != h.Study && uid != k.Study && uid != g.Study && uid != p.Study && uid != s.Study && uid != pw.Study {
 			mapped = uid
 		}
 	}
@@ -217,6 +221,47 @@ func checkRejections(t *testing.T, r *rejRig, grep bool) {
 	checkRejectionAudit(t, r)
 	originals := concat([]string{f.Study, noteF.Sop, noteF.Series, worklist.Sop, worklist.Series}, f.sops(), []string{f.Files[0].Series, f.Files[1].Series})
 	searchOriginals(t, r, originals, a.Files[3].Sop, grep)
+}
+
+// checkPartialWithdrawal guards a withdrawal (131360) of part of a series a
+// quality note hid whole, one delete per instance, the last a delete of the
+// series: the two instances it names are shown again and the third stays
+// hidden, as DICOMweb search and retrieve and dcmtk findscu answer, its
+// targets applied; the same withdrawal sent again changes nothing, its
+// targets not_found. n is how many files the plain receiver archived
+// before; it answers the study and how many after.
+func checkPartialWithdrawal(t *testing.T, r *rejRig, n int) (rejStudy, int) {
+	t.Helper()
+	send := func(files ...string) {
+		t.Helper()
+		n += len(files)
+		r.archived(r.plain, n, files...)
+	}
+	w := r.study("w", 1, 3)
+	send(w.paths()...)
+	hide := r.note("113001", w.paths()...)
+	send(hide.Path)
+	if j := r.rejectionOf(hide.Sop, done); j.State != "REJECTION_STATE_APPLIED" || j.count("APPLIED") != 3 {
+		t.Errorf("a series hidden whole: %+v; want applied with 3 targets applied", j)
+	}
+	r.waitVisible("a series hidden whole", w.Study, []string{hide.Sop})
+	part := r.note("131360", w.paths(0, 1)...)
+	send(part.Path)
+	if j := r.rejectionOf(part.Sop, done); j.count("APPLIED") != 2 || j.count("NOT_FOUND") != 0 {
+		t.Errorf("a withdrawal of two instances of a series hidden whole: %+v; want both applied", j)
+	}
+	shown := []string{w.Files[0].Sop, w.Files[1].Sop, hide.Sop, part.Sop}
+	r.waitVisible("a withdrawal of two instances of a series hidden whole", w.Study, shown)
+	if got := r.findCount(w.Study); got != len(shown) {
+		t.Errorf("after a withdrawal of two instances findscu counts %d instances in the study, want %d", got, len(shown))
+	}
+	again := r.note("131360", w.paths(0, 1)...)
+	send(again.Path)
+	if j := r.rejectionOf(again.Sop, done); j.count("NOT_FOUND") != 2 || j.count("APPLIED") != 0 {
+		t.Errorf("the same withdrawal sent again: %+v; want both targets not_found", j)
+	}
+	r.waitVisible("the same withdrawal sent again", w.Study, append(shown, again.Sop))
+	return w, n
 }
 
 // checkRejectionAudit guards the durable audit entry of each rejection:

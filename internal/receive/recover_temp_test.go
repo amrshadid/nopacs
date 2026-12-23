@@ -289,3 +289,105 @@ func TestAWholeFileWhoseRenamesWereUndoneIsRecorded(t *testing.T) {
 		t.Errorf("reception %+v, want the file archived", rs[0])
 	}
 }
+
+// TestAFileUnderItsFirstNameOfADifferentSizeIsHeldNotRecorded guards a start
+// that finds a file under its first name and a row naming it with another
+// size than the one recorded (a write a power loss cut short): the bytes are
+// not the ones the row describes, so they are held under a path of their own
+// and never archived under that row, the row's path is given to no one, the
+// row is not counted as a lost file, and at a receiver of type job too the
+// bytes are held, not removed.
+func TestAFileUnderItsFirstNameOfADifferentSizeIsHeldNotRecorded(t *testing.T) {
+	for _, receiver := range []string{"dimse", "xfer"} {
+		t.Run(receiver, func(t *testing.T) {
+			e := newEnv(t, envOptions{manual: true, keepTemps: true})
+			if receiver == "xfer" {
+				if _, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{Name: "xfer", Type: tenant.ReceiverJob, Enabled: true, Storage: "main",
+					QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30}, t0, e.audit(), nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			b := corpus(t, studyFiles[0])
+			f, err := e.p.area.Land(e.ctx, receiver, bytesReader(b), 1<<30)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d, err := e.p.check(e.ctx, landed{file: f, receiver: receiver})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.store.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{*d.received}, e.p.now(), nil); err != nil {
+				t.Fatal(err)
+			}
+			landedName := filepath.Join(e.cfg.IncomingRoot, "lab", filepath.FromSlash(f.Path)) + ".new"
+			if err := os.Remove(landedName); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(e.tempPath(f.Path), b[:len(b)/2], 0o600); err != nil {
+				t.Fatal(err)
+			}
+			e.restart()
+			held := e.held()
+			if len(held) != 1 || held[0].Reason != tenant.QuarantineLandingUnfinished || !held[0].ContentKept || held[0].Size != int64(len(b)/2) {
+				t.Fatalf("held %+v, want the cut file held as landing_unfinished with its bytes", held)
+			}
+			if held[0].Incoming == f.Path {
+				t.Errorf("the cut file is held at the path %s the row names", f.Path)
+			}
+			if got, err := e.readIncoming(held[0].Incoming); err != nil || len(got) != len(b)/2 {
+				t.Errorf("the held bytes: %d, %v; want the cut file", len(got), err)
+			}
+			if _, err := os.Stat(filepath.Join(e.cfg.IncomingRoot, "lab", filepath.FromSlash(f.Path))); !os.IsNotExist(err) {
+				t.Errorf("the row's path holds a file: %v", err)
+			}
+			if got := e.p.Stats().MissingFiles.Load(); got != 0 {
+				t.Errorf("%d files counted missing, want none: the file is held, not lost", got)
+			}
+			for _, r := range e.receptions() {
+				if r.Counts.FilesArchived != 0 {
+					t.Errorf("reception %+v, want nothing archived from a file of another size", r)
+				}
+			}
+		})
+	}
+}
+
+// TestAHeldFileUnderItsFirstNameOfADifferentSizeIsNotRenamed guards a start
+// after a crash between a quarantine record and the rename it names, where
+// the file under its first name is not the size the record holds: it is not
+// given the record's name as the file the record describes. It stays under
+// its first name with its bytes, for a person, and nothing is held twice.
+func TestAHeldFileUnderItsFirstNameOfADifferentSizeIsNotRenamed(t *testing.T) {
+	e := newEnv(t, envOptions{manual: true, keepTemps: true})
+	e.beingWritten("dimse", unfinishedFiles(t)[0])
+	e.restart()
+	held := e.held()
+	if len(held) != 1 {
+		t.Fatalf("held %+v, want the one file", held)
+	}
+	recorded := filepath.Join(e.cfg.IncomingRoot, "lab", filepath.FromSlash(held[0].Incoming))
+	b, err := os.ReadFile(recorded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(recorded); err != nil {
+		t.Fatal(err)
+	}
+	temp := e.tempPath(held[0].Incoming)
+	if err := os.WriteFile(temp, b[:len(b)/2], 0o600); err != nil { // #nosec G703 -- a path under the test's own directory.
+		t.Fatal(err)
+	}
+	rep, err := e.p.Recover(e.ctx)
+	if err != nil || rep.Renamed != 0 || rep.TempHeld != 0 {
+		t.Fatalf("a start with a cut file under its first name: %+v, %v; want it left, not renamed", rep, err)
+	}
+	if _, err := os.Stat(recorded); !os.IsNotExist(err) {
+		t.Errorf("the cut file was given the record's name: %v", err)
+	}
+	if got, err := os.ReadFile(temp); err != nil || len(got) != len(b)/2 {
+		t.Errorf("the cut file under its first name: %d bytes, %v; want it kept as found", len(got), err)
+	}
+	if again := e.held(); len(again) != 1 {
+		t.Errorf("held %d records, want the one", len(again))
+	}
+}

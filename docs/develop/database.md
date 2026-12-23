@@ -445,6 +445,7 @@ or ahead between two writes dates one on the wrong side. They come from `trace_o
 the tenant's sequence on Postgres and a single-row table on SQLite: a write's order is taken by
 the code that writes the row, in its transaction, and a decision's by a trigger on the change of
 state. Only a received file a release put back is ordered, when it is written or marked released.
+SQLite gives one order per held batch and Postgres one per row, so the orders of the two databases are not comparable with each other, and nothing compares the two write orders.
 A restore inserts rows with the orders they carry, then sets the counter past every order loaded.
 A row written before the database kept the order has 0, and is compared by its times.
 

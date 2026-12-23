@@ -54,3 +54,27 @@ func (a *Area) RecordUnfinished(e Entry) error {
 	}
 	return nil
 }
+
+// Divert gives a file found being written another id in the same receiver,
+// still under its first name, and returns it. The file keeps no row's path:
+// it is held under a name no received row names, when its bytes are not
+// the ones that row recorded. A crash after the rename leaves a file being
+// written with no row, which a start finds as any other.
+func (a *Area) Divert(e Entry) (Entry, error) {
+	if _, _, err := ParsePath(e.Path); err != nil || e.State != Temp {
+		return Entry{}, fault.New(fault.Internal, "only a file being written is diverted")
+	}
+	id := NewID()
+	dir := e.Receiver + "/" + id[:2]
+	if err := a.ensureDir(dir, e.Receiver); err != nil {
+		return Entry{}, err
+	}
+	moved := Entry{Receiver: e.Receiver, ID: id, Path: dir + "/" + id, State: Temp, Size: e.Size, name: id + tempSuffix}
+	if err := a.steps.rename(a.root, e.Path+tempSuffix, moved.Path+tempSuffix); err != nil {
+		return Entry{}, unavailable("a file being written cannot be given another name", err)
+	}
+	if err := a.steps.syncDir(a.root, dir); err != nil {
+		return Entry{}, unavailable("the incoming directory cannot be synced", err)
+	}
+	return moved, nil
+}

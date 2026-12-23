@@ -108,6 +108,14 @@ func (s receiverService) TestNaming(ctx context.Context, req *v1.TestNamingReque
 		if err := rcv.Validate(); err != nil {
 			return nil, c.failIn(d, st, fieldOf("naming", err))
 		}
+		// And as saving it would judge it: a rule whose labels hold a value
+		// identifying a person at a receiver that archives as received is
+		// refused here with the same words, unless the request carries the
+		// allowance saving takes, so a preview passes exactly the rules the
+		// save would.
+		if _, err := checkIdentifyingLabels(rcv, req.GetAllowIdentifyingLabels()); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
 	}
 	rule, err := rcv.NamingRule()
 	if err != nil {

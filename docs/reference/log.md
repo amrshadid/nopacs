@@ -238,7 +238,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 612 events.
+Every line the server can write, by message, with its level and the package that writes it. 618 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -264,8 +264,11 @@ Every line the server can write, by message, with its level and the package that
 | `a file in the incoming area has no row and nothing says it was let go; it is taken in again` | warn | `internal/receive` |
 | `a file in the incoming area with no row cannot be read; it is kept` | error | `internal/receive` |
 | `a file the database keeps in the incoming area is not there` | error | `internal/receive` |
+| `a file the database names is under the name it had while being written and cannot be read; it is kept as it is` | error | `internal/receive` |
 | `a file the database names is under the name it had while being written and cannot be renamed; it is kept as it is` | error | `internal/receive` |
+| `a file the database names is under the name it had while being written and its size is not the recorded one; its bytes are held apart` | error | `internal/receive` |
 | `a file too large could not be recorded in quarantine` | warn | `internal/receive` |
+| `a file whose size is not the recorded one cannot be moved apart; it is kept as it is` | error | `internal/receive` |
 | `a held file's record was not written, since its id is taken by another; the file keeps its landed name` | error | `internal/receive` |
 | `a landed file found at start could not be checked yet; it is kept and checked again` | warn | `internal/receive` |
 | `a landed file in the incoming area cannot be read; it is kept` | error | `internal/receive` |
@@ -412,6 +415,7 @@ Every line the server can write, by message, with its level and the package that
 | `corrections: a rejection's waiting targets end not_found` | warn | `internal/correct` |
 | `corrections: a replaced engine's storages did not close cleanly` | warn | `internal/correct` |
 | `corrections: a withdrawal left a delete standing` | info | `internal/correct` |
+| `corrections: a withdrawal left the deletes of a series hidden whole standing` | info | `internal/correct` |
 | `corrections: abandoned what requests left prepared` | info | `internal/correct` |
 | `corrections: background work failed; the pass tries again` | warn | `internal/correct` |
 | `corrections: background work for an engine replaced while it waited for a rebuild was dropped` | warn | `internal/correct` |
@@ -722,8 +726,10 @@ Every line the server can write, by message, with its level and the package that
 | `sender: looking for work failed` | warn | `internal/send` |
 | `sender: mask.send-to could not be read; a masked key's unit is given back` | warn | `internal/send` |
 | `sender: the association ended during a C-STORE` | info | `internal/send` |
+| `sender: the job a retry sends again could not be read` | warn | `internal/send` |
 | `sender: the job ended while the unit sent; the unit ends` | info | `internal/send` |
 | `sender: the job was paused while the unit sent; the unit is given back` | info | `internal/send` |
+| `sender: the revisions the job sent could not be read` | warn | `internal/send` |
 | `sender: the sender could not be read; a masked key's unit is given back` | warn | `internal/send` |
 | `sender: the series of an ended job could not be ended; its lease runs out` | info | `internal/send` |
 | `sender: the state of an instance could not be read` | warn | `internal/send` |

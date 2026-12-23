@@ -115,7 +115,9 @@ export type AuditEntry = Message<"nopacs.v1.AuditEntry"> & {
    * What each method's comment says it records, beside the object: a
    * database type, a scope, a previous and a new role, the filters of a
    * listing, the fields a change of configuration replaced before and
-   * after. Keys are short lowercase words. Values are never a secret.
+   * after. Keys are short lowercase words. Values are never a secret. The
+   * reads of a download carry download, with the id the client sent in the
+   * Nopacs-Download header.
    *
    * @generated from field: map<string, string> details = 11;
    */

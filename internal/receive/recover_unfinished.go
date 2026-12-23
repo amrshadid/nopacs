@@ -22,7 +22,8 @@ import (
 // landing_unfinished with its bytes, for a person to look at, release when
 // it is whole (a release checks it as a file just received) or reject. At
 // a receiver of type job it is let go instead, as the job hands it in
-// again; at a receiver that de-identifies its record is protected, and
+// again, unless kept says its bytes are not the ones a row recorded, which
+// the job did not count as they are; at a receiver that de-identifies its record is protected, and
 // without the keys the file waits under its first name for the next start.
 //
 // The record is written first, then the file is given the recorded name
@@ -33,13 +34,13 @@ import (
 // alone. The file is never given its landed name, which a start would
 // check as a file just received. A file that cannot be read is kept as it
 // is for the next start; a database that does not answer fails the start.
-func (p *Pipeline) holdUnfinished(ctx context.Context, e incoming.Entry, rep *RecoverReport) error {
+func (p *Pipeline) holdUnfinished(ctx context.Context, e incoming.Entry, rep *RecoverReport, kept bool) error {
 	rcv, err := p.receivers.get(ctx, e.Receiver)
 	removed := fault.KindOf(err) == fault.NotFound
 	if err != nil && !removed {
 		return err
 	}
-	if !removed && rcv.Type == tenant.ReceiverJob {
+	if !removed && rcv.Type == tenant.ReceiverJob && !kept {
 		// A transfer's file is recorded before its job is answered
 		// (intakeAtOnce), so one with no row was never counted copied:
 		// the job hands it in again, as it does a landed file with no
@@ -117,4 +118,14 @@ func (p *Pipeline) holdUnfinished(ctx context.Context, e incoming.Entry, rep *Re
 	p.log.Error("a file being written when the server stopped may be one its sender was told was kept; it is held in quarantine for a person to look at",
 		"receiver", e.Receiver, "file", e.ID, "record", q.ID)
 	return nil
+}
+
+// unfinishedSize returns the size of a file found under the name it had while
+// being written, to compare with the size a row recorded for it.
+func (p *Pipeline) unfinishedSize(e incoming.Entry) (int64, error) {
+	f, size, err := p.area.OpenUnfinished(e)
+	if err != nil {
+		return 0, err
+	}
+	return size, f.Close()
 }

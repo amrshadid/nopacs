@@ -81,15 +81,18 @@ type (
 // panels are a function of the thing shown.
 type namingView struct {
 	tenant, receiver string
-	from             string
-	rule             *v1.NamingRule
-	samples          []map[string]string
-	results          []*v1.NamingResult
-	fault            *namingFault
-	changed          bool
-	show             bool
-	busy             bool
-	presets          []*v1.NamingPreset
+	// rc is the receiver, to judge as saving does whether the rule's labels
+	// identify a person.
+	rc      *v1.Receiver
+	from    string
+	rule    *v1.NamingRule
+	samples []map[string]string
+	results []*v1.NamingResult
+	fault   *namingFault
+	changed bool
+	show    bool
+	busy    bool
+	presets []*v1.NamingPreset
 }
 
 // namingScreen is the screen of a receiver's naming rule, built on the detail
@@ -151,7 +154,7 @@ func newNamingScreen(c *ctx, tenant string, rc *v1.Receiver, presets []*v1.Namin
 	}
 	s := namingScreen{detailScreen: detailScreen{base: base{c.newID()}, heading: "Naming of " + clean(rc.GetName()), topic: topicReceivers, arrowsOnly: true},
 		tenant: tenant, receiver: rc.GetName(), rc: rc, presets: presets}
-	s.state = namingView{tenant: tenant, receiver: rc.GetName(), from: from, rule: rule, samples: []map[string]string{exampleSample(rule)}, presets: presets}
+	s.state = namingView{tenant: tenant, receiver: rc.GetName(), rc: rc, from: from, rule: rule, samples: []map[string]string{exampleSample(rule)}, presets: presets}
 	s.panels = namingPanels
 	s.actions = s.namingActions(c)
 	return s.probe(c)
@@ -213,13 +216,17 @@ func (s namingScreen) probe(c *ctx) (screen, tea.Cmd) {
 	s.gen++
 	s.state.busy = true
 	s = s.withState()
-	return s, probeNaming(c, s.id, s.gen, s.tenant, s.receiver, s.state.rule, s.state.samples, s.state.show)
+	return s, probeNaming(c, s.id, s.gen, s.tenant, s.rc, s.state.rule, s.state.samples, s.state.show)
 }
 
 // probeNaming asks the server what a rule gives each sample, writing nothing.
-func probeNaming(c *ctx, owner, gen int, tenant, receiver string, rule *v1.NamingRule, samples []map[string]string, show bool) tea.Cmd {
+// A rule whose labels identify a person is tested with the allowance saving
+// takes (the steps screen asks before it is saved), so the labels are shown
+// and a person sees them before deciding.
+func probeNaming(c *ctx, owner, gen int, tenant string, rc *v1.Receiver, rule *v1.NamingRule, samples []map[string]string, show bool) tea.Cmd {
 	cl := c.client
-	req := &v1.TestNamingRequest{Tenant: tenant, Receiver: receiver, Naming: rule, ShowValues: show}
+	req := &v1.TestNamingRequest{Tenant: tenant, Receiver: rc.GetName(), Naming: rule, ShowValues: show,
+		AllowIdentifyingLabels: len(identifyingLabels(rc, rule)) > 0}
 	for _, vals := range samples {
 		req.Samples = append(req.Samples, &v1.NamingSample{Values: vals})
 	}

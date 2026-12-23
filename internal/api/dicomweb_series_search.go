@@ -44,18 +44,41 @@ func indexedKey(k dicomweb.Key) bool {
 }
 
 // instanceKey reports whether the search tables hold the attribute k names
-// for an instance only: its SOP Class UID, its Instance Number. A search of
-// series or of studies that names one matches the series
-// or the study that holds an instance with the value, through the instance
-// rows ("has instance"), which an instance's row holds whatever the length
-// of its header.
+// for an instance only: its SOP Class UID, its Instance Number, its SOP
+// Instance UID. A search of series or of studies that names one matches the
+// series or the study that holds an instance with the value, through the
+// instance rows ("has instance"), which an instance's row holds whatever
+// the length of its header. PS3.18 10.6.1.2.1 allows the composite
+// instance attributes as keys of the instance resources only; matching them
+// above is optional, and served.
 func instanceKey(k dicomweb.Key) bool {
 	f, err := query.ParseField(k.Keyword)
 	if err != nil {
 		return false
 	}
-	col, ok := search.Registry().ColumnNear(f, query.LevelSeries)
+	reg := search.Registry()
+	// The SOP Instance UID is the catalog's own field of an instance,
+	// reached by its keyword through an alias.
+	if a, ok := reg.Alias(f); ok {
+		if f, err = query.ParseField(a.Target); err != nil {
+			return false
+		}
+	}
+	col, ok := reg.ColumnNear(f, query.LevelSeries)
 	return ok && col.Level == query.LevelInstance
+}
+
+// seriesHeldKey reports whether the search tables hold the attribute k
+// names at the series level and no higher: a search of studies that names
+// one (an Image Type) matches the study that holds a series with the
+// value, as a search of series matches it on the series' own row.
+func seriesHeldKey(k dicomweb.Key) bool {
+	f, err := query.ParseField(k.Keyword)
+	if err != nil {
+		return false
+	}
+	col, ok := search.Registry().ColumnNear(f, query.LevelStudy)
+	return ok && col.Level == query.LevelSeries
 }
 
 // seriesSearch is the part of a search of series the search tables serve.

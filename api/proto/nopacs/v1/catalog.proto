@@ -236,9 +236,11 @@ message Patient {
   // merged one's then answers not found with the reason MERGED.
   string id = 7;
 
-  // Its own topics, in order of name. Filled by SearchService.Search;
-  // empty in other answers (TopicService.GetTopics reads a row's topics
-  // with who added each and when).
+  // Its own topics, in order of name. Filled by SearchService.Search and
+  // by the list that answers it, except for a row whose counts are
+  // withheld (counts_withheld: a masked key's search never lists it); empty
+  // in a Get answer (TopicService.GetTopics reads a row's topics with who
+  // added each and when).
   repeated string topics = 8;
 
   // True when study_count, instance_count and size_bytes are 0 because
@@ -335,9 +337,11 @@ message Study {
   // their dates.
   int64 visit_index = 17;
 
-  // Its own topics, in order of name. Filled by SearchService.Search;
-  // empty in other answers (TopicService.GetTopics reads a row's topics
-  // with who added each and when).
+  // Its own topics, in order of name. Filled by SearchService.Search and
+  // by the list that answers it, except for a row whose counts are
+  // withheld (counts_withheld: a masked key's search never lists it); empty
+  // in a Get answer (TopicService.GetTopics reads a row's topics with who
+  // added each and when).
   repeated string topics = 18;
 
   // True when series_count, instance_count and size_bytes are 0 because
@@ -451,9 +455,11 @@ message Series {
   // one more for each next. 0 for a series whose label holds none.
   int64 run_number = 19;
 
-  // Its own topics, in order of name. Filled by SearchService.Search;
-  // empty in other answers (TopicService.GetTopics reads a row's topics
-  // with who added each and when).
+  // Its own topics, in order of name. Filled by SearchService.Search and
+  // by the list that answers it, except for a row whose counts are
+  // withheld (counts_withheld: a masked key's search never lists it); empty
+  // in a Get answer (TopicService.GetTopics reads a row's topics with who
+  // added each and when).
   repeated string topics = 20;
 
   // What defacing did to the series; absent when defacing did not apply

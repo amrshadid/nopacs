@@ -279,6 +279,7 @@ func listed(ctx context.Context, cat Catalog, facts Facts, sc tenant.CatalogSeri
 	}
 	path := label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
 	var out []Instance
+	var rowClasses map[string]string
 	page := master.Page{Limit: master.MaxPageLimit}
 	for i := 0; ; i++ {
 		if i == maxPages {
@@ -290,6 +291,17 @@ func listed(ctx context.Context, cat Catalog, facts Facts, sc tenant.CatalogSeri
 		}
 		for _, r := range rows {
 			x := f[r.SOPInstanceUID]
+			if x.SOPClass == "" {
+				// The line of an instance whose data set was left out for its
+				// length holds no class; its search row does, read from the
+				// header the archive read.
+				if rowClasses == nil {
+					if rowClasses, err = seriesRowClasses(ctx, cat, path); err != nil {
+						return nil, err
+					}
+				}
+				x.SOPClass = rowClasses[r.SOPInstanceUID]
+			}
 			if x.SOPClass == "" {
 				return nil, nil
 			}
@@ -304,4 +316,14 @@ func listed(ctx context.Context, cat Catalog, facts Facts, sc tenant.CatalogSeri
 		}
 		page.Cursor = next
 	}
+}
+
+// seriesRowClasses reads the SOP Classes the series' instance search rows
+// hold, when the catalog keeps them (tenant.SeriesClasses); none otherwise.
+func seriesRowClasses(ctx context.Context, cat Catalog, path label.Path) (map[string]string, error) {
+	rc, ok := cat.(tenant.SeriesClasses)
+	if !ok {
+		return map[string]string{}, nil
+	}
+	return rc.SeriesSOPClasses(ctx, path)
 }

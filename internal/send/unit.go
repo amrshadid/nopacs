@@ -74,6 +74,10 @@ type unitRun struct {
 	// masked key's job (masked.go) was last asked.
 	job      tenant.Job
 	maskRead time.Time
+	// sentRevisions is the job's record of the replaced instances it sent,
+	// read once when a Duplicate answer first needs it (judgeRepeat).
+	sentRevisions map[string]int
+	sentRead      bool
 }
 
 // work works one claimed unit to its end or until it is given back.

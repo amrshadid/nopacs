@@ -1772,6 +1772,7 @@ var textFields = []string{
 	"nopacs.v1.ListRejectionsResponse.next_page_token",
 	"nopacs.v1.Rejection.caller_address",
 	"nopacs.v1.Rejection.caller_ae_title",
+	"nopacs.v1.Rejection.caller_certificate_sha256",
 	"nopacs.v1.Rejection.caller_key_id",
 	"nopacs.v1.Rejection.correction_ids",
 	"nopacs.v1.Rejection.id",

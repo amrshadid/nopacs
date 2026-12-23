@@ -35,6 +35,11 @@ type RejectRun struct {
 	// Undo returns the audit entry of the undo of one of the deletes of the
 	// rejections a withdrawal note names.
 	Undo func(r tenant.Rejection, correction string, now time.Time) master.AuditEntry
+	// Narrow returns the audit entry of a delete of a series' last instance
+	// that a rejection r made, narrowed by a withdrawal note to a delete of
+	// that instance alone (withdrawBehind): it stays committed, so it is not
+	// an undo.
+	Narrow func(r tenant.Rejection, correction string, now time.Time) master.AuditEntry
 }
 
 // RejectResult is what one pass did to a rejection.
@@ -343,154 +348,6 @@ func ignoreGone(err error) error {
 	case fault.NotFound, fault.Precondition:
 		return nil
 	}
-	return err
-}
-
-// runWithdrawal applies a withdrawal note (CID 7010 131360, PS3.16
-// CP-2507). It reaches what a rejection would: only rejections of its own
-// study (IHE RAD TF-2 4.66.4.1.3; other_study), and under scope receiver
-// only those received through its own receiver (other_receiver). It undoes
-// only the deletes of the instances it names: a delete that also hid an
-// instance it does not name (one of a whole series, made by a rejection
-// before deletes were made per instance) is left standing, and the target
-// is not_found, as is one no rejection hid or whose delete can no longer be
-// undone (purging or purged). A target whose delete was undone is applied.
-// Each rejection a delete of was undone records its targets undone, and is
-// undone itself once no delete of it stands (a retention-expired note's own
-// delete undone with the last of them); one partly withdrawn stays applied.
-func (e *Engine) runWithdrawal(ctx context.Context, run RejectRun, r tenant.Rejection) (RejectResult, error) {
-	res := RejectResult{Rejection: r}
-	matches, err := run.Store.MatchRejectionTargets(ctx, r.ID)
-	if err != nil {
-		return res, err
-	}
-	outcome := map[string]tenant.RejectionOutcome{}
-	var uids []string
-	for _, m := range matches {
-		u := m.Target.Ref.InstanceUID
-		if m.Target.Ref.StudyUID != r.NoteStudyUID {
-			outcome[u] = tenant.RejectionOtherStudy
-			continue
-		}
-		outcome[u] = tenant.RejectionNotFound
-		uids = append(uids, u)
-	}
-	var deletes []tenant.RejectionDelete
-	for start := 0; start < len(uids); start += tenant.MaxDeletedProbe {
-		part, err := run.Store.RejectionDeletesOf(ctx, uids[start:min(start+tenant.MaxDeletedProbe, len(uids))])
-		if err != nil {
-			return res, err
-		}
-		deletes = append(deletes, part...)
-	}
-	// A delete is undone only when every instance it hid is named here and
-	// may be reached: newest first, so the delete of a series' last instance
-	// is undone before those of the instances beside it, whose undo it
-	// refuses while it stands.
-	slices.SortStableFunc(deletes, func(a, b tenant.RejectionDelete) int { return strings.Compare(b.Correction, a.Correction) })
-	reach := map[string][]string{}
-	var order []string
-	byCorrection := map[string]tenant.RejectionDelete{}
-	for _, d := range deletes {
-		switch {
-		case d.Rejection == r.ID:
-			continue
-		case d.StudyUID != r.NoteStudyUID:
-			refuse(outcome, d.InstanceUID, tenant.RejectionOtherStudy)
-			continue
-		case r.Scope != tenant.ScopeTenant && d.Receiver != r.Receiver:
-			refuse(outcome, d.InstanceUID, tenant.RejectionOtherReceiver)
-			continue
-		}
-		if _, ok := byCorrection[d.Correction]; !ok {
-			order = append(order, d.Correction)
-			byCorrection[d.Correction] = d
-		}
-		reach[d.Correction] = append(reach[d.Correction], d.InstanceUID)
-	}
-	touched := map[string]bool{}
-	var touchedOrder []string
-	for _, cid := range order {
-		d := byCorrection[cid]
-		if int64(len(reach[cid])) != d.Covers {
-			continue
-		}
-		undone, err := e.withdrawDelete(ctx, run, r, d)
-		if err != nil {
-			return res, err
-		}
-		if !undone {
-			continue
-		}
-		for _, u := range reach[cid] {
-			outcome[u] = tenant.RejectionTargetApplied
-		}
-		if !touched[d.Rejection] {
-			touched[d.Rejection] = true
-			touchedOrder = append(touchedOrder, d.Rejection)
-		}
-	}
-	for _, id := range touchedOrder {
-		if err := e.settleWithdrawn(ctx, run, r, id); err != nil {
-			return res, err
-		}
-	}
-	var decided []tenant.RejectionDecision
-	for _, m := range matches {
-		decided = append(decided, tenant.RejectionDecision{Ord: m.Target.Ord, Outcome: outcome[m.Target.Ref.InstanceUID], Path: m.Path})
-	}
-	if len(decided) > 0 {
-		if err := run.Store.DecideRejectionTargets(ctx, r.ID, decided, e.now()); err != nil {
-			return res, err
-		}
-	}
-	return e.finishRejection(ctx, run, r, res)
-}
-
-// refuse records o for an instance of a withdrawal note no delete has been
-// undone for: a refusal of one rejection's delete keeps the instance from
-// reading as one no rejection hid.
-func refuse(outcome map[string]tenant.RejectionOutcome, uid string, o tenant.RejectionOutcome) {
-	if outcome[uid] == tenant.RejectionNotFound {
-		outcome[uid] = o
-	}
-}
-
-// withdrawDelete undoes one delete of a rejection a withdrawal note w
-// names, and reports whether it was undone: a delete purging, purged, still
-// prepared, or whose undo another delete refuses, is not.
-func (e *Engine) withdrawDelete(ctx context.Context, run RejectRun, w tenant.Rejection, d tenant.RejectionDelete) (bool, error) {
-	old, err := run.Store.Rejection(ctx, d.Rejection)
-	if err != nil {
-		return false, err
-	}
-	_, err = e.Undo(ctx, d.Correction, "withdrawn by rejection "+w.ID, run.Undo(old, d.Correction, e.now()), nil)
-	switch {
-	case err == nil:
-		return true, nil
-	case ctx.Err() != nil:
-		return false, ctx.Err()
-	case fault.KindOf(err) == fault.Precondition, fault.KindOf(err) == fault.NotFound:
-		e.cfg.Log.Info("corrections: a withdrawal left a delete standing", "rejection", w.ID, "correction", d.Correction,
-			"reason", fault.Message(err))
-		return false, nil
-	}
-	return false, err
-}
-
-// settleWithdrawn records the targets of rejection id whose deletes a
-// withdrawal note w undid undone; once only the note's own delete of a
-// retention-expired rejection stands, it is undone too, so the rejection
-// is recorded undone with nothing of it left hidden.
-func (e *Engine) settleWithdrawn(ctx context.Context, run RejectRun, w tenant.Rejection, id string) error {
-	cur, err := run.Store.UndoneRejectionTargets(ctx, id, e.now())
-	if err != nil || cur.State == tenant.RejectionUndone || cur.NoteCorrection == "" || cur.Counts[tenant.RejectionTargetApplied] > 0 {
-		return err
-	}
-	if _, err := e.withdrawDelete(ctx, run, w, tenant.RejectionDelete{Rejection: id, Correction: cur.NoteCorrection}); err != nil {
-		return err
-	}
-	_, err = run.Store.UndoneRejectionTargets(ctx, id, e.now())
 	return err
 }
 

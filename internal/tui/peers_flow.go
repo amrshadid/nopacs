@@ -69,6 +69,9 @@ func receiverPane(c *ctx, l listScreen, sel *row) []string {
 		{"Into", "storage " + output.Dash(rc.GetStorage())},
 		{"May send", who},
 	}
+	if w := output.IdentifyingWords(rc); w != "" {
+		ps = append(ps, pair{"Warning", w})
+	}
 	if fix := receiverFix(rc.GetHealth()); fix != "" {
 		ps = append(ps, pair{"To fix", fix})
 	} else {

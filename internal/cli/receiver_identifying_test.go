@@ -83,8 +83,12 @@ func TestReceiverIdentifyingLabelsOfAnImport(t *testing.T) {
 		t.Errorf("without the flag: %+v", refused)
 	}
 	kept := r.run(append(set, "--allow-identifying-labels")...)
-	if kept.code != 0 || !strings.Contains(kept.stderr, "warning: ") {
-		t.Errorf("with the flag: %+v", kept)
+	if kept.code != 0 || !strings.Contains(kept.stderr, "warning: labels hold PatientName as received") || strings.Contains(kept.stderr, "labels hold patient") {
+		t.Errorf("with the flag, the warning must name the placeholder the import's stored layout leaves identifying: %+v", kept)
+	}
+	lacking := r.run("receiver", "set", "lab1", "old-tree", "--naming-patient", "{batch}", "--naming-study", "{PatientName}", "--naming-series", "ser-{#SeriesInstanceUID}", "--allow-identifying-labels")
+	if !strings.Contains(lacking.stderr, "could not be read with the parts its path pattern and map give") || !strings.Contains(lacking.stderr, "batch") {
+		t.Errorf("a rule that uses a part the stored import does not give: %+v", lacking)
 	}
 	show := r.run("receiver", "show", "lab1", "old-tree")
 	if !strings.Contains(show.stdout, "Warning:           labels hold PatientName as received") || strings.Contains(show.stdout, "labels hold patient") {
@@ -113,5 +117,50 @@ func TestRouteIdentifyingLabelsNeedTheFlag(t *testing.T) {
 	if len(creates) != 2 || creates[0].GetAllowIdentifyingLabels() || !creates[1].GetAllowIdentifyingLabels() ||
 		len(activations) != 2 || activations[0].GetAllowIdentifyingLabels() || !activations[1].GetAllowIdentifyingLabels() {
 		t.Errorf("the requests sent: %v %v", creates, activations)
+	}
+}
+
+// TestStoredIdentifyingRuleIsWarnedOfInListAndStatus guards a naming rule
+// stored before the check existed, or brought by a restore: it is not
+// refused, reception goes on, and "receiver list" and "tenant status" say
+// that its labels hold a value identifying a person, as "receiver show"
+// does. A receiver of a harmless rule earns no warning, and the JSON is
+// unchanged.
+func TestStoredIdentifyingRuleIsWarnedOfInListAndStatus(t *testing.T) {
+	r := newArchiveRig(t)
+	r.must("receiver", "add", "lab1", "hashed", "--storage", "main", "--port", "11113", "--aet", "HASHED", "--as-received",
+		"--naming-patient", "sub-{#PatientID}", "--naming-study", "{#StudyInstanceUID}", "--naming-series", "{SeriesNumber}_{Modality}")
+	if list := r.run("receiver", "list", "lab1"); strings.Contains(list.stdout, "warning") {
+		t.Errorf("list warns of no stored rule:\n%s", list.stdout)
+	}
+	r.must("receiver", "set", "lab1", "scanner1", "--naming-patient", "sub-{PatientID}", "--naming-study", "{#StudyInstanceUID}", "--naming-series", "{SeriesNumber}",
+		"--allow-identifying-labels")
+	list := r.run("receiver", "list", "lab1")
+	if want := "warning: receiver scanner1: labels hold PatientID as received"; !strings.Contains(list.stdout, want) || strings.Contains(list.stdout, "receiver hashed:") {
+		t.Errorf("receiver list lacks %q for scanner1 alone:\n%s", want, list.stdout)
+	}
+	if st := r.run("tenant", "status", "lab1"); !strings.Contains(st.stdout, "Warning:") || !strings.Contains(st.stdout, "receiver scanner1: labels hold PatientID as received") || strings.Contains(st.stdout, "receiver hashed:") {
+		t.Errorf("tenant status:\n%s", st.stdout)
+	}
+	if js := r.run("receiver", "list", "lab1", "--json"); strings.Contains(js.stdout, "warning") {
+		t.Errorf("the JSON of list holds a warning:\n%s", js.stdout)
+	}
+}
+
+// TestNamingTestNeedsTheFlagForIdentifyingLabels guards the preview of a
+// naming rule: one that puts a value identifying a person into the labels of
+// a receiver that archives as received is refused as saving it is, and with
+// --allow-identifying-labels it is previewed and its labels shown, as
+// saving with that flag would keep them.
+func TestNamingTestNeedsTheFlagForIdentifyingLabels(t *testing.T) {
+	r := newArchiveRig(t)
+	test := []string{"receiver", "naming", "test", "lab1", "scanner1", "--value", "PatientID=P1", "--value", "StudyInstanceUID=1.2.3", "--value", "SeriesNumber=4",
+		"--naming-patient", "sub-{PatientID}", "--naming-study", "{#StudyInstanceUID}", "--naming-series", "{SeriesNumber}"}
+	if refused := r.run(test...); refused.code != 5 || !strings.Contains(refused.stderr, "allow_identifying_labels") {
+		t.Errorf("a preview of an identifying rule without the flag: %+v", refused)
+	}
+	allowed := r.run(append(test, "--allow-identifying-labels")...)
+	if allowed.code != 0 || !strings.Contains(allowed.stdout, "sub-P1") {
+		t.Errorf("a preview of an identifying rule with the flag: %+v", allowed)
 	}
 }

@@ -2093,6 +2093,7 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this comp
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--allow-identifying-labels` | bool |  | preview a rule that puts a value identifying a person into the labels of a receiver that archives as received, as saving it with this flag would allow |
 | `--naming-extract` | stringArray |  | read named parts the templates use out of an attribute, written ATTRIBUTE=PATTERN with an RE2 pattern that matches the whole value, such as 'PatientComments=(?P<subject>[^^]+)\^(?P<visit>.+)'; ATTRIBUTE?=PATTERN gives empty parts when the attribute is missing or does not match; repeat for up to 8 |
 | `--naming-patient` | string |  | the template of a new patient's label, such as pat-{#PatientIdentity} (the Patient ID with its issuer, the default) or sub-{subject} |
 | `--naming-preset` | string |  | start from a ready-made rule, by name (nopacs receiver naming presets lists them with their templates); comes alone |

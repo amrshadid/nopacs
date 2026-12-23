@@ -31,8 +31,10 @@ var errNotNow = errors.New("the stored classes cannot be read now")
 // missing or unreadable as a file, or that holds no line for the instance,
 // or an instance the catalog no longer holds, fails with 0110H, since the
 // archive cannot vouch for it.
-// A line that records no class says nothing to contradict the reference, and
-// the instance stays committed. A failure to read now (the storage, the
+// A line that records no class (one that left its data set out for its
+// length) is read from the instance's search row instead; where that holds
+// none either, there is nothing to contradict the reference, and the instance
+// stays committed. A failure to read now (the storage, the
 // database) is returned, and the report is built again later: nothing is
 // reported, or recorded, on a class that was not read.
 //
@@ -75,8 +77,20 @@ func (s *Service) verifyClasses(ctx context.Context, p tenant.Pipeline, rec tena
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", errNotNow, err)
 		}
+		var rows map[string]string
 		for _, c := range bySeries[path] {
 			stored, has := classes[c.SOPInstanceUID]
+			if has && stored == "" && found {
+				// A line that left its data set out for its length records no
+				// class; the instance's search row holds the one its header
+				// gave.
+				if rows == nil {
+					if rows, err = seriesRowClasses(ctx, p, path); err != nil {
+						return nil, fmt.Errorf("%w: %w", errNotNow, err)
+					}
+				}
+				stored = rows[c.SOPInstanceUID]
+			}
 			switch {
 			case !found || !has:
 				unvouched = append(unvouched, c.Seq)
@@ -101,4 +115,15 @@ func (s *Service) verifyClasses(ctx context.Context, p tenant.Pipeline, rec tena
 		}
 	}
 	return out, nil
+}
+
+// seriesRowClasses reads the SOP Classes the series' instance search rows
+// hold, when the tenant's database keeps them (tenant.SeriesClasses); none
+// otherwise.
+func seriesRowClasses(ctx context.Context, p tenant.Pipeline, path label.Path) (map[string]string, error) {
+	rc, ok := any(p).(tenant.SeriesClasses)
+	if !ok {
+		return map[string]string{}, nil
+	}
+	return rc.SeriesSOPClasses(ctx, path)
 }

@@ -82,9 +82,11 @@ export type Patient = Message<"nopacs.v1.Patient"> & {
   id: string;
 
   /**
-   * Its own topics, in order of name. Filled by SearchService.Search;
-   * empty in other answers (TopicService.GetTopics reads a row's topics
-   * with who added each and when).
+   * Its own topics, in order of name. Filled by SearchService.Search and
+   * by the list that answers it, except for a row whose counts are
+   * withheld (counts_withheld: a masked key's search never lists it); empty
+   * in a Get answer (TopicService.GetTopics reads a row's topics with who
+   * added each and when).
    *
    * @generated from field: repeated string topics = 8;
    */
@@ -268,9 +270,11 @@ export type Study = Message<"nopacs.v1.Study"> & {
   visitIndex: bigint;
 
   /**
-   * Its own topics, in order of name. Filled by SearchService.Search;
-   * empty in other answers (TopicService.GetTopics reads a row's topics
-   * with who added each and when).
+   * Its own topics, in order of name. Filled by SearchService.Search and
+   * by the list that answers it, except for a row whose counts are
+   * withheld (counts_withheld: a masked key's search never lists it); empty
+   * in a Get answer (TopicService.GetTopics reads a row's topics with who
+   * added each and when).
    *
    * @generated from field: repeated string topics = 18;
    */
@@ -514,9 +518,11 @@ export type Series = Message<"nopacs.v1.Series"> & {
   runNumber: bigint;
 
   /**
-   * Its own topics, in order of name. Filled by SearchService.Search;
-   * empty in other answers (TopicService.GetTopics reads a row's topics
-   * with who added each and when).
+   * Its own topics, in order of name. Filled by SearchService.Search and
+   * by the list that answers it, except for a row whose counts are
+   * withheld (counts_withheld: a masked key's search never lists it); empty
+   * in a Get answer (TopicService.GetTopics reads a row's topics with who
+   * added each and when).
    *
    * @generated from field: repeated string topics = 20;
    */

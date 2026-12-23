@@ -193,7 +193,17 @@ func checkSearchDicomweb(t *testing.T, python, scu, tenantFields string) {
 	class, _ := h.Lookup(naming.Tag(0x00080016))
 	number, _ := h.Lookup(naming.Tag(0x00200013))
 	class, number = strings.TrimSpace(class), strings.TrimSpace(number)
+	sop, _ := h.Lookup(naming.Tag(0x00080018))
+	imageType, _, _ := strings.Cut(strings.TrimSpace(func() string { v, _ := h.Lookup(naming.Tag(0x00080008)); return v }()), `\`)
 	cases := append(slices.Clone(qidoCases),
+		// The optional keys of the instance level, above it (PS3.18 10.6.1.2.1
+		// allows them as keys of the instance resources only): the series
+		// that holds the instance, and the studies that hold a series of the
+		// image type.
+		qidoCase{"SOPInstanceUID of an instance", "series", map[string]string{"SOPInstanceUID": strings.TrimSpace(sop)}, "series",
+			`has instance (SOPInstanceUID == "` + strings.TrimSpace(sop) + `")`},
+		qidoCase{"ImageType in all studies", "studies", map[string]string{"ImageType": imageType}, "study",
+			`has series (ImageType == "` + imageType + `")`},
 		qidoCase{"SOPClassUID of an instance", "series", map[string]string{"SOPClassUID": class}, "series", `has instance (SOPClassUID == "` + class + `")`},
 		qidoCase{"InstanceNumber of an instance", "series", map[string]string{"InstanceNumber": number}, "series", `has instance (InstanceNumber == ` + number + `)`},
 		qidoCase{"both of one instance", "series", map[string]string{"SOPClassUID": class, "InstanceNumber": number}, "series",

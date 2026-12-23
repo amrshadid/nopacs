@@ -133,7 +133,7 @@ with the reason, such as a port the server could not take.`,
 				return err
 			}
 			f.noteSeparateRules(a)
-			f.noteIdentifying(a, r)
+			f.noteIdentifying(a, r, r.GetImporter())
 			if f.storage == "" || (r.GetDimse() != nil && f.aet == "") {
 				return fault.New(fault.Invalid, "a receiver needs --storage, and a dimse receiver --aet")
 			}
@@ -339,7 +339,7 @@ func (a *app) receiverDetails(w io.Writer, r *v1.Receiver, extra ...output.Pair)
 		pairs = append(pairs, importDetails(im)...)
 	}
 	pairs = append(pairs, output.Pair{Label: "Naming", Value: namingText(r.GetNaming())})
-	if w := identifyingWords(r); w != "" {
+	if w := output.IdentifyingWords(r); w != "" {
 		pairs = append(pairs, output.Pair{Label: "Warning", Value: w})
 	}
 	pairs = append(pairs,
@@ -420,7 +420,15 @@ listed.`,
 					rows = append(rows, []string{r.GetName(), receiverType(r), port, aet, r.GetStorage(), receiverProfileText(r), output.ReceiverHealth(r.GetHealth())})
 				}
 				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"NAME", "TYPE", "PORT", "AET", "STORAGE", "PROFILE", "HEALTH"}, rows)
+					if err := output.Table(w, a.style(), []string{"NAME", "TYPE", "PORT", "AET", "STORAGE", "PROFILE", "HEALTH"}, rows); err != nil {
+						return err
+					}
+					for _, warn := range identifyingWarnings(receivers) {
+						if _, err := io.WriteString(w, "warning: "+warn+"\n"); err != nil {
+							return err
+						}
+					}
+					return nil
 				})
 			})
 		}),
@@ -510,7 +518,6 @@ running.`,
 				return err
 			}
 			f.noteSeparateRules(a)
-			f.noteIdentifying(a, r)
 			if len(paths) == 0 {
 				return fault.New(fault.Invalid, "nothing to change: give at least one flag, such as --quiet-period")
 			}
@@ -519,6 +526,14 @@ running.`,
 				return err
 			}
 			defer closeClient()
+			// A change that gives only a naming rule carries no import
+			// configuration: the stored receiver's is read, so the rule is
+			// judged with the parts its layout gives.
+			im := r.GetImporter()
+			if im == nil && f.allowIdentifying && r.GetNaming() != nil {
+				im = storedImporter(ctx, c, cmd, args[0], args[1])
+			}
+			f.noteIdentifying(a, r, im)
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.UpdateReceiverResponse, error) {
 				return c.Receivers.UpdateReceiver(ctx, &v1.UpdateReceiverRequest{Etag: ifMatch, Tenant: args[0], Receiver: r, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths},
 					Force: force, ForceReason: forceReason, ValidateOnly: testOnly, AllowIdentifyingLabels: f.allowIdentifying})

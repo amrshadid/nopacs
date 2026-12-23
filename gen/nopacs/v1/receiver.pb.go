@@ -3113,9 +3113,15 @@ type TestNamingRequest struct {
 	// True to answer the parts each extractor took out of each sample. A key
 	// that may not learn original values (a masked key) is never answered
 	// them, whatever this says.
-	ShowValues    bool `protobuf:"varint,4,opt,name=show_values,json=showValues,proto3" json:"show_values,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ShowValues bool `protobuf:"varint,4,opt,name=show_values,json=showValues,proto3" json:"show_values,omitempty"`
+	// True to preview a rule that puts values identifying a person into the
+	// labels of a receiver that archives as received, with the allowance
+	// CreateReceiverRequest.allow_identifying_labels gives when the rule is
+	// saved. Without it such a rule is refused here as saving would refuse
+	// it. Nothing is written either way.
+	AllowIdentifyingLabels bool `protobuf:"varint,6,opt,name=allow_identifying_labels,json=allowIdentifyingLabels,proto3" json:"allow_identifying_labels,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *TestNamingRequest) Reset() {
@@ -3179,6 +3185,13 @@ func (x *TestNamingRequest) GetSamples() []*NamingSample {
 func (x *TestNamingRequest) GetShowValues() bool {
 	if x != nil {
 		return x.ShowValues
+	}
+	return false
+}
+
+func (x *TestNamingRequest) GetAllowIdentifyingLabels() bool {
+	if x != nil {
+		return x.AllowIdentifyingLabels
 	}
 	return false
 }
@@ -5007,14 +5020,15 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\x18ListNamingPresetsRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\"N\n" +
 	"\x19ListNamingPresetsResponse\x121\n" +
-	"\apresets\x18\x01 \x03(\v2\x17.nopacs.v1.NamingPresetR\apresets\"\xca\x01\n" +
+	"\apresets\x18\x01 \x03(\v2\x17.nopacs.v1.NamingPresetR\apresets\"\x84\x02\n" +
 	"\x11TestNamingRequest\x12\x16\n" +
 	"\x06tenant\x18\x05 \x01(\tR\x06tenant\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x12-\n" +
 	"\x06naming\x18\x02 \x01(\v2\x15.nopacs.v1.NamingRuleR\x06naming\x121\n" +
 	"\asamples\x18\x03 \x03(\v2\x17.nopacs.v1.NamingSampleR\asamples\x12\x1f\n" +
 	"\vshow_values\x18\x04 \x01(\bR\n" +
-	"showValues\"\x8b\x01\n" +
+	"showValues\x128\n" +
+	"\x18allow_identifying_labels\x18\x06 \x01(\bR\x16allowIdentifyingLabels\"\x8b\x01\n" +
 	"\fNamingSample\x12@\n" +
 	"\x06values\x18\x01 \x03(\v2#.nopacs.v1.NamingSample.ValuesEntryB\x03\x80\x01\x01R\x06values\x1a9\n" +
 	"\vValuesEntry\x12\x10\n" +

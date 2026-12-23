@@ -128,7 +128,9 @@ type AuditEntry struct {
 	// What each method's comment says it records, beside the object: a
 	// database type, a scope, a previous and a new role, the filters of a
 	// listing, the fields a change of configuration replaced before and
-	// after. Keys are short lowercase words. Values are never a secret.
+	// after. Keys are short lowercase words. Values are never a secret. The
+	// reads of a download carry download, with the id the client sent in the
+	// Nopacs-Download header.
 	Details map[string]string `protobuf:"bytes,11,rep,name=details,proto3" json:"details,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// The real cause of a refusal or a failure, in words for the admin who
 	// reads the log, such as "key expired" or "tenant database does not

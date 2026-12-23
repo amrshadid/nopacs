@@ -5,6 +5,7 @@ package receive
 import (
 	"context"
 	"encoding/hex"
+	"fmt"
 	"runtime"
 
 	"github.com/amrshadid/nopacs/internal/core/reception"
@@ -105,6 +106,10 @@ type owed struct {
 	receptionID, recordID string
 	// file is the received file, for a check of a missing one.
 	file *tenant.ReceivedFile
+	// size is the size recorded for the bytes, a received file's or a
+	// quarantine record's, when sized says it was recorded.
+	size  int64
+	sized bool
 }
 
 // Recover reconciles the incoming area with the tenant's database, before
@@ -167,7 +172,7 @@ func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 	}
 	add := func(r tenant.Reception, needed bool) error {
 		return p.eachReceived(ctx, r.ID, func(f tenant.ReceivedFile) error {
-			note(f.Incoming, owed{needed: needed, receptionID: r.ID, file: &f})
+			note(f.Incoming, owed{needed: needed, receptionID: r.ID, file: &f, size: f.Size, sized: true})
 			return nil
 		})
 	}
@@ -193,7 +198,7 @@ func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 		}
 		for _, q := range qs {
 			if q.ContentKept {
-				note(q.Incoming, owed{needed: true, recordID: q.ID})
+				note(q.Incoming, owed{needed: true, recordID: q.ID, size: q.Size, sized: true})
 			}
 		}
 		if next == "" {
@@ -203,11 +208,11 @@ func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 	}
 
 	seen := make(map[[16]byte]bool, len(known))
-	var recheck, unkept, marks, unfinished []incoming.Entry
+	var recheck, unkept, marks, unfinished, diverted []incoming.Entry
 	strangers, err := p.area.Scan(func(e incoming.Entry) error {
 		var k [16]byte
 		_, _ = hex.Decode(k[:], []byte(e.ID))
-		_, isKnown := known[k]
+		o, isKnown := known[k]
 		switch {
 		case e.State == incoming.Mark:
 			// Read with its file, if that is still there; looked at last.
@@ -223,7 +228,32 @@ func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 			// renamed, so a row that names a file still under its first
 			// name says the file was whole and a power loss undid its
 			// renames: it is given its recorded name, as a landed file
-			// the database names is.
+			// the database names is. A file whose size is not the size the
+			// row recorded is not the file the row names (a write a power
+			// loss cut short, or one replaced): it is never archived under
+			// that row.
+			if size, err := p.unfinishedSize(e); err != nil {
+				p.log.Error("a file the database names is under the name it had while being written and cannot be read; it is kept as it is",
+					"receiver", e.Receiver, "file", e.ID, "reason", safe(err))
+				return nil
+			} else if o.sized && size != o.size {
+				// The row's path is not given to bytes it does not
+				// describe, nor is the row left counted missing: the file is
+				// held under a path of its own, and the row is told apart
+				// from a lost file by its own line. A record that names the
+				// file holds its id and keeps the file where it is, for a
+				// person.
+				p.log.Error("a file the database names is under the name it had while being written and its size is not the recorded one; its bytes are held apart",
+					"receiver", e.Receiver, "file", e.ID, "reason", fmt.Sprintf("found %d bytes, recorded %d", size, o.size))
+				seen[k] = true
+				if o.file == nil {
+					return nil
+				}
+				// Moved once the scan is done: a name made during it may be
+				// listed by it.
+				diverted = append(diverted, e)
+				return nil
+			}
 			if err := p.area.RecordUnfinished(e); err != nil {
 				p.log.Error("a file the database names is under the name it had while being written and cannot be renamed; it is kept as it is",
 					"receiver", e.Receiver, "file", e.ID, "reason", safe(err))
@@ -282,7 +312,18 @@ func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 		return rep, err
 	}
 	for _, e := range unfinished {
-		if err := p.holdUnfinished(ctx, e, &rep); err != nil {
+		if err := p.holdUnfinished(ctx, e, &rep, false); err != nil {
+			return rep, err
+		}
+	}
+	for _, e := range diverted {
+		moved, err := p.area.Divert(e)
+		if err != nil {
+			p.log.Error("a file whose size is not the recorded one cannot be moved apart; it is kept as it is",
+				"receiver", e.Receiver, "file", e.ID, "reason", safe(err))
+			continue
+		}
+		if err := p.holdUnfinished(ctx, moved, &rep, true); err != nil {
 			return rep, err
 		}
 	}
