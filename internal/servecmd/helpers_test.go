@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -63,7 +64,34 @@ type workRig struct {
 }
 
 // newWorkRig makes the rig; its work is stopped at the test's end.
-func newWorkRig(t *testing.T) *workRig { return newWorkRigIn(t, t.TempDir(), true) }
+func newWorkRig(t *testing.T) *workRig {
+	base := t.TempDir()
+	// Registered before the rig's own stops and closes, so it runs after
+	// them (cleanups run last first) and before the directory's removal.
+	t.Cleanup(func() { releaseFiles(t, filepath.Join(base, "data", "tenants")) })
+	return newWorkRigIn(t, base, true)
+}
+
+// releaseFiles removes dir, the tenant's database files, once the rig has
+// closed them. On Windows a file just closed may stay held for a while by
+// a scanner of new files, past the two seconds the removal of a test's
+// directory waits; one still held after half a minute is a handle the rig
+// left open, and every goroutine's stack then says which.
+func releaseFiles(t *testing.T, dir string) {
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		err := os.RemoveAll(dir)
+		if err == nil {
+			return
+		}
+		if runtime.GOOS != "windows" || time.Now().After(deadline) {
+			buf := make([]byte, 4<<20)
+			t.Errorf("the tenant's database files are still held: %v\nthe goroutines:\n%s", err, buf[:runtime.Stack(buf, true)])
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
 
 // newWorkRigIn makes the rig in the directory base. With fresh it creates
 // the tenant's rows and the installation key file; without it it opens what
@@ -96,7 +124,11 @@ func newWorkRigIn(t *testing.T, base string, fresh bool) *workRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = st.Close() })
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Logf("closing the tenant's database: %v", err)
+		}
+	})
 	if err := st.Migrate(r.ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +159,9 @@ func newWorkRigIn(t *testing.T, base string, fresh bool) *workRig {
 	t.Cleanup(func() {
 		sctx, scancel := context.WithTimeout(context.Background(), time.Minute)
 		defer scancel()
-		_ = r.w.Stop(sctx)
+		if err := r.w.Stop(sctx); err != nil {
+			t.Logf("stopping the tenant's work: %v", err)
+		}
 	})
 	return r
 }
