@@ -33,22 +33,33 @@ func TestRequestKeyAnswersNoSoonerThanTheFloor(t *testing.T) {
 	e.set(settings.KeyRequestTenants, "lab,ghost,clinic")
 	e.set(settings.KeyRequestOpenPerTenant, "1")
 	e.set(settings.KeyRequestPerAddress, "1")
+	// before and after bracket the call: the answer is held until the
+	// floor past its start, which lies between them, however long the
+	// call's own work took on a loaded machine.
+	var before, after time.Time
+	var earlier int // answers held before the call
+	request := func(remote string, ask access.KeyAsk) error {
+		earlier = len(held())
+		before = time.Now()
+		_, err, _ := e.requestKey(remote, ask)
+		after = time.Now()
+		return err
+	}
 	wantHeld := func(what string, n int) {
 		t.Helper()
 		got := held()
 		if len(got) != n {
 			t.Fatalf("%s: %d answers held, want %d", what, len(got), n)
 		}
-		if n == 0 {
-			return
+		if n == earlier {
+			return // answered at once: the call added no hold
 		}
-		// The call reached the hold within moments of its start, so the
-		// answer was still to be held for nearly the whole floor.
-		if d := got[n-1]; d <= access.RequestKeyFloor/2 || d > access.RequestKeyFloor {
-			t.Fatalf("%s: held for %v more, want nearly %v", what, d, access.RequestKeyFloor)
+		if u := got[n-1]; u.Before(before.Add(access.RequestKeyFloor)) || u.After(after.Add(access.RequestKeyFloor)) {
+			t.Fatalf("%s: held until %v past the call's start at the latest, want %v past it",
+				what, u.Sub(before), access.RequestKeyFloor)
 		}
 	}
-	if _, err, _ := e.requestKey("192.0.2.1:1", newAsker(t).ask("lab")); err != nil {
+	if err := request("192.0.2.1:1", newAsker(t).ask("lab")); err != nil {
 		t.Fatalf("a request made: %v", err)
 	}
 	wantHeld("a request made", 1)
@@ -60,18 +71,18 @@ func TestRequestKeyAnswersNoSoonerThanTheFloor(t *testing.T) {
 	}
 	for i, c := range cases {
 		remote := "192.0.2." + string(rune('2'+i)) + ":1"
-		_, err, _ := e.requestKey(remote, newAsker(t).ask(c.tenant))
+		err := request(remote, newAsker(t).ask(c.tenant))
 		wantErr(t, c.name, err, fault.Unauthenticated, access.MessageUnauthenticated)
 		wantHeld(c.name, 2+i)
 	}
 	n := len(held())
 	bad := newAsker(t).ask("other")
 	bad.Holder = ""
-	_, err, _ := e.requestKey("192.0.2.20:1", bad)
+	err := request("192.0.2.20:1", bad)
 	wantErr(t, "a request not valid", err, fault.Invalid, "")
 	wantHeld("a request not valid", n)
 	// 192.0.2.20 asked once above, as many as key.request.per-address allows.
-	_, err, _ = e.requestKey("192.0.2.20:1", newAsker(t).ask("other"))
+	err = request("192.0.2.20:1", newAsker(t).ask("other"))
 	wantErr(t, "a request past key.request.per-address", err, fault.Exhausted, access.MessageTooManyRequests)
 	wantHeld("a request past key.request.per-address", n)
 }

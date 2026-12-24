@@ -37,21 +37,20 @@ func WaitForWorkersAfterCancel(a *Access) {
 }
 
 // HoldKeyRequestAnswers replaces a's wait for RequestKey's floor with one
-// that waits for nothing and notes how long the answer was still to be held
-// when the call reached it, and returns those times so far, one per call
-// that waited.
-func HoldKeyRequestAnswers(a *Access) func() []time.Duration {
+// that waits for nothing and notes the time the answer was to be held
+// until, and returns those times so far, one per call that waited.
+func HoldKeyRequestAnswers(a *Access) func() []time.Time {
 	var mu sync.Mutex
-	var held []time.Duration
+	var held []time.Time
 	a.seams.holdUntil = func(_ context.Context, until time.Time) {
 		mu.Lock()
 		defer mu.Unlock()
-		held = append(held, time.Until(until))
+		held = append(held, until)
 	}
-	return func() []time.Duration {
+	return func() []time.Time {
 		mu.Lock()
 		defer mu.Unlock()
-		return append([]time.Duration(nil), held...)
+		return append([]time.Time(nil), held...)
 	}
 }
 
