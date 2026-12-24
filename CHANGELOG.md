@@ -257,6 +257,11 @@ know before choosing nopacs are listed in the
 
 ### Fixed
 
+- The check of a de-identification profile stops compiling its regular
+  expressions once their budget is passed: a document of many distinct
+  patterns still compiled every one of them after its budget's problem was
+  recorded, which cost five to eight times a document of small patterns, where
+  it now costs about one.
 - A masked key is no longer given the pixels of an instance not known free of
   burned-in text, or of a head MR or CT not defaced, through a route other
   than a rendered picture: a DICOMweb retrieve, frames or bulk data, an
