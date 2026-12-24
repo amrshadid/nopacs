@@ -171,6 +171,13 @@ watched, and everything went through once the replica was back. Do not leave the
 setting in the replica's own configuration, or it waits for a replica of its own
 after you promote it.
 
+The first Postgres keeps the setting when it comes back. With its replica
+promoted, nothing streams from it, so each of its commits waits without end,
+and a server started on it answers no request. Before you start anything on it
+again, run `ALTER SYSTEM RESET synchronous_standby_names` and
+`SELECT pg_reload_conf()` there. The check does so before it starts the first
+server again.
+
 ## The time it takes
 
 On a laptop (Apple silicon, 32 GiB of memory) that played both hosts, counted from the

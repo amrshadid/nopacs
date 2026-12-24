@@ -33,7 +33,7 @@ class Pair:
         self.docker, self.image, self.network, self.password = docker, image, run, secrets.token_hex(12)
         self.first, self.second = run + "-a", run + "-b"
         self.first_port, self.second_port = free_ports(2)
-        self.made = []
+        self.made, self.synchronous = [], False
 
     def do(self, *args, check=True):
         r = subprocess.run([self.docker, *args], capture_output=True, text=True, timeout=170)
@@ -89,6 +89,7 @@ class Pair:
         self.wait(self.second, "t", "the copy of the first server did not start")
         self.wait(self.first, "1", "no replica streams from the first server", "SELECT count(*) FROM pg_stat_replication WHERE state = 'streaming' "
                   "AND application_name = '%s'" % REPLICA)
+        self.synchronous = synchronous
         if synchronous:
             self.psql(self.first, "ALTER SYSTEM SET synchronous_standby_names = '%s'" % REPLICA)
             self.psql(self.first, "SELECT pg_reload_conf()")
@@ -117,9 +118,16 @@ class Pair:
         self.wait(self.second, "f", "the replica was not promoted")
 
     def first_again(self):
-        """Starts the killed first server as it was."""
+        """Starts the killed first server as it was. One that made each commit
+        wait for the replica is then told to stop waiting, as docs/operate/standby.md says
+        to: its replica was promoted and streams from it no more, so each of
+        its commits would wait without end, and every request of a server on
+        it with them."""
         self.do("start", self.first)
         self.wait_network(self.first)
+        if self.synchronous:
+            self.psql(self.first, "ALTER SYSTEM RESET synchronous_standby_names")
+            self.psql(self.first, "SELECT pg_reload_conf()")
 
     def close(self):
         for args in reversed(self.made):

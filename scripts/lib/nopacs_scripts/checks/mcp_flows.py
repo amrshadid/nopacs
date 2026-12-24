@@ -548,6 +548,11 @@ def derived(src, dest, patient, study, series, number):
     ds.StudyInstanceUID, ds.SeriesInstanceUID = study, series
     ds.PatientID, ds.PatientName = patient, "Disc^" + patient
     ds.InstanceNumber = number
+    # A CT or MR image that names no body part may be of the head, and its
+    # pixels are refused to the masked key that downloads them back; each
+    # names a part that is not.
+    if ds.Modality in ("CT", "MR"):
+        ds.BodyPartExamined = "CHEST" if ds.Modality == "CT" else "KNEE"
     pixels = bytearray(ds.PixelData)
     pixels[0] ^= 16 * number + len(patient)
     ds.PixelData = bytes(pixels)

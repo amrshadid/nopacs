@@ -443,8 +443,12 @@ def refused(p):
                  "versions %s; the old server: HTTP %d, differences: %s; the upgraded tenant: %s" % (at, code, wrong or "none", upgraded[1]))
         p.stop()
         # The old server's read moved the key's last use: what follows is
-        # compared with the rows as it left them.
+        # compared with the rows as it left them. It also recorded the
+        # second tenant as failed in the master's tenants, which the next
+        # start sets ready again: those rows are compared with the ones
+        # from before the upgrade.
         base = p.rows(p.before)
+        base["master", "tenants"] = p.before["master", "tenants"]
     p.use("new")
     p.serve()
     gone = lost(base, p.rows(base))
