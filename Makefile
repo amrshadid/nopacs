@@ -1651,6 +1651,9 @@ S3_RUSTFS_PORT ?= 59001
 S3_KEY         := throwaway-key
 S3_SECRET      := throwaway-secret
 S3_SILO_IMAGE   := pgsty/silo@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
+# rustfs (1.0.6) gives its worker threads 2 MiB of stack, and one of them
+# once overflowed it under the suite's concurrent puts and reads, aborting
+# the server mid-run; its own debug builds take 8 MiB, which it is given.
 S3_RUSTFS_IMAGE := rustfs/rustfs@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
 
 # A shell function for the recipes below: the port of the server named by
@@ -1672,7 +1675,7 @@ s3-up:
 			$(S3_SILO_IMAGE) server /data > /dev/null ;; \
 		rustfs) $(DOCKER) run -d --name $$name -p 127.0.0.1:$$port:9000 \
 			-e RUSTFS_ACCESS_KEY=$(S3_KEY) -e RUSTFS_SECRET_KEY=$(S3_SECRET) \
-			-e RUSTFS_ADDRESS=0.0.0.0:9000 \
+			-e RUSTFS_ADDRESS=0.0.0.0:9000 -e RUSTFS_RUNTIME_THREAD_STACK_SIZE=8388608 \
 			$(S3_RUSTFS_IMAGE) /data > /dev/null ;; \
 		esac; \
 	done
