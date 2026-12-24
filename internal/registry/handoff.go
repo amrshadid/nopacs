@@ -63,6 +63,12 @@ func (r *Registry) CheckFence(name string) error {
 		_, err := r.Store(name)
 		return err
 	}
+	if e.migrating.Load() {
+		// A migration holds the tenant's lock for as long as it runs: refuse
+		// as Store does, rather than wait it out.
+		_, err := r.Store(name)
+		return err
+	}
 	e.op.Lock()
 	if s := e.view.Load().state; !e.removed && e.store != nil && (s == master.StateReady || s == master.StateMoved) {
 		r.fence(e)
@@ -136,6 +142,9 @@ func (r *Registry) CheckMoved(name string) error {
 	if e == nil {
 		return fault.New(fault.NotFound, "no such tenant")
 	}
+	if e.migrating.Load() {
+		return notReady(name, e.view.Load())
+	}
 	e.op.Lock()
 	defer e.op.Unlock()
 	if e.removed {
@@ -166,6 +175,9 @@ func (r *Registry) setHandoff(ctx context.Context, name string, from, state mast
 	e := (*r.entries.Load())[name]
 	if e == nil {
 		return fault.New(fault.NotFound, "no such tenant")
+	}
+	if e.migrating.Load() {
+		return notReady(name, e.view.Load())
 	}
 	e.op.Lock()
 	defer e.op.Unlock()

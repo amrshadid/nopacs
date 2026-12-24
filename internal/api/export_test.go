@@ -252,3 +252,7 @@ func AskFiles(members []tenant.DatasetMemberNow, stat func(tenant.DatasetMemberN
 	askFiles(members, 1, out, func() (fileAsk, func()) { return stat, func() {} })
 	return out
 }
+
+// WithoutPictures is withoutPictures, the data set a masked key's header is
+// answered with.
+func WithoutPictures(js []byte) ([]byte, error) { return withoutPictures(js) }

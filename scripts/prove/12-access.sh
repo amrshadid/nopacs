@@ -72,6 +72,19 @@ acc_sql() {
 	sleep 0.5
 	"$SQLITE3" "$acc/master.db" "$1"
 }
+# acc_sql_until PREFIX SQL: a refusal's audit entry is written with the
+# audit writer's next batch, a moment after the answer, later on a loaded
+# machine: SQL is read again until its answer starts with PREFIX, for ten
+# seconds at most, and the last answer is printed either way.
+acc_sql_until() {
+	local got
+	for _ in $(seq 50); do
+		got=$("$SQLITE3" "$acc/master.db" "$2")
+		case $got in "$1"*) break ;; esac
+		sleep 0.2
+	done
+	printf '%s\n' "$got"
+}
 who=nopacs.v1.AccessService/WhoAmI
 printf 'nopacs_%s_%s\n' 111111111111 11111111111111111111111111111111111111111111 > "$acc/keys/bogus"
 printf '%s\n' 111111111111 > "$acc/keys/bogus.id"
@@ -83,7 +96,7 @@ outside=$ACC_HTTP
 acc_cli key set "$(cat "$acc/keys/netkey.id")" --network 127.0.0.0/8
 acc_call netkey "$who" '{}'
 inside=$ACC_HTTP
-reason=$(acc_sql "select reason from audit where key_id = '$(cat "$acc/keys/netkey.id")' and outcome = 'refused' order by at desc limit 1")
+reason=$(acc_sql_until "refused by the rule key-networks" "select reason from audit where key_id = '$(cat "$acc/keys/netkey.id")' and outcome = 'refused' order by at desc limit 1")
 if [ "$outside" = 401 ] && [ "$inside" = 200 ] && [ "$reason" = "refused by the rule key-networks" ]; then
 	ok "12.1 a key used from a network it does not list is refused" "key with 10.0.0.0/8 from 127.0.0.1: HTTP $outside, as a wrong key; audit reason '$reason'; after key set --network 127.0.0.0/8: HTTP $inside"
 else
@@ -99,7 +112,7 @@ before=$ACC_HTTP
 acc_set access.tenant-networks 10.0.0.0/8 --tenant acc
 acc_call tenkey nopacs.v1.StorageService/ListStorages '{"tenant":"acc"}'
 after=$ACC_HTTP
-reason=$(acc_sql "select reason || ' / ' || tenant_name from audit where key_id = '$(cat "$acc/keys/tenkey.id")' and outcome = 'refused' order by at desc limit 1")
+reason=$(acc_sql_until "refused by the rule tenant-networks" "select reason || ' / ' || tenant_name from audit where key_id = '$(cat "$acc/keys/tenkey.id")' and outcome = 'refused' order by at desc limit 1")
 acc_unset access.tenant-networks --tenant acc
 acc_call tenkey nopacs.v1.StorageService/ListStorages '{"tenant":"acc"}'
 back=$ACC_HTTP
@@ -117,7 +130,7 @@ acc_call admin "$who" '{}'
 denied=$ACC_HTTP
 acc_cli whoami
 local_status=$ACC_STATUS
-reason=$(acc_sql "select reason || ' / ' || key_id || ' / ' || substr(remote_addr, 1, 10) from audit where outcome = 'refused' order by at desc limit 1")
+reason=$(acc_sql_until "refused by the rule installation-denied-networks" "select reason || ' / ' || key_id || ' / ' || substr(remote_addr, 1, 10) from audit where outcome = 'refused' order by at desc limit 1")
 acc_unset access.denied-networks
 acc_call admin "$who" '{}'
 if [ "$denied" = 401 ] && [ "$local_status" = 0 ] && [ "$reason" = "refused by the rule installation-denied-networks /  / 127.0.0.1:" ] && [ "$ACC_HTTP" = 200 ]; then

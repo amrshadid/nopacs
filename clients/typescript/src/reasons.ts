@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The words of `NopacsError.reason` the server names, one for each case it
  * distinguishes beyond its code.

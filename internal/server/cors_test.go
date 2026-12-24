@@ -119,7 +119,7 @@ func TestCORSPreflight(t *testing.T) {
 				t.Errorf("%s: %s is not an allowed method: %q", path, m, h.Get("Access-Control-Allow-Methods"))
 			}
 		}
-		for _, name := range []string{"authorization", "content-type", "connect-protocol-version", "connect-timeout-ms", "grpc-timeout", "x-grpc-web", "x-user-agent", "range", "if-range", "accept"} {
+		for _, name := range []string{"authorization", "content-type", "connect-protocol-version", "connect-timeout-ms", "grpc-timeout", "x-grpc-web", "x-user-agent", "range", "if-range", "accept", "nopacs-client-run"} {
 			if !hasToken(h.Get("Access-Control-Allow-Headers"), name) {
 				t.Errorf("%s: %s is not an allowed header: %q", path, name, h.Get("Access-Control-Allow-Headers"))
 			}

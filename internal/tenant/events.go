@@ -383,6 +383,10 @@ type StatusSnapshot struct {
 	// InProgress are the receptions that have not ended, one entry per
 	// step that has any, in the order of reception.States.
 	InProgress []StepCount
+	// FailedReceptions counts the receptions that failed and were neither
+	// retried nor discarded: the ones an operator has yet to answer. They
+	// are not in InProgress, which holds only receptions not ended.
+	FailedReceptions int64
 	// IncomingBytes are the bytes the tenant holds in the incoming area:
 	// the received bytes of each reception that has not ended, or that
 	// failed and was neither retried nor discarded, less what it

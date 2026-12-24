@@ -5,6 +5,7 @@ package servecmd
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -65,5 +66,30 @@ func TestCorrectionsStopAfterTheDrainNotWithTheReception(t *testing.T) {
 	}
 	if r.budget <= 0 || r.budget > afterDrainStopShare {
 		t.Errorf("the stop was given %v, want at most %v", r.budget, afterDrainStopShare)
+	}
+}
+
+// failingRunner is a runner whose stop fails, as one that did not end
+// within its bound does.
+type failingRunner struct{}
+
+// Start does nothing.
+func (failingRunner) Start(context.Context) error { return nil }
+
+// Stop fails.
+func (failingRunner) Stop(context.Context) error {
+	return errors.New("the stop did not end within its bound")
+}
+
+// TestNoteStopNotesAFailedStop guards what keeps a server's storages'
+// liveness records running when a step of its stop failed: noteStop sets
+// its flag on a stop that returned an error, and not on one that ended.
+func TestNoteStopNotesAFailedStop(t *testing.T) {
+	failed := &atomic.Bool{}
+	if err := (noteStop{r: runners{}, failed: failed}).Stop(context.Background()); err != nil || failed.Load() {
+		t.Fatalf("a stop that ended: %v, noted failed %v", err, failed.Load())
+	}
+	if err := (noteStop{r: failingRunner{}, failed: failed}).Stop(context.Background()); err == nil || !failed.Load() {
+		t.Fatalf("a stop that failed: %v, noted failed %v, want it noted", err, failed.Load())
 	}
 }

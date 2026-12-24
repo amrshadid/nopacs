@@ -13,13 +13,13 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// TestARepeatRefusedAfterARestartIsSaid guards the instances sent twice
-// after a server died mid-series, at a peer that refuses a repeat with 0111
+// TestARepeatHeldAfterARestartIsSaid guards the instances sent twice after
+// a server died mid-series, at a peer that answers a repeat with 0111
 // (duplicate SOP Instance, PS3.7 Annex C): every instance still reaches the
-// peer, each repeat and nothing else is listed refused with that status, so a
-// person can tell them from an instance the peer does not hold, and the job
-// ends partial.
-func TestARepeatRefusedAfterARestartIsSaid(t *testing.T) {
+// peer, each repeat and nothing else is listed as a warning with that status,
+// so a person can see which were sent twice, and the job ends done, since the
+// peer holds every instance.
+func TestARepeatHeldAfterARestartIsSaid(t *testing.T) {
 	f := newFixture(t)
 	// The peer answers nothing past its eightieth instance until the first
 	// server is dead, so the job cannot end before the crash, however slow
@@ -56,9 +56,12 @@ func TestARepeatRefusedAfterARestartIsSaid(t *testing.T) {
 	f.clock.add(Lease + time.Second)
 	j := f.waitJob(f.start(f.config()), job.ID, 30*time.Second, ended)
 
-	refusals := map[string]int32{}
+	warnings := map[string]int32{}
 	for _, fl := range f.failures(job.ID) {
-		refusals[fl.SOPInstanceUID] = fl.PeerStatus
+		if fl.Code != tenant.FailurePeerWarning {
+			t.Errorf("instance %s listed %s, want only warnings", fl.SOPInstanceUID, fl.Code)
+		}
+		warnings[fl.SOPInstanceUID] = fl.PeerStatus
 	}
 	peer.mu.Lock()
 	defer peer.mu.Unlock()
@@ -68,10 +71,10 @@ func TestARepeatRefusedAfterARestartIsSaid(t *testing.T) {
 		if n == 0 {
 			t.Errorf("instance %s never reached the peer", uid)
 		}
-		status, refused := refusals[uid]
-		if refused != (n > 1) || refused && status != int32(network.StatusDuplicateSOPInstance) {
-			t.Errorf("instance %s reached the peer %d times and is listed refused: %v, with %04X; want a repeat, and only one, listed with 0111", uid, n,
-				refused, status)
+		status, warned := warnings[uid]
+		if warned != (n > 1) || warned && status != int32(network.StatusDuplicateSOPInstance) {
+			t.Errorf("instance %s reached the peer %d times and is listed warned: %v, with %04X; want a repeat, and only one, listed with 0111", uid, n,
+				warned, status)
 		}
 		if n > 1 {
 			repeats++
@@ -80,8 +83,8 @@ func TestARepeatRefusedAfterARestartIsSaid(t *testing.T) {
 	if repeats == 0 || repeats > oneBatch {
 		t.Errorf("%d instances were sent twice, want at least one and no more than a batch (%d)", repeats, oneBatch)
 	}
-	if j.State != tenant.JobPartial || j.Counts.InstancesRefused != int64(repeats) || j.Counts.InstancesSent != int64(100-repeats) {
-		t.Errorf("job %s %+v, want partial with the %d repeats refused and the rest sent", j.State, j.Counts, repeats)
+	if j.State != tenant.JobDone || j.Counts.InstancesRefused != 0 || j.Counts.InstancesWarned != int64(repeats) || j.Counts.InstancesSent != int64(100-repeats) {
+		t.Errorf("job %s %+v, want done with the %d repeats warned and the rest sent", j.State, j.Counts, repeats)
 	}
 }
 

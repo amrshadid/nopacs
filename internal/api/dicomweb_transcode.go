@@ -83,7 +83,7 @@ func (x *webRequest) answerFor(ctx context.Context, sl *seriesLines, row instanc
 	if want.Accepts(ts) {
 		return answerStored, ts, ts, nil
 	}
-	line, err := sl.line(ctx, row.held.SOPInstanceUID)
+	line, err := sl.lineWithImage(ctx, row.held)
 	if err != nil {
 		return 0, "", "", err
 	}

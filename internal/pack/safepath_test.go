@@ -9,15 +9,12 @@ import (
 	"testing"
 )
 
-// TestSafeComponent guards the version-1 rules with the hard cases: Windows
-// reserved characters and device names (superscript forms and with an
+// TestSafeComponent guards the rules of versions 1 to 3 with the hard cases:
+// Windows reserved characters and device names (superscript forms and with an
 // extension), trailing dots and spaces, controls, separators, dot names,
-// empty, non-ASCII, and the length cut. A change to any expected value needs a
-// new SafePathVersion.
+// empty, non-ASCII, and the length cut. A package stored under one of those
+// versions is made again with them, so no expected value may ever change.
 func TestSafeComponent(t *testing.T) {
-	if SafePathVersion != 3 {
-		t.Fatalf("version %d: the table below is for version 3", SafePathVersion)
-	}
 	tests := []struct{ in, want string }{
 		{"", "_"},
 		{".", "_"},
@@ -55,13 +52,15 @@ func TestSafeComponent(t *testing.T) {
 		{strings.Repeat("a", 150) + ".dcm", strings.Repeat("a", 96) + ".dcm"},
 		{strings.Repeat("a", 100) + ".", strings.Repeat("a", 100)},
 	}
-	for _, tc := range tests {
-		got := SafeComponent(tc.in)
-		if got != tc.want {
-			t.Errorf("SafeComponent(%q) = %q, want %q", tc.in, got, tc.want)
-		}
-		if again := SafeComponent(got); again != got && !isDevice(got) {
-			t.Errorf("not idempotent: %q -> %q -> %q", tc.in, got, again)
+	for _, v := range []PathRules{1, 2, 3} {
+		for _, tc := range tests {
+			got := v.Component(tc.in)
+			if got != tc.want {
+				t.Errorf("version %d: Component(%q) = %q, want %q", v, tc.in, got, tc.want)
+			}
+			if again := v.Component(got); again != got && !isDevice(got) {
+				t.Errorf("version %d: not idempotent: %q -> %q -> %q", v, tc.in, got, again)
+			}
 		}
 	}
 }

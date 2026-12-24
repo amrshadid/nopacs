@@ -56,6 +56,14 @@ type IncomingTrace struct {
 	JoinedState reception.State
 	// Withdrawn says a purging delete cleared the row that kept the place.
 	Withdrawn bool
+	// Order is where the row that named the place stands in the order the
+	// database gave its writes, and DecidedOrder where the record's
+	// decision stands: a wall clock set back or ahead between two writes
+	// does not change it. Zero is unknown: a row written before the
+	// database kept the order, and DecidedOrder of a record not decided.
+	// A store need not order a received file no release put back, which no
+	// judgment compares by when it was made.
+	Order, DecidedOrder int64
 }
 
 // LetGo reports whether the trace shows that the bytes at its place were let
@@ -91,8 +99,11 @@ func (t IncomingTrace) awaitsCheck() bool {
 }
 
 // follows reports whether t came of the release r: a record made by the
-// check after it, or a record or received file made later than it. One made
-// at the same instant does not count, so a doubt keeps the file. Nor does a
+// check after it, or a record or received file made later than it. Later
+// is by the database's order when both writes have one, since a wall clock
+// set back or ahead between them dates one on the wrong side; by their
+// times otherwise, for rows written before the order was kept. One made at
+// the same instant does not count, so a doubt keeps the file. Nor does a
 // received file no release put back, whatever its time: it is the file as it
 // first came, and a clock set back between would date it after the release.
 // Nor does the record released itself, which such a clock may have decided
@@ -101,7 +112,20 @@ func (t IncomingTrace) follows(r IncomingTrace) bool {
 	if t.RecordID == r.RecordID {
 		return false
 	}
-	return t.ReleasedFrom == r.RecordID || ((t.RecordID != "" || t.Released) && t.Began.After(r.DecidedAt))
+	return t.ReleasedFrom == r.RecordID || ((t.RecordID != "" || t.Released) && later(t.Order, r.DecidedOrder, t.Began, r.DecidedAt))
+}
+
+// later reports whether the write of order a and time at came after the
+// one of order b and time bt: by order when both are known, by time
+// otherwise. Neither is later than itself. Across writes of both kinds it
+// is not transitive: a decision made before the order was kept is compared
+// by time, and a clock moved since may rank it against ordered writes
+// otherwise than their order ranks them, as every comparison did before.
+func later(a, b int64, at, bt time.Time) bool {
+	if a != 0 && b != 0 {
+		return a > b
+	}
+	return at.After(bt)
 }
 
 // IncomingVerdict is what the traces of one place say together.
@@ -137,7 +161,7 @@ func JudgeIncoming(traces []IncomingTrace) map[string]IncomingVerdict {
 			if !t.awaitsCheck() || slices.ContainsFunc(at, func(o IncomingTrace) bool { return o.follows(t) }) {
 				continue
 			}
-			if v.Release == nil || t.DecidedAt.After(v.Release.DecidedAt) {
+			if v.Release == nil || later(t.DecidedOrder, v.Release.DecidedOrder, t.DecidedAt, v.Release.DecidedAt) {
 				v.Release = &at[i]
 			}
 		}

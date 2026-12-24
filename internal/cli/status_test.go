@@ -91,3 +91,33 @@ func TestWatch(t *testing.T) {
 		t.Errorf("a negative count: %+v", res)
 	}
 }
+
+// TestTenantStatusSaysWhatIsWithheld guards "tenant status" for a key the
+// server withholds the totals from: the catalog line says they are
+// withheld and why, never "0 patients", and the storage's used and free
+// bytes read "withheld".
+func TestTenantStatusSaysWhatIsWithheld(t *testing.T) {
+	r := newArchiveRig(t)
+	r.fake.SetStatusCounts("lab1", &v1.TenantCounts{CountsWithheld: true})
+	r.fake.SetStorageStatus("lab1", "main", func(s *v1.StorageStatus) { s.UsedBytes, s.CountsWithheld = 0, true })
+	res := r.run("tenant", "status", "lab1")
+	if res.code != 0 || res.stderr != "" {
+		t.Fatalf("tenant status: %+v", res)
+	}
+	if got := field(res.stdout, "Catalog"); !strings.HasPrefix(got, "withheld: this key reads only de-identified data") {
+		t.Errorf("Catalog is %q:\n%s", got, res.stdout)
+	}
+	if line := lineOf(res.stdout, "main"); strings.Count(line, "withheld") != 2 {
+		t.Errorf("the storage's line is %q, want its used and free bytes withheld:\n%s", line, res.stdout)
+	}
+}
+
+// lineOf is the first line of out that starts with prefix, or "".
+func lineOf(out, prefix string) string {
+	for _, l := range strings.Split(out, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(l), prefix) {
+			return l
+		}
+	}
+	return ""
+}

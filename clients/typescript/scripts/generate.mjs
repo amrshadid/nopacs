@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
+
 // Makes the TypeScript code of the API contract, or checks that it is current.
 //
 // The contract is the proto files in api/proto. This script runs buf, with

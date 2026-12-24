@@ -21,8 +21,8 @@ func transferSetup(f *fakeserver.Server) {
 // asks the source, the target tenant, a reason and the move choice; the preview
 // says what it covers and whether the receiver de-identifies; the confirmation is a
 // word; and the transfer is shown with its step and how many instances are in each
-// state, and listed. The preview and the transfer both say that topics are not
-// carried.
+// state, and listed. The preview and the transfer both say that topics are
+// carried and dataset snapshots are not.
 func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 	r := newRig(t, 120, 40, transferSetup)
 	r.key("enter", "enter", "y")
@@ -48,7 +48,7 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 	r.expectRow("Through the receiver", "xfer")
 	r.expectRow("The receiver de-identifies", "no: archived as received")
 	r.expectRow("Instances it would refuse", "0")
-	r.expectRow("Topics", "not carried")
+	r.expectRow("Topics", "carried: the target's rows get the topics")
 	r.expectRow("Snapshots", "not carried")
 
 	r.key("c")
@@ -67,7 +67,7 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 	r.expectRow("As a", "copy")
 	r.expectRow("To tenant", "t001")
 	r.expectRow("Through", "xfer")
-	r.expectRow("Topics", "not carried")
+	r.expectRow("Topics", "carried: the target's rows get the topics")
 	r.expectRow("Snapshots", "not carried")
 	r.expectRow("Step", "○ listing")
 	r.expectWhole("0 of 0 instances found in the target")

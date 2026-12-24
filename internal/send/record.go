@@ -51,6 +51,8 @@ type result struct {
 const (
 	detailRefused       = "refused by the peer"
 	detailWarning       = "kept by the peer with a warning"
+	detailHeldByPeer    = "the peer already holds an instance under this UID and kept its own copy"
+	detailHeldEarlier   = "the peer already holds an instance under this UID and kept its own copy, which may be an earlier revision: this revision did not reach it"
 	detailClass         = "not accepted: SOP class"
 	detailSyntax        = "not accepted: transfer syntax"
 	detailUnaccounted   = "left unaccounted by the peer twice"
@@ -134,7 +136,10 @@ func (r *recorder) tally(in tenant.SeriesInstance, res result) {
 		}
 		b.Tallies[jobmeet.TallyTranscodedPrefix+res.transcodedTo]++
 	}
-	if res.revision >= tenant.MinReplacedRevision && (res.kind == resultSent || res.kind == resultWarned) {
+	// Every revision sent is named; the store keeps a first revision only
+	// for an instance ever corrected (tenant.JobProgress.Revisions), the
+	// one a later Duplicate answer is judged by (judgeRepeat).
+	if res.revision >= 1 && (res.kind == resultSent || res.kind == resultWarned) {
 		if b.Revisions == nil {
 			b.Revisions = map[string]int{}
 		}
@@ -147,6 +152,7 @@ func (r *recorder) tally(in tenant.SeriesInstance, res result) {
 		b.Tallies[jobmeet.TallySupersededDuringSend]++
 	}
 	if res.kind == resultWarned || res.kind == resultRefused {
+		countFailure(res.code)
 		b.Failures = append(b.Failures, tenant.JobFailure{SOPInstanceUID: in.SOPInstanceUID, Code: res.code, PeerStatus: res.status,
 			SOPClassUID: res.sopClass, TransferSyntaxUID: res.syntax, Detail: res.detail, Time: r.now()})
 	}

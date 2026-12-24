@@ -53,7 +53,9 @@ func (c *core) tenantQuota(ctx context.Context, st tenant.Store) *v1.TenantQuota
 // namedTenantQuota is tenantQuota for the tenant named name, read through
 // the registry: nil when the tenant's database is not open or serves no
 // data (fenced), as GetTenant answers such a tenant from the master alone.
-func (c *core) namedTenantQuota(ctx context.Context, name string) *v1.TenantQuota {
+// For a masked key its use is withheld as a status withholds it
+// (countsWithheld).
+func (c *core) namedTenantQuota(ctx context.Context, name string, masked bool) *v1.TenantQuota {
 	st, err := c.reg.Store(name)
 	if fault.KindOf(err) == fault.Precondition {
 		// A moved tenant's counts are still read; a fenced one serves none.
@@ -62,7 +64,11 @@ func (c *core) namedTenantQuota(ctx context.Context, name string) *v1.TenantQuot
 	if err != nil || st == nil {
 		return nil
 	}
-	return c.tenantQuota(ctx, st)
+	q := c.tenantQuota(ctx, st)
+	if masked && c.countsWithheld(ctx, st) {
+		withholdQuota(q)
+	}
+	return q
 }
 
 // quotaHeld returns the phrase of an import job of the tenant whose

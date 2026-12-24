@@ -23,7 +23,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/mediaset"
 	"github.com/amrshadid/nopacs/internal/query"
+	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
+	"github.com/amrshadid/nopacs/internal/receive/storedheader"
 	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -53,6 +55,29 @@ type CatalogReads interface {
 	InstanceSeriesPaths(ctx context.Context, uids []string) (map[string]label.Path, error)
 	CatalogSeries(ctx context.Context, path label.Path) (tenant.CatalogSeries, error)
 	Search(ctx context.Context, q tenant.SearchQuery) (tenant.SearchResult, error)
+	HeldInstance(ctx context.Context, path label.Path, sopInstanceUID string) (tenant.SeriesInstance, error)
+}
+
+// HeaderSource reads the data set of an instance from its own file, as its
+// series' metadata line would keep it, for an instance whose line omitted it
+// for its length (sidecar.MaxDataset): an enhanced multi-frame image's or a
+// key object's. A header past bound is a *header.TooLargeError, never a data
+// set cut.
+type HeaderSource interface {
+	Header(ctx context.Context, obj checkedread.Object, size, bound int64) ([]byte, error)
+}
+
+// storesHeaders is HeaderSource over the checked, failing-over reads of
+// checkedread.Stores.
+type storesHeaders struct{ s *checkedread.Stores }
+
+// StoresHeaders returns the HeaderSource that reads an instance's file
+// through s, checked and failing over to a replica as every other read does.
+func StoresHeaders(s *checkedread.Stores) HeaderSource { return storesHeaders{s} }
+
+// Header reads the header of the instance's file within bound.
+func (h storesHeaders) Header(ctx context.Context, obj checkedread.Object, size, bound int64) ([]byte, error) {
+	return storedheader.Dataset(ctx, h.s.Source(obj).Store(), obj.Key, size, bound)
 }
 
 // Computed makes the files an archive writes itself: the file-set's DICOMDIR,
@@ -65,6 +90,13 @@ type Computed struct {
 	// Source reads the series' metadata files, checked and failing over to a
 	// replica as every other read does.
 	Source Source
+	// Headers reads the header of an instance whose metadata line omitted its
+	// data set; nil leaves such an instance unindexed, and the package is
+	// refused with the reason.
+	Headers HeaderSource
+	// HeaderLimit returns receiver.header-limit, the most bytes one file's
+	// header is read as; nil is header.MaxHeader.
+	HeaderLimit func(ctx context.Context) (int64, error)
 }
 
 // Files returns the files of every part of the package made of members,
@@ -208,6 +240,14 @@ func (c Computed) addSeries(ctx context.Context, idx *mediaset.Index, p tenant.P
 	}
 	defer func() { _ = opened.Body.Close() }()
 	rd := sidecar.NewReader(opened.Body)
+	budget := int64(0)
+	if c.Headers != nil {
+		limit, err := c.headerLimit(ctx)
+		if err != nil {
+			return err
+		}
+		budget = max(limit, int64(header.MaxHeader))
+	}
 	for len(want) > 0 {
 		in, _, err := rd.Next()
 		switch {
@@ -226,16 +266,74 @@ func (c Computed) addSeries(ctx context.Context, idx *mediaset.Index, p tenant.P
 		if p.TransferSyntax == "" && in.SHA256 != m.SHA256.String() {
 			return fault.New(fault.DataLoss, "the series' metadata file is not what was archived")
 		}
-		if err := c.addRecord(idx, p, in, m); err != nil {
+		js := in.KeptDataset()
+		if len(js) == 0 && in.DatasetOmitted {
+			if js, err = c.fileHeader(ctx, cs, path, m, &budget); err != nil {
+				return err
+			}
+		}
+		if err := c.addRecord(idx, p, in, m, js); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// addRecord adds one instance's record.
-func (c Computed) addRecord(idx *mediaset.Index, p tenant.Package, in sidecar.Instance, m tenant.PackageMember) error {
-	js := in.KeptDataset()
+// headerLimit is receiver.header-limit, the most one file's header is read as.
+func (c Computed) headerLimit(ctx context.Context) (int64, error) {
+	if c.HeaderLimit == nil {
+		return header.MaxHeader, nil
+	}
+	return c.HeaderLimit(ctx)
+}
+
+// fileHeader reads the data set of a member whose metadata line omitted it
+// for its length (sidecar.MaxDataset) from the instance's file, within
+// receiver.header-limit and what is left of *budget, the most the headers of
+// one series are read as in all. The record's keys are all the DICOMDIR takes
+// of it (PS3.3 F.5), but they stand anywhere in the header, so it is read
+// whole. A header past the bound, a file that cannot answer, or no reader of
+// files is the refusal a header that cannot be indexed has always been; a
+// storage that does not answer is unavailable.
+func (c Computed) fileHeader(ctx context.Context, cs tenant.CatalogSeries, path label.Path, m tenant.PackageMember, budget *int64) ([]byte, error) {
+	tooLong := fault.New(fault.Precondition, "the header of an instance is too long to be kept in its series' metadata file, so the DICOMDIR cannot index it: ask for another layout")
+	if c.Headers == nil {
+		return nil, tooLong
+	}
+	if *budget <= 0 {
+		return nil, fault.New(fault.Precondition, "the headers of this series' instances that its metadata file leaves out together pass what a DICOMDIR is built from (the larger of receiver.header-limit and the reader's bound), so it cannot index them all: ask for another layout")
+	}
+	held, err := c.DB.HeldInstance(ctx, path, m.SOPInstanceUID)
+	if err != nil {
+		if fault.KindOf(err) == fault.NotFound {
+			return nil, fault.New(fault.DataLoss, "an instance of the package is no longer in the catalog")
+		}
+		return nil, err
+	}
+	limit, err := c.headerLimit(ctx)
+	if err != nil {
+		return nil, err
+	}
+	bound := min(limit, *budget)
+	js, err := c.Headers.Header(ctx, checkedread.InstanceObject(held, cs.SeriesUID, path), held.Size, bound)
+	var tooLarge *header.TooLargeError
+	switch {
+	case err == nil:
+		*budget -= int64(len(js))
+		return js, nil
+	case ctx.Err() != nil:
+		return nil, ctx.Err()
+	case errors.As(err, &tooLarge):
+		*budget -= bound
+		return nil, tooLong
+	case storedheader.Unreadable(err):
+		return nil, fault.New(fault.Precondition, "the header of an instance is too long to be kept in its series' metadata file and its file gives no header, so the DICOMDIR cannot index it: ask for another layout")
+	}
+	return nil, metadataFailure(err)
+}
+
+// addRecord adds one instance's record from js, its data set.
+func (c Computed) addRecord(idx *mediaset.Index, p tenant.Package, in sidecar.Instance, m tenant.PackageMember, js []byte) error {
 	if len(js) == 0 {
 		return fault.New(fault.Precondition, "the header of an instance is too long to be kept in its series' metadata file, so the DICOMDIR cannot index it: ask for another layout")
 	}

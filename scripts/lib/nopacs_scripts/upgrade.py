@@ -25,7 +25,13 @@ from nopacs_scripts.whole import HELD, Proof
 
 MASTER_ENV = "NOPACS_UPGRADE_MASTER"  # holds the master's address when it is a Postgres database
 TENANT_ENV = "NOPACS_UPGRADE_TENANT"  # the same for the tenant's
+SECOND_ENV = "NOPACS_UPGRADE_SECOND"  # the same for the second tenant's
 TENANT = "lab"
+SECOND = "lab2"  # the second tenant: a directory storage with a replica, and an S3 storage
+
+# The databases of an installation by the name this module reads them under:
+# the master, the first tenant's and the second's.
+DATABASES = ("master", "tenant", "second")
 
 
 def build_old(go, tag, where):
@@ -69,7 +75,6 @@ class SqliteDatabases:
 
     kind = "sqlite"
     master_args = ()
-    tenant_args = ()
     restore_args = ()
     rebuild = {}
 
@@ -77,7 +82,13 @@ class SqliteDatabases:
         self.p = p
 
     def path(self, which):
-        return os.path.join(self.p.data, "master.db") if which == "master" else self.p.catalog(TENANT)
+        if which == "master":
+            return os.path.join(self.p.data, "master.db")
+        return self.p.catalog(SECOND if which == "second" else TENANT)
+
+    def tenant_args_of(self, name):
+        """Nothing: a tenant's database is a file of the data directory."""
+        return ()
 
     def rows(self, which, sql):
         """The rows of a query as dictionaries, read only. A file whose
@@ -111,10 +122,10 @@ class SqliteDatabases:
         """Every table, index, view and trigger as SQLite holds its text."""
         return sorted((r["type"], r["name"], r["sql"] or "") for r in self.rows(which, "SELECT type, name, sql FROM sqlite_schema"))
 
-    def kill_in_migration(self, target):
+    def kill_in_migration(self, target, table=""):
         """Starts the server and kills it (SIGKILL) as soon as the tenant is
         seen at version target, while the next file is applied or about to
-        be. Returns what was seen."""
+        be; table is Postgres's alone. Returns what was seen."""
         db = sqlite3.connect(self.path("tenant"), timeout=30, isolation_level=None)
         try:
             self.p.start()
@@ -148,19 +159,23 @@ class PostgresDatabases:
 
     kind = "postgres"
     master_args = ("--master-env", MASTER_ENV)
-    tenant_args = ("--db-env", TENANT_ENV)
     restore_args = ("--scratch-schema", "rebuild")
     rebuild = {"scratchSchema": "rebuild"}
 
     def __init__(self, p, address, psql):
         self.p, self.command = p, shlex.split(psql)
         stem = "nopacs_upgrade_%d_%d" % (os.getpid(), time.time())
-        self.names = {"master": stem + "_master", "tenant": stem + "_tenant"}
+        self.names = {"master": stem + "_master", "tenant": stem + "_tenant", "second": stem + "_second"}
         base = urllib.parse.urlsplit(address)
-        for which, env in (("master", MASTER_ENV), ("tenant", TENANT_ENV)):
+        for which, env in (("master", MASTER_ENV), ("tenant", TENANT_ENV), ("second", SECOND_ENV)):
             os.environ[env] = urllib.parse.urlunsplit((base.scheme, base.netloc, "/" + self.names[which], base.query, ""))
             self.psql("postgres", "CREATE DATABASE " + self.names[which])
-        self.psql(self.names["tenant"], "CREATE SCHEMA rebuild")  # where a rebuild makes its shadow of the catalog
+        for which in ("tenant", "second"):
+            self.psql(self.names[which], "CREATE SCHEMA rebuild")  # where a rebuild makes its shadow of the catalog
+
+    def tenant_args_of(self, name):
+        """The environment variable that holds the address of the database a tenant is made on."""
+        return ("--db-env", SECOND_ENV if name == SECOND else TENANT_ENV)
 
     def psql(self, db, sql):
         r = subprocess.run([*self.command, "-X", "-d", db, "-v", "ON_ERROR_STOP=1", "-tAq", "-c", sql], capture_output=True, text=True, timeout=120)
@@ -198,20 +213,20 @@ class PostgresDatabases:
                 WHERE connamespace = 'public'::regnamespace
             UNION ALL SELECT 'view', viewname, definition FROM pg_views WHERE schemaname = 'public'"""))
 
-    def kill_in_migration(self, target):
-        """Starts the server while another session reads the table
-        corrections, so the file that adds columns to it stops half way, its
-        own new tables made and not committed, waiting for that session;
-        kills the server there (SIGKILL) and lets the session go. target is
-        the version before that file. Returns what was seen."""
+    def kill_in_migration(self, target, table):
+        """Starts the server while another session reads table, so the file
+        after version target, which alters it after a statement of its own,
+        stops half way, not committed, waiting for that session; kills the
+        server there (SIGKILL) and lets the session go. Returns what was
+        seen."""
         name = self.names["tenant"]
-        waiting = "SELECT count(*) AS n FROM pg_locks WHERE NOT granted AND relation = 'corrections'::regclass"
+        waiting = "SELECT count(*) AS n FROM pg_locks WHERE NOT granted AND relation = '%s'::regclass" % table
         reader = subprocess.Popen([*self.command, "-X", "-q", "-d", name, "-c", "SET application_name = 'nopacs_upgrade_reader'", "-c",
-                                   "BEGIN; LOCK TABLE corrections IN ACCESS SHARE MODE; SELECT pg_sleep(120)"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                   "BEGIN; LOCK TABLE %s IN ACCESS SHARE MODE; SELECT pg_sleep(120)" % table], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            self._until("SELECT count(*) AS n FROM pg_locks WHERE granted AND relation = 'corrections'::regclass", "the reading session took no lock")
+            self._until("SELECT count(*) AS n FROM pg_locks WHERE granted AND relation = '%s'::regclass" % table, "the reading session took no lock")
             self.p.start()
-            self._until(waiting, "no migration waited for the table corrections")
+            self._until(waiting, "no migration waited for the table %s" % table)
             at = self.p.version("tenant")
             self.p.kill9()
         finally:
@@ -219,7 +234,7 @@ class PostgresDatabases:
             reader.wait(60)
         if at != target:
             raise Failure("the file that waited follows version %d, not %d" % (at, target))
-        return "killed inside the file after version %d, its ALTER TABLE corrections waiting (pg_locks)" % at
+        return "killed inside the file after version %d, its ALTER TABLE %s waiting (pg_locks)" % (at, table)
 
     def _until(self, sql, why):
         """Waits until a query of the tenant's database counts one or more."""
@@ -246,7 +261,8 @@ class PostgresDatabases:
         and the schema a tenant's catalog is rebuilt in."""
         for name in self.names.values():
             self._remake(name)
-        self.psql(self.names["tenant"], "CREATE SCHEMA rebuild")
+        for which in ("tenant", "second"):
+            self.psql(self.names[which], "CREATE SCHEMA rebuild")
 
     def drop(self):
         for name in self.names.values():
@@ -313,11 +329,11 @@ class Installation(Proof):
 
     def m(self, *args):
         if args[:2] == ("tenant", "create"):
-            args = (*args, *self.db.tenant_args)
+            args = (*args, *self.db.tenant_args_of(args[2]))
         return super().m(*args)
 
     def held(self, tenant=TENANT, data=None):
-        return self.db.rows("tenant", HELD.replace("lower(hex(coalesce(i.archived_sha256, i.sha256)))",
+        return self.db.rows("second" if tenant == SECOND else "tenant", HELD.replace("lower(hex(coalesce(i.archived_sha256, i.sha256)))",
                                                    "encode(coalesce(i.archived_sha256, i.sha256), 'hex')" if self.db.kind == "postgres"
                                                    else "lower(hex(coalesce(i.archived_sha256, i.sha256)))"))
 
@@ -327,14 +343,15 @@ class Installation(Proof):
         return self.db.rows(which, "SELECT max(version) AS v FROM schema_migrations")[0]["v"]
 
     def versions(self):
-        return self.version("master"), self.version("tenant")
+        """The version of the master, of the first tenant and of the second."""
+        return tuple(self.version(which) for which in DATABASES)
 
     def rows(self, columns=None):
         """Every row of both databases, as {(database, table): (columns,
         Counter of rows)}; with columns, an earlier answer, each table's rows
         in the columns it had then, None for a table or a column gone."""
         out = {}
-        for which in ("master", "tenant"):
+        for which in DATABASES:
             tables = self.db.tables(which)
             for name in sorted(tables) if columns is None else [t for w, t in columns if w == which]:
                 cols = tables.get(name) if columns is None else columns[which, name][0]

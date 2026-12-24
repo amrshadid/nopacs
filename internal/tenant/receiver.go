@@ -3,7 +3,6 @@
 package tenant
 
 import (
-	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/fault"
-	"github.com/amrshadid/nopacs/internal/master"
 )
 
 // ReceiverType is a receiver's type. Its text is what a store keeps.
@@ -124,6 +122,14 @@ type Receiver struct {
 	// (EffectiveDeface). The API sets it with each change of the mode,
 	// cleared when the caller is anyone else.
 	DefaceByInstallation bool
+	// JoinArchived says a file holding this tenant's archived, de-identified
+	// study UID joins that study, keeping the archive's UIDs it names
+	// (receive's join), in place of being filed as a new study; only on a
+	// receiver that de-identifies (validateJoin).
+	JoinArchived bool
+	// JoinUnknown is what a receiver with JoinArchived does with a file it
+	// cannot join.
+	JoinUnknown JoinUnknownMode
 	// Created is when it was added; Updated when it last changed.
 	Created, Updated time.Time
 	// IfUpdated, in a change given to ApplyReceiver, when not zero, is the
@@ -131,169 +137,6 @@ type Receiver struct {
 	// stored receiver still has it. A field of its own, never Updated, so a
 	// caller that changes a receiver it read is not held to that read unasked.
 	IfUpdated time.Time
-}
-
-// DIMSEReceiver is a DICOM listener's configuration.
-type DIMSEReceiver struct {
-	// Port is the TCP port, 1 to 65535.
-	Port int
-	// BindAddress is the server's address it listens on, empty for the
-	// installation's default.
-	BindAddress string
-	// AETitle is the AE title a caller must call.
-	AETitle string
-	// AnyCaller admits every caller; when false, Callers lists those
-	// admitted, and an empty list admits nobody.
-	AnyCaller bool
-	// Callers are the rules a caller must match one of.
-	Callers []CallerRule
-	// TLS is where its certificate and key are, nil for no TLS.
-	TLS *ReceiverTLS
-	// SOPClasses are the SOP Class UIDs it accepts, empty for the server's
-	// default set.
-	SOPClasses []string
-	// TransferSyntaxes are the Transfer Syntax UIDs it accepts, empty for
-	// the server's default set.
-	TransferSyntaxes []string
-	// AcceptUnknownClasses also takes a C-STORE of a SOP class the standard
-	// as this version knows it does not hold: a private one, such as a
-	// vendor's raw data, or a storage class of a later edition. False, the
-	// default, refuses the presentation context, so what the archive cannot
-	// name is taken only where a person said so.
-	AcceptUnknownClasses bool
-	// AcceptUnknownSyntaxes also takes a storage context in a transfer
-	// syntax the standard as this version knows it does not hold, a
-	// vendor's private one. The bytes are kept as sent; no such file is ever
-	// de-identified, since how it is encoded is not known. False, the
-	// default, refuses the syntax.
-	AcceptUnknownSyntaxes bool
-	// QueryRetrieve is the Query/Retrieve service it answers for the
-	// tenant (receiver_qr.go), nil for none: without it no Query/Retrieve
-	// context is negotiated, as before the service existed.
-	QueryRetrieve *QueryRetrieve
-	// Commitment is the Storage Commitment service it answers
-	// (receiver_commitment.go), nil for none: without it the Storage
-	// Commitment Push Model is not negotiated.
-	Commitment *Commitment
-	// Worklist is the Modality Worklist and MPPS services it answers
-	// (receiver_worklist.go), nil for none: without it neither SOP class is
-	// negotiated.
-	Worklist *Worklist
-	// Rejections is the rule for rejection notes it applies
-	// (receiver_rejection.go), nil for none: a note is then archived as an
-	// ordinary document.
-	Rejections *RejectionPolicy
-}
-
-// STOWReceiver is the configuration of a receiver that takes instances
-// stored over HTTP (PS3.18 10.5). It is closed by default: a request is
-// taken only from a key it lists, and that key must also hold writer or
-// more on the tenant, which the request's check asks before anything else.
-type STOWReceiver struct {
-	// Keys are the ids of the keys whose requests it takes; an empty list
-	// takes none. A key is listed by at most one stow receiver of a
-	// tenant, so which receiver a request comes to is never a choice. The
-	// route also takes a key rotated from one listed (the master holds the
-	// line of rotations, master.FindRotatedFrom); Accepts asks only the
-	// list.
-	Keys []string
-	// MaxRequestBytes is the largest request body it reads, from 1024 to
-	// 2^40; each part is also bounded by the receiver's MaxFileBytes.
-	MaxRequestBytes int64
-	// Rejections is the rule for rejection notes stored through it, as
-	// DIMSEReceiver.Rejections; its callers are key ids or "@CIDR".
-	Rejections *RejectionPolicy
-}
-
-// Accepts reports whether the receiver takes a request made with the key
-// whose id is keyID. An empty id, the local operator's, is never listed.
-func (s STOWReceiver) Accepts(keyID string) bool {
-	return keyID != "" && slices.Contains(s.Keys, keyID)
-}
-
-// isZero reports whether s holds nothing, as a receiver of another type
-// keeps it.
-func (s STOWReceiver) isZero() bool {
-	return len(s.Keys) == 0 && s.MaxRequestBytes == 0 && s.Rejections == nil
-}
-
-func (s STOWReceiver) validate() error {
-	if len(s.Keys) > MaxSTOWKeys {
-		return invalid("a stow receiver lists at most 256 keys")
-	}
-	seen := make(map[string]bool, len(s.Keys))
-	for _, k := range s.Keys {
-		if err := validateKeyID(k); err != nil {
-			return err
-		}
-		if seen[k] {
-			return invalid("a stow receiver lists each key once")
-		}
-		seen[k] = true
-	}
-	if s.MaxRequestBytes < MinMaxRequestBytes || s.MaxRequestBytes > MaxMaxRequestBytes {
-		return invalid("a largest request is 1024 to 2^40 bytes")
-	}
-	if s.Rejections != nil {
-		return s.Rejections.validate(ReceiverSTOW)
-	}
-	return nil
-}
-
-// validateKeyID refuses what cannot be a key's id (master.ValidateKeyRef),
-// a whole key included, so a key pasted in place of its id is never kept
-// in a receiver's configuration and never repeated in the error.
-func validateKeyID(id string) error {
-	if err := master.ValidateKeyRef("key id", id); err != nil {
-		return invalid(fault.Message(err))
-	}
-	return nil
-}
-
-// CallerRule admits callers by calling AE title, address range, or both,
-// and, for a Query/Retrieve block only, by client certificate.
-type CallerRule struct {
-	// CallingAETitle is the AE title a caller must give, empty for any.
-	CallingAETitle string
-	// AddressRange is a range in CIDR form with its host bits zero, empty
-	// for any address.
-	AddressRange string
-	// CertificateSHA256 is the SHA-256 of the DER of the certificate the
-	// caller must present over TLS, the leaf of a chain the receiver
-	// verified against its client CA file, in lowercase hexadecimal; empty
-	// for none. Only a Query/Retrieve block's rule names one: an AE title
-	// is a label any program may send, a certificate is proof.
-	CertificateSHA256 string
-}
-
-// Admits reports whether the receiver admits a caller that gives the
-// Calling AE Title aeTitle from addr (receiver.proto, allowed_callers):
-// every caller when it says any caller; otherwise a caller that matches at
-// least one rule, where a rule matches when each part it names matches (the
-// title compared exactly, case and spaces included, since PS3.8 9.3.2 makes
-// it a fixed field the caller fills; the address inside the range). An
-// empty list admits nobody, so a receiver is closed until a person lists a
-// caller, and an address that is not valid matches no range. An IPv4
-// address carried as IPv6 (::ffff:a.b.c.d, as a listener on both families
-// sees an IPv4 caller) is compared as the IPv4 address it is.
-func (d DIMSEReceiver) Admits(aeTitle string, addr netip.Addr) bool {
-	if d.AnyCaller {
-		return true
-	}
-	addr = addr.Unmap().WithZone("")
-	for _, rule := range d.Callers {
-		if rule.CallingAETitle != "" && rule.CallingAETitle != aeTitle {
-			continue
-		}
-		if rule.AddressRange != "" {
-			p, err := netip.ParsePrefix(rule.AddressRange)
-			if err != nil || !addr.IsValid() || !p.Contains(addr) {
-				continue
-			}
-		}
-		return true
-	}
-	return false
 }
 
 // ReceiverTLS names the files of a receiver's certificate and key in the
@@ -305,7 +148,7 @@ type ReceiverTLS struct {
 	// PrivateKeyFile is the private key's file name.
 	PrivateKeyFile string
 	// ClientCAFile is the file of the CA certificates a caller's
-	// certificate is verified against (mutual TLS, PS3.15 B.9), empty for
+	// certificate is verified against (mutual TLS), empty for
 	// none: a caller then presents none that counts. A caller without a
 	// certificate is still served what a rule without one admits (a
 	// modality storing), so storing callers need not have one.
@@ -350,8 +193,8 @@ const (
 )
 
 // maxReceiverFieldCount is how many fields a receiver has that a change
-// can name (FieldImporter and FieldDeface among them).
-const maxReceiverFieldCount = 31
+// can name (FieldImporter, FieldDeface and the join fields among them).
+const maxReceiverFieldCount = 33
 
 // NamespaceChanges reports whether a change from stored to next moves the
 // receiver to another namespace. A store refuses such a change, with
@@ -446,6 +289,9 @@ func (r Receiver) Validate() error {
 	if err := validateDeface("receiver.deface", r.Deface); err != nil {
 		return err
 	}
+	if err := r.validateJoin(); err != nil {
+		return err
+	}
 	if r.Naming != nil {
 		// An import receiver's rule may also use the parts its layout
 		// and map give (GivenParts); a part neither the rule's pattern nor
@@ -498,97 +344,6 @@ func (r Receiver) Validate() error {
 	return invalid("a receiver's type is dimse, stow, import or job")
 }
 
-// isZero reports whether d holds nothing, as a receiver of another type
-// keeps it.
-func (d DIMSEReceiver) isZero() bool {
-	return d.Port == 0 && d.BindAddress == "" && d.AETitle == "" && !d.AnyCaller && len(d.Callers) == 0 &&
-		d.TLS == nil && len(d.SOPClasses) == 0 && len(d.TransferSyntaxes) == 0 && d.QueryRetrieve == nil &&
-		d.Commitment == nil && d.Worklist == nil && d.Rejections == nil && !d.AcceptUnknownClasses && !d.AcceptUnknownSyntaxes
-}
-
-func (d DIMSEReceiver) validate() error {
-	if d.Port < 1 || d.Port > 65535 {
-		return invalid("a port is 1 to 65535")
-	}
-	if d.BindAddress != "" {
-		a, err := netip.ParseAddr(d.BindAddress)
-		if err != nil || a.Zone() != "" || a.String() != d.BindAddress {
-			return invalid("a bind address is an IPv4 address in dotted form or an IPv6 address in the form of RFC 5952, without a zone")
-		}
-		if a.Is4In6() {
-			// One address, two spellings: kept in its IPv4 form only, so
-			// the clash rule sees one address.
-			return invalid("an IPv4-mapped IPv6 address is written in its IPv4 form, such as 192.0.2.1")
-		}
-	}
-	if err := ValidateAETitle(d.AETitle); err != nil {
-		return err
-	}
-	if d.AnyCaller && len(d.Callers) > 0 {
-		return invalid("a receiver admits any caller or the callers it lists, not both")
-	}
-	if err := validateCallerRules(d.Callers, false); err != nil {
-		return err
-	}
-	if d.TLS != nil {
-		files := []string{d.TLS.CertificateFile, d.TLS.PrivateKeyFile}
-		if d.TLS.ClientCAFile != "" {
-			files = append(files, d.TLS.ClientCAFile)
-		}
-		for _, f := range files {
-			if f == "" || len(f) > MaxTLSFileLength || f[0] == '.' || !allBytes(f, pathByte) {
-				return invalid("a TLS file's name is 1 to 255 of A-Z, a-z, 0-9, ., _ and -, not starting with a dot")
-			}
-		}
-	}
-	if q := d.QueryRetrieve; q != nil {
-		if err := q.validate(); err != nil {
-			return err
-		}
-		if err := q.validateOn(d.TLS); err != nil {
-			return err
-		}
-	}
-	if c := d.Commitment; c != nil {
-		if err := c.validate(); err != nil {
-			return err
-		}
-		if err := c.validateOn(d.TLS); err != nil {
-			return err
-		}
-	}
-	if w := d.Worklist; w != nil {
-		if err := w.validate(); err != nil {
-			return err
-		}
-		if err := w.validateOn(d.TLS); err != nil {
-			return err
-		}
-	}
-	if p := d.Rejections; p != nil {
-		if err := p.validate(ReceiverDIMSE); err != nil {
-			return err
-		}
-	}
-	if len(d.SOPClasses) > MaxSOPClasses {
-		return invalid("a receiver accepts at most 512 SOP classes")
-	}
-	for _, u := range d.SOPClasses {
-		if err := validateUID("SOP Class UID", u); err != nil {
-			return err
-		}
-	}
-	if len(d.TransferSyntaxes) > MaxTransferSyns {
-		return invalid("a receiver accepts at most 64 transfer syntaxes")
-	}
-	for _, u := range d.TransferSyntaxes {
-		if err := validateUID("Transfer Syntax UID", u); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // CheckRuleSet returns an error unless the receiver may run rs: a rule set
 // of its own (rs.Validate), and an archive rule that names a profile only
 // while the receiver de-identifies, a precondition failure otherwise. The
@@ -638,184 +393,4 @@ func (r Receiver) CheckRuleSet(rs RuleSet) error {
 		}
 	}
 	return nil
-}
-
-// ApplyReceiver returns stored with the fields named set to their values in
-// change, checked by the contract's rules of a partial change and then as a
-// whole. A driver calls it inside its transaction with the row it read.
-func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, error) {
-	if len(fields) == 0 {
-		return stored, invalid("a change of a receiver names at least one field")
-	}
-	if len(fields) > maxReceiverFieldCount {
-		return stored, invalid("a change of a receiver names each field once")
-	}
-	if err := CheckUpdated("receiver", change.IfUpdated, stored.Updated); err != nil {
-		return stored, err
-	}
-	out := stored
-	out.DIMSE.Callers = slices.Clone(stored.DIMSE.Callers)
-	out.DIMSE.SOPClasses = slices.Clone(stored.DIMSE.SOPClasses)
-	out.DIMSE.TransferSyntaxes = slices.Clone(stored.DIMSE.TransferSyntaxes)
-	out.DIMSE.QueryRetrieve = stored.DIMSE.QueryRetrieve.Clone()
-	out.DIMSE.Commitment = stored.DIMSE.Commitment.Clone()
-	out.DIMSE.Worklist = stored.DIMSE.Worklist.Clone()
-	out.DIMSE.Rejections = stored.DIMSE.Rejections.Clone()
-	out.STOW.Keys = slices.Clone(stored.STOW.Keys)
-	out.STOW.Rejections = stored.STOW.Rejections.Clone()
-	out.ForwardTo = slices.Clone(stored.ForwardTo)
-	out.Routing = stored.Routing.Clone()
-	out.Import = cloneImport(stored.Import)
-	if stored.DIMSE.TLS != nil {
-		t := *stored.DIMSE.TLS
-		out.DIMSE.TLS = &t
-	}
-	if stored.Naming != nil {
-		n := *stored.Naming
-		out.Naming = &n
-	}
-	tlsPart := func() *ReceiverTLS {
-		if out.DIMSE.TLS == nil {
-			out.DIMSE.TLS = &ReceiverTLS{}
-		}
-		return out.DIMSE.TLS
-	}
-	for _, f := range fields {
-		if typ, _, typed := strings.Cut(string(f), "."); typed && ReceiverType(typ) != stored.Type {
-			return stored, invalid("a change of a " + string(stored.Type) + " receiver names a field of another type: " + strconv.Quote(string(f)))
-		}
-		switch f {
-		case FieldEnabled:
-			out.Enabled = change.Enabled
-		case FieldStorage:
-			out.Storage = change.Storage
-		case FieldNaming:
-			out.Naming = nil
-			if change.Naming != nil {
-				n := *change.Naming
-				out.Naming = &n
-			}
-		case FieldNamespace:
-			out.Namespace = change.Namespace
-		case FieldQuietPeriod:
-			out.QuietPeriod = change.QuietPeriod
-		case FieldMaxOpenTime:
-			out.MaxOpenTime = change.MaxOpenTime
-		case FieldMaxFileBytes:
-			out.MaxFileBytes = change.MaxFileBytes
-		case FieldDIMSEPort:
-			out.DIMSE.Port = change.DIMSE.Port
-		case FieldDIMSEBindAddress:
-			out.DIMSE.BindAddress = change.DIMSE.BindAddress
-		case FieldDIMSEAETitle:
-			out.DIMSE.AETitle = change.DIMSE.AETitle
-		case FieldDIMSECallers:
-			out.DIMSE.AnyCaller = false
-			out.DIMSE.Callers = slices.Clone(change.DIMSE.Callers)
-		case FieldDIMSEAnyCaller:
-			if !change.DIMSE.AnyCaller {
-				return stored, invalid("any_caller, when named, is true")
-			}
-			out.DIMSE.AnyCaller, out.DIMSE.Callers = true, nil
-		case FieldDIMSETLS:
-			out.DIMSE.TLS = nil
-			if change.DIMSE.TLS != nil {
-				t := *change.DIMSE.TLS
-				out.DIMSE.TLS = &t
-			}
-		case FieldDIMSETLSCert:
-			cert := ""
-			if change.DIMSE.TLS != nil {
-				cert = change.DIMSE.TLS.CertificateFile
-			}
-			tlsPart().CertificateFile = cert
-		case FieldDIMSETLSKey:
-			key := ""
-			if change.DIMSE.TLS != nil {
-				key = change.DIMSE.TLS.PrivateKeyFile
-			}
-			tlsPart().PrivateKeyFile = key
-		case FieldDIMSETLSClientCA:
-			ca := ""
-			if change.DIMSE.TLS != nil {
-				ca = change.DIMSE.TLS.ClientCAFile
-			}
-			tlsPart().ClientCAFile = ca
-		case FieldDIMSESOPClasses:
-			out.DIMSE.SOPClasses = slices.Clone(change.DIMSE.SOPClasses)
-		case FieldDIMSESyntaxes:
-			out.DIMSE.TransferSyntaxes = slices.Clone(change.DIMSE.TransferSyntaxes)
-		case FieldDIMSEUnknownClasses:
-			out.DIMSE.AcceptUnknownClasses = change.DIMSE.AcceptUnknownClasses
-		case FieldDIMSEUnknownSyntaxes:
-			out.DIMSE.AcceptUnknownSyntaxes = change.DIMSE.AcceptUnknownSyntaxes
-		case FieldDIMSEQueryRetrieve:
-			out.DIMSE.QueryRetrieve = change.DIMSE.QueryRetrieve.Clone()
-		case FieldDIMSECommitment:
-			out.DIMSE.Commitment = change.DIMSE.Commitment.Clone()
-		case FieldDIMSEWorklist:
-			out.DIMSE.Worklist = change.DIMSE.Worklist.Clone()
-		case FieldDIMSERejections:
-			out.DIMSE.Rejections = change.DIMSE.Rejections.Clone()
-		case FieldSTOWRejections:
-			out.STOW.Rejections = change.STOW.Rejections.Clone()
-		case FieldSTOWKeys:
-			out.STOW.Keys = slices.Clone(change.STOW.Keys)
-		case FieldSTOWMaxRequest:
-			out.STOW.MaxRequestBytes = change.STOW.MaxRequestBytes
-		case FieldForwardTo:
-			out.ForwardTo = slices.Clone(change.ForwardTo)
-		case FieldDeidentification:
-			out.Profile = change.Profile
-		case FieldDeface:
-			out.Deface, out.DefaceByInstallation = change.Deface, change.DefaceByInstallation
-		case FieldImporter:
-			if stored.Type != ReceiverImport {
-				return stored, invalid("a change of a " + string(stored.Type) + " receiver names a field of another type: " + strconv.Quote(string(f)))
-			}
-			out.Import = cloneImport(change.Import)
-		default:
-			return stored, invalid("a change of a receiver names a field it does not have: " + strconv.Quote(string(f)))
-		}
-	}
-	if err := out.Validate(); err != nil {
-		return stored, err
-	}
-	return out, nil
-}
-
-// ReceiversClash reports whether two receivers of one tenant would contend
-// for what only one may have. Two stow receivers clash when they list a key
-// in common, since a request names no receiver and is taken by the one
-// receiver that lists its key. Two DIMSE receivers clash when they would
-// contend for one port at the operating system: on the same port, two bind
-// addresses clash when they are equal, when either is empty (every
-// address), when either is "::" (every IPv6 address, and on a dual-stack
-// system every IPv4 address too, so the rule is the strict one), and when
-// either is "0.0.0.0" and the other is an IPv4 address (every IPv4
-// address). A specific IPv4 and a specific IPv6 address do not clash.
-// IPv4-mapped IPv6 addresses are refused by Validate, so each address has
-// one spelling here.
-func ReceiversClash(a, b Receiver) bool {
-	if a.Type == ReceiverSTOW && b.Type == ReceiverSTOW {
-		return slices.ContainsFunc(a.STOW.Keys, func(k string) bool { return slices.Contains(b.STOW.Keys, k) })
-	}
-	if a.Type != ReceiverDIMSE || b.Type != ReceiverDIMSE || a.DIMSE.Port != b.DIMSE.Port {
-		return false
-	}
-	x, y := a.DIMSE.BindAddress, b.DIMSE.BindAddress
-	if x == "" || y == "" || x == y || x == "::" || y == "::" {
-		return true
-	}
-	ipv4 := func(s string) bool { ad, err := netip.ParseAddr(s); return err == nil && ad.Is4() }
-	return (x == "0.0.0.0" && ipv4(y)) || (y == "0.0.0.0" && ipv4(x))
-}
-
-// ClashError is the refusal of a receiver that clashes with other
-// (ReceiversClash), in the words of what the two contend for.
-func ClashError(other Receiver) error {
-	if other.Type == ReceiverSTOW {
-		return Precondition("the receiver " + other.Name + " already takes requests from one of these keys; a key is listed by one stow receiver of a tenant")
-	}
-	return Precondition("the receiver " + other.Name + " listens on the same port and an overlapping address")
 }

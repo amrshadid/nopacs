@@ -180,6 +180,25 @@ func (e *Engine) Replace(ctx context.Context, r ReplaceRequest) (tenant.Correcti
 	// So does its search row, from the data set the line keeps once written.
 	cc := tenant.CorrectionCommit{ID: c.ID, Manifests: map[string]tenant.SHA256{seriesUID: meta.after}, Replaced: &replaced,
 		ReplacedSearch: search.ExtractInstanceJSON(line.KeptDataset())}
+	if len(line.Dataset) > 0 && line.KeptDataset() == nil {
+		// The line holds the whole data set but the file keeps none of it
+		// (past sidecar.MaxDataset): the row is read from what it holds.
+		cc.ReplacedSearch = search.ExtractInstanceJSON(line.Dataset)
+	} else if line.DatasetOmitted {
+		// The line holds none of the data set: the row is read from the new
+		// file, as an edit's is.
+		bound, err := e.headerBound(ctx)
+		if err != nil {
+			return abandon(reasonStorage, err)
+		}
+		raw, err := json.Marshal(line)
+		if err != nil {
+			return abandon(reasonStorage, fault.Wrap(fault.Internal, err, "the new revision's line cannot be made"))
+		}
+		if cc.ReplacedSearch, _, err = instanceRowOf(ctx, st, raw, bound); err != nil {
+			return abandon(reasonStorage, err)
+		}
+	}
 	if !meta.metadata.IsZero() {
 		cc.Sidecars = map[string]tenant.SHA256{seriesUID: meta.metadata}
 	}

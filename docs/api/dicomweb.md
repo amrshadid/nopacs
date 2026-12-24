@@ -24,6 +24,43 @@ Search answers come from the catalog, and the metadata from files kept beside ea
 series; retrieved instances are sent as they are stored and compared with their SHA-256
 as they go out.
 
+## Signing in from another library
+
+The key goes in the `Authorization` header as a bearer token (RFC 6750 2.1),
+on every request, whatever library makes it. A key in the query string
+(`?access_token=...`) is **not read**: the request then carries no key and is
+refused with `401`, since a URL is kept in logs and histories. A browser page
+cannot keep a key safe; see [using a viewer](#using-a-viewer).
+
+With [dicomweb-client](https://github.com/ImagingDataCommons/dicomweb-client)
+for Python (`pip install dicomweb-client`), the header goes in `headers`:
+
+```python
+import os
+from dicomweb_client.api import DICOMwebClient
+
+client = DICOMwebClient(
+    url="https://archive.example.org:8443/tenants/lab1/dicom-web",
+    headers={"Authorization": "Bearer " + os.environ["NOPACS_KEY"]},
+)
+for study in client.search_for_studies(search_filters={"ModalitiesInStudy": "CT"}):
+    print(study["0020000D"]["Value"][0])
+```
+
+With `fetch`, in Node or a browser behind your own server:
+
+```js
+const root = "https://archive.example.org:8443/tenants/lab1/dicom-web";
+const headers = { Authorization: `Bearer ${process.env.NOPACS_KEY}`, Accept: "application/dicom+json" };
+const res = await fetch(`${root}/studies?ModalitiesInStudy=CT`, { headers });
+if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+for (const study of await res.json()) console.log(study["0020000D"].Value[0]);
+```
+
+The same header works for retrieving (`GET .../studies/<uid>`) and, with a
+writer key a STOW-RS receiver lists, for storing. A search that matches nothing
+answers `200` with `[]`, never `204` (PS3.18, CP-2473).
+
 ## When a store is turned away
 
 A store the archive cannot take now is answered `503` with `Retry-After: 60` and a
@@ -43,6 +80,12 @@ in plain words (none holds a name or an identifier):
 A sender that waits out every `503` keeps working as before; the
 [store helpers](clients.md#storing-files) of the Python and TypeScript clients
 stop at once on the first two, since waiting cannot help.
+
+A receiver that [joins results to their study](../use/receiving.md#results-that-join-their-study)
+also answers `503` with `Retry-After: 60` after reading the request, when every
+refused part was refused because the tenant's database could not be read: each
+part carries Failure Reason A700 in the response body, and no
+`Nopacs-Refusal-Reason` is sent. The client sends the request again.
 
 ## What a search matches
 
@@ -115,11 +158,14 @@ window, then color converted to RGB):
   the same status: a masked key is answered every picture of an instance archived
   as received, and of a series or study that holds one, as not held (`404`), the
   same as a UID the tenant never held.
-- **A masked key is drawn only pixels known clean.** A picture shows any text
-  burned into the pixels, which no header rule removes (PS3.15 E.3.1), so a
-  rendered picture or thumbnail of an instance, a frame or a series is refused a
-  masked key with `403`, the body naming the reason and what an administrator can
-  do, and audited as refused, when the instance:
+- **A masked key is given only pixels known clean.** A picture shows any text
+  burned into the pixels, which no header rule removes (PS3.15 E.3.1), and a slice
+  of a head shows the face (PS3.15 E.3.2). So every resource that holds an
+  instance's pixels (a rendered picture or thumbnail of an instance, a frame or a
+  series; the retrieve of an instance, a series or a study; its frames, decoded or
+  as stored; its bulk data) is refused a masked key with `403`, the body naming the
+  reason and what an administrator can do, and audited as refused, when the
+  instance:
   - was let through at risk of burned-in text by a pixel rule that accepted it as
     received, or its de-identifying profile version cannot be told;
   - has an archived header at risk by the judgment a reception holds images by:
@@ -129,13 +175,37 @@ window, then color converted to RGB):
   - has an Image Type (0008,0008) that names a screen save, a screen capture, a
     dose page or a report (`SCREEN SAVE`, `SCREEN CAPTURE`, `DOSE INFO`,
     `DOSE REPORT`, `REPORT`), without Burned In Annotation NO. This is stricter
-    than reception, which archives and sends such images as before.
+    than reception, which archives and sends such images as before;
+  - is an MR or CT image that may show a face (Body Part Examined names the head
+    or the neck, or no part), or a rendering of a head, whose record holds no
+    defacing (code 113102), unless an administrator of the installation set
+    `deface.masked-pictures` for the tenant;
+  - has an archived header that cannot be read to judge it.
 
-  An image a redact pixel rule or a pixel template filled records Burned In
-  Annotation NO and is drawn; one a detector filled keeps its header as received
-  and is not. An MR or CT image of its scanner, a `DERIVED\SECONDARY`
-  reconstruction among them, is drawn. A key that is not masked is drawn every
-  picture its grant allows.
+  The resources that hand out the pixels as stored (the retrieve, the frames and
+  the bulk data, not a picture) are also refused for an instance whose archived
+  header keeps an overlay: Overlay Data (60xx,3000), or an overlay embedded in the
+  samples' unused bits (Overlay Bits Allocated (60xx,0100) above 1, or Overlay Bit
+  Position (60xx,0102) not 0). An overlay can hold text a device drew (PS3.3
+  C.9.2). They are refused too for an instance that holds an Icon Image Sequence
+  (0088,0200), a small copy of an image, anywhere in its header. Both rules hold
+  for an instance with no Pixel Data of its own, such as a presentation state.
+  A picture leaves every overlay out, so it is drawn. The basic profile removes
+  overlays, and only a profile that keeps them leaves one; the pipeline removes
+  every icon.
+
+  A retrieve of a series or a study leaves such instances out and answers `206`
+  with a `Warning` header that says a masked key's instances were left out
+  (PS3.18 10.4.3.1), and is refused with the first one's reason when it leaves
+  nothing. An image a redact pixel rule or a pixel template filled records Burned
+  In Annotation NO and is given; one a detector filled keeps its header as
+  received and is not. An MR or CT image of its scanner of another part of the
+  body, a `DERIVED\SECONDARY` reconstruction among them, is given. An instance
+  without pixel data, overlay or icon is given as before. A masked key's metadata and search
+  answers leave out Overlay Data (60xx,3000) and the Icon Image Sequence
+  (0088,0200), two small pictures a header can hold inline. Everything else in
+  them is as before. A key that is not masked is given every instance its grant
+  allows.
 
 ## What it does not do
 

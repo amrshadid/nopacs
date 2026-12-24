@@ -127,6 +127,11 @@ type CatalogPage[T any] struct {
 	// Total is how many rows match, the same on every page, when a running
 	// total gives it (the filter's Total); nil means not known, never zero.
 	Total *int64
+	// Topics holds, for a list of patients, studies or series, one entry
+	// for each of Items in the same order: that row's topics in order of
+	// name, none when it has none. Read with one query for the page, as the
+	// search reads them (SearchResult.Topics).
+	Topics [][]string
 }
 
 // PatientFilter is what ListPatients keeps and its order. The

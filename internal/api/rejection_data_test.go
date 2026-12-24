@@ -15,6 +15,10 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
+// noteCertificate is the SHA-256 of the certificate the note's caller proved
+// itself with: what a rejection policy names as TITLE+sha256:DIGEST.
+const noteCertificate = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
 // noteInjector is a tenant's store that archives a rejection note with the
 // first commit that holds two instances or more: the commit's first instance
 // is the note and the others are the instances it names.
@@ -33,7 +37,7 @@ func (n *noteInjector) CommitSeries(ctx context.Context, c tenant.SeriesCommit) 
 			return tenant.Series{}, err
 		}
 		note := tenant.RejectionNote{ID: id, SOPInstanceUID: c.Instances[0].SOPInstanceUID, Title: tenant.TitleQuality,
-			Modifiers: []string{"DCM:111207"}, Caller: tenant.Caller{CallingAETitle: "PRISMA1", Address: "10.20.0.31:50288"},
+			Modifiers: []string{"DCM:111207"}, Caller: tenant.Caller{CallingAETitle: "PRISMA1", Address: "10.20.0.31:50288", CertificateSHA256: noteCertificate},
 			Scope: tenant.ScopeReceiver, BeforeStorage: time.Minute}
 		for _, in := range c.Instances[1:] {
 			note.Targets = append(note.Targets, tenant.RejectionRef{StudyUID: c.StudyUID, SeriesUID: c.SeriesUID, InstanceUID: in.SOPInstanceUID})
@@ -108,7 +112,7 @@ func TestRejectionAnswersWithData(t *testing.T) {
 	wantRejection := func(t *testing.T, r *v1.Rejection, state v1.RejectionState, held, other int64) {
 		t.Helper()
 		if r.GetId() != note.ID || r.GetTitle() != v1.RejectionTitle_REJECTION_TITLE_QUALITY || r.GetNoteInstanceUid() != note.SOPInstanceUID ||
-			r.GetReceiver() != "scanner1" || r.GetCallerAeTitle() != "PRISMA1" || r.GetCallerKeyId() != "" || r.GetCallerAddress() != "10.20.0.31:50288" ||
+			r.GetReceiver() != "scanner1" || r.GetCallerAeTitle() != "PRISMA1" || r.GetCallerKeyId() != "" || r.GetCallerAddress() != "10.20.0.31:50288" || r.GetCallerCertificateSha256() != noteCertificate ||
 			r.GetState() != state || r.GetIgnoredReason() != "" || len(r.GetCorrectionIds()) != 0 ||
 			r.GetReceived() == nil || r.GetChanged() == nil || r.GetChanged().AsTime().Before(r.GetReceived().AsTime()) {
 			t.Errorf("the rejection is %v, want %s from PRISMA1 at scanner1 with its note %s", r, state, note.SOPInstanceUID)

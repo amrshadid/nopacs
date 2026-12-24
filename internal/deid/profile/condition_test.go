@@ -124,6 +124,33 @@ func TestPatternBudgetBoundsADocument(t *testing.T) {
 	}
 }
 
+// TestNoPatternIsCompiledPastTheBudget guards that once the patterns of a
+// check pass its budget, no further pattern is compiled: the last
+// condition's pattern is not RE2, and it is not reported, as it would be
+// were it compiled after the budget's problem.
+func TestNoPatternIsCompiledPastTheBudget(t *testing.T) {
+	last := profile.MaxRules*profile.MaxConditions - 1
+	doc := manyPatterns(func(r, c int) string {
+		if r*profile.MaxConditions+c == last {
+			return `(`
+		}
+		return fmt.Sprintf(`[A-Z]{50}%d`, r*profile.MaxConditions+c)
+	})
+	_, problems := profile.Expand(doc, testCatalog(t))
+	tooLarge := 0
+	for _, p := range problems {
+		switch p.Code {
+		case profile.CodeTooLarge:
+			tooLarge++
+		case profile.CodeBadPattern:
+			t.Errorf("a pattern past the budget was compiled: %v", p)
+		}
+	}
+	if tooLarge != 1 {
+		t.Errorf("the budget's problem is given %d times, want once", tooLarge)
+	}
+}
+
 // TestPatternMatchesTheWholeValue guards that a valid pattern compiled
 // once still matches only the whole value.
 func TestPatternMatchesTheWholeValue(t *testing.T) {

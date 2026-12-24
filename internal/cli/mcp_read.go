@@ -43,7 +43,7 @@ var mcpReadTools = []mcpChangeTool{
 		"Read a tenant's storages (where the archive's bytes are kept), one storage, their fill and health, and the replicas that copy a primary." + mcpReadIntro,
 		nil, false, true},
 	{toolReadEndpoints, "Receivers, senders, nodes, webhooks, transfers and worklist",
-		"Read where files arrive and go: a tenant's receivers and the naming presets they use, senders, nodes, webhooks and their deliveries, transfers between tenants, and the worklist's steps. What the server does not answer a masked key (a webhook's address, a step's values) it refuses with its reason." + mcpReadIntro,
+		"Read where files arrive and go: a tenant's receivers and the naming presets they use, senders, nodes, webhooks and their deliveries, transfers between tenants and where a transferred instance came from, and the worklist's steps. What the server does not answer a masked key (a webhook's address, a step's values) it refuses with its reason." + mcpReadIntro,
 		nil, false, true},
 	{toolReadProfiles, "De-identification profiles",
 		"Read a tenant's de-identification: its profiles and their versions, one version with its document, the bases a profile builds on, the lookup of codes, the pixel templates and the coverage report. A masked key is never answered a profile's text lists." + mcpReadIntro,

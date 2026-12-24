@@ -130,6 +130,16 @@ class AccessServiceStub:
                 request_serializer=nopacs_dot_v1_dot_access__pb2.RefuseKeyRequestRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_access__pb2.RefuseKeyRequestResponse.FromString,
                 _registered_method=True)
+        self.ListBlocks = channel.unary_unary(
+                '/nopacs.v1.AccessService/ListBlocks',
+                request_serializer=nopacs_dot_v1_dot_access__pb2.ListBlocksRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_access__pb2.ListBlocksResponse.FromString,
+                _registered_method=True)
+        self.LiftBlock = channel.unary_unary(
+                '/nopacs.v1.AccessService/LiftBlock',
+                request_serializer=nopacs_dot_v1_dot_access__pb2.LiftBlockRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_access__pb2.LiftBlockResponse.FromString,
+                _registered_method=True)
 
 
 class AccessServiceServicer:
@@ -573,6 +583,48 @@ class AccessServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ListBlocks(self, request, context):
+        """ListBlocks answers the blocks of failed calls running now on the server
+        that answers: an address, or a key, that failed twice
+        access.failure-limit within access.failure-window, and is refused at
+        once until access.block-time has passed (Block). Blocks are held in the
+        server's memory, so a restart ends them all, and each server of an
+        installation holds its own. The blocks started last come first, at
+        most 1000; total counts them all.
+
+        Role: admin on the installation.
+        Audit: one entry in the installation's log.
+        Errors: unauthenticated, permission denied, unavailable (the master
+        database does not answer the check of the caller's key).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def LiftBlock(self, request, context):
+        """LiftBlock ends one block before its time, and forgets the failed calls
+        counted against the same address or key, so the next refusal starts a
+        new count. Lifting a key's block changes nothing else of the key: one
+        revoked, expired, suspended or refused by its network rules stays so.
+        A person decides it: lifting a block undoes a guard against guessing
+        keys, so a masked key may not.
+
+        Role: admin on the installation, not masked (as ListKeyRequests).
+        Audit: one entry in the installation's log, with the address or the
+        key's id as its object and "block_kind", "blocked_at" and "until" in
+        details; written before the block is lifted, so a block is never lifted
+        unaudited.
+        Errors: unauthenticated, permission denied (also a masked key), invalid
+        (also both address and key_id, or neither; an address that is not an
+        IP address, or an IPv6 network other than a /64; an id that is not a
+        key id), not found (no block of that address or key runs now),
+        unavailable (the master database does not answer, and nothing was
+        lifted).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_AccessServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -660,6 +712,16 @@ def add_AccessServiceServicer_to_server(servicer, server):
                     servicer.RefuseKeyRequest,
                     request_deserializer=nopacs_dot_v1_dot_access__pb2.RefuseKeyRequestRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_access__pb2.RefuseKeyRequestResponse.SerializeToString,
+            ),
+            'ListBlocks': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListBlocks,
+                    request_deserializer=nopacs_dot_v1_dot_access__pb2.ListBlocksRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_access__pb2.ListBlocksResponse.SerializeToString,
+            ),
+            'LiftBlock': grpc.unary_unary_rpc_method_handler(
+                    servicer.LiftBlock,
+                    request_deserializer=nopacs_dot_v1_dot_access__pb2.LiftBlockRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_access__pb2.LiftBlockResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -1132,6 +1194,60 @@ class AccessService:
             '/nopacs.v1.AccessService/RefuseKeyRequest',
             nopacs_dot_v1_dot_access__pb2.RefuseKeyRequestRequest.SerializeToString,
             nopacs_dot_v1_dot_access__pb2.RefuseKeyRequestResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListBlocks(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.AccessService/ListBlocks',
+            nopacs_dot_v1_dot_access__pb2.ListBlocksRequest.SerializeToString,
+            nopacs_dot_v1_dot_access__pb2.ListBlocksResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def LiftBlock(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.AccessService/LiftBlock',
+            nopacs_dot_v1_dot_access__pb2.LiftBlockRequest.SerializeToString,
+            nopacs_dot_v1_dot_access__pb2.LiftBlockResponse.FromString,
             options,
             channel_credentials,
             insecure,

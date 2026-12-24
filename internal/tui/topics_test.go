@@ -3,6 +3,7 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -100,4 +101,58 @@ func TestAReaderSeesTopicsButIsOfferedNoChange(t *testing.T) {
 	}
 	r.key("a")
 	r.refuse("Add topics to")
+}
+
+// TestTopicFormsReadEveryNameInUse guards the names a topic form offers: they
+// are read page after page, so a tenant with more names than one page holds
+// is offered all of them and not told the list was cut; and the reading
+// stops at its bound, saying so, however many names the tenant holds.
+func TestTopicFormsReadEveryNameInUse(t *testing.T) {
+	for _, c := range []struct {
+		seeded, want int
+		cut          bool
+	}{
+		{pageSize*2 + 50, pageSize*2 + 50, false},
+		{maxTopicChoices + 5, maxTopicChoices, true},
+	} {
+		t.Run(fmt.Sprint(c.seeded), func(t *testing.T) {
+			r := newRig(t, 120, 40, func(f *fakeserver.Server) {
+				catalogSetup(f)
+				for i := range c.seeded {
+					f.SeedTopics("t000", fmt.Sprintf("pat-x%04d", i), fmt.Sprintf("name-%04d", i))
+				}
+			})
+			before := r.calls("ListTopicNames")
+			names, cut, err := topicNamesUpTo(t.Context(), r.m.c.client, "t000", v1.TopicLevel_TOPIC_LEVEL_PATIENT)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(names) != c.want || cut != c.cut {
+				t.Fatalf("read %d names, cut %v; want %d, cut %v", len(names), cut, c.want, c.cut)
+			}
+			if last := names[len(names)-1].GetTopic(); last != fmt.Sprintf("name-%04d", c.want-1) {
+				t.Errorf("the last name read is %s", last)
+			}
+			if got, want := r.calls("ListTopicNames")-before, (c.want+pageSize-1)/pageSize; got != want {
+				t.Errorf("%d pages asked, want %d", got, want)
+			}
+		})
+	}
+}
+
+// TestTopicNamesStopAtTheirPageBound guards the bound on the pages a topic
+// form reads: a server that answers every page empty with a next token is
+// asked ten pages, and the form is told the names were cut.
+func TestTopicNamesStopAtTheirPageBound(t *testing.T) {
+	asked := 0
+	names, cut, err := topicNamesPaged(func(string) (*v1.ListTopicNamesResponse, error) {
+		asked++
+		if asked > 100 {
+			t.Fatal("the reading of names does not stop")
+		}
+		return &v1.ListTopicNamesResponse{NextPageToken: "more"}, nil
+	})
+	if err != nil || len(names) != 0 || !cut || asked != maxTopicChoicePages {
+		t.Fatalf("read %d names, cut %v, %v, in %d pages; want none, cut, in %d pages", len(names), cut, err, asked, maxTopicChoicePages)
+	}
 }

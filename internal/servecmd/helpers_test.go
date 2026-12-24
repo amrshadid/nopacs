@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/naming"
+	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
@@ -63,7 +65,34 @@ type workRig struct {
 }
 
 // newWorkRig makes the rig; its work is stopped at the test's end.
-func newWorkRig(t *testing.T) *workRig { return newWorkRigIn(t, t.TempDir(), true) }
+func newWorkRig(t *testing.T) *workRig {
+	base := t.TempDir()
+	// Registered before the rig's own stops and closes, so it runs after
+	// them (cleanups run last first) and before the directory's removal.
+	t.Cleanup(func() { releaseFiles(t, filepath.Join(base, "data", "tenants")) })
+	return newWorkRigIn(t, base, true)
+}
+
+// releaseFiles removes dir, the tenant's database files, once the rig has
+// closed them. On Windows an open file cannot be removed, and the removal
+// of a test's directory tries for two seconds only: this one tries for half
+// a minute, and a file still held after that is a handle the rig left
+// open, every goroutine's stack then saying which.
+func releaseFiles(t *testing.T, dir string) {
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		err := os.RemoveAll(dir)
+		if err == nil {
+			return
+		}
+		if runtime.GOOS != "windows" || time.Now().After(deadline) {
+			buf := make([]byte, 4<<20)
+			t.Errorf("the tenant's database files are still held: %v\nthe goroutines:\n%s", err, buf[:runtime.Stack(buf, true)])
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
 
 // newWorkRigIn makes the rig in the directory base. With fresh it creates
 // the tenant's rows and the installation key file; without it it opens what
@@ -96,7 +125,11 @@ func newWorkRigIn(t *testing.T, base string, fresh bool) *workRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = st.Close() })
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Logf("closing the tenant's database: %v", err)
+		}
+	})
 	if err := st.Migrate(r.ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -120,11 +153,16 @@ func newWorkRigIn(t *testing.T, base string, fresh bool) *workRig {
 	r.w = &tenantWork{d: Deps{Keys: r.keys, Master: oneTenant{}, Log: log}, values: settingvalue.Reader{Master: testkit.Installation{}},
 		opener:       place.Opener{Values: roots{{Name: "fast", Path: root}}, Keys: r.keys, Cleanups: &place.Cleanups{}},
 		installation: randid.ID(), confirmKey: key, owners: &ownerLocks{}, owner: workerName("test.host", 1), log: log, interval: time.Hour,
+		// A failed copy on a loaded machine is tried again within a second,
+		// not after the server's thirty.
+		replicaIdle: 100 * time.Millisecond, replicaRetryMin: time.Second,
 		now: time.Now, switchers: map[string]*tenantSwitcher{}, sets: map[string]*tenantSet{}, ctx: ctx, cancel: cancel}
 	t.Cleanup(func() {
 		sctx, scancel := context.WithTimeout(context.Background(), time.Minute)
 		defer scancel()
-		_ = r.w.Stop(sctx)
+		if err := r.w.Stop(sctx); err != nil {
+			t.Logf("stopping the tenant's work: %v", err)
+		}
 	})
 	return r
 }
@@ -155,8 +193,12 @@ func (r *workRig) seedTenant() {
 	if _, _, _, err := r.db.AttachReplica(r.ctx, "copy", "main", at, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
+	// On the quick clock these are 1 s and 3 minutes: a loaded runner once
+	// took past the 250 ms and 3 s of a 5 s quiet period and a minute's
+	// open time between the files of one study, which then became two
+	// receptions, and a test waiting for one never saw it.
 	if _, err := r.db.CreateReceiver(r.ctx, tenant.Receiver{Name: "dimse", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
-		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
+		QuietPeriod: 20 * time.Second, MaxOpenTime: time.Hour, MaxFileBytes: 1 << 30,
 		DIMSE: tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE", AnyCaller: true}}, at, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +276,7 @@ func (r *workRig) waitFor(what string, d time.Duration, cond func() bool) {
 	deadline := time.Now().Add(max(d, minWait))
 	for !cond() {
 		if time.Now().After(deadline) {
-			r.t.Fatalf("timed out waiting for %s", what)
+			r.t.Fatalf("timed out waiting for %s; the receptions: %s", what, r.receptions())
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -245,7 +287,25 @@ func (r *workRig) waitFor(what string, d time.Duration, cond func() bool) {
 // has passed at three minutes.
 const minWait = 10 * time.Minute
 
-// archived reports whether want receptions have all reached done.
+// receptions describes each reception of the rig's tenant, so a wait that
+// times out says whether a study was split in two or one never ended.
+func (r *workRig) receptions() string {
+	rs, _, err := r.db.ListReceptions(r.ctx, tenant.ReceptionFilter{}, master.Page{Limit: 1000})
+	if err != nil {
+		return "not read: " + err.Error()
+	}
+	out := make([]string, 0, len(rs))
+	for _, rc := range rs {
+		out = append(out, fmt.Sprintf("%s arrival %d state %v ended %v counts %+v failure %q", rc.ID, rc.Arrival, rc.State, rc.State.Ended(), rc.Counts, rc.Failure))
+	}
+	return fmt.Sprintf("%d %v", len(out), out)
+}
+
+// archived reports whether want receptions have all reached done. One
+// that ended otherwise, failed or quarantined, never will, and was once
+// counted as archived, the test then finding its instances missing with
+// no word of why: it ends the test at once, with every reception's state
+// and failure.
 func (r *workRig) archived(want int) bool {
 	r.t.Helper()
 	rs, _, err := r.db.ListReceptions(r.ctx, tenant.ReceptionFilter{}, master.Page{Limit: 1000})
@@ -254,8 +314,11 @@ func (r *workRig) archived(want int) bool {
 	}
 	done := 0
 	for _, rc := range rs {
-		if rc.State.Ended() {
+		switch {
+		case rc.State == reception.Done:
 			done++
+		case rc.State.Ended():
+			r.t.Fatalf("a reception ended %v, not done: %s", rc.State, r.receptions())
 		}
 	}
 	return done == want && len(rs) == want
@@ -269,6 +332,26 @@ func (r *workRig) inStep() bool {
 		r.t.Fatal(err)
 	}
 	return f.SeriesNotInStep == 0
+}
+
+// waitInStep waits until every series of main is in step on copy. The
+// replicator's wait after a claim that found nothing grows to ninety
+// seconds, and the wait after a failed copy to minutes, sized for a server
+// and not for a rig on a loaded machine; so each poll wakes the replicator,
+// which then claims what is due at once, and a timeout says what the
+// replica's rows held, which a bare "timed out" does not.
+func (r *workRig) waitInStep() {
+	r.t.Helper()
+	deadline := time.Now().Add(minWait)
+	for !r.inStep() {
+		if time.Now().After(deadline) {
+			f, _ := r.db.SwitchFacts(r.ctx, "main", "copy")
+			reps, _, _ := r.db.ListReplicas(r.ctx, "main", master.Page{Limit: 10})
+			r.t.Fatalf("timed out waiting for every series to be in step on the replica: %d not in step; replicas %+v", f.SeriesNotInStep, reps)
+		}
+		r.w.WakeReplicas("lab")
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // files returns every file under the place at path below the tenant's

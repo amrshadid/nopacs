@@ -81,15 +81,18 @@ type (
 // panels are a function of the thing shown.
 type namingView struct {
 	tenant, receiver string
-	from             string
-	rule             *v1.NamingRule
-	samples          []map[string]string
-	results          []*v1.NamingResult
-	fault            *namingFault
-	changed          bool
-	show             bool
-	busy             bool
-	presets          []*v1.NamingPreset
+	// rc is the receiver, to judge as saving does whether the rule's labels
+	// identify a person.
+	rc      *v1.Receiver
+	from    string
+	rule    *v1.NamingRule
+	samples []map[string]string
+	results []*v1.NamingResult
+	fault   *namingFault
+	changed bool
+	show    bool
+	busy    bool
+	presets []*v1.NamingPreset
 }
 
 // namingScreen is the screen of a receiver's naming rule, built on the detail
@@ -151,7 +154,7 @@ func newNamingScreen(c *ctx, tenant string, rc *v1.Receiver, presets []*v1.Namin
 	}
 	s := namingScreen{detailScreen: detailScreen{base: base{c.newID()}, heading: "Naming of " + clean(rc.GetName()), topic: topicReceivers, arrowsOnly: true},
 		tenant: tenant, receiver: rc.GetName(), rc: rc, presets: presets}
-	s.state = namingView{tenant: tenant, receiver: rc.GetName(), from: from, rule: rule, samples: []map[string]string{exampleSample(rule)}, presets: presets}
+	s.state = namingView{tenant: tenant, receiver: rc.GetName(), rc: rc, from: from, rule: rule, samples: []map[string]string{exampleSample(rule)}, presets: presets}
 	s.panels = namingPanels
 	s.actions = s.namingActions(c)
 	return s.probe(c)
@@ -213,13 +216,17 @@ func (s namingScreen) probe(c *ctx) (screen, tea.Cmd) {
 	s.gen++
 	s.state.busy = true
 	s = s.withState()
-	return s, probeNaming(c, s.id, s.gen, s.tenant, s.receiver, s.state.rule, s.state.samples, s.state.show)
+	return s, probeNaming(c, s.id, s.gen, s.tenant, s.rc, s.state.rule, s.state.samples, s.state.show)
 }
 
 // probeNaming asks the server what a rule gives each sample, writing nothing.
-func probeNaming(c *ctx, owner, gen int, tenant, receiver string, rule *v1.NamingRule, samples []map[string]string, show bool) tea.Cmd {
+// A rule whose labels identify a person is tested with the allowance saving
+// takes (the steps screen asks before it is saved), so the labels are shown
+// and a person sees them before deciding.
+func probeNaming(c *ctx, owner, gen int, tenant string, rc *v1.Receiver, rule *v1.NamingRule, samples []map[string]string, show bool) tea.Cmd {
 	cl := c.client
-	req := &v1.TestNamingRequest{Tenant: tenant, Receiver: receiver, Naming: rule, ShowValues: show}
+	req := &v1.TestNamingRequest{Tenant: tenant, Receiver: rc.GetName(), Naming: rule, ShowValues: show,
+		AllowIdentifyingLabels: len(identifyingLabels(rc, rule)) > 0}
 	for _, vals := range samples {
 		req.Samples = append(req.Samples, &v1.NamingSample{Values: vals})
 	}
@@ -313,10 +320,13 @@ func (s namingScreen) validate(c *ctx) (screen, tea.Cmd) {
 	s.state.busy = true
 	cl, tenant, rule := c.client, s.tenant, s.state.rule
 	next := &v1.Receiver{Name: s.receiver, Naming: rule}
+	// Labels that would identify a person are tested as kept; the steps
+	// screen fails on them, so saving asks first (identifyingStep).
+	allow := len(identifyingLabels(s.rc, rule)) > 0
 	cmd := c.call(s.id, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "receiver update", func(ctx context.Context) (*v1.UpdateReceiverResponse, error) {
 			return cl.Receivers.UpdateReceiver(ctx, &v1.UpdateReceiverRequest{Tenant: tenant, Receiver: next,
-				UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"naming"}}, ValidateOnly: true})
+				UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"naming"}}, ValidateOnly: true, AllowIdentifyingLabels: allow})
 		})
 		return namingValidatedMsg{res: res, err: err}
 	})
@@ -328,15 +338,19 @@ func (s namingScreen) validate(c *ctx) (screen, tea.Cmd) {
 // choice to save.
 func (s namingScreen) stepsScreen(c *ctx, res *v1.UpdateReceiverResponse) screen {
 	rule, tenant, name, etag := s.state.rule, s.tenant, s.receiver, s.rc.GetEtag()
+	identifying := identifyingLabels(s.rc, rule)
 	spec := trialSpec{
 		heading: "Naming of " + clean(name), noun: "naming", topic: topicReceivers, change: true, etag: etag,
 		cmdOf: func(_ trialValues, testOnly bool) string {
+			if len(identifying) > 0 {
+				return namingUpdateCommand(tenant, name, rule, etag, testOnly) + " --allow-identifying-labels"
+			}
 			return namingUpdateCommand(tenant, name, rule, etag, testOnly)
 		},
 		save: func(ctx context.Context, cl *client.Client, _ trialValues, etag, _ string) (string, error) {
 			_, err := client.Call(ctx, cl, "receiver update", func(ctx context.Context) (*v1.UpdateReceiverResponse, error) {
 				return cl.Receivers.UpdateReceiver(ctx, &v1.UpdateReceiverRequest{Tenant: tenant, Receiver: &v1.Receiver{Name: name, Naming: rule},
-					UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"naming"}}, Etag: etag})
+					UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"naming"}}, Etag: etag, AllowIdentifyingLabels: len(identifying) > 0})
 			})
 			if err != nil {
 				return "", err
@@ -349,6 +363,9 @@ func (s namingScreen) stepsScreen(c *ctx, res *v1.UpdateReceiverResponse) screen
 		},
 	}
 	out := receiverSteps(res.GetChecks(), res.GetReceiver())
+	if len(identifying) > 0 {
+		out.steps = append(out.steps, identifyingStep(identifying))
+	}
 	out.warnings = append(out.warnings,
 		"the rule names new patients, studies and series only: labels already made stay as they are (a correction relabels them)")
 	return trialStepsScreen{base: base{id: c.newID()}, flow: trialFlow{spec: spec}, form: formScreen{}, res: out}

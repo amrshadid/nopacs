@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { PageTOC } from '@/components/page-toc';
 import { source } from '@/lib/source';
 import {

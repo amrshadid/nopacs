@@ -124,8 +124,18 @@ func (s receiverService) serveCreateReceiver(ctx context.Context, req *v1.Create
 	if err := c.checkDeidentification(ctx, p, st, in); err != nil {
 		return nil, c.layerFail(d, st, access.Facts{}, err)
 	}
+	if err := c.checkJoinProfile(ctx, p, in); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if err := c.checkMaskedKeysListed(ctx, in); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	if err := maskedPlainNaming(d, in); err != nil {
 		return nil, c.failWith(d, nil, access.Facts{TenantName: req.GetTenant()}, err)
+	}
+	identifying, err := checkIdentifyingLabels(in, req.GetAllowIdentifyingLabels())
+	if err != nil {
+		return nil, c.failIn(d, st, err)
 	}
 	if err := maskedRejections(d, nil, in); err != nil {
 		return nil, c.failWith(d, nil, access.Facts{TenantName: req.GetTenant()}, err)
@@ -187,7 +197,7 @@ func (s receiverService) serveCreateReceiver(ctx context.Context, req *v1.Create
 		// again.
 		guard = c.markGuard(d)
 	}
-	details := receiverDetails(in, true)
+	details := withIdentifyingLabels(receiverDetails(in, true), identifying)
 	if q := in.DIMSE.QueryRetrieve; q != nil {
 		// A block that marks was allowed above; its change is written under
 		// the guard that checks the marking right again.
@@ -362,9 +372,13 @@ func (s receiverService) UpdateReceiver(ctx context.Context, req *v1.UpdateRecei
 	// A receiver that archives as received lets in identified data; a
 	// masked key may narrow it, never widen who or what it lets in. A
 	// refusal goes to the installation's log, as the check's own do.
+	var identifying []string
 	if slices.Contains(fields, tenant.FieldNaming) {
 		if err := maskedPlainNaming(d, result); err != nil {
 			return nil, c.failWith(d, nil, access.Facts{TenantName: req.GetTenant(), Details: map[string]string{"widened": string(tenant.FieldNaming)}}, err)
+		}
+		if identifying, err = checkIdentifyingLabels(result, req.GetAllowIdentifyingLabels()); err != nil {
+			return nil, c.failIn(d, st, err)
 		}
 	}
 	if d.Masked() && !result.Deidentifies() {
@@ -388,6 +402,11 @@ func (s receiverService) UpdateReceiver(ctx context.Context, req *v1.UpdateRecei
 	if err := c.checkReceiverPlace(ctx, st, result); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	if slices.Contains(fields, tenant.FieldSTOWKeys) || slices.Contains(fields, tenant.FieldDeidentification) {
+		if err := c.checkMaskedKeysListed(ctx, result); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+	}
 	if len(importPaths) > 0 {
 		if err := c.checkImportReceiver(ctx, st, result); err != nil {
 			return nil, c.failIn(d, st, err)
@@ -400,6 +419,11 @@ func (s receiverService) UpdateReceiver(ctx context.Context, req *v1.UpdateRecei
 	if slices.Contains(fields, tenant.FieldDeidentification) || (result.Deidentifies() && slices.Contains(fields, tenant.FieldNaming)) {
 		if err := c.checkDeidentification(ctx, p, st, result); err != nil {
 			return nil, c.layerFail(d, st, access.Facts{}, err)
+		}
+	}
+	if slices.Contains(fields, tenant.FieldDeidentification) || slices.Contains(fields, tenant.FieldJoinArchived) {
+		if err := c.checkJoinProfile(ctx, p, result); err != nil {
+			return nil, c.failIn(d, st, err)
 		}
 	}
 	// A new profile is a new layer under the rule set the receiver runs, whose
@@ -450,7 +474,7 @@ func (s receiverService) UpdateReceiver(ctx context.Context, req *v1.UpdateRecei
 	})
 	details, changed := changeLists(maskWith(req.GetUpdateMask().GetPaths(), facts.Details),
 		changesOf(receiverMessage(stored, Health{}), receiverMessage(result, Health{}), in, named), 2*len(qr))
-	facts.Details = access.WithLists(details, append(qr, changed...)...)
+	facts.Details = withIdentifyingLabels(access.WithLists(details, append(qr, changed...)...), identifying)
 	validate := req.GetValidateOnly()
 	out, err := p.UpdateReceiver(ctx, change, fields, c.now(), changeEntry(d, facts), guardFor(guard, validate))
 	if validate {

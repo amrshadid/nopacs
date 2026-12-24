@@ -66,3 +66,23 @@ func (r *Rule) GivenParts() []string {
 	}
 	return out
 }
+
+// ImportGiven returns the parts an import receiver gives a naming rule, as
+// a program that holds only the receiver's configuration can know them:
+// the parts of its path pattern (none when it has none or the pattern does
+// not compile), and the part its map gives, when it has a map. A rule of
+// such a receiver parsed without them is refused for naming a part no
+// pattern holds, so a judgment of the rule (Identifying) would see none of
+// its placeholders.
+func ImportGiven(pathPattern, mapGives string) []string {
+	var parts []string
+	if pathPattern != "" {
+		if _, p, err := CompilePattern(pathPattern); err == nil {
+			parts = p
+		}
+	}
+	if mapGives != "" && !slices.Contains(parts, mapGives) {
+		parts = append(parts, mapGives)
+	}
+	return parts
+}

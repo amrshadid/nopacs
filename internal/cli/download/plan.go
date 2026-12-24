@@ -74,10 +74,17 @@ func (r *run) list(ctx context.Context, refs [][]string) ([]*lane, error) {
 	seen := map[string]bool{}
 	var lanes []*lane
 	for _, l := range listings(refs) {
-		files, err := r.announce(ctx, l.ref)
+		files, err := r.announce(ctx, l.ref, "")
+		if err != nil && r.frozen != nil && l.instances != nil && fault.KindOf(err) == fault.NotFound {
+			// The series is not under the labels the set was frozen with. It
+			// may have been relabeled or moved, which its stable id survives.
+			if id := r.frozenSeries[refText(l.ref)]; id != "" {
+				files, err = r.announce(ctx, l.ref, id)
+			}
+		}
 		if err != nil {
 			if r.frozen != nil && l.instances != nil && fault.KindOf(err) == fault.NotFound {
-				// The whole series is gone, or now under other labels.
+				// The whole series is gone.
 				for _, id := range l.order {
 					r.gone(l.ref, id)
 				}
@@ -85,15 +92,21 @@ func (r *run) list(ctx context.Context, refs [][]string) ([]*lane, error) {
 			}
 			return nil, err
 		}
+		r.relocate(files)
 		if l.instances != nil {
 			held := map[string]bool{}
 			for _, f := range files {
 				held[f.GetInstanceId()] = true
 				if want, ok := r.frozen[refText(append(append([]string(nil), l.ref...), f.GetInstanceId()))]; ok && want != f.GetSha256() {
-					r.note("changed since the set was frozen: " + output.Clean(refText(l.ref)+"/"+f.GetInstanceId()) + "; fetched as it is now")
-					r.mu.Lock()
-					r.changed++
-					r.mu.Unlock()
+					// A file already fetched as it is now is recorded as whole
+					// with the announced checksum: the run that fetched it
+					// named it, and a later run does not name it again.
+					if !r.fetchedAsChanged(f) {
+						r.note("changed since the set was frozen: " + output.Clean(refText(l.ref)+"/"+f.GetInstanceId()) + "; fetched as it is now")
+						r.mu.Lock()
+						r.changed++
+						r.mu.Unlock()
+					}
 				}
 			}
 			for _, id := range l.order {
@@ -146,11 +159,13 @@ func (r *run) note(message string) {
 // announce returns the announcements of a reference, in the stream's order.
 // A server that stops answering is asked again; one that refuses is waited
 // for as a stream is.
-func (r *run) announce(ctx context.Context, ref []string) ([]*v1.ArchivedFile, error) {
+// seriesID, when not empty, names the series by its stable id in place of the
+// labels of ref.
+func (r *run) announce(ctx context.Context, ref []string, seriesID string) ([]*v1.ArchivedFile, error) {
 	refusals, stalls := 0, 0
 	var since time.Time
 	for {
-		files, err := r.announceOnce(ctx, ref)
+		files, err := r.announceOnce(ctx, ref, seriesID)
 		if err == nil {
 			return files, nil
 		}
@@ -184,7 +199,7 @@ func (r *run) announce(ctx context.Context, ref []string) ([]*v1.ArchivedFile, e
 }
 
 // announceOnce reads one reference's announcements from one stream.
-func (r *run) announceOnce(ctx context.Context, ref []string) ([]*v1.ArchivedFile, error) {
+func (r *run) announceOnce(ctx context.Context, ref []string, seriesID string) ([]*v1.ArchivedFile, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	req := &v1.ReadFilesRequest{Tenant: r.tenant, PatientLabel: ref[0], AnnounceOnly: true}
@@ -193,6 +208,9 @@ func (r *run) announceOnce(ctx context.Context, ref []string) ([]*v1.ArchivedFil
 	}
 	if len(ref) > 2 {
 		req.SeriesLabel = ref[2]
+	}
+	if seriesID != "" {
+		req = &v1.ReadFilesRequest{Tenant: r.tenant, Id: seriesID, AnnounceOnly: true}
 	}
 	st, err := r.c.Data.ReadFiles(ctx, req)
 	if err != nil {
@@ -210,6 +228,9 @@ func (r *run) announceOnce(ctx context.Context, ref []string) ([]*v1.ArchivedFil
 		}
 		if f := m.GetFile(); f != nil {
 			files = append(files, f)
+		}
+		if s := m.GetSeries(); s != nil {
+			r.noteSeries(s)
 		}
 	}
 }
@@ -265,7 +286,7 @@ func (r *run) cut(files []*v1.ArchivedFile, seen map[string]bool, instances map[
 			if len(r.frozenList) >= r.maxFrozen {
 				return nil, fault.Wrap(fault.Invalid, ErrTooManyFrozen, fmt.Sprintf("the search finds more than %d files, the most one frozen set holds; nothing was fetched: narrow the condition, or search at a higher level", r.maxFrozen))
 			}
-			r.frozenList = append(r.frozenList, FrozenFile{Ref: refText(parts4(f)), Bytes: f.GetLength(), SHA256: f.GetSha256()})
+			r.frozenList = append(r.frozenList, FrozenFile{Ref: refText(parts4(f)), Bytes: f.GetLength(), SHA256: f.GetSha256(), SeriesID: r.seriesOf(f)})
 		}
 		r.mu.Lock()
 		r.filesTotal++
@@ -303,8 +324,18 @@ func (r *run) alreadyWhole(final string, f *v1.ArchivedFile) bool {
 	if err != nil || !st.Mode().IsRegular() || st.Size() != r.sel.storedSize(r.rel(final), f.GetSha256(), f.GetLength()) {
 		return false
 	}
-	if !r.sel.vouches(r.rel(final), f.GetSha256(), f.GetLength(), st) && !complete(final, f) {
-		return false
+	if !r.sel.vouches(r.rel(final), f.GetSha256(), f.GetLength(), st) {
+		// A converted copy is checked against the checksum recorded for it,
+		// not the announced one, which it no longer has: a copy whose time
+		// changed only is kept, one whose bytes changed is fetched again.
+		if local := r.sel.localSum(r.rel(final), f.GetSha256()); local != "" {
+			h := sha256.New()
+			if _, err := hashFile(final, h); err != nil || hex.EncodeToString(h.Sum(nil)) != local {
+				return false
+			}
+		} else if !complete(final, f) {
+			return false
+		}
 	}
 	r.passed(final, f, st)
 	r.mu.Lock()
@@ -336,4 +367,15 @@ func complete(path string, f *v1.ArchivedFile) bool {
 		return false
 	}
 	return hex.EncodeToString(h.Sum(nil)) == f.GetSha256()
+}
+
+// fetchedAsChanged says whether the selection file records f as whole with the
+// checksum the archive announces now: a file of a frozen set that an earlier
+// run fetched as it had become.
+func (r *run) fetchedAsChanged(f *v1.ArchivedFile) bool {
+	final, err := r.target(f)
+	if err != nil {
+		return false
+	}
+	return r.sel.records(r.rel(final), f.GetSha256())
 }

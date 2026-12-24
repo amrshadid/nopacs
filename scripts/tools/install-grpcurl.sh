@@ -40,7 +40,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 url="https://github.com/fullstorydev/grpcurl/releases/download/$version/$name"
 echo "install-grpcurl.sh: $url"
-curl --silent --show-error --fail --location --retry 3 --output "$work/$name" "$url"
+curl --silent --show-error --fail --location --retry 5 --retry-delay 10 --retry-all-errors --output "$work/$name" "$url"
 
 if command -v sha256sum > /dev/null; then
   got=$(sha256sum "$work/$name" | cut -d ' ' -f 1)

@@ -107,6 +107,9 @@ type Decision struct {
 	// Name, Origin and Reason are the deciding rule's, or for a default
 	// Reason says which default.
 	Name, Origin, Reason string
+	// Tier is how specific the deciding rule's selector is; zero for a
+	// default.
+	Tier profile.Tier
 	// Action is what is done.
 	Action Action
 	// VRs are the VRs the rule's selector selects, as the profile's checks
@@ -213,7 +216,7 @@ func newProgramDecider(e *v1.ExpandedProfile, oneOff bool) (*programDecider, err
 // acts on the same elements whatever library it runs with.
 func (d *programDecider) Decide(loc profile.Location, f profile.Facts) Decision {
 	pd := d.prog.Decide(loc, f)
-	out := Decision{Rule: pd.Index, Action: toAction(pd.Action), VRs: pd.VRs, PatternMatches: pd.PatternMatches, PatternOver: pd.PatternOver, PatternUnread: pd.PatternUnread}
+	out := Decision{Rule: pd.Index, Tier: pd.Tier, Action: toAction(pd.Action), VRs: pd.VRs, PatternMatches: pd.PatternMatches, PatternOver: pd.PatternOver, PatternUnread: pd.PatternUnread}
 	if out.Action.Kind == ActRedact {
 		if pd.Redact == nil && pd.Lists == 0 {
 			// A redact whose pattern did not compile, and that names no

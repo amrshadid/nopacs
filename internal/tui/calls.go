@@ -127,21 +127,36 @@ func grantsPage(c *ctx, owner, gen int, token string, f grantFilter) tea.Cmd {
 			return cl.Access.ListGrants(ctx, req)
 		})
 		var holders map[string]string
+		beyond := false
 		if err == nil && f.scope != nil {
-			holders = readHolders(ctx, cl, f.scope.GetTenant())
+			holders, beyond = readHolders(ctx, cl, f.scope.GetTenant())
 		}
 		return answer(res, err, func(r *v1.ListGrantsResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetGrants()))
 			for _, g := range r.GetGrants() {
 				cells := []string{g.GetKeyId(), output.Scope(g.GetScope()), output.Role(g.GetRole())}
 				if f.scope != nil {
-					cells = []string{g.GetKeyId(), orWords(clean(holders[g.GetKeyId()]), "-"), output.Scope(g.GetScope()), output.Role(g.GetRole())}
+					cells = []string{g.GetKeyId(), holderCell(holders, beyond, g.GetKeyId()), output.Scope(g.GetScope()), output.Role(g.GetRole())}
 				}
 				rows = append(rows, row{cells: cells, ref: g})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
 	})
+}
+
+// holderCell is the holder of a key in the grants list: its name; or, when
+// the pages read stopped short of the last and the key is not among them,
+// that more keys exist than were read, so a dash is never taken for a key
+// with no holder; or a dash when the caller may not list keys.
+func holderCell(holders map[string]string, beyond bool, id string) string {
+	if h, ok := holders[id]; ok {
+		return orWords(clean(h), "-")
+	}
+	if beyond {
+		return "more keys than shown"
+	}
+	return "-"
 }
 
 // maxHolderPages bounds how many pages of keys are read to name the holders of
@@ -152,24 +167,27 @@ const maxHolderPages = 5
 // (every key of the installation when the tenant is empty), as the grants list
 // shows them beside the key ids. A caller who may not list keys gets none and
 // the list shows a dash: the server's refusal is not an error of the grants.
-func readHolders(ctx context.Context, cl *client.Client, tenant string) map[string]string {
-	out := map[string]string{}
+// beyond says the last page read still had a next one, so a key missing from
+// the map may be on a page that was not read.
+func readHolders(ctx context.Context, cl *client.Client, tenant string) (out map[string]string, beyond bool) {
+	out = map[string]string{}
 	token := ""
 	for range maxHolderPages {
 		res, err := client.Call(ctx, cl, "key list", func(ctx context.Context) (*v1.ListKeysResponse, error) {
 			return cl.Access.ListKeys(ctx, &v1.ListKeysRequest{Tenant: tenant, PageSize: pageSize, PageToken: token})
 		})
 		if err != nil {
-			return out
+			// A later page that failed leaves keys unread, as a page limit does.
+			return out, token != ""
 		}
 		for _, k := range res.GetKeys() {
 			out[k.GetId()] = k.GetHolder()
 		}
 		if token = res.GetNextPageToken(); token == "" {
-			break
+			return out, false
 		}
 	}
-	return out
+	return out, true
 }
 
 // settingsPage asks for one page of the settings set on a scope.

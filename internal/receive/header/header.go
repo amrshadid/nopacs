@@ -196,6 +196,19 @@ func ReadOutline(r io.ReaderAt, size, bound int64) (*Header, error) {
 // because the whole did not fit in its bound.
 func (h *Header) Outline() bool { return h.outline > 0 }
 
+// tagRows is Rows (0028,0010), of the Image Pixel module (PS3.3 C.7.6.3).
+var tagRows = tag.New(0x0028, 0x0010)
+
+// PixelsMissing reports whether the data set describes an image, by its
+// Rows (0028,0010) at the top level, and holds none of the pixel data
+// elements (PS3.3 C.7.6.3: Pixel Data, Float Pixel Data, Double Float Pixel
+// Data): an image whose pixels never arrived, as a file cut just before
+// its last element is.
+func (h *Header) PixelsMissing() bool {
+	_, rows := h.byTag[tagRows]
+	return rows && !h.HasPixelData
+}
+
 // whole returns a *TooLargeError for a header read as its outline, which
 // holds only the first item of each sequence, so a caller that needs the
 // whole data set never gets one cut short.

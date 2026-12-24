@@ -53,11 +53,16 @@ func (a *Access) readsWorker() {
 // was, and the next round tries again.
 func (a *Access) readsRound() {
 	defer a.reads.rounds.Add(1)
-	ctx, cancel := context.WithTimeout(a.workCtx, readsTimeout)
+	if a.upkeepCtx.Err() != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(a.upkeepCtx, readsTimeout)
 	defer cancel()
 	durable, err := a.reads.read(ctx)
 	if err != nil {
-		a.log.Warn("access: audit.reads was not read; the value read last holds", "kind", fault.KindOf(err).String(), "error", err)
+		if !a.upkeepStopped() {
+			a.log.Warn("access: audit.reads was not read; the value read last holds", "kind", fault.KindOf(err).String(), "error", err)
+		}
 		return
 	}
 	a.reads.durable.Store(durable)

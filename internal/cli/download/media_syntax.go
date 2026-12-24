@@ -16,7 +16,6 @@ import (
 	"strings"
 
 	"github.com/amrshadid/go-dicom/dataset"
-	"github.com/amrshadid/go-dicom/filereader"
 	"github.com/amrshadid/go-dicom/tag"
 
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -45,9 +44,13 @@ const convertAccept = `multipart/related; type="application/dicom"; transfer-syn
 // the selection file records what is on disk now beside what the archive
 // announced, so a rerun keeps the copy and fetches nothing. An instance the
 // server cannot convert is returned as errNotConverted and left as it is.
-func (r *run) convert(ctx context.Context, e selFile, full string, df *filereader.DICOMFile) error {
-	ds := df.GetDataset()
-	study, series, sop := uidOf(ds, 0x0020, 0x000D), uidOf(ds, 0x0020, 0x000E), uidOf(ds, 0x0008, 0x0018)
+//
+// The request names the UIDs in the file's own header: the archive answers by
+// the UIDs it holds, which a de-identifying receiver replaced before the file
+// was archived, so the header of the archived file and the archive agree.
+func (r *run) convert(ctx context.Context, j convertJob) error {
+	e, full, sop := j.e, j.full, j.sop
+	study, series := j.study, j.series
 	if study == "" || series == "" || sop == "" {
 		return fmt.Errorf("%w: its header names no study, series and instance UIDs", errNotConverted)
 	}

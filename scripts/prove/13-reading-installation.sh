@@ -54,8 +54,13 @@ if [ -n "$rd_pid" ] && [ -n "$pg_made" ]; then
 	else
 		fail "13.0 a reading tenant on Postgres" "its database could not be made" "$(cat "$work/rd-pg.err")"
 	fi
+elif [ -n "$rd_pid" ] && [ "$ONLY" = reading ]; then
+	# The reading sections alone (NOPACS_PROVE_ONLY=reading, as against an
+	# S3 server) run without section 3 by design; the whole run proves the
+	# tenant on Postgres, so this is no check left out.
+	echo "     13.0 a reading tenant on Postgres: not in a run of the reading sections alone; the whole run proves it"
 elif [ -n "$rd_pid" ]; then
-	skip "13.0 a reading tenant on Postgres" "this run has no Postgres (NOPACS_PROVE_ONLY=reading runs without section 3)"
+	skip "13.0 a reading tenant on Postgres" "this run has no Postgres (section 3 made none)"
 fi
 
 if [ -n "$rd_pid" ]; then

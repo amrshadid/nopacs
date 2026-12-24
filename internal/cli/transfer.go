@@ -38,14 +38,17 @@ for each instance, the source tenant, its labels there (left out for an
 instance archived as received), its revision there and the job; never a UID of
 the source and never an original identifier. A masked key never makes one.
 
-The topics of the patient, its studies and its series are not carried: the rows
-in the target start with none. A move deletes the source's rows with theirs, so
-note them first with "topic show".
+The topics of the patient, its studies and its series are carried: as each
+instance is confirmed, the rows it lands in in the target get the topics of the
+rows it came from, each at its own level, added by the key that made the
+transfer. A name the target does not use yet is made there; a name a row holds
+already is left. A copy leaves the source's topics as they are; a move deletes
+the source's rows with theirs.
 
 The dataset snapshots of the source stay in it: the target has none of them, and
 after a move they name the instances as withdrawn. A snapshot's list that should
 go along is written with "dataset snapshot members --lines".`,
-		a.newTransferCreate(), a.newTransferShow(), a.newTransferList())
+		a.newTransferCreate(), a.newTransferShow(), a.newTransferList(), a.newTransferProvenance())
 }
 
 // transferStepText returns a step's name in lowercase.
@@ -53,10 +56,10 @@ func transferStepText(s v1.TransferStep) string {
 	return strings.ToLower(strings.TrimPrefix(s.String(), "TRANSFER_STEP_"))
 }
 
-// transferTopics is what a transfer's preview and result say of topics: the
-// target's rows start with none, and a person must learn it before a move
-// deletes the source's.
-const transferTopics = "not carried: the rows in the target start with none"
+// transferTopics is what a transfer's preview and result say of topics: they
+// go with the instances, so a person learns before a move that the target's
+// rows will hold them.
+const transferTopics = "carried: the rows in the target get the topics of the rows they come from"
 
 // transferDatasets is what a transfer's preview and result say of dataset
 // snapshots: the target gives its instances revisions, and often UIDs, of its
@@ -223,6 +226,7 @@ exit codes.`,
 			})
 		}),
 	}
+	setFieldFlags(cmd, "", fieldFlags{"target_tenant": {"to"}})
 	cmd.Flags().StringVar(&to, "to", "", "the tenant to transfer into (required)")
 	cmd.Flags().StringVar(&via, "via", "", "the target's receiver of type job to go through; default its only enabled one")
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the job and with a move's delete (required)")
@@ -259,6 +263,54 @@ failures" lists the failed ones with the reason of each.`,
 				return err
 			}
 			return messageOut(a, res, func(w io.Writer) error { return output.Details(w, a.style(), a.transferDetails(res.GetTransfer())) })
+		}),
+	}
+}
+
+// newTransferProvenance builds "transfer provenance".
+func (a *app) newTransferProvenance() *cobra.Command {
+	return &cobra.Command{
+		Use:   "provenance <tenant> <sop-uid>...",
+		Short: "Show where instances of a tenant came from, when a transfer put them there",
+		Long: `Show the provenance of instances of the target tenant: what a transfer recorded
+when it confirmed each one, keyed by the instance's SOP Instance UID in the
+target. For each one it shows the source tenant's id, the labels the instance had
+in the source (patient, study, series), its revision there and the source's
+transfer job, which "job show" on the source tenant describes.
+
+The labels are blank for an instance the source archived as received, since such
+a label may be an original identifier. An instance that has no provenance is
+left out of the answer: it was received, not transferred, or the tenant does not
+hold it. A copy keeps the provenance it had first, so a later transfer that
+finds it held does not change it. Up to 1000 UIDs are asked at once. A masked
+key is answered only the instances the source archived de-identified.`,
+		Example: `  nopacs transfer provenance lab2 1.2.826.0.1.3680043.2.1125.7.1
+  nopacs transfer provenance lab2 UID1 UID2 --json`,
+		Args: rangeArgs(2, 1001),
+		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			c, closeClient, err := a.open(cmd)
+			if err != nil {
+				return err
+			}
+			defer closeClient()
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetTransferProvenanceResponse, error) {
+				return c.Transfers.GetTransferProvenance(ctx, &v1.GetTransferProvenanceRequest{Tenant: args[0], SopInstanceUids: args[1:]})
+			})
+			if err != nil {
+				return err
+			}
+			return messageOut(a, res, func(w io.Writer) error {
+				if len(res.GetProvenance()) == 0 {
+					_, err := fmt.Fprintln(w, "None of these instances has provenance: each was received, not transferred, or is not held.")
+					return err
+				}
+				rows := make([][]string, 0, len(res.GetProvenance()))
+				for _, p := range res.GetProvenance() {
+					rows = append(rows, []string{output.Clean(p.GetSopInstanceUid()), output.Clean(p.GetSourceTenantId()), output.Clean(p.GetPatientLabel()),
+						output.Clean(p.GetStudyLabel()), output.Clean(p.GetSeriesLabel()), strconv.Itoa(int(p.GetRevision())), output.Clean(p.GetJobId())})
+				}
+				return output.Table(w, a.style(), []string{"INSTANCE", "SOURCE TENANT", "PATIENT", "STUDY", "SERIES", "REVISION", "JOB"}, rows)
+			})
 		}),
 	}
 }

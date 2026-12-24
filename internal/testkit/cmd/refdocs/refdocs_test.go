@@ -86,6 +86,50 @@ func TestEnumComments(t *testing.T) {
 	}
 }
 
+// TestMessageFieldComments guards the payload sections of the events page: a
+// top-level message's own comment and each field's comment are read, a blank
+// line ends a comment, and a nested message's fields and a reserved number are
+// left out, so the page cannot name a field the payload does not have.
+func TestMessageFieldComments(t *testing.T) {
+	t.Parallel()
+	proto := "// Unrelated is not asked for.\nmessage Unrelated {\n  int32 x = 1;\n}\n\n" +
+		"// Settled is a thing that\n// ended.\nmessage Settled {\n  // The id.\n  string id = 1;\n\n  // Lost: a blank line follows.\n\n" +
+		"  // The counts.\n  repeated int64 counts = 2;\n  message Inner {\n    string hidden = 1;\n  }\n  reserved 3;\n" +
+		"  oneof kind {\n    // Either.\n    bool either = 4;\n  }\n}\n"
+	out := map[string]*protoMessage{}
+	parseMessages(proto, out)
+	m := out["Settled"]
+	if m == nil || m.comment != "Settled is a thing that ended." {
+		t.Fatalf("message = %#v", m)
+	}
+	want := []protoField{{"id", "string", "The id."}, {"counts", "repeated int64", "The counts."}, {"either", "bool", "Either."}}
+	if len(m.fields) != len(want) {
+		t.Fatalf("fields = %#v, want %#v", m.fields, want)
+	}
+	for i, f := range want {
+		if m.fields[i] != f {
+			t.Errorf("field %d = %#v, want %#v", i, m.fields[i], f)
+		}
+	}
+}
+
+// TestEventsPageNamesEachPayloadField guards the generated events page
+// against the real contract: every event type links to its payload message,
+// and a payload's fields carry the contract's comment.
+func TestEventsPageNamesEachPayloadField(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..", "..", "..")
+	page, err := renderEvents(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"| `STUDY_SETTLED` | 23 | [StudySettled](#studysettled) |", "### StudySettled", "| `first_arrival` | `bool` | Whether it is the study's first arrival at the tenant. |"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the events page lacks %q", want)
+		}
+	}
+}
+
 // TestCheckNamesTheDifferingPage guards the gate: written pages pass the
 // check, and a page edited by hand fails it, named, with nothing rewritten.
 func TestCheckNamesTheDifferingPage(t *testing.T) {
@@ -143,8 +187,13 @@ func TestScreensPageHasARowForEveryPlace(t *testing.T) {
 		if !strings.Contains(line, "| "+p.Audience()+" |") {
 			t.Errorf("%s: the row does not say who may open it (%s): %s", p.ID, p.Audience(), line)
 		}
-		if got := strings.Count(line, " | ") + 1; got != 7 {
-			t.Errorf("%s: the row has %d cells, want 7: %s", p.ID, got, line)
+		for _, a := range p.Actions {
+			if !strings.Contains(line, strings.ReplaceAll(a, "|", `\|`)) {
+				t.Errorf("%s: the row does not list the action %q: %s", p.ID, a, line)
+			}
+		}
+		if got := strings.Count(line, " | ") + 1; got != 8 {
+			t.Errorf("%s: the row has %d cells, want 8: %s", p.ID, got, line)
 		}
 	}
 }

@@ -10,28 +10,12 @@ import (
 	"log/slog"
 	"net"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/localsock"
 )
-
-// SocketName is the local socket's file name inside <data-dir>/run.
-const SocketName = "nopacs.sock"
-
-// RunDir returns the directory of the local socket and the lock:
-// <data-dir>/run, private to the user that runs the server.
-func RunDir(dataDir string) string { return filepath.Join(dataDir, "run") }
-
-// TLSDir returns the directory of a tenant's TLS files, which its receivers
-// and senders name (receiver.proto, ReceiverTls; sender.proto, SenderTls):
-// <data-dir>/tls/<tenant>. A backup holds none of them: they are the site's
-// credentials, given again after a restore onto a new data directory.
-func TLSDir(dataDir, tenantName string) string { return filepath.Join(dataDir, "tls", tenantName) }
-
-// SocketPath returns the local socket's path for a data directory.
-func SocketPath(dataDir string) string { return filepath.Join(RunDir(dataDir), SocketName) }
 
 // staleDialTimeout bounds the probe of a socket file left in place: a
 // server that answers does so at once on the same machine.
@@ -107,11 +91,11 @@ func connContext(ctx context.Context, c net.Conn) context.Context {
 // writable by its owner only, which Linux enforces on connect; the private
 // directory is the guard on every system.
 func listenSocket(dataDir string) (net.Listener, error) {
-	dir := RunDir(dataDir)
-	if err := ensurePrivateDir(dir); err != nil {
+	dir := installation.RunDir(dataDir)
+	if err := installation.EnsurePrivateDir(dir); err != nil {
 		return nil, err
 	}
-	path := SocketPath(dataDir)
+	path := installation.SocketPath(dataDir)
 	if err := localsock.CheckPath(path); err != nil {
 		return nil, err
 	}

@@ -167,3 +167,24 @@ func TestRemoteAddressesNeedAnExplicitSSLMode(t *testing.T) {
 		}
 	}
 }
+
+// TestPoolStatReportsTheConnections guards the figures a scrape reads of a
+// store's pool: the most it may open is the pool's bound, a call in progress
+// holds a connection acquired, and a closed store reports nothing.
+func TestPoolStatReportsTheConnections(t *testing.T) {
+	ctx := context.Background()
+	m := openAt(t, newSchema(t))
+	if err := m.Ping(ctx); err != nil {
+		t.Fatal(err)
+	}
+	acquired, idle, total, maxConns, _ := m.PoolStat()
+	if maxConns <= 0 || total < 1 || acquired+idle != total {
+		t.Errorf("PoolStat = acquired %d, idle %d, total %d, max %d; want a bound, and the open connections split into lent and idle", acquired, idle, total, maxConns)
+	}
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if a, i, tot, mx, w := m.PoolStat(); a+i+tot+mx != 0 || w != 0 {
+		t.Errorf("a closed store reports %d, %d, %d, %d, %d; want zeros", a, i, tot, mx, w)
+	}
+}

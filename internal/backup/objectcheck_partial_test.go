@@ -13,8 +13,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -62,7 +62,7 @@ func TestTheCheckNeverCallsAllWhatItDidNotReach(t *testing.T) {
 	if !errors.Is(err, ErrObjectsNotWhole) || fault.KindOf(err) != fault.Precondition || !strings.Contains(err.Error(), "not reached") {
 		t.Fatalf("the restore whose check reached nothing answered %v, want ErrObjectsNotWhole saying what it did not reach", err)
 	}
-	if id, err := server.ReadInstallationID(cfg.DataDir); err != nil || id != r.id || Interrupted(cfg.DataDir) {
+	if id, err := installation.ReadInstallationID(cfg.DataDir); err != nil || id != r.id || Interrupted(cfg.DataDir) {
 		t.Fatalf("the installation is not restored: id %q (%v), marker %v", id, err, Interrupted(cfg.DataDir))
 	}
 	o := rep.Tenants[0].Objects
@@ -121,7 +121,7 @@ func TestAnObjectTheStorageDoesNotAnswerForDoesNotStopTheRestore(t *testing.T) {
 		if !errors.Is(err, ErrObjectsNotWhole) || fault.KindOf(err) != fault.Precondition || !strings.Contains(err.Error(), "did not answer for") {
 			t.Fatalf("the restore whose storage did not answer for some objects answered %v, want ErrObjectsNotWhole counting them", err)
 		}
-		if id, err := server.ReadInstallationID(cfg.DataDir); err != nil || id != r.id || Interrupted(cfg.DataDir) {
+		if id, err := installation.ReadInstallationID(cfg.DataDir); err != nil || id != r.id || Interrupted(cfg.DataDir) {
 			t.Fatalf("the installation is not restored: id %q (%v), marker %v", id, err, Interrupted(cfg.DataDir))
 		}
 		o := rep.Tenants[0].Objects

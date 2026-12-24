@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"html"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -26,6 +27,8 @@ import (
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/cli"
 	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/filelock"
+	"github.com/amrshadid/nopacs/internal/secret"
 )
 
 // movingClock is a clock a test moves.
@@ -339,7 +342,7 @@ func TestMCPListenRefusesASecondGateway(t *testing.T) {
 	defer cancel()
 	code := cli.Run(ctx, []string{"mcp", "--listen", "127.0.0.1:0", "--gateway-key-file", keyFile},
 		cli.Env{Stderr: &stderr, Getenv: func(k string) string { return env[k] }, Now: func() time.Time { return fixedNow }, Location: zone})
-	if code == 0 || !strings.Contains(stderr.String(), "another nopacs mcp --listen uses the table of approvals") ||
+	if code == 0 || !strings.Contains(stderr.String(), "another nopacs mcp --listen, or a nopacs mcp rotate-key, uses the table of approvals") ||
 		!strings.Contains(stderr.String(), "(process "+strconv.Itoa(os.Getpid())+")") {
 		t.Errorf("a second gateway on one key file: %d %s", code, stderr.String())
 	}
@@ -360,5 +363,102 @@ func TestMCPListenReadsTheCAFileOnce(t *testing.T) {
 	_, at, _ := g.tokensFor(gatewayKey)
 	if res, body := g.rpc(at, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`); res.StatusCode != http.StatusOK {
 		t.Errorf("a token made after the CA file went: %d %s", res.StatusCode, body)
+	}
+}
+
+// TestMCPRotateKey guards "mcp rotate-key": refused while a gateway holds
+// the key file's table of approvals, naming it; once the gateway stops it
+// adds version 2 and seals the table again under it, and its JSON says so;
+// the gateway started again on the rotated file answers the access token
+// issued before, and a refresh token of before still refreshes. A rotation
+// stopped after the file took its version is finished by the next run,
+// which adds none and exits 11 with its document on standard output and
+// the error line of --json on standard error; the run after adds one. A
+// gateway started while a rotation holds the lock is refused before it
+// reads the key file, so it makes none.
+func TestMCPRotateKey(t *testing.T) {
+	r := withGatewayKey(maskedRig(t))
+	keyFile := filepath.Join(t.TempDir(), "rotated.key")
+	// One address for both runs: a token names the gateway it was issued
+	// by, so the second run must be the same gateway, as a restart is.
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := free.Addr().String()
+	_ = free.Close()
+	first := startGateway(t, r, "--gateway-key-file", keyFile, "--listen", addr)
+	id, at, rt := first.tokensFor(gatewayKey)
+	if res := r.run("mcp", "rotate-key", "--gateway-key-file", keyFile); res.code == 0 ||
+		!strings.Contains(res.stderr, "another nopacs mcp --listen, or a nopacs mcp rotate-key, uses the table of approvals") {
+		t.Errorf("a rotation while the gateway runs: exit %d, %s", res.code, res.stderr)
+	}
+	if code := first.close(); code != 0 {
+		t.Fatalf("the gateway stopped with %d", code)
+	}
+	res := r.run("mcp", "rotate-key", "--gateway-key-file", keyFile, "--json")
+	var doc struct {
+		Version  int  `json:"version"`
+		Added    bool `json:"addedVersion"`
+		Earlier  bool `json:"finishedEarlier"`
+		Resealed bool `json:"resealedApprovals"`
+	}
+	var keys *secret.Keys
+	if err := json.Unmarshal([]byte(res.stdout), &doc); res.code != 0 || err != nil || doc.Version != 2 || !doc.Added || doc.Earlier || !doc.Resealed {
+		t.Fatalf("mcp rotate-key --json: exit %d, %s %s (%v)", res.code, res.stdout, res.stderr, err)
+	}
+	keys, err = secret.LoadKeyFile(keyFile)
+	if err != nil || keys.SealVersion() != 2 {
+		t.Fatalf("the key file after the rotation: %v", err)
+	}
+	again := startGateway(t, r, "--gateway-key-file", keyFile, "--listen", addr)
+	if res, body := again.rpc(at, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`); res.StatusCode != http.StatusOK {
+		t.Errorf("the access token of before, on the rotated file: %d %s", res.StatusCode, body)
+	}
+	if res, body := again.form("/oauth/token", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {rt}, "client_id": {id}}, nil); res.StatusCode != http.StatusOK ||
+		!strings.Contains(body, "access_token") {
+		t.Errorf("the refresh token of before, on the rotated file: %d %s", res.StatusCode, body)
+	}
+	again.close()
+	if res := r.run("mcp", "rotate-key", "--gateway-key-file", filepath.Join(t.TempDir(), "none.key")); res.code != 4 || !strings.Contains(res.stderr, "no gateway key file") {
+		t.Errorf("a rotation of no file: exit %d, %s", res.code, res.stderr)
+	}
+
+	// A rotation stopped after the file took version 3, before the table
+	// was sealed again under it.
+	if _, err := secret.AddKeyVersion(keyFile); err != nil {
+		t.Fatal(err)
+	}
+	res = r.run("mcp", "rotate-key", "--gateway-key-file", keyFile, "--json")
+	doc.Version, doc.Added, doc.Earlier, doc.Resealed = 0, true, false, false
+	var failed struct {
+		Error struct {
+			ExitCode int    `json:"exitCode"`
+			Message  string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(res.stdout), &doc); res.code != 11 || err != nil || doc.Version != 3 || doc.Added || !doc.Earlier || !doc.Resealed {
+		t.Errorf("mcp rotate-key --json finishing a rotation: exit %d, %s (%v)", res.code, res.stdout, err)
+	}
+	if err := json.Unmarshal([]byte(res.stderr), &failed); err != nil || failed.Error.ExitCode != 11 || !strings.Contains(failed.Error.Message, "no version was added") {
+		t.Errorf("mcp rotate-key --json finishing a rotation writes on standard error: %s (%v)", res.stderr, err)
+	}
+	if res := r.run("mcp", "rotate-key", "--gateway-key-file", keyFile); res.code != 0 || !strings.Contains(res.stderr, "added version 4") {
+		t.Errorf("the rotation after: exit %d, %s", res.code, res.stderr)
+	}
+
+	// A gateway started while a rotation holds the lock.
+	fresh := filepath.Join(t.TempDir(), "fresh.key")
+	held, busy, err := filelock.Take(strings.TrimSuffix(fresh, ".key") + ".approvals.lock")
+	if err != nil || busy {
+		t.Fatalf("taking the lock: %v %v", busy, err)
+	}
+	defer func() { _ = filelock.Release(held) }()
+	res = r.run("mcp", "--listen", "127.0.0.1:0", "--gateway-key-file", fresh, "--redirect-uri", "https://assistant.example.org/oauth/callback")
+	if res.code == 0 || !strings.Contains(res.stderr, "or wait for the rotation to end") {
+		t.Errorf("a gateway started during a rotation: exit %d, %s", res.code, res.stderr)
+	}
+	if _, err := os.Lstat(fresh); err == nil {
+		t.Errorf("a gateway refused for the lock made the key file %s: it read it before taking the lock", fresh)
 	}
 }

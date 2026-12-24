@@ -138,12 +138,27 @@ type Patient struct {
 	// never a value of the data. A merge keeps the surviving patient's id; the
 	// merged one's then answers not found with the reason MERGED.
 	Id string `protobuf:"bytes,7,opt,name=id,proto3" json:"id,omitempty"`
-	// Its own topics, in order of name. Filled by SearchService.Search;
-	// empty in other answers (TopicService.GetTopics reads a row's topics
-	// with who added each and when).
-	Topics        []string `protobuf:"bytes,8,rep,name=topics,proto3" json:"topics,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Its own topics, in order of name. Filled by SearchService.Search and
+	// by the list that answers it, except for a row whose counts are
+	// withheld (counts_withheld: a masked key's search never lists it); empty
+	// in a Get answer (TopicService.GetTopics reads a row's topics with who
+	// added each and when).
+	Topics []string `protobuf:"bytes,8,rep,name=topics,proto3" json:"topics,omitempty"`
+	// True when study_count, instance_count and size_bytes are 0 because
+	// this answer leaves them out: the caller is a masked key (a key made
+	// for an AI agent), the tenant's mask is off, and a study of the patient
+	// holds a series a receiver that keeps files as received archived. Its
+	// totals count that study, which such a key's searches leave out, so they
+	// are not answered beside it. False for every other caller and patient,
+	// and while the tenant's mask is on. A search answers no patient with it:
+	// a masked key's search answers a patient the totals of the studies it
+	// finds. The patient's studies themselves are still listed
+	// (CatalogService.ListStudies, with their values withheld), so the
+	// number of its studies is not hidden: what is withheld is the totals
+	// over them.
+	CountsWithheld bool `protobuf:"varint,9,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Patient) Reset() {
@@ -232,6 +247,13 @@ func (x *Patient) GetTopics() []string {
 	return nil
 }
 
+func (x *Patient) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
+}
+
 // Study is one study of a patient, as the catalog holds it.
 type Study struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -295,12 +317,19 @@ type Study struct {
 	// whose studies have values_withheld, it still counts those studies by
 	// their dates.
 	VisitIndex int64 `protobuf:"varint,17,opt,name=visit_index,json=visitIndex,proto3" json:"visit_index,omitempty"`
-	// Its own topics, in order of name. Filled by SearchService.Search;
-	// empty in other answers (TopicService.GetTopics reads a row's topics
-	// with who added each and when).
-	Topics        []string `protobuf:"bytes,18,rep,name=topics,proto3" json:"topics,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Its own topics, in order of name. Filled by SearchService.Search and
+	// by the list that answers it, except for a row whose counts are
+	// withheld (counts_withheld: a masked key's search never lists it); empty
+	// in a Get answer (TopicService.GetTopics reads a row's topics with who
+	// added each and when).
+	Topics []string `protobuf:"bytes,18,rep,name=topics,proto3" json:"topics,omitempty"`
+	// True when series_count, instance_count and size_bytes are 0 because
+	// this answer leaves them out: set with values_withheld for a masked key
+	// while the tenant's mask is off, as such a key's searches leave the
+	// study out whole. While the mask is on the counts are given.
+	CountsWithheld bool `protobuf:"varint,19,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Study) Reset() {
@@ -459,6 +488,13 @@ func (x *Study) GetTopics() []string {
 	return nil
 }
 
+func (x *Study) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
+}
+
 // Defacing is what removing the face did to one series, recorded with
 // its archiving. The measures come from the fit of the head template.
 type Defacing struct {
@@ -615,15 +651,24 @@ type Series struct {
 	// {@run} writes: 1 for the first such series to reach the archive, then
 	// one more for each next. 0 for a series whose label holds none.
 	RunNumber int64 `protobuf:"varint,19,opt,name=run_number,json=runNumber,proto3" json:"run_number,omitempty"`
-	// Its own topics, in order of name. Filled by SearchService.Search;
-	// empty in other answers (TopicService.GetTopics reads a row's topics
-	// with who added each and when).
+	// Its own topics, in order of name. Filled by SearchService.Search and
+	// by the list that answers it, except for a row whose counts are
+	// withheld (counts_withheld: a masked key's search never lists it); empty
+	// in a Get answer (TopicService.GetTopics reads a row's topics with who
+	// added each and when).
 	Topics []string `protobuf:"bytes,20,rep,name=topics,proto3" json:"topics,omitempty"`
 	// What defacing did to the series; absent when defacing did not apply
 	// (off, or not a head volume).
-	Defacing      *Defacing `protobuf:"bytes,21,opt,name=defacing,proto3" json:"defacing,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Defacing *Defacing `protobuf:"bytes,21,opt,name=defacing,proto3" json:"defacing,omitempty"`
+	// True when instance_count and size_bytes are 0 because this answer
+	// leaves them out: set with values_withheld for a masked key while the
+	// tenant's mask is off, as such a key's searches leave the series out
+	// whole, and its study's and patient's counts are withheld beside it, so
+	// they cannot be added up from its series. While the mask is on the
+	// counts are given.
+	CountsWithheld bool `protobuf:"varint,22,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Series) Reset() {
@@ -801,6 +846,13 @@ func (x *Series) GetDefacing() *Defacing {
 		return x.Defacing
 	}
 	return nil
+}
+
+func (x *Series) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // MaskNotice says an answer to a masked key went through the tenant's mask
@@ -2185,7 +2237,7 @@ var File_nopacs_v1_catalog_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\n" +
-	"\x17nopacs/v1/catalog.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xaa\x02\n" +
+	"\x17nopacs/v1/catalog.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd3\x02\n" +
 	"\aPatient\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12\x1f\n" +
 	"\vstudy_count\x18\x02 \x01(\x03R\n" +
@@ -2197,7 +2249,8 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\x12\x0e\n" +
 	"\x02id\x18\a \x01(\tR\x02id\x12\x16\n" +
-	"\x06topics\x18\b \x03(\tR\x06topics\"\xfe\x04\n" +
+	"\x06topics\x18\b \x03(\tR\x06topics\x12'\n" +
+	"\x0fcounts_withheld\x18\t \x01(\bR\x0ecountsWithheld\"\xa7\x05\n" +
 	"\x05Study\x12#\n" +
 	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12,\n" +
@@ -2224,7 +2277,8 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\fvisit_number\x18\x10 \x01(\x03R\vvisitNumber\x12\x1f\n" +
 	"\vvisit_index\x18\x11 \x01(\x03R\n" +
 	"visitIndex\x12\x16\n" +
-	"\x06topics\x18\x12 \x03(\tR\x06topics\"\xc0\x01\n" +
+	"\x06topics\x18\x12 \x03(\tR\x06topics\x12'\n" +
+	"\x0fcounts_withheld\x18\x13 \x01(\bR\x0ecountsWithheld\"\xc0\x01\n" +
 	"\bDefacing\x12\x18\n" +
 	"\adefaced\x18\x01 \x01(\bR\adefaced\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x16\n" +
@@ -2232,7 +2286,7 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\fhead_overlap\x18\x04 \x01(\x01R\vheadOverlap\x12 \n" +
 	"\fmask_in_view\x18\x05 \x01(\x01R\n" +
 	"maskInView\x12%\n" +
-	"\x0evoxels_changed\x18\x06 \x01(\x03R\rvoxelsChanged\"\x97\x06\n" +
+	"\x0evoxels_changed\x18\x06 \x01(\x03R\rvoxelsChanged\"\xc0\x06\n" +
 	"\x06Series\x12#\n" +
 	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
 	"\vstudy_label\x18\x02 \x01(\tR\n" +
@@ -2260,7 +2314,8 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\n" +
 	"run_number\x18\x13 \x01(\x03R\trunNumber\x12\x16\n" +
 	"\x06topics\x18\x14 \x03(\tR\x06topics\x12/\n" +
-	"\bdefacing\x18\x15 \x01(\v2\x13.nopacs.v1.DefacingR\bdefacingB\x10\n" +
+	"\bdefacing\x18\x15 \x01(\v2\x13.nopacs.v1.DefacingR\bdefacing\x12'\n" +
+	"\x0fcounts_withheld\x18\x16 \x01(\bR\x0ecountsWithheldB\x10\n" +
 	"\x0e_series_number\"N\n" +
 	"\n" +
 	"MaskNotice\x12\x18\n" +

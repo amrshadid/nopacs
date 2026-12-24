@@ -33,6 +33,9 @@ type run struct {
 	received map[uint32]string
 	ops      []op
 	count    int
+	// itemNeedles are the positions in record.Needles of the values of
+	// content items the table removes (removeItem, keptItemNeedles).
+	itemNeedles []int
 	// shift is the patient's date shift in days, 0 until a date needs it.
 	shift int
 	// patient is Reception.Patient: the patient a job over an archive
@@ -75,6 +78,8 @@ type run struct {
 	// numbers in a key (creatorID).
 	unnamedAt map[uint64]int
 	creators  map[string]uint16
+	// archived are Reception.Archived: UIDs kept as they are.
+	archived map[string]bool
 }
 
 // opKind is what an op does.
@@ -156,6 +161,13 @@ type scope struct {
 	// valueType is the content item's Value Type (0040,A040) without its
 	// padding; empty when the data set is not a content item.
 	valueType string
+	// item is what PS3.15 Table E.3.4-1 decides for the content item this
+	// data set is (content.go); nil when the table says nothing of it.
+	item *itemDecision
+	// meaning is set for an item of the Concept Name Code Sequence of a
+	// container whose concept's meaning the table gives a dummy
+	// (itemDecision.meaning).
+	meaning bool
 	// source is what the bytes of a value the library did not decode (a
 	// sequence or a private value held as UN) are written in, in this
 	// data set.
@@ -317,16 +329,33 @@ func (r *run) element(ds *dataset.Dataset, t tag.Tag, elem *dataelem.DataElement
 	if err := patternFailure(dec, unread, path, ruleLabel(dec)); err != nil {
 		return false, err
 	}
-	if dec.Rule < 0 {
+	// The value element of a content item the table decides takes the
+	// table's action (content.go).
+	tabled := sc.item != nil && sc.item.value != nil && creator == "" && profile.IsContentValue(sc.valueType, uint32(t)) && tableDecides(dec, *sc.item.value)
+	meaning := sc.meaning && uint32(t) == tagCodeMeaning && tableDecides(dec, Action{Kind: ActDummy})
+	switch {
+	case tabled:
+		dec = Decision{Rule: -1, Action: *sc.item.value, Reason: sc.item.reason}
+	case meaning:
+		dec = Decision{Rule: -1, Action: Action{Kind: ActDummy}, Reason: "the meaning of the concept of a container kept as the frame of a report the basic profile gives a dummy, a text its template's author wrote (PS3.15 E.3.4)"}
+		tabled = true
+	}
+	if dec.Rule < 0 && !tabled {
 		r.noteUnnamed(uint32(t), creator, vr)
 	}
 	e := Entry{Path: path, Tag: uint32(t), VR: vr, Action: dec.Action.Kind.String(), Rule: dec.Rule, RuleName: dec.Name, Origin: dec.Origin, Reason: dec.Reason, PatternMatches: len(dec.PatternMatches)}
 	raw, _ := elementText(ds, t)
 	nvr := needleVR(t, vr, raw, sc.source)
 	c := &target{ds: ds, tag: t, elem: elem, vr: vr, nvr: nvr, seqs: seqs, path: path, entry: len(r.record.Entries), sc: sc}
-	if dec.Rule >= 0 {
+	switch {
+	case dec.Rule >= 0:
 		c.byRule = true
 		c.rule = ruleLabel(dec)
+	case tabled:
+		// The table decided, as a rule would: what it removes or replaces
+		// is a needle, searched for after.
+		c.byRule = true
+		c.rule = contentTableLabel
 	}
 	act := dec.Action
 	if dec.Rule < 0 && act.Kind == ActKeep && r.overlayGoes(loc) {
@@ -388,186 +417,52 @@ func checkText(elem *dataelem.DataElement, vr string, cs charsetKind) error {
 	return nil
 }
 
-// items plans the changes inside a sequence's items.
-func (r *run) items(seq *sequence.Sequence, seqs []uint32, t tag.Tag, path string, sc scope) error {
+// items plans the changes inside a sequence's items, and returns the items
+// PS3.15 Table E.3.4-1 removes, by index (content.go); dummy is set for a
+// Content Sequence the basic profile gives a dummy.
+func (r *run) items(seq *sequence.Sequence, seqs []uint32, t tag.Tag, path string, sc scope, dummy bool) ([]int, error) {
 	if seq.Length() == 0 {
-		return nil
+		return nil, nil
 	}
 	if len(seqs)+1 > MaxDepth {
-		return &Failure{Cause: CauseTooDeep, Path: path}
+		return nil, &Failure{Cause: CauseTooDeep, Path: path}
 	}
 	inner := slices.Concat(seqs, []uint32{uint32(t)})
+	var removed []int
 	for i, it := range seq.Items() {
 		item, ok := it.(*dataset.Dataset)
 		if !ok {
-			return &Failure{Cause: CauseBadValue, Path: path}
+			return nil, &Failure{Cause: CauseBadValue, Path: path}
 		}
 		isc := scope{charset: charsetOf(item, sc.charset), source: sc.source}
 		if src, ok := r.rawSources[item]; ok {
 			isc.source = src
 		}
 		isc.concept, isc.valueType = contentItemOf(item)
-		if err := r.walk(item, inner, path+"["+strconv.Itoa(i)+"]/", isc); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// subtreeMode is how subtreeNeedles takes the values of a sequence that
-// is removed or emptied.
-type subtreeMode int
-
-// The modes.
-const (
-	// subtreeAll: every text value, for a sequence the floor covers,
-	// which as a whole names or identifies the person (Other Patient IDs
-	// Sequence, Person Identification Code Sequence).
-	subtreeAll subtreeMode = iota + 1
-	// subtreeByPlace: each element decided at its place, for a sequence a
-	// rule removes or empties.
-	subtreeByPlace
-	// subtreeByTag: each element decided by its tag alone, for a sequence
-	// the pipeline removes that holds attributes as they were received
-	// (the Original Attributes Sequence: its Modified Attributes Sequence
-	// holds attributes of the data set, PS3.3 C.12.1.1.9).
-	subtreeByTag
-)
-
-// subtreeNeedles keeps as needles the values inside a sequence that is
-// removed or emptied. Under subtreeAll every text value is one. Otherwise
-// each element is decided as walk would decide it, at its place inside
-// seqs (the sequences above seq, seq's own tag last) or by its tag alone,
-// and its value is a needle when the floor covers it or a rule decides it,
-// and the action would remove or change it. Not every text: a description,
-// a code meaning or a reason the profile keeps where it stands ("CT HEAD")
-// would make clean cut it out of what the file keeps, and the check after
-// refuse the file for it.
-func (r *run) subtreeNeedles(seq *sequence.Sequence, seqs []uint32, path string, depth int, mode subtreeMode) error {
-	if depth > MaxDepth {
-		return &Failure{Cause: CauseTooDeep, Path: path}
-	}
-	for i, it := range seq.Items() {
-		item, ok := it.(*dataset.Dataset)
-		if !ok {
-			continue
-		}
-		base := path + "[" + strconv.Itoa(i) + "]/"
-		tags := item.Tags()
-		slices.Sort(tags)
-		creators := creatorsOf(item, tags)
-		concept, valueType := contentItemOf(item)
-		for _, t := range tags {
-			r.count++
-			if r.count > MaxElements {
-				return &Failure{Cause: CauseTooLarge}
-			}
-			elem, ok := item.Get(t)
-			if !ok || isCreator(t) || handled(t) {
-				continue
-			}
-			p := base + formatTag(uint32(t))
-			inner, isSeq := elem.GetValue().(*sequence.Sequence)
-			if b := unknownItems(elem, effectiveVR(t, elem)); b != nil {
-				// A sequence held as UN bytes is read for its values like
-				// any other, its text decoded as the file wrote it; one
-				// that cannot be read gives none, and goes with the
-				// sequence that holds it.
-				if seq, err := decodeUnknownItems(b); err == nil && r.decodeRawItems(seq, r.sourceOf(item), depth+1) == nil {
-					inner, isSeq = seq, true
+		isc.meaning = uint32(t) == tagConceptNameCode && sc.item != nil && sc.item.meaning
+		at := path + "[" + strconv.Itoa(i) + "]"
+		if r.en.content != nil && contentItemSequences[uint32(t)] && (isc.valueType != "" || dummy) {
+			if d, ok := r.en.content.decide(isc.concept, isc.valueType, dummy); ok {
+				if d.remove && r.siteDecides(item, inner, isc) {
+					// The site's own rule decides the item's value, as it
+					// would any element: the item is walked by the rules.
+					d = itemDecision{}
 				}
-			}
-			if isSeq {
-				innerSeqs, innerMode := seqs, mode
-				if mode == subtreeByPlace {
-					innerSeqs = slices.Concat(seqs, []uint32{uint32(t)})
-				}
-				if mode != subtreeAll && r.removedWhole(t, seqs, concept, valueType) {
-					innerMode = subtreeAll
-				}
-				if err := r.subtreeNeedles(inner, innerSeqs, p, depth+1, innerMode); err != nil {
-					return err
-				}
-				continue
-			}
-			raw, ok := elementText(item, t)
-			vr := effectiveVR(t, elem)
-			_, creator := privateCreator(t, creators)
-			if !ok {
-				// A value not read here goes with the sequence; but one a
-				// value pattern would have read refuses the file, as where
-				// it stands (withValue).
-				if mode != subtreeAll {
-					loc := profile.Location{Sequences: seqs, Tag: uint32(t), Creator: creator, VR: vr}
-					if valueType != "" {
-						loc.ContentItem, loc.ValueType = concept, valueType
+				if d.remove {
+					if err := r.removeItem(item, inner, at, d, isc.valueType); err != nil {
+						return nil, err
 					}
-					unread, err := r.withValue(&loc, elem, p)
-					if err != nil {
-						return err
-					}
-					if err := patternFailure(Decide(r.en.dec, loc, r.facts), unread, p, ""); err != nil {
-						return err
-					}
+					removed = append(removed, i)
+					continue
 				}
-				continue
-			}
-			value := naming.TrimValue(vr, raw)
-			if mode == subtreeAll {
-				nvr := needleVR(t, vr, raw, r.sourceOf(item))
-				r.needle(needleKindOf(uint32(t), nvr, basisWhole), nvr, vr, value, p, r.sourceOf(item))
-				continue
-			}
-			loc := profile.Location{Sequences: seqs, Tag: uint32(t), Creator: creator, VR: vr}
-			if valueType != "" {
-				loc.ContentItem, loc.ValueType = concept, valueType
-			}
-			unread, err := r.withValue(&loc, elem, p)
-			if err != nil {
-				return err
-			}
-			dec := Decide(r.en.dec, loc, r.facts)
-			if err := patternFailure(dec, unread, p, ruleLabel(dec)); err != nil {
-				return err
-			}
-			act, nvr := dec.Action, needleVR(t, vr, raw, r.sourceOf(item))
-			floor := floorReason(uint32(t), vr, nvr) != ""
-			if floor {
-				act, _ = floorAction(act, t.Group()%2 == 1)
-			}
-			if !floor {
-				act, _ = vocabularyRemap(uint32(t), act)
-			}
-			if (floor || dec.Rule >= 0) && changesValue(act, vr, value) {
-				r.needle(needleKindOf(uint32(t), nvr, basisOf(act)), nvr, vr, value, p, r.sourceOf(item))
-			}
-			r.patternNeedles(dec, act, vr, loc.Value, p)
-			if err := r.redactNeedles(act, vr, value, p); err != nil {
-				return err
+				isc.item = &d
 			}
 		}
+		if err := r.walk(item, inner, at+"/", isc); err != nil {
+			return nil, err
+		}
 	}
-	return nil
-}
-
-// removedWhole reports whether a sequence of tag t met inside a removed
-// sequence, at its place inside seqs, is one covered whole (wholeTags) that
-// would be removed or emptied where it stands: always for one the floor
-// covers, otherwise when a rule decides it and does not keep it. Its
-// values are then needles as a whole, at whatever depth it is.
-func (r *run) removedWhole(t tag.Tag, seqs []uint32, concept *profile.Concept, valueType string) bool {
-	if _, ok := wholeTags[uint32(t)]; !ok {
-		return false
-	}
-	if _, ok := floorTags[uint32(t)]; ok {
-		return true
-	}
-	loc := profile.Location{Sequences: seqs, Tag: uint32(t), VR: "SQ"}
-	if valueType != "" {
-		loc.ContentItem, loc.ValueType = concept, valueType
-	}
-	dec := Decide(r.en.dec, loc, r.facts)
-	return dec.Rule >= 0 && dec.Action.Kind != ActKeep && dec.Action.Kind != ActClean
+	return removed, nil
 }
 
 // changesValue reports whether an action removes or changes a value of VR

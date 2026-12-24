@@ -109,7 +109,7 @@ func TestAMalformedTimeOfAPeriodIsRefused(t *testing.T) {
 }
 
 // TestModalityBelowAStudyIsOfTheSeriesAsked guards a relational query of
-// studies by Modality and another key of the series (PS3.4 C.4.1.2.2.1): one
+// studies by Modality and another key of the series (PS3.4 C.4.1.3.2.1): one
 // series holds both, so Modality is not read as the study's Modalities in
 // Study, which any series of it satisfies. Without the negotiation it still
 // is, as viewers that send it mean.

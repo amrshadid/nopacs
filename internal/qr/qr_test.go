@@ -224,6 +224,8 @@ type fakeStore struct {
 	conditions []string
 	// maxMatches is qr.max-matches; zero is 100.
 	maxMatches int
+	// headerLimit is receiver.header-limit; zero is 256 MiB.
+	headerLimit int64
 	// running are the retrieves running, by receiver; receivers the
 	// receivers the tenant has; failedFor the receivers FailQRJobs failed
 	// the retrieves of.
@@ -355,13 +357,19 @@ func (f *fakeStore) EndQRJob(_ context.Context, e tenant.QRJobEnd, a master.Audi
 
 // fakeSettings are fixed settings; zero per-caller bounds are 64
 // associations and 10,000 C-FINDs a minute.
-type fakeSettings struct{ matches, retrieves, associations, finds int }
+type fakeSettings struct {
+	matches, retrieves, associations, finds int
+	headerLimit                             int64
+}
 
 func (s fakeSettings) QRMaxMatches(context.Context) (int, error)   { return s.matches, nil }
 func (s fakeSettings) QRMaxRetrieves(context.Context) (int, error) { return s.retrieves, nil }
 func (s fakeSettings) FailuresKept(context.Context) (int, error)   { return 100, nil }
 func (s fakeSettings) QRCallerAssociations(context.Context) (int, error) {
 	return cmp.Or(s.associations, 64), nil
+}
+func (s fakeSettings) HeaderLimit(context.Context) (int64, error) {
+	return cmp.Or(s.headerLimit, 256<<20), nil
 }
 func (s fakeSettings) QRCallerFindsPerMinute(context.Context) (int, error) {
 	return cmp.Or(s.finds, 10000), nil
@@ -377,7 +385,7 @@ func runService(t *testing.T, st *fakeStore, retrieves int) *Service {
 			return checkedread.NewStores(place.Opener{}, nil, p, "lab")
 		},
 		Settings: func(tenant.Pipeline) Settings {
-			return fakeSettings{matches: cmp.Or(st.maxMatches, 100), retrieves: retrieves}
+			return fakeSettings{matches: cmp.Or(st.maxMatches, 100), retrieves: retrieves, headerLimit: st.headerLimit}
 		},
 		NewID: func() string {
 			n++

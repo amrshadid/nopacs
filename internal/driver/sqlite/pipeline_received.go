@@ -24,12 +24,13 @@ const receivedInsertColumns = `reception_id, sop_instance_uid, sha256, series_ui
 	size, incoming, calling_ae, called_ae, remote_addr, association, released, received`
 
 // receivedColumns are the columns a received file is read with.
-const receivedColumns = receivedInsertColumns + `, deidentified, must_deidentify`
+const receivedColumns = receivedInsertColumns + `, deidentified, must_deidentify, caller_certificate`
 
 // insertFlaggedReceivedSQL writes a received file recorded de-identified,
-// or that its source said must be, with its two flags.
+// or that its source said must be, or whose caller proved a certificate,
+// with its two flags and the certificate's digest.
 const insertFlaggedReceivedSQL = `INSERT INTO received_files (` + receivedColumns + `)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`
 
 // scanReceived reads one row of receivedColumns.
 func scanReceived(row interface{ Scan(...any) error }) (tenant.ReceivedFile, error) {
@@ -38,7 +39,7 @@ func scanReceived(row interface{ Scan(...any) error }) (tenant.ReceivedFile, err
 	var received int64
 	err := row.Scan(&f.ReceptionID, &f.SOPInstanceUID, &sum, &f.SeriesUID, &f.StudyUID, &f.SOPClassUID, &f.TransferSyntaxUID,
 		&f.Size, &f.Incoming, &f.Caller.CallingAETitle, &f.Caller.CalledAETitle, &f.Caller.Address, &f.Association,
-		&f.Released, &received, &f.Deidentified, &f.MustDeidentify)
+		&f.Released, &received, &f.Deidentified, &f.MustDeidentify, &f.Caller.CertificateSHA256)
 	f.SHA256, f.Received = sqlkit.ToSHA256(sum), fromMicros(received)
 	return f, err
 }
@@ -118,8 +119,9 @@ func (t *Tenant) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFi
 					f.SOPClassUID, f.TransferSyntaxUID, f.Size, f.Incoming, f.Caller.CallingAETitle, f.Caller.CalledAETitle,
 					f.Caller.Address, f.Association, boolInt(f.Released), micros(at)}
 				var res sql.Result
-				if f.Deidentified || f.MustDeidentify {
-					res, err = tx.ExecContext(ctx, insertFlaggedReceivedSQL, append(args, boolInt(f.Deidentified), boolInt(f.MustDeidentify))...)
+				if f.Deidentified || f.MustDeidentify || f.Caller.CertificateSHA256 != "" {
+					res, err = tx.ExecContext(ctx, insertFlaggedReceivedSQL, append(args, boolInt(f.Deidentified), boolInt(f.MustDeidentify),
+						f.Caller.CertificateSHA256)...)
 				} else {
 					res, err = insert.ExecContext(ctx, args...)
 				}
@@ -137,6 +139,9 @@ func (t *Tenant) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFi
 				nBytes += f.Size
 				if f.Released {
 					nReleased++
+					if err := orderReleasedFile(ctx, tx, f.ReceptionID, f.SOPInstanceUID, f.SHA256[:]); err != nil {
+						return err
+					}
 				}
 				if f.ReleasedStorage != "" || !f.ReleasedProfile.IsZero() {
 					if err := keepReleased(ctx, tx, id, f.ReleasedStorage, f.ReleasedProfile); err != nil {

@@ -24,12 +24,16 @@
 // by its type as read without following a link (Lstat), then opens it and
 // checks that what it opened is what it read (os.SameFile): a link, wherever
 // it is in the tree, is skipped as not_regular, and nothing outside the
-// root is ever opened. A directory is read as names only, at most
-// import.max-dir-entries of them, sorted, then visited in
-// importpath.Compare's order (a directory's whole subtree before the next
-// name beside it), so a unit's cursor is a path in that order and the walk
-// resumes after it. A directory with more names is skipped whole as
-// directory_too_wide. For each regular file, in order: a path longer than
+// root is ever opened. A directory is read as names only, a page of at
+// most import.max-dir-entries of them at a time (the smallest after the
+// last name judged, sorted), then visited in importpath.Compare's order (a
+// directory's whole subtree before the next name beside it), so a unit's
+// cursor is a path in that order and the walk resumes after it, whatever
+// the width of a directory. A dicomdir layout also reads the medium's
+// directories whole, to match its File IDs by spelling: a folder of the
+// job wider than the setting fails its unit for now, and a record under a
+// wider directory is counted as missing_file. For each regular file, in
+// order: a path longer than
 // importpath.MaxPathLength is skipped as path_too_long; the layout and the
 // map give its parts or skip it (outside_layout, unmapped_study); a file
 // larger than the receiver's largest file is skipped as too_large; its first

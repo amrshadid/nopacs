@@ -257,7 +257,7 @@ func stowFromForm(f formScreen) (*v1.StowSender, error) {
 // senderEditFields are the fields that change a sender, each starting at what
 // the sender holds. A DICOMweb sender's credential is never shown; a new one is
 // given again when the URL or the sign-in changes, as the server asks.
-func senderEditFields(s *v1.Sender) []formField {
+func senderEditFields(s *v1.Sender, set choiceSet) []formField {
 	enabled := 0
 	if s.GetEnabled() {
 		enabled = 1
@@ -289,8 +289,8 @@ func senderEditFields(s *v1.Sender) []formField {
 		fields = append(fields,
 			filled(lblSHost, "the peer's name or address", d.GetHost()),
 			filled(lblPort, "the peer's port", strconv.Itoa(int(d.GetPort()))),
-			withKind(kindAE, filled(lblSCalled, "the peer's AE title", d.GetCalledAeTitle())),
-			withKind(kindAE, filled(lblSCalling, "the title this server calls with", d.GetCallingAeTitle())))
+			aePicker(lblSCalled, "the peer's AE title; offered: the titles of the tenant's other senders and nodes", peerAETItems(set), d.GetCalledAeTitle()),
+			aePicker(lblSCalling, "the title this server calls with; offered: a receiver's", receiverAETItems(set), d.GetCallingAeTitle()))
 		tls = d.GetTls()
 	}
 	fields = append(fields,

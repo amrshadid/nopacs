@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -202,6 +203,42 @@ func TestReservedManifestNameIsNotAPayloadPath(t *testing.T) {
 	brows, _, err := bag.Rows(items, tmpl, nil, packaging.PartReserve{})
 	if err != nil || brows[0].Path != pack.PlainManifest {
 		t.Errorf("a bag renamed its payload %q (%v)", brows[0].Path, err)
+	}
+}
+
+// TestRowsFollowTheShapesPathRules guards that a package's paths are made by
+// the version of the path rules it is stored with: a series description in
+// Cyrillic, with a case pair, keeps its letters and takes the collision
+// suffix under the current version, and becomes "_" for each letter under
+// version 3, as a package stored under it always had.
+func TestRowsFollowTheShapesPathRules(t *testing.T) {
+	t.Parallel()
+	tmpl, err := packaging.ParseTemplate("{series_description}/{instance}.dcm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := []packaging.Item{
+		{SeriesDescription: "Тело Kopf", Instance: tenant.SeriesInstance{SOPInstanceUID: "1.2.3", Length: 3, ArchivedSHA256: tenant.SHA256{1}}},
+		{SeriesDescription: "ТЕЛО KOPF", Instance: tenant.SeriesInstance{SOPInstanceUID: "1.2.3", Length: 3, ArchivedSHA256: tenant.SHA256{2}}},
+	}
+	shape := packaging.Shape{ID: "pkg1", Format: tenant.PackageTar, Layout: tenant.PackagePlain, FixedTime: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)}
+	for _, tc := range []struct {
+		version int
+		want    []string
+	}{
+		{0, []string{"Тело_Kopf/1.2.3.dcm", "Тело_Kopf/1.2.3-2.dcm"}},
+		{pack.SafePathVersion, []string{"Тело_Kopf/1.2.3.dcm", "Тело_Kopf/1.2.3-2.dcm"}},
+		{3, []string{"_____Kopf/1.2.3.dcm", "_____Kopf/1.2.3-2.dcm"}},
+	} {
+		s := shape
+		s.SafePathVersion = tc.version
+		rows, _, err := s.Rows(items, tmpl, nil, packaging.PartReserve{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := []string{rows[0].Path, rows[1].Path}; !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("version %d: paths %q, want %q", tc.version, got, tc.want)
+		}
 	}
 }
 

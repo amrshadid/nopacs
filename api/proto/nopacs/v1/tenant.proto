@@ -329,9 +329,13 @@ enum QuotaState {
 // is checked as each new file starts: an instance bound is never passed;
 // a bytes bound can be passed by the files being received when it is
 // reached, at most one for each store in flight then, each at most its
-// receiver's largest file.
+// receiver's largest file. The converted copies a download package in
+// another transfer syntax writes count while they are on a storage (their
+// package ends, or is revoked, and they are removed); they are not
+// instances, so used_instances leaves them out.
 message TenantQuota {
-  // The bytes of every file the tenant holds or has received.
+  // The bytes of every file the tenant holds or has received, and of the
+  // converted copies of its download packages that are still on a storage.
   int64 used_bytes = 1;
 
   // Those files.
@@ -356,6 +360,13 @@ message TenantQuota {
 
   // Those files, counted in used_instances.
   int64 purge_instances = 8;
+
+  // True when used_bytes, used_instances, purge_bytes and purge_instances
+  // are 0 because this answer leaves them out: set in a tenant's status
+  // (MonitorService.GetStatus) for a masked key while the tenant's mask is
+  // off (or cannot be read), as for TenantCounts, since they count every
+  // file, those archived as received too. The bounds and state are given.
+  bool counts_withheld = 9;
 }
 
 // CreateTenantRequest is the tenant to create.

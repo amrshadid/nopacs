@@ -65,7 +65,18 @@ hospitals' patients of one Patient ID are two patients. A file with no issuer
 takes the receiver's --namespace in the issuer's place; leave it out for the
 tenant's default namespace, under which such a file is named by its Patient ID
 alone. A reception is complete after --quiet-period
-without a file for its study, or --max-open-time from its first file.
+without a file for its study, or --max-open-time from its first file. Labels
+are never withheld: every key that lists the archive, a masked key's too, and
+the logs, events, audit entries and webhooks read them. So a rule that puts a
+value identifying a person into a label as received ({PatientID},
+{PatientName}, {AccessionNumber}, any attribute the DICOM Basic Profile
+removes) is refused unless --allow-identifying-labels says it is meant;
+{#PatientID} hashes it.
+
+--accept-unknown-classes and --accept-unknown-syntaxes also take SOP classes
+and transfer syntaxes the server does not know, such as a vendor's private
+class or syntax, kept as sent; both are off by default, so such a store is
+refused at negotiation.
 
 With --type stow the receiver is instead the tenant's STOW-RS service,
 POST /tenants/<tenant>/dicom-web/studies (PS3.18 10.5): it takes the instances
@@ -122,6 +133,7 @@ with the reason, such as a port the server could not take.`,
 				return err
 			}
 			f.noteSeparateRules(a)
+			f.noteIdentifying(a, r, r.GetImporter())
 			if f.storage == "" || (r.GetDimse() != nil && f.aet == "") {
 				return fault.New(fault.Invalid, "a receiver needs --storage, and a dimse receiver --aet")
 			}
@@ -131,7 +143,8 @@ with the reason, such as a port the server could not take.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateReceiverResponse, error) {
-				return c.Receivers.CreateReceiver(ctx, &v1.CreateReceiverRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Receiver: r, ValidateOnly: testOnly})
+				return c.Receivers.CreateReceiver(ctx, &v1.CreateReceiverRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Receiver: r, ValidateOnly: testOnly,
+					AllowIdentifyingLabels: f.allowIdentifying})
 			})
 			if !testOnly {
 				res, err = existsOK(ctx, cmd, res, err, existsOk, r, func(ctx context.Context) (*v1.CreateReceiverResponse, *v1.Receiver, error) {
@@ -231,6 +244,19 @@ func countText(uids []string) string {
 	return strings.Join(uids, ", ")
 }
 
+// unknownDetails says what a DIMSE receiver takes beyond the classes and
+// syntaxes the server knows; nothing when it takes neither, the default.
+func unknownDetails(d *v1.DimseReceiver) []output.Pair {
+	var out []output.Pair
+	if d.GetAcceptUnknownClasses() {
+		out = append(out, output.Pair{Label: "Unknown classes", Value: "taken, kept as sent (a private class, a later edition's)"})
+	}
+	if d.GetAcceptUnknownSyntaxes() {
+		out = append(out, output.Pair{Label: "Unknown syntaxes", Value: "taken, kept as sent and never de-identified"})
+	}
+	return out
+}
+
 // namingText words a receiver's naming rule.
 func namingText(n *v1.NamingRule) string {
 	if n == nil {
@@ -293,6 +319,7 @@ func (a *app) receiverDetails(w io.Writer, r *v1.Receiver, extra ...output.Pair)
 			output.Pair{Label: "TLS", Value: tls},
 			output.Pair{Label: "SOP classes", Value: countText(d.GetSopClasses())},
 			output.Pair{Label: "Transfer syntaxes", Value: countText(d.GetTransferSyntaxes())})
+		pairs = append(pairs, unknownDetails(d)...)
 		pairs = append(pairs, qrDetails(d.GetQueryRetrieve())...)
 		pairs = append(pairs, commitDetails(d.GetCommitment())...)
 		pairs = append(pairs, wlDetails(d.GetWorklist())...)
@@ -311,8 +338,11 @@ func (a *app) receiverDetails(w io.Writer, r *v1.Receiver, extra ...output.Pair)
 	if im := r.GetImporter(); im != nil {
 		pairs = append(pairs, importDetails(im)...)
 	}
+	pairs = append(pairs, output.Pair{Label: "Naming", Value: namingText(r.GetNaming())})
+	if w := output.IdentifyingWords(r); w != "" {
+		pairs = append(pairs, output.Pair{Label: "Warning", Value: w})
+	}
 	pairs = append(pairs,
-		output.Pair{Label: "Naming", Value: namingText(r.GetNaming())},
 		output.Pair{Label: "Quiet period", Value: spanText(r.GetQuietPeriod())},
 		output.Pair{Label: "Max open time", Value: spanText(r.GetMaxOpenTime())},
 		output.Pair{Label: "Max file size", Value: output.Bytes(r.GetMaxFileBytes())})
@@ -322,6 +352,9 @@ func (a *app) receiverDetails(w io.Writer, r *v1.Receiver, extra ...output.Pair)
 	// A receiver that follows the tenant's defacing says nothing of it.
 	if r.GetDeface() != v1.DefaceMode_DEFACE_MODE_UNSPECIFIED {
 		pairs = append(pairs, output.Pair{Label: "Defacing", Value: defaceText(r.GetDeface())})
+	}
+	if j := joinText(r); j != "" {
+		pairs = append(pairs, output.Pair{Label: "Results", Value: j})
 	}
 	if len(r.GetForwardTo()) > 0 {
 		pairs = append(pairs, output.Pair{Label: "Forwards to", Value: strings.Join(r.GetForwardTo(), ", ")})
@@ -387,7 +420,15 @@ listed.`,
 					rows = append(rows, []string{r.GetName(), receiverType(r), port, aet, r.GetStorage(), receiverProfileText(r), output.ReceiverHealth(r.GetHealth())})
 				}
 				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"NAME", "TYPE", "PORT", "AET", "STORAGE", "PROFILE", "HEALTH"}, rows)
+					if err := output.Table(w, a.style(), []string{"NAME", "TYPE", "PORT", "AET", "STORAGE", "PROFILE", "HEALTH"}, rows); err != nil {
+						return err
+					}
+					for _, warn := range identifyingWarnings(receivers) {
+						if _, err := io.WriteString(w, "warning: "+warn+"\n"); err != nil {
+							return err
+						}
+					}
+					return nil
 				})
 			})
 		}),
@@ -449,7 +490,8 @@ the list (each is a rule of its own; --allow-aet-from TITLE@CIDR requires both),
 it. --sop-class "" and --transfer-syntax "" return to the server's default
 set. A stow receiver's keys are replaced whole by --allow-key, and --no-keys
 closes it. The three naming templates are given together, and --default-naming
-returns to the default rule. --forward-to replaces the list of senders each
+returns to the default rule; a rule whose labels would hold a value that
+identifies a person as received needs --allow-identifying-labels, as on create. --forward-to replaces the list of senders each
 reception is sent to when it is archived, and --forward-to "" stops forwarding.
 --profile NAME@VERSION or --as-received changes what the receiver does to what
 arrives from then on; nothing already archived changes. Changing from one
@@ -484,9 +526,17 @@ running.`,
 				return err
 			}
 			defer closeClient()
+			// A change that gives only a naming rule carries no import
+			// configuration: the stored receiver's is read, so the rule is
+			// judged with the parts its layout gives.
+			im := r.GetImporter()
+			if im == nil && f.allowIdentifying && r.GetNaming() != nil {
+				im = storedImporter(ctx, c, cmd, args[0], args[1])
+			}
+			f.noteIdentifying(a, r, im)
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.UpdateReceiverResponse, error) {
 				return c.Receivers.UpdateReceiver(ctx, &v1.UpdateReceiverRequest{Etag: ifMatch, Tenant: args[0], Receiver: r, UpdateMask: &fieldmaskpb.FieldMask{Paths: paths},
-					Force: force, ForceReason: forceReason, ValidateOnly: testOnly})
+					Force: force, ForceReason: forceReason, ValidateOnly: testOnly, AllowIdentifyingLabels: f.allowIdentifying})
 			})
 			if err != nil {
 				return err

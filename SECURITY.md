@@ -51,6 +51,10 @@ without attaching it.
 - The audit log: a change or a read that leaves no entry, or an entry that can
   be altered without detection.
 
+The threat model (assets, actors, trust boundaries, and each STRIDE threat
+with its control and its test) is in
+[docs/concepts/threat-model.md](docs/concepts/threat-model.md).
+
 ## Out of scope
 
 - Problems that need a person who already holds an administrator key, or
@@ -71,17 +75,17 @@ without attaching it.
 
 A fix is made for the newest release, and for nothing older: a site that runs an
 older release is asked to move to the newest, whose upgrade notes are in
-[Upgrading](docs/operate/upgrading.md). Until a stable release exists, the
-newest release is the latest pre-release (for example `v0.1.0-rc.2`). The
+[Upgrading](docs/operate/upgrading.md). The newest release is the stable
+`v1.0.0`. The
 `develop` branch always carries the newest fixes before they are released.
 
 | Version | Gets security fixes |
 |---|---|
-| The newest release (pre-release until the first stable one) | Yes |
+| The newest release (`v1.0.0`) | Yes |
 | The `develop` branch | Yes, first |
 | Any older release | No: move to the newest |
 
-Once a stable line exists, the newest stable release and the one before it get
+When a newer stable release is out, the stable release before it still gets
 fixes for a critical or high problem for six months after the newer one is
 released; this page is changed before that begins.
 

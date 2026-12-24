@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
@@ -71,6 +73,8 @@ export class Server {
   readonly env: NodeJS.ProcessEnv;
   port = 0;
   key = "";
+  /** The port of the DIMSE receiver a test archive was given; 0 for a server with none. */
+  receiverPort = 0;
   private process?: ChildProcess;
 
   private constructor(readonly binary: string) {

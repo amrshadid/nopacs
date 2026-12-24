@@ -189,7 +189,7 @@ func (s dataService) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, st
 	if err != nil {
 		return err
 	}
-	details := readFilesDetails(req)
+	details := markDownload(readFilesDetails(req), downloadMarkOf(ctx))
 	p, st, err := c.inTenant(ctx, d, req.GetTenant(), details)
 	if err != nil {
 		return err
@@ -223,9 +223,23 @@ func (s dataService) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, st
 	defer stop()
 	stores := c.newReadStores(p, req.GetTenant())
 	defer stores.Close()
+	// A masked key's stream holds no instance whose pixels are not known
+	// clean (pixelGate). The stream has no way to say an instance is left
+	// out, so the whole stream is refused with the first such instance's
+	// reason, judged before the first message, as refuseOriginals judges
+	// what was archived as received: refused once files were sent, the
+	// stream could not be resumed past it.
+	gate := c.pixelGateFor(d, st)
+	if gate != nil && !q.announceOnly {
+		judge := &fileReader{c: c, d: d, p: p, q: q, stores: stores, pixels: gate, judgeOnly: true,
+			send: func(*v1.ReadFilesResponse) error { return nil }}
+		if err := judge.run(ctx); err != nil {
+			return c.failIn(d, st, err)
+		}
+	}
 
 	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: withDetails(details, map[string]string{detailStream: "opened"})})
-	fr := &fileReader{c: c, d: d, p: p, q: q, stores: stores, send: stream.Send}
+	fr := &fileReader{c: c, d: d, p: p, q: q, stores: stores, pixels: gate, send: stream.Send}
 	if !q.announceOnly {
 		fr.bufs = [2][]byte{make([]byte, ChunkSize), make([]byte, ChunkSize)}
 	}
@@ -266,6 +280,11 @@ type fileReader struct {
 	send   func(*v1.ReadFilesResponse) error
 	// bufs are the two buffers of checkedread.CopyChecked; nil with announce_only.
 	bufs [2][]byte
+	// pixels judges each instance's pixels for a masked key, nil for a key
+	// that is not masked; judgeOnly makes a pass that sends nothing and
+	// only judges, which the stream makes before its first message.
+	pixels    *pixelGate
+	judgeOnly bool
 	// files and bytes count the instances sent whole and their bytes.
 	files, bytes int64
 }
@@ -394,6 +413,16 @@ func (r *fileReader) instance(ctx context.Context, path label.Path, seriesUID st
 	}
 	obj := checkedread.InstanceObject(in, seriesUID, path)
 	marked := r.stores.Readable(ctx, obj)
+	// An instance a scrub marked sends none of its bytes, so its pixels
+	// need no judgment, and its header may not be readable.
+	if r.pixels != nil && !r.q.announceOnly && marked == nil {
+		if err := r.pixels.denied(ctx, r.stores.Source(obj).Store(), in); err != nil {
+			return err
+		}
+	}
+	if r.judgeOnly {
+		return nil
+	}
 	if err := r.send(&v1.ReadFilesResponse{Part: &v1.ReadFilesResponse_File{File: &v1.ArchivedFile{
 		InstanceId: in.SOPInstanceUID, SopInstanceUid: in.SOPInstanceUID,
 		PatientLabel: path.Patient, StudyLabel: path.Study, SeriesLabel: path.Series,

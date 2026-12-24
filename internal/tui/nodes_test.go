@@ -86,7 +86,7 @@ func TestAddANodeWalksThroughTheDirection(t *testing.T) {
 	r.put(lblName, "pacs2")
 	r.put(lblSHost, "peer.example.org")
 	r.put(lblPort, "11112")
-	r.put(lblSCalled, "PEER")
+	r.putAET(lblSCalled, "PEER")
 	r.submit()
 	r.expect("Every step passed", "> Add")
 	if got := r.calls("CreateSender"); got != 1 {

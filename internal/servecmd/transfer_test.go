@@ -29,17 +29,25 @@ for d, _, names in os.walk(sys.argv[1]):
         print(str(ds.get("PatientName", "")) + "|" + str(ds.SOPInstanceUID))
 `
 
-// TestTransferMoveThroughServe guards a move between tenants as serve wires
-// it, in a real server process, through the commands: a source tenant that
-// archives as received (files imported from a tree of public corpus files)
-// and a target whose receiver of type job de-identifies by a profile; "nopacs
-// transfer create --move" copies the study through the target's receiver and
-// deletes the source once each instance is confirmed; "transfer show" ends
-// done with every instance confirmed, the target answers the patient under
-// its own label and the source answers none; and, when NOPACS_PYTHON names an
-// interpreter, pydicom reads the files the target archived and finds no
-// patient name and no UID of the source.
-func TestTransferMoveThroughServe(t *testing.T) {
+// transferServe is a real server process with a source tenant that archived
+// a patient as received (imported from a tree of public corpus files) and a
+// target whose receiver of type job, xfer, de-identifies by the profile
+// research@1.
+type transferServe struct {
+	// cli runs a command against the server and answers its output, failing
+	// the test on an exit other than 0.
+	cli func(args ...string) string
+	// from and to are the source and target tenants; patient is the
+	// source's patient and count its instances, as the catalog writes it.
+	from, to, patient, count string
+	// roots is the directory the storages lie under.
+	roots string
+	child *child
+}
+
+// newTransferServe starts the server and sets up both tenants.
+func newTransferServe(t *testing.T) *transferServe {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("runs a server process and a transfer; left out under -short")
 	}
@@ -119,23 +127,26 @@ func TestTransferMoveThroughServe(t *testing.T) {
 	patient := patients.Patients[0].Label
 	count := patients.Patients[0].Instances
 
-	if out := cli("transfer", "create", from, patient, "--to", to, "--reason", "study belongs to the trial in dstb", "--preview"); !strings.Contains(out, "xfer") ||
-		!strings.Contains(out, "de-identifies") {
-		t.Errorf("the preview:\n%s", out)
-	}
-	cli("transfer", "create", from, patient, "--to", to, "--move", "--reason", "study belongs to the trial in dstb", "--yes")
-	var tr struct {
-		Transfer struct {
-			Job struct {
-				ID    string `json:"id"`
-				State string `json:"state"`
-			} `json:"job"`
-			Step   string `json:"step"`
-			Items  struct{ Confirmed, Failed string }
-			Delete string `json:"deleteCorrectionId"`
-		} `json:"transfer"`
-	}
-	var id string
+	return &transferServe{cli: cli, from: from, to: to, patient: patient, count: count, roots: roots, child: child}
+}
+
+// waitTransfer waits until the source's transfer of that id has ended and
+// answers what transfer show says of it.
+func (x *transferServe) waitTransfer(t *testing.T, id string) transferShown {
+	t.Helper()
+	var tr transferShown
+	waitWithin(t, "the transfer to end", 3*time.Minute, func() bool {
+		if err := json.Unmarshal([]byte(x.cli("transfer", "show", x.from, id, "--json")), &tr); err != nil {
+			t.Fatal(err)
+		}
+		return tr.Transfer.Step == "TRANSFER_STEP_ENDED"
+	})
+	return tr
+}
+
+// lastTransfer answers the id of the source's newest transfer.
+func (x *transferServe) lastTransfer(t *testing.T) string {
+	t.Helper()
 	var list struct {
 		Transfers []struct {
 			Job struct {
@@ -143,16 +154,44 @@ func TestTransferMoveThroughServe(t *testing.T) {
 			} `json:"job"`
 		} `json:"transfers"`
 	}
-	if err := json.Unmarshal([]byte(cli("transfer", "list", from, "--json")), &list); err != nil || len(list.Transfers) != 1 {
+	if err := json.Unmarshal([]byte(x.cli("transfer", "list", x.from, "--json")), &list); err != nil || len(list.Transfers) == 0 {
 		t.Fatalf("transfer list: %v %+v", err, list)
 	}
-	id = list.Transfers[0].Job.ID
-	waitWithin(t, "the transfer to end", 3*time.Minute, func() bool {
-		if err := json.Unmarshal([]byte(cli("transfer", "show", from, id, "--json")), &tr); err != nil {
-			t.Fatal(err)
-		}
-		return tr.Transfer.Step == "TRANSFER_STEP_ENDED"
-	})
+	return list.Transfers[0].Job.ID
+}
+
+// transferShown is what transfer show --json says of a transfer.
+type transferShown struct {
+	Transfer struct {
+		Job struct {
+			ID    string `json:"id"`
+			State string `json:"state"`
+		} `json:"job"`
+		Step   string `json:"step"`
+		Items  struct{ Confirmed, Failed string }
+		Delete string `json:"deleteCorrectionId"`
+	} `json:"transfer"`
+}
+
+// TestTransferMoveThroughServe guards a move between tenants as serve wires
+// it, in a real server process, through the commands: a source tenant that
+// archives as received (files imported from a tree of public corpus files)
+// and a target whose receiver of type job de-identifies by a profile; "nopacs
+// transfer create --move" copies the study through the target's receiver and
+// deletes the source once each instance is confirmed; "transfer show" ends
+// done with every instance confirmed, the target answers the patient under
+// its own label and the source answers none; and, when NOPACS_PYTHON names an
+// interpreter, pydicom reads the files the target archived and finds no
+// patient name and no UID of the source.
+func TestTransferMoveThroughServe(t *testing.T) {
+	x := newTransferServe(t)
+	cli, from, to, patient, count, roots, child := x.cli, x.from, x.to, x.patient, x.count, x.roots, x.child
+	if out := cli("transfer", "create", from, patient, "--to", to, "--reason", "study belongs to the trial in dstb", "--preview"); !strings.Contains(out, "xfer") ||
+		!strings.Contains(out, "de-identifies") {
+		t.Errorf("the preview:\n%s", out)
+	}
+	cli("transfer", "create", from, patient, "--to", to, "--move", "--reason", "study belongs to the trial in dstb", "--yes")
+	tr := x.waitTransfer(t, x.lastTransfer(t))
 	if tr.Transfer.Job.State != "JOB_STATE_DONE" || tr.Transfer.Items.Confirmed != count || tr.Transfer.Items.Failed != "" && tr.Transfer.Items.Failed != "0" ||
 		tr.Transfer.Delete == "" {
 		t.Fatalf("the transfer ended %+v, want done with %s confirmed and the source's delete recorded\n%s", tr.Transfer, count, child.logText())

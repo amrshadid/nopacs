@@ -461,6 +461,10 @@ type StorageSpaceChanged struct {
 	UsedBytes int64 `json:"used_bytes"`
 	// FreeBytes are its free bytes then; nil when unknown.
 	FreeBytes *int64 `json:"free_bytes,omitempty"`
+	// CountsWithheld is set on the copy told to a key that may not read the
+	// totals, whose UsedBytes and FreeBytes were cleared. It is never
+	// stored: the event written holds the totals.
+	CountsWithheld bool `json:"-"`
 }
 
 // EventType implements EventPayload.

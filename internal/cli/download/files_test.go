@@ -75,8 +75,8 @@ func TestSelectionSavesAtomicallyAndResumes(t *testing.T) {
 	if s.vouches("a.dcm", sha, 5, st) {
 		t.Error("an empty selection vouched for a file")
 	}
-	s.record("a.dcm", sha, 5, st)
-	s.record("gone.dcm", sha, 5, st)
+	s.record("a.dcm", sha, 5, st, "")
+	s.record("gone.dcm", sha, 5, st, "")
 	if err := s.save(); err != nil {
 		t.Fatal(err)
 	}

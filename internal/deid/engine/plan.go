@@ -171,7 +171,7 @@ func contentItemOf(item *dataset.Dataset) (*profile.Concept, string) {
 		return nil, vt
 	}
 	scheme, _ := topText(code, tagCodingScheme)
-	value, _ := topText(code, tagCodeValue)
+	value := strings.TrimSpace(dataset.CodeValueOf(code))
 	if scheme == "" || value == "" {
 		return nil, vt
 	}

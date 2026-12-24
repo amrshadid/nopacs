@@ -190,23 +190,24 @@ func TestALateOwnerWriteIsNotLeftForACopy(t *testing.T) {
 	})
 }
 
-// TestAFirstWriteThatLandsAfterTwoFailedOnesIsRefused guards what cannot be
-// told from a copy's record: two advances whose writes failed, the first one
-// landing after. The tenant is fenced, never served, and the reason says the
-// record may be its own and how to take it back.
-func TestAFirstWriteThatLandsAfterTwoFailedOnesIsRefused(t *testing.T) {
+// TestAFirstWriteThatLandsAfterTwoFailedOnesIsServed guards two advances
+// whose writes failed, the first one landing after the second was tried,
+// through the advance itself: the database keeps the times it tried, so the
+// record that landed is known as its own, the tenant is served, and the next
+// advance goes on.
+func TestAFirstWriteThatLandsAfterTwoFailedOnesIsServed(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		n := newNamedPlaces(t, pg)
 		n.advance()
 		n.stopped()
 		first := n.row()
 		n.stopped()
-		n.put("a", layout.OwnerKey, n.ownRecord(first.Generation, first.Written))
-		why := n.fence()
-		for _, want := range []string{"another copy of this installation wrote it", "arrived late", "--reconcile-only --take-over"} {
-			if !strings.Contains(why, want) {
-				t.Errorf("the fence is %q, want it to say %q", why, want)
-			}
+		if second := n.row(); !second.Written.After(first.Written) {
+			t.Fatalf("the second try wrote %v, want a time after the first's %v", second.Written, first.Written)
 		}
+		n.put("a", layout.OwnerKey, n.ownRecord(first.Generation, first.Written))
+		n.serves("with the first try's record landed late", nil)
+		n.advance()
+		n.serves("after the next advance", nil)
 	})
 }

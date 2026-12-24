@@ -149,11 +149,17 @@ func insertInstanceValues(ctx context.Context, tx SendingTx, part []InstanceSear
 // writeInstanceLines writes the search row of each instance of lines (by SOP
 // Instance UID, the instance's line of its series' metadata file, as JSON)
 // of the series with the given id, read from the line
-// (search.ExtractInstanceLine).
-func writeInstanceLines(ctx context.Context, tx SendingTx, seriesID int64, lines map[string][]byte) error {
+// (search.ExtractInstanceLine), or taken from given when it holds the
+// instance: the row of a line that omitted its data set, read from the file.
+func writeInstanceLines(ctx context.Context, tx SendingTx, seriesID int64, lines map[string][]byte,
+	given map[string]search.InstanceRow) error {
 	rows := make([]InstanceSearch, 0, len(lines))
 	for _, uid := range slices.Sorted(maps.Keys(lines)) {
-		rows = append(rows, InstanceSearch{UID: uid, Row: search.ExtractInstanceLine(lines[uid])})
+		row, ok := given[uid]
+		if !ok {
+			row = search.ExtractInstanceLine(lines[uid])
+		}
+		rows = append(rows, InstanceSearch{UID: uid, Row: row})
 	}
 	return WriteInstanceSearch(ctx, tx, seriesID, rows)
 }

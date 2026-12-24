@@ -128,8 +128,12 @@ func rejectionPanels(c *ctx, ref any) []panelSpec {
 		{"Targets", rejectionCounts(r)},
 		{"Corrections", strings.Join(r.GetCorrectionIds(), ", ")},
 	}
+	cert := ""
+	if r.GetCallerCertificateSha256() != "" {
+		cert = "sha256:" + r.GetCallerCertificateSha256()
+	}
 	from := []pair{
-		{"Receiver", r.GetReceiver()}, {"Caller", caller}, {"Address", r.GetCallerAddress()},
+		{"Receiver", r.GetReceiver()}, {"Caller", caller}, {"Address", r.GetCallerAddress()}, {"Certificate", cert},
 		{"Note", r.GetNoteInstanceUid()},
 		{"Received", whenText(c, r.GetReceived())}, {"Changed", whenText(c, r.GetChanged())},
 	}

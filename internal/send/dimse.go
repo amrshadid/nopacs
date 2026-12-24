@@ -5,6 +5,7 @@ package send
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"errors"
 	"io"
 	"log/slog"
@@ -80,6 +81,7 @@ func (u *unitRun) sendDIMSE(series tenant.JobSeries, rec *recorder) outcome {
 			if out != nil {
 				return *out
 			}
+			res = u.judgeHeld(res, in.SOPInstanceUID, m.Revision)
 			if res.kind == resultSent || res.kind == resultWarned {
 				res.superseded = u.supersededByReplace(in.SOPInstanceUID, m.Revision)
 				res.revision = m.Revision
@@ -259,8 +261,10 @@ func (s *dimseAssociation) readEnded(st *stream, err error) (result, *outcome) {
 
 // classifyStatus reads a C-STORE response's status as the contract says
 // (PS3.4 B.2.3, PS3.7 Annex C): 0000 sent; B000, B006 and B007 sent with a
-// warning; A7xx (out of resources) a temporary failure of the unit; any
-// other refuses the instance with it.
+// warning; 0111, the peer already holding an instance of that UID, sent
+// with a warning, then judged by the revision sent and the instance's
+// corrections (judgeHeld); A7xx (out of resources) a temporary failure of
+// the unit; any other refuses the instance with it.
 func classifyStatus(status uint16) (result, bool) {
 	switch {
 	case status == 0x0000:
@@ -269,7 +273,8 @@ func classifyStatus(status uint16) (result, bool) {
 		// The general warnings of PS3.7 Annex C (C.4: 0001 optional
 		// attributes not supported, 0107 attribute list error, 0116
 		// attribute value out of range): the peer stored the instance.
-		status == 0x0001 || status == 0x0107 || status == 0x0116:
+		status == 0x0001 || status == 0x0107 || status == 0x0116,
+		heldByPeer(status):
 		return warned(int32(status)), false
 	case status&0xFF00 == 0xA700:
 		return result{}, true
@@ -457,7 +462,9 @@ func (s *dimseAssociation) close() {
 // associate opens an association with a DIMSE sender's peer proposing
 // contexts: its host resolved and checked (resolve), each allowed address
 // tried in turn while the connection itself fails, TLS when the sender has
-// it, the sender's AE titles and timeouts. A failure is a *connectError.
+// it, the sender's AE titles and timeouts. The connection is made here
+// (dialAssociation), not by the library, so it holds little unsent in its
+// kernel (dialer.LowWater, on Linux). A failure is a *connectError.
 //
 // The request carries no deadline of its own: go-dicom sets a write
 // deadline on the connection from the context of each PDU it writes and
@@ -470,19 +477,19 @@ func (s *Supervisor) associate(ctx context.Context, tenantName string, row tenan
 	if err != nil {
 		return nil, err
 	}
-	var tlsc *network.TLSConfig
+	var cfg *tls.Config
 	if d.TLS != nil {
-		cfg, err := tlsConfig(s.cfg.TLSDir(tenantName), d.TLS, d.Host)
-		if err != nil {
+		if cfg, err = tlsConfig(s.cfg.TLSDir(tenantName), d.TLS, d.Host); err != nil {
 			return nil, err
 		}
-		tlsc = &network.TLSConfig{Config: cfg}
 	}
+	nc := networkOf(row)
 	var last error
 	for _, ap := range aps {
 		scu := network.NewSCU(network.SCUConfig{
-			CallingAE: d.CallingAETitle, CalledAE: d.CalledAETitle, Address: ap.String(), TLS: tlsc,
-			Network: networkOf(row),
+			CallingAE: d.CallingAETitle, CalledAE: d.CalledAETitle, Address: ap.String(),
+			DialFunc: dialAssociation(ap, nc.NetworkTimeout, cfg),
+			Network:  nc,
 			// The library's lines may quote what the peer sent; the
 			// supervisor logs its own, in fixed words.
 			Logger: slog.New(slog.DiscardHandler),

@@ -5,11 +5,14 @@ package fakeserver
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 
+	"google.golang.org/protobuf/proto"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/core/naming"
+	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -74,6 +77,46 @@ func checkedNaming(n *v1.NamingRule, im *v1.ImportReceiver) (*v1.NamingRule, err
 	return out, nil
 }
 
+// identifyingRefusal refuses, as the server does, a receiver r that archives
+// as received whose naming rule puts a value identifying a person into its
+// labels (naming.Rule.Identifying over PS3.15 Table E.1-1), unless allow; nil
+// otherwise. The rule is one checkedNaming kept.
+func identifyingRefusal(r *v1.Receiver, allow bool) error {
+	if allow || r.GetNaming() == nil || r.GetProfile() != nil {
+		return nil
+	}
+	spec, err := specOf(r.GetNaming())
+	if err != nil {
+		return err
+	}
+	rule, err := naming.ParseWithParts(spec, importParts(r.GetImporter()))
+	if err != nil {
+		return nil
+	}
+	names := rule.Identifying(func(t naming.Tag) bool { return profile.Identifies(uint32(t)) })
+	if len(names) == 0 {
+		return nil
+	}
+	return fault.New(fault.Precondition, "receiver.naming: the rule puts "+strings.Join(names, ", ")+
+		" into labels as received, and each identifies a person; write each hashed, such as {#PatientID}, or set allow_identifying_labels to keep the labels readable")
+}
+
+// ruleSetIdentifying refuses, as the server does, a rule set one of whose
+// archive rules' naming rules would put a value identifying a person into
+// the labels of rcv, a receiver that archives as received, unless allow.
+func ruleSetIdentifying(rcv *v1.Receiver, rs *v1.RuleSet, allow bool) error {
+	for _, a := range rs.GetArchiveRules() {
+		if a.GetNaming() == nil {
+			continue
+		}
+		withRule := &v1.Receiver{Naming: a.GetNaming(), Deidentification: rcv.GetDeidentification(), Type: rcv.GetType()}
+		if err := identifyingRefusal(withRule, allow); err != nil {
+			return fault.New(fault.Precondition, "rule_set: archive rule "+a.GetName()+": "+fault.Message(err))
+		}
+	}
+	return nil
+}
+
 // importParts returns the parts an import receiver's path pattern and map
 // give a naming rule; none for another receiver or a pattern that does not
 // compile.
@@ -81,16 +124,7 @@ func importParts(im *v1.ImportReceiver) []string {
 	if im == nil {
 		return nil
 	}
-	var parts []string
-	if im.GetPathPattern() != "" {
-		if _, p, err := naming.CompilePattern(im.GetPathPattern()); err == nil {
-			parts = p
-		}
-	}
-	if g := im.GetMapGives(); g != "" && !slices.Contains(parts, g) {
-		parts = append(parts, g)
-	}
-	return parts
+	return naming.ImportGiven(im.GetPathPattern(), im.GetMapGives())
 }
 
 // TestNaming names the samples by the given rule, the receiver's, or the
@@ -112,6 +146,9 @@ func (h receiverHandler) TestNaming(_ context.Context, req *v1.TestNamingRequest
 	n := req.GetNaming()
 	if n == nil {
 		n = r.GetNaming()
+	} else if names := output.IdentifyingLabels(withNaming(r, n)); len(names) > 0 && !req.GetAllowIdentifyingLabels() {
+		// A rule given to test is judged as saving it would judge it.
+		return nil, fault.New(fault.Precondition, "receiver.naming: the rule puts "+strings.Join(names, ", ")+" into labels as received; set allow_identifying_labels to keep them")
 	}
 	rule := naming.Default()
 	if n != nil {
@@ -177,4 +214,12 @@ func (h receiverHandler) ListNamingPresets(_ context.Context, req *v1.ListNaming
 		out.Presets = append(out.Presets, &v1.NamingPreset{Name: p.Name, Description: p.About, Rule: m})
 	}
 	return out, nil
+}
+
+// withNaming returns a copy of r whose rule is n: the receiver as a change of
+// its rule would leave it.
+func withNaming(r *v1.Receiver, n *v1.NamingRule) *v1.Receiver {
+	c := proto.Clone(r).(*v1.Receiver)
+	c.Naming = n
+	return c
 }

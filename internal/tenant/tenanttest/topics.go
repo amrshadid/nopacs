@@ -226,8 +226,9 @@ func testTopics(e *cenv) {
 // and its series' for good; a patient deleted and undone has them again; a
 // relabel keeps them on the row under its new labels; a study moved keeps
 // its own and its series'; a merge gives the patient kept every name of the
-// patient merged, its undo gives the merged patient back its own, and a
-// merge purged keeps nothing for an undo.
+// patient merged, its undo gives the merged patient back its own, each with
+// a topics_changed event for the names its patient gained; and a merge
+// purged keeps nothing for an undo.
 func testTopicsFollowCorrections(e *cenv) {
 	e.setupMove()
 	s1 := label.Path{Patient: "pat-01", Study: "stu-1", Series: "ser-" + uidOf(2, 100)}
@@ -304,14 +305,29 @@ func testTopicsFollowCorrections(e *cenv) {
 	e.commitMove(m, 510)
 	e.wantTopics("a merge", pat2, "dest-only", "kept", "own-3")
 	e.wantTopics("a merge", label.Path{Patient: "pat-02", Study: "stu-22"}, "kept", "own-2")
-	if ev := e.topicEvents(from); len(ev) != 0 {
-		e.Errorf("a merge wrote topics_changed events: %+v; its own event tells it", ev)
+	// The patient kept gets an event for the name it gained, and only that:
+	// a study moves with its topics, which change on no row.
+	kept, err := e.p.TopicsOf(e.ctx, pat2, false)
+	e.ok("TopicsOf the patient kept", err)
+	ev := e.topicEvents(from)
+	if len(ev) != 1 || ev[0].Level != tenant.TopicPatient || ev[0].PatientLabel != "pat-02" || ev[0].PatientID != kept.IDs.Patient ||
+		!slices.Equal(ev[0].Added, []string{"own-3"}) || len(ev[0].Removed) != 0 {
+		e.Errorf("a merge's topics_changed events are %+v, want one for pat-02 adding own-3", ev)
 	}
+	undone := e.now()
 	_, err = e.p.UndoCorrection(e.ctx, m.ID, "two patients after all", at(520), e.audit(), nil)
 	e.ok("UndoCorrection of a merge", err)
 	e.wantTopics("a merge undone", pat1, "kept", "own-3")
 	e.wantTopics("a merge undone", pat2, "dest-only", "kept", "own-3")
 	e.wantTopics("a merge undone", stu22, "kept", "own-2")
+	// The patient made again gets its names back in an event; the patient
+	// kept keeps what it was given, so it gets none.
+	back, err := e.p.TopicsOf(e.ctx, pat1, false)
+	e.ok("TopicsOf the patient made again", err)
+	ev = e.topicEvents(undone)
+	if len(ev) != 1 || ev[0].PatientLabel != "pat-01" || ev[0].PatientID != back.IDs.Patient || !slices.Equal(ev[0].Added, []string{"kept", "own-3"}) {
+		e.Errorf("an undone merge's topics_changed events are %+v, want one for pat-01 adding kept and own-3", ev)
+	}
 }
 
 // testTopicsMoveKeeps guards a study's move to another patient: the study

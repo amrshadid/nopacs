@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import {
   createConnectTransport,
   createGrpcTransport,
@@ -8,13 +10,21 @@ import type { ClientSessionOptions, SecureClientSessionOptions } from "node:http
 import type { RequestOptions as HttpRequestOptions } from "node:http";
 import type { RequestOptions as HttpsRequestOptions } from "node:https";
 
+import { readFileSync } from "node:fs";
+
 import { assertSecure, nopacsInterceptors, createClients, type NopacsClients } from "./core.js";
+import type { Retry } from "./retry.js";
 
 export { ERROR_DOMAIN, errorDetailsOf, NopacsError, REQUEST_ID_HEADER } from "./errors.js";
 export type { ErrorDetails } from "./errors.js";
 export { pages } from "./pages.js";
 export { nopacsInterceptors, createClients, errorInterceptor, keyInterceptor } from "./core.js";
-export type { NopacsClients } from "./core.js";
+export type { Connection, NopacsClients } from "./core.js";
+export { EventsLostError, followEvents } from "./events.js";
+export type { FollowedEvent, FollowEventsOptions } from "./events.js";
+export type { Retry } from "./retry.js";
+export { fetchPackage } from "./package.js";
+export type { FetchPackageOptions } from "./package.js";
 export { Code } from "@connectrpc/connect";
 export { Reason } from "./reasons.js";
 export { exportRows } from "./export.js";
@@ -70,6 +80,8 @@ export type NopacsClientOptions =
        * travel in clear.
        */
       allowInsecure?: boolean;
+      /** Send an ordinary call again when the server could not answer it; see {@link Retry}. Off when absent. */
+      retry?: Retry;
       transport?: undefined;
     }
   | {
@@ -87,6 +99,8 @@ export type NopacsClientOptions =
       allowInsecure?: undefined;
       /** The deadline of a unary call made without its own; see above. */
       timeoutMs?: number;
+      /** Send an ordinary call again when the server could not answer it; see {@link Retry}. Off when absent. */
+      retry?: Retry;
     };
 
 /**
@@ -95,8 +109,19 @@ export type NopacsClientOptions =
  * instead. Every failure is thrown as a {@link NopacsError}.
  */
 export function createNopacsClient(options: NopacsClientOptions): NopacsClients {
-  const { timeoutMs } = options;
-  if (options.transport) return createClients(options.transport, { timeoutMs });
+  const { timeoutMs, retry } = options;
+  // What `store`, `exportRows` and `fetchPackage` read from the client, so a
+  // program names the server and the key once.
+  const connection = options.baseUrl
+    ? {
+        baseUrl: options.baseUrl,
+        key: options.key,
+        allowInsecure: options.allowInsecure,
+        nodeOptions: options.nodeOptions,
+        timeoutMs,
+      }
+    : undefined;
+  if (options.transport) return createClients(options.transport, { timeoutMs, retry, connection });
   if (!options.baseUrl) throw new TypeError("baseUrl is required");
   assertSecure(options.baseUrl, options.allowInsecure);
   const protocol = options.protocol ?? "connect";
@@ -112,7 +137,7 @@ export function createNopacsClient(options: NopacsClientOptions): NopacsClients 
         ...common,
         nodeOptions: options.nodeOptions as SecureClientSessionOptions | undefined,
       }),
-      { timeoutMs },
+      { timeoutMs, retry, connection },
     );
   }
   const node =
@@ -123,6 +148,44 @@ export function createNopacsClient(options: NopacsClientOptions): NopacsClients 
     protocol === "grpc-web"
       ? createGrpcWebTransport({ ...common, ...node })
       : createConnectTransport({ ...common, ...node }),
-    { timeoutMs },
+    { timeoutMs, retry, connection },
   );
+}
+
+/**
+ * Makes a client from the variables the command line reads, so every program
+ * of a platform names the server the same way. `NOPACS_SERVER` is the server's
+ * URL (`https://host:8443`, or `http://127.0.0.1:8080` for no TLS),
+ * `NOPACS_KEY` the API key and `NOPACS_CA_FILE` the path of a PEM file of the
+ * authorities to trust, for a server with a private certificate. `env` is
+ * `process.env` when absent; `options` are the other options of
+ * {@link createNopacsClient} (a timeout, a retry) and win over the variables.
+ * Throws a `TypeError` naming the variable that is needed and not set, or
+ * that is not an `http://` or `https://` URL.
+ *
+ * @param keyRequired - when `false`, a missing `NOPACS_KEY` makes a client that
+ *   can only ask `health()`.
+ */
+export function clientFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  options: Partial<Omit<Extract<NopacsClientOptions, { transport?: undefined }>, "baseUrl" | "transport">> & { keyRequired?: boolean } = {},
+): NopacsClients {
+  const { keyRequired = true, ...rest } = options;
+  const baseUrl = env.NOPACS_SERVER;
+  if (!baseUrl) throw new TypeError("NOPACS_SERVER is not set: it is the server's URL, such as https://nopacs.example.org:8443");
+  let scheme = "";
+  try {
+    scheme = new URL(baseUrl).protocol;
+  } catch {
+    // Not a URL at all: refused below with the variable's name.
+  }
+  // The command line takes a URL and nothing else; a bare host:port would fail only at the first call.
+  if (scheme !== "http:" && scheme !== "https:") {
+    throw new TypeError("NOPACS_SERVER is not an http:// or https:// URL: it is the server's URL, such as https://nopacs.example.org:8443");
+  }
+  const key = env.NOPACS_KEY || undefined;
+  if (key === undefined && keyRequired) throw new TypeError("NOPACS_KEY is not set: it is the API key, nopacs_<id>_<secret>");
+  const caFile = env.NOPACS_CA_FILE;
+  const nodeOptions = rest.nodeOptions ?? (caFile ? { ca: readFileSync(caFile) } : undefined);
+  return createNopacsClient({ ...rest, baseUrl, key, nodeOptions });
 }

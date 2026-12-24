@@ -301,7 +301,7 @@ def main(argv):
               "found %s, the reference %s, statuses %s %s" % (pgot, want, statuses, perr))
 
     # A key no search attribute holds is answered empty, each match FF01
-    # (PS3.4 C.2.2.1.2).
+    # (PS3.4 C.4.1.1.4).
     statuses, pans, perr = pynetdicom_find(spec, StudyRootQueryRetrieveInformationModelFind, "STUDY", {"ReferringPhysicianName": "Z*"})
     check("pynetdicom an optional key not matched is FF01", not perr and statuses and all(s == 0xFF01 for s in statuses[:-1]) and len(pans) > 0,
           "statuses %s" % statuses)

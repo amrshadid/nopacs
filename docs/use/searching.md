@@ -20,6 +20,14 @@ nopacs search lab1 'Manufacturer = "siemens"' --facet ManufacturerModelName
 The same search is `SearchService.Search` of the API, and a reader's grant on
 the tenant is all it needs. Series-level QIDO-RS searches the same index, and
 study-level QIDO-RS does for the patient's and the study's attributes.
+Either level also takes an attribute of an instance, its `SOPClassUID`, its
+`InstanceNumber` or its `SOPInstanceUID`, and answers the series or
+the study that holds an instance with the value, even an instance whose header
+is too long for its series' metadata file (an enhanced multi-frame image's).
+Study-level QIDO-RS also takes an attribute of a series, such as `ImageType`,
+and answers the study that holds a series with the value. The DICOMweb standard
+allows these keys only on the resources that list instances, so a client that
+needs to stay portable asks there.
 
 A [topic](#topics) a person put on a row is a field too: `topic == "to-check"`
 finds the rows marked so, and [`nopacs topic change`](#topics) adds or removes
@@ -426,9 +434,11 @@ narrow the search, sort by the field the condition names, or ask the tenant's ad
 to raise search.sort-rows
 ```
 
-Each later page of such a search sorts the rows after its cursor again, so walking
-all of them costs more than walking the same rows by id; the bound keeps that in
-reach.
+A later page of such a search resumes after the row its cursor names: the
+database drops the rows already served before it sorts, and sorts only the rows that
+remain to read the next page from them. Walking all of the rows still costs more than
+walking the same rows by id, since each page sorts what is left; the bound keeps that
+in reach.
 
 **Page tokens.** The page token of an ordered search holds the sort values of the
 page's last row, which come from the files (a sort by `PatientID` would put a
@@ -450,7 +460,11 @@ The program picks the order instead of typing it: on the search screen, `a` list
 fields the server marks sortable at the level being searched and, with left and right,
 the direction; up to three, `d` removes the last. The screen says the order and the
 command line that does the same, the rows come in it, and the results and the export
-carry it.
+carry it. The export form asks the server for the same fields when it opens and offers
+the search's own order first, the rows as archived, and each field, smallest first and
+largest first, as a choice to pick: one field only, and only a field the server named.
+While the answer is awaited, or when the server refuses it, the form says so and the
+rows keep the search's order.
 
 ## Saved searches
 
@@ -480,6 +494,11 @@ of the tenant sees every saved search and may remove any, but never changes anot
 key's private one: its owner alone decides what it holds. A tenant holds at most
 1,000 saved searches and a key at most 100.
 
+The holder shown with a saved search is the holder the installation keeps of its
+owner's key now (`ownerHolder`), read when the search is shown; the holder the key
+named when it made the search is shown only when the installation no longer holds
+the key, and for a search the local operator made.
+
 **A run is under your own key.** It uses your grants and your mask, never its
 author's, so a saved search shows nobody a row their own key could not find. A search
 another person made may therefore give you different rows than it gave them.
@@ -505,8 +524,11 @@ sealed: once the search is replaced or removed, a token of an earlier page no
 longer opens and the run starts again from its first page.
 
 **What a save checks.** The condition is checked as a search checks it, against the
-tenant's search tables as they are: a condition no index serves, or an order no
-field can sort, is refused at save with the message a search would give. The
+tenant's search tables as they are, and its order is run as a search runs it, on one
+row: a condition no index serves, an order no field can sort, or a field still being
+filled is refused at save with the message a search would give. The bound
+`search.sort-rows` applies when the search runs, not at save, so a search that
+matches many rows can be saved. The
 condition is kept in its canonical form (an alias is written as its field), so a
 saved search reads the same however it was typed. A saved search is kept in the
 tenant's database, not in storage: a rebuild of the catalog from storage does not
@@ -538,6 +560,12 @@ a grant is per tenant, so every key that may read a row sees its topics. A topic
 is not inherited: a study's topic is not its series'. Adding or removing needs
 the writer role on the tenant; reading needs the reader role. A change that adds
 or removes any writes one `topics_changed` event and one audit entry.
+
+Topics follow the rows they are on. A [correction](correcting.md) that merges
+one patient into another gives the patient kept the names the other held, and
+its undo gives them back; each writes a `topics_changed` event for the patient
+that gained names. A [transfer](transferring.md) gives the target's rows the
+names of the rows they come from.
 
 ```sh
 nopacs topic add lab1 pat-0017/stu-01 to-check batch-3
@@ -662,8 +690,33 @@ received. Its search therefore never returns a series archived as received, nor 
 study that has one: the rows are the values of files that were read before any
 de-identification, so a row's presence would tell the key a value, whatever
 the condition. This is stricter than the catalog, which lists such rows with
-their values withheld. Counts and facets over a masked key's rows are exact over
-the rows it may see. A masked key's DICOMweb search of studies, series and instances
+their values withheld, and with their counts and sizes withheld too
+(`countsWithheld`): a patient that holds such a study is listed with no
+instance or byte totals, since they would count what the search leaves out
+(its studies are still listed, values withheld, so how many it has is not
+hidden). The tenant's own totals in its status (`nopacs status`) count every series, so a
+masked key is not answered them while the tenant's mask is off (or when the mask
+cannot be read): the counts of patients, studies, series and instances, each
+storage's use, each replica's series, the quota's use, the studies due to
+retention, the recalls and the throughput are answered as 0 with
+`countsWithheld` set (the command line prints "withheld"), and the pending
+deletes, unresolved corrections and findings are 0 with the status's own flag.
+What says how the tenant is set up (bounds, states, times) is kept. Once the
+mask is on, the totals are given, as the catalog's are. Counts and facets over
+a masked key's rows are exact over the rows it may see.
+
+Every such answer says rows may have been left out: `originalsMayBeOmitted` is
+`true` in the answer (and in `nopacs search --json`), `nopacs search` writes a
+line saying so beside its table, and the assistant's `search` tool answers it
+with a `note`. It says the answer **may** be short, not that it is: it is set
+for every search of a masked key while the tenant's mask is off, whether or not
+the tenant holds a row archived as received, so it tells nothing of what the
+tenant holds, and it never says how many rows were left out or which. An answer
+with no row and this set does not mean nothing matches; a key that is not
+masked, with a grant on the tenant, searches every row. With the tenant's mask
+on (below) the rows are answered masked, and it is not set.
+
+A masked key's DICOMweb search of studies, series and instances
 leaves such rows out the same way (an instance archived as received, and every
 instance of a series or study that holds one); a retrieve of them, their
 metadata, frames and pictures, is refused. See [the security model](../concepts/security.md).
@@ -785,4 +838,38 @@ more exist; `--all` fetches every page. `--json` writes the rows as `{"series": 
 ```sh
 nopacs search lab1 'Modality == "CT" and study.date last 30 days' --all --refs |
   nopacs dataset download lab1 --refs-file - --out ./ct
+```
+
+## From Python and TypeScript
+
+The search the command line runs finds the same rows through the API: a condition, a level, and pages that the client follows for you. In both blocks `client` is made as the guides' [connect](../api/python.md#connect) section ([in TypeScript](../api/typescript.md#connect)) shows, from the variables of the command line. The full task is in the guides: [Python](../api/python.md#search), [TypeScript](../api/typescript.md#search).
+
+### Python
+
+```python
+from nopacs.v1 import search_pb2
+
+request = search_pb2.SearchRequest(
+    tenant="lab1",
+    query='Modality == "MR" and SliceThickness < 1.5',
+    level=search_pb2.SEARCH_LEVEL_SERIES,
+)
+for series in client.pages(client.search.Search, request, "series"):
+    print(series.patient_label, series.study_label, series.label)
+```
+
+### TypeScript
+
+```ts
+import { pages } from "nopacs/node";
+import { SearchLevel } from "nopacs/gen/search_pb";
+
+const request = {
+  tenant: "lab1",
+  query: 'Modality == "MR" and SliceThickness < 1.5',
+  level: SearchLevel.SERIES,
+};
+for await (const series of pages(client.search.search, request, "series")) {
+  console.log(series.patientLabel, series.studyLabel, series.label);
+}
 ```

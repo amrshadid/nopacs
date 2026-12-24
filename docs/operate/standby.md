@@ -142,7 +142,7 @@ replication alone does not save the files in the incoming area.
 
 **Finding what to send again.** With the replica in step, most of the lost files
 are listed: `nopacs quarantine list <tenant> --quarantine-reason incoming-lost`
-(77 to 84 of 90 in the check; the last moment's are not). With a replica that was
+(77 to 88 of 90 in the check; the last moment's are not). With a replica that was
 behind, none are. Ask the sender for everything it sent since shortly before
 the loss: a file the archive already holds is not stored twice.
 
@@ -170,6 +170,13 @@ check, with the replica stopped, a sender got no answer for the 8 seconds it was
 watched, and everything went through once the replica was back. Do not leave the
 setting in the replica's own configuration, or it waits for a replica of its own
 after you promote it.
+
+The first Postgres keeps the setting when it comes back. With its replica
+promoted, nothing streams from it, so each of its commits waits without end,
+and a server started on it answers no request. Before you start anything on it
+again, run `ALTER SYSTEM RESET synchronous_standby_names` and
+`SELECT pg_reload_conf()` there. The check does so before it starts the first
+server again.
 
 ## The time it takes
 
@@ -199,6 +206,11 @@ What the check saw when the first server was started again by mistake:
 | With its own old Postgres, **after** step 6 | Its tenant is fenced. It serves nothing of it, and wrote nothing to the storage. |
 | With its own old Postgres, **before** step 6 | **Nothing refuses it.** Both servers receive and write the same storage, each with its own catalog. |
 | With the second host's Postgres (a name that moved) | **Nothing refuses it, and step 6 does not help**: the two are one installation. |
+
+The liveness record each running server renews on its storages ([A running
+server's storages](backup.md#a-running-servers-storages)) changes none of
+this: only a restore, or a reconcile of a site's own recovery, reads it, and
+neither runs in these steps.
 
 - **Before step 6** it takes studies that the second server knows nothing of.
   Stop it, do step 6, then rebuild the catalog (step 7): in the check that

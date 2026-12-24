@@ -204,8 +204,8 @@ func TestStartGivesOldSidecarsTheirTables(t *testing.T) {
 	checkTables(t, e, paths, sentMap(t, framedFiles...))
 	// Each pass, ended with every series done, is marked so, so the next
 	// start reads no series' metadata for it.
-	e.waitFor("both passes marked ended", 10*time.Millisecond, func() bool {
-		return slices.Equal(unmarked.marks(), []string{tenant.PassFrames, tenant.PassUpgrade})
+	e.waitFor("every pass marked ended", 10*time.Millisecond, func() bool {
+		return slices.Equal(unmarked.marks(), []string{tenant.PassFrames, tenant.PassUpgrade, tenant.PassDefacing})
 	})
 	e.waitFor("every entry of the gate released", 10*time.Millisecond, func() bool {
 		_, entered, released := pause.counts()

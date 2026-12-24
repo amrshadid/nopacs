@@ -183,7 +183,7 @@ export type DimseNode = Message<"nopacs.v1.DimseNode"> & {
 
   /**
    * The TLS settings; absent for plain TCP. A CA file is required with
-   * TLS (PS3.15 B.9).
+   * TLS.
    *
    * @generated from field: nopacs.v1.SenderTls tls = 5;
    */

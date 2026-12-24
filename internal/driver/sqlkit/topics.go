@@ -6,8 +6,10 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -310,26 +312,143 @@ func (k Sending) hideTopicRows(ctx context.Context, tx SendingTx, id, level, whe
 // it absorbs that it does not hold (a merge keeps both patients' names,
 // which may pass tenant.MaxTopicsPerRow), and keeps the absorbed patient's
 // own rows under the merge's id, so an undo gives them back to the patient
-// it makes again (undoMergeTopicsIn).
-func (k Sending) mergeTopicsIn(ctx context.Context, tx SendingTx, id string, from int64, to moveDest) error {
+// it makes again (undoMergeTopicsIn). The patient kept gets topics_changed
+// events at now for the names it gained, in the merge's transaction, so a
+// platform that mirrors topics from the feed holds what the catalog does;
+// the absorbed patient leaves the catalog, which the merge's own event says.
+func (k Sending) mergeTopicsIn(ctx context.Context, tx SendingTx, id string, from int64, to moveDest, now time.Time) error {
+	gained, err := topicNamesWhere(ctx, tx, `SELECT topic FROM patient_topics WHERE patient_id = ? AND topic NOT IN
+		(SELECT topic FROM patient_topics WHERE patient_id = ?) ORDER BY topic`, from, to.id)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO patient_topics (patient_id, topic, patient_ref, added, added_by)
 		SELECT ?, topic, ?, added, added_by FROM patient_topics WHERE patient_id = ? ON CONFLICT DO NOTHING`, to.id, to.ref, from); err != nil {
 		return err
 	}
-	return k.hideTopicRows(ctx, tx, id, tenant.TopicPatient, `patient_id = ?`, from)
+	if err := k.hideTopicRows(ctx, tx, id, tenant.TopicPatient, `patient_id = ?`, from); err != nil {
+		return err
+	}
+	return writeTopicsAdded(ctx, tx, tenant.TopicRow{Path: label.Path{Patient: to.label}, IDs: tenant.CatalogIDs{Patient: to.ref}}, gained, now)
 }
 
 // undoMergeTopicsIn gives the patient an undone merge made again the topics
-// the merge kept of it. The patient the merge kept keeps the names it was
-// given: a person may have relied on them since, and removing them is a
-// change of its own.
-func undoMergeTopicsIn(ctx context.Context, tx SendingTx, id string, to moveDest) error {
+// the merge kept of it, with topics_changed events at now for the names it
+// gets back. The patient the merge kept keeps the names it was given: a
+// person may have relied on them since, and removing them is a change of
+// its own.
+func undoMergeTopicsIn(ctx context.Context, tx SendingTx, id string, to moveDest, now time.Time) error {
+	back, err := topicNamesWhere(ctx, tx, `SELECT topic FROM hidden_patient_topics WHERE correction_id = ? AND topic NOT IN
+		(SELECT topic FROM patient_topics WHERE patient_id = ?) ORDER BY topic`, id, to.id)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO patient_topics (patient_id, topic, patient_ref, added, added_by)
 		SELECT ?, topic, ?, added, added_by FROM hidden_patient_topics WHERE correction_id = ? ON CONFLICT DO NOTHING`,
 		to.id, to.ref, id); err != nil {
 		return err
 	}
-	return dropTopicsKeptBy(ctx, tx, id)
+	if err := dropTopicsKeptBy(ctx, tx, id); err != nil {
+		return err
+	}
+	return writeTopicsAdded(ctx, tx, tenant.TopicRow{Path: label.Path{Patient: to.label}, IDs: tenant.CatalogIDs{Patient: to.ref}}, back, now)
+}
+
+// topicNamesWhere returns the names a statement selects, one column of
+// topic names, in its order and each once.
+func topicNamesWhere(ctx context.Context, tx SendingTx, query string, args ...any) ([]string, error) {
+	var out []string
+	err := tx.Query(ctx, query, args, func(r Row) error {
+		var n string
+		if err := r.Scan(&n); err != nil {
+			return err
+		}
+		if !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// writeTopicsAdded writes the topics_changed events of names added to row
+// at now, in the caller's transaction: one event per tenant.MaxTopicsPerChange
+// names, the most an event names, and none for no name.
+func writeTopicsAdded(ctx context.Context, tx SendingTx, row tenant.TopicRow, added []string, now time.Time) error {
+	var events []tenant.EventRecord
+	for chunk := range slices.Chunk(added, tenant.MaxTopicsPerChange) {
+		e, err := tenant.TopicsChangedEvent(tenant.TopicChanged{Row: row, Added: chunk}, now)
+		if err != nil {
+			return err
+		}
+		events = append(events, e)
+	}
+	if len(events) == 0 {
+		return nil
+	}
+	return tx.WriteEvents(ctx, events...)
+}
+
+// CarryTransferTopics implements tenant.TransferTargets: under the
+// configuration lock, as a change of topics is made, so a correction never
+// runs between the read of a row and the write of its topics.
+func (k Sending) CarryTransferTopics(ctx context.Context, rows []tenant.TransferTopics, by string, now time.Time) ([]label.Path, error) {
+	if err := tenant.ValidateTransferTopics(rows, by); err != nil {
+		return nil, err
+	}
+	if err := master.ValidateTime("time", now); err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	var missing []label.Path
+	err := k.Host.Write(ctx, "the transferred topics cannot be recorded", func(tx SendingTx) error {
+		missing = missing[:0]
+		if err := tx.LockConfig(ctx); err != nil {
+			return err
+		}
+		for _, r := range rows {
+			if len(r.Names) == 0 {
+				continue
+			}
+			t, err := topicTargetIn(ctx, tx, r.Path, false)
+			if fault.KindOf(err) == fault.NotFound {
+				missing = append(missing, r.Path)
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			held, err := topicsIn(ctx, tx, t)
+			if err != nil {
+				return err
+			}
+			var added []string
+			for _, n := range r.Names {
+				if !slices.Contains(added, n) && !slices.ContainsFunc(held, func(x tenant.Topic) bool { return x.Name == n }) {
+					added = append(added, n)
+				}
+			}
+			slices.Sort(added)
+			tt := topicTables[t.level]
+			for _, n := range added {
+				// #nosec G202 -- the table and columns are constants of topicTables.
+				if _, err := tx.Exec(ctx, `INSERT INTO `+tt.table+` (`+tt.idCol+`, topic, `+tt.refCol+`, added, added_by) VALUES (?, ?, ?, ?, ?)`,
+					t.id, n, t.ref, k.D.Time(now), by); err != nil {
+					return err
+				}
+			}
+			if err := writeTopicsAdded(ctx, tx, tenant.TopicRow{Path: r.Path, IDs: t.ids}, added, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return missing, nil
 }
 
 // dropTopicsKeptBy drops the hidden topics a correction kept: a delete's

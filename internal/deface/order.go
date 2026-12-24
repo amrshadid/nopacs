@@ -36,11 +36,45 @@ const (
 	// between two neighboring slices may be: a part of the stack moved puts
 	// the top of the head beside its base. Those series reached 2.9 in order
 	// and, thin CT with a part moved, 25 at least; on thick CT (5 and more)
-	// and on MR it is not always seen.
+	// and on MR it is not always seen, since there the two old ends that meet
+	// look alike (maxEndsJoined sees those).
 	maxSliceJump = 6.0
+	// maxEndsJoined is how many times the difference of the first and the
+	// last slice the difference of the second and the second to last may be,
+	// when both ends show something. A block of pictures moved from one end
+	// of the stack to the other leaves at the two ends two pictures that were
+	// neighbors: the four around the cut, last two and first two, are then
+	// consecutive, and the two of them three steps apart differ much more
+	// than the two side by side. Over 30 public head CT and MR series with a
+	// tenth to nine tenths of the stack moved, either way (150 stacks), it
+	// was 1.11 to 2.95, and at least 1.34 on the 81 that no other test here
+	// saw. Two true ends (the top and the base of a head, or its two sides)
+	// differ about as much either way: 0.88 to 1.00 on the 13 of those series
+	// whose ends both show something, 0.80 to 1.11 on 148 copies of them cut
+	// short at both ends, as much on both sides or not, as a field of view
+	// that cuts the head does. The IXI T1 series are sagittal, so 60 of those
+	// copies are heads cut on both sides, whose two ends are the two sides of
+	// one face: 0.93 to 1.11, all taken. A made-up head exactly the same on
+	// both sides reaches 2.2 and is refused: its two ends are one picture, as
+	// a moved block's are, and no measure here tells them apart without
+	// letting some moved blocks through.
+	maxEndsJoined = 1.2
+	// maxEndsApart is how much the first and the last slice may differ, as a
+	// share of what the two show together, for the ends to be compared at
+	// all: two pictures that were neighbors look alike, two true ends need
+	// not. In the same 150 moved stacks it was at most 0.35; the two ends of
+	// a template head cut at the neck, a dim one at the top and a dim one at
+	// the base, differ 0.85 to 0.89 and differ less than slices 1 and the
+	// second to last (1.65 times), since both show little.
+	maxEndsApart = 0.5
 	// emptyShare is how little a slice shows, against the fullest one, to be an
 	// empty one at an end of the stack.
 	emptyShare = 0.2
+	// blankShare is how little an end slice shows, against the fullest one,
+	// for the ends not to be compared: air and noise alone. A slice that shows
+	// the edge of an ear is compared, since a part moved past it may hold
+	// the rest of the ear.
+	blankShare = 0.05
 )
 
 // sliceOrder finds neighboring slices that do not belong together. The
@@ -179,6 +213,34 @@ func (o *sliceOrder) largest() (jump float64, at int) {
 	return jump, at
 }
 
+// joinedEnds is how many times the difference of the first and the last
+// slice the difference of the second and the second to last is (see
+// maxEndsJoined), or 0 when it is not judged: a stack of fewer than four
+// slices, an end that shows nothing but air (a stack padded with empty
+// slices, or a head that a shift kept whole within the stack, which the fit
+// takes where it lies), two ends that do not look alike (maxEndsApart), or
+// two ends that are one and the same picture.
+func (o *sliceOrder) joinedEnds() float64 {
+	n := len(o.small)
+	if n < 4 {
+		return 0
+	}
+	least := blankShare * slices.Max(o.holds)
+	if o.holds[0] < least || o.holds[n-1] < least {
+		return 0
+	}
+	ends := meanApart(o.small[0], o.small[n-1])
+	shown := 0.0
+	for i, v := range o.small[0] {
+		shown += math.Abs(float64(v)) + math.Abs(float64(o.small[n-1][i]))
+	}
+	shown /= float64(len(o.small[0]))
+	if ends == 0 || ends > maxEndsApart*shown {
+		return 0
+	}
+	return meanApart(o.small[1], o.small[n-2]) / ends
+}
+
 // judge is why the stack's order cannot be trusted, or nil.
 func (o *sliceOrder) judge() *refusal {
 	const order = "the pictures do not seem to be in the order of their positions"
@@ -193,6 +255,12 @@ func (o *sliceOrder) judge() *refusal {
 	if jump, at := o.largest(); jump > maxSliceJump {
 		return refuse(ReasonUnevenSpacing, "slices %d and %d differ %.1f times as much as the slices around them, at most %g: %s",
 			at, at+1, jump, maxSliceJump, order)
+	}
+	if joined := o.joinedEnds(); joined > maxEndsJoined {
+		n := len(o.small)
+		return refuse(ReasonUnevenSpacing, "slices 1 and %d differ %.1f times as much as the first and the last, at most %g: "+
+			"the two ends look like neighbors, a part of the stack moved from one end to the other; %s",
+			n-2, joined, maxEndsJoined, order)
 	}
 	return nil
 }

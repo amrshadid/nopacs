@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import type { SVGProps } from 'react';
 
 // The Go logo (go.dev/brand), from simple-icons, in Go's own cyan.

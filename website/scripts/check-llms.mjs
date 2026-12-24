@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Checks that every link in the built llms.txt and llms-full.txt names a
 // file the built site holds, so a language model given the index is never
 // sent to a page that is not there. Run after `next build`, from website/.

@@ -761,7 +761,7 @@ type DimseSender struct {
 	// association (PS3.8 9.3.2), which the peer commonly admits by. Required;
 	// the same rule as called_ae_title.
 	CallingAeTitle string `protobuf:"bytes,4,opt,name=calling_ae_title,json=callingAeTitle,proto3" json:"calling_ae_title,omitempty"`
-	// TLS for the sender's associations (PS3.15 B.9, BCP 195). Absent for
+	// TLS for the sender's associations (TLS 1.2 at least, BCP 195). Absent for
 	// none: associations are then in plain TCP, and every instance crosses
 	// the network unencrypted, which is fit only for a network the site
 	// trusts. With TLS a DIMSE sender's ca_file is required.

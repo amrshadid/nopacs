@@ -21,15 +21,39 @@ import "math"
 // the clearance spares the brow and the upper rim of the orbits next to the
 // brain, and at 12 to 13 mm in MR what was left standing there was enough
 // for a face detector to find a face in a rendering of the defaced head.
+//
+// A CT of thick slices is fitted less closely still: each slice averages
+// what lies along its thickness, and the skull and scalp the fit follows lose
+// their edge across slices. On 5 mm slices a real brain needed 14.1 mm, where
+// 12 mm and the voxel's reach (voxelReach, 2.9 mm there) gave 14.9: too
+// narrow a spare. The CT clearance grows by brainClearanceCTPerMM for each
+// millimeter of a slice's depth (the distance between slices, or the
+// slices' median thickness when more; sliceDepth) beyond brainClearanceCTFrom, so
+// 13.7 mm on 5 mm slices, 16.6 with the reach: 2.5 mm to spare, about what
+// MR keeps.
+// More gives up the face: at 15 mm (17.9 with the reach) on 5 mm slices, and
+// at 13.5 mm on 3 mm slices, enough of the brow and the rims of the orbits
+// stayed for a face detector to find a face in a rendering of the defaced
+// head. Up to 3 mm it stays 12 mm: on 3 mm slices that left the brain
+// whole, and on thin slices 11.0 mm was the most a brain needed.
 const (
-	brainClearanceMR = 9.0
-	brainClearanceCT = 12.0
+	brainClearanceMR      = 9.0
+	brainClearanceCT      = 12.0
+	brainClearanceCTPerMM = 0.85
+	brainClearanceCTFrom  = 3.0
 )
 
-// brainClearance is the clearance for a series of the modality given.
-func brainClearance(modality string) float64 {
+// thickSlice is the depth of a slice (sliceDepth), in millimeters, beyond
+// which a stack's slices are thick: a voxel then reaches far enough along the stack
+// that an ear's rim beyond the mask's ear box fills voxels whose centers are
+// outside it, and the template's ear layer for thick slices is used.
+const thickSlice = 2.5
+
+// brainClearance is the clearance for a series of the modality given whose
+// slices reach depth millimeters along the stack (sliceDepth).
+func brainClearance(modality string, depth float64) float64 {
 	if modality == "CT" {
-		return brainClearanceCT
+		return brainClearanceCT + brainClearanceCTPerMM*max(0, depth-brainClearanceCTFrom)
 	}
 	return brainClearanceMR
 }
@@ -51,10 +75,16 @@ func (t *Template) clearance() *grid {
 }
 
 // faceAt reports whether the template's voxel index q is face to be
-// filled: the mask's share there at least faceShare, and at least
-// clearance millimeters from the brain.
-func (t *Template) faceAt(q [3]float64, clearance float64) bool {
+// filled: the mask's share there at least faceShare (or, for a stack of
+// thick slices, the share of the ears grown for them), and at least
+// clearance millimeters from the brain. The ears are filled with the face
+// under the Clean Recognizable Visual Features option (PS3.15 E.3.2): a
+// rendering of the head's surface draws an ear's shape as it draws the face's.
+func (t *Template) faceAt(q [3]float64, clearance float64, thick bool) bool {
 	face, _ := t.face.read(q)
+	if face < faceShare && thick && t.thickEars != nil {
+		face, _ = t.thickEars.read(q)
+	}
 	if face < faceShare {
 		return false
 	}

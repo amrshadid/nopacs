@@ -73,7 +73,7 @@ func (a *app) readRuleSetFile(from string) (*v1.RuleSet, error) {
 // newRouteCreate builds "route create".
 func (a *app) newRouteCreate() *cobra.Command {
 	var idempotencyKey string
-	var activate, force, existsOk bool
+	var activate, force, existsOk, allowIdentifying bool
 	var comment, forceReason string
 	cmd := &cobra.Command{
 		Use:   "create <tenant> <receiver> FILE|- [--activate] [--comment TEXT]",
@@ -87,7 +87,10 @@ would keep more of a file than the archive does. An archive rule's profile
 version that the receiver does not already run needs a trial first ("receiver
 try-profile") with no file it would hold; --force with --force-reason TEXT
 activates without one, and the reason is audited. --comment replaces the
-file's.
+file's. An archive rule's naming rule that puts a value identifying a person
+into a label as received ({PatientID}, any attribute the DICOM Basic Profile
+removes) is refused unless --allow-identifying-labels says it is meant, since
+labels are never withheld; {#PatientID} hashes it.
 
 An archive rule may choose defacing for the studies it chooses with "deface":
 DEFACE_MODE_OFF, DEFACE_MODE_ON or DEFACE_MODE_REQUIRED, which win over the
@@ -123,7 +126,7 @@ installation's admin's to set.`,
 			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateRuleSetResponse, error) {
 				return c.Routes.CreateRuleSet(ctx, &v1.CreateRuleSetRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Receiver: args[1], RuleSet: rs, Activate: activate,
-					Force: force, ForceReason: forceReason})
+					Force: force, ForceReason: forceReason, AllowIdentifyingLabels: allowIdentifying})
 			})
 			if err != nil {
 				return err
@@ -138,6 +141,7 @@ installation's admin's to set.`,
 	cmd.Flags().BoolVar(&force, "force", false, "with --activate, run a profile version that was not tried or whose trial held files; needs --force-reason")
 	cmd.Flags().StringVar(&forceReason, "force-reason", "", "why the activation is forced; audited")
 	cmd.Flags().BoolVar(&activate, "activate", false, "make the receiver run the new version at once")
+	cmd.Flags().BoolVar(&allowIdentifying, "allow-identifying-labels", false, "keep an archive rule's naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them")
 	cmd.Flags().StringVar(&comment, "comment", "", "why the version is made, at most 1024 bytes on one line")
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	cmd.Flags().BoolVar(&existsOk, "exists-ok", false, "when the receiver's latest version holds these same rules and comment (and, with --activate, is the one it runs), answer it, make no version and exit 0")
@@ -334,7 +338,7 @@ receiver runs.`,
 
 // newRouteActivate builds "route activate".
 func (a *app) newRouteActivate() *cobra.Command {
-	var force bool
+	var force, allowIdentifying bool
 	var forceReason string
 	cmd := &cobra.Command{
 		Use:   "activate <tenant> <receiver> <version>",
@@ -343,7 +347,7 @@ func (a *app) newRouteActivate() *cobra.Command {
 it, or 0 to run none, every study then going as the receiver says. It applies
 to receptions identified from then on; a study already made keeps where it
 went. The activation is checked as "route create --activate" checks one,
---force and --force-reason included.`,
+--force, --force-reason and --allow-identifying-labels included.`,
 		Example: `  nopacs route activate lab1 scanner1 2
   nopacs route activate lab1 scanner1 0`,
 		Args: exactArgs(3),
@@ -363,7 +367,7 @@ went. The activation is checked as "route create --activate" checks one,
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ActivateRuleSetResponse, error) {
 				return c.Routes.ActivateRuleSet(ctx, &v1.ActivateRuleSetRequest{Tenant: args[0], Receiver: args[1], Version: v,
-					Force: force, ForceReason: forceReason})
+					Force: force, ForceReason: forceReason, AllowIdentifyingLabels: allowIdentifying})
 			})
 			if err != nil {
 				return err
@@ -378,6 +382,7 @@ went. The activation is checked as "route create --activate" checks one,
 		}),
 	}
 	cmd.Flags().BoolVar(&force, "force", false, "run a profile version that was not tried or whose trial held files; needs --force-reason")
+	cmd.Flags().BoolVar(&allowIdentifying, "allow-identifying-labels", false, "keep an archive rule's naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them")
 	cmd.Flags().StringVar(&forceReason, "force-reason", "", "why the activation is forced; audited")
 	return cmd
 }

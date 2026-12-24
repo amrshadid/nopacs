@@ -26,6 +26,9 @@ type studySpec struct {
 	// profile is the profile version its instances record; the zero ref
 	// archives them as received.
 	profile tenant.ProfileRef
+	// route is what the routing chose for its reception, kept when it is
+	// identified; the zero route chose nothing of its own.
+	route tenant.ReceptionRoute
 }
 
 // seriesSpec is one series of a studySpec: its label, header values and
@@ -72,7 +75,7 @@ func (e *penv) archiveStudy(s studySpec) tenant.Reception {
 	r, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Quiet, At: at(s.at - 3)}, nil)
 	e.ok("StepReception quiet", err)
 	r, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Identify, At: at(s.at - 2),
-		PatientLabel: s.patient, StudyLabel: s.study, Storage: "store"}, nil)
+		PatientLabel: s.patient, StudyLabel: s.study, Storage: "store", Route: s.route}, nil)
 	e.ok("StepReception identify", err)
 	for i, sc := range s.seriesList {
 		var part []tenant.ReceivedFile

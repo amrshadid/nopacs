@@ -238,6 +238,7 @@ class WebhookReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     WEBHOOK_REASON_CURSOR_EXPIRED: _ClassVar[WebhookReason]
     WEBHOOK_REASON_GONE: _ClassVar[WebhookReason]
     WEBHOOK_REASON_BODY_TOO_LARGE: _ClassVar[WebhookReason]
+    WEBHOOK_REASON_CREDENTIAL_LEFT_OUT: _ClassVar[WebhookReason]
 STORAGE_VERSIONING_UNSPECIFIED: StorageVersioning
 STORAGE_VERSIONING_DIRECTORY: StorageVersioning
 STORAGE_VERSIONING_OFF: StorageVersioning
@@ -395,6 +396,7 @@ WEBHOOK_REASON_ATTEMPTS_RAN_OUT: WebhookReason
 WEBHOOK_REASON_CURSOR_EXPIRED: WebhookReason
 WEBHOOK_REASON_GONE: WebhookReason
 WEBHOOK_REASON_BODY_TOO_LARGE: WebhookReason
+WEBHOOK_REASON_CREDENTIAL_LEFT_OUT: WebhookReason
 
 class ReceptionStepCount(_message.Message):
     __slots__ = ("step", "receptions")
@@ -405,7 +407,7 @@ class ReceptionStepCount(_message.Message):
     def __init__(self, step: _Optional[_Union[_reception_pb2.ReceptionStep, str]] = ..., receptions: _Optional[int] = ...) -> None: ...
 
 class TenantCounts(_message.Message):
-    __slots__ = ("patients", "studies", "series", "instances", "quarantined_files", "quarantined_bytes", "receptions_in_progress", "incoming_bytes", "jobs_in_progress")
+    __slots__ = ("patients", "studies", "series", "instances", "quarantined_files", "quarantined_bytes", "receptions_in_progress", "incoming_bytes", "jobs_in_progress", "counts_withheld")
     PATIENTS_FIELD_NUMBER: _ClassVar[int]
     STUDIES_FIELD_NUMBER: _ClassVar[int]
     SERIES_FIELD_NUMBER: _ClassVar[int]
@@ -415,6 +417,7 @@ class TenantCounts(_message.Message):
     RECEPTIONS_IN_PROGRESS_FIELD_NUMBER: _ClassVar[int]
     INCOMING_BYTES_FIELD_NUMBER: _ClassVar[int]
     JOBS_IN_PROGRESS_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     patients: int
     studies: int
     series: int
@@ -424,7 +427,8 @@ class TenantCounts(_message.Message):
     receptions_in_progress: _containers.RepeatedCompositeFieldContainer[ReceptionStepCount]
     incoming_bytes: int
     jobs_in_progress: _containers.RepeatedCompositeFieldContainer[JobStateCount]
-    def __init__(self, patients: _Optional[int] = ..., studies: _Optional[int] = ..., series: _Optional[int] = ..., instances: _Optional[int] = ..., quarantined_files: _Optional[int] = ..., quarantined_bytes: _Optional[int] = ..., receptions_in_progress: _Optional[_Iterable[_Union[ReceptionStepCount, _Mapping]]] = ..., incoming_bytes: _Optional[int] = ..., jobs_in_progress: _Optional[_Iterable[_Union[JobStateCount, _Mapping]]] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, patients: _Optional[int] = ..., studies: _Optional[int] = ..., series: _Optional[int] = ..., instances: _Optional[int] = ..., quarantined_files: _Optional[int] = ..., quarantined_bytes: _Optional[int] = ..., receptions_in_progress: _Optional[_Iterable[_Union[ReceptionStepCount, _Mapping]]] = ..., incoming_bytes: _Optional[int] = ..., jobs_in_progress: _Optional[_Iterable[_Union[JobStateCount, _Mapping]]] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class JobStateCount(_message.Message):
     __slots__ = ("state", "jobs")
@@ -445,19 +449,21 @@ class SenderStatus(_message.Message):
     def __init__(self, sender: _Optional[str] = ..., health: _Optional[_Union[_sender_pb2.SenderHealth, _Mapping]] = ..., open_associations: _Optional[int] = ...) -> None: ...
 
 class Throughput(_message.Message):
-    __slots__ = ("files_received_per_second", "bytes_received_per_second", "files_archived_per_second", "bytes_archived_per_second")
+    __slots__ = ("files_received_per_second", "bytes_received_per_second", "files_archived_per_second", "bytes_archived_per_second", "counts_withheld")
     FILES_RECEIVED_PER_SECOND_FIELD_NUMBER: _ClassVar[int]
     BYTES_RECEIVED_PER_SECOND_FIELD_NUMBER: _ClassVar[int]
     FILES_ARCHIVED_PER_SECOND_FIELD_NUMBER: _ClassVar[int]
     BYTES_ARCHIVED_PER_SECOND_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     files_received_per_second: float
     bytes_received_per_second: float
     files_archived_per_second: float
     bytes_archived_per_second: float
-    def __init__(self, files_received_per_second: _Optional[float] = ..., bytes_received_per_second: _Optional[float] = ..., files_archived_per_second: _Optional[float] = ..., bytes_archived_per_second: _Optional[float] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, files_received_per_second: _Optional[float] = ..., bytes_received_per_second: _Optional[float] = ..., files_archived_per_second: _Optional[float] = ..., bytes_archived_per_second: _Optional[float] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class StorageStatus(_message.Message):
-    __slots__ = ("storage", "used_bytes", "free_bytes", "capacity_bytes", "nearly_full", "versioning", "object_lock", "tier", "replica_of", "switching", "last_switch_time", "switch_generation", "encryption_at_rest", "encryption_algorithm", "coverage")
+    __slots__ = ("storage", "used_bytes", "free_bytes", "capacity_bytes", "nearly_full", "versioning", "object_lock", "tier", "replica_of", "switching", "last_switch_time", "switch_generation", "encryption_at_rest", "encryption_algorithm", "coverage", "counts_withheld")
     STORAGE_FIELD_NUMBER: _ClassVar[int]
     USED_BYTES_FIELD_NUMBER: _ClassVar[int]
     FREE_BYTES_FIELD_NUMBER: _ClassVar[int]
@@ -473,6 +479,7 @@ class StorageStatus(_message.Message):
     ENCRYPTION_AT_REST_FIELD_NUMBER: _ClassVar[int]
     ENCRYPTION_ALGORITHM_FIELD_NUMBER: _ClassVar[int]
     COVERAGE_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     storage: str
     used_bytes: int
     free_bytes: int
@@ -488,7 +495,8 @@ class StorageStatus(_message.Message):
     encryption_at_rest: _storage_pb2.EncryptionAtRest
     encryption_algorithm: str
     coverage: ScrubCoverage
-    def __init__(self, storage: _Optional[str] = ..., used_bytes: _Optional[int] = ..., free_bytes: _Optional[int] = ..., capacity_bytes: _Optional[int] = ..., nearly_full: _Optional[bool] = ..., versioning: _Optional[_Union[StorageVersioning, str]] = ..., object_lock: _Optional[bool] = ..., tier: _Optional[_Union[_storage_pb2.StorageTier, str]] = ..., replica_of: _Optional[str] = ..., switching: _Optional[bool] = ..., last_switch_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., switch_generation: _Optional[int] = ..., encryption_at_rest: _Optional[_Union[_storage_pb2.EncryptionAtRest, str]] = ..., encryption_algorithm: _Optional[str] = ..., coverage: _Optional[_Union[ScrubCoverage, _Mapping]] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, storage: _Optional[str] = ..., used_bytes: _Optional[int] = ..., free_bytes: _Optional[int] = ..., capacity_bytes: _Optional[int] = ..., nearly_full: _Optional[bool] = ..., versioning: _Optional[_Union[StorageVersioning, str]] = ..., object_lock: _Optional[bool] = ..., tier: _Optional[_Union[_storage_pb2.StorageTier, str]] = ..., replica_of: _Optional[str] = ..., switching: _Optional[bool] = ..., last_switch_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., switch_generation: _Optional[int] = ..., encryption_at_rest: _Optional[_Union[_storage_pb2.EncryptionAtRest, str]] = ..., encryption_algorithm: _Optional[str] = ..., coverage: _Optional[_Union[ScrubCoverage, _Mapping]] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class ScrubCoverage(_message.Message):
     __slots__ = ("objects", "verified", "share", "presence_only", "oldest_unverified", "overdue")
@@ -507,18 +515,20 @@ class ScrubCoverage(_message.Message):
     def __init__(self, objects: _Optional[int] = ..., verified: _Optional[int] = ..., share: _Optional[float] = ..., presence_only: _Optional[int] = ..., oldest_unverified: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., overdue: _Optional[int] = ...) -> None: ...
 
 class RecallCounts(_message.Message):
-    __slots__ = ("requested", "in_progress", "online", "failed", "units_waiting")
+    __slots__ = ("requested", "in_progress", "online", "failed", "units_waiting", "counts_withheld")
     REQUESTED_FIELD_NUMBER: _ClassVar[int]
     IN_PROGRESS_FIELD_NUMBER: _ClassVar[int]
     ONLINE_FIELD_NUMBER: _ClassVar[int]
     FAILED_FIELD_NUMBER: _ClassVar[int]
     UNITS_WAITING_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     requested: int
     in_progress: int
     online: int
     failed: int
     units_waiting: int
-    def __init__(self, requested: _Optional[int] = ..., in_progress: _Optional[int] = ..., online: _Optional[int] = ..., failed: _Optional[int] = ..., units_waiting: _Optional[int] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, requested: _Optional[int] = ..., in_progress: _Optional[int] = ..., online: _Optional[int] = ..., failed: _Optional[int] = ..., units_waiting: _Optional[int] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class ReceiverStatus(_message.Message):
     __slots__ = ("receiver", "health", "any_caller")
@@ -531,7 +541,7 @@ class ReceiverStatus(_message.Message):
     def __init__(self, receiver: _Optional[str] = ..., health: _Optional[_Union[_receiver_pb2.ReceiverHealth, _Mapping]] = ..., any_caller: _Optional[bool] = ...) -> None: ...
 
 class TenantStatus(_message.Message):
-    __slots__ = ("tenant", "database_state", "database_state_time", "event_cursor", "counts", "throughput", "storages", "receivers", "incoming_limit_bytes", "senders", "last_scrub", "open_findings", "audit_seal", "pending_deletions", "pending_deletion_bytes", "event_history", "owner_generation", "unresolved_corrections", "replicas", "recalls", "retention", "quarantine", "quota")
+    __slots__ = ("tenant", "database_state", "database_state_time", "event_cursor", "counts", "throughput", "storages", "receivers", "incoming_limit_bytes", "senders", "last_scrub", "open_findings", "audit_seal", "pending_deletions", "pending_deletion_bytes", "event_history", "owner_generation", "unresolved_corrections", "replicas", "recalls", "retention", "quarantine", "quota", "counts_withheld")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     DATABASE_STATE_FIELD_NUMBER: _ClassVar[int]
     DATABASE_STATE_TIME_FIELD_NUMBER: _ClassVar[int]
@@ -555,6 +565,7 @@ class TenantStatus(_message.Message):
     RETENTION_FIELD_NUMBER: _ClassVar[int]
     QUARANTINE_FIELD_NUMBER: _ClassVar[int]
     QUOTA_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     database_state: _tenant_pb2.TenantState
     database_state_time: _timestamp_pb2.Timestamp
@@ -578,7 +589,8 @@ class TenantStatus(_message.Message):
     retention: _retention_pb2.RetentionStatus
     quarantine: QuarantineWarnings
     quota: _tenant_pb2.TenantQuota
-    def __init__(self, tenant: _Optional[str] = ..., database_state: _Optional[_Union[_tenant_pb2.TenantState, str]] = ..., database_state_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., event_cursor: _Optional[str] = ..., counts: _Optional[_Union[TenantCounts, _Mapping]] = ..., throughput: _Optional[_Union[Throughput, _Mapping]] = ..., storages: _Optional[_Iterable[_Union[StorageStatus, _Mapping]]] = ..., receivers: _Optional[_Iterable[_Union[ReceiverStatus, _Mapping]]] = ..., incoming_limit_bytes: _Optional[int] = ..., senders: _Optional[_Iterable[_Union[SenderStatus, _Mapping]]] = ..., last_scrub: _Optional[_Union[ScrubSummary, _Mapping]] = ..., open_findings: _Optional[_Iterable[_Union[ScrubFindingCount, _Mapping]]] = ..., audit_seal: _Optional[_Union[_audit_seal_pb2.AuditSealStatus, _Mapping]] = ..., pending_deletions: _Optional[int] = ..., pending_deletion_bytes: _Optional[int] = ..., event_history: _Optional[str] = ..., owner_generation: _Optional[int] = ..., unresolved_corrections: _Optional[int] = ..., replicas: _Optional[_Iterable[_Union[_storage_pb2.ReplicaStatus, _Mapping]]] = ..., recalls: _Optional[_Union[RecallCounts, _Mapping]] = ..., retention: _Optional[_Union[_retention_pb2.RetentionStatus, _Mapping]] = ..., quarantine: _Optional[_Union[QuarantineWarnings, _Mapping]] = ..., quota: _Optional[_Union[_tenant_pb2.TenantQuota, _Mapping]] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, tenant: _Optional[str] = ..., database_state: _Optional[_Union[_tenant_pb2.TenantState, str]] = ..., database_state_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., event_cursor: _Optional[str] = ..., counts: _Optional[_Union[TenantCounts, _Mapping]] = ..., throughput: _Optional[_Union[Throughput, _Mapping]] = ..., storages: _Optional[_Iterable[_Union[StorageStatus, _Mapping]]] = ..., receivers: _Optional[_Iterable[_Union[ReceiverStatus, _Mapping]]] = ..., incoming_limit_bytes: _Optional[int] = ..., senders: _Optional[_Iterable[_Union[SenderStatus, _Mapping]]] = ..., last_scrub: _Optional[_Union[ScrubSummary, _Mapping]] = ..., open_findings: _Optional[_Iterable[_Union[ScrubFindingCount, _Mapping]]] = ..., audit_seal: _Optional[_Union[_audit_seal_pb2.AuditSealStatus, _Mapping]] = ..., pending_deletions: _Optional[int] = ..., pending_deletion_bytes: _Optional[int] = ..., event_history: _Optional[str] = ..., owner_generation: _Optional[int] = ..., unresolved_corrections: _Optional[int] = ..., replicas: _Optional[_Iterable[_Union[_storage_pb2.ReplicaStatus, _Mapping]]] = ..., recalls: _Optional[_Union[RecallCounts, _Mapping]] = ..., retention: _Optional[_Union[_retention_pb2.RetentionStatus, _Mapping]] = ..., quarantine: _Optional[_Union[QuarantineWarnings, _Mapping]] = ..., quota: _Optional[_Union[_tenant_pb2.TenantQuota, _Mapping]] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class QuarantineWarnings(_message.Message):
     __slots__ = ("oldest_age", "held_files", "held_bytes", "age_passed", "bytes_passed")
@@ -741,16 +753,18 @@ class ReceiverHealthChanged(_message.Message):
     def __init__(self, receiver: _Optional[str] = ..., health: _Optional[_Union[_receiver_pb2.ReceiverHealth, _Mapping]] = ...) -> None: ...
 
 class StorageSpaceChanged(_message.Message):
-    __slots__ = ("storage", "state", "used_bytes", "free_bytes")
+    __slots__ = ("storage", "state", "used_bytes", "free_bytes", "counts_withheld")
     STORAGE_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
     USED_BYTES_FIELD_NUMBER: _ClassVar[int]
     FREE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     storage: str
     state: StorageSpaceState
     used_bytes: int
     free_bytes: int
-    def __init__(self, storage: _Optional[str] = ..., state: _Optional[_Union[StorageSpaceState, str]] = ..., used_bytes: _Optional[int] = ..., free_bytes: _Optional[int] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, storage: _Optional[str] = ..., state: _Optional[_Union[StorageSpaceState, str]] = ..., used_bytes: _Optional[int] = ..., free_bytes: _Optional[int] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class FramesAdded(_message.Message):
     __slots__ = ("patient_label", "study_label", "series_label", "instances", "series_done", "instances_done", "finished", "patient_id", "study_id", "series_id")
@@ -873,21 +887,23 @@ class CatalogChanged(_message.Message):
     def __init__(self, correction: _Optional[str] = ..., kind: _Optional[_Union[_correction_pb2.CorrectionKind, str]] = ..., state: _Optional[_Union[_correction_pb2.CorrectionState, str]] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., to_label: _Optional[str] = ..., instances: _Optional[int] = ..., revision: _Optional[int] = ..., origin: _Optional[_Union[_correction_pb2.CorrectionOrigin, str]] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ..., series_id: _Optional[str] = ...) -> None: ...
 
 class ReplicaBehind(_message.Message):
-    __slots__ = ("replica", "primary", "lag", "series_behind", "recovered")
+    __slots__ = ("replica", "primary", "lag", "series_behind", "recovered", "counts_withheld")
     REPLICA_FIELD_NUMBER: _ClassVar[int]
     PRIMARY_FIELD_NUMBER: _ClassVar[int]
     LAG_FIELD_NUMBER: _ClassVar[int]
     SERIES_BEHIND_FIELD_NUMBER: _ClassVar[int]
     RECOVERED_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     replica: str
     primary: str
     lag: _duration_pb2.Duration
     series_behind: int
     recovered: bool
-    def __init__(self, replica: _Optional[str] = ..., primary: _Optional[str] = ..., lag: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., series_behind: _Optional[int] = ..., recovered: _Optional[bool] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, replica: _Optional[str] = ..., primary: _Optional[str] = ..., lag: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., series_behind: _Optional[int] = ..., recovered: _Optional[bool] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class StorageSwitched(_message.Message):
-    __slots__ = ("primary", "replica", "series_drained", "associations_refused", "pause", "refused", "refusal", "switch_generation")
+    __slots__ = ("primary", "replica", "series_drained", "associations_refused", "pause", "refused", "refusal", "switch_generation", "counts_withheld")
     PRIMARY_FIELD_NUMBER: _ClassVar[int]
     REPLICA_FIELD_NUMBER: _ClassVar[int]
     SERIES_DRAINED_FIELD_NUMBER: _ClassVar[int]
@@ -896,6 +912,7 @@ class StorageSwitched(_message.Message):
     REFUSED_FIELD_NUMBER: _ClassVar[int]
     REFUSAL_FIELD_NUMBER: _ClassVar[int]
     SWITCH_GENERATION_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     primary: str
     replica: str
     series_drained: int
@@ -904,7 +921,8 @@ class StorageSwitched(_message.Message):
     refused: bool
     refusal: str
     switch_generation: int
-    def __init__(self, primary: _Optional[str] = ..., replica: _Optional[str] = ..., series_drained: _Optional[int] = ..., associations_refused: _Optional[int] = ..., pause: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., refused: _Optional[bool] = ..., refusal: _Optional[str] = ..., switch_generation: _Optional[int] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, primary: _Optional[str] = ..., replica: _Optional[str] = ..., series_drained: _Optional[int] = ..., associations_refused: _Optional[int] = ..., pause: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., refused: _Optional[bool] = ..., refusal: _Optional[str] = ..., switch_generation: _Optional[int] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class HoldChanged(_message.Message):
     __slots__ = ("hold", "state", "patient_label", "study_label", "series_label", "whole_tenant", "found_on_storage")
@@ -1069,28 +1087,32 @@ class StudySettled(_message.Message):
     def __init__(self, reception: _Optional[str] = ..., receiver: _Optional[str] = ..., arrival: _Optional[int] = ..., first_arrival: _Optional[bool] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., end: _Optional[_Union[_reception_pb2.ReceptionStep, str]] = ..., counts: _Optional[_Union[_reception_pb2.ReceptionCounts, _Mapping]] = ..., summary: _Optional[_Union[_reception_pb2.IngestSummary, _Mapping]] = ..., retry_of: _Optional[str] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ...) -> None: ...
 
 class QuotaChanged(_message.Message):
-    __slots__ = ("state", "used_bytes", "used_instances", "bytes_bound", "instances_bound")
+    __slots__ = ("state", "used_bytes", "used_instances", "bytes_bound", "instances_bound", "counts_withheld")
     STATE_FIELD_NUMBER: _ClassVar[int]
     USED_BYTES_FIELD_NUMBER: _ClassVar[int]
     USED_INSTANCES_FIELD_NUMBER: _ClassVar[int]
     BYTES_BOUND_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_BOUND_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     state: _tenant_pb2.QuotaState
     used_bytes: int
     used_instances: int
     bytes_bound: int
     instances_bound: int
-    def __init__(self, state: _Optional[_Union[_tenant_pb2.QuotaState, str]] = ..., used_bytes: _Optional[int] = ..., used_instances: _Optional[int] = ..., bytes_bound: _Optional[int] = ..., instances_bound: _Optional[int] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, state: _Optional[_Union[_tenant_pb2.QuotaState, str]] = ..., used_bytes: _Optional[int] = ..., used_instances: _Optional[int] = ..., bytes_bound: _Optional[int] = ..., instances_bound: _Optional[int] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class CatalogRebuilt(_message.Message):
-    __slots__ = ("job", "instances", "new_history")
+    __slots__ = ("job", "instances", "new_history", "counts_withheld")
     JOB_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
     NEW_HISTORY_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     job: str
     instances: int
     new_history: bool
-    def __init__(self, job: _Optional[str] = ..., instances: _Optional[int] = ..., new_history: _Optional[bool] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, job: _Optional[str] = ..., instances: _Optional[int] = ..., new_history: _Optional[bool] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class Event(_message.Message):
     __slots__ = ("cursor", "time", "tenant", "type", "association_failed", "reception_step", "file_quarantined", "quarantine_decided", "receiver_health", "storage_space", "frames_added", "job_step", "job_progress", "sender_health", "scrub_finding", "catalog_changed", "catalog_rebuilt", "replica_behind", "storage_switched", "hold_changed", "retention_clock", "quarantine_aging", "sender_allow_identified", "quota", "study_moved", "patient_merged", "study_settled", "webhook_health", "qr_refused", "commitment_requested", "commitment_answered", "commitment_refused", "worklist_step_created", "worklist_step_updated", "worklist_step_canceled", "worklist_step_removed", "worklist_refused", "mpps_in_progress", "mpps_completed", "mpps_discontinued", "study_completed", "retention_due", "key_changed", "grant_changed", "tenant_changed", "config_changed", "mpps_expired", "reception_progress", "topics_changed", "rejection_received", "rejection_applied", "rejection_ignored", "rejection_withdrawn", "rejection_expired", "download_ready", "download_expired", "download_revoked", "download_gone", "study_link_made", "study_link_revoked", "study_link_expired")
@@ -1323,21 +1345,23 @@ class QrRefused(_message.Message):
     def __init__(self, receiver: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., operation: _Optional[_Union[QrOperation, str]] = ..., refusal: _Optional[_Union[QrRefusal, str]] = ..., count: _Optional[int] = ...) -> None: ...
 
 class CommitmentRequested(_message.Message):
-    __slots__ = ("receiver", "commitment", "caller", "instances", "sender")
+    __slots__ = ("receiver", "commitment", "caller", "instances", "sender", "counts_withheld")
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     COMMITMENT_FIELD_NUMBER: _ClassVar[int]
     CALLER_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
     SENDER_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     receiver: str
     commitment: str
     caller: _quarantine_pb2.Caller
     instances: int
     sender: str
-    def __init__(self, receiver: _Optional[str] = ..., commitment: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., instances: _Optional[int] = ..., sender: _Optional[str] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, receiver: _Optional[str] = ..., commitment: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., instances: _Optional[int] = ..., sender: _Optional[str] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class CommitmentAnswered(_message.Message):
-    __slots__ = ("receiver", "commitment", "outcome", "on_association", "sender", "committed", "failed")
+    __slots__ = ("receiver", "commitment", "outcome", "on_association", "sender", "committed", "failed", "counts_withheld")
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     COMMITMENT_FIELD_NUMBER: _ClassVar[int]
     OUTCOME_FIELD_NUMBER: _ClassVar[int]
@@ -1345,6 +1369,7 @@ class CommitmentAnswered(_message.Message):
     SENDER_FIELD_NUMBER: _ClassVar[int]
     COMMITTED_FIELD_NUMBER: _ClassVar[int]
     FAILED_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     receiver: str
     commitment: str
     outcome: CommitmentOutcome
@@ -1352,7 +1377,8 @@ class CommitmentAnswered(_message.Message):
     sender: str
     committed: int
     failed: int
-    def __init__(self, receiver: _Optional[str] = ..., commitment: _Optional[str] = ..., outcome: _Optional[_Union[CommitmentOutcome, str]] = ..., on_association: _Optional[bool] = ..., sender: _Optional[str] = ..., committed: _Optional[int] = ..., failed: _Optional[int] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, receiver: _Optional[str] = ..., commitment: _Optional[str] = ..., outcome: _Optional[_Union[CommitmentOutcome, str]] = ..., on_association: _Optional[bool] = ..., sender: _Optional[str] = ..., committed: _Optional[int] = ..., failed: _Optional[int] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class CommitmentRefused(_message.Message):
     __slots__ = ("receiver", "caller", "refusal")

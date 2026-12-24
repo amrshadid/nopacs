@@ -117,6 +117,15 @@ func (a *app) batchPreviewOut(w io.Writer, p *v1.DeleteBatchPreview) error {
 	return output.Table(w, a.style(), []string{"TARGET", "INSTANCES", "BYTES", "HOLDS", "KEPT UNTIL", "REPLICAS", "SENT TO"}, rows)
 }
 
+// batchTargetRow is one target of a batch as "batch-targets" lists it: its
+// instances read withheld when the server withheld them (counts_withheld,
+// cleared to 0), never as a target of none.
+func batchTargetRow(t *v1.DeleteBatchTarget) []string {
+	return []string{strconv.FormatInt(t.GetPosition(), 10), targetText(t.GetTarget()),
+		enumWord(t.GetOutcome().String(), batchOutcomePrefix), output.Dash(t.GetCorrectionId()),
+		output.Count(t.GetInstances(), t.GetCountsWithheld())}
+}
+
 // newCorrectionDeleteBatch builds "correction delete-batch".
 func (a *app) newCorrectionDeleteBatch() *cobra.Command {
 	var reason, file, search string
@@ -151,7 +160,7 @@ per tenant at a time.`,
   nopacs correction delete-batch lab1 --file withdrawn.txt --reason "consent withdrawn" --yes --json`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			if err := checkReason(reason); err != nil {
+			if err := checkCorrectionReason(reason); err != nil {
 				return err
 			}
 			c, closeClient, err := a.open(cmd)
@@ -245,9 +254,7 @@ any delete.`,
 			return listOut(a, "targets", items, more, func() error {
 				rows := make([][]string, 0, len(items))
 				for _, t := range items {
-					rows = append(rows, []string{strconv.FormatInt(t.GetPosition(), 10), targetText(t.GetTarget()),
-						enumWord(t.GetOutcome().String(), batchOutcomePrefix), output.Dash(t.GetCorrectionId()),
-						strconv.FormatInt(t.GetInstances(), 10)})
+					rows = append(rows, batchTargetRow(t))
 				}
 				return a.write(func(w io.Writer) error {
 					return output.Table(w, a.style(), []string{"#", "TARGET", "OUTCOME", "CORRECTION", "INSTANCES"}, rows)

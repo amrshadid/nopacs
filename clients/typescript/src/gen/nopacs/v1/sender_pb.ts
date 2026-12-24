@@ -226,7 +226,7 @@ export type DimseSender = Message<"nopacs.v1.DimseSender"> & {
   callingAeTitle: string;
 
   /**
-   * TLS for the sender's associations (PS3.15 B.9, BCP 195). Absent for
+   * TLS for the sender's associations (TLS 1.2 at least, BCP 195). Absent for
    * none: associations are then in plain TCP, and every instance crosses
    * the network unencrypted, which is fit only for a network the site
    * trusts. With TLS a DIMSE sender's ca_file is required.

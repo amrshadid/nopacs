@@ -54,6 +54,7 @@ func (openSettings) QRMaxRetrieves(context.Context) (int, error)         { retur
 func (openSettings) FailuresKept(context.Context) (int, error)           { return 10, nil }
 func (openSettings) QRCallerAssociations(context.Context) (int, error)   { return 64, nil }
 func (openSettings) QRCallerFindsPerMinute(context.Context) (int, error) { return 1000, nil }
+func (openSettings) HeaderLimit(context.Context) (int64, error)          { return 256 << 20, nil }
 
 // TestADroppedCallerEndsItsQuery guards a caller that leaves in the middle
 // of a C-FIND whose answers never end (scripts/check/qr-drop.py): with an

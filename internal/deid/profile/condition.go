@@ -152,7 +152,9 @@ type compiledPattern struct {
 // compilePattern compiles a condition's pattern so that it matches the
 // whole value, and counts its size against the check's budget. It returns
 // nil, after recording a problem, for a pattern that is not RE2, is too
-// large, or passes the budget.
+// large, or passes the budget; once the budget is passed, a pattern not
+// seen before returns nil without being compiled or reported, as the
+// budget's one problem already refuses the check.
 //
 // The pattern is parsed alone first, so it is known to be whole (a pattern
 // such as "a)|(b" would otherwise escape the anchors around it), and its
@@ -175,6 +177,13 @@ func boundPattern(a at, p string, search bool) *regexp.Regexp {
 		key = "search\x00" + p
 	}
 	cp, seen := a.c.patterns[key]
+	if !seen && a.c.overBudget {
+		// Past the budget no new pattern is compiled: the budget's
+		// problem is recorded once, and compiling the rest is the very work the
+		// budget bounds, which a document of many distinct patterns would
+		// otherwise still cost in full.
+		return nil
+	}
 	if !seen {
 		var err error
 		if search {

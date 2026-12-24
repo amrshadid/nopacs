@@ -8,11 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/amrshadid/go-dicom/dataset"
-	"github.com/amrshadid/go-dicom/sequence"
 	"github.com/amrshadid/go-dicom/tag"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -119,6 +117,30 @@ type TightenOptions struct {
 	// set of its own (a label, a code, a constant) is the archive's, so a
 	// label newer writes over it does not search the new file for it.
 	OlderRules []*v1.ExpandedRule
+	// PixelsAsReceived, when not nil, makes newer's work on the pixels
+	// (engine.ApplyImage: a pixel rule's fill, an embedded overlay's bit
+	// cleared) in the archived file, as a reception under newer makes it,
+	// once it answers that the archived pixels are those received
+	// (tightenPixels). It is asked of every file with an image: with
+	// Changes false whether newer's pixel rules decide the archived image as
+	// they decided the image received, and, when newer would change the
+	// pixels, again with Changes true whether the pixels themselves are
+	// those received (ArchivedImage). It answers "" when so, or the cause
+	// of the hold; an error is a cause that is not the file's. Nil holds
+	// every file whose pixels newer would change (TightenPixelRules,
+	// TightenPixelChanged).
+	PixelsAsReceived func(ctx context.Context, a ArchivedImage) (string, error)
+	// DefacingMethod returns the defacing method the catalog's record of
+	// the series of seriesUID names (tenant.SeriesDefacing.Method), "" for
+	// none. It is asked only of a file whose method record says its face
+	// was removed (engine.Defaced), which a rewrite records again
+	// (keepArchivedRecord); nil, or no method, holds such a file
+	// (TightenDefacingRecord). An error is a cause that is not the file's.
+	DefacingMethod func(ctx context.Context, seriesUID string) (string, error)
+	// PixelLimit bounds an image decoded that newer's pixel rules work on,
+	// as deid.pixel-limit does at reception; zero or less is
+	// DefaultPixelLimit. Read only with PixelsAsReceived.
+	PixelLimit int64
 }
 
 // The causes of a hold TightenFile makes of its own (the quarantine reason
@@ -142,9 +164,6 @@ const (
 	// TightenCharset: the file's character set would not be kept by a
 	// rewrite (CheckRewritable).
 	TightenCharset = "rerun_charset"
-	// TightenPixelRules: the newer version has pixel rules, which a rewrite
-	// of the header does not apply.
-	TightenPixelRules = "rerun_pixel_rules"
 )
 
 // tightening actions are those whose result does not depend on a key: what
@@ -248,6 +267,25 @@ func archiveOwnPatientID(olderAction, archived string, dummies []string) bool {
 // the engine's floor, so that action is the one recorded for those too.
 var labelWritingActions = map[string]bool{"remove": true, "empty": true, "dummy": true, "remove_unless_required": true}
 
+// staleActions are the actions whose change, made by the older version run
+// again over its own archived file, shows that the file holds what that
+// version takes out: an element or a content item removed, a value emptied
+// or a dummy over a value that is not one. The newer version doing the same
+// is then a change: what this build of the older version would no longer
+// let through goes from the file too.
+var staleActions = map[string]bool{"remove": true, "empty": true, "dummy": true}
+
+// archivedDummy reports whether the archived element at path holds one of
+// the dummy texts the engine writes, which a dummy over it leaves as it is.
+func archivedDummy(ds *dataset.Dataset, path string, dummies []string) bool {
+	parent, at, ok := locate(ds, path)
+	if !ok {
+		return true
+	}
+	v := dsUID(parent, at)
+	return v == "" || slices.Contains(dummies, v)
+}
+
 // rerunRecord are the elements the engine writes of itself; a rewrite takes
 // them from the newer version's run and they are never a tightening.
 var rerunRecord = map[uint32]bool{0x00120062: true, 0x00120063: true, 0x00120064: true, 0x00280303: true}
@@ -265,8 +303,12 @@ var catalogElements = map[uint32]bool{0x0020000D: true, 0x0020000E: true, 0x0008
 // elements it adds. The check after runs over the new file, searching for
 // the values taken out and for the version's text lists. An element newer
 // transforms with a key, or one the catalog is built on, holds the file
-// (Tightened.Hold) instead. A file newer changes nothing in comes back with
-// no Changes and is not rewritten.
+// (Tightened.Hold) instead. Newer's work on the pixels (a pixel rule's fill,
+// an embedded overlay cleared) is made only when o.PixelsAsReceived says
+// the archived pixels are those received (tightenPixels), through the
+// engine's own pixel step, as a reception under newer makes it; a frame
+// that does not decode then holds the file, never written in part. A file
+// newer changes nothing in comes back with no Changes and is not rewritten.
 func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, rec engine.Reception, o TightenOptions) (Tightened, error) {
 	var t Tightened
 	held := func(reason tenant.QuarantineReason, details map[string]string) (Tightened, error) {
@@ -289,6 +331,9 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	if err != nil {
 		return held(tenant.QuarantineDeidFailed, map[string]string{"cause": "unreadable"})
 	}
+	// What the archived file's record says was done to it besides the
+	// profile's run, read before any change (keepArchivedRecord).
+	archivedRecord := archivedRecordOf(ds)
 	scratch, err := read()
 	if err != nil {
 		return held(tenant.QuarantineDeidFailed, map[string]string{"cause": "unreadable"})
@@ -301,7 +346,17 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	if !rec.IdentityGiven {
 		rec = withIdentity(rec, h, rec.Namespace)
 	}
-	oldRec, err := older.Apply(ctx, old, rec)
+	// With PixelsAsReceived both versions judge the pixels as a reception
+	// does (deidentify): their values left in the file, the frames read
+	// from it, within the pixel limit. Without it they are judged as data
+	// in memory, which a compressed image left in the file is not.
+	apply := func(en *engine.Engine, ds *dataset.Dataset) (*engine.Record, error) {
+		if o.PixelsAsReceived == nil {
+			return en.Apply(ctx, ds, rec)
+		}
+		return en.ApplyImage(ctx, ds, rec, image(h, bytes.NewReader(file), source, pixelLimitOf(o.PixelLimit)))
+	}
+	oldRec, err := apply(older, old)
 	var failure *engine.Failure
 	switch {
 	case errors.As(err, &failure):
@@ -316,18 +371,38 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	// (ruleWritesOwn): what the archived file holds there is not a value
 	// received.
 	wroteOwn := map[string]bool{}
+	// stale are the paths where older, run again, takes out what the archived
+	// file still holds (staleActions): an earlier build of the same version
+	// let it through, so the archived file is not what older makes of it.
+	stale := map[string]bool{}
 	for _, e := range oldRec.Entries {
 		was[e.Path] = e.Action
 		if templateActions[e.Action] && ruleWritesOwn(o.OlderRules, e.Rule) {
 			wroteOwn[e.Path] = true
 		}
+		if e.Changed && staleActions[e.Action] && (e.Action != "dummy" || !archivedDummy(ds, e.Path, oldRec.Written.Dummies)) {
+			stale[e.Path] = true
+		}
 	}
-	newRec, err := newer.Apply(ctx, scratch, rec)
+	newRec, err := apply(newer, scratch)
 	switch {
 	case errors.As(err, &failure):
 		return held(engineHold(failure))
 	case err != nil:
 		return t, fault.New(fault.Unavailable, "a file could not be de-identified now")
+	}
+	px := tightenPixels{o: o, older: oldRec, newer: newRec, archived: ds, scratch: scratch, h: h}
+	if details, err := px.matched(ctx); err != nil {
+		return t, err
+	} else if details != nil {
+		return held(tenant.QuarantineDeidFailed, details)
+	}
+	if px.filled() {
+		if details, err := px.allow(ctx); err != nil {
+			return t, err
+		} else if details != nil {
+			return held(tenant.QuarantineDeidFailed, details)
+		}
 	}
 	// relabeled are the paths where newer writes a label or visit number
 	// other than the one the archived file holds: the catalog's labels,
@@ -340,10 +415,25 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 		if labelWrite {
 			relabeled[e.Path] = true
 		}
-		if !e.Changed || was[e.Path] == e.Action && !labelWrite || rerunRecord[e.Tag] && !strings.Contains(e.Path, "/") {
+		if !e.Changed || was[e.Path] == e.Action && !labelWrite && !stale[e.Path] || rerunRecord[e.Tag] && !strings.Contains(e.Path, "/") {
 			continue
 		}
 		switch {
+		case e.Tag>>16 == 0x7FE0 && !strings.Contains(e.Path, "/"):
+			// The image's pixels would change: an overlay embedded in them
+			// cleared (PS3.5 8.1.2), made in the archived file only as a
+			// reception makes it, over the pixels received.
+			if e.Tag != pixelDataTag {
+				return held(tenant.QuarantineDeidFailed, map[string]string{"cause": TightenPixelChanged, "path": e.Path})
+			}
+			if details, err := px.allow(ctx); err != nil {
+				return t, err
+			} else if details != nil {
+				return held(tenant.QuarantineDeidFailed, details)
+			}
+		case px.recordsFill(e):
+			// Burned In Annotation NO, which the engine writes of a fill
+			// (PS3.15 E.3.1), allowed with the fill itself.
 		case catalogElements[e.Tag] || e.Tag>>16 == 0x7FE0 || e.Tag>>16 == 0x0002:
 			details := map[string]string{"cause": TightenCatalogElement}
 			if tenant.ValidElementPath(e.Path) {
@@ -356,6 +446,7 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 		}
 		t.Changes = append(t.Changes, Tightening{Path: e.Path, Tag: e.Tag, Action: e.Action})
 	}
+	t.Changes = px.withPixelData(t.Changes)
 	if len(t.Changes) == 0 {
 		return t, nil
 	}
@@ -384,13 +475,27 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 		return t, nil
 	}
 	t.Changes = withStaleLabel(t.Changes, newRec.Entries, was[patientIDPath], archivedID, newID, hadID && hasID, o.PatientLabel, dummies)
+	// A content item newer removes from its sequence (PS3.15 Table E.3.4-1)
+	// is a change whose path ends in the item's index. The newer run's file
+	// no longer holds it, so the items after it there are found one place
+	// earlier (compacted); the archived file's items are removed last, the
+	// last first, so every other path still finds its element.
+	var removed []string
 	for _, c := range t.Changes {
+		if removedItem(c.Path) {
+			removed = append(removed, c.Path)
+		}
+	}
+	for _, c := range t.Changes {
+		if removedItem(c.Path) {
+			continue
+		}
 		parent, at, ok := locate(ds, c.Path)
 		if !ok {
 			continue
 		}
 		parent.Remove(at)
-		if sp, sat, sok := locate(scratch, c.Path); sok {
+		if sp, sat, sok := locate(scratch, compacted(c.Path, removed)); sok {
 			if elem, has := sp.Get(sat); has {
 				if err := parent.Add(elem); err != nil {
 					return t, fault.Wrap(fault.Internal, err, "a tightened element cannot be set")
@@ -398,6 +503,12 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 			}
 		}
 	}
+	for i := len(removed) - 1; i >= 0; i-- {
+		if err := removeItemAt(ds, removed[i]); err != nil {
+			return held(tenant.QuarantineDeidFailed, map[string]string{"cause": "unwritable"})
+		}
+	}
+	px.dropOffsetTable(ds)
 	// A Patient ID no change touched but archived empty or a dummy (a label
 	// a reception did not write, past the length an older build wrote)
 	// takes the label too, now that the file is rewritten.
@@ -408,6 +519,12 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 				return t, fault.Wrap(fault.Internal, err, "the method record cannot be set")
 			}
 		}
+	}
+	seriesUID, _ := h.UID(header.SeriesUID)
+	if cause, err := keepArchivedRecord(ctx, ds, archivedRecord, px.allowed && px.filled(), &newRec.Written, o, seriesUID); err != nil {
+		return t, err
+	} else if cause != "" {
+		return held(tenant.QuarantineDeidFailed, map[string]string{"cause": cause})
 	}
 	for _, c := range t.Changes {
 		switch c.Tag {
@@ -451,9 +568,10 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	if level, kind := labelsHold(label.Path{Patient: o.PatientLabel, Study: o.StudyLabel, Series: o.SeriesLabel}, needles); level != "" {
 		return held(tenant.QuarantineResidualValue, map[string]string{"path": level, "kind": kind})
 	}
-	written := int64(len(file)) + trialWriteHeadroom
+	grow := px.grown()
+	written := int64(len(file)) + grow + trialWriteHeadroom
 	if o.Memory != nil {
-		release, err := o.Memory.Reserve(ctx, trialBytes(len(file), 0, check.Reservation(ctx, written, largestText(ds), needles, h.CharacterSet())))
+		release, err := o.Memory.Reserve(ctx, trialBytes(len(file), grow, check.Reservation(ctx, written, largestText(ds), needles, h.CharacterSet())))
 		if reason, details, isHold := checkHold(err); isHold {
 			return held(reason, details)
 		} else if err != nil {
@@ -463,10 +581,15 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	}
 	mem := &memFile{b: make([]byte, 0, written)}
 	if err := writeDataset(mem, ds, h.TransferSyntaxUID, source, littleEndian); err != nil {
+		if errors.Is(err, engine.ErrPixelsUndecodable) {
+			// A frame did not decode as the fill wrote it: held as at
+			// reception, and nothing written in part.
+			return held(tenant.QuarantineDeidFailed, pixelHold)
+		}
 		return held(tenant.QuarantineDeidFailed, map[string]string{"cause": "unwritable"})
 	}
 	out := mem.b
-	bound := 2*int64(len(file)) + o.HeaderLimit
+	bound := 2*int64(len(file)) + o.HeaderLimit + grow
 	if _, err := o.Check(bound).CheckWritten(ctx, bytes.NewReader(out), int64(len(out)), needles, newRec.Written, h.CharacterSet()); err != nil {
 		if reason, details, isHold := checkHold(err); isHold {
 			return held(reason, details)
@@ -514,48 +637,4 @@ func tightenNeedles(all engine.Needles, changes []Tightening) engine.Needles {
 		}
 	}
 	return out
-}
-
-// locate returns the data set that holds the element at path (an
-// engine.Entry.Path: eight hexadecimal digits per element, "[n]" after a
-// sequence's for its item, "/" between levels) and the element's tag; false
-// when a level is absent.
-func locate(ds *dataset.Dataset, path string) (*dataset.Dataset, tag.Tag, bool) {
-	segs := strings.Split(path, "/")
-	for i, seg := range segs {
-		item := -1
-		if j := strings.IndexByte(seg, '['); j >= 0 {
-			n, err := strconv.Atoi(strings.TrimSuffix(seg[j+1:], "]"))
-			if err != nil {
-				return nil, 0, false
-			}
-			item, seg = n, seg[:j]
-		}
-		v, err := strconv.ParseUint(seg, 16, 32)
-		if err != nil {
-			return nil, 0, false
-		}
-		at := tag.Tag(uint32(v))
-		if i == len(segs)-1 {
-			return ds, at, true
-		}
-		elem, ok := ds.Get(at)
-		if !ok {
-			return nil, 0, false
-		}
-		seq, ok := elem.GetValue().(*sequence.Sequence)
-		if !ok || item < 0 {
-			return nil, 0, false
-		}
-		items := seq.Items()
-		if item >= len(items) {
-			return nil, 0, false
-		}
-		next, ok := items[item].(*dataset.Dataset)
-		if !ok {
-			return nil, 0, false
-		}
-		ds = next
-	}
-	return nil, 0, false
 }

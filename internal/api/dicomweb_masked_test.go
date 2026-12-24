@@ -13,6 +13,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/receive/header"
@@ -160,10 +161,15 @@ func TestMaskedKeyQIDOLeavesOutAScanWithAnInstanceAsReceived(t *testing.T) {
 // Instance UID of its own): a series, and a study, the catalog flags as
 // received because one of its instances is. Beside it lab1 holds a series of
 // another study de-identified whole. It returns the fixture, the archive,
-// the mixed series' path and the whole series' path.
+// the mixed series' path and the whole series' path. Its CT and MR images
+// name no body part, which a masked key is refused the pixels of as heads
+// that may show a face; the tenant allows masked keys such images
+// (deface.masked-pictures), so what its tests judge is what was archived as
+// received alone.
 func mixedSeries(t *testing.T) (*placeFixture, *archive, label.Path, label.Path) {
 	t.Helper()
 	f := newPlaceFixture(t)
+	f.setSetting(tenantScope("lab1"), settings.DefaceMaskedPictures, "true")
 	// The profile moves the dates instead of emptying them: the searches by
 	// date need a study date, as the files received as they were sent have.
 	deid := f.deidReceiver(t, "deid1", 11121, &v1.ProfileDocument{Bases: []string{profile.AnnexE("basic"), profile.AnnexE("retain-longitudinal-modified-dates")}})

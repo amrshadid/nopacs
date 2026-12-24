@@ -80,6 +80,10 @@ type judge struct {
 	// rules are the expanded rules of each version compiled, which a check
 	// reads the conditions of.
 	rules map[tenant.ProfileRef][]*v1.ExpandedRule
+	// pixelRules are the pixel rules of each version compiled, stacked over
+	// the tenant's base as a reception runs them, which a re-run's work on
+	// the pixels judges (judge.pixelsAsReceived).
+	pixelRules map[tenant.ProfileRef][]*v1.ExpandedPixelRule
 	// receptions are the facts of each reception read, by its id.
 	receptions map[string]receptionFacts
 	// unusable are the versions this build cannot run.
@@ -232,6 +236,10 @@ func (j *judge) engineFor(ctx context.Context, ref tenant.ProfileRef) (*engine.E
 			if expanded != nil {
 				en, _ = engine.New(expanded, j.keys, engine.Options{Lookups: lookups, PixelTemplates: receive.PixelTemplatesOf(j.p), Method: ref.String()})
 				j.rules[ref] = expanded.GetRules()
+				if j.pixelRules == nil {
+					j.pixelRules = map[tenant.ProfileRef][]*v1.ExpandedPixelRule{}
+				}
+				j.pixelRules[ref] = expanded.GetPixelRules()
 			}
 		}
 	}

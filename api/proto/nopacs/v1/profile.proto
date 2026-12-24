@@ -2000,6 +2000,24 @@ message TrialPixels {
 
   // See rows.
   int32 columns = 13;
+
+  // The overlays embedded in the pixels that were cleared, one for each
+  // overlay group whose bit of every sample held it (PS3.5 8.1.2), in the
+  // order of the groups: such an overlay has no Overlay Data of its own, so
+  // its clearing shows nowhere else but as a "clean" of Pixel Data among
+  // the elements. Empty when none was.
+  repeated TrialOverlayCleared overlays_cleared = 14;
+}
+
+// TrialOverlayCleared is one overlay embedded in an image's pixels that a
+// trial cleared.
+message TrialOverlayCleared {
+  // The overlay's group, four upper-case hexadecimal digits from "6000" to
+  // "60FE".
+  string group = 1;
+
+  // The bit of every sample that held it, from 0, which was set to zero.
+  int32 bit = 2;
 }
 
 // TrialElement is what happened to one element of a tried file, and why.

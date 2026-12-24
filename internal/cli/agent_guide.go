@@ -70,7 +70,7 @@ var guideExitCodes = []guideExit{
 	{8, "already exists, or clashes with what is there (with --exists-ok: exists with other values)"},
 	{9, "unavailable: the server, or a database or storage it needs, does not answer now; a retry may help"},
 	{10, "data loss: archived data found missing or damaged; a person mends it, a retry does not"},
-	{11, "a job ended partial (job watch, --wait): what it could do was done and the rest was refused or failed; read the job's failures"},
+	{11, "a job ended partial (job watch, --wait): what it could do was done and the rest was refused or failed; read the job's failures; or mcp rotate-key only finished an earlier rotation and added no version"},
 }
 
 // ExitCode is one exit status of the command line and what it means.

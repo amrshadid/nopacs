@@ -58,6 +58,10 @@ func everyMethod(f *fixture) map[string]func(clients) outcome {
 		"RefuseKeyRequest": func(c clients) outcome {
 			return call(c.access.RefuseKeyRequest, &v1.RefuseKeyRequestRequest{Id: f.noGrantID, Reason: "r"})
 		},
+		"ListBlocks": func(c clients) outcome { return call(c.access.ListBlocks, &v1.ListBlocksRequest{}) },
+		"LiftBlock": func(c clients) outcome {
+			return call(c.access.LiftBlock, &v1.LiftBlockRequest{Address: "203.0.113.7"})
+		},
 		"CreateTenant": createTenant("lab9", sqliteType, ""),
 		"GetTenant":    func(c clients) outcome { return call(c.tenants.GetTenant, &v1.GetTenantRequest{Name: "lab1"}) },
 		"ListTenants":  func(c clients) outcome { return call(c.tenants.ListTenants, &v1.ListTenantsRequest{}) },
@@ -418,6 +422,9 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"GetTransfer": func(c clients) outcome {
 			return call(c.transfers.GetTransfer, &v1.GetTransferRequest{Tenant: name, Id: "j1"})
 		},
+		"GetTransferProvenance": func(c clients) outcome {
+			return call(c.transfers.GetTransferProvenance, &v1.GetTransferProvenanceRequest{Tenant: name, SopInstanceUids: []string{"1.2.3"}})
+		},
 		"ListTransfers": func(c clients) outcome {
 			return call(c.transfers.ListTransfers, &v1.ListTransfersRequest{Tenant: name})
 		},
@@ -640,9 +647,10 @@ func TestNoDecisionIsInternal(t *testing.T) {
 // method: with the master database closed, each answers UNAVAILABLE, never a
 // refusal or an internal error. The local operator calls, so the check reads
 // nothing for most methods and the handler meets the closed master itself;
-// WhoAmI, ListProfileBases and GetAuditPublicKey are called with a key,
-// since the local operator's call of any of them reads nothing at all (the
-// audit public keys are derived from the key file).
+// WhoAmI, ListProfileBases, GetAuditPublicKey and ListBlocks are called with
+// a key, since the local operator's call of any of them reads nothing at all
+// (the audit public keys are derived from the key file, and the blocks are
+// held in the server's memory).
 func TestEveryMethodWithTheMasterDown(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -651,7 +659,7 @@ func TestEveryMethodWithTheMasterDown(t *testing.T) {
 	}
 	for name, m := range everyMethod(f) {
 		as := local
-		if name == "WhoAmI" || name == "ListProfileBases" || name == "GetAuditPublicKey" {
+		if name == "WhoAmI" || name == "ListProfileBases" || name == "GetAuditPublicKey" || name == "ListBlocks" {
 			as = f.instAdmin
 		}
 		if o := m(f.as(as)); o.code() != connect.CodeUnavailable {

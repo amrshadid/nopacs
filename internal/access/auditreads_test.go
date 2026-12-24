@@ -334,3 +334,60 @@ func TestCloseEndsDurableWait(t *testing.T) {
 		t.Fatalf("stats %+v; want 3 entries counted, the waiting one dropped", s)
 	}
 }
+
+// TestCloseCancelsAReadOfAuditReadsAtOnce guards the store Close leaves to
+// its caller: a read of audit.reads in flight is canceled when Close
+// begins, not at its deadline, and has returned when Close does, so no
+// query of the worker still holds the master when the caller closes it.
+func TestCloseCancelsAReadOfAuditReadsAtOnce(t *testing.T) {
+	m, _ := newMem(t)
+	entered := make(chan struct{}, 1)
+	var ended atomic.Bool
+	a := newMemAccessWith(t, m, access.Config{ReadsInterval: time.Hour,
+		DurableReads: func(ctx context.Context) (bool, error) {
+			select {
+			case entered <- struct{}{}:
+			default:
+			}
+			<-ctx.Done()
+			ended.Store(true)
+			return false, ctx.Err()
+		}})
+	<-entered
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	began := time.Now()
+	err := a.Close(ctx)
+	if took := time.Since(began); err != nil || took > 2*time.Second {
+		t.Fatalf("Close answered %v after %v; want nil at once", err, took)
+	}
+	if !ended.Load() {
+		t.Fatal("Close returned with the read of audit.reads still in flight")
+	}
+}
+
+// TestCloseSaysAReadOfAuditReadsOutlivedIt guards the other side: a read of
+// audit.reads in a store that ignores its context, still in flight at
+// Close's deadline, makes Close answer the deadline, not nil.
+func TestCloseSaysAReadOfAuditReadsOutlivedIt(t *testing.T) {
+	m, _ := newMem(t)
+	entered, never := make(chan struct{}, 1), make(chan struct{})
+	a := newMemAccessWith(t, m, access.Config{ReadsInterval: time.Hour,
+		DurableReads: func(context.Context) (bool, error) {
+			select {
+			case entered <- struct{}{}:
+			default:
+			}
+			<-never
+			return false, nil
+		}})
+	// Registered after the Access, so it runs before the Access's own
+	// cleanup, which waits for the read.
+	t.Cleanup(func() { close(never) })
+	<-entered
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err := a.Close(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Close answered %v with a read of audit.reads still in flight; want the deadline", err)
+	}
+}

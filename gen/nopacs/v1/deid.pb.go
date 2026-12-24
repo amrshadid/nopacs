@@ -881,8 +881,13 @@ type CoverageReport struct {
 	ElementsNotListed int64 `protobuf:"varint,8,opt,name=elements_not_listed,json=elementsNotListed,proto3" json:"elements_not_listed,omitempty"`
 	// How many distinct elements the report lists, all pages together.
 	DistinctElements int64 `protobuf:"varint,9,opt,name=distinct_elements,json=distinctElements,proto3" json:"distinct_elements,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// True when series_read, series_skipped, instances and instances_capped
+	// are 0 because this answer leaves them out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts, since they count the
+	// instances archived as received too. What the elements count, which
+	// only de-identified instances add to, is still given.
+	CountsWithheld bool `protobuf:"varint,10,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CoverageReport) Reset() {
@@ -976,6 +981,13 @@ func (x *CoverageReport) GetDistinctElements() int64 {
 		return x.DistinctElements
 	}
 	return 0
+}
+
+func (x *CoverageReport) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // CoverageElement is one element no rule named, in files of the tenant.
@@ -2184,7 +2196,7 @@ const file_nopacs_v1_deid_proto_rawDesc = "" +
 	"refreshing\x18\x02 \x01(\v2\x0e.nopacs.v1.JobR\n" +
 	"refreshing\x126\n" +
 	"\belements\x18\x03 \x03(\v2\x1a.nopacs.v1.CoverageElementR\belements\x12&\n" +
-	"\x0fnext_page_token\x18\x04 \x01(\tR\rnextPageToken\"\xfb\x02\n" +
+	"\x0fnext_page_token\x18\x04 \x01(\tR\rnextPageToken\"\xa4\x03\n" +
 	"\x0eCoverageReport\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x125\n" +
 	"\bend_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x1f\n" +
@@ -2195,7 +2207,9 @@ const file_nopacs_v1_deid_proto_rawDesc = "" +
 	"\x12instances_recorded\x18\x06 \x01(\x03R\x11instancesRecorded\x12)\n" +
 	"\x10instances_capped\x18\a \x01(\x03R\x0finstancesCapped\x12.\n" +
 	"\x13elements_not_listed\x18\b \x01(\x03R\x11elementsNotListed\x12+\n" +
-	"\x11distinct_elements\x18\t \x01(\x03R\x10distinctElements\"\xe1\x01\n" +
+	"\x11distinct_elements\x18\t \x01(\x03R\x10distinctElements\x12'\n" +
+	"\x0fcounts_withheld\x18\n" +
+	" \x01(\bR\x0ecountsWithheld\"\xe1\x01\n" +
 	"\x0fCoverageElement\x12\x10\n" +
 	"\x03tag\x18\x01 \x01(\tR\x03tag\x12\x18\n" +
 	"\aprivate\x18\x02 \x01(\bR\aprivate\x12'\n" +

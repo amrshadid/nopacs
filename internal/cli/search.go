@@ -129,7 +129,7 @@ cannot go on to a next page: start it again.`,
 			}
 			defer closeClient()
 			var total *int64
-			var lower bool
+			var lower, omitted bool
 			var facets []*v1.FacetValue
 			items, more, err := fetchPages(ctx, l, func(ctx context.Context, size int32, token string) ([]proto.Message, string, error) {
 				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.SearchResponse, error) {
@@ -143,6 +143,7 @@ cannot go on to a next page: start it again.`,
 					total, lower = res.TotalCount, res.GetTotalIsLowerBound()
 				}
 				facets = res.GetFacet()
+				omitted = omitted || res.GetOriginalsMayBeOmitted()
 				var rows []proto.Message
 				for _, s := range res.GetPatients() {
 					rows = append(rows, s)
@@ -169,7 +170,7 @@ cannot go on to a next page: start it again.`,
 				v1.SearchLevel_SEARCH_LEVEL_PATIENT: "patients", v1.SearchLevel_SEARCH_LEVEL_INSTANCE: "instances"}[lv]
 			if a.opts.json {
 				return a.write(func(w io.Writer) error {
-					if err := output.JSONListTotal(w, field, items, more, total); err != nil {
+					if err := output.JSONListTotalFlag(w, field, items, more, total, "originalsMayBeOmitted", omitted); err != nil {
 						return err
 					}
 					if facet == "" {
@@ -219,6 +220,9 @@ cannot go on to a next page: start it again.`,
 			} else {
 				a.totalNote(total, one, many)
 			}
+			if omitted {
+				_, _ = fmt.Fprintln(a.env.Stderr, "nopacs: "+omittedNote)
+			}
 			return nil
 		}),
 	}
@@ -239,6 +243,14 @@ cannot go on to a next page: start it again.`,
 	cmd.AddCommand(a.newExport())
 	return cmd
 }
+
+// omittedNote is what a search says when its answer left out the rows
+// archived as received for a masked key (originals_may_be_omitted), the
+// command's and the assistant's alike: an answer short or empty is not all
+// the tenant holds.
+const omittedNote = "this key is masked and the tenant's mask is off, so rows archived as received, if the tenant holds any, " +
+	"are left out of this answer and its counts; it may be short or empty though such rows match. " +
+	"A key that is not masked, with a grant on the tenant, searches every row."
 
 // orderFlagHelp is the help of --order on search and search export.
 const orderFlagHelp = "sort by up to three fields, each FIELD [asc|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived)"
@@ -345,12 +357,12 @@ func searchTable(a *app, w io.Writer, items []proto.Message) error {
 		switch s := it.(type) {
 		case *v1.Series:
 			seriesList = append(seriesList, []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()),
-				seriesNumber(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), topicCell(s.GetTopics())})
+				seriesNumber(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), output.Count(s.GetInstanceCount(), s.GetCountsWithheld()), sizeOr(s.GetSizeBytes(), s.GetCountsWithheld()), topicCell(s.GetTopics())})
 		case *v1.Study:
 			studies = append(studies, []string{s.GetPatientLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()),
-				count(s.GetSeriesCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), topicCell(s.GetTopics())})
+				output.Count(s.GetSeriesCount(), s.GetCountsWithheld()), output.Count(s.GetInstanceCount(), s.GetCountsWithheld()), sizeOr(s.GetSizeBytes(), s.GetCountsWithheld()), topicCell(s.GetTopics())})
 		case *v1.Patient:
-			patients = append(patients, []string{s.GetLabel(), count(s.GetStudyCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), topicCell(s.GetTopics())})
+			patients = append(patients, []string{s.GetLabel(), output.Count(s.GetStudyCount(), s.GetCountsWithheld()), output.Count(s.GetInstanceCount(), s.GetCountsWithheld()), sizeOr(s.GetSizeBytes(), s.GetCountsWithheld()), topicCell(s.GetTopics())})
 		case *v1.SearchInstance:
 			instances = append(instances, []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetSeriesLabel(), output.Clean(s.GetSopInstanceUid()),
 				instanceNumber(s), output.Clean(s.GetSopClassUid()), output.Human(s.GetSizeBytes())})

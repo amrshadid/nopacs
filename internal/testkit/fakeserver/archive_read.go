@@ -130,6 +130,22 @@ func (s *Server) RemoveSeries(tenant, patient, study, series string) {
 	delete(s.read.insts, tenant+"/"+patient+"/"+study+"/"+series)
 }
 
+// RelabelSeries gives a series another label, as a relabel does: its instances
+// and its id stay, and the files a read announces are under the new label.
+func (s *Server) RelabelSeries(tenant, patient, study, series, label string) {
+	s.read.mu.Lock()
+	defer s.read.mu.Unlock()
+	s.read.ensure()
+	for _, x := range s.read.seriesList[tenant] {
+		if x.GetPatientLabel() == patient && x.GetStudyLabel() == study && x.GetLabel() == series {
+			x.Label = label
+		}
+	}
+	from, to := tenant+"/"+patient+"/"+study+"/"+series, tenant+"/"+patient+"/"+study+"/"+label
+	s.read.insts[to] = s.read.insts[from]
+	delete(s.read.insts, from)
+}
+
 // RemoveInstance takes one instance out of a series, as a deletion does.
 func (s *Server) RemoveInstance(tenant, patient, study, series, id string) {
 	s.read.mu.Lock()
@@ -510,6 +526,9 @@ func (h dataHandler) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, st
 	s.read.mu.Lock()
 	for _, x := range s.read.seriesList[req.GetTenant()] {
 		switch {
+		case req.GetId() != "" && x.GetId() != req.GetId():
+			continue
+		case req.GetId() != "":
 		case x.GetPatientLabel() != req.GetPatientLabel(),
 			req.GetStudyLabel() != "" && x.GetStudyLabel() != req.GetStudyLabel(),
 			req.GetSeriesLabel() != "" && x.GetLabel() != req.GetSeriesLabel():
@@ -546,6 +565,7 @@ func (h dataHandler) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, st
 		}
 		if err := stream.Send(&v1.ReadFilesResponse{Part: &v1.ReadFilesResponse_Series{Series: &v1.SeriesMarker{
 			PatientLabel: sc.GetPatientLabel(), StudyLabel: sc.GetStudyLabel(), SeriesLabel: sc.GetLabel(), ManifestSha256: sc.GetManifestSha256(), InstanceCount: int64(len(s.instancesOf(req.GetTenant(), path))),
+			SeriesId: sc.GetId(), StudyId: sc.GetStudyId(), PatientId: sc.GetPatientId(),
 		}}}); err != nil {
 			return err
 		}

@@ -179,3 +179,28 @@ DuckDB reads the file `nopacs search export` wrote:
 SELECT Modality, count(*) FROM read_csv('thin-mr.csv', header = true) GROUP BY Modality;
 SELECT count(*) FROM read_json('studies.jsonl', format = 'newline_delimited') WHERE _end IS NULL;
 ```
+
+## From Python and TypeScript
+
+The route `nopacs search export` reads is the one the clients call, and each checks the server's proof that the export is whole after the last row. In both blocks `client` is made as the guides' [connect](../api/python.md#connect) section ([in TypeScript](../api/typescript.md#connect)) shows, from the variables of the command line. The full task is in the guides: [Python](../api/python.md#export-rows), [TypeScript](../api/typescript.md#export-rows).
+
+### Python
+
+```python
+for row in client.export("lab1", 'Modality == "MR"', level="series",
+                         fields=["Modality", "SliceThickness"], format="jsonl"):
+    print(row["patient"], row["study"], row["series"], row["Modality"])
+```
+
+### TypeScript
+
+```ts
+import { exportRows } from "nopacs/node";
+
+for await (const row of exportRows({
+  client, tenant: "lab1", query: 'Modality == "MR"', level: "series",
+  fields: ["Modality", "SliceThickness"], format: "jsonl",
+})) {
+  console.log(row.patient, row.study, row.series, row.Modality);
+}
+```

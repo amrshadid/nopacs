@@ -106,6 +106,8 @@ PATH_RULES = [
 # on that file's lines and nothing else.
 ALLOWED = [
     ("website/components/go-logo.tsx", "M1.811 10.231", "SVG path data: a move-to command, not a milestone"),
+    ("internal/deid/engine/content_retired.go", "G-D320", "a SNOMED ID from PS3.16 Table O-1, not a decision"),
+    ("internal/deid/engine/content_retired.go", "G-D321", "a SNOMED ID from PS3.16 Table O-1, not a decision"),
 ]
 
 # The leader of a comment or a quoted line, removed from the second of two

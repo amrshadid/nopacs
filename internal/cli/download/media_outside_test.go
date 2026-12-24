@@ -21,11 +21,13 @@ import (
 )
 
 // The variables of the media outside check, listed in docs/develop/testing.md:
-// the Python with pydicom that runs scripts/check/media-pydicom.py, and the
-// directory of dcmtk's programs (dcmmkdir, dcmdump, dcmconv).
+// the Python with pydicom that runs scripts/check/media-pydicom.py, the
+// directory of dcmtk's programs (dcmmkdir, dcmdump, dcmconv), and, when set,
+// the bin directory of dcm4che's tools, whose dcmdir is a third reader.
 const (
-	pythonMediaEnv = "NOPACS_CHECK_MEDIA_PYTHON"
-	dcmtkMediaEnv  = "NOPACS_DCMTK"
+	pythonMediaEnv  = "NOPACS_CHECK_MEDIA_PYTHON"
+	dcmtkMediaEnv   = "NOPACS_DCMTK"
+	dcm4cheMediaEnv = "NOPACS_DCM4CHE"
 )
 
 // outside holds what the outside check needs and skips the test without it.
@@ -86,6 +88,46 @@ func (o *outside) fileIDs(dir string) int {
 	return strings.Count(out, "(0004,1500)")
 }
 
+// dcm4che has dcm4che's dcmdir list the DICOMDIR in dir, when
+// dcm4cheMediaEnv names its tools, and fails the test unless the instances
+// its records reference (Referenced SOP Instance UID in File, PS3.10 F.3)
+// are exactly those of want: a reader written apart from dcmtk and pydicom,
+// in another language, finds every file the index must hold and no other.
+func (o *outside) dcm4che(dir string, want map[string]string) {
+	o.t.Helper()
+	bin := os.Getenv(dcm4cheMediaEnv)
+	if bin == "" {
+		o.t.Logf("%s is not set; dcm4che's dcmdir is not run", dcm4cheMediaEnv)
+		return
+	}
+	// A wide line: dcmdir cuts a line at its width (78 by default), which
+	// would cut a long UID.
+	cmd := exec.Command(filepath.Join(bin, "dcmdir"), "-w", "500", "-l", "DICOMDIR") // #nosec G204 G702 -- dcm4che's directory is the operator's own.
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		o.t.Fatalf("dcm4che's dcmdir cannot list the DICOMDIR: %v\n%s", err, out)
+	}
+	got := map[string]bool{}
+	for _, line := range strings.Split(string(out), "\n") {
+		if !strings.HasPrefix(line, "(0004,1511) UI [") {
+			continue
+		}
+		uid, _, ok := strings.Cut(strings.TrimPrefix(line, "(0004,1511) UI ["), "]")
+		if ok {
+			got[uid] = true
+		}
+	}
+	for uid := range want {
+		if !got[uid] {
+			o.t.Errorf("dcm4che's dcmdir lists no record of %s", uid)
+		}
+	}
+	if len(got) != len(want) {
+		o.t.Errorf("dcm4che's dcmdir lists %d instances, want %d\n%s", len(got), len(want), out)
+	}
+}
+
 // syntaxOf reads the transfer syntax a DICOM file is stored in.
 func syntaxOf(t *testing.T, data []byte) string {
 	t.Helper()
@@ -117,7 +159,8 @@ func idsOf(t *testing.T, data []byte) (sop, patient string) {
 // TestMediaSetsWithOutsideTools guards the file-set against tools that are not
 // nopacs': pydicom's FileSet reads a downloaded set (every file where its
 // record says, every UID and patient as the file holds them, nothing left out
-// of the index), dcmdump lists a file ID for each file, and dcmmkdir appends a
+// of the index), dcmdump lists a file ID for each file, dcm4che's dcmdir (when
+// its tools are named) lists a record of each instance, and dcmmkdir appends a
 // file to the set's DICOMDIR with its own consistency checks and the set
 // reads back with one more instance.
 func TestMediaSetsWithOutsideTools(t *testing.T) {
@@ -137,6 +180,7 @@ func TestMediaSetsWithOutsideTools(t *testing.T) {
 	if n := o.fileIDs(dir); n != len(want) {
 		t.Errorf("dcmdump lists %d file IDs, want %d", n, len(want))
 	}
+	o.dcm4che(dir, want)
 
 	extra := corpus(t, "CT_small.dcm")
 	id := filepath.Join("DICOM", "ZZZZZZZZ", "Z0000001")

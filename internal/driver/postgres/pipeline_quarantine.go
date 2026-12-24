@@ -27,7 +27,7 @@ const quarantineColumns = `id, reason, details, state, receiver, reception_id, c
 // is written with, the storage and profile version its release named,
 // which only a release writes, and the import job and path of a file an
 // import handed in, which the store writes (sqlkit.ImportHeld).
-const quarantineReadColumns = quarantineColumns + `, release_storage, release_profile, import_job, import_path`
+const quarantineReadColumns = quarantineColumns + `, release_storage, release_profile, import_job, import_path, caller_certificate`
 
 // scanQuarantined reads one row of quarantineReadColumns.
 func scanQuarantined(row scanner) (tenant.QuarantinedFile, error) {
@@ -43,7 +43,7 @@ func scanQuarantined(row scanner) (tenant.QuarantinedFile, error) {
 		&q.SeriesUID, &q.TransferSyntaxUID, &q.Incoming, &q.ContentKept, &at, &decided, &mode, &q.ReleaseReception,
 		&q.ReleaseReceiver, &q.RejectReason, &q.ReleasedFrom, &q.ReleaseReason, &q.Deidentified, &cause,
 		&q.Device.Manufacturer, &q.Device.Model, &q.Device.Station, &q.ReleaseStorage, &releaseProfile,
-		&q.ImportJob, &q.ImportPath); err != nil {
+		&q.ImportJob, &q.ImportPath, &q.Caller.CertificateSHA256); err != nil {
 		return q, err
 	}
 	_ = cause
@@ -79,19 +79,20 @@ func addTotals(ctx context.Context, tx pgx.Tx, files, bytes int64) error {
 }
 
 // insertQuarantineSQL writes a set of held records in one statement, one
-// array for each column given (unnest): twenty parameters for a batch of
-// any size. A record whose id is there is skipped; the ids written are
+// array for each column given (unnest): twenty-six parameters for a batch
+// of any size. A record whose id is there is skipped; the ids written are
 // returned.
-const insertQuarantineSQL = `INSERT INTO quarantine (` + quarantineColumns + `)
+const insertQuarantineSQL = `INSERT INTO quarantine (` + quarantineColumns + `, trace_order, caller_certificate)
 	SELECT id, reason, details, 'held', receiver, reception_id, calling_ae, called_ae, remote_addr, size, sha256, kept_sha256,
 		sop_class_uid, sop_instance_uid, study_uid, series_uid, transfer_syntax_uid, incoming, content_kept, at, NULL,
-		'', '', '', '', released_from, '', deidentified, cause, device_manufacturer, device_model, device_station
+		'', '', '', '', released_from, '', deidentified, cause, device_manufacturer, device_model, device_station,
+		nextval('trace_order_counter'), caller_certificate
 	FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::bigint[],
 		$10::bytea[], $11::bytea[], $12::text[], $13::text[], $14::text[], $15::text[], $16::text[], $17::text[], $18::boolean[],
-		$19::timestamptz[], $20::text[], $21::boolean[], $22::text[], $23::text[], $24::text[], $25::text[])
+		$19::timestamptz[], $20::text[], $21::boolean[], $22::text[], $23::text[], $24::text[], $25::text[], $26::text[])
 		AS u(id, reason, details, receiver, reception_id, calling_ae, called_ae, remote_addr, size, sha256, kept_sha256,
 		sop_class_uid, sop_instance_uid, study_uid, series_uid, transfer_syntax_uid, incoming, content_kept, at, released_from,
-		deidentified, cause, device_manufacturer, device_model, device_station)
+		deidentified, cause, device_manufacturer, device_model, device_station, caller_certificate)
 	ON CONFLICT (id) DO NOTHING RETURNING id`
 
 // HoldFiles implements tenant.Pipeline. It locks the receptions its records
@@ -139,7 +140,7 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 	text := func() []string { return make([]string, 0, n) }
 	ids, reasons, details, receivers, rids, calling, called, addrs := text(), text(), text(), text(), text(), text(), text(), text()
 	classes, uids, studyUIDs, seriesUID, syntaxes, incoming, from := text(), text(), text(), text(), text(), text(), text()
-	causes, makers, models, stations := text(), text(), text(), text()
+	causes, makers, models, stations, certs := text(), text(), text(), text(), text()
 	sizes := make([]int64, 0, n)
 	sums, kept := make([][]byte, 0, n), make([][]byte, 0, n)
 	contentKept, deidentified := make([]bool, 0, n), make([]bool, 0, n)
@@ -165,6 +166,7 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 		deidentified = append(deidentified, q.Deidentified)
 		causes, makers = append(causes, q.Cause()), append(makers, q.Device.Manufacturer)
 		models, stations = append(models, q.Device.Model), append(stations, q.Device.Station)
+		certs = append(certs, q.Caller.CertificateSHA256)
 	}
 	var inserted int
 	err := t.pipe(ctx, "the quarantined files cannot be recorded", func(tx pgx.Tx) error {
@@ -194,7 +196,8 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 			}
 		}
 		rows, err := tx.Query(ctx, insertQuarantineSQL, ids, reasons, details, receivers, rids, calling, called, addrs, sizes,
-			sums, kept, classes, uids, studyUIDs, seriesUID, syntaxes, incoming, contentKept, ats, from, deidentified, causes, makers, models, stations)
+			sums, kept, classes, uids, studyUIDs, seriesUID, syntaxes, incoming, contentKept, ats, from, deidentified, causes, makers, models, stations,
+			certs)
 		written, err := collect(rows, err, func(row scanner) (string, error) {
 			var id string
 			err := row.Scan(&id)
@@ -338,7 +341,7 @@ func (t *Tenant) ListQuarantined(ctx context.Context, filter tenant.QuarantineFi
 	filter = filter.Folded()
 	binding := t.binding(string(filter.State), string(filter.Reason), filter.Receiver, filter.ReceptionID, filter.StudyUID,
 		filter.SOPInstanceUID, sqlkit.MicrosText(filter.Since), sqlkit.MicrosText(filter.Until), filter.Cause,
-		filter.Device.Manufacturer, filter.Device.Model, filter.Device.Station)
+		filter.Device.Manufacturer, filter.Device.Model, filter.Device.Station, filter.OrCause)
 	after, err := sqlkit.PageAfterTime(page, listQuarantine, binding)
 	if err != nil {
 		return nil, "", err
@@ -394,12 +397,15 @@ func quarantineQuery(filter tenant.QuarantineFilter, after *sqlkit.TimePosition,
 	for _, eq := range []struct{ column, value string }{
 		{"state", string(filter.State)}, {"reason", string(filter.Reason)}, {"receiver", filter.Receiver},
 		{"reception_id", filter.ReceptionID}, {"study_uid", filter.StudyUID}, {"sop_instance_uid", filter.SOPInstanceUID},
-		{"cause", filter.Cause}, {"device_manufacturer", filter.Device.Manufacturer}, {"device_model", filter.Device.Model},
+		{"cause", filter.SoleCause()}, {"device_manufacturer", filter.Device.Manufacturer}, {"device_model", filter.Device.Model},
 		{"device_station", filter.Device.Station},
 	} {
 		if eq.value != "" {
 			where = append(where, eq.column+" = "+arg(eq.value))
 		}
+	}
+	if filter.OrCause != "" {
+		where = append(where, "(cause = "+arg(filter.Cause)+" OR cause = "+arg(filter.OrCause)+")")
 	}
 	if !filter.Since.IsZero() {
 		where = append(where, "at >= "+arg(micros(filter.Since)))

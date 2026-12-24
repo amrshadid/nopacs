@@ -143,6 +143,9 @@ def synthetic(path, patient, study_uid, series_uid, date, description, modality,
     ds.StudyInstanceUID, ds.SeriesInstanceUID = study_uid, series_uid
     ds.PatientName, ds.PatientID = "Synthetic^" + patient, patient
     ds.Modality, ds.StudyDate = modality, date
+    # A CT or MR image that names no body part may be a slice of a head, whose
+    # pixels a masked key is refused until it is defaced; these are not.
+    ds.BodyPartExamined = "CHEST" if modality == "CT" else "KNEE"
     ds.StudyDescription, ds.SeriesDescription = description, series_description
     ds.SeriesNumber, ds.InstanceNumber = 1, number
     ds.Rows = ds.Columns = 2
@@ -467,8 +470,19 @@ def check_upload_files(flow, folder, known):
     os.makedirs(os.path.join(up, "nested", "deeper"))
     names = {"ct.dcm": "CT_small.dcm", "noextension": "MR_small.dcm", os.path.join("nested", "deeper", "dose"): "rtdose_1frame.dcm"}
     sources = []
+    from pydicom import dcmread
+
     for dest, src in names.items():
-        shutil.copy(os.path.join(flow.corpus, src), os.path.join(up, dest))
+        ds = dcmread(os.path.join(flow.corpus, src))
+        # The CT and MR files name no body part, so they may be slices of a
+        # head, whose pixels the masked key is refused until they are
+        # defaced: each names a part that is not, and keeps its pixels and
+        # UIDs.
+        if ds.get("Modality") in ("CT", "MR"):
+            ds.BodyPartExamined = "CHEST" if ds.Modality == "CT" else "KNEE"
+            ds.save_as(os.path.join(up, dest))
+        else:
+            shutil.copy(os.path.join(flow.corpus, src), os.path.join(up, dest))
         sources.append(os.path.join(flow.corpus, src))
     with open(os.path.join(up, "notes.txt"), "w") as f:
         f.write("not a DICOM file\n")
@@ -534,6 +548,11 @@ def derived(src, dest, patient, study, series, number):
     ds.StudyInstanceUID, ds.SeriesInstanceUID = study, series
     ds.PatientID, ds.PatientName = patient, "Disc^" + patient
     ds.InstanceNumber = number
+    # A CT or MR image that names no body part may be of the head, and its
+    # pixels are refused to the masked key that downloads them back; each
+    # names a part that is not.
+    if ds.Modality in ("CT", "MR"):
+        ds.BodyPartExamined = "CHEST" if ds.Modality == "CT" else "KNEE"
     pixels = bytearray(ds.PixelData)
     pixels[0] ^= 16 * number + len(patient)
     ds.PixelData = bytes(pixels)

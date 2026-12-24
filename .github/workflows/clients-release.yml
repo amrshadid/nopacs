@@ -8,8 +8,9 @@ name: Client packages
 # commit, tried on a clean machine against that commit's server, then
 # published once the environment "pypi" or "npm" is approved. The registries
 # know this workflow by its name and environment (trusted publishing), so no
-# token is stored anywhere. A package already published at this version is left
-# as it is: neither registry takes a version twice.
+# token is stored, but for npm's first version (see the npm step). A package
+# already published at this version is left as it is: neither registry takes
+# a version twice.
 #
 # On a pull request that changes a client or this file it builds and tries the
 # packages and publishes nothing.
@@ -166,10 +167,15 @@ jobs:
           node-version: '24'
           registry-url: https://registry.npmjs.org
 
+      # npm lets a package trust this workflow only once the package exists,
+      # so its first version goes up with a short-lived token (NPM_TOKEN).
+      # npm tries the workflow's identity first and falls back to the
+      # token; with no token set, only the identity is used.
       - name: Publish
         env:
           VERSION: ${{ needs.build.outputs.version }}
           TAG: ${{ needs.build.outputs.npm-tag }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           if [ "$(npm view "nopacs@$VERSION" version 2> /dev/null)" = "$VERSION" ]; then
             echo "nopacs@$VERSION is on npm already; left as it is" >> "$GITHUB_STEP_SUMMARY"

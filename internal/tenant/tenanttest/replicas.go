@@ -45,6 +45,7 @@ func runReplication(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"BackfillAfterCanceledJob", testBackfillAfterCanceledJob},
 		{"Repairs", testRepairs},
 		{"SwitchSwaps", testSwitchSwaps},
+		{"SwitchEndsPreparedPackages", testSwitchEndsPreparedPackages},
 		{"SwitchRefusals", testSwitchRefusals},
 		{"SwitchSecrets", testSwitchSecrets},
 		{"SwitchHoldsChanges", testSwitchHoldsChanges},

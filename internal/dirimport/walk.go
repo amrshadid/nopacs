@@ -7,7 +7,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"slices"
 	"strings"
 	"syscall"
 	"unicode/utf8"
@@ -21,17 +20,14 @@ import (
 // in: the 128-byte preamble and the prefix "DICM" (PS3.10 7.1).
 const part10Header = 132
 
-// readNamesBatch is how many names one read of a directory asks for.
-const readNamesBatch = 1024
-
 // keptNamesBytes is the most bytes of names a directory keeps, of those
 // after the one it enters, while the walk is below it (namesBytes): the
-// walk holds one directory's names whole, the one it reads now, and at
-// most this much of each one above it, which it reads again when what it
-// kept runs out. 64 KiB is a few hundred names: a directory of
-// subdirectories is read again once every few hundred of them, and a walk
-// as deep as a path may go (1024 levels) keeps at most 64 MiB above the
-// directory it reads.
+// walk holds one page of the names of the directory it reads now (at most
+// import.max-dir-entries of them, readPage), and at most this much of each
+// one above it, which it reads again when what it kept runs out. 64 KiB
+// is a few hundred names: a directory of subdirectories is read again once
+// every few hundred of them, and a walk as deep as a path may go (1024
+// levels) keeps at most 64 MiB above the directory it reads.
 const keptNamesBytes = 64 << 10
 
 // errMoved is an entry that is not, once opened, what its type read
@@ -71,12 +67,15 @@ type walker struct {
 	set *mediaSet
 }
 
-// descent is a directory the walk enters next: opened, its names read.
+// descent is a directory the walk enters next: opened, the first page of
+// its names read (readPage), more saying the directory holds names after
+// that page.
 type descent struct {
 	sub   *os.Root
 	name  string
 	path  string
 	names []string
+	more  bool
 }
 
 // take returns the descent's names and lets go of them, so only the
@@ -105,15 +104,13 @@ func (w *walker) walk() outcome {
 	if dir != w.root {
 		defer func() { _ = dir.Close() }()
 	}
-	names, wide, err := w.readNames(dir)
-	switch {
-	case err != nil:
+	start, at := w.startIn(w.folder)
+	names, more, err := w.readPage(dir, start, at)
+	if err != nil {
 		w.u.log.Warn("imports: the unit's folder could not be read; the unit is tried again later")
 		return outcome{end: endTemporary, reason: reasonUnreadable}
-	case wide:
-		return w.tooWide()
 	}
-	if out, stop := w.visit(dir, w.folder, names, depthOf(w.folder)); stop {
+	if out, stop := w.visit(dir, w.folder, names, more, depthOf(w.folder)); stop {
 		return out
 	}
 	if w.set != nil {
@@ -159,27 +156,29 @@ func (w *walker) unopened(err error) outcome {
 	return outcome{end: endTemporary, reason: reasonUnreadable}
 }
 
-// tooWide is the outcome of a directory the walk is inside that holds more
-// names than import.max-dir-entries: its row comes before the cursor, so
+// tooWide is the outcome of a dicomdir layout's folder that holds more
+// names than import.max-dir-entries (prepareMedia), whose File IDs are
+// matched against every name at once: its row comes before the cursor, so
 // no skip can be kept for it. The unit fails for now, spending an attempt,
 // so it is tried again (the setting raised meanwhile, it goes on) and, the
-// directory staying too wide, the job fails rather than waits forever.
+// folder staying too wide, the job fails rather than waits forever.
 func (w *walker) tooWide() outcome {
 	w.u.log.Warn("imports: a folder the unit is inside holds more names than import.max-dir-entries; the unit is tried again later")
 	return outcome{end: endTemporary, reason: reasonTooWide}
 }
 
 // visit judges the entries of the directory dir, at dirPath and depth,
-// named names (sorted), after the cursor. It reports stop when the unit
-// must end now, as out says. Before it enters a directory it keeps of the
-// names after that one at most w.keep bytes, and reads dir again when
-// those run out, so the walk holds one directory's names whole.
-func (w *walker) visit(dir *os.Root, dirPath string, names []string, depth int) (outcome, bool) {
+// named names (a page of them, sorted; more when dir holds names after
+// the page), after the cursor. It reports stop when the unit must end now,
+// as out says. Before it enters a directory it keeps of the names after
+// that one at most w.keep bytes; when the names it holds run out and dir
+// has more, it reads the next page after the last name judged, so the walk
+// holds one page of the directory it reads and a bounded part of each one
+// above it, whatever their widths.
+func (w *walker) visit(dir *os.Root, dirPath string, names []string, more bool, depth int) (outcome, bool) {
 	held := namesBytes(names)
 	w.hold(held)
 	defer func() { w.hold(-held) }()
-	// more says dir holds names after the last of names, not kept.
-	more := false
 	for {
 		d, rest, out, stop := w.judge(dir, dirPath, names, depth)
 		if stop {
@@ -192,7 +191,7 @@ func (w *walker) visit(dir *os.Root, dirPath string, names []string, depth int) 
 			names = kept
 			w.hold(namesBytes(kept) - held)
 			held = namesBytes(kept)
-			out, stop := w.visit(d.sub, d.path, d.take(), depth+1)
+			out, stop := w.visit(d.sub, d.path, d.take(), d.more, depth+1)
 			_ = d.sub.Close()
 			if stop {
 				return out, true
@@ -207,14 +206,11 @@ func (w *walker) visit(dir *os.Root, dirPath string, names []string, depth int) 
 		if !more {
 			return outcome{}, false
 		}
-		all, wide, err := w.readNames(dir)
-		switch {
-		case err != nil:
+		var err error
+		names, more, err = w.readPage(dir, after, false)
+		if err != nil {
 			return outcome{end: endTemporary, reason: reasonUnreadable}, true
-		case wide:
-			return w.tooWide(), true
 		}
-		names, more = namesAfter(all, after), false
 		w.hold(namesBytes(names) - held)
 		held = namesBytes(names)
 	}
@@ -293,7 +289,7 @@ func (w *walker) judge(dir *os.Root, dirPath string, names []string, depth int) 
 
 // dir judges the directory name of parent, at p and depth: for the listing
 // unit at the unit depth, a folder to queue; otherwise a directory to
-// enter, returned opened with its names.
+// enter, returned opened with the first page of its names.
 func (w *walker) dir(parent *os.Root, name, p string, info fs.FileInfo, depth int) (*descent, outcome, bool) {
 	sub, err := openDir(parent, name, info)
 	switch {
@@ -306,26 +302,11 @@ func (w *walker) dir(parent *os.Root, name, p string, info fs.FileInfo, depth in
 		out, stop := w.skipIfFresh(p, tenant.SkipUnreadable, "")
 		return nil, out, stop
 	}
-	names, wide, err := w.readNames(sub)
-	switch {
-	case err != nil:
-		_ = sub.Close()
-		out, stop := w.skipIfFresh(p, tenant.SkipUnreadable, "")
-		return nil, out, stop
-	case wide:
-		_ = sub.Close()
-		if !w.fresh(p) {
-			// The walk is inside it, and it has grown, or the setting been
-			// lowered, since.
-			return nil, w.tooWide(), true
-		}
-		out, stop := w.skip(p, tenant.SkipDirectoryTooWide, 0, tenant.ImportDetailMaxDirEntries)
-		return nil, out, stop
-	}
 	if w.lists && depth == w.unitDepth {
-		// A unit's folder: queued, not walked. Its names were read to
-		// skip it whole here when it is too wide, since its own unit
-		// could keep no row for itself.
+		// A unit's folder: queued, not walked, and its names not read. Its
+		// own unit reads them a page at a time, however many there are, so
+		// no width of it needs judging here; one its owner may not read
+		// was already refused by the open above.
 		_ = sub.Close()
 		w.pending = append(w.pending, p)
 		if len(w.pending) == tenant.MaxImportUnitBatch {
@@ -334,7 +315,14 @@ func (w *walker) dir(parent *os.Root, name, p string, info fs.FileInfo, depth in
 		}
 		return nil, outcome{}, false
 	}
-	return &descent{sub: sub, name: name, path: p, names: names}, outcome{}, false
+	start, at := w.startIn(p)
+	names, more, err := w.readPage(sub, start, at)
+	if err != nil {
+		_ = sub.Close()
+		out, stop := w.skipIfFresh(p, tenant.SkipUnreadable, "")
+		return nil, out, stop
+	}
+	return &descent{sub: sub, name: name, path: p, names: names, more: more}, outcome{}, false
 }
 
 // file judges the regular file name of dir, at p, and hands it in unless
@@ -546,6 +534,34 @@ func (w *walker) readNames(dir *os.Root) ([]string, bool, error) {
 	return readNames(dir, w.maxEntries, w.u.moved)
 }
 
+// readPage reads a page of the names of dir (readPage), each batch read
+// counting as the unit's progress.
+func (w *walker) readPage(dir *os.Root, after string, at bool) ([]string, bool, error) {
+	return readPage(dir, after, at, w.maxEntries, w.u.moved)
+}
+
+// startIn returns where the walk's first page of the directory at dirPath
+// begins: at the cursor's segment just below dirPath when the cursor lies
+// under it (at set, that name kept, since the cursor may lie inside it),
+// and at its first name otherwise. Every name before that segment comes
+// before the cursor in the walk's order and is judged already, so a walk
+// resumed in a late page of a wide directory does not read its earlier
+// pages again.
+func (w *walker) startIn(dirPath string) (string, bool) {
+	rest := w.cursor
+	if dirPath != "" {
+		var ok bool
+		if rest, ok = strings.CutPrefix(w.cursor, dirPath+"/"); !ok {
+			return "", false
+		}
+	}
+	if rest == "" {
+		return "", false
+	}
+	seg, _, _ := strings.Cut(rest, "/")
+	return seg, true
+}
+
 // keptParts returns the parts a file's arrival may keep: each value of at
 // most tenant.MaxImportPartValue bytes of UTF-8. A part left out (a map's
 // cell too long) is then missing to the naming rule, and a label that uses
@@ -586,70 +602,6 @@ func depthOf(p string) int {
 		return 0
 	}
 	return strings.Count(p, "/") + 1
-}
-
-// nameOverhead is what a name held costs beside its bytes: its string
-// header (a pointer and a length, 16 bytes on 64-bit) and the allocator's
-// rounding, as measured for names read from a directory.
-const nameOverhead = 32
-
-// namesBytes returns about how many bytes names hold.
-func namesBytes(names []string) int {
-	n := 0
-	for _, s := range names {
-		n += len(s) + nameOverhead
-	}
-	return n
-}
-
-// window returns a copy of the first of names that fit in limit bytes
-// (namesBytes), and whether some were left out. The copy lets go of the
-// rest, which a slice of names would keep alive.
-func window(names []string, limit int) ([]string, bool) {
-	n, size := 0, 0
-	for n < len(names) && size+len(names[n])+nameOverhead <= limit {
-		size += len(names[n]) + nameOverhead
-		n++
-	}
-	return slices.Clone(names[:n:n]), n < len(names)
-}
-
-// namesAfter returns the names of the sorted list names after name.
-func namesAfter(names []string, name string) []string {
-	i, found := slices.BinarySearch(names, name)
-	if found {
-		i++
-	}
-	return names[i:]
-}
-
-// readNames returns the names of the directory dir, sorted byte by byte
-// (importpath.Compare's order, for names of one directory), or wide when
-// it holds more than limit of them, which are then not kept. It calls
-// read after each batch read.
-func readNames(dir *os.Root, limit int, read func()) ([]string, bool, error) {
-	f, err := dir.Open(".")
-	if err != nil {
-		return nil, false, err
-	}
-	defer func() { _ = f.Close() }()
-	var names []string
-	for {
-		batch, err := f.Readdirnames(readNamesBatch)
-		read()
-		names = append(names, batch...)
-		if len(names) > limit {
-			return nil, true, nil
-		}
-		if errors.Is(err, io.EOF) || (err == nil && len(batch) == 0) {
-			break
-		}
-		if err != nil {
-			return nil, false, err
-		}
-	}
-	slices.Sort(names)
-	return names, false, nil
 }
 
 // openDir opens the directory name of parent, which info (read without

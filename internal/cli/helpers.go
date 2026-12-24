@@ -23,6 +23,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // Paging limits. The contract's page holds at most 1000 and 100 by default.
@@ -445,6 +446,20 @@ func enumCompletion(cmd *cobra.Command, flag string, values map[int32]string, pr
 func checkReason(reason string) error {
 	if strings.TrimSpace(reason) == "" {
 		return fault.New(fault.Invalid, "--reason must say why, in words for whoever reads the record later")
+	}
+	return nil
+}
+
+// checkCorrectionReason is checkReason for the reason of a correction a
+// person makes, which also does not begin as the deletes of a rejection
+// note do (tenant.RejectionReasonPrefix): the server refuses it, and the
+// person learns why before anything is sent.
+func checkCorrectionReason(reason string) error {
+	if err := checkReason(reason); err != nil {
+		return err
+	}
+	if strings.HasPrefix(reason, tenant.RejectionReasonPrefix) {
+		return fault.New(fault.Invalid, "--reason does not begin with \""+tenant.RejectionReasonPrefix+"\", which marks the deletes of a rejection note")
 	}
 	return nil
 }

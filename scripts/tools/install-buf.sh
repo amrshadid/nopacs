@@ -36,7 +36,7 @@ mkdir -p "$(dirname "$dest")"
 part="$dest.download"
 url="https://github.com/bufbuild/buf/releases/download/$version/$name"
 echo "install-buf.sh: $url"
-curl --silent --show-error --fail --location --retry 3 --output "$part" "$url"
+curl --silent --show-error --fail --location --retry 5 --retry-delay 10 --retry-all-errors --output "$part" "$url"
 
 if command -v sha256sum > /dev/null; then
   got=$(sha256sum "$part" | cut -d ' ' -f 1)

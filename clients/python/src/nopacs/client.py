@@ -2,8 +2,11 @@
 """The channel to a nopacs server and the stubs of its services."""
 
 import ipaddress
+import os
 import re
-from collections.abc import Callable, Iterable, Iterator, Sequence
+import time
+import urllib.parse
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import timedelta
 from typing import Any, Optional
 
@@ -45,13 +48,39 @@ from nopacs.v1 import (
 )
 from nopacs.download import Download, download, download_series
 from nopacs.errors import Error
+from nopacs.events import FollowedEvent, follow_events
 from nopacs.export import HttpTarget, export_rows
 from nopacs.links import make_links
+from nopacs.retry import Retry, may_repeat
 from nopacs.store import DEFAULT_MAX_BYTES, DEFAULT_MAX_PARTS, DEFAULT_MAX_WAITS, StoreResult, store
 
 # A key is the visible ASCII characters, with no space: anything else cannot
 # be an HTTP header value, and would be echoed back by the transport's errors.
 _KEY = re.compile(r"[\x21-\x7e]+")
+
+
+def _read_address(address: str, tls: Optional[bool]) -> "tuple[str, bool]":
+    """Read a server's address: ``host:port``, a ``unix:`` socket, or an ``http(s)://`` URL.
+
+    Answers the ``host:port`` (or socket) the channel dials and whether it
+    speaks TLS. A URL's scheme says it (``https`` is TLS, ``http`` is not) and
+    its port defaults to 443 or 80; ``tls``, when it is not None, must agree. A
+    bare address is TLS unless ``tls`` says otherwise.
+    """
+    if address.startswith(("unix:", "unix-abstract:")) or "://" not in address:
+        return address, True if tls is None else tls
+    parts = urllib.parse.urlsplit(address)
+    if parts.scheme not in ("http", "https"):
+        raise ValueError(f"the address is host:port or an http(s):// URL, not {parts.scheme}://")
+    if parts.path not in ("", "/") or parts.query or parts.fragment or parts.username is not None:
+        raise ValueError("the address is a scheme, a host and a port: no path, query or credentials")
+    secure = parts.scheme == "https"
+    if tls is not None and tls != secure:
+        raise ValueError(f"the address says {parts.scheme}, which tls={tls} contradicts")
+    host = parts.hostname or ""
+    if not host:
+        raise ValueError("the address names no host")
+    return f"[{host}]:{parts.port or (443 if secure else 80)}" if ":" in host else f"{host}:{parts.port or (443 if secure else 80)}", secure
 
 
 def _is_local(address: str) -> bool:
@@ -175,12 +204,17 @@ class _Stub:
 
     Attribute access answers the stub's method, wrapped; everything else
     (names, arguments, the request and response messages) is the generated
-    stub's own, so the API contract documents it.
+    stub's own, so the API contract documents it. With a retry policy, a
+    unary call the contract allows to be sent twice is sent again after the
+    server could not answer it (see nopacs.Retry).
     """
 
-    def __init__(self, stub: Any, timeout: Optional[float]):
+    def __init__(self, stub: Any, timeout: Optional[float], retry: Optional[Retry], pb2_module: str, service: str):
         self._stub = stub
         self._timeout = timeout
+        self._retry = retry
+        self._pb2_module = pb2_module
+        self._service = service
 
     def __getattr__(self, name: str) -> Callable:
         method = getattr(self._stub, name)
@@ -191,11 +225,23 @@ class _Stub:
         def call(request, **kwargs):
             if not streams:
                 kwargs.setdefault("timeout", self._timeout)
-            try:
-                result = method(request, **kwargs)
-            except grpc.RpcError as err:
-                raise Error.from_rpc_error(err) from None
-            return _raising(result) if streams else result
+            policy = None if streams or self._retry is None else self._retry
+            if policy is not None and not may_repeat(self._pb2_module, self._service, name, request):
+                policy = None
+            made, waited = 0, 0.0
+            while True:
+                made += 1
+                try:
+                    result = method(request, **kwargs)
+                except grpc.RpcError as err:
+                    error = Error.from_rpc_error(err)
+                    wait = policy.wait_for(error, made, waited) if policy is not None else None
+                    if wait is None:
+                        raise error from None
+                    time.sleep(wait)
+                    waited += wait
+                    continue
+                return _raising(result) if streams else result
 
         call.__name__ = name
         return call
@@ -207,6 +253,12 @@ def _raising(stream: Iterable) -> Iterator:
         yield from stream
     except grpc.RpcError as err:
         raise Error.from_rpc_error(err) from None
+    finally:
+        # A reader that stops early must not leave the stream open: the server
+        # holds only a few for each key.
+        cancel = getattr(stream, "cancel", None)
+        if callable(cancel):
+            cancel()
 
 
 class Client:
@@ -218,13 +270,19 @@ class Client:
     nopacs.v1.tenant_pb2.ListTenantsRequest).
 
     Args:
-        address: "host:port" of the server's network listener.
+        address: the server's network listener, as a URL such as
+            "https://nopacs.example.org:8443" or "http://127.0.0.1:8080" (the
+            scheme says whether TLS is used; the port defaults to 443 or 80),
+            or as "host:port", which speaks TLS unless tls=False. This is the
+            form of the ``NOPACS_SERVER`` variable the command line reads.
         key: the API key, as "nopacs_<id>_<secret>". Leave it out (None) for
             a client that only asks health(): any other call raises
             nopacs.Error (UNAUTHENTICATED) before anything is sent.
-        tls: speak TLS (the default). False is for a loopback server started
-            without a certificate; the key then travels in clear, so any other
-            address is refused unless allow_insecure is True.
+        tls: None (the default) for what the address says: TLS, unless it is
+            an ``http://`` URL. True or False must agree with a URL's scheme.
+            False is for a loopback server started without a certificate; the
+            key then travels in clear, so any other address is refused unless
+            allow_insecure is True.
         root_certificates: PEM bytes of the authorities to trust instead of
             grpcio's bundled roots (not the operating system's store), for a
             server with a private certificate.
@@ -238,6 +296,10 @@ class Client:
         allow_insecure: send the key in clear to a server that is not on this
             machine (tls=False). Off by default; use it only on a network
             you trust.
+        retry: a nopacs.Retry, to send a unary call again when the server
+            could not answer it (UNAVAILABLE, or an error that names a delay).
+            Only a call the contract allows to be sent twice is repeated.
+            None (the default) repeats nothing.
 
     Raises:
         ValueError: the key is an empty string (None is no key) or has a
@@ -250,13 +312,15 @@ class Client:
         self,
         address: str,
         key: Optional[str] = None,
-        tls: bool = True,
+        tls: Optional[bool] = None,
         root_certificates: Optional[bytes] = None,
         timeout: Optional[float] = 60.0,
         allow_insecure: bool = False,
         client_certificate: Optional[bytes] = None,
         client_private_key: Optional[bytes] = None,
+        retry: Optional[Retry] = None,
     ):
+        address, tls = _read_address(address, tls)
         if key is not None and not key:
             raise ValueError("the key is empty; leave it out (None) for a client that only asks health()")
         if key is not None and not _KEY.fullmatch(key):
@@ -286,7 +350,13 @@ class Client:
         self._http_args = (address, key, tls, root_certificates, timeout, client_certificate, client_private_key)
 
         def stub(module, name):
-            return _Stub(getattr(module, name)(self._channel), timeout)
+            return _Stub(
+                getattr(module, name)(self._channel),
+                timeout,
+                retry,
+                module.__name__.removesuffix("_grpc"),
+                name.removesuffix("Stub"),
+            )
 
         self.access = stub(access_pb2_grpc, "AccessServiceStub")
         self.audit = stub(audit_pb2_grpc, "AuditServiceStub")
@@ -512,6 +582,7 @@ class Client:
         max_parts: int = DEFAULT_MAX_PARTS,
         max_bytes: int = DEFAULT_MAX_BYTES,
         max_waits: int = DEFAULT_MAX_WAITS,
+        on_wait=None,
     ) -> StoreResult:
         """Store DICOM Part 10 files in a tenant through its STOW-RS service (PS3.18 10.5).
 
@@ -532,6 +603,14 @@ class Client:
                 larger than this goes alone.
             max_waits: how many times one request waits and tries again when
                 the server answers 429 or 503 with a ``Retry-After`` (30).
+            on_wait: optional ``on_wait(reason, seconds)``, called before each
+                wait with the server's reason (``"rebuilding"``,
+                ``"switching"``, ``"busy"`` when it named none, ...) and the
+                seconds about to be waited. With none, one warning for the
+                call is logged to the ``nopacs`` logger. A disk below its
+                reserve is not waited out: it raises StorageFullError. An exception
+                raised by the callback ends the call: the requests before it
+                stay stored, and the one being waited for is not sent again.
 
         Returns:
             a StoreResult: for each instance the server listed, its SOP
@@ -561,7 +640,96 @@ class Client:
             max_parts=max_parts,
             max_bytes=max_bytes,
             max_waits=max_waits,
+            on_wait=on_wait,
         )
+
+    def follow_events(
+        self,
+        tenant: Optional[str] = None,
+        *,
+        tenants: Optional[Sequence[str]] = None,
+        types: Sequence[int] = (),
+        cursor: str = "",
+        cursors: Optional[Mapping[str, str]] = None,
+        stream_timeout: Optional[float] = None,
+        max_streams: Optional[int] = None,
+        backoff: float = 1.0,
+        max_backoff: float = 30.0,
+    ) -> Iterator[FollowedEvent]:
+        """Yield a tenant's events as they are committed, resuming by itself.
+
+        See nopacs.events.follow_events, which does the work. A stream that
+        ends as UNAVAILABLE or DEADLINE_EXCEEDED is opened again from the last
+        cursor, an event's or a keep-alive's, after a capped, growing wait;
+        each ``FollowedEvent`` carries the cursor to resume from once the event
+        is handled. When the server answers CURSOR_EXPIRED or
+        EVENT_HISTORY_CHANGED the iterator raises ``nopacs.EventsLostError``:
+        read the catalog again and start a new feed from a fresh status.
+
+        Example::
+
+            for followed in client.follow_events("lab1", types=[monitor_pb2.EVENT_TYPE_STUDY_SETTLED]):
+                handle(followed.event.study_settled)
+                save(followed.cursor)
+        """
+        return follow_events(
+            self,
+            tenant,
+            tenants=tenants,
+            types=types,
+            cursor=cursor,
+            cursors=cursors,
+            stream_timeout=stream_timeout,
+            max_streams=max_streams,
+            backoff=backoff,
+            max_backoff=max_backoff,
+        )
+
+    @classmethod
+    def from_env(
+        cls,
+        environ: Optional[Mapping[str, str]] = None,
+        *,
+        key_required: bool = True,
+        **options: Any,
+    ) -> "Client":
+        """Make a client from the variables the command line reads.
+
+        ``NOPACS_SERVER`` is the server's URL (``https://host:8443``, or
+        ``http://127.0.0.1:8080`` for no TLS), ``NOPACS_KEY`` the API key and
+        ``NOPACS_CA_FILE`` the path of a PEM file of the authorities to trust,
+        for a server with a private certificate. ``environ`` is
+        ``os.environ`` when not given; ``options`` are the arguments of the
+        constructor (a timeout, a retry) and win over the variables.
+
+        Args:
+            key_required: when False a missing ``NOPACS_KEY`` makes a client
+                that can only ask ``health()``.
+
+        Raises:
+            ValueError: a variable that is needed is not set, or
+                ``NOPACS_SERVER`` is not an ``http://`` or ``https://`` URL
+                (the constructor alone also takes ``host:port``).
+        """
+        env = os.environ if environ is None else environ
+        server = env.get("NOPACS_SERVER", "")
+        if not server:
+            raise ValueError("NOPACS_SERVER is not set: it is the server's URL, such as https://nopacs.example.org:8443")
+        # The command line takes a URL and nothing else, so a platform's
+        # programs fail the same way on a bare host:port instead of
+        # guessing TLS for it.
+        if urllib.parse.urlsplit(server).scheme not in ("http", "https") or not urllib.parse.urlsplit(server).hostname:
+            raise ValueError(
+                "NOPACS_SERVER is not an http:// or https:// URL: it is the server's URL, such as https://nopacs.example.org:8443"
+            )
+        key = env.get("NOPACS_KEY") or None
+        if key is None and key_required:
+            raise ValueError("NOPACS_KEY is not set: it is the API key, nopacs_<id>_<secret>")
+        ca_file = env.get("NOPACS_CA_FILE")
+        if ca_file and "root_certificates" not in options:
+            with open(ca_file, "rb") as handle:
+                options["root_certificates"] = handle.read()
+        return cls(server, key, **options)
 
     def close(self) -> None:
         """Close the connection."""

@@ -74,6 +74,19 @@ func (s routeService) serveCreateRuleSet(ctx context.Context, req *v1.CreateRule
 		return nil, c.failIn(d, st, err)
 	}
 	facts := access.Facts{Details: map[string]string{detailActivate: strconv.FormatBool(req.GetActivate())}}
+	if ruleSetNames(rs) {
+		rcv, err := lookupReceiver(ctx, p, req.GetReceiver())
+		if err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
+		identifying, err := checkRuleSetLabels(d, rcv, rs, req.GetAllowIdentifyingLabels())
+		if fault.KindOf(err) == fault.Denied {
+			return nil, c.markRefused(d, req.GetTenant(), err)
+		} else if err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
+		facts.Details = withIdentifyingLabels(facts.Details, identifying)
+	}
 	if req.GetActivate() {
 		// Under the lock a change of a receiver's de-identification takes,
 		// so the profile the destination profiles are judged against is
@@ -250,10 +263,17 @@ func (s routeService) ActivateRuleSet(ctx context.Context, req *v1.ActivateRuleS
 		} else if err != nil {
 			return nil, c.failIn(d, st, err)
 		}
+		identifying, err := checkRuleSetLabels(d, rcv, rs, req.GetAllowIdentifyingLabels())
+		if fault.KindOf(err) == fault.Denied {
+			return nil, c.markRefused(d, req.GetTenant(), err)
+		} else if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
 		forced, err = c.checkRuleSetChangeControl(ctx, p, rcv, rs, true, req.GetForce(), req.GetForceReason())
 		if err != nil {
 			return nil, c.failIn(d, st, err)
 		}
+		forced.Details = withIdentifyingLabels(forced.Details, identifying)
 	} else if _, err := c.checkRuleSetChangeControl(ctx, p, tenant.Receiver{}, tenant.RuleSet{}, false, req.GetForce(), req.GetForceReason()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -291,9 +311,21 @@ func (s routeService) GetRouteHits(ctx context.Context, req *v1.GetRouteHitsRequ
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
+	// A receiver that archives as received counts receptions a masked key's
+	// reads leave out while the mask is off; one that cannot be read is
+	// taken as one, as the rule fails closed.
+	withheld := false
+	if c.maskedTotals(ctx, d, st) {
+		r, err := p.Receiver(ctx, req.GetReceiver())
+		withheld = err != nil || !r.Deidentifies()
+	}
 	out := &v1.GetRouteHitsResponse{}
 	for _, h := range hits {
-		out.Hits = append(out.Hits, hitMessage(h))
+		m := hitMessage(h)
+		if withheld {
+			m.Receptions, m.Series, m.CountsWithheld = 0, 0, true
+		}
+		out.Hits = append(out.Hits, m)
 	}
 	return out, nil
 }

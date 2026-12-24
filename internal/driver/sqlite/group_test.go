@@ -371,3 +371,38 @@ func TestTenantChangesGrouped(t *testing.T) {
 		t.Errorf("the setting whose audit entry failed: %v, want NotFound", err)
 	}
 }
+
+// TestCloseWaitsForTheWritersTransaction guards a close while the writer
+// holds a transaction: database/sql's Close does not wait for a connection
+// in use, so the file would stay open past Close (on Windows it could not
+// then be removed). Close returns only once the transaction has ended, and
+// the change is answered.
+func TestCloseWaitsForTheWritersTransaction(t *testing.T) {
+	m := openReady(t)
+	h := holdWriter(t, &m.base)
+	closed := make(chan error, 1)
+	go func() { closed <- m.Close() }()
+	select {
+	case err := <-closed:
+		close(h.release)
+		t.Fatalf("Close returned (%v) while the writer held its transaction", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(h.release)
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Errorf("Close after the transaction ended: %v", err)
+		}
+	case <-time.After(waitLimit):
+		t.Fatal("Close did not return after the transaction ended")
+	}
+	select {
+	case err := <-h.done:
+		if err != nil {
+			t.Errorf("the holding change, committed before the close: %v", err)
+		}
+	case <-time.After(waitLimit):
+		t.Fatal("the holding change was not answered")
+	}
+}

@@ -111,6 +111,13 @@ const (
 	// upgrading. It carries the request's id; the request's own entry is
 	// written when the creation settles.
 	StartMethod = "nopacs.registry/CreateTenantStarted"
+	// DiscardMethod records the removal, after the request was answered, of
+	// what a failed creation made at the tenant's location, once the open
+	// that outlived its deadline ended: outcome done when it was removed,
+	// failed with the reason when it was left in place. It carries the
+	// request's id and its entry's id (DetailRequestEntry), whose detail
+	// discarded said false.
+	DiscardMethod = "nopacs.registry/CreateTenantDiscarded"
 )
 
 // The details of the registry's audit entries.
@@ -119,7 +126,8 @@ const (
 	DetailDatabaseType = "database_type"
 	DetailLocation     = "data_location"
 	// DetailRequestEntry, on a StartMethod entry, is the id of the request's
-	// own entry, written when the creation settles.
+	// own entry, written when the creation settles; on a DiscardMethod
+	// entry, the id of the failed request's entry.
 	DetailRequestEntry = "request_entry"
 	// DetailCreationRequest, on the state change that finishes a creation a
 	// crash interrupted, is the id of the request that began it.
@@ -130,7 +138,9 @@ const (
 	// DetailDiscarded, on a failed creation's request entry, is "true" when
 	// what the creation made at the tenant's location (its SQLite file, the
 	// tables it made in its Postgres schema) was removed with its row, and
-	// "false" when it was left in place.
+	// "false" when it was left in place, or is removed later, once the open
+	// that outlived its deadline ends (DiscardMethod). On a DiscardMethod
+	// entry it says whether that later removal was done.
 	DetailDiscarded = "discarded"
 	// DetailTenantID, on a removal's entry, is the removed tenant's id, by
 	// which a restore finds it again.
@@ -155,8 +165,15 @@ type Config struct {
 	// Interval is how often every tenant is checked, and the registry
 	// reconciled with the master, after Start.
 	Interval time.Duration
-	// OpenTimeout is the deadline of one tenant's open, ping and migration.
+	// OpenTimeout is the deadline of one tenant's open and ping; a
+	// creation's open may take longer when its request allows it
+	// (createOpenBound).
 	OpenTimeout time.Duration
+	// MigrateTimeout is the deadline of one tenant's migration, which starts
+	// once its database answers. A large tenant's migration may take far
+	// longer than an open; one cut short is rolled back and begun again at
+	// every check, so it never ends. Zero means OpenTimeout.
+	MigrateTimeout time.Duration
 	// PingTimeout is the deadline of one check of a tenant whose store is
 	// open. It is short, and takes no opening slot, so a ready tenant that
 	// goes down is seen soon whatever else is being opened.
@@ -216,6 +233,16 @@ type Registry struct {
 	cfg Config
 	log *slog.Logger
 
+	// seams are the places a test slows the registry down.
+	seams struct {
+		// afterDone, when set, runs in an attempt after its deadline passed
+		// and before the attempt looks for a result that came in meanwhile.
+		afterDone func()
+		// migrateStarting runs as a background migration begins, before it
+		// takes its tenant's lock.
+		migrateStarting func()
+	}
+
 	// entries maps a tenant's name to its entry. The map is never changed
 	// once stored: a change copies it under mu and stores the copy, so
 	// Store reads it with one atomic load and no lock.
@@ -258,6 +285,16 @@ type Registry struct {
 	// fileLimit returns the process's limit on open files, or -1 when it
 	// cannot be read; a test replaces it.
 	fileLimit func() int64
+	// lateWait is how long the undoing of a failed creation waits, in the
+	// request, for an open that outlived its deadline (lateOpenWait); a test
+	// shortens it.
+	lateWait time.Duration
+
+	// undoing holds the names and the locations (database type and
+	// Driver.Location) of the failed creations whose remains are removed
+	// once their late open ends (discardLater), under mu: a creation of one
+	// of them is answered "try again shortly" until then.
+	undoing map[string]bool
 }
 
 // entry is one tenant.
@@ -278,6 +315,14 @@ type entry struct {
 	// still running, so a check does not start a second one beside it.
 	opening atomic.Bool
 
+	// migrating is set from the moment a tenant's database answered at the
+	// server's start until its migration ends in the registry's goroutine,
+	// so a check does not open it a second time beside it.
+	migrating atomic.Bool
+	// migrateDone is closed when the migration the registry runs for the
+	// entry has ended; guarded by op.
+	migrateDone chan struct{}
+
 	// op orders the changes of this tenant: an open, a check, a creation's
 	// steps, a removal. Store never takes it, so a slow tenant holding it
 	// delays only its own changes.
@@ -293,6 +338,9 @@ type entry struct {
 	// holdWrite is set by Create while it opens the tenant: the state write
 	// that settles the creation is its own, with the request's entry.
 	holdWrite bool
+	// openBound is the deadline of the open Create runs, when longer than
+	// Config.OpenTimeout (createOpenBound); zero otherwise.
+	openBound time.Duration
 	// readOnly is the read-only state the tenant is held in (moved or
 	// fenced; "" for none), with its reason: read from the master's row
 	// at registration, set by SetHandoff and by a fence check. A database
@@ -337,7 +385,7 @@ func New(cfg Config) (*Registry, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	r := &Registry{cfg: cfg, log: log, slots: make(chan struct{}, cfg.MaxOpening), fileLimit: openFileLimit}
+	r := &Registry{cfg: cfg, log: log, slots: make(chan struct{}, cfg.MaxOpening), fileLimit: openFileLimit, lateWait: lateOpenWait}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 	empty := map[string]*entry{}
 	r.entries.Store(&empty)
@@ -440,6 +488,18 @@ func (r *Registry) State(name string) (State, bool) {
 	}
 	v := e.view.Load()
 	return State{State: v.state, Reason: v.reason, Since: v.since}, true
+}
+
+// ID returns the id of the tenant the registry knows by the name name, and
+// whether it knows one, from its view alone: it reads no database and takes
+// no lock, so a caller on a timer (the renewal of the storages' liveness
+// records) never waits for a check, an open or a creation.
+func (r *Registry) ID(name string) (string, bool) {
+	e := (*r.entries.Load())[name]
+	if e == nil {
+		return "", false
+	}
+	return e.id, true
 }
 
 // enter counts a call in progress, so Close waits for it, or refuses it

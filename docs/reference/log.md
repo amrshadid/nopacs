@@ -107,6 +107,7 @@ down before a line can carry it. The kinds are below the table.
 | `hold` | id | The identifier of a hold. |
 | `http_status` | count | The HTTP status a request was answered with. |
 | `import_unit` | id | The identifier of a unit of an import. |
+| `import_waits` | count | Files of the incoming area whose rows the database had lost, kept until their import job hands them in again. |
 | `in` | program text | The part of the program where a panic was recovered. |
 | `instances` | count | How many instances a step handled. |
 | `job` | id | The identifier of a job. |
@@ -210,6 +211,7 @@ down before a line can carry it. The kinds are below the table.
 | `until` | time | Until when an access event holds. |
 | `wait` | duration | How long a step waits before it is tried again. |
 | `waiting_for_frame_tables` | count | Series whose metadata waits for frame tables. |
+| `waiting_for_upgrade` | count | Series whose metadata waits for the rewrite to the current form before it is given its defacing record. |
 | `webhook` | label | The name of a webhook. |
 | `work` | program text | Which background work a step is. |
 | `write` | program text | Which write of a unit a line is about. |
@@ -237,7 +239,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 588 events.
+Every line the server can write, by message, with its level and the package that writes it. 624 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -248,15 +250,28 @@ Every line the server can write, by message, with its level and the package that
 | `a failed attempt could not be recorded; its lease ends on its own` | warn | `internal/receive` |
 | `a failed creation could not be undone` | warn | `internal/registry` |
 | `a failed creation's database could not be removed` | warn | `internal/registry` |
+| `a failed creation's database could not be removed after its open ended` | warn | `internal/registry` |
 | `a failed creation's database did not close cleanly` | warn | `internal/registry` |
-| `a failed creation's database is left in place: its open is still running` | warn | `internal/registry` |
+| `a failed creation's database is left in place until its open, still running, ends; it is removed then` | warn | `internal/registry` |
+| `a failed creation's database is left in place: the server stopped before its open ended` | warn | `internal/registry` |
+| `a failed creation's database was removed after its open ended` | info | `internal/registry` |
 | `a failed creation's request could not be recorded` | warn | `internal/registry` |
 | `a file a job handed in could not be checked; it is let go and handed in again` | warn | `internal/receive` |
 | `a file a job handed in could not be recorded; it is let go and handed in again` | warn | `internal/receive` |
+| `a file being written when the server stopped cannot be read; it is kept as it is` | error | `internal/receive` |
+| `a file being written when the server stopped is kept as it is until the keys of de-identification can be read` | error | `internal/receive` |
+| `a file being written when the server stopped matches a record that no longer holds it; it is kept as it is` | error | `internal/receive` |
+| `a file being written when the server stopped may be one its sender was told was kept; it is held in quarantine for a person to look at` | error | `internal/receive` |
 | `a file in the incoming area has no row and nothing says it was let go; it is taken in again` | warn | `internal/receive` |
 | `a file in the incoming area with no row cannot be read; it is kept` | error | `internal/receive` |
+| `a file of an import in the incoming area has no row; it is kept until its import hands it in again` | info | `internal/receive` |
 | `a file the database keeps in the incoming area is not there` | error | `internal/receive` |
+| `a file the database names is under the name it had while being written and cannot be read; it is kept as it is` | error | `internal/receive` |
+| `a file the database names is under the name it had while being written and cannot be renamed; it is kept as it is` | error | `internal/receive` |
+| `a file the database names is under the name it had while being written and its size is not the recorded one; its bytes are held apart` | error | `internal/receive` |
 | `a file too large could not be recorded in quarantine` | warn | `internal/receive` |
+| `a file whose size is not the recorded one cannot be moved apart; it is kept as it is` | error | `internal/receive` |
+| `a held file whose release failed could not be recorded again` | warn | `internal/receive` |
 | `a held file's record was not written, since its id is taken by another; the file keeps its landed name` | error | `internal/receive` |
 | `a landed file found at start could not be checked yet; it is kept and checked again` | warn | `internal/receive` |
 | `a landed file in the incoming area cannot be read; it is kept` | error | `internal/receive` |
@@ -287,6 +302,7 @@ Every line the server can write, by message, with its level and the package that
 | `a removed tenant's database did not close cleanly` | warn | `internal/registry` |
 | `a replace's de-identified copy could not be removed; it goes with its original or at the next start` | warn | `internal/receive` |
 | `a replica did not take a correction's record; it is owed and written again later` | warn | `internal/correct` |
+| `a result's archived study could not be looked up; the file is refused for now` | warn | `internal/receive` |
 | `a series' device could not be kept` | warn | `internal/receive` |
 | `a series' device could not be read to keep it` | warn | `internal/receive` |
 | `a series' device could not be sealed` | warn | `internal/receive` |
@@ -298,6 +314,8 @@ Every line the server can write, by message, with its level and the package that
 | `a stopped relabel's copies could not be removed; they are removed at the next start` | error | `internal/correct` |
 | `a stopped relabel's copies on a replica could not be removed` | warn | `internal/correct` |
 | `a storage did not answer at the start; files whose objects it holds are kept in the incoming area` | warn | `internal/receive` |
+| `a storage's liveness record could not be renewed; it is tried again each minute` | warn | `internal/backup` |
+| `a storage's liveness record is renewed again` | info | `internal/backup` |
 | `a storage's purge_versions changed since the delete was made; its purge does what the delete recorded` | info | `internal/correct` |
 | `a study's identity could not be kept` | warn | `internal/receive` |
 | `a study's identity could not be read to keep it` | warn | `internal/receive` |
@@ -312,8 +330,10 @@ Every line the server can write, by message, with its level and the package that
 | `a switch whose swap committed before the last server stopped was finished` | info | `internal/storageswitch` |
 | `a tenant's database call failed` | warn | `internal/registry` |
 | `a tenant's owner records could not be checked; it is checked again at the next round` | warn | `internal/registry` |
+| `a transfer's file could not be marked as not required de-identified; a start that finds it with no row holds it` | warn | `internal/receive` |
 | `a unit of work gave up after its last attempt` | warn | `internal/receive` |
 | `access event` | warn | `internal/access` |
+| `access: Close's deadline passed before the key expiry and audit.reads workers ended` | error | `internal/access` |
 | `access: Close's deadline passed before the workers finished; what they held is dropped` | error | `internal/access` |
 | `access: a key's last use was not recorded` | warn | `internal/access` |
 | `access: a tenant's audit log did not answer; its entries go to the installation's log` | warn | `internal/access` |
@@ -335,6 +355,7 @@ Every line the server can write, by message, with its level and the package that
 | `an error answer could not be written` | debug | `internal/server` |
 | `an extra search attribute breaks the rules of one now (built in by this release, or changed in the data dictionary) and is left out of searches; remove it to free its number and its rows` | warn | `internal/driver/sqlkit` |
 | `api: a DICOMweb answer was cut: an instance's bytes on its storage do not match its manifest` | error | `internal/api` |
+| `api: a block of failed calls was lifted` | info | `internal/api` |
 | `api: a download was cut: an instance's bytes on its storage do not match its manifest` | error | `internal/api` |
 | `api: a forward lookup of a value's codes was answered` | info | `internal/api` |
 | `api: a frame cannot be decoded for a picture or a decoded frame; answered 406` | warn | `internal/api` |
@@ -344,10 +365,12 @@ Every line the server can write, by message, with its level and the package that
 | `api: a replace was abandoned` | warn | `internal/api` |
 | `api: a request reached its handler without an access decision and was refused` | error | `internal/api` |
 | `api: a tenant whose export failed could not be made ready again; reclaim it` | error | `internal/api` |
+| `api: a video stream cannot be put into its media type; answered 406` | warn | `internal/api` |
 | `api: an audit entry that must be written before the answer could not be; the call was refused` | error | `internal/api` |
 | `api: an edit was abandoned` | warn | `internal/api` |
 | `api: bytes found wrong by a read could not be recorded as damage` | warn | `internal/api` |
 | `api: internal error` | error | `internal/api` |
+| `api: the entry of a block's lift could not be written; the block was not lifted` | error | `internal/api` |
 | `api: the entry that opens a backup could not be written; the backup was refused` | error | `internal/api` |
 | `api: the files of a discarded reception were not removed yet` | warn | `internal/api` |
 | `api: the grant of an approved key was not read back` | warn | `internal/api` |
@@ -367,6 +390,7 @@ Every line the server can write, by message, with its level and the package that
 | `auditseal: the log could not be pruned; it is tried again next pass` | warn | `internal/auditseal` |
 | `auditseal: the log could not be sealed; it is tried again next pass` | warn | `internal/auditseal` |
 | `auditseal: the tenants could not be listed; only the installation's log was sealed` | warn | `internal/auditseal` |
+| `backups: the time of the last backup could not be read; it is read again` | warn | `internal/servecmd` |
 | `batch deletes: a batch ended` | info | `internal/servecmd` |
 | `batch deletes: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `bytes are not removed: the path is not one of the incoming area` | warn | `internal/receive` |
@@ -397,6 +421,7 @@ Every line the server can write, by message, with its level and the package that
 | `corrections: a rejection's waiting targets end not_found` | warn | `internal/correct` |
 | `corrections: a replaced engine's storages did not close cleanly` | warn | `internal/correct` |
 | `corrections: a withdrawal left a delete standing` | info | `internal/correct` |
+| `corrections: a withdrawal left the deletes of a series hidden whole standing` | info | `internal/correct` |
 | `corrections: abandoned what requests left prepared` | info | `internal/correct` |
 | `corrections: background work failed; the pass tries again` | warn | `internal/correct` |
 | `corrections: background work for an engine replaced while it waited for a rebuild was dropped` | warn | `internal/correct` |
@@ -409,6 +434,8 @@ Every line the server can write, by message, with its level and the package that
 | `corrections: the tenants could not be listed; the pass tries again` | warn | `internal/correct` |
 | `corrections: what a stop left could not all be taken up; the pass tries again` | warn | `internal/correct` |
 | `corrections: whether a rebuild runs could not be read; background work waits` | warn | `internal/correct` |
+| `defacing: a series has no metadata on its storage` | warn | `internal/receive/frames` |
+| `defacing: a series' metadata is not in a form this version reads; it is left as it is` | warn | `internal/receive/frames` |
 | `deid coverage: a job ended` | info | `internal/servecmd` |
 | `deid coverage: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `deid jobs: a batch of revisions was refused; its instances are published one by one` | info | `internal/deidjob` |
@@ -506,6 +533,7 @@ Every line the server can write, by message, with its level and the package that
 | `log: lines were dropped` | warn | `internal/obs` |
 | `message received` | debug | `internal/server` |
 | `message sent` | debug | `internal/server` |
+| `operations: the tenant's backlogs could not be measured; they are measured again` | warn | `internal/servecmd` |
 | `package preparation: an instance was left out` | info | `internal/packaging` |
 | `package sweep: a tenant could not be swept` | warn | `internal/servecmd` |
 | `package sweep: ended packages were removed` | info | `internal/servecmd` |
@@ -524,7 +552,9 @@ Every line the server can write, by message, with its level and the package that
 | `qr: a retrieve's progress could not be written` | warn | `internal/qr` |
 | `qr: a series' instances cannot be listed` | warn | `internal/qr` |
 | `qr: a series' metadata file cannot be read` | warn | `internal/qr` |
+| `qr: an instance's header cannot be read for an answer` | warn | `internal/qr` |
 | `qr: an operation failed` | warn | `internal/qr` |
+| `qr: receiver.header-limit cannot be read` | warn | `internal/qr` |
 | `qr: retrieves a stop cut short were failed` | info | `internal/qr` |
 | `qr: the receivers of running retrieves could not be read` | warn | `internal/qr` |
 | `qr: the retrieves a stop cut short could not be failed` | warn | `internal/qr` |
@@ -702,8 +732,10 @@ Every line the server can write, by message, with its level and the package that
 | `sender: looking for work failed` | warn | `internal/send` |
 | `sender: mask.send-to could not be read; a masked key's unit is given back` | warn | `internal/send` |
 | `sender: the association ended during a C-STORE` | info | `internal/send` |
+| `sender: the job a retry sends again could not be read` | warn | `internal/send` |
 | `sender: the job ended while the unit sent; the unit ends` | info | `internal/send` |
 | `sender: the job was paused while the unit sent; the unit is given back` | info | `internal/send` |
+| `sender: the revisions the job sent could not be read` | warn | `internal/send` |
 | `sender: the sender could not be read; a masked key's unit is given back` | warn | `internal/send` |
 | `sender: the series of an ended job could not be ended; its lease runs out` | info | `internal/send` |
 | `sender: the state of an instance could not be read` | warn | `internal/send` |
@@ -712,6 +744,7 @@ Every line the server can write, by message, with its level and the package that
 | `sender: the unit's lease could not be renewed` | warn | `internal/send` |
 | `sender: the unit's lease was lost; it stops and writes nothing more` | info | `internal/send` |
 | `sender: the unit's lease was lost; it writes nothing more` | info | `internal/send` |
+| `sender: whether an instance was ever corrected could not be read; a Duplicate answer is refused` | warn | `internal/send` |
 | `sender: whether an instance was replaced while it was sent could not be read` | warn | `internal/send` |
 | `senders: a sender's credential could not be read; it is left as it runs` | warn | `internal/send` |
 | `senders: an event the supervisor made is not valid; it is not written` | error | `internal/send` |
@@ -724,6 +757,7 @@ Every line the server can write, by message, with its level and the package that
 | `senders: the units a stopped process held could not be taken back; their leases run out` | warn | `internal/send` |
 | `senders: units a stopped process held were taken back` | info | `internal/send` |
 | `series archived before the catalog's values were kept in their metadata were rewritten with them` | info | `internal/receive` |
+| `series defaced before their metadata kept the defacing record were rewritten with it` | info | `internal/receive` |
 | `server: a listener failed; stopping` | error | `internal/servecmd` |
 | `server: a local socket connection from another user was closed` | warn | `internal/server` |
 | `server: closing a part failed` | error | `internal/server` |
@@ -739,6 +773,7 @@ Every line the server can write, by message, with its level and the package that
 | `server: the TLS certificate was loaded again from its files` | info | `internal/server` |
 | `server: the access settings could not be read; the last ones read are kept` | warn | `internal/server` |
 | `server: the audit entry of the server's own start or stop could not be written` | warn | `internal/servecmd` |
+| `some defaced series' metadata was left without its defacing record` | warn | `internal/receive` |
 | `some series' metadata was left as it is` | warn | `internal/receive` |
 | `study link sweep: a tenant could not be swept` | warn | `internal/servecmd` |
 | `study link sweep: ended links were removed` | info | `internal/servecmd` |
@@ -781,7 +816,8 @@ Every line the server can write, by message, with its level and the package that
 | `the first copy of a file received twice could not be looked at; the second is kept until a restart` | warn | `internal/receive` |
 | `the header of a new revision could not be read; its series keeps no search value until it is rebuilt` | warn | `internal/correct` |
 | `the incoming area was reconciled` | info | `internal/receive` |
-| `the landed copy of a file a job handed in could not be removed; a restart removes it` | warn | `internal/receive` |
+| `the landed copy of a file not recorded could not be removed; a restart takes it up` | warn | `internal/receive` |
+| `the later removal of a failed creation's database could not be recorded` | warn | `internal/registry` |
 | `the limit on open files may be too low for every tenant's database if they are all busy at once: raise it (ulimit -n, LimitNOFILE); a SQLite tenant's read connections that stand unused are closed after a minute and opened again when needed, but a served tenant keeps its write connection` | warn | `internal/registry` |
 | `the metadata of a series could not be read after a delete; if its search values were the deleted file's, it keeps none until it is rebuilt` | warn | `internal/correct` |
 | `the metadata of an instance shown again could not be read; its series keeps no value of an attribute filled since the delete` | warn | `internal/correct` |
@@ -794,6 +830,7 @@ Every line the server can write, by message, with its level and the package that
 | `the rewrite of older metadata stopped; it passes again later` | warn | `internal/receive` |
 | `the swap was not made; the drain goes on` | warn | `internal/storageswitch` |
 | `the tenants cannot be reconciled with the master` | warn | `internal/registry` |
+| `the writing of defacing records into older metadata stopped; it passes again later` | warn | `internal/receive` |
 | `topics by search: a change ended` | info | `internal/servecmd` |
 | `topics by search: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `transfer: a job stopped: the key that made it may no longer run it` | warn | `internal/transfer` |
@@ -822,6 +859,7 @@ Every line the server can write, by message, with its level and the package that
 | `what a correction wrote could not be undone; it is undone at the next start` | error | `internal/correct` |
 | `whether the pass of frame tables ended before cannot be read; it passes over every series` | warn | `internal/receive` |
 | `whether the rewrite of older metadata ended before cannot be read; it passes over every series` | warn | `internal/receive` |
+| `whether the writing of defacing records into older metadata ended before cannot be read; it passes over every series` | warn | `internal/receive` |
 | `work a stopped process held was taken back` | info | `internal/receive` |
 | `work could not be claimed` | warn | `internal/receive` |
 | `worklist: a refusal's event could not be written` | warn | `internal/worklist` |

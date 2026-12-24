@@ -231,7 +231,7 @@ class SentRevision(_message.Message):
     def __init__(self, sop_instance_uid: _Optional[str] = ..., revision: _Optional[int] = ..., withheld: _Optional[bool] = ...) -> None: ...
 
 class JobCounts(_message.Message):
-    __slots__ = ("instances", "bytes", "instances_sent", "bytes_sent", "instances_warned", "bytes_warned", "instances_refused", "bytes_refused", "instances_remaining", "bytes_remaining", "series", "series_done", "listed")
+    __slots__ = ("instances", "bytes", "instances_sent", "bytes_sent", "instances_warned", "bytes_warned", "instances_refused", "bytes_refused", "instances_remaining", "bytes_remaining", "series", "series_done", "listed", "counts_withheld")
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
     BYTES_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_SENT_FIELD_NUMBER: _ClassVar[int]
@@ -245,6 +245,7 @@ class JobCounts(_message.Message):
     SERIES_FIELD_NUMBER: _ClassVar[int]
     SERIES_DONE_FIELD_NUMBER: _ClassVar[int]
     LISTED_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     instances: int
     bytes: int
     instances_sent: int
@@ -258,7 +259,8 @@ class JobCounts(_message.Message):
     series: int
     series_done: int
     listed: bool
-    def __init__(self, instances: _Optional[int] = ..., bytes: _Optional[int] = ..., instances_sent: _Optional[int] = ..., bytes_sent: _Optional[int] = ..., instances_warned: _Optional[int] = ..., bytes_warned: _Optional[int] = ..., instances_refused: _Optional[int] = ..., bytes_refused: _Optional[int] = ..., instances_remaining: _Optional[int] = ..., bytes_remaining: _Optional[int] = ..., series: _Optional[int] = ..., series_done: _Optional[int] = ..., listed: _Optional[bool] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, instances: _Optional[int] = ..., bytes: _Optional[int] = ..., instances_sent: _Optional[int] = ..., bytes_sent: _Optional[int] = ..., instances_warned: _Optional[int] = ..., bytes_warned: _Optional[int] = ..., instances_refused: _Optional[int] = ..., bytes_refused: _Optional[int] = ..., instances_remaining: _Optional[int] = ..., bytes_remaining: _Optional[int] = ..., series: _Optional[int] = ..., series_done: _Optional[int] = ..., listed: _Optional[bool] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class SendJob(_message.Message):
     __slots__ = ("sender", "patient_label", "study_label", "series_label", "reception", "receiver", "id")

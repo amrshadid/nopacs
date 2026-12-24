@@ -56,7 +56,9 @@ program](command-line.md#the-interactive-program).
 Admitting a caller lets it send; it does not let it take back what it sent.
 A rejection note (IHE IOCM) is applied only from the callers a receiver's
 rejection policy lists, a narrower list than the one that admits (`TITLE@CIDR`
-or `@CIDR`, never a title alone; key ids for STOW-RS). From anyone else the
+or `@CIDR`, or over mutual TLS `TITLE+sha256:DIGEST` or `+sha256:DIGEST` for a
+client certificate the receiver verified, never a title alone; key ids for
+STOW-RS). From anyone else the
 note is archived as an ordinary document. See [Rejection notes from a
 sender](correcting.md#rejection-notes-from-a-sender).
 
@@ -76,12 +78,109 @@ turns them on, take it instead:
 - **unknown transfer syntaxes**: a vendor's private encoding. The file is kept
   byte for byte, never converted.
 
+They are `--accept-unknown-classes` and `--accept-unknown-syntaxes` on
+`receiver create` and `receiver update` (`=false` turns one off again), and
+"Unknown classes" and "Unknown syntaxes" on the receiver's form in the
+interactive program; `receiver show` lists each one that is on. Changing
+either restarts the listener. A context of an unknown class is for storing
+only: any other request on it is answered Unrecognized Operation (0211H).
+
 A file whose encoding is not known is never de-identified: at a receiver that
 de-identifies, one in an unknown transfer syntax is held in quarantine
 (`deid_failed`, cause `unreadable`), however it arrived, since nothing can show
 that the patient's name is gone from it. A file that cannot be read at all has
 no study to be placed in, so it is held with its bytes (`not_dicom` or
 `bad_uid`) at every receiver.
+
+## Results that join their study
+
+An application that reads a de-identified study and sends back what it made
+of it (a segmentation, a structured report, a secondary capture) names the
+study by the UIDs the archive gave it. By default a receiver that
+de-identifies remaps every UID of every file, so the result becomes a new
+study, not part of the study it came from. Turn on `--join-archived` and it
+joins that study instead:
+
+```sh
+nopacs receiver update lab1 ai-results --join-archived
+nopacs receiver update lab1 ai-results --join-unknown new-study   # file a result of no known study as a new one
+```
+
+What a joined result keeps, and what it does not:
+
+- It keeps, as the archive holds them, its Study Instance UID and every UID
+  it references that belongs to that same study: a series, an instance (a
+  Source Image Sequence, a Referenced Series Sequence, an SR's references),
+  and a Frame of Reference UID that an instance of the study holds. A
+  segmentation then still lines up with its images. The Frame of Reference
+  UIDs are read from the first 64 series of the study; one found only past
+  them is remapped.
+- Every other UID is remapped as for any file: a UID of another study, even
+  one the archive gave, of another tenant, or of a study archived as
+  received. So a result never links two patients' records.
+- The result is always a new series of the study: its own Series and SOP
+  Instance UIDs are remapped, even when the application reused a source
+  series' UID. That UID stays as it is only where the result names it as a
+  reference.
+- Its patient and study values are the study's own: the name, identifier,
+  values of the Study module (Study Date, Study Time, accession number) the
+  application wrote are replaced by the archive's (the Patient ID is the
+  patient's label), so those dates are never shifted twice. Other dates the
+  application copied from the source (a Series Date, a Content Date, a date
+  inside a sequence) are shifted again by the profile, as in any file. The
+  profile runs over everything else, and the check after reads the file as
+  for any other: an institution the application added is removed as in any
+  file.
+- A rejection note (a Key Object Selection titled as a rejection or its
+  withdrawal, or one whose title holds no code the receiver can read) is
+  never joined: it is filed as with the join off, every UID remapped. Should
+  one be placed in the study anyway, it is held as `join_refused`, cause
+  `rejection_note`, after its sender was told it was received.
+
+A result is refused at once, and held in quarantine as `join_refused` with
+its bytes, when the study it names is not in the tenant, holds anything
+archived as received, keeps no sealed patient identity, or already holds the
+result's SOP Instance UID as a de-identified instance (a result never
+replaces its source). The sender is told the file failed (A900 for DIMSE, and
+for STOW-RS the part's Failure Reason A900), one phrase for every cause, so it
+learns nothing of what the archive holds; the record names the cause, and a
+masked key reads `study_as_received` as `study_unknown`. When the study
+cannot be looked up because the tenant's database does not answer, the file
+is not kept: the sender is told to try again (A700 for DIMSE, 503 with
+`Retry-After` for STOW-RS). A study's patient identity is sealed just after
+its first files are archived, so a result sent in that moment is refused
+with A900 and held (`no_identity`) rather than told to try again: send it
+again once the study is archived, and reject the record (a release would
+file it as a new study).
+
+Some causes are found only after the sender was answered, when the whole
+file is read: a result of more than 1,000 UIDs, a study whose archived
+metadata cannot be read or is not the file the archive wrote (changed on
+the storage after it was sealed, another series' file copied over it, or
+an older copy of its own written back; its manifest must be the one the
+catalog records: held as `no_identity`), a rejection note, or a study that changed between
+the answer and the read. Such a file was already acknowledged as received; it is held as
+`join_refused` all the same, never filed in part, and the record names the
+cause. Each resend of a refused file is a new quarantine record, which counts
+against the tenant's quota like any held file. A result that arrives while an administrator's correction of
+its study is being written is held as `no_identity` too: send it again
+once the correction is done, when it joins, and reject the held record
+rather than release it (a release files it as a new study).
+
+With `--join-unknown new-study` a file of no known study is filed as a new
+study instead. Releasing any hold of a joined result, whatever its reason,
+files the file as a new study, every UID remapped.
+
+The setting is only for a receiver that de-identifies with a profile that
+does not retain UIDs (the Retain UIDs option would keep every UID a result
+holds as sent), and a key made for an AI agent (a masked key) cannot turn it
+on: a person decides it. A profile's own keep rule on a UID attribute keeps
+those UIDs in a joined result too, of any study: that is the profile's
+choice, as it is without the join. A masked key uploads only through a receiver that
+de-identifies; an upload with one to a receiver that archives as received is
+refused. `receiver
+show` names it on the "Results" line; `reception show` counts the files
+joined and how many UIDs they kept, never which.
 
 ## The flow
 
@@ -232,9 +331,9 @@ archived exactly once with the bytes sent (or held in quarantine), the
 catalog counting it once, every reception done, nothing left in the incoming
 area. The same files sent again are answered success again and archived
 once. What is not exercised: a power loss (the machine stopping with
-unwritten disk caches), and, on Windows, the separate sync of the directory
-entry is not synced separately;
-the promise for them rests on the sync before the answer, described below.
+unwritten disk caches), and Windows, where no call is documented to make a
+new name durable (below); the promise for them rests on the sync before the
+answer, described below.
 
 | Case | What you see | What is durably stored | What you resend | What the operator can do |
 |---|---|---|---|---|
@@ -254,10 +353,45 @@ answered success again.
 
 What success does not cover: until the file is archived, the incoming area
 holds its only copy, on the server's local disk, so a failure of that disk
-loses what it holds. On Windows the directory entry is not synced
-separately (NTFS journals its names), so a power loss right after the answer
-may lose the last file named. A person may reject a held file or discard a
-failed reception; each needs a reason and is audited.
+loses what it holds.
+
+On Windows the file's bytes are flushed before the answer as everywhere
+(FlushFileBuffers), and its name as far as Windows lets a service that is not
+an administrator: the file is flushed again under its new name, as
+PostgreSQL does after a rename, and its directory is flushed through a
+handle opened for writing (PostgreSQL opens the directory for reading on
+Windows and ignores the error; neither is a documented promise). Microsoft
+documents no call that makes a new name durable at a known moment, so a
+power loss right after the answer can still undo the last rename. The server
+never removes what that leaves, and never archives it either: a file cut
+short between two DICOM elements reads as a whole file, so only a person can
+tell an acknowledged file from one the sender never finished. At its next
+start a file still under its first name (`.tmp`) is held in quarantine as
+`landing_unfinished`, byte for byte, and the log names it as an error. Look
+at it (`nopacs quarantine show <tenant> <id> --header`): its size, its
+elements, and for an image its Pixel Data. Release it when it is whole; it is
+then checked as a file just received, so one cut inside an element is held
+again, and an image (it has Rows) with no Pixel Data, Float Pixel Data or
+Double Float Pixel Data, whose pixels never arrived, is held again as
+`landing_unfinished` with the cause `no_pixel_data`. Those checks catch only
+part of what a cut leaves: a file that is not an image, or one cut after its
+pixels (a file whose last elements follow its Pixel Data), passes them. A
+release is your judgment that the file is whole, so look before you release,
+and reject it when it is cut short. At a receiver that de-identifies, the
+record is protected as every hold there is, and is released only through a
+receiver that de-identifies. A file a transfer job was handing in is not
+held: the job was never told it was received and hands it in again. A file
+under its first name that the database already names was whole (its row is
+written only after the rename) and is recorded as usual. What the server
+cannot bring back is a file whose very creation the power loss undid. A
+Windows site that receives clinical data
+should run the server on an uninterruptible power supply or a disk with
+power-loss protection, or run it on Linux, where the directory's sync makes
+the name durable. When Windows refuses the directory flush for the service's
+account, the log says so once at the first refusal.
+
+A person may reject a held file or discard a failed reception; each needs a
+reason and is audited.
 
 ### When the database lost the last rows
 
@@ -281,8 +415,10 @@ held in quarantine with its bytes. One of data a delete removed is held as
 `unrouted`. One the archive holds only in the other form, de-identified where the
 receiver archives as received or the other way round, is held as `deid_failed`
 for a person to decide: it can be released only through a receiver that
-de-identifies, so to archive it as received, send it again. One that came through a transfer is archived only
-de-identified. The log names each by its receiver and the file's id, and counts
+de-identifies, so to archive it as received, send it again. One that came through a transfer is archived as
+received only when the mark the server wrote beside it, before its row, says
+its transfer did not require it de-identified; without that mark, whole and
+readable, it is archived only de-identified, or held as `deid_failed`. The log names each by its receiver and the file's id, and counts
 them under `taken_in`. When the database cannot be read, the start fails, and no
 file it could not judge is removed.
 
@@ -436,9 +572,32 @@ those the rule reads first (the rule the flags give, or the receiver's own),
 then the rest by tag.
 
 The `bids` preset puts the Series Description into the series label as
-received, so it suits a receiver that archives as received; a receiver that
-de-identifies refuses it, and takes the series template `series_run-{@run:2}`
-instead.
+received; a receiver that de-identifies refuses it, and takes the series
+template `series_run-{@run:2}` instead.
+
+**Labels that name a person are a choice someone makes.** A label is never
+withheld: every key that may list the archive reads it, a masked key's too,
+and so do the log, the events, the audit log and the webhooks. On a receiver
+that archives as received, a rule that puts a value identifying a person into
+a label as it is (an attribute the DICOM Basic Profile removes, empties or
+replaces, PS3.15 Table E.1-1: `{PatientID}`, `{PatientName}`,
+`{AccessionNumber}`, `{SeriesDescription}`, a year of birth, a part an
+extractor reads out of `PatientComments`, any private attribute) is refused
+with the placeholders named and their hashed forms (`{#PatientID}`). Give
+`--allow-identifying-labels` to keep it (`allow_identifying_labels` in the
+API): the command prints what will be readable, the audit entry records the
+placeholders (`identifying_labels`), and `receiver show` warns of it for as
+long as the rule stays. The flag has its own name, never `--yes`, so an
+assistant's confirmed change carries it only when it was asked for, and the
+person sees it in the command line they approve. The `bids` preset and the
+`subject-visit-comments` preset are such rules. In the interactive program
+the test fails at the step "labels", and Save anyway asks first, adding the
+flag to the command it shows. An archive rule's own naming rule is judged the
+same way when its rule set is made or run
+([routing](routing.md#a-routes-own-naming-rule)), and a masked key is refused
+any plain placeholder in either. A rule already stored is judged only when it
+is next changed. A part an import's path gives is not judged: it names no
+attribute.
 
 In the interactive program, open a receiver and choose "naming of labels"
 from its actions (the arrows and enter): the form starts from a

@@ -47,6 +47,9 @@ const (
 	// copy, or one being made (Derive): never owed, made again whenever
 	// it is needed.
 	Made
+	// Mark is the mark beside a file that its source did not require it
+	// de-identified (MarkAsReceived), not a file of its own.
+	Mark
 )
 
 // String returns the state's name.
@@ -60,6 +63,8 @@ func (s State) String() string {
 		return "recorded"
 	case Made:
 		return "made"
+	case Mark:
+		return "mark"
 	}
 	return "State(" + strconv.Itoa(int(s)) + ")"
 }
@@ -83,7 +88,10 @@ type Area struct {
 type steps struct {
 	syncFile func(f *os.File) error
 	rename   func(root *os.Root, from, to string) error
-	syncDir  func(root *os.Root, dir string) error
+	// syncNew flushes the file again under its landed name, where the
+	// system asks for that (syncLanded).
+	syncNew func(root *os.Root, name string) error
+	syncDir func(root *os.Root, dir string) error
 }
 
 // realSteps are the calls a server makes.
@@ -91,6 +99,7 @@ func realSteps() steps {
 	return steps{
 		syncFile: func(f *os.File) error { return f.Sync() },
 		rename:   func(root *os.Root, from, to string) error { return root.Rename(from, to) },
+		syncNew:  syncLanded,
 		syncDir:  syncDirectory,
 	}
 }
@@ -239,6 +248,10 @@ func (a *Area) Land(ctx context.Context, receiver string, r io.Reader, limit int
 	if err := a.steps.rename(a.root, temp, landed); err != nil {
 		_ = a.root.Remove(temp)
 		return File{}, unavailable("a received file cannot be named", err)
+	}
+	if err := a.steps.syncNew(a.root, landed); err != nil {
+		// As for the directory below: not acknowledged, found at start.
+		return File{}, unavailable("a received file cannot be synced under its new name", err)
 	}
 	a.at("land.before-dirsync")
 	if err := a.steps.syncDir(a.root, dir); err != nil {
@@ -408,16 +421,18 @@ func (a *Area) Exists(path string) (bool, error) {
 	return false, nil
 }
 
-// Remove removes the file at a recorded path under both of its names, and
-// the file made from it (Derive); one left half written is found and
-// removed at the next start. A file that is not there is not an error. The removal is not synced: a file that
-// comes back after a crash has no row, and is removed again at start for
-// what the database shows of it.
+// Remove removes the file at a recorded path under both of its names, the
+// file made from it (Derive), and its mark (MarkAsReceived), the mark last,
+// so a crash between leaves a mark with no file, which a start removes,
+// never a file without its mark; one left half written is found and
+// removed at the next start. A file that is not there is not an error. The
+// removal is not synced: a file that comes back after a crash has no row,
+// and is removed again at start for what the database shows of it.
 func (a *Area) Remove(path string) error {
 	if _, _, err := ParsePath(path); err != nil {
 		return err
 	}
-	for _, name := range []string{path, path + landedSuffix, path + derivedSuffix} {
+	for _, name := range []string{path, path + landedSuffix, path + derivedSuffix, path + asReceivedSuffix} {
 		if err := a.root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return unavailable("an incoming file cannot be removed", err)
 		}
@@ -539,6 +554,8 @@ func parseName(receiver, dir, name string) (Entry, bool) {
 		state, id = Temp, strings.TrimSuffix(name, tempSuffix)
 	case strings.HasSuffix(name, landedSuffix):
 		state, id = Landed, strings.TrimSuffix(name, landedSuffix)
+	case strings.HasSuffix(name, asReceivedSuffix):
+		state, id = Mark, strings.TrimSuffix(name, asReceivedSuffix)
 	}
 	if !validID(id) || id[:2] != dir {
 		return Entry{}, false

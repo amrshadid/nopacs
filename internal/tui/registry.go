@@ -50,6 +50,9 @@ type Place struct {
 	// program draws under the title of every screen that does not explain
 	// itself in its body (a form does, in its introduction).
 	Purpose string
+	// Actions are the actions its list or detail screen offers: the letter
+	// of each that has a shared one, then its words. Filled by Places.
+	Actions []string
 
 	// about is the line a menu writes beside it.
 	about string
@@ -159,6 +162,7 @@ func Places() []Place {
 	copy(out, registry())
 	for i := range out {
 		out[i].Methods = append([]string(nil), out[i].Methods...)
+		out[i].Actions = append([]string(nil), placeKeyTable[out[i].ID]...)
 	}
 	return out
 }

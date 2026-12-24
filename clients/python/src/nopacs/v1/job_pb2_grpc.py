@@ -386,16 +386,16 @@ class JobServiceStub:
     subtree comes before the next name of that directory ("a/b/c" before
     "a/b.d", which plain byte order of whole paths would reverse, "/" being
     below "."); its cursor is a path in that order. A directory is read as
-    names only, at most the installation's setting import.max-dir-entries of
-    them (a whole number from 1000 to 10000000; installation-only, since it
-    bounds the server's memory; built-in default "200000", about 16 MiB of
-    60-byte names and up to 54 MiB of 255-byte ones): the bound is on
-    reading one directory, not on the walk, which holds one directory's
-    names whole and at most 64 KiB of the names of each directory above it,
-    reading a directory above again when those run out. A directory with more is not read
-    further and is skipped whole as IMPORT_SKIP_CODE_DIRECTORY_TOO_WIDE, so
-    raising the setting (it applies at the next directory read, no restart)
-    and retrying imports it. An entry whose path is longer than 2048 bytes
+    names only, a page of at most the installation's setting
+    import.max-dir-entries of them at a time (a whole number from 1000 to
+    10000000; installation-only, since it bounds the server's memory;
+    built-in default "200000", about 16 MiB of 60-byte names and up to 54 MiB
+    of 255-byte ones): the bound is on the names held at once, not on a
+    directory's width, which is read in about width/setting passes; the walk
+    holds one page of the directory it reads and at most 64 KiB of the names
+    of each directory above it, reading a directory above again when those
+    run out. A dicomdir layout reads the medium's directories whole, at most
+    that many names each. An entry whose path is longer than 2048 bytes
     is skipped as IMPORT_SKIP_CODE_PATH_TOO_LONG, and one whose name breaks
     the rule of a segment as IMPORT_SKIP_CODE_BAD_NAME, a directory without
     being entered. Each path segment is opened without following a
@@ -936,16 +936,16 @@ class JobServiceServicer:
     subtree comes before the next name of that directory ("a/b/c" before
     "a/b.d", which plain byte order of whole paths would reverse, "/" being
     below "."); its cursor is a path in that order. A directory is read as
-    names only, at most the installation's setting import.max-dir-entries of
-    them (a whole number from 1000 to 10000000; installation-only, since it
-    bounds the server's memory; built-in default "200000", about 16 MiB of
-    60-byte names and up to 54 MiB of 255-byte ones): the bound is on
-    reading one directory, not on the walk, which holds one directory's
-    names whole and at most 64 KiB of the names of each directory above it,
-    reading a directory above again when those run out. A directory with more is not read
-    further and is skipped whole as IMPORT_SKIP_CODE_DIRECTORY_TOO_WIDE, so
-    raising the setting (it applies at the next directory read, no restart)
-    and retrying imports it. An entry whose path is longer than 2048 bytes
+    names only, a page of at most the installation's setting
+    import.max-dir-entries of them at a time (a whole number from 1000 to
+    10000000; installation-only, since it bounds the server's memory;
+    built-in default "200000", about 16 MiB of 60-byte names and up to 54 MiB
+    of 255-byte ones): the bound is on the names held at once, not on a
+    directory's width, which is read in about width/setting passes; the walk
+    holds one page of the directory it reads and at most 64 KiB of the names
+    of each directory above it, reading a directory above again when those
+    run out. A dicomdir layout reads the medium's directories whole, at most
+    that many names each. An entry whose path is longer than 2048 bytes
     is skipped as IMPORT_SKIP_CODE_PATH_TOO_LONG, and one whose name breaks
     the rule of a segment as IMPORT_SKIP_CODE_BAD_NAME, a directory without
     being entered. Each path segment is opened without following a
@@ -1285,8 +1285,9 @@ class JobServiceServicer:
         one kept with the ended job, checked again) and map configuration,
         and its units are the ended job's units that failed or were canceled,
         and those with a file lost, or skipped as unreadable, too large or in
-        a directory too wide; each walks its folder again from the start, so
-        what is already held counts as already held. A listing unit among them
+        a directory too wide (a dicomdir layout, or earlier versions); each
+        walks its folder again from the start, so what is already held counts
+        as already held. A listing unit among them
         lists the tree again, but queues no unit for a folder whose unit ended
         done in the ended job with nothing to walk again. A file quarantined,
         failed or discarded is not retried: it is released, retried or sent
@@ -1835,16 +1836,16 @@ class JobService:
     subtree comes before the next name of that directory ("a/b/c" before
     "a/b.d", which plain byte order of whole paths would reverse, "/" being
     below "."); its cursor is a path in that order. A directory is read as
-    names only, at most the installation's setting import.max-dir-entries of
-    them (a whole number from 1000 to 10000000; installation-only, since it
-    bounds the server's memory; built-in default "200000", about 16 MiB of
-    60-byte names and up to 54 MiB of 255-byte ones): the bound is on
-    reading one directory, not on the walk, which holds one directory's
-    names whole and at most 64 KiB of the names of each directory above it,
-    reading a directory above again when those run out. A directory with more is not read
-    further and is skipped whole as IMPORT_SKIP_CODE_DIRECTORY_TOO_WIDE, so
-    raising the setting (it applies at the next directory read, no restart)
-    and retrying imports it. An entry whose path is longer than 2048 bytes
+    names only, a page of at most the installation's setting
+    import.max-dir-entries of them at a time (a whole number from 1000 to
+    10000000; installation-only, since it bounds the server's memory;
+    built-in default "200000", about 16 MiB of 60-byte names and up to 54 MiB
+    of 255-byte ones): the bound is on the names held at once, not on a
+    directory's width, which is read in about width/setting passes; the walk
+    holds one page of the directory it reads and at most 64 KiB of the names
+    of each directory above it, reading a directory above again when those
+    run out. A dicomdir layout reads the medium's directories whole, at most
+    that many names each. An entry whose path is longer than 2048 bytes
     is skipped as IMPORT_SKIP_CODE_PATH_TOO_LONG, and one whose name breaks
     the rule of a segment as IMPORT_SKIP_CODE_BAD_NAME, a directory without
     being entered. Each path segment is opened without following a

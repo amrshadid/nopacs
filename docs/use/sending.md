@@ -205,6 +205,13 @@ worker tries the peer again (C-ECHO, or a search for studies for a stow sender)
 until it answers. What is sent is at least once: if the server stops midway, at
 most one batch per unit is sent again.
 
+On a slow link, the connection to a peer (DIMSE or DICOMweb) holds at most
+about 64 KiB not yet sent in the system's buffer, on Linux
+(`TCP_NOTSENT_LOWAT`): each write then waits for the link, so a large
+instance on a slow but steady link is not ended by the response timeout for
+bytes the system had taken long before. Other systems keep their own send
+buffer, which this does not bound.
+
 A job in which no instance was sent and every one was refused ends `partial`,
 not `failed`: `partial` is the end of a job whose every instance was answered
 with some refused, and `failed` is kept for a job whose attempts ran out with
@@ -307,9 +314,73 @@ taken off that list, or marked, after.
   trusts. DIMSE user identity is not offered.
 - A peer that keeps both copies of an instance sent twice keeps both: the same
   SOP Instance UID with the same bytes is a repeat to every peer tried, but not
-  to every peer there is. One that refuses a repeat (status `0111`) holds the
-  instance, yet the job lists it as refused and ends partial; its failures show the
-  status.
+  to every peer there is. One that answers a repeat with `0111` (Duplicate SOP
+  Instance, PS3.7 Annex C; a stow peer's Failure Reason `0111`, PS3.18 10.5.3)
+  holds an instance under that UID. The copy it kept may be an earlier
+  revision (a correction keeps an instance's UID and changes its bytes), or
+  another sender's instance under that UID, such as the modality's original
+  when the profile keeps UIDs: check it with the peer. What is checked is
+  whether a correction (a replace or an edit) ever changed the instance's
+  bytes, and the revision of the stored file. For an instance never
+  corrected, the job counts it as sent with a warning, lists it among the
+  warnings with that status (`--warnings`), and does not end partial for it.
+  For an instance ever corrected, at any revision, it counts as sent with a
+  warning only if this job, or a job it retries (up to ten back, to the same
+  sender), already sent that same revision; otherwise it stays refused,
+  listed with that status and "which may be an earlier revision: this
+  revision did not reach it": remove the old copy at the peer, then retry the
+  job's failures. That holds when an edit was undone too: the undo puts the
+  first revision's file back under the same UID, and a peer that took the
+  edited copy answers `0111` while it still holds it. The archive keeps the
+  record that an instance was corrected for the tenant's life, through an
+  undo and a purge. A database made before that record existed has it filled
+  in at its upgrade from the corrections it still holds; an edit published
+  and undone then is found, since its undo keeps the edited revision as
+  superseded. Two cases stay on the safe side, refused where the peer may in
+  fact hold this revision: a send the peer took whose progress was not yet
+  written when the server stopped is refused on its repeat for a corrected
+  instance, since the job has no record that it went (retry the job's
+  failures once the peer's copy is checked); and a transfer to another
+  tenant that keeps the UIDs carries no record of corrections with it, so
+  the target tenant counts a held copy of such an instance as a repeat, the
+  way it counts any instance it never corrected itself.
 - What a sender may send is judged from what the catalog records, not from the
   file: an instance a profile de-identified is trusted as de-identified as far as
   that profile and the check after it go.
+
+## From Python and TypeScript
+
+A send is a job: make it, then follow it to its end. This block polls the job; the guides follow its events instead, which needs no timer. In both blocks `client` is made as the guides' [connect](../api/python.md#connect) section ([in TypeScript](../api/typescript.md#connect)) shows, from the variables of the command line. The full task is in the guides: [Python](../api/python.md#follow-a-job), [TypeScript](../api/typescript.md#follow-a-job).
+
+### Python
+
+```python
+import time
+
+from nopacs.v1 import job_pb2
+
+job = client.jobs.CreateJob(job_pb2.CreateJobRequest(
+    tenant="lab1", send=job_pb2.SendJob(sender="pacs", patient_label="pat-0017"))).job
+ended = (job_pb2.JOB_STATE_DONE, job_pb2.JOB_STATE_PARTIAL, job_pb2.JOB_STATE_FAILED, job_pb2.JOB_STATE_CANCELED)
+while job.state not in ended:
+    time.sleep(2)
+    job = client.jobs.GetJob(job_pb2.GetJobRequest(tenant="lab1", id=job.id)).job
+print(job_pb2.JobState.Name(job.state), job.counts.instances_sent, "sent")
+```
+
+### TypeScript
+
+```ts
+import { JobState } from "nopacs/gen/job_pb";
+
+const ended = [JobState.DONE, JobState.PARTIAL, JobState.FAILED, JobState.CANCELED];
+let { job } = await client.jobs.createJob({
+  tenant: "lab1",
+  kind: { case: "send", value: { sender: "pacs", patientLabel: "pat-0017" } },
+});
+while (job && !ended.includes(job.state)) {
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  ({ job } = await client.jobs.getJob({ tenant: "lab1", id: job.id }));
+}
+console.log(job && JobState[job.state], job?.counts?.instancesSent, "sent");
+```

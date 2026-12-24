@@ -283,13 +283,15 @@ type RetentionServiceClient interface {
 	// the rule now, or that a hold covers, refuses the whole request, so a
 	// person never disposes of less than they chose without being told.
 	//
-	// Role: admin on the tenant.
+	// Role: admin on the tenant, never a masked key: a person decides how
+	// much of the archive goes at once.
 	// Audit: one entry in the tenant's log, with the rule's name as its
 	// object, and validate_only, the studies, the number of studies
 	// chosen, the job's id and the reason in details; and each delete's own
 	// entry, as CorrectionService writes it.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant), invalid
+	// does not exist, for a caller who may not list every tenant; a masked
+	// key, which never deletes in bulk), invalid
 	// (also a missing or too long reason; a confirm token with validate_only,
 	// or none without it; max_studies outside 0 to 1000; more than 1000
 	// studies, a study named twice, a study by both its id and its
@@ -535,13 +537,15 @@ type RetentionServiceHandler interface {
 	// the rule now, or that a hold covers, refuses the whole request, so a
 	// person never disposes of less than they chose without being told.
 	//
-	// Role: admin on the tenant.
+	// Role: admin on the tenant, never a masked key: a person decides how
+	// much of the archive goes at once.
 	// Audit: one entry in the tenant's log, with the rule's name as its
 	// object, and validate_only, the studies, the number of studies
 	// chosen, the job's id and the reason in details; and each delete's own
 	// entry, as CorrectionService writes it.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant), invalid
+	// does not exist, for a caller who may not list every tenant; a masked
+	// key, which never deletes in bulk), invalid
 	// (also a missing or too long reason; a confirm token with validate_only,
 	// or none without it; max_studies outside 0 to 1000; more than 1000
 	// studies, a study named twice, a study by both its id and its

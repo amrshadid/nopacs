@@ -107,7 +107,15 @@ make test             # go test -race -count=1 ./...
 ```
 
 `make gates` runs these together with `make check-docs`, `check-doc-links`,
-`check-licenses` and `check-spdx`, then the race tests of every package. Check the
+`check-doc-wording`, `check-licenses` and `check-spdx`, then the race tests of
+every package.
+
+A change to the documentation also runs `make docs` and `make check-docs` (the
+generated reference pages), `make check-doc-links`, `make check-doc-wording` and
+`make site-check` (each page placed in a group of the site's navigation, with a
+summary of at most 160 characters). A change to a screen of the interactive
+program makes its pictures again with `make docs-screens` and checks them with
+`make check-docs-screens`. Check the
 exit code of each; do not pipe `make` into `tail`, which hides it.
 
 Run the race tests of the packages you change and of those that import them.

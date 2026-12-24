@@ -5,6 +5,8 @@ package cli_test
 import (
 	"strings"
 	"testing"
+
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 )
 
 // TestTransferCommands guards the transfer commands' flow: a missing --to, a
@@ -15,7 +17,7 @@ import (
 // nothing (exit 2), and with --yes starts; a second transfer of the patient
 // while one runs is refused (exit 5); show and list answer what was made, in
 // a table and as JSON. The preview, the answer and show each say that topics
-// are not carried.
+// are carried.
 func TestTransferCommands(t *testing.T) {
 	r := newRig(t)
 	r.must("tenant", "create", "lab1")
@@ -38,9 +40,9 @@ func TestTransferCommands(t *testing.T) {
 	if res.code != 0 || !strings.Contains(res.stdout, "Instances") || !strings.Contains(res.stdout, "xfer") || !strings.Contains(res.stdout, "de-identifies") {
 		t.Errorf("a preview: %+v", res)
 	}
-	const topics = "not carried: the rows in the target start with none"
-	if !strings.Contains(res.stdout, topics) {
-		t.Errorf("a preview does not say that topics are not carried: %s", res.stdout)
+	const topics = "carried: the rows in the target get the topics of the rows they come from"
+	if !strings.Contains(res.stdout, "Topics:") || !strings.Contains(res.stdout, topics) || strings.Contains(res.stdout, "start with none") {
+		t.Errorf("a preview does not say that topics are carried: %s", res.stdout)
 	}
 	if !strings.Contains(res.stdout, "Dataset snapshots:") || !strings.Contains(res.stdout, "not carried: they stay in the source") {
 		t.Errorf("a preview does not say that dataset snapshots are not carried: %s", res.stdout)
@@ -84,5 +86,48 @@ func TestTransferCommands(t *testing.T) {
 	}
 	if res := r.run("transfer", "show", "lab1", "nojob"); res.code != 4 {
 		t.Errorf("a transfer that does not exist: %+v, want exit 4", res)
+	}
+}
+
+// TestTransferProvenanceCommand guards "transfer provenance": a UID is
+// required (exit 2, nothing sent); the answer is a left-aligned table of
+// what the target recorded, in the order asked, with the labels blank for an
+// instance the source archived as received; a UID with no provenance is not
+// listed, and when none has any the command says so instead of printing an
+// empty table; --json writes the answer's document with every field.
+func TestTransferProvenanceCommand(t *testing.T) {
+	r := newRig(t)
+	r.must("tenant", "create", "lab2")
+	r.fake.AddTransferProvenance("lab2", &v1.InstanceProvenance{SopInstanceUid: "1.2.3.1", SourceTenantId: "ten_src", PatientLabel: "pat-a",
+		StudyLabel: "stu-1", SeriesLabel: "ser-1", Revision: 3, JobId: "job_9"})
+	r.fake.AddTransferProvenance("lab2", &v1.InstanceProvenance{SopInstanceUid: "1.2.3.2", SourceTenantId: "ten_src", Revision: 1, JobId: "job_10"})
+	before := r.fake.Requests()
+	if res := r.run("transfer", "provenance", "lab2"); res.code != 2 {
+		t.Errorf("no UID: %+v, want exit 2", res)
+	}
+	if got := r.fake.Requests(); got != before {
+		t.Errorf("a refused command sent %d requests", got-before)
+	}
+	out := mustOut(r, "transfer", "provenance", "lab2", "1.2.3.2", "1.2.3.9", "1.2.3.1")
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) != 3 || strings.Fields(lines[0])[0] != "INSTANCE" || !strings.HasPrefix(lines[1], "1.2.3.2") || !strings.HasPrefix(lines[2], "1.2.3.1") {
+		t.Fatalf("the table, in the order asked with the unknown UID left out:\n%s", out)
+	}
+	for _, want := range []string{"ten_src", "pat-a", "stu-1", "ser-1", "job_9", "job_10"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the table holds no %q:\n%s", want, out)
+		}
+	}
+	if res := mustOut(r, "transfer", "provenance", "lab2", "1.2.3.9"); !strings.Contains(res, "has provenance") || strings.Contains(res, "INSTANCE") {
+		t.Errorf("an answer with none: %q", res)
+	}
+	doc := document(t, r.run("transfer", "provenance", "lab2", "1.2.3.1", "--json"))
+	rows, _ := doc["provenance"].([]any)
+	if len(rows) != 1 {
+		t.Fatalf("transfer provenance --json: %v", doc)
+	}
+	if row, _ := rows[0].(map[string]any); row["sopInstanceUid"] != "1.2.3.1" || row["sourceTenantId"] != "ten_src" || row["patientLabel"] != "pat-a" ||
+		row["studyLabel"] != "stu-1" || row["seriesLabel"] != "ser-1" || row["revision"] != float64(3) || row["jobId"] != "job_9" {
+		t.Errorf("the JSON row is %v", rows[0])
 	}
 }

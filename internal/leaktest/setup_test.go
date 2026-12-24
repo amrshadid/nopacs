@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // caller is a key the test holds: its id, its secret and what it may do.
@@ -36,15 +38,16 @@ type caller struct {
 
 // seriesRef names a series and one of its instances as the catalog does.
 type seriesRef struct {
-	patient, study, series, instanceID, sopUID, seriesUID string
+	patient, study, series, instanceID, sopUID, seriesUID, studyUID, modality string
 }
 
 // world is what the setup made: the names and ids the calls need.
 type world struct {
 	tenant, other string
 	// deid is a series a receiver that de-identifies archived; raw is one the
-	// receiver that archives as received did.
-	deid, raw seriesRef
+	// receiver that archives as received did; hidden is the series of one
+	// image a rejection note hid.
+	deid, raw, hidden seriesRef
 	// quarantined are the files held back, by reason: residual value and
 	// text-list term.
 	quarantined []string
@@ -67,9 +70,12 @@ type world struct {
 	// dataset is the id of a snapshot of both series, the one archived as
 	// received among them, with a description.
 	dataset string
+	// postgres is the address of lab1's Postgres database, empty when it is
+	// on SQLite.
+	postgres string
 	// rejection is the id of the rejection note the receiver that
-	// de-identifies applied; answers are what the local operator read of it,
-	// whole, for the search.
+	// de-identifies applied to an instance of another study; answers are
+	// what the local operator read of both notes, whole, for the search.
 	rejection string
 	answers   []string
 }
@@ -206,9 +212,16 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 	// say, not of that bound.
 	setting("access.failure-limit", `{"installation":{}}`, "10000")
 	setting("sender.destinations", `{"installation":{}}`, "127.0.0.1")
-	for _, tn := range []string{w.tenant, w.other} {
-		s.post("/nopacs.v1.TenantService/CreateTenant", fmt.Sprintf(`{"name":%q,"databaseType":"DATABASE_TYPE_SQLITE"}`, tn))
+	// With a Postgres server named, lab1's database is on it, so what the
+	// receivers wrote is searched in Postgres' own rows as well.
+	if a, ok := testkit.PostgresSchema(t); ok {
+		w.postgres = a
+		raw, _ := json.Marshal(a)
+		s.post("/nopacs.v1.TenantService/CreateTenant", fmt.Sprintf(`{"name":%q,"databaseType":"DATABASE_TYPE_POSTGRES","databaseAddress":%s}`, w.tenant, raw))
+	} else {
+		s.post("/nopacs.v1.TenantService/CreateTenant", fmt.Sprintf(`{"name":%q,"databaseType":"DATABASE_TYPE_SQLITE"}`, w.tenant))
 	}
+	s.post("/nopacs.v1.TenantService/CreateTenant", fmt.Sprintf(`{"name":%q,"databaseType":"DATABASE_TYPE_SQLITE"}`, w.other))
 	setting("receiver.ports", `{"tenant":"lab1"}`, fmt.Sprintf("%d,%d", w.deidPort, w.rawPort))
 	setting("receiver.allow-as-received", `{"tenant":"lab1"}`, "true")
 	setting("study-link.enabled", `{"tenant":"lab1"}`, "true")
@@ -227,7 +240,7 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 	// The receiver that de-identifies applies rejection notes of quality
 	// from the local caller, so a note sent to it is recorded and decided.
 	dimse("ser-deid", w.deidPort, "main", `"profile":{"name":"research","version":1}`,
-		`,"rejections":{"callers":["STORESCU@127.0.0.0/8"],"titles":["REJECTION_TITLE_QUALITY"]}`)
+		`,"rejections":{"callers":["STORESCU@127.0.0.0/8"],"titles":["REJECTION_TITLE_QUALITY"]}`+queryRetrieveBlock)
 	dimse("ser-raw", w.rawPort, "raw", `"asReceived":{}`, "")
 	s.post("/nopacs.v1.ReceiverService/CreateReceiver", fmt.Sprintf(`{"tenant":"lab1","receiver":{"name":"web-deid","enabled":true,"storage":"main","quietPeriod":"5s",`+
 		`"profile":{"name":"research","version":1},"stow":{"keyIds":[%q]}}}`, w.scanner.id))
@@ -249,7 +262,7 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 
 	var seriesList struct {
 		Series []struct {
-			PatientLabel, StudyLabel, Label, SeriesInstanceUid, Receiver string
+			PatientLabel, StudyLabel, Label, SeriesInstanceUid, Receiver, Modality string
 		} `json:"series"`
 	}
 	s.waitFor("the files to be archived and held", 90*time.Second, func() bool {
@@ -319,22 +332,62 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 		}
 	}
 
-	// A rejection note at the receiver that de-identifies, naming an
-	// instance of another study: recorded with the UIDs the profile maps,
-	// and decided as refused, so nothing is hidden. The answers the local
-	// operator reads of it are surfaces too.
-	sendDIMSE(t, scu, w.deidPort, path("rejection-note"))
+	// An image of a study of its own at the receiver that de-identifies,
+	// which the second note hides: its series is found by the UID the
+	// profile gave it, among those listed before and after.
+	before := map[string]bool{}
+	for _, sc := range seriesList.Series {
+		before[sc.SeriesInstanceUid] = true
+	}
+	sendDIMSE(t, scu, w.deidPort, path("hidden"))
+	s.waitFor("the image a note hides to be archived", 90*time.Second, func() bool {
+		s.postInto("/nopacs.v1.CatalogService/ListSeries", `{"tenant":"lab1"}`, &seriesList)
+		for _, sc := range seriesList.Series {
+			if !before[sc.SeriesInstanceUid] {
+				w.hidden = seriesRef{patient: sc.PatientLabel, study: sc.StudyLabel, series: sc.Label, seriesUID: sc.SeriesInstanceUid, modality: sc.Modality}
+				return true
+			}
+		}
+		return false
+	})
+	var md struct {
+		Instances []struct{ InstanceId, SopInstanceUid string } `json:"instances"`
+	}
+	s.postInto("/nopacs.v1.MetadataService/GetSeriesMetadata", fmt.Sprintf(`{"tenant":"lab1","patientLabel":%q,"studyLabel":%q,"seriesLabel":%q}`,
+		w.hidden.patient, w.hidden.study, w.hidden.series), &md)
+	if len(md.Instances) != 1 {
+		t.Fatalf("the series a note hides holds %d instances, want 1", len(md.Instances))
+	}
+	w.hidden.instanceID, w.hidden.sopUID = md.Instances[0].InstanceId, md.Instances[0].SopInstanceUid
+	w.hidden.studyUID, w.deid.studyUID = s.studyUIDOf(t, w.hidden), s.studyUIDOf(t, w.deid)
+
+	// Two rejection notes at the receiver that de-identifies: one naming an
+	// instance of another study, recorded with the UIDs the profile maps and
+	// ended as of another study, so nothing is hidden; one of the hidden
+	// image's own study, which hides it. The answers the local operator
+	// reads of them are surfaces too.
+	sendDIMSE(t, scu, w.deidPort, path("rejection-note"), path("hiding-note"))
 	var rejected struct {
 		Rejections []struct{ ID, State string } `json:"rejections"`
 	}
-	s.waitFor("the rejection note to be decided", 90*time.Second, func() bool {
+	s.waitFor("the rejection notes to be decided", 90*time.Second, func() bool {
 		s.postInto("/nopacs.v1.RejectionService/ListRejections", `{"tenant":"lab1"}`, &rejected)
-		return len(rejected.Rejections) == 1 && rejected.Rejections[0].State == "REJECTION_STATE_APPLIED"
+		return len(rejected.Rejections) == 2 && rejected.Rejections[0].State == "REJECTION_STATE_APPLIED" &&
+			rejected.Rejections[1].State == "REJECTION_STATE_APPLIED"
 	})
-	w.rejection = rejected.Rejections[0].ID
-	w.answers = append(w.answers,
-		string(s.post("/nopacs.v1.RejectionService/ListRejections", `{"tenant":"lab1"}`)),
-		string(s.post("/nopacs.v1.RejectionService/GetRejection", fmt.Sprintf(`{"tenant":"lab1","id":%q}`, w.rejection))))
+	w.answers = append(w.answers, string(s.post("/nopacs.v1.RejectionService/ListRejections", `{"tenant":"lab1"}`)))
+	for _, r := range rejected.Rejections {
+		a := string(s.post("/nopacs.v1.RejectionService/GetRejection", fmt.Sprintf(`{"tenant":"lab1","id":%q}`, r.ID)))
+		w.answers = append(w.answers, a)
+		if strings.Contains(a, "REJECTION_OUTCOME_OTHER_STUDY") {
+			w.rejection = r.ID
+		}
+	}
+	if w.rejection == "" {
+		t.Fatalf("no rejection ended its target as of another study: %v", w.answers)
+	}
+	s.checkHidden(t, w)
+	checkHiddenDIMSE(t, s, w.scanner.secret, scu, w.deidPort, w.hidden, w.deid)
 	var made struct {
 		Dataset struct{ ID string } `json:"dataset"`
 	}

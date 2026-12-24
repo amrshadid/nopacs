@@ -216,8 +216,9 @@ func checkKeys(q dicomweb.Query) *dicomweb.Error {
 			ok = ok || t == k.Tag
 		}
 		// At the series level every attribute the search tables index is
-		// matched by them; at the study level, the patient's and the study's.
-		ok = ok || (q.Level == dicomweb.Series && indexedKey(k)) || (q.Level == dicomweb.Study && studyIndexedKey(k.Tag))
+		// matched by them; at the study level, the patient's and the study's;
+		// at both, an instance's, by the instance rows.
+		ok = ok || (q.Level == dicomweb.Series && (indexedKey(k) || instanceKey(k))) || (q.Level == dicomweb.Study && (studyIndexedKey(k.Tag) || instanceKey(k) || seriesHeldKey(k)))
 		if !ok {
 			names := make([]string, len(allowed))
 			for i, t := range allowed {
@@ -317,7 +318,7 @@ func (x *webRequest) fillFrom(ctx context.Context, r *dicomweb.Result, s tenant.
 	if in.DatasetOmitted {
 		return x.fillOmitted(ctx, r, s, in.SOPInstanceUID, want, sl)
 	}
-	r.FromDataset(datasetMembers(in.Dataset), func(key string) bool { return wantKey(want, key) })
+	r.FromDataset(datasetMembers(in.Dataset), func(key string) bool { return x.answerable(key) && wantKey(want, key) })
 	return nil
 }
 
@@ -430,7 +431,7 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 		// The keys the search tables matched, which every row of the search
 		// is of, and the study's, whose study every row of a study's
 		// search is in, are set aside.
-		return rowMatches(conds, func(k dicomweb.Key) bool { return skipStudy(k) || (viaSearch && indexedKey(k)) }, seriesValues(s))
+		return rowMatches(conds, func(k dicomweb.Key) bool { return skipStudy(k) || (viaSearch && (indexedKey(k) || instanceKey(k))) }, seriesValues(s))
 	}
 	rows, more, err := walk(ctx, it, keep, q.Offset, q.Limit, x.c.passedBound())
 	if err != nil && viaSearch {

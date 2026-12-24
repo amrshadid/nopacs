@@ -145,7 +145,7 @@ func reconcile(ctx context.Context, cfg RestoreConfig, m master.Store, installat
 	if err := adoptHolds(ctx, cfg, t, opener, storages, now, &res); err != nil {
 		return res, err
 	}
-	if err := searchLeft(ctx, p, deletes, open, cfg.Log); err != nil {
+	if err := searchLeft(ctx, p, deletes, open, cfg.Log, settingvalue.Reader{Master: m}.HeaderLimit); err != nil {
 		return res, err
 	}
 	hidden, err := rs.HideDeletes(ctx, deletes)
@@ -194,8 +194,11 @@ func snapshotsOf(ctx context.Context, p tenant.Pipeline, ids []string, open func
 
 // searchLeft gives each delete of one instance among deletes the search row
 // its series has once all of them are hidden (correct.SeriesLeft): the
-// rebuild has read the series' row with their files still shown.
-func searchLeft(ctx context.Context, p tenant.Pipeline, deletes []tenant.DeleteToHide, open func(context.Context, string) (blob.Store, error), log *slog.Logger) error {
+// rebuild has read the series' row with their files still shown. A header
+// longer than a metadata line keeps is read within headerLimit, the bound
+// the rebuild read it within, so an installation that raised
+// receiver.header-limit gets the same row from both.
+func searchLeft(ctx context.Context, p tenant.Pipeline, deletes []tenant.DeleteToHide, open func(context.Context, string) (blob.Store, error), log *slog.Logger, headerLimit func(context.Context) (int64, error)) error {
 	reads, ok := p.(interface {
 		tenant.Pipeline
 		tenant.InstanceReads
@@ -216,7 +219,7 @@ func searchLeft(ctx context.Context, p tenant.Pipeline, deletes []tenant.DeleteT
 	}
 	for i, c := range of {
 		var opened []blob.Store
-		left := correct.SeriesLeft{Store: reads, Log: log, Gone: gone, OpenStorage: func(ctx context.Context, name string) (blob.Store, error) {
+		left := correct.SeriesLeft{Store: reads, Log: log, Gone: gone, HeaderLimit: headerLimit, OpenStorage: func(ctx context.Context, name string) (blob.Store, error) {
 			st, err := open(ctx, name)
 			if err == nil {
 				opened = append(opened, st)

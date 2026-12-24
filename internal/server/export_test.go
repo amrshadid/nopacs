@@ -46,7 +46,12 @@ func (s *Server) SetHook(h func(ctx context.Context, point string)) { s.hook = h
 // without sleeping. It must be set before Start.
 func (s *Server) SetGuardClock(now func() time.Time, delay time.Duration) {
 	s.guard.now, s.guard.delay = now, delay
+	s.guard.blocks.now = now
 }
+
+// GuardBlocks returns the tables of failed calls the server counts in, as
+// the API is given them.
+func (s *Server) GuardBlocks() *Blocks { return s.guard.blocks }
 
 // GuardHolds is how many refusals the server has held for the failure
 // delay since it started.
@@ -61,7 +66,7 @@ func (s *Server) SetStallTimeout(d time.Duration) { s.stall = d }
 // server made with read and the clock now holds it, so a test can call it
 // as the requests do: with their contexts, at the same time.
 func GuardRules(read func(ctx context.Context) (AccessRules, error), now func() time.Time) func(ctx context.Context) (AccessRules, bool) {
-	g := newGuard(read, slog.New(slog.DiscardHandler))
+	g := newGuard(read, slog.New(slog.DiscardHandler), nil)
 	g.now = now
 	return g.current
 }

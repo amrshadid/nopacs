@@ -4,6 +4,7 @@ package receive
 
 import (
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -141,17 +142,26 @@ func TestATrialsPeakIsWithinWhatItTakes(t *testing.T) {
 		for _, noValues := range []bool{false, true} {
 			o := TrialOptions{Keys: testDeidKeys, HeaderLimit: header.MaxHeader, NoValues: noValues,
 				Check: func(n int64) Checker { return check.New(check.Options{MaxFileBytes: n}) }}
-			runtime.GC()
-			var base runtime.MemStats
-			runtime.ReadMemStats(&base)
-			stop := testkit.HeapPeak()
-			tr, err := TryFile(t.Context(), c.en, c.b, engine.Reception{}, o)
-			peak := stop()
-			if err != nil || tr.Hold != nil {
-				t.Fatalf("%s: held %+v: %v", c.name, tr.Hold, err)
-			}
+			// The heap read is the whole process's: work an earlier test
+			// left still ending (seen on a loaded Windows runner, 13 times
+			// the file against 6 here) only adds to it, so the least of a
+			// few tries is the trial's own.
+			var tr Trial
 			n := int64(len(c.b))
-			held := n + int64(peak) - int64(base.HeapAlloc) //nolint:gosec // G115: heap sizes of a test, far below 2^63.
+			held := int64(math.MaxInt64)
+			for range 3 {
+				runtime.GC()
+				var base runtime.MemStats
+				runtime.ReadMemStats(&base)
+				stop := testkit.HeapPeak()
+				got, err := TryFile(t.Context(), c.en, c.b, engine.Reception{}, o)
+				peak := stop()
+				if err != nil || got.Hold != nil {
+					t.Fatalf("%s: held %+v: %v", c.name, got.Hold, err)
+				}
+				tr = got
+				held = min(held, n+int64(peak)-int64(base.HeapAlloc)) //nolint:gosec // G115: heap sizes of a test, far below 2^63.
+			}
 			// The headers of these files hold no text value past a few
 			// hundred bytes, within the slack.
 			written := n + grown(tr.Record) + trialWriteHeadroom

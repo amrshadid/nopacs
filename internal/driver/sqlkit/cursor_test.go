@@ -164,3 +164,25 @@ func TestEventCursorHistory(t *testing.T) {
 		t.Errorf("EventPosition of a cursor with a field too many = %v, want Invalid", err)
 	}
 }
+
+// TestEventCursorRefusalNamesTheCursor guards the message a client reads
+// when it hands the feed a cursor that is not one: it speaks of an event
+// cursor and says what to pass, not of a page token of a list, and stays
+// Invalid.
+func TestEventCursorRefusalNamesTheCursor(t *testing.T) {
+	const list, tenantBinding = "tenant-events", "t1"
+	h := strings.Repeat("a", 32)
+	for name, cursor := range map[string]string{
+		"not a cursor":         "not-a-cursor",
+		"a field too many":     EncodeCursor(list, "", tenantBinding, "41", h, "x"),
+		"another list's":       EncodeCursor("tenant-other", "", tenantBinding, "41", h),
+		"a negative place":     EventCursor(list, tenantBinding, -3, h),
+		"a place not a number": EncodeCursor(list, "", tenantBinding, "x", h),
+	} {
+		_, _, err := EventPosition(cursor, list, tenantBinding)
+		msg := fault.Message(err)
+		if fault.KindOf(err) != fault.Invalid || strings.Contains(msg, "page token") || !strings.Contains(msg, "event feed") {
+			t.Errorf("%s: EventPosition = %q (kind %v), want an Invalid refusal that names the event feed's cursor", name, msg, fault.KindOf(err))
+		}
+	}
+}

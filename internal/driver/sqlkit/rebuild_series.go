@@ -175,6 +175,9 @@ func (k Rebuild) writeSeries(ctx context.Context, tx SendingTx, p string, w tena
 		if seriesID, err = k.shadowSeries(ctx, tx, p, s, study); err != nil {
 			return err
 		}
+		if err := k.writeShadowDefacingInTx(ctx, tx, p, s); err != nil {
+			return err
+		}
 	}
 	profiles := map[tenant.ProfileRef]int64{}
 	for _, in := range w.Instances {

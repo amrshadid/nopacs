@@ -80,7 +80,7 @@ func (a *app) snapshotUIDs(path string) ([]string, error) {
 
 // newSnapshotCreate builds "dataset snapshot create".
 func (a *app) newSnapshotCreate() *cobra.Command {
-	var search, level, uidsFile, description string
+	var search, level, uidsFile, description, idempotencyKey string
 	cmd := &cobra.Command{
 		Use:   "create <tenant> [<uid>...] [--search COND [--level series|study|patient|instance]] [--uids-file FILE] [--description TEXT]",
 		Short: "Write down which instances a search or a list of UIDs names now",
@@ -106,7 +106,7 @@ the tenant.`,
   nopacs dataset snapshot create lab1 --uids-file series-uids.txt`,
 		Args: rangeArgs(1, tenant.MaxDatasetUIDs+1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			req := &v1.CreateDatasetRequest{Tenant: args[0], Uids: args[1:], Search: search, Description: description}
+			req := &v1.CreateDatasetRequest{Tenant: args[0], Uids: args[1:], Search: search, Description: description, IdempotencyKey: idempotencyKey}
 			if level = renamedLevel(level); level != "" {
 				var ok bool
 				if req.Level, ok = searchLevels[level]; !ok {
@@ -163,6 +163,7 @@ the tenant.`,
 	fl.StringVar(&level, "level", "", "the level --search lists: series (the default), study, patient or instance; each is taken whole")
 	fl.StringVar(&uidsFile, "uids-file", "", "a file of Study, Series or SOP Instance UIDs, one per line, blank lines and lines starting with # ignored; - reads standard input")
 	fl.StringVar(&description, "description", "", "what the snapshot is for, in words that hold no patient's name (at most 256 bytes)")
+	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	_ = cmd.RegisterFlagCompletionFunc("level", cobra.FixedCompletions([]string{"series", "study", "patient", "instance"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
 }

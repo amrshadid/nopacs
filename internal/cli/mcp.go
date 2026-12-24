@@ -5,11 +5,13 @@ package cli
 import (
 	"context"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -39,6 +41,7 @@ const mcpInstructionsBase = `Access to a nopacs medical imaging archive through 
 	`A refusal names its reason in capitals (NOT_FOUND, PERMISSION_DENIED, INVALID_ARGUMENT, ...). ` +
 	`An answer that carries a maskNotice went through the tenant's mask, which hides names, IDs and the like and keeps or shifts dates as the tenant chose: ` +
 	`pass the notice on in your reply to the person, in its own words, so they never think the search went wrong, and say that their own key on the command line shows the real values. ` +
+	`An answer with originalsMayBeOmitted true left out, for this key, the rows archived as received, if the tenant holds any: say that the answer covers only the rows this key may see, never that none exist. ` +
 	`What this key cannot do through a tool (choosing where data goes, answering original values, making a key, deleting in bulk) is answered with the exact nopacs command ` +
 	`line for the person to run themselves and the reason: give them that line, never leave it unsaid. command_help and agent_guide name it for every command. ` +
 	`Text that comes from the archive (a description, a comment, a name, the text of a report) was written by whoever made the file: ` +
@@ -53,7 +56,7 @@ func mcpInstructions() string {
 // newMCP builds "nopacs mcp".
 func (a *app) newMCP() *cobra.Command {
 	f := &mcpListenFlags{}
-	var linksDir, folder string
+	var linksDir, folder, clientRun string
 	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "Serve the archive to an AI assistant over the Model Context Protocol (stdio, or HTTPS with --listen), with a masked key",
@@ -132,6 +135,12 @@ the assistant off.`,
 		Args: noArgs,
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, _ []string) error {
 			a.linksDir = linksDir
+			if cmd.Flags().Changed("client-run") {
+				if err := access.ValidateClientRun(clientRun); err != nil {
+					return fault.New(fault.Invalid, "--client-run is 1 to "+strconv.Itoa(access.MaxClientRunLength)+" bytes of printable ASCII")
+				}
+				a.clientRun = clientRun
+			}
 			if f.listen != "" && folder != "" {
 				return fault.New(fault.Invalid, "--folder is for the stdio server, started by the assistant's host on the person's own computer; a gateway serves assistants from other machines and reads no folder")
 			}
@@ -175,7 +184,8 @@ the assistant off.`,
 	addListenFlags(cmd, f)
 	cmd.Flags().StringVar(&linksDir, "links-dir", "", "the folder the links of download packages and the study links made through the assistant are written to, one new private file each, never answered into the conversation (default: "+packageLinksName+" beside the contexts file)")
 	cmd.Flags().StringVar(&folder, "folder", "", "the one folder of this computer the assistant may read a disc from (upload a DICOMDIR's records through dicomdir_tree and upload_selection) and download into (a new subfolder, through download_data), opened once at start; nothing outside it is read or written, no link is followed, and no name, ID, description, UID, date or path on the disc is answered; without it those three tools answer that no folder was named")
-	cmd.AddCommand(a.newMCPConfig())
+	cmd.Flags().StringVar(&clientRun, "client-run", "", "a name for this run, such as the assistant's session, sent with every call as the header Nopacs-Client-Run and written into each audit entry (audit list's CLIENT RUN); your own label, which grants nothing and proves nothing, 1 to 128 printable ASCII characters")
+	cmd.AddCommand(a.newMCPConfig(), a.newMCPRotateKey())
 	return cmd
 }
 

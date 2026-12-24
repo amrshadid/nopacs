@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 
 import type { NopacsClients } from "./core.js";
@@ -5,7 +7,8 @@ import type { NopacsClients } from "./core.js";
 /**
  * One instance's download link. Its `url` lets whoever holds it fetch the
  * instance with no key until `expires`, so hand it only to whom the fetch is
- * meant for, and keep it out of logs.
+ * meant for, and keep it out of logs: printing or serializing a link leaves its
+ * URL out (`link.url` is still readable).
  */
 export interface DownloadLink {
   instanceId: string;
@@ -43,6 +46,22 @@ export interface MakeLinksOptions {
 }
 
 /**
+ * Makes a link print without its URL (`util.inspect`, `console.log`) and
+ * serialize without it (`JSON.stringify`), as the Python client's `Link` does:
+ * the URL is a credential until the link ends. `link.url` stays readable. The
+ * two methods are not enumerable, so copying the fields keeps no hidden state.
+ */
+function redacted(link: DownloadLink): DownloadLink {
+  const shown = () => ({ ...link, url: "<redacted>", length: String(link.length) });
+  Object.defineProperty(link, "toJSON", { value: shown, enumerable: false });
+  Object.defineProperty(link, Symbol.for("nodejs.util.inspect.custom"), {
+    value: () => `DownloadLink ${JSON.stringify(shown())}`,
+    enumerable: false,
+  });
+  return link;
+}
+
+/**
  * Makes download links: URLs any HTTP client (a browser, curl, a pipeline's
  * node) fetches without a key, for a short time. One link for the named
  * instance, or one for each instance of the series, every page asked for. Each
@@ -70,7 +89,7 @@ export async function makeLinks(clients: NopacsClients, options: MakeLinksOption
     });
     const expires = res.expireTime ? timestampDate(res.expireTime) : new Date(0);
     for (const l of res.links) {
-      out.push({ instanceId: l.instanceId, url: base + l.url, length: l.length, sha256: l.sha256, direct: l.direct, expires });
+      out.push(redacted({ instanceId: l.instanceId, url: base + l.url, length: l.length, sha256: l.sha256, direct: l.direct, expires }));
     }
     if (res.nextPageToken === "") {
       return out;

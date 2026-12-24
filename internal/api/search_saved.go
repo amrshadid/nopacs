@@ -80,9 +80,9 @@ func levelOf(name string) v1.SearchLevel {
 // read them (SavedSearchViewer.Withheld). The description is free text and
 // may name a patient as a condition's value may, so it follows the same
 // rule; one save or replace writes both, so one flag decides for both.
-func savedMessage(s tenant.SavedSearch, v tenant.SavedSearchViewer) *v1.SavedSearch {
+func savedMessage(s tenant.SavedSearch, v tenant.SavedSearchViewer, holder func(tenant.SavedSearch) string) *v1.SavedSearch {
 	out := &v1.SavedSearch{Name: s.Name, Level: levelOf(s.Level), Query: s.Query, Description: s.Description, Shared: s.Shared,
-		OwnerKeyId: s.OwnerKey, OwnerHolder: s.OwnerHolder, Created: timestamp(s.Created), Updated: timestamp(s.Updated), Etag: s.ETag()}
+		OwnerKeyId: s.OwnerKey, OwnerHolder: holder(s), Created: timestamp(s.Created), Updated: timestamp(s.Updated), Etag: s.ETag()}
 	if v.Withheld(s) {
 		out.Query, out.QueryWithheld = "", true
 		out.Description, out.DescriptionWithheld = "", true
@@ -93,6 +93,30 @@ func savedMessage(s tenant.SavedSearch, v tenant.SavedSearchViewer) *v1.SavedSea
 		out.Order = append(out.Order, &v1.SearchOrder{Field: query.FieldString(o.Field), Descending: o.Descending})
 	}
 	return out
+}
+
+// savedHolders returns what names the holder of a saved search's key in an
+// answer: the holder the master keeps of the key now, read once for each key
+// of the answer, so a holder a key was given since the search was saved is
+// the one shown. The holder stored with the search, which is what the key
+// named when it made it, is shown only when the master no longer holds the
+// key or cannot be read, and for the local operator, who is no key.
+func (c *core) savedHolders(ctx context.Context) func(tenant.SavedSearch) string {
+	known := map[string]string{}
+	return func(s tenant.SavedSearch) string {
+		if s.OwnerKey == tenant.SavedSearchLocalOwner {
+			return s.OwnerHolder
+		}
+		if h, ok := known[s.OwnerKey]; ok {
+			return h
+		}
+		h := s.OwnerHolder
+		if k, err := c.master.Key(ctx, s.OwnerKey); err == nil && k.Holder != "" {
+			h = k.Holder
+		}
+		known[s.OwnerKey] = h
+		return h
+	}
 }
 
 // savedDetails are what the log keeps of a save: the level, the condition's
@@ -185,7 +209,7 @@ func (s searchService) SaveSearch(ctx context.Context, req *v1.SaveSearchRequest
 		if err := p.CreateSavedSearch(ctx, saved, v.Line, entry, c.roleGuard(d, tenant.CreateRole(req.GetShared()))); err != nil {
 			return nil, c.savedFailed(ctx, d, st, err)
 		}
-		return &v1.SaveSearchResponse{SavedSearch: savedMessage(saved, v)}, nil
+		return &v1.SaveSearchResponse{SavedSearch: savedMessage(saved, v, c.savedHolders(ctx))}, nil
 	}
 	// The role a replace needs is of the row as the transaction reads it,
 	// so the check sets it and the guard, run after, asks the master for it.
@@ -205,7 +229,7 @@ func (s searchService) SaveSearch(ctx context.Context, req *v1.SaveSearchRequest
 	if err != nil {
 		return nil, c.savedFailed(ctx, d, st, err)
 	}
-	return &v1.SaveSearchResponse{SavedSearch: savedMessage(got, v)}, nil
+	return &v1.SaveSearchResponse{SavedSearch: savedMessage(got, v, c.savedHolders(ctx))}, nil
 }
 
 // savedFailed records a change of a saved search the store refused and
@@ -234,7 +258,7 @@ func (s searchService) GetSavedSearch(ctx context.Context, req *v1.GetSavedSearc
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
-	return &v1.GetSavedSearchResponse{SavedSearch: savedMessage(saved, v)}, nil
+	return &v1.GetSavedSearchResponse{SavedSearch: savedMessage(saved, v, c.savedHolders(ctx))}, nil
 }
 
 // visibleSaved returns the saved search of the name and the caller as the
@@ -284,8 +308,9 @@ func (s searchService) ListSavedSearches(ctx context.Context, req *v1.ListSavedS
 	}
 	c.done(d, st)
 	out := &v1.ListSavedSearchesResponse{NextPageToken: next}
+	holder := c.savedHolders(ctx)
 	for _, it := range items {
-		out.SavedSearches = append(out.SavedSearches, savedMessage(it, v))
+		out.SavedSearches = append(out.SavedSearches, savedMessage(it, v, holder))
 	}
 	return out, nil
 }
@@ -332,8 +357,12 @@ func (s searchService) DeleteSavedSearch(ctx context.Context, req *v1.DeleteSave
 // and asks the tenant for a page of one row of the condition under the
 // caller's own mask, so a condition no index serves, or that names an
 // attribute still being filled, is refused with the message a search
-// gives. The order is not run: its cost grows with the rows matched, which
-// a save does not bound.
+// gives. The order runs too, on a page of one row, as a search runs it: an
+// order the tenant cannot sort by (a field still being filled) is refused at
+// save, not only when the saved search is run. The order is only checked
+// (SearchQuery.OrderCheck): nothing is counted or sorted, so a search that
+// matches more rows than search.sort-rows still saves; that bound applies when
+// the saved search runs.
 func (c *core) checkSearch(ctx context.Context, p tenant.Pipeline, d access.Decision, req *v1.SearchRequest) (query.Node, query.Level, []query.OrderField, error) {
 	node, err := searchCondition(req)
 	if err != nil {
@@ -356,6 +385,12 @@ func (c *core) checkSearch(ctx context.Context, p tenant.Pipeline, d access.Deci
 	q := tenant.SearchQuery{Condition: node, Level: level, Page: master.Page{Limit: 1}, Hide: originalsFor(d) == tenant.OriginalsHidden, Now: c.now()}
 	if _, err := p.Search(ctx, q); err != nil {
 		return nil, "", nil, err
+	}
+	if len(order) > 0 {
+		q.Order, q.OrderCheck, q.SortRows = order, true, 1
+		if _, err := p.Search(ctx, q); err != nil {
+			return nil, "", nil, err
+		}
 	}
 	return node, level, order, nil
 }

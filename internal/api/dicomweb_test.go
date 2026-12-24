@@ -237,7 +237,13 @@ func TestDICOMwebSearchAnswersTheCatalog(t *testing.T) {
 	if a := w.get(t, "studies?StudyInstanceUID=1.2.3.999"); a.status != http.StatusOK || strings.TrimSpace(string(a.body)) != "[]" || a.header.Get("Content-Type") != "application/dicom+json" {
 		t.Errorf("no match: %d %q %q, want 200, application/dicom+json and []", a.status, a.header.Get("Content-Type"), a.body)
 	}
-	if a := w.get(t, "studies?SeriesDescription=A1"); a.status != http.StatusBadRequest || !strings.Contains(string(a.body), "SeriesDescription") ||
+	// A series attribute the search tables hold is a key of a search of
+	// studies too (the studies holding such a series); no series here has
+	// the description A1. An attribute no table holds is refused.
+	if a := w.get(t, "studies?SeriesDescription=A1"); a.status != http.StatusOK || strings.TrimSpace(string(a.body)) != "[]" {
+		t.Errorf("a series key no series matches: %d %q, want 200 and []", a.status, a.body)
+	}
+	if a := w.get(t, "studies?InstitutionName=A1"); a.status != http.StatusBadRequest || !strings.Contains(string(a.body), "InstitutionName") ||
 		!strings.Contains(string(a.body), "AccessionNumber") {
 		t.Errorf("a key not served: %d %q, want 400 naming it and the keys served", a.status, a.body)
 	}

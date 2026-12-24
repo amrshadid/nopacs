@@ -65,12 +65,16 @@ type defaceRun struct {
 	// part defaced into one of them whose record does not say defaced joins
 	// instances archived with their face.
 	inCatalog map[string]bool
+	// archived are the series the step archives with none of their images
+	// held: an RT Structure Set drawn on one of them is decided by what
+	// defacing did to it, not held awaiting it.
+	archived map[string]bool
 }
 
 // newDefaceRun returns the run of an archive step that read the catalog's
 // series as catalog.
 func newDefaceRun(catalog tenant.CatalogLabels) *defaceRun {
-	run := &defaceRun{defaced: map[string]bool{}, inCatalog: make(map[string]bool, len(catalog.Series))}
+	run := &defaceRun{defaced: map[string]bool{}, inCatalog: make(map[string]bool, len(catalog.Series)), archived: map[string]bool{}}
 	for uid := range catalog.Series {
 		run.inCatalog[uid] = true
 	}
@@ -185,9 +189,14 @@ func (p *Pipeline) defaceSeries(ctx context.Context, r tenant.Reception, rcv ten
 	if err != nil || mode == tenant.DefaceOff || len(puts) == 0 {
 		return puts, nil, nil, err
 	}
-	var images, contours []int
+	var images, contours, undefaced []int
 	for i, wr := range puts {
 		switch {
+		case releasedUndefaced(r, wr.f):
+			// An admin of the installation released it to be archived as
+			// it came: it is neither defaced nor held, and the series'
+			// record says it holds an instance with its face.
+			undefaced = append(undefaced, i)
 		case defaceImageClasses[wr.f.SOPClassUID]:
 			images = append(images, i)
 		case wr.f.SOPClassUID == rtStructureSetClass:
@@ -250,6 +259,14 @@ func (p *Pipeline) defaceSeries(ctx context.Context, r tenant.Reception, rcv ten
 		}
 		p.at("archive.after-deface")
 	}
+	if len(undefaced) > 0 {
+		if record, err = p.undefacedRecord(ctx, seriesUID, record); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	if !slices.ContainsFunc(images, func(i int) bool { _, ok := held[i]; return ok }) {
+		run.archived[seriesUID] = true
+	}
 	if len(held) == 0 {
 		return puts, nil, record, nil
 	}
@@ -263,6 +280,54 @@ func (p *Pipeline) defaceSeries(ctx context.Context, r tenant.Reception, rcv ten
 		ready = append(ready, wr)
 	}
 	return ready, holds, record, nil
+}
+
+// releasedUndefaced reports whether f is a file an admin of the
+// installation released to be archived as it came (tenant.Release.Undefaced),
+// which r's route keeps by its SOP Instance UID and checksum
+// (tenant.UndefacedKey). Only that released file is: another file of the
+// same UID the reception received, released or not, is defaced as any.
+func releasedUndefaced(r tenant.Reception, f tenant.ReceivedFile) bool {
+	return f.Released && slices.Contains(r.Route.ReleasedUndefaced, tenant.UndefacedKey(f.SOPInstanceUID, f.SHA256))
+}
+
+// undefacedRecord returns the record of a series some of whose files this
+// step archives undefaced, released so by an admin of the installation:
+// record, what defacing the rest came to (nil for nothing), turned to
+// partly_defaced when the rest was defaced; a series the catalog holds
+// defaced is partly_defaced too; any other is recorded not defaced, for the
+// release (released_undefaced), unless record already says why not. A
+// series is never read as defaced while it holds an instance with its face.
+func (p *Pipeline) undefacedRecord(ctx context.Context, seriesUID string, record *tenant.SeriesDefacing) (*tenant.SeriesDefacing, error) {
+	if record != nil && !record.Defaced {
+		return record, nil
+	}
+	if record != nil {
+		out := *record
+		out.Defaced, out.Reason = false, tenant.DefaceCausePartly
+		return &out, nil
+	}
+	before, err := p.store.SeriesDefacing(ctx, seriesUID)
+	if err != nil {
+		return nil, err
+	}
+	reason := tenant.DefaceCauseReleasedUndefaced
+	if before != nil && (before.Defaced || before.Reason == tenant.DefaceCausePartly) {
+		reason = tenant.DefaceCausePartly
+	}
+	return &tenant.SeriesDefacing{Reason: reason, Method: deface.Method()}, nil
+}
+
+// keptDefacing returns the record of the series' defacing the catalog holds
+// once a commit carrying committed (nil for none) is made: committed, which
+// replaces the record, or the record the catalog holds now, which a commit
+// carrying none leaves. The series' metadata file keeps it in its header, so
+// a catalog made again from the storage alone gives the record back.
+func (p *Pipeline) keptDefacing(ctx context.Context, seriesUID string, committed *tenant.SeriesDefacing) (*tenant.SeriesDefacing, error) {
+	if committed != nil {
+		return committed, nil
+	}
+	return p.store.SeriesDefacing(ctx, seriesUID)
 }
 
 // unit keeps a measure the engine gave within 0 to 1, the range a record
@@ -531,9 +596,13 @@ func (p *Pipeline) recheckDefaced(ctx context.Context, r tenant.Reception, wr wr
 // contours whose contours reference a series defaced in this step (run) or
 // one the catalog holds defaced: its outline of the body draws the face
 // the series no longer has (deface_failed, contours_reference_defaced). A
-// file whose references cannot be read is held the same way: under
-// required, contours of a defaced head are never archived for want of
-// reading them.
+// file whose references cannot be checked is held too, as
+// contours_unreadable: under required, contours of a defaced head are never
+// archived for want of reading them. One that references a series neither this step archives
+// nor the catalog holds is held awaiting it (awaiting_referenced_series,
+// the series named in its details): whether that series will be defaced is
+// not known yet, and the reception that brings it takes the contours in
+// (gatherDefaceParts).
 func (p *Pipeline) holdContours(ctx context.Context, r tenant.Reception, puts []written, contours []int, run *defaceRun,
 	held map[int]tenant.QuarantinedFile) error {
 	for _, i := range contours {
@@ -541,30 +610,89 @@ func (p *Pipeline) holdContours(ctx context.Context, r tenant.Reception, puts []
 		if err != nil && !errors.Is(err, errUnreadable) {
 			return err
 		}
-		hold := err != nil
+		// References past what one lookup reads, or none that names a
+		// series, cannot be checked: under required the contours are held
+		// as contours_unreadable, as those whose references cannot be read
+		// are (PS3.3 C.8.8: a file is never trusted to be well formed),
+		// unless one series they name was defaced in this step, which
+		// holds them for that.
+		unreadable := err != nil || len(refs) > maxContourRefs
+		hold := false
 		var ask []string
-		for _, u := range refs {
-			if run.defaced[u] {
+		for _, ref := range refs {
+			if run.defaced[ref.series] {
 				hold = true
 			}
-			if validUID(u) {
-				ask = append(ask, u)
+			if validUID(ref.series) && !slices.Contains(ask, ref.series) {
+				ask = append(ask, ref.series)
 			}
 		}
-		if !hold && len(ask) > 0 {
-			got, err := p.store.SeriesDefacings(ctx, ask[:min(len(ask), tenant.MaxDefacingBatch)])
+		unreadable = unreadable || len(ask) == 0
+		if unreadable && !hold {
+			held[i] = p.holdRecord(r, puts[i].f, tenant.QuarantineDefaceFailed, map[string]string{"cause": tenant.DefaceCauseContoursUnreadable})
+			continue
+		}
+		if !hold {
+			got, err := p.store.SeriesDefacings(ctx, ask)
 			if err != nil {
 				return err
 			}
 			for _, d := range got {
-				hold = hold || d.Defaced
+				// A series partly defaced (a part released undefaced, or
+				// defaced into one archived with its face) still holds
+				// defaced instances whose face the contours draw.
+				hold = hold || d.Defaced || d.Reason == tenant.DefaceCausePartly || d.VoxelsChanged > 0
 			}
 		}
 		if hold {
 			held[i] = p.holdRecord(r, puts[i].f, tenant.QuarantineDefaceFailed, map[string]string{"cause": tenant.DefaceCauseContours})
+			continue
+		}
+		missing, err := p.notArchived(ctx, r, refs, run)
+		if err != nil {
+			return err
+		}
+		if missing != "" {
+			held[i] = p.holdRecord(r, puts[i].f, tenant.QuarantineDefaceFailed, map[string]string{
+				"cause": tenant.DefaceCauseAwaitingReferenced, "series_instance_uid": missing})
 		}
 	}
 	return nil
+}
+
+// maxContourRefs bounds the series references of one RT Structure Set
+// that are looked up: one read of the series' defacing records
+// (tenant.MaxDefacingBatch) and one of the catalog's series
+// (tenant.MaxSeriesLookup). A set naming more is held, not read in part.
+const maxContourRefs = min(tenant.MaxDefacingBatch, tenant.MaxSeriesLookup)
+
+// notArchived returns the first series refs names, by a valid UID, that
+// this step does not archive (run.archived) and the catalog does not hold,
+// or "" when every one is archived. The catalog finds a series by its
+// Series Instance UID across the whole tenant, whatever study is asked
+// (tenant.Pipeline.CatalogLabels), so one lookup answers for every study a
+// set may name; r's study is the one given. At most maxContourRefs
+// references are given (holdContours).
+func (p *Pipeline) notArchived(ctx context.Context, r tenant.Reception, refs []contourRef, run *defaceRun) (string, error) {
+	var ask []string
+	for _, ref := range refs {
+		if validUID(ref.series) && !run.archived[ref.series] && !slices.Contains(ask, ref.series) {
+			ask = append(ask, ref.series)
+		}
+	}
+	if len(ask) == 0 {
+		return "", nil
+	}
+	got, err := p.store.CatalogLabels(ctx, r.StudyUID, ask)
+	if err != nil {
+		return "", err
+	}
+	for _, u := range ask {
+		if _, ok := got.Series[u]; !ok {
+			return u, nil
+		}
+	}
+	return "", nil
 }
 
 // RT Structure Set's path to the series its contours are drawn on (PS3.3
@@ -576,10 +704,15 @@ var (
 	tagRTReferencedSeries         = tag.New(0x3006, 0x0014)
 )
 
-// contourReferences returns the Series Instance UIDs an RT Structure Set's
-// contours reference (PS3.3 C.8.8.5), as the file to put holds them: the
-// archive's own, after de-identification remapped them.
-func (p *Pipeline) contourReferences(wr written) ([]string, error) {
+// contourRef is a series an RT Structure Set's contours are drawn on.
+type contourRef struct {
+	series string
+}
+
+// contourReferences returns the series an RT Structure Set's contours
+// reference (PS3.3 C.8.8.5), as the file to put holds them: the archive's
+// own UIDs, after de-identification remapped them.
+func (p *Pipeline) contourReferences(wr written) ([]contourRef, error) {
 	in, err := p.openPut(wr)
 	if err != nil {
 		return nil, err
@@ -596,11 +729,11 @@ func (p *Pipeline) contourReferences(wr written) ([]string, error) {
 	if err != nil {
 		return nil, errUnreadable
 	}
-	var refs []string
+	var refs []contourRef
 	for _, frame := range items(ds, tagReferencedFrameOfReference) {
 		for _, study := range items(frame, tagRTReferencedStudy) {
 			for _, series := range items(study, tagRTReferencedSeries) {
-				refs = append(refs, dsUID(series, dsSeriesUID))
+				refs = append(refs, contourRef{series: dsUID(series, dsSeriesUID)})
 			}
 		}
 	}

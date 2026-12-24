@@ -38,6 +38,9 @@ const (
 	// TransferServiceListTransfersProcedure is the procedure name of the TransferService's
 	// ListTransfers RPC.
 	TransferServiceListTransfersProcedure = "/nopacs.v1.TransferService/ListTransfers"
+	// TransferServiceGetTransferProvenanceProcedure is the procedure name of the TransferService's
+	// GetTransferProvenance RPC.
+	TransferServiceGetTransferProvenanceProcedure = "/nopacs.v1.TransferService/GetTransferProvenance"
 )
 
 var (
@@ -61,6 +64,14 @@ var (
 			StreamType:       connect.StreamTypeUnary,
 			Schema:           v1.File_nopacs_v1_transfer_proto.Services().ByName("TransferService").Methods().ByName("ListTransfers"),
 			Procedure:        TransferServiceListTransfersProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	transferServiceGetTransferProvenanceSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_transfer_proto.Services().ByName("TransferService").Methods().ByName("GetTransferProvenance"),
+			Procedure:        TransferServiceGetTransferProvenanceProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
@@ -122,6 +133,28 @@ type TransferServiceClient interface {
 	// unavailable (the tenant's database does not answer, or the tenant is not
 	// ready).
 	ListTransfers(context.Context, *v1.ListTransfersRequest) (*v1.ListTransfersResponse, error)
+	// GetTransferProvenance answers where instances of the tenant came from,
+	// when a transfer put them there: for each of up to 1000 SOP Instance UIDs
+	// of the tenant, the source tenant, the labels the instance had in the
+	// source, its revision there and the job. The tenant is the target of the
+	// transfers. A UID that has no provenance (the instance was received, not
+	// transferred, or the archive does not hold it) is left out of the
+	// answer, so the two are not told apart. A copy keeps the provenance it
+	// had first: a later transfer that finds it held does not replace it.
+	//
+	// A masked key, whether or not the tenant's mask is on, is answered only the
+	// instances whose source archived them de-identified: an instance the
+	// source archived as received has no labels to show, and its UID may be
+	// an original value, so it is left out as an unknown one is.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, batched as every read is.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid (no
+	// UID, more than 1000, a UID that is not one), not found (a tenant that
+	// does not exist, for a caller who may list every tenant), unavailable
+	// (the tenant's database does not answer, or the tenant is not ready).
+	GetTransferProvenance(context.Context, *v1.GetTransferProvenanceRequest) (*v1.GetTransferProvenanceResponse, error)
 }
 
 // NewTransferServiceClient constructs a client for the nopacs.v1.TransferService service. Multiple
@@ -186,6 +219,28 @@ type TransferServiceHandler interface {
 	// unavailable (the tenant's database does not answer, or the tenant is not
 	// ready).
 	ListTransfers(context.Context, *v1.ListTransfersRequest) (*v1.ListTransfersResponse, error)
+	// GetTransferProvenance answers where instances of the tenant came from,
+	// when a transfer put them there: for each of up to 1000 SOP Instance UIDs
+	// of the tenant, the source tenant, the labels the instance had in the
+	// source, its revision there and the job. The tenant is the target of the
+	// transfers. A UID that has no provenance (the instance was received, not
+	// transferred, or the archive does not hold it) is left out of the
+	// answer, so the two are not told apart. A copy keeps the provenance it
+	// had first: a later transfer that finds it held does not replace it.
+	//
+	// A masked key, whether or not the tenant's mask is on, is answered only the
+	// instances whose source archived them de-identified: an instance the
+	// source archived as received has no labels to show, and its UID may be
+	// an original value, so it is left out as an unknown one is.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, batched as every read is.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid (no
+	// UID, more than 1000, a UID that is not one), not found (a tenant that
+	// does not exist, for a caller who may list every tenant), unavailable
+	// (the tenant's database does not answer, or the tenant is not ready).
+	GetTransferProvenance(context.Context, *v1.GetTransferProvenanceRequest) (*v1.GetTransferProvenanceResponse, error)
 }
 
 // RegisterTransferServiceHandler registers svc as the nopacs.v1.TransferService implementation on
@@ -196,6 +251,7 @@ func RegisterTransferServiceHandler(server *connect.Server, svc TransferServiceH
 		connect.Method{Spec: transferServiceCreateTransferSpec(), Handler: adapter.createTransfer},
 		connect.Method{Spec: transferServiceGetTransferSpec(), Handler: adapter.getTransfer},
 		connect.Method{Spec: transferServiceListTransfersSpec(), Handler: adapter.listTransfers},
+		connect.Method{Spec: transferServiceGetTransferProvenanceSpec(), Handler: adapter.getTransferProvenance},
 	)
 }
 
@@ -212,6 +268,10 @@ func (UnimplementedTransferServiceHandler) GetTransfer(context.Context, *v1.GetT
 
 func (UnimplementedTransferServiceHandler) ListTransfers(context.Context, *v1.ListTransfersRequest) (*v1.ListTransfersResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.TransferService.ListTransfers is not implemented")
+}
+
+func (UnimplementedTransferServiceHandler) GetTransferProvenance(context.Context, *v1.GetTransferProvenanceRequest) (*v1.GetTransferProvenanceResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.TransferService.GetTransferProvenance is not implemented")
 }
 
 type transferServiceClient struct {
@@ -237,6 +297,14 @@ func (c *transferServiceClient) GetTransfer(ctx context.Context, req *v1.GetTran
 func (c *transferServiceClient) ListTransfers(ctx context.Context, req *v1.ListTransfersRequest) (*v1.ListTransfersResponse, error) {
 	var res v1.ListTransfersResponse
 	if err := c.client.CallUnary(ctx, transferServiceListTransfersSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *transferServiceClient) GetTransferProvenance(ctx context.Context, req *v1.GetTransferProvenanceRequest) (*v1.GetTransferProvenanceResponse, error) {
+	var res v1.GetTransferProvenanceResponse
+	if err := c.client.CallUnary(ctx, transferServiceGetTransferProvenanceSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -274,6 +342,18 @@ func (h transferServiceHandler) listTransfers(ctx context.Context, _ connect.Spe
 		return err
 	}
 	res, err := h.svc.ListTransfers(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h transferServiceHandler) getTransferProvenance(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetTransferProvenanceRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetTransferProvenance(ctx, &req)
 	if err != nil {
 		return err
 	}

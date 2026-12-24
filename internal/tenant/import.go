@@ -32,9 +32,14 @@ type ImportSkipCode string
 
 // The skip codes.
 const (
-	SkipNotPart10        ImportSkipCode = "not_part10"
-	SkipOutsideLayout    ImportSkipCode = "outside_layout"
-	SkipUnmappedStudy    ImportSkipCode = "unmapped_study"
+	SkipNotPart10     ImportSkipCode = "not_part10"
+	SkipOutsideLayout ImportSkipCode = "outside_layout"
+	SkipUnmappedStudy ImportSkipCode = "unmapped_study"
+	// SkipDirectoryTooWide is a directory once skipped whole for holding
+	// more names than import.max-dir-entries. A walk now reads a directory
+	// of any width a page at a time and records it no more; the code stays
+	// because rows written by earlier versions hold it, and a store and the
+	// contract still answer it.
 	SkipDirectoryTooWide ImportSkipCode = "directory_too_wide"
 	SkipUnreadable       ImportSkipCode = "unreadable"
 	SkipNotRegular       ImportSkipCode = "not_regular"
@@ -90,7 +95,7 @@ func (c ImportSkipCode) MayHideDICOM() bool {
 // system's text, which can repeat a path.
 const (
 	// ImportDetailMaxDirEntries names the setting a directory too wide
-	// passed.
+	// passed, on rows of SkipDirectoryTooWide written by earlier versions.
 	ImportDetailMaxDirEntries = "import.max-dir-entries"
 	// ImportDetailMaxFileBytes names the receiver's bound a file too large
 	// passed.

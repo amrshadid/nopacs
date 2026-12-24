@@ -35,7 +35,8 @@ type formField struct {
 	// marks or unmarks the one under the cursor (sel), and the value is the
 	// marked words joined by commas, empty for none. picked holds the marks,
 	// one for each choice; labels, when set, are what each choice is drawn as
-	// where its word alone says too little (a key's id and its holder).
+	// where its word alone says too little (a key's id and its holder). A
+	// single choice is drawn by its label too; its value stays the word.
 	multi  bool
 	picked []bool
 	labels []string
@@ -555,6 +556,9 @@ func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, a
 		} else if len(fld.choices) > 0 {
 			parts := make([]string, len(fld.choices))
 			for j, ch := range fld.choices {
+				if j < len(fld.labels) && fld.labels[j] != "" {
+					ch = fld.labels[j]
+				}
 				if j == fld.sel {
 					parts[j] = "[" + ch + "]"
 				} else {

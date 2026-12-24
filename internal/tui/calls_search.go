@@ -135,15 +135,15 @@ func searchColumns(level v1.SearchLevel) []column {
 func searchRows(r *v1.SearchResponse) []row {
 	var rows []row
 	for _, s := range r.GetPatients() {
-		rows = append(rows, row{cells: []string{s.GetLabel(), itoa(s.GetStudyCount()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), topicsText(s.GetTopics())}, ref: s})
+		rows = append(rows, row{cells: []string{s.GetLabel(), heldCount(s.GetStudyCount(), s.GetCountsWithheld()), heldCount(s.GetInstanceCount(), s.GetCountsWithheld()), heldSize(s.GetSizeBytes(), s.GetCountsWithheld()), topicsText(s.GetTopics())}, ref: s})
 	}
 	for _, s := range r.GetStudies() {
 		rows = append(rows, row{cells: []string{s.GetPatientLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()),
-			itoa(s.GetSeriesCount()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), topicsText(s.GetTopics())}, ref: s})
+			heldCount(s.GetSeriesCount(), s.GetCountsWithheld()), heldCount(s.GetInstanceCount(), s.GetCountsWithheld()), heldSize(s.GetSizeBytes(), s.GetCountsWithheld()), topicsText(s.GetTopics())}, ref: s})
 	}
 	for _, s := range r.GetSeries() {
 		rows = append(rows, row{cells: []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()),
-			seriesText(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), topicsText(s.GetTopics())}, ref: s})
+			seriesText(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), heldCount(s.GetInstanceCount(), s.GetCountsWithheld()), heldSize(s.GetSizeBytes(), s.GetCountsWithheld()), topicsText(s.GetTopics())}, ref: s})
 	}
 	for _, s := range r.GetInstances() {
 		number := "-"

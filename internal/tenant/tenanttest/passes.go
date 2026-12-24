@@ -36,6 +36,9 @@ func testRebuildClearsPasses(e *renv) {
 	e.wantPassEnded(tenant.PassFrames, true)
 	e.wantPassEnded(tenant.PassUpgrade, false)
 	e.ok("MarkPassEnded", e.p.MarkPassEnded(e.ctx, tenant.PassUpgrade, at(7)))
+	e.wantPassEnded(tenant.PassDefacing, false)
+	e.ok("MarkPassEnded", e.p.MarkPassEnded(e.ctx, tenant.PassDefacing, at(8)))
+	e.wantPassEnded(tenant.PassDefacing, true)
 	e.createRebuild("rb-1", tenant.RebuildReplace)
 	w := e.claimRebuild(at(10))
 	e.build(w, e.liveSeries(), 1000)
@@ -43,6 +46,7 @@ func testRebuildClearsPasses(e *renv) {
 	e.ok("ActivateCatalog", err)
 	e.wantPassEnded(tenant.PassFrames, false)
 	e.wantPassEnded(tenant.PassUpgrade, false)
+	e.wantPassEnded(tenant.PassDefacing, false)
 }
 
 // testSidecarsUnrecorded guards SidecarsUnrecorded: a series committed with

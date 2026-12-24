@@ -24,6 +24,11 @@ const (
 	reasonAddress     = "the database address did not open with this key file; is it the key file the tenant was created with?"
 	reasonNoDriver    = "this server has no driver for the database type "
 	reasonPanic       = "the database driver failed unexpectedly; the server's log has the details"
+	// reasonMigrating is the reason of a tenant whose migration is running.
+	reasonMigrating = "its database is being migrated to this version's schema"
+	// reasonMigrateDeadline is the reason of a tenant whose migration did
+	// not end within its bound; the migration was rolled back whole.
+	reasonMigrateDeadline = "its migration did not finish within the migration timeout and was rolled back; raise the timeout"
 )
 
 // addressContext is the context a tenant's address is sealed under (package
@@ -42,10 +47,37 @@ func AddressContext(id string) string { return addressContext(id) }
 // its database does now: it opens a tenant that has no store and pings one
 // that has. On a timer check (first false) a failed tenant is left alone,
 // since it waits for a person. The caller holds e.op.
-func (r *Registry) refresh(e *entry, first bool) {
-	if e.removed {
+func (r *Registry) refresh(e *entry, first bool) { r.refreshWith(e, first, false) }
+
+// refreshBackground is refresh for a tenant opened at the server's start or
+// found later: when its database answers, its migration runs on in a
+// goroutine of the registry, so the others are served and the server listens
+// while a large one runs. The caller holds e.op, releases it, and then calls
+// the function returned, which waits for the migration for as long as an
+// open may take: a tenant that migrates in that time is settled when the
+// server is up, and one that takes longer is shown upgrading.
+func (r *Registry) refreshBackground(e *entry) func() {
+	r.refreshWith(e, true, true)
+	done := e.migrateDone
+	if done == nil {
+		return func() {}
+	}
+	return func() {
+		timer := time.NewTimer(r.cfg.OpenTimeout)
+		defer timer.Stop()
+		select {
+		case <-done:
+		case <-timer.C:
+		case <-e.ctx.Done():
+		}
+	}
+}
+
+func (r *Registry) refreshWith(e *entry, first, background bool) {
+	if e.removed || e.migrating.Load() {
 		return
 	}
+	e.migrateDone = nil
 	if !first && e.view.Load().state == master.StateFailed {
 		return
 	}
@@ -59,7 +91,7 @@ func (r *Registry) refresh(e *entry, first bool) {
 		r.ping(e)
 		return
 	}
-	r.open(e, first)
+	r.open(e, first, background)
 }
 
 // stepError says which step of an open failed, which decides the kind a
@@ -80,7 +112,7 @@ func (s *stepError) Unwrap() error { return s.err }
 // follows. The caller holds e.op. On a first open the view shows upgrading
 // meanwhile; a retry keeps the state it had, so a tenant that stays down is
 // not shown changing on every round.
-func (r *Registry) open(e *entry, first bool) {
+func (r *Registry) open(e *entry, first, background bool) {
 	drv, ok := r.cfg.Drivers[e.driver]
 	if !ok {
 		e.lastKind = fault.Invalid
@@ -107,7 +139,7 @@ func (r *Registry) open(e *entry, first bool) {
 	if first {
 		e.view.Store(&view{state: master.StateUpgrading, since: r.cfg.Now()})
 	}
-	s, err := r.attempt(e, r.cfg.OpenTimeout, func(ctx context.Context) (tenant.Store, error) {
+	s, err := r.attempt(e, max(r.cfg.OpenTimeout, e.openBound), func(ctx context.Context) (tenant.Store, error) {
 		s, err := drv.Open(ctx, e.id, e.name, plain)
 		if err != nil {
 			return nil, &stepError{"open", err}
@@ -116,16 +148,72 @@ func (r *Registry) open(e *entry, first bool) {
 			_ = s.Close() // The ping failure is the one reported.
 			return nil, &stepError{"ping", err}
 		}
-		if err := s.Migrate(ctx); err != nil {
-			_ = s.Close() // The migration failure is the one reported.
-			return nil, &stepError{"migrate", err}
-		}
-		if err := r.ensureSecrets(ctx, e.id, s); err != nil {
-			_ = s.Close() // The failure to keep the key is the one reported.
-			return nil, &stepError{"secret", err}
-		}
 		return s, nil
 	})
+	if err == nil {
+		// The database answers, so the open is over and the upgrade begins
+		// under a bound of its own: a large tenant's migration may take
+		// longer than an open, and one cut short at the open's bound would
+		// be rolled back and begun again at every check without ever
+		// finishing. The tenant is shown upgrading, not unreachable, while
+		// it runs.
+		e.view.Store(&view{state: master.StateUpgrading, reason: reasonMigrating, since: r.cfg.Now()})
+		if background {
+			e.migrating.Store(true)
+			done := make(chan struct{})
+			e.migrateDone = done
+			r.goOwned("migrate", func() {
+				defer close(done)
+				r.migrateInBackground(e, s)
+			})
+			return
+		}
+		s, err = r.upgrade(e, s)
+	}
+	r.opened(e, s, err)
+}
+
+// migrateInBackground runs the migration of a store that answered, under the
+// tenant's lock and an opening slot, and settles the tenant as an open does.
+// The registry's close ends it through the entry's context, which rolls the
+// migration back.
+func (r *Registry) migrateInBackground(e *entry, s tenant.Store) {
+	if f := r.seams.migrateStarting; f != nil {
+		f()
+	}
+	e.op.Lock()
+	defer e.op.Unlock()
+	defer e.migrating.Store(false)
+	select {
+	case r.slots <- struct{}{}:
+	case <-e.ctx.Done():
+		_ = s.Close() // Nobody will use it.
+		return
+	}
+	defer func() { <-r.slots }()
+	if e.removed {
+		_ = s.Close() // The tenant went while it waited.
+		return
+	}
+	s, err := r.upgrade(e, s)
+	r.opened(e, s, err)
+}
+
+// opened settles the entry after its open and upgrade ended in s and err.
+func (r *Registry) opened(e *entry, s tenant.Store, err error) {
+	if err != nil && e.ctx.Err() != nil {
+		// The tenant was removed or the registry closed while it opened: the
+		// store is closed, and neither a failure nor a bound was reached.
+		return
+	}
+	if errors.Is(err, errMigrateDeadline) {
+		// Trying again at the next check would roll the same migration back
+		// at the same bound: it waits for a person to raise the bound.
+		e.lastKind = fault.Unavailable
+		r.logFailure(e, "migrate", err)
+		r.settle(e, master.StateFailed, reasonMigrateDeadline)
+		return
+	}
 	if err != nil {
 		// The state follows the driver's kind (a failed migration waits for
 		// a person); the kind a creation answers follows the API contract.
@@ -142,6 +230,44 @@ func (r *Registry) open(e *entry, first bool) {
 	e.lastCheck = r.cfg.Now()
 	r.fence(e)
 	r.settle(e, master.StateReady, "")
+}
+
+// upgrade migrates the store of e, which answered a ping, and keeps the
+// tenant's secrets, under Config.MigrateTimeout. It returns the store, or the
+// error of the step that failed with the store closed; errMigrateDeadline
+// when the bound passed first (the store is then closed by the goroutine that
+// still holds it, as attempt does for a late result).
+func (r *Registry) upgrade(e *entry, s tenant.Store) (tenant.Store, error) {
+	began := time.Now()
+	out, err := r.attempt(e, r.migrateTimeout(), func(ctx context.Context) (tenant.Store, error) {
+		if err := s.Migrate(ctx); err != nil {
+			_ = s.Close() // The migration failure is the one reported.
+			return nil, &stepError{"migrate", err}
+		}
+		if err := r.ensureSecrets(ctx, e.id, s); err != nil {
+			_ = s.Close() // The failure to keep the key is the one reported.
+			return nil, &stepError{"secret", err}
+		}
+		return s, nil
+	})
+	// The bound passed when attempt gave up, or when the migration ended with
+	// its own context's error as the bound passed (a driver may wrap it): in
+	// both the migration was cut by its bound, not failed by the database.
+	// A context ended by a removal or a shutdown is neither.
+	if err != nil && e.ctx.Err() == nil &&
+		(errors.Is(err, errDeadline) || errors.Is(err, context.DeadlineExceeded) || time.Since(began) >= r.migrateTimeout()) {
+		return nil, fault.Wrap(fault.Unavailable, errMigrateDeadline, reasonMigrateDeadline)
+	}
+	return out, err
+}
+
+// migrateTimeout is the bound of a tenant's migration: Config.MigrateTimeout,
+// or the open's when none is set.
+func (r *Registry) migrateTimeout() time.Duration {
+	if r.cfg.MigrateTimeout > 0 {
+		return r.cfg.MigrateTimeout
+	}
+	return r.cfg.OpenTimeout
 }
 
 // failureKind is the kind a creation that failed this way answers (the API
@@ -191,8 +317,15 @@ func (r *Registry) ping(e *entry) {
 // errDeadline is the cause of a driver call that outlived its deadline.
 var errDeadline = errors.New("deadline passed")
 
+// errMigrateDeadline is the cause of a migration that outlived its bound.
+var errMigrateDeadline = errors.New("migration deadline passed")
+
 // errPanic is the cause of a driver call that panicked.
 var errPanic = errors.New("the driver panicked")
+
+// cancelGrace is how long attempt waits, once the entry's own context has
+// ended, for a driver call to return before it leaves the call running.
+const cancelGrace = time.Second
 
 // attempt runs fn in a goroutine of its own under the entry's context and
 // timeout, and returns what it returned, or Unavailable when the deadline
@@ -241,6 +374,20 @@ func (r *Registry) attempt(e *entry, timeout time.Duration, fn func(ctx context.
 	case res := <-done:
 		return res.s, res.err
 	case <-ctx.Done():
+		if e.ctx.Err() != nil {
+			// A removal or a shutdown ended it, not the bound: a driver that
+			// honors its context returns at once and closes what it holds,
+			// so wait a moment for it, and the store is closed when this
+			// returns. One that does not is left running, as below.
+			select {
+			case res := <-done:
+				return res.s, res.err
+			case <-time.After(cancelGrace):
+			}
+		}
+	}
+	if r.seams.afterDone != nil {
+		r.seams.afterDone()
 	}
 	mu.Lock()
 	defer mu.Unlock()

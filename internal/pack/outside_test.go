@@ -96,6 +96,8 @@ func expectedListing(files []*testFile) []string {
 }
 
 func sortedLines(s string) []string {
+	// Python on Windows ends its printed lines with CRLF.
+	s = strings.ReplaceAll(s, "\r\n", "\n")
 	out := append([]string(nil), strings.Split(strings.TrimSpace(s), "\n")...)
 	sort.Strings(out)
 	return out

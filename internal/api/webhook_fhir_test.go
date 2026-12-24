@@ -13,6 +13,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // fhirToken is the bearer credential the tests give a FHIR server webhook.
@@ -153,4 +154,58 @@ func TestFHIRWebhookFields(t *testing.T) {
 			t.Errorf("the credential is in the %s's audit log", name)
 		}
 	}
+}
+
+// TestResumeRefusesAWebhookHeldForItsCredential guards ResumeWebhook for a
+// FHIR server webhook whose credential its tenant's import left out: the
+// resume is refused as FAILED_PRECONDITION with the reason and the way to
+// give the credential, recorded as failed in the tenant's log with that
+// reason, as every precondition is; the webhook stays
+// paused for that reason, and the deliveries are never told of a change,
+// so nothing is sent to the server. Once the credential is given again, it
+// is a person's pause, and resumes.
+func TestResumeRefusesAWebhookHeldForItsCredential(t *testing.T) {
+	t.Parallel()
+	f := newWebhookFixture(t)
+	const base = "https://hooks.lab.example/fhir"
+	fhirFmt, server := v1.WebhookFormat_WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY, v1.WebhookMode_WEBHOOK_MODE_FHIR_SERVER
+	if o := createFHIRWebhook("lab1", "fhir", base, fhirFmt, server, fhirToken)(f.as(f.lab1Admin)); o.err != nil {
+		t.Fatal(o.err)
+	}
+	holds, ok := f.pipelineOf("lab1").(tenant.WebhookCredentialHolds)
+	if !ok {
+		t.Fatal("the tenant database does not hold a webhook for its credential")
+	}
+	audit := master.AuditEntry{ID: "importheld0000000000000001", Time: f.now(), LocalUser: "test", Method: "Test", Outcome: master.OutcomeDone}
+	if _, err := holds.HoldWebhookCredential(ctx, "fhir", f.now(), audit); err != nil {
+		t.Fatal(err)
+	}
+	told := f.hooks.changes()
+	resume := func(c clients) outcome {
+		return call(c.webhooks.ResumeWebhook, &v1.ResumeWebhookRequest{Tenant: "lab1", Name: "fhir"})
+	}
+	f.run(t, []tcase{
+		{name: "held for its credential", as: f.lab1Admin, call: resume, code: connect.CodeFailedPrecondition, msg: "--credential-file",
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, object: "fhir"}},
+		{name: "still held", as: f.lab1Admin, call: getWebhook("fhir"), check: func(t *testing.T, o outcome) {
+			w := o.res.(*v1.GetWebhookResponse).GetWebhook()
+			if w.GetState() != v1.WebhookState_WEBHOOK_STATE_PAUSED || w.GetReason() != v1.WebhookReason_WEBHOOK_REASON_CREDENTIAL_LEFT_OUT {
+				t.Errorf("the webhook after the refused resume: %v", w)
+			}
+		}},
+	})
+	if n := f.hooks.changes(); n != told {
+		t.Errorf("the deliveries were told of %d changes by the refused resume", n-told)
+	}
+	f.run(t, []tcase{
+		{name: "the credential given again", as: f.lab1Admin, call: func(c clients) outcome {
+			return call(c.webhooks.UpdateWebhook, &v1.UpdateWebhookRequest{Tenant: "lab1", Webhook: &v1.Webhook{Name: "fhir", Credential: fhirToken},
+				UpdateMask: mask("credential")})
+		}},
+		{name: "resumed", as: f.lab1Admin, call: resume, check: func(t *testing.T, o outcome) {
+			if w := o.res.(*v1.ResumeWebhookResponse).GetWebhook(); w.GetState() != v1.WebhookState_WEBHOOK_STATE_ACTIVE {
+				t.Errorf("the webhook after its credential was given: %v", w)
+			}
+		}},
+	})
 }

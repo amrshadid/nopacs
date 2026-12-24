@@ -113,6 +113,49 @@ func (k Sending) HoldEarlierPatientLabels(ctx context.Context) (int64, error) {
 	return n, err
 }
 
+// rejectionDeleteLinks link, in order, the rejections whose deletes a
+// restore made from their records (the backup was taken between a note and
+// its deletes) to those deletes, where the deletes' prepares would have:
+// the note's own delete to its rejection, each instance's delete to the
+// target that names the instance, then each series' delete (that of the
+// last instance a series showed) to the targets of its series still not
+// linked. A target linked is settled by the next pass of its rejection as
+// its delete stands (SettleRejectionTargets): applied, undone or matched
+// again; left unlinked, it would be matched against a catalog whose
+// instance the delete hides, and end not_found while its instance stays
+// hidden. A delete abandoned hid nothing and links nothing.
+var rejectionDeleteLinks = []string{
+	`UPDATE rejections SET note_correction = (SELECT min(c.id) FROM corrections AS c WHERE c.rejection_id = rejections.id
+		AND c.kind = 'delete' AND c.level = 'instance' AND c.instance_uid = rejections.note_instance_uid AND c.state <> 'abandoned')
+	WHERE note_correction = '' AND EXISTS (SELECT 1 FROM corrections AS c WHERE c.rejection_id = rejections.id AND c.kind = 'delete'
+		AND c.level = 'instance' AND c.instance_uid = rejections.note_instance_uid AND c.state <> 'abandoned')`,
+	`UPDATE rejection_targets SET correction_id = (SELECT min(c.id) FROM corrections AS c WHERE c.rejection_id = rejection_targets.rejection_id
+		AND c.kind = 'delete' AND c.level = 'instance' AND c.instance_uid = rejection_targets.instance_uid AND c.state <> 'abandoned')
+	WHERE correction_id = '' AND outcome IN ('', 'pending') AND EXISTS (SELECT 1 FROM corrections AS c
+		WHERE c.rejection_id = rejection_targets.rejection_id AND c.kind = 'delete' AND c.level = 'instance'
+		AND c.instance_uid = rejection_targets.instance_uid AND c.state <> 'abandoned')`,
+	`UPDATE rejection_targets SET correction_id = (SELECT min(c.id) FROM corrections AS c JOIN correction_series AS s ON s.correction_id = c.id
+		WHERE c.rejection_id = rejection_targets.rejection_id AND c.kind = 'delete' AND c.level = 'series'
+		AND s.series_uid = rejection_targets.series_uid AND c.state <> 'abandoned')
+	WHERE correction_id = '' AND outcome IN ('', 'pending') AND EXISTS (SELECT 1 FROM corrections AS c
+		JOIN correction_series AS s ON s.correction_id = c.id WHERE c.rejection_id = rejection_targets.rejection_id AND c.kind = 'delete'
+		AND c.level = 'series' AND s.series_uid = rejection_targets.series_uid AND c.state <> 'abandoned')`,
+}
+
+// linkRestoredRejectionDeletes runs rejectionDeleteLinks in tx and answers
+// how many rows it changed.
+func linkRestoredRejectionDeletes(ctx context.Context, tx SendingTx) (int64, error) {
+	var n int64
+	for _, q := range rejectionDeleteLinks {
+		changed, err := tx.Exec(ctx, q)
+		if err != nil {
+			return n, err
+		}
+		n += changed
+	}
+	return n, nil
+}
+
 // EndRebuilds implements tenant.Restoring: each rebuild job not ended is
 // canceled as a cancel cancels it (cancelRebuildInTx), its unit left for a
 // worker that meets it ended, with its event.

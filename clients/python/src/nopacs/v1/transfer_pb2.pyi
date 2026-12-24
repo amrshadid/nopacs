@@ -142,3 +142,35 @@ class ListTransfersResponse(_message.Message):
     transfers: _containers.RepeatedCompositeFieldContainer[Transfer]
     next_page_token: str
     def __init__(self, transfers: _Optional[_Iterable[_Union[Transfer, _Mapping]]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
+
+class GetTransferProvenanceRequest(_message.Message):
+    __slots__ = ("tenant", "sop_instance_uids")
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    SOP_INSTANCE_UIDS_FIELD_NUMBER: _ClassVar[int]
+    tenant: str
+    sop_instance_uids: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, tenant: _Optional[str] = ..., sop_instance_uids: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class InstanceProvenance(_message.Message):
+    __slots__ = ("sop_instance_uid", "source_tenant_id", "patient_label", "study_label", "series_label", "revision", "job_id")
+    SOP_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
+    SOURCE_TENANT_ID_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
+    REVISION_FIELD_NUMBER: _ClassVar[int]
+    JOB_ID_FIELD_NUMBER: _ClassVar[int]
+    sop_instance_uid: str
+    source_tenant_id: str
+    patient_label: str
+    study_label: str
+    series_label: str
+    revision: int
+    job_id: str
+    def __init__(self, sop_instance_uid: _Optional[str] = ..., source_tenant_id: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., revision: _Optional[int] = ..., job_id: _Optional[str] = ...) -> None: ...
+
+class GetTransferProvenanceResponse(_message.Message):
+    __slots__ = ("provenance",)
+    PROVENANCE_FIELD_NUMBER: _ClassVar[int]
+    provenance: _containers.RepeatedCompositeFieldContainer[InstanceProvenance]
+    def __init__(self, provenance: _Optional[_Iterable[_Union[InstanceProvenance, _Mapping]]] = ...) -> None: ...

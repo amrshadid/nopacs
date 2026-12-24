@@ -117,6 +117,8 @@ type rig struct {
 	t    *testing.T
 	g    *mcpgate.Gateway
 	keys *secret.Keys
+	// path is the gateway's key file.
+	path string
 	srv  *httptest.Server
 	now  *clock
 	arch *archive
@@ -158,7 +160,7 @@ func newRig(t *testing.T, change func(*mcpgate.Config)) *rig {
 			r.logs.WriteString(s + "\n")
 		},
 	}
-	r.cfg, r.keys = cfg, keys
+	r.cfg, r.keys, r.path = cfg, keys, path
 	r.serve(change)
 	r.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) { (*r.h.Load()).ServeHTTP(w, req) })
 	r.srv.Start()

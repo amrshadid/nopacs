@@ -265,7 +265,7 @@ func (s nodeService) serveRetrieve(ctx context.Context, req *v1.RetrieveRequest)
 			return nil, c.failIn(d, st, err)
 		}
 		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
-		m := c.newJobViews(p, req.GetTenant()).message(ctx, out)
+		m := c.newJobViews(d, p, req.GetTenant()).message(ctx, out)
 		return &v1.RetrieveResponse{Job: m, Studies: m.GetRetrieve().GetStudies()}, nil
 	}
 	db, err := nodesOf(st)

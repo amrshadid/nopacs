@@ -24,6 +24,11 @@ const (
 	reasonUnavailable = "the tenant's database cannot be reached"
 )
 
+// ReasonUnavailable is the phrase of a file Refused because the tenant's
+// database could not be read to judge it: a temporary failure, the file let
+// go, which its sender sends again.
+const ReasonUnavailable = reasonUnavailable
+
 // Accept takes one file from a source. It answers Received only once the
 // file is whole and synced in the incoming area (incoming.Area.Land); the
 // file's row is written afterwards, in a batch, and a crash between the two
@@ -141,26 +146,46 @@ func (p *Pipeline) Accept(ctx context.Context, a Arrival) Outcome {
 		return out
 	}
 	l.quota, batched = ticket, true
-	return Outcome{Status: Received, Conflict: p.intake(ctx, l)}
+	return p.intake(ctx, l)
 }
 
 // intake checks a landed file and hands it to the batcher; a file whose check
 // could not decide (its header unreadable for now, the database down) waits
 // on the retry list. Either way the file is durable and owed. It returns
-// what the file's source asked to be told about it (Arrival.ReportConflict).
-func (p *Pipeline) intake(ctx context.Context, l landed) Conflict {
+// what the file's source tells its sender: Received, with what the source
+// asked to be told about it (Arrival.ReportConflict); Failed for a file a
+// receiver that joins results to archived studies refused to join
+// (ReasonJoinRefused), which is held with its bytes all the same, so the
+// sender learns now that the result is not in the study it names; or
+// Refused, the file let go, when the study it names could not be looked up
+// (joinUnavailable).
+func (p *Pipeline) intake(ctx context.Context, l landed) Outcome {
 	d, err := p.check(ctx, l)
+	var unavailable *joinUnavailable
+	if errors.As(err, &unavailable) {
+		// The study a result names could not be looked up: the sender is
+		// answered a temporary failure and sends the file again, rather
+		// than told Received of a file whose join was never judged and that
+		// a later check might hold. Nothing of it is kept.
+		p.log.Warn("a result's archived study could not be looked up; the file is refused for now", "reason", safe(err))
+		p.stats.Refused.Add(1)
+		l.quota.release()
+		return p.letGo(l, Outcome{Status: Refused, Reason: reasonUnavailable})
+	}
 	if err != nil {
 		p.log.Warn("a received file could not be checked yet; it is kept and checked again", "reason", safe(err))
 		p.batch.later(l)
-		return ConflictNone
+		return Outcome{Status: Received}
 	}
-	conflict := ConflictNone
+	out := Outcome{Status: Received}
 	if l.told.ReportConflict {
-		conflict = p.conflictOf(ctx, d)
+		out.Conflict = p.conflictOf(ctx, d)
+	}
+	if d.hold != nil && d.hold.Reason == tenant.QuarantineJoinRefused {
+		out = Outcome{Status: Failed, Reason: ReasonJoinRefused}
 	}
 	p.batch.submit(ctx, batchItem{l: l, d: d})
-	return conflict
+	return out
 }
 
 // conflictOf asks the catalog whether the tenant holds the SOP Instance UID

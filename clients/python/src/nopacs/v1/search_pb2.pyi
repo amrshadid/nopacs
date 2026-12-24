@@ -100,7 +100,7 @@ class SearchOrder(_message.Message):
     def __init__(self, field: _Optional[str] = ..., descending: _Optional[bool] = ...) -> None: ...
 
 class SearchResponse(_message.Message):
-    __slots__ = ("patients", "studies", "series", "next_page_token", "total_count", "total_is_lower_bound", "facet", "instances", "mask_notice", "total_fewer_than")
+    __slots__ = ("patients", "studies", "series", "next_page_token", "total_count", "total_is_lower_bound", "facet", "instances", "mask_notice", "total_fewer_than", "originals_may_be_omitted")
     PATIENTS_FIELD_NUMBER: _ClassVar[int]
     STUDIES_FIELD_NUMBER: _ClassVar[int]
     SERIES_FIELD_NUMBER: _ClassVar[int]
@@ -111,6 +111,7 @@ class SearchResponse(_message.Message):
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
     MASK_NOTICE_FIELD_NUMBER: _ClassVar[int]
     TOTAL_FEWER_THAN_FIELD_NUMBER: _ClassVar[int]
+    ORIGINALS_MAY_BE_OMITTED_FIELD_NUMBER: _ClassVar[int]
     patients: _containers.RepeatedCompositeFieldContainer[_catalog_pb2.Patient]
     studies: _containers.RepeatedCompositeFieldContainer[_catalog_pb2.Study]
     series: _containers.RepeatedCompositeFieldContainer[_catalog_pb2.Series]
@@ -121,7 +122,8 @@ class SearchResponse(_message.Message):
     instances: _containers.RepeatedCompositeFieldContainer[_catalog_pb2.SearchInstance]
     mask_notice: _catalog_pb2.MaskNotice
     total_fewer_than: int
-    def __init__(self, patients: _Optional[_Iterable[_Union[_catalog_pb2.Patient, _Mapping]]] = ..., studies: _Optional[_Iterable[_Union[_catalog_pb2.Study, _Mapping]]] = ..., series: _Optional[_Iterable[_Union[_catalog_pb2.Series, _Mapping]]] = ..., next_page_token: _Optional[str] = ..., total_count: _Optional[int] = ..., total_is_lower_bound: _Optional[bool] = ..., facet: _Optional[_Iterable[_Union[FacetValue, _Mapping]]] = ..., instances: _Optional[_Iterable[_Union[_catalog_pb2.SearchInstance, _Mapping]]] = ..., mask_notice: _Optional[_Union[_catalog_pb2.MaskNotice, _Mapping]] = ..., total_fewer_than: _Optional[int] = ...) -> None: ...
+    originals_may_be_omitted: bool
+    def __init__(self, patients: _Optional[_Iterable[_Union[_catalog_pb2.Patient, _Mapping]]] = ..., studies: _Optional[_Iterable[_Union[_catalog_pb2.Study, _Mapping]]] = ..., series: _Optional[_Iterable[_Union[_catalog_pb2.Series, _Mapping]]] = ..., next_page_token: _Optional[str] = ..., total_count: _Optional[int] = ..., total_is_lower_bound: _Optional[bool] = ..., facet: _Optional[_Iterable[_Union[FacetValue, _Mapping]]] = ..., instances: _Optional[_Iterable[_Union[_catalog_pb2.SearchInstance, _Mapping]]] = ..., mask_notice: _Optional[_Union[_catalog_pb2.MaskNotice, _Mapping]] = ..., total_fewer_than: _Optional[int] = ..., originals_may_be_omitted: _Optional[bool] = ...) -> None: ...
 
 class FacetValue(_message.Message):
     __slots__ = ("value", "count", "fewer_than")
@@ -150,7 +152,7 @@ class ListSearchAttributesResponse(_message.Message):
     def __init__(self, attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ..., catalog_fields: _Optional[_Iterable[_Union[SearchCatalogField, _Mapping]]] = ..., instance_attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ...) -> None: ...
 
 class SearchAttribute(_message.Message):
-    __slots__ = ("field", "ready", "series_skipped", "description", "kind", "example", "multi", "sortable", "aliases", "alias_level", "extra", "state")
+    __slots__ = ("field", "ready", "series_skipped", "description", "kind", "example", "multi", "sortable", "aliases", "alias_level", "extra", "state", "counts_withheld")
     FIELD_FIELD_NUMBER: _ClassVar[int]
     READY_FIELD_NUMBER: _ClassVar[int]
     SERIES_SKIPPED_FIELD_NUMBER: _ClassVar[int]
@@ -163,6 +165,7 @@ class SearchAttribute(_message.Message):
     ALIAS_LEVEL_FIELD_NUMBER: _ClassVar[int]
     EXTRA_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     field: str
     ready: bool
     series_skipped: int
@@ -175,7 +178,8 @@ class SearchAttribute(_message.Message):
     alias_level: str
     extra: bool
     state: str
-    def __init__(self, field: _Optional[str] = ..., ready: _Optional[bool] = ..., series_skipped: _Optional[int] = ..., description: _Optional[str] = ..., kind: _Optional[str] = ..., example: _Optional[str] = ..., multi: _Optional[bool] = ..., sortable: _Optional[bool] = ..., aliases: _Optional[_Iterable[str]] = ..., alias_level: _Optional[str] = ..., extra: _Optional[bool] = ..., state: _Optional[str] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, field: _Optional[str] = ..., ready: _Optional[bool] = ..., series_skipped: _Optional[int] = ..., description: _Optional[str] = ..., kind: _Optional[str] = ..., example: _Optional[str] = ..., multi: _Optional[bool] = ..., sortable: _Optional[bool] = ..., aliases: _Optional[_Iterable[str]] = ..., alias_level: _Optional[str] = ..., extra: _Optional[bool] = ..., state: _Optional[str] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class SearchCatalogField(_message.Message):
     __slots__ = ("field", "level", "description", "kind", "example", "sortable", "aliases")

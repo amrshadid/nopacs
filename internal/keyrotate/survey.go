@@ -13,10 +13,10 @@ import (
 	"github.com/amrshadid/nopacs/internal/backup"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/sealedplace"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -203,11 +203,11 @@ func open(keys *secret.Keys, tenantID string, v master.SealedValue) ([]byte, err
 // keyCheckVersion checks the installation's key check with keys and returns
 // the version that seals it.
 func keyCheckVersion(ctx context.Context, cfg Config, keys *secret.Keys) (uint32, error) {
-	check, err := cfg.Master.Setting(ctx, server.KeyCheckSetting)
+	check, err := cfg.Master.Setting(ctx, installation.KeyCheckSetting)
 	if err != nil {
 		return 0, err
 	}
-	if err := server.CheckKeyFile(keys, cfg.InstallationID, check); err != nil {
+	if err := installation.CheckKeyFile(keys, cfg.InstallationID, check); err != nil {
 		return 0, err
 	}
 	b, err := base64.StdEncoding.DecodeString(check)

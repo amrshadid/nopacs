@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,6 +11,7 @@ import { createNopacsClient } from "../src/node.js";
 import { JobState, type Job } from "../src/gen/nopacs/v1/job_pb.js";
 import { describe as describeJob, followJob, hasEnded, main } from "../examples/follow-job.js";
 import { findStorescu, STUDY } from "./archive.js";
+import { runExample, serverEnv } from "./examples.js";
 import { freePort, Server } from "./server.js";
 
 const TENANT = "sending";
@@ -152,7 +155,7 @@ describe.skipIf(!storescu || !storescp)("following a send job", () => {
 
   it("run as a program prints each step and ends zero; a target that is not one is refused", async () => {
     const lines: string[] = [];
-    const env = { NOPACS_URL: `http://${server.address}`, NOPACS_KEY: server.key };
+    const env = serverEnv(server.address, server.key);
     expect(await main([TENANT, "peer", patient], env, (l) => lines.push(l))).toBe(0);
     expect(lines[0]).toContain("queued");
     expect(lines.at(-1)).toContain("done");
@@ -160,8 +163,23 @@ describe.skipIf(!storescu || !storescp)("following a send job", () => {
     expect(lines.join("\n")).not.toContain(server.key);
 
     const refused: string[] = [];
-    expect(await main([TENANT, "peer", "sub//series"], env, (l) => refused.push(l))).toBe(2);
-    expect(refused[0]).toContain("usage:");
+    expect(await main([TENANT, "peer", "sub//series"], env, () => {}, (l) => refused.push(l))).toBe(2);
+    expect(refused[0]).toContain("usage: follow-job");
+  });
+
+  it("runs as a process, the compiled file prints each step and ends zero", async () => {
+    server.cli("sender", "set", TENANT, "peer", "--enabled");
+    const ran = await runExample(inject("examples"), "follow-job", [TENANT, "peer", patient], serverEnv(server.address, server.key));
+    expect(ran.code, ran.stderr).toBe(0);
+    const lines = ran.stdout.trim().split("\n");
+    expect(lines[0]!.split(" ")[1]).toBe("queued");
+    expect(lines.at(-1)!.split(" ")[1]).toBe("done");
+    expect(lines.at(-1)).toContain(`${STUDY.length} of ${STUDY.length} instances answered`);
+    expect(ran.stdout + ran.stderr).not.toContain(server.key);
+
+    const refused = await runExample(inject("examples"), "follow-job", [TENANT, "peer", "sub//series"], serverEnv(server.address, server.key));
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toContain("usage: follow-job");
   });
 
   it("says how far a job is in one line", () => {

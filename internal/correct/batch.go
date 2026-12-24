@@ -277,6 +277,15 @@ func (e *Engine) meetBatchTarget(ctx context.Context, r BatchRun, bj tenant.Dele
 	case err != nil:
 		return e.batchSkipOf(ctx, r.JobID, err)
 	}
+	// A token that made a delete already is answered that delete, whatever
+	// its state: two runners whose previews fall on one clock tick hold one
+	// token, and the second is answered the first's. Only a published one
+	// met the target; one still prepared waits for its runner, and one
+	// abandoned is made again at the next pass, from a new preview.
+	switch c.State {
+	case record.StatePrepared, record.StateAbandoned:
+		return "", "", errBatchWaiting
+	}
 	return tenant.BatchDeleted, c.ID, nil
 }
 

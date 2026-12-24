@@ -15,12 +15,12 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/backup"
 	"github.com/amrshadid/nopacs/internal/driver"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/testkit"
@@ -67,10 +67,10 @@ func backends(t *testing.T, fn func(t *testing.T, postgres bool)) {
 func newRig(t testing.TB, postgres bool, names ...string) *rig {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "data")
-	if err := server.EnsurePrivateDir(dir); err != nil {
+	if err := installation.EnsurePrivateDir(dir); err != nil {
 		t.Fatal(err)
 	}
-	if err := server.EnsurePrivateDir(filepath.Join(dir, driver.TenantsDir)); err != nil {
+	if err := installation.EnsurePrivateDir(filepath.Join(dir, driver.TenantsDir)); err != nil {
 		t.Fatal(err)
 	}
 	address := driver.SQLiteScheme + filepath.Join(dir, "master.db")
@@ -86,15 +86,15 @@ func newRig(t testing.TB, postgres bool, names ...string) *rig {
 	if err := secret.CreateKeyFile(filepath.Join(dir, "key")); err != nil {
 		t.Fatal(err)
 	}
-	if err := server.WriteInstallationID(dir, randid.ID()); err != nil {
+	if err := installation.WriteInstallationID(dir, randid.ID()); err != nil {
 		t.Fatal(err)
 	}
 	r := openRig(t, dir)
 	r.ok("migrating the master", r.cfg.Master.Migrate(r.ctx))
 	keys := r.keys()
-	check, err := server.SealKeyCheck(keys, r.cfg.InstallationID)
+	check, err := installation.SealKeyCheck(keys, r.cfg.InstallationID)
 	r.ok("sealing the key check", err)
-	r.ok("keeping the key check", r.cfg.Master.SetSetting(r.ctx, server.KeyCheckSetting, check, r.audit(), master.Server()))
+	r.ok("keeping the key check", r.cfg.Master.SetSetting(r.ctx, installation.KeyCheckSetting, check, r.audit(), master.Server()))
 	feed := r.cfg.Master.(tenant.InstallationFeed)
 	cursor, err := feed.EventCursor(r.ctx)
 	r.ok("the installation's cursor", err)
@@ -123,7 +123,7 @@ func openRig(t testing.TB, dir string) *rig {
 	r := &rig{t: t, ctx: context.Background(), tenants: map[string]master.Tenant{}}
 	address, err := os.ReadFile(filepath.Join(dir, addressFile)) //nolint:gosec // G304: the test's own directory.
 	r.ok("the master's address", err)
-	id, err := server.ReadInstallationID(dir)
+	id, err := installation.ReadInstallationID(dir)
 	r.ok("the installation's id", err)
 	m, err := driver.OpenMaster(r.ctx, string(address))
 	r.ok("opening the master", err)
@@ -259,9 +259,9 @@ func (r *rig) addSteps(keys *secret.Keys, st tenantStore, id string, first, n in
 func (r *rig) opensAll(skip ...string) {
 	r.t.Helper()
 	keys := r.keys()
-	check, err := r.cfg.Master.Setting(r.ctx, server.KeyCheckSetting)
+	check, err := r.cfg.Master.Setting(r.ctx, installation.KeyCheckSetting)
 	r.ok("reading the key check", err)
-	r.ok("the key check", server.CheckKeyFile(keys, r.cfg.InstallationID, check))
+	r.ok("the key check", installation.CheckKeyFile(keys, r.cfg.InstallationID, check))
 	same := func(what string, got []byte, err error, want string) {
 		r.t.Helper()
 		if err != nil || string(got) != want {
@@ -358,7 +358,7 @@ func (r *rig) snapshot() map[string]string {
 		r.withStore(keys, row.ID, func(st tenantStore) { collect(name, st) })
 	}
 	var err error
-	out["key-check"], err = r.cfg.Master.Setting(r.ctx, server.KeyCheckSetting)
+	out["key-check"], err = r.cfg.Master.Setting(r.ctx, installation.KeyCheckSetting)
 	r.ok("reading the key check", err)
 	b, err := os.ReadFile(r.cfg.KeyFile)
 	r.ok("reading the key file", err)

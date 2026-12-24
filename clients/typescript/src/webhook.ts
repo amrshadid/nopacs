@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /** The seconds a delivery's timestamp may differ from the clock, either way, unless the caller says otherwise. */

@@ -183,7 +183,15 @@ func (r *run) actSequence(c *target, a Action) (bool, error) {
 		r.record.Entries[c.entry].Changed = true
 		r.ops = append(r.ops, op{kind: opRemove, ds: c.ds, tag: c.tag})
 		return true, r.subtreeNeedlesAt(c)
-	case ActEmpty, ActDummy:
+	case ActDummy:
+		if r.en.content != nil && uint32(c.tag) == tagContentSequence {
+			// A report as a dummy of itself: each item by the basic column
+			// of PS3.15 Table E.3.4-1 (content.go).
+			r.record.Entries[c.entry].Reason += "; each content item a dummy of itself by PS3.15 Table E.3.4-1, an item it does not list removed but a container"
+			return false, r.walkSequence(c, true)
+		}
+		fallthrough
+	case ActEmpty:
 		r.record.Entries[c.entry].Changed = c.seq.Length() > 0
 		r.ops = append(r.ops, op{kind: opNoItems, ds: c.ds, tag: c.tag, vr: c.seqVR})
 		return false, r.subtreeNeedlesAt(c)
@@ -206,11 +214,34 @@ func (r *run) actSequence(c *target, a Action) (bool, error) {
 
 // keepSequence keeps a sequence and plans the changes inside its items. A
 // sequence that was held as UN bytes takes its parsed items, and VR SQ.
-func (r *run) keepSequence(c *target) error {
+func (r *run) keepSequence(c *target) error { return r.walkSequence(c, false) }
+
+// walkSequence is keepSequence, dummy set for a Content Sequence the basic
+// profile gives a dummy. The content items PS3.15 Table E.3.4-1 removes
+// leave the sequence, which then holds the others in their order.
+func (r *run) walkSequence(c *target, dummy bool) error {
 	if c.seqVR != "" {
 		r.ops = append(r.ops, op{kind: opSequence, ds: c.ds, tag: c.tag, seq: c.seq, vr: c.seqVR})
 	}
-	return r.items(c.seq, c.seqs, c.tag, c.path, c.sc)
+	removed, err := r.items(c.seq, c.seqs, c.tag, c.path, c.sc, dummy)
+	if err != nil || len(removed) == 0 {
+		return err
+	}
+	kept := make([]sequence.Item, 0, c.seq.Length()-len(removed))
+	for i, it := range c.seq.Items() {
+		if !slices.Contains(removed, i) {
+			kept = append(kept, it)
+		}
+	}
+	vr := c.seqVR
+	if vr == "" {
+		vr = c.elem.GetVR()
+	}
+	// The sequence's own entry is not marked changed: each item removed has
+	// an entry of its own, which a rewrite of an archived file removes alone
+	// (receive.TightenFile), never the whole sequence.
+	r.ops = append(r.ops, op{kind: opSequence, ds: c.ds, tag: c.tag, seq: sequence.NewFromItems(kept...), vr: vr})
+	return nil
 }
 
 // actKeep keeps an element, refusing a value it cannot judge: one of VR
@@ -382,7 +413,16 @@ func (r *run) actUID(c *target) error {
 	if err != nil {
 		return c.fail(CauseBadValue)
 	}
-	out, replaced := remapUIDValue(r.en.keys.UID, orig)
+	archived := r.archived
+	if len(c.seqs) == 0 && c.tag == tagSeriesInstanceUID {
+		// The file's own series is never one of the archive's: a result
+		// joined to its study is a new series of it (IHE RAD AI Results),
+		// never an instance added to a source series, so its Series
+		// Instance UID is remapped even when the archive holds the value,
+		// which stays as it is where the file names it as a reference.
+		archived = nil
+	}
+	out, replaced := remapUIDValue(r.en.keys.UID, orig, archived)
 	if len(replaced) == 0 {
 		return nil
 	}

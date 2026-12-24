@@ -310,8 +310,43 @@ const (
 	// Defacing is required for the series (DefaceMode REQUIRED) and could
 	// not be done; the detail names why in a fixed word (fit_too_poor,
 	// mask_outside_head, mask_in_brain, tilt, gap, partial_head, ...), or
-	// contours_reference_defaced for an RT Structure Set.
+	// contours_reference_defaced for an RT Structure Set drawn on a defaced
+	// series, contours_unreadable for one whose references cannot be checked,
+	// awaiting_referenced_series for one whose series is not archived yet,
+	// that series' Series Instance UID under series_instance_uid.
 	QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED QuarantineReason = 23
+	// The file was found at the server's start under the name it had while
+	// being written, on a system where a power loss can undo the rename made
+	// before its sender was answered (Windows). It may be a file its sender
+	// was told was kept, or one the sender never finished: a file cut
+	// between two elements reads as whole DICOM, so the server cannot tell
+	// the two apart and never archives it on its own. Its bytes are kept. A
+	// release runs it through the receiver's checks as a file just received,
+	// and holds it again for this reason, with the detail "cause"
+	// "no_pixel_data", when it is an image (it has Rows (0028,0010)) that
+	// holds no pixel data element: its pixels never arrived. A file cut
+	// between two other elements can still pass, so a person looks at it
+	// first, releases it when it is whole, and rejects it when it is cut
+	// short. A file held at start has no details, and its record names none
+	// of its UIDs, so that a release always checks it again.
+	QuarantineReason_QUARANTINE_REASON_LANDING_UNFINISHED QuarantineReason = 24
+	// The receiver joins results to archived studies (Receiver.join_archived)
+	// and refuses those it cannot join (join_unknown REFUSE), and this file
+	// is one: its sender was answered a failure, A900H (PS3.4 B.2.3; PS3.18
+	// Table I.2-2), when its header showed the cause, and its bytes are kept
+	// here for a person. The detail
+	// "cause" says why in a fixed word: study_unknown (its Study Instance UID
+	// is no study the tenant holds), study_as_received (the study holds
+	// something archived as received), instance_exists (its SOP Instance UID
+	// is an instance the tenant holds), too_many_uids (it holds more than
+	// 1000 UIDs), no_identity (the study keeps no patient identity to key
+	// the file's date shift by) or rejection_note (it is a rejection note,
+	// which is never joined). A cause found only once the whole file is read
+	// (too_many_uids, rejection_note, a study changed since its sender was
+	// answered) is held after the sender was told the file was received. A
+	// release files it as a new study, every UID remapped, as a receiver that
+	// does not join would.
+	QuarantineReason_QUARANTINE_REASON_JOIN_REFUSED QuarantineReason = 25
 )
 
 // Enum value maps for QuarantineReason.
@@ -341,6 +376,8 @@ var (
 		21: "QUARANTINE_REASON_RECORD_REFUSED",
 		22: "QUARANTINE_REASON_WAS_REJECTED",
 		23: "QUARANTINE_REASON_DEFACE_FAILED",
+		24: "QUARANTINE_REASON_LANDING_UNFINISHED",
+		25: "QUARANTINE_REASON_JOIN_REFUSED",
 	}
 	QuarantineReason_value = map[string]int32{
 		"QUARANTINE_REASON_UNSPECIFIED":            0,
@@ -367,6 +404,8 @@ var (
 		"QUARANTINE_REASON_RECORD_REFUSED":         21,
 		"QUARANTINE_REASON_WAS_REJECTED":           22,
 		"QUARANTINE_REASON_DEFACE_FAILED":          23,
+		"QUARANTINE_REASON_LANDING_UNFINISHED":     24,
+		"QUARANTINE_REASON_JOIN_REFUSED":           25,
 	}
 )
 
@@ -1618,9 +1657,26 @@ type ReleaseQuarantinedFileRequest struct {
 	// file that joins no reception keeps it through its new landing. The
 	// version is recorded with the record (QuarantinedFile.release_profile)
 	// and in the release's audit entry.
-	Profile       *ProfileVersionRef `protobuf:"bytes,7,opt,name=profile,proto3" json:"profile,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Profile *ProfileVersionRef `protobuf:"bytes,7,opt,name=profile,proto3" json:"profile,omitempty"`
+	// Archive the file as it came, its face kept, where defacing holds it: a
+	// file held QUARANTINE_REASON_DEFACE_FAILED (a short series where
+	// defacing is required, one the engine cannot deface, an RT Structure
+	// Set drawn on a defaced series) is released to be archived undefaced.
+	// Optional. When set, only an admin of the installation, with a key that
+	// is not masked, may ask it (permission denied otherwise, recorded as a
+	// refusal), since only they set the tenant's setting deface; reason is
+	// required; and a file held for another reason is a precondition
+	// failure. The reception the file joins keeps its SOP Instance UID and
+	// defaces none of the files so released; its other files are defaced as
+	// they would be, so a series of which only some files are released so is
+	// recorded partly defaced. Release each file of a series so to archive
+	// the series undefaced: the series is then recorded not defaced, with
+	// the reason released_undefaced. A file that joins no reception lands
+	// again, and defacing holds it again. The choice and its reason are
+	// recorded in the release's audit entry (details: undefaced).
+	ReleaseUndefaced bool `protobuf:"varint,8,opt,name=release_undefaced,json=releaseUndefaced,proto3" json:"release_undefaced,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ReleaseQuarantinedFileRequest) Reset() {
@@ -1700,6 +1756,13 @@ func (x *ReleaseQuarantinedFileRequest) GetProfile() *ProfileVersionRef {
 		return x.Profile
 	}
 	return nil
+}
+
+func (x *ReleaseQuarantinedFileRequest) GetReleaseUndefaced() bool {
+	if x != nil {
+		return x.ReleaseUndefaced
+	}
+	return false
 }
 
 // ReleaseQuarantinedFileResponse is the record after the release.
@@ -1958,7 +2021,7 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"\x04file\x18\x01 \x01(\v2\x1a.nopacs.v1.QuarantinedFileR\x04file\x12\x1f\n" +
 	"\vheader_json\x18\x02 \x01(\tR\n" +
 	"headerJson\x12(\n" +
-	"\x10header_too_large\x18\x03 \x01(\bR\x0eheaderTooLarge\"\xf9\x01\n" +
+	"\x10header_too_large\x18\x03 \x01(\bR\x0eheaderTooLarge\"\xa6\x02\n" +
 	"\x1dReleaseQuarantinedFileRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12*\n" +
@@ -1966,7 +2029,8 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"\breceiver\x18\x04 \x01(\tR\breceiver\x12\x16\n" +
 	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x18\n" +
 	"\astorage\x18\x06 \x01(\tR\astorage\x126\n" +
-	"\aprofile\x18\a \x01(\v2\x1c.nopacs.v1.ProfileVersionRefR\aprofile\"P\n" +
+	"\aprofile\x18\a \x01(\v2\x1c.nopacs.v1.ProfileVersionRefR\aprofile\x12+\n" +
+	"\x11release_undefaced\x18\b \x01(\bR\x10releaseUndefaced\"P\n" +
 	"\x1eReleaseQuarantinedFileResponse\x12.\n" +
 	"\x04file\x18\x01 \x01(\v2\x1a.nopacs.v1.QuarantinedFileR\x04file\"^\n" +
 	"\x1cRejectQuarantinedFileRequest\x12\x16\n" +
@@ -1978,7 +2042,7 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"\x12QuarantineDecision\x12#\n" +
 	"\x1fQUARANTINE_DECISION_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bQUARANTINE_DECISION_RELEASE\x10\x01\x12\x1e\n" +
-	"\x1aQUARANTINE_DECISION_REJECT\x10\x02*\x87\a\n" +
+	"\x1aQUARANTINE_DECISION_REJECT\x10\x02*\xd5\a\n" +
 	"\x10QuarantineReason\x12!\n" +
 	"\x1dQUARANTINE_REASON_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bQUARANTINE_REASON_NOT_DICOM\x10\x01\x12,\n" +
@@ -2004,7 +2068,9 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"!QUARANTINE_REASON_REPAIRS_DAMAGED\x10\x14\x12$\n" +
 	" QUARANTINE_REASON_RECORD_REFUSED\x10\x15\x12\"\n" +
 	"\x1eQUARANTINE_REASON_WAS_REJECTED\x10\x16\x12#\n" +
-	"\x1fQUARANTINE_REASON_DEFACE_FAILED\x10\x17*\x8c\x01\n" +
+	"\x1fQUARANTINE_REASON_DEFACE_FAILED\x10\x17\x12(\n" +
+	"$QUARANTINE_REASON_LANDING_UNFINISHED\x10\x18\x12\"\n" +
+	"\x1eQUARANTINE_REASON_JOIN_REFUSED\x10\x19*\x8c\x01\n" +
 	"\x0fQuarantineState\x12 \n" +
 	"\x1cQUARANTINE_STATE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15QUARANTINE_STATE_HELD\x10\x01\x12\x1d\n" +

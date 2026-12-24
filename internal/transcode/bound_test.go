@@ -24,7 +24,7 @@ import (
 // transcoding (checkedread.Slots.TakeDecode with Whole and ConvertFile):
 // eight goroutines each read a 12 MiB instance whole and re-encode it into
 // RLE, with places for two; at no moment are more than two held, and the
-// live heap, sampled every millisecond with a collection beforehand, never
+// live heap, sampled every few milliseconds with a collection beforehand, never
 // grows past sixteen times an instance for each place (a conversion to RLE
 // holds the stored file, the decoded samples, the coder's rows and its
 // output, about nine times the instance measured, twelve under the race detector), where the same eight with
@@ -58,8 +58,13 @@ func TestParallelTranscodesHoldNoMoreThanTheBound(t *testing.T) {
 			select {
 			case <-stop:
 				return
-			case <-time.After(time.Millisecond):
+			case <-time.After(5 * time.Millisecond):
 			}
+			// HeapAlloc counts the garbage of finished transcodes not yet
+			// collected, which on a loaded machine (the collector slower than
+			// the allocations) is several times what the transcodes hold. A
+			// collection first leaves only what is held live at that moment.
+			runtime.GC()
 			runtime.ReadMemStats(&m)
 			if m.HeapAlloc > peak.Load() {
 				peak.Store(m.HeapAlloc)

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { Code } from "@connectrpc/connect";
 import { createHash, type Hash } from "node:crypto";
 import { createReadStream } from "node:fs";

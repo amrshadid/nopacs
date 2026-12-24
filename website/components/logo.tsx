@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { useId } from 'react';
 
 // The mark: three stacked layers, the first whole. Its colors are the

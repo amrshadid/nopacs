@@ -30,7 +30,8 @@ var _ nopacsv1connect.MonitorServiceHandler = monitorService{}
 // a tenant whose database does not answer or is fenced, in the
 // installation's log (with the reason, for the first). A masked key's
 // counts of jobs in progress leave out the jobs hidden from it
-// (maskJobsInProgress).
+// (maskJobsInProgress), and while the tenant's mask is off its totals of
+// what the tenant holds are withheld (withholdStatusCounts).
 func (s monitorService) GetStatus(ctx context.Context, req *v1.GetStatusRequest) (*v1.GetStatusResponse, error) {
 	c := s.c
 	d, err := c.decision(ctx, nopacsv1connect.MonitorServiceGetStatusProcedure)
@@ -57,6 +58,7 @@ func (s monitorService) GetStatus(ctx context.Context, req *v1.GetStatusRequest)
 			ts := c.tenantStatus(ctx, t.Name, st)
 			if d.Masked() {
 				c.maskJobsInProgress(ctx, st, ts)
+				c.withholdStatusCounts(ctx, st, ts)
 			}
 			out.Tenants = append(out.Tenants, ts)
 		}
@@ -78,6 +80,7 @@ func (s monitorService) GetStatus(ctx context.Context, req *v1.GetStatusRequest)
 		ts := c.tenantStatus(ctx, scope.Tenant, st)
 		if d.Masked() {
 			c.maskJobsInProgress(ctx, st, ts)
+			c.withholdStatusCounts(ctx, st, ts)
 		}
 		out.Tenants = []*v1.TenantStatus{ts}
 		out.Time = timestamp(c.now())
@@ -85,7 +88,11 @@ func (s monitorService) GetStatus(ctx context.Context, req *v1.GetStatusRequest)
 	case fault.KindOf(err) == fault.Unavailable:
 		// The tenant is there and its database does not answer: its status
 		// is what the server holds, recorded where a log can be written.
-		out.Tenants = []*v1.TenantStatus{c.tenantStatus(ctx, scope.Tenant, nil)}
+		ts := c.tenantStatus(ctx, scope.Tenant, nil)
+		if d.Masked() {
+			c.withholdStatusCounts(ctx, nil, ts)
+		}
+		out.Tenants = []*v1.TenantStatus{ts}
 		out.Time = timestamp(c.now())
 		c.record(d, nil, master.OutcomeDone, "", access.Facts{TenantName: scope.Tenant,
 			Details: map[string]string{detailScope: scope.String(), access.DetailRerouted: reroutedValue}})

@@ -25,18 +25,20 @@ DATASET_MEMBER_STATE_WITHDRAWN: DatasetMemberState
 DATASET_MEMBER_STATE_OFFLINE: DatasetMemberState
 
 class CreateDatasetRequest(_message.Message):
-    __slots__ = ("tenant", "description", "search", "level", "uids")
+    __slots__ = ("tenant", "description", "search", "level", "uids", "idempotency_key")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     SEARCH_FIELD_NUMBER: _ClassVar[int]
     LEVEL_FIELD_NUMBER: _ClassVar[int]
     UIDS_FIELD_NUMBER: _ClassVar[int]
+    IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     description: str
     search: str
     level: _search_pb2.SearchLevel
     uids: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, tenant: _Optional[str] = ..., description: _Optional[str] = ..., search: _Optional[str] = ..., level: _Optional[_Union[_search_pb2.SearchLevel, str]] = ..., uids: _Optional[_Iterable[str]] = ...) -> None: ...
+    idempotency_key: str
+    def __init__(self, tenant: _Optional[str] = ..., description: _Optional[str] = ..., search: _Optional[str] = ..., level: _Optional[_Union[_search_pb2.SearchLevel, str]] = ..., uids: _Optional[_Iterable[str]] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
 
 class CreateDatasetResponse(_message.Message):
     __slots__ = ("dataset",)

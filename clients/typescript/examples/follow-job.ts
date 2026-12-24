@@ -1,23 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Create a send job and follow its events until it ends.
  *
  * Sends a patient (or a study or a series of it) of a tenant to one of the
- * tenant's senders, then reads the tenant's event feed and reports each change
- * of state and each report of progress of that job, until the job is done,
- * partial, failed or canceled.
+ * tenant's senders, then follows the tenant's event feed and prints a line for
+ * each change of state and each report of progress of that job, until the job
+ * is done, partial, failed or canceled. Exit status 0 when it is done, 1 when
+ * it ended any other way, 2 for a wrong argument.
  *
- *     NOPACS_URL=http://127.0.0.1:8443 NOPACS_KEY=nopacs_... \
- *       node follow-job.js lab1 pacs pat-0017
+ *     NOPACS_SERVER=https://nopacs.example.org:8443 NOPACS_KEY=nopacs_... \
+ *         node follow-job.js lab1 pacs pat-0017
  *
- * The key needs the operator role on the tenant. In your own project import
- * the client from "nopacs/node".
+ * The server, the key and the authorities come from the variables the command
+ * line reads: NOPACS_SERVER is the server's URL (an http:// URL means no TLS,
+ * which is accepted only for an address on this machine), NOPACS_KEY the API
+ * key and NOPACS_CA_FILE a PEM file of authorities to trust, for a server with a
+ * private certificate. The key needs the operator role on the tenant. In your
+ * own project import the client from "nopacs/node".
  */
+import { realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
 import { JobState, type Job } from "../src/gen/nopacs/v1/job_pb.js";
 import { EventType } from "../src/gen/nopacs/v1/monitor_pb.js";
-import { Code, NopacsError, createNopacsClient } from "../src/node.js";
-
-/** How long to wait before following the feed again after a stream ended without the job ending. */
-const PAUSE_MS = 1000;
+import { EventsLostError, clientFromEnv, type NopacsClients } from "../src/node.js";
 
 /** The states a job never leaves. */
 const ENDED = new Set<JobState>([JobState.DONE, JobState.PARTIAL, JobState.FAILED, JobState.CANCELED]);
@@ -32,6 +39,11 @@ export interface FollowOptions {
   patient: string;
   study?: string;
   series?: string;
+  /**
+   * Seconds each stream may stay open, for a caller that must stop waiting on
+   * one; the feed is then followed on from the same cursor.
+   */
+  deadline?: number;
   /** Aborting it stops the following; the job goes on. */
   signal?: AbortSignal;
 }
@@ -46,20 +58,27 @@ export function describe(job: Job): string {
   );
 }
 
+/** The feed's position now: what a stream started from it reads after. */
+async function position(client: NopacsClients, tenant: string): Promise<string> {
+  const status = await client.monitor.getStatus({ scope: { kind: { case: "tenant", value: tenant } } });
+  return status.tenants[0]?.eventCursor ?? "";
+}
+
 /**
  * Makes a send job and yields it as it was made, then at each event of the
  * feed that concerns it, the last time as it ended.
  *
  * The feed's position is taken before the job is made, so no event of the job
- * is missed; an event of another job is passed over. A stream the server ends,
- * cleanly or as UNAVAILABLE as it does when the stream's deadline passes, is
- * followed again from the last event seen.
+ * is missed; an event of another job is passed over. `client.followEvents`
+ * opens the feed again from its last cursor when the connection drops (the
+ * server applies no deadline to a stream), so nothing here counts streams.
+ * `deadline` bounds each stream, in seconds, for a caller that must stop
+ * waiting on one; the feed is then followed on from the same cursor. When the
+ * feed's history is lost (`EventsLostError`) the job is read again, which is
+ * the only source of its state then.
  */
-export async function* followJob(client: ReturnType<typeof createNopacsClient>, o: FollowOptions): AsyncGenerator<Job> {
-  const scope = { kind: { case: "tenant", value: o.tenant } } as const;
-  const status = await client.monitor.getStatus({ scope });
-  let cursor = status.tenants[0]?.eventCursor ?? "";
-
+export async function* followJob(client: NopacsClients, o: FollowOptions): AsyncGenerator<Job> {
+  let cursor = await position(client, o.tenant);
   const { job: made } = await client.jobs.createJob({
     tenant: o.tenant,
     kind: { case: "send", value: { sender: o.sender, patientLabel: o.patient, studyLabel: o.study ?? "", seriesLabel: o.series ?? "" } },
@@ -68,21 +87,17 @@ export async function* followJob(client: ReturnType<typeof createNopacsClient>, 
   yield job;
 
   while (!hasEnded(job)) {
-    const stream = client.monitor.watch(
-      { scope, cursor, types: [EventType.JOB_STEP, EventType.JOB_PROGRESS] },
-      { signal: o.signal },
-    );
     try {
-      for await (const message of stream) {
-        if (message.kind.case === "keepAlive") {
-          // The position past events the filter left out.
-          cursor = message.kind.value.cursor || cursor;
-          continue;
-        }
-        if (message.kind.case !== "event") continue;
-        const event = message.kind.value;
-        cursor = event.cursor;
-        const p = event.payload;
+      const feed = client.followEvents({
+        tenant: o.tenant,
+        types: [EventType.JOB_STEP, EventType.JOB_PROGRESS],
+        cursor,
+        streamTimeout: o.deadline,
+        signal: o.signal,
+      });
+      for await (const followed of feed) {
+        cursor = followed.cursor;
+        const p = followed.event.payload;
         if (p.case === "jobStep" && p.value.job === made!.id) {
           job = { ...made!, state: p.value.state, counts: p.value.counts, reason: p.value.reason };
         } else if (p.case === "jobProgress" && p.value.job === made!.id) {
@@ -94,35 +109,48 @@ export async function* followJob(client: ReturnType<typeof createNopacsClient>, 
         if (hasEnded(job)) return;
       }
     } catch (err) {
-      // The server ends a stream at any time, and at the latest when its
-      // deadline passes (30 seconds unless the call sets one), answering
-      // UNAVAILABLE ("the stream ended; resume from its last cursors"); a
-      // connection that dropped is UNAVAILABLE too. Both are followed on from
-      // the last cursor. Any other failure, or the caller's own abort, is the
-      // caller's to see.
-      if (o.signal?.aborted || !(err instanceof NopacsError) || err.code !== Code.Unavailable) throw err;
+      if (!(err instanceof EventsLostError)) throw err;
+      // Events were lost: the job itself says where it is. The position is
+      // taken first, so an event after the read is not missed.
+      cursor = await position(client, o.tenant);
+      job = (await client.jobs.getJob({ tenant: o.tenant, id: made!.id })).job!;
+      yield job;
     }
-    // The stream ended without the job ending: read the job, which may have
-    // ended in an event the stream did not carry, and follow on.
-    job = (await client.jobs.getJob({ tenant: o.tenant, id: made!.id })).job!;
-    // A pause, so a server that ends streams at once is not asked in a tight loop.
-    if (!hasEnded(job)) await new Promise((r) => setTimeout(r, PAUSE_MS));
   }
 }
 
+const USAGE = "usage: follow-job <tenant> <sender> <patient>[/<study>[/<series>]]";
+
 /** Runs the example from the command line: tenant, sender, patient[/study[/series]]. */
-export async function main(argv: string[], env: NodeJS.ProcessEnv, out: (line: string) => void): Promise<number> {
+export async function main(
+  argv: string[],
+  env: NodeJS.ProcessEnv,
+  out: (line: string) => void,
+  err: (line: string) => void = console.error,
+): Promise<number> {
   const [tenant, sender, target] = argv;
   const parts = (target ?? "").split("/");
   if (argv.length !== 3 || parts.length > 3 || parts.includes("")) {
-    out("usage: follow-job <tenant> <sender> <patient>[/<study>[/<series>]]");
+    err(USAGE);
     return 2;
   }
-  const client = createNopacsClient({ baseUrl: env.NOPACS_URL!, key: env.NOPACS_KEY! });
+  let client;
+  try {
+    client = clientFromEnv(env);
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e;
+    err(e.message);
+    return 2;
+  }
   let last: Job | undefined;
   for await (const job of followJob(client, { tenant: tenant!, sender: sender!, patient: parts[0]!, study: parts[1], series: parts[2] })) {
     last = job;
     out(`${job.id} ${describe(job)}`);
   }
   return last?.state === JobState.DONE ? 0 : 1;
+}
+
+// Run when this file is the program, not when a test or an application imports it.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  process.exitCode = await main(process.argv.slice(2), process.env, console.log);
 }

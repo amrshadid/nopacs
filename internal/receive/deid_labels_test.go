@@ -21,6 +21,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // The Clinical Trial Subject ID (PS3.3 C.7.1.3) and Clinical Trial Time
@@ -55,7 +56,7 @@ func dcmdumpValue(t *testing.T, file []byte, at string) string {
 		tool = filepath.Join(d, "dcmdump")
 	}
 	if _, err := exec.LookPath(tool); err != nil {
-		t.Skip("dcmtk's dcmdump is not installed; set NOPACS_DCMTK")
+		testkit.NoDcmtk(t, "dcmtk's dcmdump is not installed; set NOPACS_DCMTK")
 	}
 	path := filepath.Join(t.TempDir(), "archived.dcm")
 	if err := os.WriteFile(path, file, 0o600); err != nil {

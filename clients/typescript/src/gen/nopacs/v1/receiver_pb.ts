@@ -24,7 +24,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/receiver.proto.
  */
 export const file_nopacs_v1_receiver: GenFile = /*@__PURE__*/
-  fileDesc("Chhub3BhY3MvdjEvcmVjZWl2ZXIucHJvdG8SCW5vcGFjcy52MSLnBgoIUmVjZWl2ZXISDAoEbmFtZRgBIAEoCRIpCgVkaW1zZRgCIAEoCzIYLm5vcGFjcy52MS5EaW1zZVJlY2VpdmVySAASJwoEc3RvdxgMIAEoCzIXLm5vcGFjcy52MS5TdG93UmVjZWl2ZXJIABItCghpbXBvcnRlchgRIAEoCzIZLm5vcGFjcy52MS5JbXBvcnRSZWNlaXZlckgAEiUKA2pvYhgUIAEoCzIWLm5vcGFjcy52MS5Kb2JSZWNlaXZlckgAEg8KB2VuYWJsZWQYAyABKAgSDwoHc3RvcmFnZRgEIAEoCRIlCgZuYW1pbmcYBSABKAsyFS5ub3BhY3MudjEuTmFtaW5nUnVsZRIRCgluYW1lc3BhY2UYEiABKAkSLwoMcXVpZXRfcGVyaW9kGAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjAKDW1heF9vcGVuX3RpbWUYByABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SFgoObWF4X2ZpbGVfYnl0ZXMYCCABKAMSKQoGaGVhbHRoGAkgASgLMhkubm9wYWNzLnYxLlJlY2VpdmVySGVhbHRoEjAKDnJlZnVzZWRfbGF0ZWx5GBYgASgLMhgubm9wYWNzLnYxLlJlZnVzZWRDYWxsZXISLwoLY3JlYXRlX3RpbWUYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGBUgASgJEhIKCmZvcndhcmRfdG8YDSADKAkSLAoLYXNfcmVjZWl2ZWQYDiABKAsyFS5ub3BhY3MudjEuQXNSZWNlaXZlZEgBEi8KB3Byb2ZpbGUYDyABKAsyHC5ub3BhY3MudjEuUHJvZmlsZVZlcnNpb25SZWZIARIvCgdyb3V0aW5nGBAgASgLMhoubm9wYWNzLnYxLlJlY2VpdmVyUm91dGluZ0ICGAESGAoQcnVsZV9zZXRfdmVyc2lvbhgTIAEoBRIlCgZkZWZhY2UYFyABKA4yFS5ub3BhY3MudjEuRGVmYWNlTW9kZUIGCgR0eXBlQhIKEGRlaWRlbnRpZmljYXRpb24iVQoPUmVjZWl2ZXJSb3V0aW5nEiAKBnJvdXRlcxgBIAMoCzIQLm5vcGFjcy52MS5Sb3V0ZRIcChRxdWFyYW50aW5lX3VubWF0Y2hlZBgCIAEoCDoCGAEi4AEKBVJvdXRlEgwKBG5hbWUYASABKAkSLwoKY29uZGl0aW9ucxgCIAMoCzIbLm5vcGFjcy52MS5Qcm9maWxlQ29uZGl0aW9uEg8KB3N0b3JhZ2UYAyABKAkSLQoHcHJvZmlsZRgEIAEoCzIcLm5vcGFjcy52MS5Qcm9maWxlVmVyc2lvblJlZhItCgpmb3J3YXJkX3RvGAUgASgLMhkubm9wYWNzLnYxLlJvdXRlRm9yd2FyZFRvEiUKBmRlZmFjZRgGIAEoDjIVLm5vcGFjcy52MS5EZWZhY2VNb2RlOgIYASIlCg5Sb3V0ZUZvcndhcmRUbxIPCgdzZW5kZXJzGAEgAygJOgIYASIMCgpBc1JlY2VpdmVkIjIKEVByb2ZpbGVWZXJzaW9uUmVmEgwKBG5hbWUYASABKAkSDwoHdmVyc2lvbhgCIAEoBSK0AwoNRGltc2VSZWNlaXZlchIMCgRwb3J0GAEgASgFEhQKDGJpbmRfYWRkcmVzcxgCIAEoCRIQCghhZV90aXRsZRgDIAEoCRI0Cg9hbGxvd2VkX2NhbGxlcnMYBCABKAsyGS5ub3BhY3MudjEuQWxsb3dlZENhbGxlcnNIABIUCgphbnlfY2FsbGVyGAUgASgISAASIwoDdGxzGAYgASgLMhYubm9wYWNzLnYxLlJlY2VpdmVyVGxzEhMKC3NvcF9jbGFzc2VzGAcgAygJEhkKEXRyYW5zZmVyX3N5bnRheGVzGAggAygJEjAKDnF1ZXJ5X3JldHJpZXZlGAkgASgLMhgubm9wYWNzLnYxLlF1ZXJ5UmV0cmlldmUSMAoKY29tbWl0bWVudBgKIAEoCzIcLm5vcGFjcy52MS5TdG9yYWdlQ29tbWl0bWVudBItCgh3b3JrbGlzdBgLIAEoCzIbLm5vcGFjcy52MS5Nb2RhbGl0eVdvcmtsaXN0Ei4KCnJlamVjdGlvbnMYDCABKAsyGi5ub3BhY3MudjEuUmVqZWN0aW9uUG9saWN5QgkKB2NhbGxlcnMibwoQTW9kYWxpdHlXb3JrbGlzdBIMCgRmaW5kGAEgASgIEgwKBG1wcHMYAiABKAgSKgoHY2FsbGVycxgDIAMoCzIZLm5vcGFjcy52MS5Xb3JrbGlzdENhbGxlchITCgtyZXF1aXJlX3RscxgEIAEoCCJHCg5Xb3JrbGlzdENhbGxlchIjCgRydWxlGAEgASgLMhUubm9wYWNzLnYxLkNhbGxlclJ1bGUSEAoIc3RhdGlvbnMYAiADKAkiogEKEVN0b3JhZ2VDb21taXRtZW50EiYKB2NhbGxlcnMYASADKAsyFS5ub3BhY3MudjEuQ2FsbGVyUnVsZRITCgtyZXF1aXJlX3RscxgCIAEoCBIUCgxkZXN0aW5hdGlvbnMYAyADKAkSJwoEd2FpdBgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIRCglwcm90ZWN0ZWQYBSABKAgi+AEKDVF1ZXJ5UmV0cmlldmUSDAoEZmluZBgBIAEoCBIMCgRtb3ZlGAIgASgIEgsKA2dldBgDIAEoCBIUCgxwYXRpZW50X3Jvb3QYBCABKAgSEgoKc3R1ZHlfcm9vdBgFIAEoCBImCgdjYWxsZXJzGAYgAygLMhUubm9wYWNzLnYxLkNhbGxlclJ1bGUSFAoMZGVzdGluYXRpb25zGAcgAygJEhgKEGFsbG93X2lkZW50aWZpZWQYCCABKAgSEwoLcmVxdWlyZV90bHMYCSABKAgSJwoJdHJhbnNjb2RlGAogASgOMhQubm9wYWNzLnYxLlRyYW5zY29kZSJqCgxTdG93UmVjZWl2ZXISDwoHa2V5X2lkcxgBIAMoCRIZChFtYXhfcmVxdWVzdF9ieXRlcxgCIAEoAxIuCgpyZWplY3Rpb25zGAMgASgLMhoubm9wYWNzLnYxLlJlamVjdGlvblBvbGljeSLlAQoOSW1wb3J0UmVjZWl2ZXISDAoEcm9vdBgBIAEoCRInCgZsYXlvdXQYAiABKA4yFy5ub3BhY3MudjEuSW1wb3J0TGF5b3V0EhQKDHBhdGhfcGF0dGVybhgDIAEoCRISCgp1bml0X2RlcHRoGAQgASgFEhUKCG1hcF9maWxlGAUgASgJQgOAAQESFwoPbWFwX2tleV9jb2x1bW5zGAYgAygJEhgKEG1hcF92YWx1ZV9jb2x1bW4YByABKAkSFQoNbWFwX2tleV9wYXJ0cxgIIAMoCRIRCgltYXBfZ2l2ZXMYCSABKAkiNgoOQWxsb3dlZENhbGxlcnMSJAoFcnVsZXMYASADKAsyFS5ub3BhY3MudjEuQ2FsbGVyUnVsZSJZCgpDYWxsZXJSdWxlEhgKEGNhbGxpbmdfYWVfdGl0bGUYASABKAkSFQoNYWRkcmVzc19yYW5nZRgCIAEoCRIaChJjZXJ0aWZpY2F0ZV9zaGEyNTYYAyABKAkiWQoLUmVjZWl2ZXJUbHMSGAoQY2VydGlmaWNhdGVfZmlsZRgBIAEoCRIYChBwcml2YXRlX2tleV9maWxlGAIgASgJEhYKDmNsaWVudF9jYV9maWxlGAMgASgJIosBCgpOYW1pbmdSdWxlEg8KB3BhdGllbnQYASABKAkSDQoFc3R1ZHkYAiABKAkSDgoGc2VyaWVzGAMgASgJEi4KCmV4dHJhY3RvcnMYBSADKAsyGi5ub3BhY3MudjEuTmFtaW5nRXh0cmFjdG9yEg4KBnByZXNldBgGIAEoCUoECAQQBVIHcGF0dGVybiJHCg9OYW1pbmdFeHRyYWN0b3ISEQoJYXR0cmlidXRlGAEgASgJEg8KB3BhdHRlcm4YAiABKAkSEAoIb3B0aW9uYWwYAyABKAgiVgoMTmFtaW5nUHJlc2V0EgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSIwoEcnVsZRgDIAEoCzIVLm5vcGFjcy52MS5OYW1pbmdSdWxlIioKGExpc3ROYW1pbmdQcmVzZXRzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkiRQoZTGlzdE5hbWluZ1ByZXNldHNSZXNwb25zZRIoCgdwcmVzZXRzGAEgAygLMhcubm9wYWNzLnYxLk5hbWluZ1ByZXNldCKbAQoRVGVzdE5hbWluZ1JlcXVlc3QSDgoGdGVuYW50GAUgASgJEhAKCHJlY2VpdmVyGAEgASgJEiUKBm5hbWluZxgCIAEoCzIVLm5vcGFjcy52MS5OYW1pbmdSdWxlEigKB3NhbXBsZXMYAyADKAsyFy5ub3BhY3MudjEuTmFtaW5nU2FtcGxlEhMKC3Nob3dfdmFsdWVzGAQgASgIIncKDE5hbWluZ1NhbXBsZRI4CgZ2YWx1ZXMYASADKAsyIy5ub3BhY3MudjEuTmFtaW5nU2FtcGxlLlZhbHVlc0VudHJ5QgOAAQEaLQoLVmFsdWVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASI+ChJUZXN0TmFtaW5nUmVzcG9uc2USKAoHcmVzdWx0cxgBIAMoCzIXLm5vcGFjcy52MS5OYW1pbmdSZXN1bHQiggIKDE5hbWluZ1Jlc3VsdBIaCg1wYXRpZW50X2xhYmVsGAEgASgJQgOAAQESGAoLc3R1ZHlfbGFiZWwYAiABKAlCA4ABARIZCgxzZXJpZXNfbGFiZWwYAyABKAlCA4ABARITCgtmYXVsdF9sYWJlbBgEIAEoCRIXCg9mYXVsdF9hdHRyaWJ1dGUYBSABKAkSDQoFZmF1bHQYBiABKAkSNgoFcGFydHMYByADKAsyIi5ub3BhY3MudjEuTmFtaW5nUmVzdWx0LlBhcnRzRW50cnlCA4ABARosCgpQYXJ0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiZwoLTmFtaW5nRmF1bHQSDQoFZmllbGQYASABKAkSDQoFaW5kZXgYAiABKAUSEwoGb2Zmc2V0GAMgASgFSACIAQESDQoFZmF1bHQYBCABKAkSCwoDZml4GAUgASgJQgkKB19vZmZzZXQimAEKDVJlZnVzZWRDYWxsZXISGAoQY2FsbGluZ19hZV90aXRsZRgBIAEoCRIPCgdhZGRyZXNzGAIgASgJEg0KBWNvdW50GAMgASgDEi0KCWxhc3RfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFdG90YWwYBSABKAMSDwoHc2VydmljZRgGIAEoCSKoAQoOUmVjZWl2ZXJIZWFsdGgSJwoFc3RhdGUYASABKA4yGC5ub3BhY3MudjEuUmVjZWl2ZXJTdGF0ZRIyCgtkb3duX3JlYXNvbhgCIAEoDjIdLm5vcGFjcy52MS5SZWNlaXZlckRvd25SZWFzb24SDgoGZGV0YWlsGAMgASgJEikKBXNpbmNlGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJ+ChVDcmVhdGVSZWNlaXZlclJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiUKCHJlY2VpdmVyGAIgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyEhUKDXZhbGlkYXRlX29ubHkYAyABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJImoKFkNyZWF0ZVJlY2VpdmVyUmVzcG9uc2USJQoIcmVjZWl2ZXIYASABKAsyEy5ub3BhY3MudjEuUmVjZWl2ZXISKQoGY2hlY2tzGAIgASgLMhkubm9wYWNzLnYxLlJlY2VpdmVyQ2hlY2tzIn0KDVJlY2VpdmVyQ2hlY2sSKgoEc3RlcBgBIAEoDjIcLm5vcGFjcy52MS5SZWNlaXZlckNoZWNrU3RlcBIwCgdvdXRjb21lGAIgASgOMh8ubm9wYWNzLnYxLlJlY2VpdmVyQ2hlY2tPdXRjb21lEg4KBmRldGFpbBgDIAEoCSJLCg5SZWNlaXZlckNoZWNrcxIOCgZwYXNzZWQYASABKAgSKQoHcmVzdWx0cxgCIAMoCzIYLm5vcGFjcy52MS5SZWNlaXZlckNoZWNrIjIKEkdldFJlY2VpdmVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI8ChNHZXRSZWNlaXZlclJlc3BvbnNlEiUKCHJlY2VpdmVyGAEgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyIk0KFExpc3RSZWNlaXZlcnNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJYChVMaXN0UmVjZWl2ZXJzUmVzcG9uc2USJgoJcmVjZWl2ZXJzGAEgAygLMhMubm9wYWNzLnYxLlJlY2VpdmVyEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSLlAQoVVXBkYXRlUmVjZWl2ZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCghyZWNlaXZlchgCIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlchIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSDQoFZm9yY2UYBSABKAgSFAoMZm9yY2VfcmVhc29uGAYgASgJEhUKDXZhbGlkYXRlX29ubHkYByABKAgSDAoEZXRhZxgIIAEoCUoECAQQBVIUZXhwZWN0ZWRfdXBkYXRlX3RpbWUiagoWVXBkYXRlUmVjZWl2ZXJSZXNwb25zZRIlCghyZWNlaXZlchgBIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlchIpCgZjaGVja3MYAiABKAsyGS5ub3BhY3MudjEuUmVjZWl2ZXJDaGVja3MiNQoVRGVsZXRlUmVjZWl2ZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIj8KFkRlbGV0ZVJlY2VpdmVyUmVzcG9uc2USJQoIcmVjZWl2ZXIYASABKAsyEy5ub3BhY3MudjEuUmVjZWl2ZXIiDQoLSm9iUmVjZWl2ZXIiZwoZVHJ5UmVjZWl2ZXJQcm9maWxlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSDwoHcHJvZmlsZRgDIAEoCRIXCg9wcm9maWxlX3ZlcnNpb24YBCABKAUipgIKGlRyeVJlY2VpdmVyUHJvZmlsZVJlc3BvbnNlEg8KB3Byb2ZpbGUYASABKAkSFwoPcHJvZmlsZV92ZXJzaW9uGAIgASgFEikKBXRyaWVkGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdzdHVkaWVzGAQgASgDEg0KBWZpbGVzGAUgASgDEg8KB2NoYW5nZWQYBiABKAMSDAoEaGVsZBgHIAEoAxIRCgl1bmNoYW5nZWQYCCABKAMSDwoHc2tpcHBlZBgJIAEoAxIqCghlbGVtZW50cxgKIAMoCzIYLm5vcGFjcy52MS5DaGFuZ2VFbGVtZW50EiQKBWhvbGRzGAsgAygLMhUubm9wYWNzLnYxLkNoYW5nZUhvbGQiOwoNQ2hhbmdlRWxlbWVudBILCgN0YWcYASABKAkSDgoGYWN0aW9uGAIgASgJEg0KBWZpbGVzGAMgASgDIisKCkNoYW5nZUhvbGQSDgoGcmVhc29uGAEgASgJEg0KBWZpbGVzGAIgASgDKmwKCkRlZmFjZU1vZGUSGwoXREVGQUNFX01PREVfVU5TUEVDSUZJRUQQABITCg9ERUZBQ0VfTU9ERV9PRkYQARISCg5ERUZBQ0VfTU9ERV9PThACEhgKFERFRkFDRV9NT0RFX1JFUVVJUkVEEAMqgwEKDEltcG9ydExheW91dBIdChlJTVBPUlRfTEFZT1VUX1VOU1BFQ0lGSUVEEAASFwoTSU1QT1JUX0xBWU9VVF9QTEFJThABEhkKFUlNUE9SVF9MQVlPVVRfUEFUVEVSThADEhoKFklNUE9SVF9MQVlPVVRfRElDT01ESVIQBCIECAIQAiqVAQoNUmVjZWl2ZXJTdGF0ZRIeChpSRUNFSVZFUl9TVEFURV9VTlNQRUNJRklFRBAAEhsKF1JFQ0VJVkVSX1NUQVRFX1NUQVJUSU5HEAESFQoRUkVDRUlWRVJfU1RBVEVfVVAQAhIXChNSRUNFSVZFUl9TVEFURV9ET1dOEAMSFwoTUkVDRUlWRVJfU1RBVEVfSURMRRAEKr0DChJSZWNlaXZlckRvd25SZWFzb24SJAogUkVDRUlWRVJfRE9XTl9SRUFTT05fVU5TUEVDSUZJRUQQABIhCh1SRUNFSVZFUl9ET1dOX1JFQVNPTl9ESVNBQkxFRBABEicKI1JFQ0VJVkVSX0RPV05fUkVBU09OX0FERFJFU1NfSU5fVVNFEAISKgomUkVDRUlWRVJfRE9XTl9SRUFTT05fUEVSTUlTU0lPTl9ERU5JRUQQAxIuCipSRUNFSVZFUl9ET1dOX1JFQVNPTl9BRERSRVNTX05PVF9BVkFJTEFCTEUQBBIcChhSRUNFSVZFUl9ET1dOX1JFQVNPTl9UTFMQBRIkCiBSRUNFSVZFUl9ET1dOX1JFQVNPTl9ORUFSTFlfRlVMTBAGEikKJVJFQ0VJVkVSX0RPV05fUkVBU09OX1RFTkFOVF9OT1RfUkVBRFkQBxIhCh1SRUNFSVZFUl9ET1dOX1JFQVNPTl9TVE9QUElORxAIEh4KGlJFQ0VJVkVSX0RPV05fUkVBU09OX09USEVSEAkSJwojUkVDRUlWRVJfRE9XTl9SRUFTT05fSU5DT01JTkdfTElNSVQQCiqUAQoRUmVjZWl2ZXJDaGVja1N0ZXASIwofUkVDRUlWRVJfQ0hFQ0tfU1RFUF9VTlNQRUNJRklFRBAAEhwKGFJFQ0VJVkVSX0NIRUNLX1NURVBfUE9SVBABEhsKF1JFQ0VJVkVSX0NIRUNLX1NURVBfVExTEAISHwobUkVDRUlWRVJfQ0hFQ0tfU1RFUF9QUk9GSUxFEAMqqAEKFFJlY2VpdmVyQ2hlY2tPdXRjb21lEiYKIlJFQ0VJVkVSX0NIRUNLX09VVENPTUVfVU5TUEVDSUZJRUQQABIhCh1SRUNFSVZFUl9DSEVDS19PVVRDT01FX1BBU1NFRBABEiEKHVJFQ0VJVkVSX0NIRUNLX09VVENPTUVfRkFJTEVEEAISIgoeUkVDRUlWRVJfQ0hFQ0tfT1VUQ09NRV9TS0lQUEVEEAMy5AUKD1JlY2VpdmVyU2VydmljZRJVCg5DcmVhdGVSZWNlaXZlchIgLm5vcGFjcy52MS5DcmVhdGVSZWNlaXZlclJlcXVlc3QaIS5ub3BhY3MudjEuQ3JlYXRlUmVjZWl2ZXJSZXNwb25zZRJRCgtHZXRSZWNlaXZlchIdLm5vcGFjcy52MS5HZXRSZWNlaXZlclJlcXVlc3QaHi5ub3BhY3MudjEuR2V0UmVjZWl2ZXJSZXNwb25zZSIDkAIBElcKDUxpc3RSZWNlaXZlcnMSHy5ub3BhY3MudjEuTGlzdFJlY2VpdmVyc1JlcXVlc3QaIC5ub3BhY3MudjEuTGlzdFJlY2VpdmVyc1Jlc3BvbnNlIgOQAgESWgoOVXBkYXRlUmVjZWl2ZXISIC5ub3BhY3MudjEuVXBkYXRlUmVjZWl2ZXJSZXF1ZXN0GiEubm9wYWNzLnYxLlVwZGF0ZVJlY2VpdmVyUmVzcG9uc2UiA5ACAhJaCg5EZWxldGVSZWNlaXZlchIgLm5vcGFjcy52MS5EZWxldGVSZWNlaXZlclJlcXVlc3QaIS5ub3BhY3MudjEuRGVsZXRlUmVjZWl2ZXJSZXNwb25zZSIDkAICEmEKElRyeVJlY2VpdmVyUHJvZmlsZRIkLm5vcGFjcy52MS5UcnlSZWNlaXZlclByb2ZpbGVSZXF1ZXN0GiUubm9wYWNzLnYxLlRyeVJlY2VpdmVyUHJvZmlsZVJlc3BvbnNlEk4KClRlc3ROYW1pbmcSHC5ub3BhY3MudjEuVGVzdE5hbWluZ1JlcXVlc3QaHS5ub3BhY3MudjEuVGVzdE5hbWluZ1Jlc3BvbnNlIgOQAgESYwoRTGlzdE5hbWluZ1ByZXNldHMSIy5ub3BhY3MudjEuTGlzdE5hbWluZ1ByZXNldHNSZXF1ZXN0GiQubm9wYWNzLnYxLkxpc3ROYW1pbmdQcmVzZXRzUmVzcG9uc2UiA5ACAWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_profile, file_nopacs_v1_rejection, file_nopacs_v1_sender]);
+  fileDesc("Chhub3BhY3MvdjEvcmVjZWl2ZXIucHJvdG8SCW5vcGFjcy52MSKsBwoIUmVjZWl2ZXISDAoEbmFtZRgBIAEoCRIpCgVkaW1zZRgCIAEoCzIYLm5vcGFjcy52MS5EaW1zZVJlY2VpdmVySAASJwoEc3RvdxgMIAEoCzIXLm5vcGFjcy52MS5TdG93UmVjZWl2ZXJIABItCghpbXBvcnRlchgRIAEoCzIZLm5vcGFjcy52MS5JbXBvcnRSZWNlaXZlckgAEiUKA2pvYhgUIAEoCzIWLm5vcGFjcy52MS5Kb2JSZWNlaXZlckgAEg8KB2VuYWJsZWQYAyABKAgSDwoHc3RvcmFnZRgEIAEoCRIlCgZuYW1pbmcYBSABKAsyFS5ub3BhY3MudjEuTmFtaW5nUnVsZRIRCgluYW1lc3BhY2UYEiABKAkSLwoMcXVpZXRfcGVyaW9kGAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjAKDW1heF9vcGVuX3RpbWUYByABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SFgoObWF4X2ZpbGVfYnl0ZXMYCCABKAMSKQoGaGVhbHRoGAkgASgLMhkubm9wYWNzLnYxLlJlY2VpdmVySGVhbHRoEjAKDnJlZnVzZWRfbGF0ZWx5GBYgASgLMhgubm9wYWNzLnYxLlJlZnVzZWRDYWxsZXISLwoLY3JlYXRlX3RpbWUYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGBUgASgJEhIKCmZvcndhcmRfdG8YDSADKAkSLAoLYXNfcmVjZWl2ZWQYDiABKAsyFS5ub3BhY3MudjEuQXNSZWNlaXZlZEgBEi8KB3Byb2ZpbGUYDyABKAsyHC5ub3BhY3MudjEuUHJvZmlsZVZlcnNpb25SZWZIARIvCgdyb3V0aW5nGBAgASgLMhoubm9wYWNzLnYxLlJlY2VpdmVyUm91dGluZ0ICGAESGAoQcnVsZV9zZXRfdmVyc2lvbhgTIAEoBRIlCgZkZWZhY2UYFyABKA4yFS5ub3BhY3MudjEuRGVmYWNlTW9kZRIVCg1qb2luX2FyY2hpdmVkGBggASgIEiwKDGpvaW5fdW5rbm93bhgZIAEoDjIWLm5vcGFjcy52MS5Kb2luVW5rbm93bkIGCgR0eXBlQhIKEGRlaWRlbnRpZmljYXRpb24iVQoPUmVjZWl2ZXJSb3V0aW5nEiAKBnJvdXRlcxgBIAMoCzIQLm5vcGFjcy52MS5Sb3V0ZRIcChRxdWFyYW50aW5lX3VubWF0Y2hlZBgCIAEoCDoCGAEi4AEKBVJvdXRlEgwKBG5hbWUYASABKAkSLwoKY29uZGl0aW9ucxgCIAMoCzIbLm5vcGFjcy52MS5Qcm9maWxlQ29uZGl0aW9uEg8KB3N0b3JhZ2UYAyABKAkSLQoHcHJvZmlsZRgEIAEoCzIcLm5vcGFjcy52MS5Qcm9maWxlVmVyc2lvblJlZhItCgpmb3J3YXJkX3RvGAUgASgLMhkubm9wYWNzLnYxLlJvdXRlRm9yd2FyZFRvEiUKBmRlZmFjZRgGIAEoDjIVLm5vcGFjcy52MS5EZWZhY2VNb2RlOgIYASIlCg5Sb3V0ZUZvcndhcmRUbxIPCgdzZW5kZXJzGAEgAygJOgIYASIMCgpBc1JlY2VpdmVkIjIKEVByb2ZpbGVWZXJzaW9uUmVmEgwKBG5hbWUYASABKAkSDwoHdmVyc2lvbhgCIAEoBSL1AwoNRGltc2VSZWNlaXZlchIMCgRwb3J0GAEgASgFEhQKDGJpbmRfYWRkcmVzcxgCIAEoCRIQCghhZV90aXRsZRgDIAEoCRI0Cg9hbGxvd2VkX2NhbGxlcnMYBCABKAsyGS5ub3BhY3MudjEuQWxsb3dlZENhbGxlcnNIABIUCgphbnlfY2FsbGVyGAUgASgISAASIwoDdGxzGAYgASgLMhYubm9wYWNzLnYxLlJlY2VpdmVyVGxzEhMKC3NvcF9jbGFzc2VzGAcgAygJEhkKEXRyYW5zZmVyX3N5bnRheGVzGAggAygJEjAKDnF1ZXJ5X3JldHJpZXZlGAkgASgLMhgubm9wYWNzLnYxLlF1ZXJ5UmV0cmlldmUSMAoKY29tbWl0bWVudBgKIAEoCzIcLm5vcGFjcy52MS5TdG9yYWdlQ29tbWl0bWVudBItCgh3b3JrbGlzdBgLIAEoCzIbLm5vcGFjcy52MS5Nb2RhbGl0eVdvcmtsaXN0Ei4KCnJlamVjdGlvbnMYDCABKAsyGi5ub3BhY3MudjEuUmVqZWN0aW9uUG9saWN5Eh4KFmFjY2VwdF91bmtub3duX2NsYXNzZXMYDSABKAgSHwoXYWNjZXB0X3Vua25vd25fc3ludGF4ZXMYDiABKAhCCQoHY2FsbGVycyJvChBNb2RhbGl0eVdvcmtsaXN0EgwKBGZpbmQYASABKAgSDAoEbXBwcxgCIAEoCBIqCgdjYWxsZXJzGAMgAygLMhkubm9wYWNzLnYxLldvcmtsaXN0Q2FsbGVyEhMKC3JlcXVpcmVfdGxzGAQgASgIIkcKDldvcmtsaXN0Q2FsbGVyEiMKBHJ1bGUYASABKAsyFS5ub3BhY3MudjEuQ2FsbGVyUnVsZRIQCghzdGF0aW9ucxgCIAMoCSKiAQoRU3RvcmFnZUNvbW1pdG1lbnQSJgoHY2FsbGVycxgBIAMoCzIVLm5vcGFjcy52MS5DYWxsZXJSdWxlEhMKC3JlcXVpcmVfdGxzGAIgASgIEhQKDGRlc3RpbmF0aW9ucxgDIAMoCRInCgR3YWl0GAQgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhEKCXByb3RlY3RlZBgFIAEoCCL4AQoNUXVlcnlSZXRyaWV2ZRIMCgRmaW5kGAEgASgIEgwKBG1vdmUYAiABKAgSCwoDZ2V0GAMgASgIEhQKDHBhdGllbnRfcm9vdBgEIAEoCBISCgpzdHVkeV9yb290GAUgASgIEiYKB2NhbGxlcnMYBiADKAsyFS5ub3BhY3MudjEuQ2FsbGVyUnVsZRIUCgxkZXN0aW5hdGlvbnMYByADKAkSGAoQYWxsb3dfaWRlbnRpZmllZBgIIAEoCBITCgtyZXF1aXJlX3RscxgJIAEoCBInCgl0cmFuc2NvZGUYCiABKA4yFC5ub3BhY3MudjEuVHJhbnNjb2RlImoKDFN0b3dSZWNlaXZlchIPCgdrZXlfaWRzGAEgAygJEhkKEW1heF9yZXF1ZXN0X2J5dGVzGAIgASgDEi4KCnJlamVjdGlvbnMYAyABKAsyGi5ub3BhY3MudjEuUmVqZWN0aW9uUG9saWN5IuUBCg5JbXBvcnRSZWNlaXZlchIMCgRyb290GAEgASgJEicKBmxheW91dBgCIAEoDjIXLm5vcGFjcy52MS5JbXBvcnRMYXlvdXQSFAoMcGF0aF9wYXR0ZXJuGAMgASgJEhIKCnVuaXRfZGVwdGgYBCABKAUSFQoIbWFwX2ZpbGUYBSABKAlCA4ABARIXCg9tYXBfa2V5X2NvbHVtbnMYBiADKAkSGAoQbWFwX3ZhbHVlX2NvbHVtbhgHIAEoCRIVCg1tYXBfa2V5X3BhcnRzGAggAygJEhEKCW1hcF9naXZlcxgJIAEoCSI2Cg5BbGxvd2VkQ2FsbGVycxIkCgVydWxlcxgBIAMoCzIVLm5vcGFjcy52MS5DYWxsZXJSdWxlIlkKCkNhbGxlclJ1bGUSGAoQY2FsbGluZ19hZV90aXRsZRgBIAEoCRIVCg1hZGRyZXNzX3JhbmdlGAIgASgJEhoKEmNlcnRpZmljYXRlX3NoYTI1NhgDIAEoCSJZCgtSZWNlaXZlclRscxIYChBjZXJ0aWZpY2F0ZV9maWxlGAEgASgJEhgKEHByaXZhdGVfa2V5X2ZpbGUYAiABKAkSFgoOY2xpZW50X2NhX2ZpbGUYAyABKAkiiwEKCk5hbWluZ1J1bGUSDwoHcGF0aWVudBgBIAEoCRINCgVzdHVkeRgCIAEoCRIOCgZzZXJpZXMYAyABKAkSLgoKZXh0cmFjdG9ycxgFIAMoCzIaLm5vcGFjcy52MS5OYW1pbmdFeHRyYWN0b3ISDgoGcHJlc2V0GAYgASgJSgQIBBAFUgdwYXR0ZXJuIkcKD05hbWluZ0V4dHJhY3RvchIRCglhdHRyaWJ1dGUYASABKAkSDwoHcGF0dGVybhgCIAEoCRIQCghvcHRpb25hbBgDIAEoCCJWCgxOYW1pbmdQcmVzZXQSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIjCgRydWxlGAMgASgLMhUubm9wYWNzLnYxLk5hbWluZ1J1bGUiKgoYTGlzdE5hbWluZ1ByZXNldHNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCSJFChlMaXN0TmFtaW5nUHJlc2V0c1Jlc3BvbnNlEigKB3ByZXNldHMYASADKAsyFy5ub3BhY3MudjEuTmFtaW5nUHJlc2V0Ir0BChFUZXN0TmFtaW5nUmVxdWVzdBIOCgZ0ZW5hbnQYBSABKAkSEAoIcmVjZWl2ZXIYASABKAkSJQoGbmFtaW5nGAIgASgLMhUubm9wYWNzLnYxLk5hbWluZ1J1bGUSKAoHc2FtcGxlcxgDIAMoCzIXLm5vcGFjcy52MS5OYW1pbmdTYW1wbGUSEwoLc2hvd192YWx1ZXMYBCABKAgSIAoYYWxsb3dfaWRlbnRpZnlpbmdfbGFiZWxzGAYgASgIIncKDE5hbWluZ1NhbXBsZRI4CgZ2YWx1ZXMYASADKAsyIy5ub3BhY3MudjEuTmFtaW5nU2FtcGxlLlZhbHVlc0VudHJ5QgOAAQEaLQoLVmFsdWVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASI+ChJUZXN0TmFtaW5nUmVzcG9uc2USKAoHcmVzdWx0cxgBIAMoCzIXLm5vcGFjcy52MS5OYW1pbmdSZXN1bHQiggIKDE5hbWluZ1Jlc3VsdBIaCg1wYXRpZW50X2xhYmVsGAEgASgJQgOAAQESGAoLc3R1ZHlfbGFiZWwYAiABKAlCA4ABARIZCgxzZXJpZXNfbGFiZWwYAyABKAlCA4ABARITCgtmYXVsdF9sYWJlbBgEIAEoCRIXCg9mYXVsdF9hdHRyaWJ1dGUYBSABKAkSDQoFZmF1bHQYBiABKAkSNgoFcGFydHMYByADKAsyIi5ub3BhY3MudjEuTmFtaW5nUmVzdWx0LlBhcnRzRW50cnlCA4ABARosCgpQYXJ0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiZwoLTmFtaW5nRmF1bHQSDQoFZmllbGQYASABKAkSDQoFaW5kZXgYAiABKAUSEwoGb2Zmc2V0GAMgASgFSACIAQESDQoFZmF1bHQYBCABKAkSCwoDZml4GAUgASgJQgkKB19vZmZzZXQimAEKDVJlZnVzZWRDYWxsZXISGAoQY2FsbGluZ19hZV90aXRsZRgBIAEoCRIPCgdhZGRyZXNzGAIgASgJEg0KBWNvdW50GAMgASgDEi0KCWxhc3RfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFdG90YWwYBSABKAMSDwoHc2VydmljZRgGIAEoCSKoAQoOUmVjZWl2ZXJIZWFsdGgSJwoFc3RhdGUYASABKA4yGC5ub3BhY3MudjEuUmVjZWl2ZXJTdGF0ZRIyCgtkb3duX3JlYXNvbhgCIAEoDjIdLm5vcGFjcy52MS5SZWNlaXZlckRvd25SZWFzb24SDgoGZGV0YWlsGAMgASgJEikKBXNpbmNlGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKgAQoVQ3JlYXRlUmVjZWl2ZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCghyZWNlaXZlchgCIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlchIVCg12YWxpZGF0ZV9vbmx5GAMgASgIEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCRIgChhhbGxvd19pZGVudGlmeWluZ19sYWJlbHMYBSABKAgiagoWQ3JlYXRlUmVjZWl2ZXJSZXNwb25zZRIlCghyZWNlaXZlchgBIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlchIpCgZjaGVja3MYAiABKAsyGS5ub3BhY3MudjEuUmVjZWl2ZXJDaGVja3MifQoNUmVjZWl2ZXJDaGVjaxIqCgRzdGVwGAEgASgOMhwubm9wYWNzLnYxLlJlY2VpdmVyQ2hlY2tTdGVwEjAKB291dGNvbWUYAiABKA4yHy5ub3BhY3MudjEuUmVjZWl2ZXJDaGVja091dGNvbWUSDgoGZGV0YWlsGAMgASgJIksKDlJlY2VpdmVyQ2hlY2tzEg4KBnBhc3NlZBgBIAEoCBIpCgdyZXN1bHRzGAIgAygLMhgubm9wYWNzLnYxLlJlY2VpdmVyQ2hlY2siMgoSR2V0UmVjZWl2ZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIjwKE0dldFJlY2VpdmVyUmVzcG9uc2USJQoIcmVjZWl2ZXIYASABKAsyEy5ub3BhY3MudjEuUmVjZWl2ZXIiTQoUTGlzdFJlY2VpdmVyc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIlgKFUxpc3RSZWNlaXZlcnNSZXNwb25zZRImCglyZWNlaXZlcnMYASADKAsyEy5ub3BhY3MudjEuUmVjZWl2ZXISFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIocCChVVcGRhdGVSZWNlaXZlclJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiUKCHJlY2VpdmVyGAIgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyEi8KC3VwZGF0ZV9tYXNrGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzaxINCgVmb3JjZRgFIAEoCBIUCgxmb3JjZV9yZWFzb24YBiABKAkSFQoNdmFsaWRhdGVfb25seRgHIAEoCBIMCgRldGFnGAggASgJEiAKGGFsbG93X2lkZW50aWZ5aW5nX2xhYmVscxgJIAEoCEoECAQQBVIUZXhwZWN0ZWRfdXBkYXRlX3RpbWUiagoWVXBkYXRlUmVjZWl2ZXJSZXNwb25zZRIlCghyZWNlaXZlchgBIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlchIpCgZjaGVja3MYAiABKAsyGS5ub3BhY3MudjEuUmVjZWl2ZXJDaGVja3MiNQoVRGVsZXRlUmVjZWl2ZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIj8KFkRlbGV0ZVJlY2VpdmVyUmVzcG9uc2USJQoIcmVjZWl2ZXIYASABKAsyEy5ub3BhY3MudjEuUmVjZWl2ZXIiDQoLSm9iUmVjZWl2ZXIiZwoZVHJ5UmVjZWl2ZXJQcm9maWxlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSDwoHcHJvZmlsZRgDIAEoCRIXCg9wcm9maWxlX3ZlcnNpb24YBCABKAUipgIKGlRyeVJlY2VpdmVyUHJvZmlsZVJlc3BvbnNlEg8KB3Byb2ZpbGUYASABKAkSFwoPcHJvZmlsZV92ZXJzaW9uGAIgASgFEikKBXRyaWVkGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdzdHVkaWVzGAQgASgDEg0KBWZpbGVzGAUgASgDEg8KB2NoYW5nZWQYBiABKAMSDAoEaGVsZBgHIAEoAxIRCgl1bmNoYW5nZWQYCCABKAMSDwoHc2tpcHBlZBgJIAEoAxIqCghlbGVtZW50cxgKIAMoCzIYLm5vcGFjcy52MS5DaGFuZ2VFbGVtZW50EiQKBWhvbGRzGAsgAygLMhUubm9wYWNzLnYxLkNoYW5nZUhvbGQiOwoNQ2hhbmdlRWxlbWVudBILCgN0YWcYASABKAkSDgoGYWN0aW9uGAIgASgJEg0KBWZpbGVzGAMgASgDIisKCkNoYW5nZUhvbGQSDgoGcmVhc29uGAEgASgJEg0KBWZpbGVzGAIgASgDKmAKC0pvaW5Vbmtub3duEhwKGEpPSU5fVU5LTk9XTl9VTlNQRUNJRklFRBAAEhcKE0pPSU5fVU5LTk9XTl9SRUZVU0UQARIaChZKT0lOX1VOS05PV05fTkVXX1NUVURZEAIqbAoKRGVmYWNlTW9kZRIbChdERUZBQ0VfTU9ERV9VTlNQRUNJRklFRBAAEhMKD0RFRkFDRV9NT0RFX09GRhABEhIKDkRFRkFDRV9NT0RFX09OEAISGAoUREVGQUNFX01PREVfUkVRVUlSRUQQAyqDAQoMSW1wb3J0TGF5b3V0Eh0KGUlNUE9SVF9MQVlPVVRfVU5TUEVDSUZJRUQQABIXChNJTVBPUlRfTEFZT1VUX1BMQUlOEAESGQoVSU1QT1JUX0xBWU9VVF9QQVRURVJOEAMSGgoWSU1QT1JUX0xBWU9VVF9ESUNPTURJUhAEIgQIAhACKpUBCg1SZWNlaXZlclN0YXRlEh4KGlJFQ0VJVkVSX1NUQVRFX1VOU1BFQ0lGSUVEEAASGwoXUkVDRUlWRVJfU1RBVEVfU1RBUlRJTkcQARIVChFSRUNFSVZFUl9TVEFURV9VUBACEhcKE1JFQ0VJVkVSX1NUQVRFX0RPV04QAxIXChNSRUNFSVZFUl9TVEFURV9JRExFEAQqvQMKElJlY2VpdmVyRG93blJlYXNvbhIkCiBSRUNFSVZFUl9ET1dOX1JFQVNPTl9VTlNQRUNJRklFRBAAEiEKHVJFQ0VJVkVSX0RPV05fUkVBU09OX0RJU0FCTEVEEAESJwojUkVDRUlWRVJfRE9XTl9SRUFTT05fQUREUkVTU19JTl9VU0UQAhIqCiZSRUNFSVZFUl9ET1dOX1JFQVNPTl9QRVJNSVNTSU9OX0RFTklFRBADEi4KKlJFQ0VJVkVSX0RPV05fUkVBU09OX0FERFJFU1NfTk9UX0FWQUlMQUJMRRAEEhwKGFJFQ0VJVkVSX0RPV05fUkVBU09OX1RMUxAFEiQKIFJFQ0VJVkVSX0RPV05fUkVBU09OX05FQVJMWV9GVUxMEAYSKQolUkVDRUlWRVJfRE9XTl9SRUFTT05fVEVOQU5UX05PVF9SRUFEWRAHEiEKHVJFQ0VJVkVSX0RPV05fUkVBU09OX1NUT1BQSU5HEAgSHgoaUkVDRUlWRVJfRE9XTl9SRUFTT05fT1RIRVIQCRInCiNSRUNFSVZFUl9ET1dOX1JFQVNPTl9JTkNPTUlOR19MSU1JVBAKKpQBChFSZWNlaXZlckNoZWNrU3RlcBIjCh9SRUNFSVZFUl9DSEVDS19TVEVQX1VOU1BFQ0lGSUVEEAASHAoYUkVDRUlWRVJfQ0hFQ0tfU1RFUF9QT1JUEAESGwoXUkVDRUlWRVJfQ0hFQ0tfU1RFUF9UTFMQAhIfChtSRUNFSVZFUl9DSEVDS19TVEVQX1BST0ZJTEUQAyqoAQoUUmVjZWl2ZXJDaGVja091dGNvbWUSJgoiUkVDRUlWRVJfQ0hFQ0tfT1VUQ09NRV9VTlNQRUNJRklFRBAAEiEKHVJFQ0VJVkVSX0NIRUNLX09VVENPTUVfUEFTU0VEEAESIQodUkVDRUlWRVJfQ0hFQ0tfT1VUQ09NRV9GQUlMRUQQAhIiCh5SRUNFSVZFUl9DSEVDS19PVVRDT01FX1NLSVBQRUQQAzLkBQoPUmVjZWl2ZXJTZXJ2aWNlElUKDkNyZWF0ZVJlY2VpdmVyEiAubm9wYWNzLnYxLkNyZWF0ZVJlY2VpdmVyUmVxdWVzdBohLm5vcGFjcy52MS5DcmVhdGVSZWNlaXZlclJlc3BvbnNlElEKC0dldFJlY2VpdmVyEh0ubm9wYWNzLnYxLkdldFJlY2VpdmVyUmVxdWVzdBoeLm5vcGFjcy52MS5HZXRSZWNlaXZlclJlc3BvbnNlIgOQAgESVwoNTGlzdFJlY2VpdmVycxIfLm5vcGFjcy52MS5MaXN0UmVjZWl2ZXJzUmVxdWVzdBogLm5vcGFjcy52MS5MaXN0UmVjZWl2ZXJzUmVzcG9uc2UiA5ACARJaCg5VcGRhdGVSZWNlaXZlchIgLm5vcGFjcy52MS5VcGRhdGVSZWNlaXZlclJlcXVlc3QaIS5ub3BhY3MudjEuVXBkYXRlUmVjZWl2ZXJSZXNwb25zZSIDkAICEloKDkRlbGV0ZVJlY2VpdmVyEiAubm9wYWNzLnYxLkRlbGV0ZVJlY2VpdmVyUmVxdWVzdBohLm5vcGFjcy52MS5EZWxldGVSZWNlaXZlclJlc3BvbnNlIgOQAgISYQoSVHJ5UmVjZWl2ZXJQcm9maWxlEiQubm9wYWNzLnYxLlRyeVJlY2VpdmVyUHJvZmlsZVJlcXVlc3QaJS5ub3BhY3MudjEuVHJ5UmVjZWl2ZXJQcm9maWxlUmVzcG9uc2USTgoKVGVzdE5hbWluZxIcLm5vcGFjcy52MS5UZXN0TmFtaW5nUmVxdWVzdBodLm5vcGFjcy52MS5UZXN0TmFtaW5nUmVzcG9uc2UiA5ACARJjChFMaXN0TmFtaW5nUHJlc2V0cxIjLm5vcGFjcy52MS5MaXN0TmFtaW5nUHJlc2V0c1JlcXVlc3QaJC5ub3BhY3MudjEuTGlzdE5hbWluZ1ByZXNldHNSZXNwb25zZSIDkAIBYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_profile, file_nopacs_v1_rejection, file_nopacs_v1_sender]);
 
 /**
  * Receiver is a way for data to arrive at a tenant, and how what arrives is
@@ -346,6 +346,43 @@ export type Receiver = Message<"nopacs.v1.Receiver"> & {
    * @generated from field: nopacs.v1.DefaceMode deface = 23;
    */
   deface: DefaceMode;
+
+  /**
+   * Whether a file derived from an archived study (an application's
+   * segmentation, structured report or secondary capture, made from what
+   * it read) joins that study instead of becoming a new one. False, the
+   * default, remaps every UID of every file, so a result is filed as a new
+   * study, not inside the study it came from. True keeps, as the archive
+   * holds them, the UIDs of the file that are this tenant's archived,
+   * de-identified study, series and instance UIDs (its Study Instance UID, and its references:
+   * Source Image Sequence, PS3.3 C.7.6.1.1.4; Referenced Series Sequence;
+   * the UIDREF items of a structured report), and its Frame of Reference
+   * UID when an instance of the study holds it (IHE RAD AI Results); every
+   * other UID, its own SOP Instance UID among them, is remapped as for any
+   * file. The study must be archived with nothing archived as received in
+   * it; a file whose SOP Instance UID the tenant holds already is never
+   * joined, so a result never replaces a source. A joined file's Patient
+   * and General Study modules are the archived study's (PS3.18 10.5.2:
+   * attributes the origin server coerces), its dates are shifted once by
+   * the study's patient, and everything else goes through the profile and
+   * the check after as for any file. Allowed only on a receiver that
+   * de-identifies (profile): one that archives as received, or a change to
+   * as_received while it is set, is a precondition failure. Setting it is a
+   * person's decision, never a masked key's.
+   *
+   * @generated from field: bool join_archived = 24;
+   */
+  joinArchived: boolean;
+
+  /**
+   * What a receiver with join_archived does with a file it cannot join:
+   * its study is not archived, holds data archived as received, or the
+   * file's own SOP Instance UID is held. Unspecified is REFUSE. Ignored
+   * while join_archived is false.
+   *
+   * @generated from field: nopacs.v1.JoinUnknown join_unknown = 25;
+   */
+  joinUnknown: JoinUnknown;
 };
 
 /**
@@ -665,7 +702,7 @@ export type DimseReceiver = Message<"nopacs.v1.DimseReceiver"> & {
   } | { case: undefined; value?: undefined };
 
   /**
-   * TLS for the receiver's associations (PS3.15 B.9, BCP 195). Absent for
+   * TLS for the receiver's associations (TLS 1.2 at least, BCP 195). Absent for
    * none: associations are then in plain TCP, which crosses the network
    * unencrypted and is fit only for a network the site trusts.
    *
@@ -739,6 +776,34 @@ export type DimseReceiver = Message<"nopacs.v1.DimseReceiver"> & {
    * @generated from field: nopacs.v1.RejectionPolicy rejections = 12;
    */
   rejections?: RejectionPolicy | undefined;
+
+  /**
+   * Also take a C-STORE of a SOP class the server's version does not know: a
+   * vendor's private class, or a storage class of a later edition of the
+   * standard. False, the default, refuses its presentation context (PS3.8
+   * 9.3.3.2, "abstract-syntax-not-supported"). A context of such a class is
+   * for storing only: any other request on it is answered Unrecognized
+   * Operation (0211H). A known class the receiver does not take stays
+   * refused. Changed by the path "dimse.accept_unknown_classes"; turning it
+   * on for a receiver that archives as received is refused to a masked key.
+   *
+   * @generated from field: bool accept_unknown_classes = 13;
+   */
+  acceptUnknownClasses: boolean;
+
+  /**
+   * Also take a storage context in a transfer syntax the server's version
+   * does not know, such as a vendor's private one. False, the default,
+   * refuses the syntax (PS3.8 9.3.3.2, "transfer-syntaxes-not-supported").
+   * Such a file is kept in the syntax it was sent in and never
+   * de-identified: at a receiver that de-identifies, one that cannot be read
+   * is quarantined with its reason. Changed by the path
+   * "dimse.accept_unknown_syntaxes"; turning it on for a receiver that
+   * archives as received is refused to a masked key.
+   *
+   * @generated from field: bool accept_unknown_syntaxes = 14;
+   */
+  acceptUnknownSyntaxes: boolean;
 };
 
 /**
@@ -967,8 +1032,8 @@ export const StorageCommitmentSchema: GenMessage<StorageCommitment> = /*@__PURE_
  * QueryRetrieve is the Query/Retrieve service of a DIMSE receiver: C-FIND,
  * C-MOVE and C-GET in the Patient Root and Study Root models (PS3.4 C.6.1,
  * C.6.2; Patient/Study Only, retired, never), hierarchical matching only
- * (C.4.1.2.2; relational is not negotiated, and a query without the unique
- * keys above its level is answered A900).
+ * (C.4.1.3.1.1; relational, C.4.1.3.2.1, is not negotiated, and a query
+ * without the unique keys above its level is answered A900).
  *
  * It is closed apart from storing: a caller the receiver admits to store
  * may not query unless callers lists it, and one callers lists may query
@@ -979,11 +1044,12 @@ export const StorageCommitmentSchema: GenMessage<StorageCommitment> = /*@__PURE_
  * What it answers is what the archive holds: the archived (de-identified)
  * values and the archived (remapped) UIDs. Patient ID is the patient's
  * label, as a QIDO-RS search answers it; a query by an original value
- * matches nothing. A required key is always matched; an optional key no
- * search attribute holds is not matched, is answered empty, and each match
- * is sent with the pending status FF01 (C.2.2.1.2). A C-FIND answers at
- * most qr.max-matches, then ends A700 with an Error Comment asking to
- * narrow the query; a retrieve plans at most as many instances.
+ * matches nothing. A required key (C.2.2.1.2) is always matched; an
+ * optional key (C.2.2.1.3) no search attribute holds is not matched, is
+ * answered empty, and each match is sent with the pending status FF01
+ * (C.4.1.1.4). A C-FIND answers at most qr.max-matches, then ends A700
+ * with an Error Comment asking to narrow the query; a retrieve plans at
+ * most as many instances.
  *
  * A retrieve sends each instance as archived, read through the checked
  * reads (length and SHA-256), in the transfer syntax it is stored in;
@@ -1497,7 +1563,7 @@ export type ReceiverTls = Message<"nopacs.v1.ReceiverTls"> & {
 
   /**
    * The file of the CA certificates, in PEM form, a caller's client
-   * certificate is verified against (mutual TLS, PS3.15 B.9). With it the
+   * certificate is verified against (mutual TLS). With it the
    * receiver asks each caller for a certificate and verifies one that is
    * presented; a caller with none is still served what a rule naming no
    * certificate admits, so a modality storing needs none. Empty for none.
@@ -1827,6 +1893,17 @@ export type TestNamingRequest = Message<"nopacs.v1.TestNamingRequest"> & {
    * @generated from field: bool show_values = 4;
    */
   showValues: boolean;
+
+  /**
+   * True to preview a rule that puts values identifying a person into the
+   * labels of a receiver that archives as received, with the allowance
+   * CreateReceiverRequest.allow_identifying_labels gives when the rule is
+   * saved. Without it such a rule is refused here as saving would refuse
+   * it. Nothing is written either way.
+   *
+   * @generated from field: bool allow_identifying_labels = 6;
+   */
+  allowIdentifyingLabels: boolean;
 };
 
 /**
@@ -2176,6 +2253,24 @@ export type CreateReceiverRequest = Message<"nopacs.v1.CreateReceiverRequest"> &
    * @generated from field: string idempotency_key = 4;
    */
   idempotencyKey: string;
+
+  /**
+   * Keep the receiver's naming rule although it puts a value that identifies
+   * a person into its labels as received. Without it, a receiver that
+   * archives as received whose rule has such a placeholder (a plain
+   * {PatientID}, {PatientName}, {AccessionNumber}, a part of one: any
+   * attribute PS3.15 Table E.1-1 has the Basic Profile remove, empty or
+   * replace) is refused as FAILED_PRECONDITION, the reason naming the
+   * placeholders and their hashed form ({#PatientID}). Labels are never
+   * withheld: they reach every key that lists the archive, a masked key's
+   * included, the logs, events, audit entries and webhooks. When it lets
+   * such a rule through, the audit entry names the placeholders under
+   * identifying_labels. A receiver that de-identifies takes no plain
+   * placeholder at all, whatever this says.
+   *
+   * @generated from field: bool allow_identifying_labels = 5;
+   */
+  allowIdentifyingLabels: boolean;
 };
 
 /**
@@ -2482,6 +2577,17 @@ export type UpdateReceiverRequest = Message<"nopacs.v1.UpdateReceiverRequest"> &
    * @generated from field: string etag = 8;
    */
   etag: string;
+
+  /**
+   * Keep a naming rule the change sets although it puts a value that
+   * identifies a person into labels as received, as
+   * CreateReceiverRequest.allow_identifying_labels says. Read only when the
+   * mask names "naming" on a receiver that archives as received; a rule
+   * already stored is never changed or refused for it.
+   *
+   * @generated from field: bool allow_identifying_labels = 9;
+   */
+  allowIdentifyingLabels: boolean;
 };
 
 /**
@@ -2791,6 +2897,44 @@ export const ChangeHoldSchema: GenMessage<ChangeHold> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_receiver, 44);
 
 /**
+ * JoinUnknown is what a receiver that joins results to archived studies
+ * does with a file it cannot join.
+ *
+ * @generated from enum nopacs.v1.JoinUnknown
+ */
+export enum JoinUnknown {
+  /**
+   * Unspecified: REFUSE.
+   *
+   * @generated from enum value: JOIN_UNKNOWN_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The sender is answered a failure, A900H (PS3.4 B.2.3; PS3.18 Table
+   * I.2-2), and the file is held as QUARANTINE_REASON_JOIN_REFUSED with
+   * its cause, for a person to release as a new study or reject.
+   *
+   * @generated from enum value: JOIN_UNKNOWN_REFUSE = 1;
+   */
+  REFUSE = 1,
+
+  /**
+   * The file is filed as a new study, every UID remapped, as at a receiver
+   * that does not join.
+   *
+   * @generated from enum value: JOIN_UNKNOWN_NEW_STUDY = 2;
+   */
+  NEW_STUDY = 2,
+}
+
+/**
+ * Describes the enum nopacs.v1.JoinUnknown.
+ */
+export const JoinUnknownSchema: GenEnum<JoinUnknown> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_receiver, 0);
+
+/**
  * DefaceMode is whether head MR and CT series have their face and ears
  * removed at reception: the face is matched by registering a head template
  * to the volume and the voxels of its face-and-ears region are set to the
@@ -2840,7 +2984,7 @@ export enum DefaceMode {
  * Describes the enum nopacs.v1.DefaceMode.
  */
 export const DefaceModeSchema: GenEnum<DefaceMode> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_receiver, 0);
+  enumDesc(file_nopacs_v1_receiver, 1);
 
 /**
  * ImportLayout is how an import receiver reads a file's path for labels.
@@ -2891,7 +3035,7 @@ export enum ImportLayout {
  * Describes the enum nopacs.v1.ImportLayout.
  */
 export const ImportLayoutSchema: GenEnum<ImportLayout> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_receiver, 1);
+  enumDesc(file_nopacs_v1_receiver, 2);
 
 /**
  * ReceiverState is whether a receiver accepts data now.
@@ -2942,7 +3086,7 @@ export enum ReceiverState {
  * Describes the enum nopacs.v1.ReceiverState.
  */
 export const ReceiverStateSchema: GenEnum<ReceiverState> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_receiver, 2);
+  enumDesc(file_nopacs_v1_receiver, 3);
 
 /**
  * ReceiverDownReason is why a receiver is down. A reason added in a later
@@ -3045,7 +3189,7 @@ export enum ReceiverDownReason {
  * Describes the enum nopacs.v1.ReceiverDownReason.
  */
 export const ReceiverDownReasonSchema: GenEnum<ReceiverDownReason> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_receiver, 3);
+  enumDesc(file_nopacs_v1_receiver, 4);
 
 /**
  * ReceiverCheckStep is one check of a receiver before it is saved.
@@ -3089,7 +3233,7 @@ export enum ReceiverCheckStep {
  * Describes the enum nopacs.v1.ReceiverCheckStep.
  */
 export const ReceiverCheckStepSchema: GenEnum<ReceiverCheckStep> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_receiver, 4);
+  enumDesc(file_nopacs_v1_receiver, 5);
 
 /**
  * ReceiverCheckOutcome is how one check of a receiver ended.
@@ -3131,7 +3275,7 @@ export enum ReceiverCheckOutcome {
  * Describes the enum nopacs.v1.ReceiverCheckOutcome.
  */
 export const ReceiverCheckOutcomeSchema: GenEnum<ReceiverCheckOutcome> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_receiver, 5);
+  enumDesc(file_nopacs_v1_receiver, 6);
 
 /**
  * ReceiverService adds, reads, changes and removes a tenant's receivers. A

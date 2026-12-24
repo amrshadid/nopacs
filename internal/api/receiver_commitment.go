@@ -64,11 +64,11 @@ func commitmentEventMessage(m *v1.Event, p tenant.EventPayload) {
 	switch p := p.(type) {
 	case *tenant.CommitmentRequested:
 		m.Payload = &v1.Event_CommitmentRequested{CommitmentRequested: &v1.CommitmentRequested{Receiver: p.Receiver,
-			Commitment: p.Commitment, Caller: caller(p.Caller), Instances: p.Instances, Sender: p.Sender}}
+			Commitment: p.Commitment, Caller: caller(p.Caller), Instances: p.Instances, Sender: p.Sender, CountsWithheld: p.CountsWithheld}}
 	case *tenant.CommitmentAnswered:
 		m.Payload = &v1.Event_CommitmentAnswered{CommitmentAnswered: &v1.CommitmentAnswered{Receiver: p.Receiver,
 			Commitment: p.Commitment, Outcome: v1.CommitmentOutcome(word("COMMITMENT_OUTCOME_", string(p.Outcome), v1.CommitmentOutcome_value)),
-			OnAssociation: p.OnAssociation, Sender: p.Sender, Committed: p.Committed, Failed: p.Failed}}
+			OnAssociation: p.OnAssociation, Sender: p.Sender, Committed: p.Committed, Failed: p.Failed, CountsWithheld: p.CountsWithheld}}
 	case *tenant.CommitmentRefused:
 		m.Payload = &v1.Event_CommitmentRefused{CommitmentRefused: &v1.CommitmentRefused{Receiver: p.Receiver, Caller: caller(p.Caller),
 			Refusal: v1.CommitmentRefusal(word("COMMITMENT_REFUSAL_", string(p.Refusal), v1.CommitmentRefusal_value))}}

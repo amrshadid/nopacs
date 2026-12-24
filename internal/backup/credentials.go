@@ -9,14 +9,14 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // The credentials an installation keeps in its data directory outside its
 // databases and its key file: the TLS files its receivers and senders name,
-// in each tenant's TLS directory (server.TLSDir). A backup holds the
+// in each tenant's TLS directory (installation.TLSDir). A backup holds the
 // databases only, so a restore onto a new data directory brings back the
 // configuration that names those files and not the files. The report names
 // each one missing so the operator gives it again before the receiver or
@@ -52,7 +52,7 @@ const listPage = 1000
 // senders name that its TLS directory under dataDir lacks, receivers first,
 // each in order of name.
 func missingCredentials(ctx context.Context, p tenant.Pipeline, dataDir, tenantName string) ([]Credential, error) {
-	dir := server.TLSDir(dataDir, tenantName)
+	dir := installation.TLSDir(dataDir, tenantName)
 	var out []Credential
 	receivers, err := listAll(ctx, p.ListReceivers)
 	if err != nil {

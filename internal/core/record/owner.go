@@ -176,6 +176,144 @@ func DecodeOwner(r io.Reader) (Owner, error) {
 	return o, nil
 }
 
+// OwnerAlive is the liveness record of a tenant on one storage: a running
+// server of the installation the owner record names rewrites it every
+// minute or so, with a counter that moves at each write. The owner record
+// cannot say whether its writer still runs: a backup restored onto another
+// host carries the same installation id and key file, and the record agrees
+// with it byte for byte. A restore that finds this record recent reads it
+// again a while later; a record that changed meanwhile is written by a
+// running copy of the installation, whose storage the restore must not take.
+// It is advice to a taker, never the fence: the owner record's generation
+// alone decides who may write.
+type OwnerAlive struct {
+	// Format is Format.
+	Format int `json:"format"`
+	// Installation is the id of the installation whose server wrote it, and
+	// Tenant the tenant's id.
+	Installation string `json:"installation"`
+	Tenant       string `json:"tenant"`
+	// Run is the id the server drew when it started: a restored copy has
+	// the same installation id, never the same run.
+	Run string `json:"run"`
+	// Counter counts the server's writes of liveness records since it
+	// started, from 1.
+	Counter int64 `json:"counter"`
+	// Written is when the record was written, by its writer's clock.
+	Written time.Time `json:"written"`
+	// Stopped marks the last record a server wrote as it stopped cleanly:
+	// no server of that run writes the storage any more. It is under the
+	// MAC with the rest; a record without it, as every record a running
+	// server writes is, says its server runs.
+	Stopped bool `json:"stopped,omitempty"`
+	// KeyVersion and MAC authenticate it as an owner record's do.
+	KeyVersion uint32 `json:"mac_key_version,omitempty"`
+	MAC        string `json:"mac,omitempty"`
+}
+
+// Key is the key of the liveness record on a storage.
+func (OwnerAlive) Key() string { return layout.OwnerAliveKey }
+
+// aliveDomain begins the message a liveness record's MAC is computed over.
+// An owner record's message begins with its installation's length, four
+// bytes whose first is zero (an id is at most 64 bytes), so no liveness
+// record's MAC is an owner record's.
+const aliveDomain = "nopacs owner alive\x00"
+
+// aliveMessage returns the message a liveness record's MAC is computed over:
+// aliveDomain, then the owner record's message (ownerMessage) with a
+// generation of 0.
+func aliveMessage(a OwnerAlive, body []byte) []byte {
+	return append([]byte(aliveDomain), ownerMessage(Owner{Installation: a.Installation, Tenant: a.Tenant}, body)...)
+}
+
+// Validate returns an error wrapping ErrFormat unless a is a record this
+// package writes, its MAC aside.
+func (a OwnerAlive) Validate() error {
+	switch {
+	case a.Format != Format:
+		return bad("format %d is not %d", a.Format, Format)
+	case !validID(a.Installation):
+		return bad("installation is 1 to %d of A-Z, a-z, 0-9, _ and -", maxIDLength)
+	case !validID(a.Tenant):
+		return bad("tenant is 1 to %d of A-Z, a-z, 0-9, _ and -", maxIDLength)
+	case !validID(a.Run):
+		return bad("run is 1 to %d of A-Z, a-z, 0-9, _ and -", maxIDLength)
+	case a.Counter < 1 || a.Counter > MaxGeneration:
+		return bad("counter is 1 to %d", int64(MaxGeneration))
+	case !validTime(a.Written):
+		return bad("written is a time in UTC")
+	case a.MAC != "" && !lowerHex64(a.MAC):
+		return bad("mac is 64 lowercase hex digits")
+	}
+	return nil
+}
+
+// EncodeOwnerAlive returns the liveness record's bytes, authenticated under
+// keys' seal version as EncodeOwner authenticates an owner record.
+func EncodeOwnerAlive(a OwnerAlive, keys OwnerKeyring) ([]byte, error) {
+	if keys == nil || keys.SealVersion() == 0 {
+		return nil, errors.New("record: no installation key to authenticate a liveness record with")
+	}
+	a.Written = a.Written.UTC()
+	a.KeyVersion, a.MAC = keys.SealVersion(), ""
+	if err := a.Validate(); err != nil {
+		return nil, err
+	}
+	body, err := json.Marshal(a)
+	if err != nil {
+		return nil, bad("it cannot be encoded")
+	}
+	mac, err := keys.OwnerMAC(a.KeyVersion, aliveMessage(a, body))
+	if err != nil {
+		return nil, fmt.Errorf("record: the liveness record cannot be authenticated: %w", err)
+	}
+	a.MAC = hex.EncodeToString(mac)
+	b, err := json.Marshal(a)
+	if err != nil {
+		return nil, bad("it cannot be encoded")
+	}
+	return append(b, '\n'), nil
+}
+
+// DecodeOwnerAlive reads one liveness record from r, which must hold nothing
+// after it, within MaxBytes. It does not verify the MAC (VerifyOwnerAlive).
+func DecodeOwnerAlive(r io.Reader) (OwnerAlive, error) {
+	var a OwnerAlive
+	if err := decode(r, &a); err != nil {
+		return OwnerAlive{}, err
+	}
+	if err := a.Validate(); err != nil {
+		return OwnerAlive{}, err
+	}
+	return a, nil
+}
+
+// VerifyOwnerAlive returns an error wrapping ErrUnauthenticated unless a's
+// MAC is the one keys make for it.
+func VerifyOwnerAlive(a OwnerAlive, keys OwnerKeyring) error {
+	if keys == nil || keys.SealVersion() == 0 {
+		return errors.New("record: no installation key to authenticate a liveness record with")
+	}
+	if a.KeyVersion == 0 || !lowerHex64(a.MAC) {
+		return fmt.Errorf("%w: it carries no MAC", ErrUnauthenticated)
+	}
+	got, _ := hex.DecodeString(a.MAC)
+	a.MAC = ""
+	body, err := json.Marshal(a)
+	if err != nil {
+		return bad("it cannot be encoded")
+	}
+	want, err := keys.OwnerMAC(a.KeyVersion, aliveMessage(a, body))
+	if err != nil {
+		return fmt.Errorf("%w: key version %d: %w", ErrUnauthenticated, a.KeyVersion, err)
+	}
+	if !hmac.Equal(got, want) {
+		return fmt.Errorf("%w: its MAC does not match", ErrUnauthenticated)
+	}
+	return nil
+}
+
 // VerifyOwner returns an error wrapping ErrUnauthenticated unless o's MAC is
 // the one keys make for it: a record written by the installation that holds
 // keys, unchanged since.

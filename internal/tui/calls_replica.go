@@ -30,8 +30,9 @@ func replicaRow(r *v1.ReplicaStatus) row {
 	if r.GetLag() != nil && r.GetLag().AsDuration() > 0 {
 		wait = output.Span(r.GetLag().AsDuration())
 	}
-	return row{cells: []string{r.GetReplica(), r.GetPrimary(), output.StorageTier(r.GetTier()), itoa(r.GetSeriesInStep()),
-		itoa(r.GetSeriesPending()), itoa(r.GetSeriesDamaged()), wait}, ref: r}
+	w := r.GetCountsWithheld()
+	return row{cells: []string{r.GetReplica(), r.GetPrimary(), output.StorageTier(r.GetTier()), output.Count(r.GetSeriesInStep(), w),
+		output.Count(r.GetSeriesPending(), w), output.Count(r.GetSeriesDamaged(), w), wait}, ref: r}
 }
 
 // replicasPage asks for one page of a tenant's replicas.

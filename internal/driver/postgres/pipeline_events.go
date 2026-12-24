@@ -69,6 +69,9 @@ const (
 	// or discarded.
 	incomingBytesSQL = `SELECT coalesce(sum(bytes_received - bytes_quarantined), 0)::bigint FROM receptions
 		WHERE NOT ended OR (state = 'failed' AND retry_reception = '' AND discard_reason = '')`
+	// failedReceptionsSQL counts the receptions that failed and were neither
+	// retried nor discarded, the ones still waiting for an answer.
+	failedReceptionsSQL = `SELECT count(*) FROM receptions WHERE state = 'failed' AND retry_reception = '' AND discard_reason = ''`
 	// stepCountsSQL counts the receptions not ended by step; they are few by
 	// nature (receptions_in_progress).
 	stepCountsSQL = `SELECT state, count(*) FROM receptions WHERE NOT ended GROUP BY state`
@@ -240,6 +243,10 @@ func (t *Tenant) StatusSnapshot(ctx context.Context) (tenant.StatusSnapshot, err
 		if err := tx.QueryRow(ctx, incomingBytesSQL).Scan(&incoming); err != nil {
 			return err
 		}
+		var failed int64
+		if err := tx.QueryRow(ctx, failedReceptionsSQL).Scan(&failed); err != nil {
+			return err
+		}
 		type stepRow struct {
 			state string
 			n     int64
@@ -279,7 +286,7 @@ func (t *Tenant) StatusSnapshot(ctx context.Context) (tenant.StatusSnapshot, err
 			return err
 		}
 		s = tenant.StatusSnapshot{EventCursor: t.eventCursor(high, history), History: history, Catalog: *c, QuarantinedFiles: files,
-			QuarantinedBytes: bytes, InProgress: tenant.InProgressSteps(counts), IncomingBytes: incoming + bytes,
+			QuarantinedBytes: bytes, InProgress: tenant.InProgressSteps(counts), IncomingBytes: incoming + bytes, FailedReceptions: failed,
 			StorageBytes: storages, JobsInProgress: jobs}
 		return nil
 	})

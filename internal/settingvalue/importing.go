@@ -23,7 +23,8 @@ func (r Reader) ImportServerMaxUnits(ctx context.Context) (int, error) {
 }
 
 // ImportMaxDirEntries returns the installation's import.max-dir-entries:
-// the most names one directory an import reads may hold.
+// the most names of one directory an import holds at once, a page of a
+// wider one.
 func (r Reader) ImportMaxDirEntries(ctx context.Context) (int, error) {
 	v, err := r.Installation(ctx, settings.ImportMaxDirEntries)
 	return typed(settings.ImportMaxDirEntries, v, err, settings.ParseMaxDirEntries)

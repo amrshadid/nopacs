@@ -147,6 +147,7 @@ master uses is left alone: give the new tenant a database or schema of its own.`
 			return nil
 		}),
 	}
+	setFieldFlags(cmd, "", fieldFlags{"database_address": {"db-env", "db-file"}})
 	cmd.Flags().StringVar(&dbEnv, "db-env", "", "name of the environment variable that holds the Postgres address of the tenant's database")
 	cmd.Flags().StringVar(&dbFile, "db-file", "", "path of a file that holds the Postgres address of the tenant's database")
 	cmd.MarkFlagsMutuallyExclusive("db-env", "db-file")

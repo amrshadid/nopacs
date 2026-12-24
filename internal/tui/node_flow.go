@@ -47,7 +47,7 @@ type nodeFlow struct {
 
 // nodeChoices are what the flow reads before it opens: the receivers a node
 // lands files through, and the nodes, one of which is the node as it is now.
-var nodeChoices = choiceWant{receiverKinds: true, nodes: true}
+var nodeChoices = choiceWant{receiverKinds: true, nodes: true, senders: true}
 
 // newAddNodeFlow opens the flow that adds a node of either type.
 func newAddNodeFlow(c *ctx, tenant string) tea.Cmd {

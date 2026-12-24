@@ -179,9 +179,12 @@ type searchBuild struct {
 	conds []searchCond
 	// order is the fields the rows are sorted by, as the server names them.
 	order []*v1.SearchOrder
-	total *int64
-	lower bool
-	ran   bool
+	// meanings says what each field offered for sorting holds, as the order
+	// form's hint does, so the pane words the order the same way.
+	meanings map[string]string
+	total    *int64
+	lower    bool
+	ran      bool
 }
 
 // params is what the build asks of the server when it is run.
@@ -201,7 +204,13 @@ func (b searchBuild) orderText() string {
 		if o.GetDescending() {
 			dir = "largest first"
 		}
-		parts[i] = o.GetField() + " " + dir
+		// The direction comes before what the field holds: a pane too narrow
+		// for the line cuts its end, and the way a field sorts is what the
+		// line is for.
+		parts[i] = clean(o.GetField()) + " " + dir
+		if m := b.meanings[o.GetField()]; m != "" {
+			parts[i] += " (" + clean(m) + ")"
+		}
 	}
 	return "Order: " + strings.Join(parts, ", ")
 }
@@ -662,6 +671,12 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 		case examplePickedMsg:
 			b = m.b
 		case orderFieldsMsg:
+			meanings := map[string]string{}
+			for _, ch := range m.fields {
+				meanings[ch.field] = ch.meaning
+			}
+			b.meanings = meanings
+			l.params = b
 			// A field already in the order is not offered twice.
 			var free []orderChoice
 			for _, ch := range m.fields {
@@ -686,7 +701,7 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 					b.order, b.ran = b.order[:len(b.order)-1], false
 				}
 			case "clear":
-				b = searchBuild{level: b.level, order: b.order}
+				b = searchBuild{level: b.level, order: b.order, meanings: b.meanings}
 			case "level":
 				// The fields that sort belong to a level: another level's order would be refused.
 				b.level, b.order, b.ran = nextLevel(b.levelOrSeries()), nil, false

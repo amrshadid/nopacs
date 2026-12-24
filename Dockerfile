@@ -6,8 +6,13 @@
 # every command, and run administration with "docker exec CONTAINER nopacs ...".
 #
 #   docker buildx build --build-arg VERSION=v1.0.0 --build-arg COMMIT=$(git rev-parse --short=12 HEAD) .
+#   (add --build-arg GO_VERSION=1.27.5 to pin a Go patch release)
 
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+# GO_VERSION is the Go patch release the release workflow builds the
+# programs with, so the image and the downloadable programs are one build;
+# a build by hand takes the newest patch of the same release.
+ARG GO_VERSION=1.27
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

@@ -99,7 +99,7 @@ class ForwardRule(_message.Message):
     def __init__(self, name: _Optional[str] = ..., when: _Optional[str] = ..., series: _Optional[str] = ..., senders: _Optional[_Iterable[str]] = ..., destination_profile: _Optional[_Union[_receiver_pb2.ProfileVersionRef, _Mapping]] = ...) -> None: ...
 
 class CreateRuleSetRequest(_message.Message):
-    __slots__ = ("tenant", "receiver", "rule_set", "activate", "force", "force_reason", "idempotency_key")
+    __slots__ = ("tenant", "receiver", "rule_set", "activate", "force", "force_reason", "idempotency_key", "allow_identifying_labels")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     RULE_SET_FIELD_NUMBER: _ClassVar[int]
@@ -107,6 +107,7 @@ class CreateRuleSetRequest(_message.Message):
     FORCE_FIELD_NUMBER: _ClassVar[int]
     FORCE_REASON_FIELD_NUMBER: _ClassVar[int]
     IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
+    ALLOW_IDENTIFYING_LABELS_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     receiver: str
     rule_set: RuleSet
@@ -114,7 +115,8 @@ class CreateRuleSetRequest(_message.Message):
     force: bool
     force_reason: str
     idempotency_key: str
-    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., rule_set: _Optional[_Union[RuleSet, _Mapping]] = ..., activate: _Optional[bool] = ..., force: _Optional[bool] = ..., force_reason: _Optional[str] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
+    allow_identifying_labels: bool
+    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., rule_set: _Optional[_Union[RuleSet, _Mapping]] = ..., activate: _Optional[bool] = ..., force: _Optional[bool] = ..., force_reason: _Optional[str] = ..., idempotency_key: _Optional[str] = ..., allow_identifying_labels: _Optional[bool] = ...) -> None: ...
 
 class CreateRuleSetResponse(_message.Message):
     __slots__ = ("rule_set",)
@@ -159,18 +161,20 @@ class ListRuleSetsResponse(_message.Message):
     def __init__(self, rule_sets: _Optional[_Iterable[_Union[RuleSet, _Mapping]]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
 
 class ActivateRuleSetRequest(_message.Message):
-    __slots__ = ("tenant", "receiver", "version", "force", "force_reason")
+    __slots__ = ("tenant", "receiver", "version", "force", "force_reason", "allow_identifying_labels")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     VERSION_FIELD_NUMBER: _ClassVar[int]
     FORCE_FIELD_NUMBER: _ClassVar[int]
     FORCE_REASON_FIELD_NUMBER: _ClassVar[int]
+    ALLOW_IDENTIFYING_LABELS_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     receiver: str
     version: int
     force: bool
     force_reason: str
-    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., version: _Optional[int] = ..., force: _Optional[bool] = ..., force_reason: _Optional[str] = ...) -> None: ...
+    allow_identifying_labels: bool
+    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., version: _Optional[int] = ..., force: _Optional[bool] = ..., force_reason: _Optional[str] = ..., allow_identifying_labels: _Optional[bool] = ...) -> None: ...
 
 class ActivateRuleSetResponse(_message.Message):
     __slots__ = ("rule_set",)
@@ -339,17 +343,19 @@ class GetRouteHitsResponse(_message.Message):
     def __init__(self, hits: _Optional[_Iterable[_Union[RouteHit, _Mapping]]] = ...) -> None: ...
 
 class RouteHit(_message.Message):
-    __slots__ = ("version", "phase", "rule", "receptions", "series", "last_time")
+    __slots__ = ("version", "phase", "rule", "receptions", "series", "last_time", "counts_withheld")
     VERSION_FIELD_NUMBER: _ClassVar[int]
     PHASE_FIELD_NUMBER: _ClassVar[int]
     RULE_FIELD_NUMBER: _ClassVar[int]
     RECEPTIONS_FIELD_NUMBER: _ClassVar[int]
     SERIES_FIELD_NUMBER: _ClassVar[int]
     LAST_TIME_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     version: int
     phase: RulePhase
     rule: str
     receptions: int
     series: int
     last_time: _timestamp_pb2.Timestamp
-    def __init__(self, version: _Optional[int] = ..., phase: _Optional[_Union[RulePhase, str]] = ..., rule: _Optional[str] = ..., receptions: _Optional[int] = ..., series: _Optional[int] = ..., last_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, version: _Optional[int] = ..., phase: _Optional[_Union[RulePhase, str]] = ..., rule: _Optional[str] = ..., receptions: _Optional[int] = ..., series: _Optional[int] = ..., last_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...

@@ -2,31 +2,26 @@
 """Create a send job and follow its events until it ends.
 
 Sends a patient (or a study or a series of it) of a tenant to one of the
-tenant's senders, then reads the tenant's event feed and prints a line for each
-change of state and each report of progress of that job, until the job is done,
-partial, failed or canceled.
+tenant's senders, then follows the tenant's event feed and prints a line for
+each change of state and each report of progress of that job, until the job is
+done, partial, failed or canceled. Exit status 0 when it is done, 1 when it
+ended any other way, 2 for a wrong argument.
 
-    NOPACS_ADDRESS=127.0.0.1:8443 NOPACS_KEY=nopacs_... \\
+    NOPACS_SERVER=https://nopacs.example.org:8443 NOPACS_KEY=nopacs_... \\
         python follow_job.py lab1 pacs pat-0017
 
-The key needs the operator role on the tenant. Without TLS only an address on
-this machine is accepted (NOPACS_INSECURE=1 says the server has none).
+The server, the key and the authorities come from the variables the command
+line reads: NOPACS_SERVER is the server's URL (an http:// URL means no TLS,
+which is accepted only for an address on this machine), NOPACS_KEY the API key
+and NOPACS_CA_FILE a PEM file of authorities to trust, for a server with a
+private certificate. The key needs the operator role on the tenant.
 """
 
-import os
 import sys
-import time
 from typing import Iterator, Optional
-
-import grpc
 
 import nopacs
 from nopacs.v1 import job_pb2, monitor_pb2, scope_pb2
-
-# How long to wait before following the feed again after a stream ended
-# without the job ending, so a server that ends streams at once is not asked
-# in a tight loop.
-PAUSE = 1.0
 
 ENDED = (
     job_pb2.JOB_STATE_DONE,
@@ -47,6 +42,12 @@ def describe(job: job_pb2.Job) -> str:
     )
 
 
+def _position(client: nopacs.Client, tenant: str) -> str:
+    """The feed's position now: what a stream started from it reads after."""
+    status = client.monitor.GetStatus(monitor_pb2.GetStatusRequest(scope=scope_pb2.Scope(tenant=tenant)))
+    return status.tenants[0].event_cursor if status.tenants else ""
+
+
 def follow_job(
     client: nopacs.Client,
     tenant: str,
@@ -60,15 +61,15 @@ def follow_job(
     that concerns it, the last time as it ended.
 
     The feed's position is taken before the job is made, so no event of the job is
-    missed; an event of another job is passed over. A stream the server ends,
-    cleanly or as UNAVAILABLE as it does when the stream's deadline passes, is
-    followed again from the last event seen. ``deadline`` bounds each stream, in
-    seconds, so a caller that must stop does.
+    missed; an event of another job is passed over. ``Client.follow_events``
+    opens the feed again from its last cursor when the connection drops (the
+    server applies no deadline to a stream), so nothing here counts streams.
+    ``deadline`` bounds each stream, in seconds, for a caller that must stop
+    waiting on one; the feed is then followed on from the same cursor. When the
+    feed's history is lost (``EventsLostError``) the job is read again, which
+    is the only source of its state then.
     """
-    scope = scope_pb2.Scope(tenant=tenant)
-    status = client.monitor.GetStatus(monitor_pb2.GetStatusRequest(scope=scope))
-    cursor = status.tenants[0].event_cursor if status.tenants else ""
-
+    cursor = _position(client, tenant)
     made = client.jobs.CreateJob(job_pb2.CreateJobRequest(
         tenant=tenant,
         send=job_pb2.SendJob(sender=sender, patient_label=patient, study_label=study, series_label=series),
@@ -78,16 +79,10 @@ def follow_job(
 
     types = [monitor_pb2.EVENT_TYPE_JOB_STEP, monitor_pb2.EVENT_TYPE_JOB_PROGRESS]
     while job.state not in ENDED:
-        request = monitor_pb2.WatchRequest(scope=scope, cursor=cursor, types=types)
         try:
-            for message in client.monitor.Watch(request, timeout=deadline):
-                kind = message.WhichOneof("kind")
-                if kind == "keep_alive":
-                    # The position past events the filter left out.
-                    cursor = message.keep_alive.cursor or cursor
-                    continue
-                event = message.event
-                cursor = event.cursor
+            for followed in client.follow_events(tenant, types=types, cursor=cursor, stream_timeout=deadline):
+                event = followed.event
+                cursor = followed.cursor
                 payload = event.WhichOneof("payload")
                 if payload == "job_step" and event.job_step.job == made.id:
                     job = job_pb2.Job(id=made.id, send=made.send, state=event.job_step.state,
@@ -99,34 +94,31 @@ def follow_job(
                 yield job
                 if job.state in ENDED:
                     return
-        except nopacs.Error as err:
-            # The server ends a stream at any time, and at the latest when its
-            # deadline passes (30 seconds unless the call sets one), answering
-            # UNAVAILABLE ("the stream ended; resume from its last cursors"); a
-            # connection that dropped is UNAVAILABLE too. Both are followed on
-            # from the last cursor. Any other failure is the caller's to see.
-            if err.code != grpc.StatusCode.UNAVAILABLE:
-                raise
-        # The stream ended without the job ending: read the job, which may have
-        # ended in an event the stream did not carry, and follow on.
-        job = client.jobs.GetJob(job_pb2.GetJobRequest(tenant=tenant, id=made.id)).job
-        if job.state not in ENDED:
-            time.sleep(PAUSE)
+        except nopacs.EventsLostError:
+            # Events were lost: the job itself says where it is. The position
+            # is taken first, so an event after the read is not missed.
+            cursor = _position(client, tenant)
+            job = client.jobs.GetJob(job_pb2.GetJobRequest(tenant=tenant, id=made.id)).job
+            yield job
 
 
-def main(argv: list) -> int:
+def main(argv: list, environ=None) -> int:
     """Run the example from the command line: tenant, sender, patient[/study[/series]]."""
     if len(argv) != 4:
-        print(__doc__, file=sys.stderr)
+        print("usage: follow_job <tenant> <sender> <patient>[/<study>[/<series>]]", file=sys.stderr)
         return 2
     _, tenant, sender, target = argv
     parts = target.split("/")
     if not 1 <= len(parts) <= 3 or "" in parts:
-        print("the target is <patient>[/<study>[/<series>]]", file=sys.stderr)
+        print("usage: follow_job <tenant> <sender> <patient>[/<study>[/<series>]]", file=sys.stderr)
         return 2
-    address, key = os.environ["NOPACS_ADDRESS"], os.environ["NOPACS_KEY"]
+    try:
+        client = nopacs.Client.from_env(environ)
+    except ValueError as err:
+        print(err, file=sys.stderr)
+        return 2
     last = None
-    with nopacs.Client(address, key, tls=not os.environ.get("NOPACS_INSECURE")) as client:
+    with client:
         for last in follow_job(client, tenant, sender, *parts):
             print(last.id, describe(last), flush=True)
     return 0 if last is not None and last.state == job_pb2.JOB_STATE_DONE else 1

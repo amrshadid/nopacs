@@ -19,7 +19,9 @@ import (
 const (
 	// rejectionInterval is how often a tenant's rejections not yet applied,
 	// or with a target pending, are worked; an archived note or an instance
-	// a pending target waits for wakes the loop at once.
+	// a pending target waits for wakes the loop at once, and again when its
+	// reception ends (a delete waits for every reception of its study to
+	// end).
 	rejectionInterval = 5 * time.Second
 	// rejectionPage is the most rejections one pass reads.
 	rejectionPage = 100
@@ -29,6 +31,10 @@ const (
 	// rejectionUndoMethod is the method of the audit entry of each undo a
 	// withdrawal note makes.
 	rejectionUndoMethod = "correction.rejection_withdrawn"
+	// rejectionNarrowMethod is the method of the audit entry of a delete of
+	// a series' last instance a withdrawal note narrows to that instance
+	// alone: it stays committed, the series shown again around it.
+	rejectionNarrowMethod = "correction.rejection_narrowed"
 )
 
 // tenantRejections runs one tenant's rejection notes: each rejection
@@ -117,6 +123,11 @@ func (b *tenantRejections) work(ctx context.Context, es *correct.Engines, list [
 		},
 		Undo: func(r tenant.Rejection, correction string, now time.Time) master.AuditEntry {
 			a := serverAudit(b.name, rejectionUndoMethod, "correction/"+correction, now)
+			a.Details = map[string]string{"rejection": r.ID, "correction": correction}
+			return a
+		},
+		Narrow: func(r tenant.Rejection, correction string, now time.Time) master.AuditEntry {
+			a := serverAudit(b.name, rejectionNarrowMethod, "correction/"+correction, now)
 			a.Details = map[string]string{"rejection": r.ID, "correction": correction}
 			return a
 		}}

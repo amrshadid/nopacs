@@ -53,6 +53,16 @@ type fakeStore struct {
 	// placed says which series holds each archived UID.
 	series map[label.Path]storedSeries
 	placed map[string]label.Path
+	// rowClasses are the SOP Classes the instance search rows hold, by
+	// series and archived UID (tenant.SeriesClasses).
+	rowClasses map[label.Path]map[string]string
+}
+
+// SeriesSOPClasses implements tenant.SeriesClasses.
+func (s *fakeStore) SeriesSOPClasses(_ context.Context, path label.Path) (map[string]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.rowClasses[path], nil
 }
 
 // fakeRow is one commitment with its instances.

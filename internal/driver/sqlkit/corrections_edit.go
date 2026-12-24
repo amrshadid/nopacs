@@ -421,7 +421,7 @@ func (k Sending) publishEdit(ctx context.Context, tx SendingTx, c tenant.Correct
 		}
 	}
 	for seriesID, l := range lines {
-		if err := writeInstanceLines(ctx, tx, seriesID, l); err != nil {
+		if err := writeInstanceLines(ctx, tx, seriesID, l, cc.InstanceSearch); err != nil {
 			return err
 		}
 	}

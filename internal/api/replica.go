@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	connect "connectrpc.com/connect/v2"
@@ -126,7 +127,8 @@ func tierMessage(t tenant.StorageTier) v1.StorageTier {
 }
 
 // ListReplicas answers a page of a tenant's replicas, each with how far it
-// is from its primary.
+// is from its primary; a masked key's counts of series are withheld as a
+// status withholds them (withholdReplica).
 func (s replicaService) ListReplicas(ctx context.Context, req *v1.ListReplicasRequest) (*v1.ListReplicasResponse, error) {
 	c := s.c
 	d, err := c.decision(ctx, nopacsv1connect.ReplicaServiceListReplicasProcedure)
@@ -158,9 +160,14 @@ func (s replicaService) ListReplicas(ctx context.Context, req *v1.ListReplicasRe
 	}
 	c.record(d, st, master.OutcomeDone, "", facts)
 	now := c.now()
+	withheld := c.maskedTotals(ctx, d, st)
 	out := &v1.ListReplicasResponse{Replicas: make([]*v1.ReplicaStatus, 0, len(items)), NextPageToken: next}
 	for _, it := range items {
-		out.Replicas = append(out.Replicas, replicaStatusMessage(it, now))
+		r := replicaStatusMessage(it, now)
+		if withheld {
+			withholdReplica(r)
+		}
+		out.Replicas = append(out.Replicas, r)
 	}
 	return out, nil
 }
@@ -447,8 +454,8 @@ func (s replicaService) SwitchStorage(ctx context.Context, req *v1.SwitchStorage
 		}
 		facts.Details["series_pending"] = strconv.FormatInt(pv.SeriesPending, 10)
 		c.record(d, st, master.OutcomeDone, "", facts)
-		return &v1.SwitchStorageResponse{Ready: pv.Ready, Blockers: pv.Blockers, SeriesPending: pv.SeriesPending, Receivers: pv.Receivers,
-			Confirm: pv.Confirm, SwitchGeneration: pv.Generation}, nil
+		return c.withheldSwitch(ctx, d, st, &v1.SwitchStorageResponse{Ready: pv.Ready, Blockers: pv.Blockers, SeriesPending: pv.SeriesPending, Receivers: pv.Receivers,
+			Confirm: pv.Confirm, SwitchGeneration: pv.Generation}), nil
 	}
 	begun, err := sw.Begin(ctx, storageswitch.Request{Primary: req.GetPrimary(), Replica: req.GetReplica(), Confirm: req.GetConfirm(),
 		SkipVerification: req.GetSkipVerification(), SkipReason: req.GetSkipReason(), DrainTimeout: drain,
@@ -478,8 +485,33 @@ func (s replicaService) SwitchStorage(ctx context.Context, req *v1.SwitchStorage
 		// The switch and its entry are written; only the answer failed.
 		return nil, c.toAPI(d, err)
 	}
-	return out, nil
+	return c.withheldSwitch(ctx, d, st, out), nil
 }
+
+// withheldSwitch returns out as the caller of d is answered it: while the
+// tenant's totals are withheld from a masked key (maskedTotals), the series
+// not in step or drained are 0 and marked, and the blocker of series not in
+// step names no count, since they count series archived as received too,
+// as a replica's status withholds them.
+func (c *core) withheldSwitch(ctx context.Context, d access.Decision, st tenant.Store, out *v1.SwitchStorageResponse) *v1.SwitchStorageResponse {
+	if !c.maskedTotals(ctx, d, st) {
+		return out
+	}
+	out.SeriesPending, out.CountsWithheld = 0, true
+	for i, b := range out.Blockers {
+		if strings.HasPrefix(b, blockerNotInStepPrefix) {
+			out.Blockers[i] = blockerNotInStepWithheld
+		}
+	}
+	return out
+}
+
+// The blocker of series not in step (tenant.BlockerNotInStep), and the
+// words it is answered in without its count.
+var (
+	blockerNotInStepPrefix   = strings.TrimSuffix(tenant.BlockerNotInStep(0), "0 series")
+	blockerNotInStepWithheld = strings.TrimSuffix(blockerNotInStepPrefix, ": ")
+)
 
 // switchMessage returns a switch that ended done as the contract answers
 // it, with both storages as they stand after it.

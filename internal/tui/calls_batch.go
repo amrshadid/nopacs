@@ -184,12 +184,19 @@ func batchTargetsPage(c *ctx, owner, gen int, token, tenant, job string) tea.Cmd
 		return answer(res, err, func(r *v1.ListDeleteBatchTargetsResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetTargets()))
 			for _, t := range r.GetTargets() {
-				rows = append(rows, row{cells: []string{itoa(t.GetPosition()), targetWord(t.GetTarget()), correctionWord(t.GetOutcome().String(), batchOutcomePrefix),
-					output.Dash(t.GetCorrectionId()), itoa(t.GetInstances())}, ref: t})
+				rows = append(rows, batchTargetRow(t))
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
 	})
+}
+
+// batchTargetRow is one target of a batch as a row: its instances read
+// withheld when the server withheld them (counts_withheld, cleared to 0),
+// never as a target of none.
+func batchTargetRow(t *v1.DeleteBatchTarget) row {
+	return row{cells: []string{itoa(t.GetPosition()), targetWord(t.GetTarget()), correctionWord(t.GetOutcome().String(), batchOutcomePrefix),
+		output.Dash(t.GetCorrectionId()), output.Count(t.GetInstances(), t.GetCountsWithheld())}, ref: t}
 }
 
 // pauseJob pauses a send job or a batch delete job, or with resume lets it

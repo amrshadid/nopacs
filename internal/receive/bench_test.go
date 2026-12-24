@@ -166,7 +166,7 @@ func BenchmarkDeidentifyAFile(b *testing.B) {
 	}
 	st, se, _ := fileUIDsB(b, body)
 	wr := written{f: tenant.ReceivedFile{SOPInstanceUID: remapped(inst), StudyUID: remapped(st), SeriesUID: remapped(se),
-		Incoming: f.Path, Size: f.Size, SHA256: keyedSum(testDeidKeys, f.SHA256)}}
+		Incoming: f.Path, Size: f.Size, SHA256: keyedSum(testDeidKeys, f.SHA256), Deidentified: true}}
 	rcv, err := e.store.Receiver(e.ctx, "dimse")
 	if err != nil {
 		b.Fatal(err)

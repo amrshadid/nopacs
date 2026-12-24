@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/naming"
+	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
@@ -27,12 +29,14 @@ const pythonSearchWebEnv = "NOPACS_CHECK_SEARCH_DICOMWEB_PYTHON"
 // as a condition by "nopacs search". kind says the shape of the QIDO-RS
 // search (studies, series in each study, series in all studies); level and
 // condition say the same search in the archive's own language.
-var qidoCases = []struct {
+type qidoCase = struct {
 	name, kind string
 	filters    map[string]string
 	level      string
 	condition  string
-}{
+}
+
+var qidoCases = []qidoCase{
 	{"every study", "studies", nil, "study", ""},
 	{"StudyDate range", "studies", map[string]string{"StudyDate": "20240101-20241231"}, "study", `study.date between 2024-01-01 and 2024-12-31`},
 	{"StudyDate up to", "studies", map[string]string{"StudyDate": "-20231231"}, "study", `study.date <= 2023-12-31`},
@@ -89,6 +93,10 @@ func TestSearchWithDicomwebClient(t *testing.T) {
 func checkSearchDicomweb(t *testing.T, python, scu, tenantFields string) {
 	t.Helper()
 	files := testkit.SearchFiles(t, filepath.Join("..", "receive", "testdata"), 1)
+	// The first file's header is longer than a series' metadata file keeps,
+	// so every search below is answered with an instance whose values only
+	// its own file and its instance row hold.
+	files[0].Bytes = testkit.LongHeader(t, files[0].Bytes, 6000)
 	work := t.TempDir()
 	var paths []string
 	studyUIDs := map[string]bool{}
@@ -176,7 +184,31 @@ func checkSearchDicomweb(t *testing.T, python, scu, tenantFields string) {
 		StudyInstanceUID  string `json:"studyInstanceUid"`
 	}
 	var queries []map[string]any
-	for _, c := range qidoCases {
+	// Searches of series by an attribute of an instance, those of the long
+	// header's among them: the class and the number its own file holds.
+	h, err := header.Read(bytes.NewReader(files[0].Bytes), int64(len(files[0].Bytes)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	class, _ := h.Lookup(naming.Tag(0x00080016))
+	number, _ := h.Lookup(naming.Tag(0x00200013))
+	class, number = strings.TrimSpace(class), strings.TrimSpace(number)
+	sop, _ := h.Lookup(naming.Tag(0x00080018))
+	imageType, _, _ := strings.Cut(strings.TrimSpace(func() string { v, _ := h.Lookup(naming.Tag(0x00080008)); return v }()), `\`)
+	cases := append(slices.Clone(qidoCases),
+		// The optional keys of the instance level, above it (PS3.18 10.6.1.2.1
+		// allows them as keys of the instance resources only): the series
+		// that holds the instance, and the studies that hold a series of the
+		// image type.
+		qidoCase{"SOPInstanceUID of an instance", "series", map[string]string{"SOPInstanceUID": strings.TrimSpace(sop)}, "series",
+			`has instance (SOPInstanceUID == "` + strings.TrimSpace(sop) + `")`},
+		qidoCase{"ImageType in all studies", "studies", map[string]string{"ImageType": imageType}, "study",
+			`has series (ImageType == "` + imageType + `")`},
+		qidoCase{"SOPClassUID of an instance", "series", map[string]string{"SOPClassUID": class}, "series", `has instance (SOPClassUID == "` + class + `")`},
+		qidoCase{"InstanceNumber of an instance", "series", map[string]string{"InstanceNumber": number}, "series", `has instance (InstanceNumber == ` + number + `)`},
+		qidoCase{"both of one instance", "series", map[string]string{"SOPClassUID": class, "InstanceNumber": number}, "series",
+			`has instance (SOPClassUID == "` + class + `" and InstanceNumber == ` + number + `)`})
+	for _, c := range cases {
 		code, out, errOut := nopacs(t.Context(), dataDir, "search", tenantName, c.condition, "--level", c.level, "--all", "--json")
 		if code != 0 {
 			t.Fatalf("nopacs search %q: exit %d: %s", c.condition, code, errOut)

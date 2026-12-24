@@ -86,7 +86,9 @@ service DatasetService {
   // list every tenant), failed precondition (more members than
   // dataset.members, with how many; as many snapshots as dataset.snapshots; a
   // search of a field still being filled; the tenant is moved or fenced, with
-  // the reason TENANT_MOVED or TENANT_FENCED), resource exhausted (another
+  // the reason TENANT_MOVED or TENANT_FENCED; also IDEMPOTENCY_KEY_REUSED:
+  // the idempotency_key was given with another request within the last day),
+  // resource exhausted (another
   // snapshot is being made in this tenant: nothing is wrong with the request,
   // ask again when that one ends), unavailable.
   rpc CreateDataset(CreateDatasetRequest) returns (CreateDatasetResponse);
@@ -202,6 +204,16 @@ message CreateDatasetRequest {
   // Study, Series and SOP Instance UIDs as archived, at most 60,000: each
   // adds the instances it names.
   repeated string uids = 5;
+
+  // A key the caller chooses for the request so it may send it again after a
+  // lost answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for
+  // none. The same key from the same caller within 24 hours answers the
+  // snapshot the first request made instead of making a second. The key is
+  // kept with the audit entry. The same key with another request (one whose
+  // fields, the key aside, differ) is refused as FAILED_PRECONDITION with the
+  // reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+  // answered what the first made.
+  string idempotency_key = 6;
 }
 
 // CreateDatasetResponse is the snapshot made.

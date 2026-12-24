@@ -235,6 +235,9 @@ A TYPE is one of: ` + strings.Join(enumNames(v1.EventType_name, eventTypePrefix)
 	cmd.Flags().StringArrayVar(&types, "type", nil, "deliver only events of this type; repeat for more types (default: every type but reception-progress)")
 	enumCompletion(cmd, "type", v1.EventType_name, eventTypePrefix)
 	body.add(cmd, false)
+	// Words that are also plain English ("format", "credential") are mapped
+	// only on update, where the server names them with the "webhook." prefix.
+	setFieldFlags(cmd, "", fieldFlags{"event_types": {"type"}, "allow_identified": {"allow-identified"}})
 	addTestOnly(cmd, &testOnly, "make one test delivery to the URL, signed with a secret made for it alone (no secret is shown)", false)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	addExistsOK(cmd, &existsOk, "the webhook's credential")
@@ -391,6 +394,8 @@ token is never sent where it was not given.`,
 	cmd.Flags().BoolVar(&allTypes, "all-types", false, "deliver every type but reception-progress, which is delivered only when named")
 	enumCompletion(cmd, "type", v1.EventType_name, eventTypePrefix)
 	body.add(cmd, true)
+	setFieldFlags(cmd, "webhook", fieldFlags{"url": {"url"}, "event_types": {"type", "all-types"}, "format": {"format"}, "mode": {"fhir-server"},
+		"credential": {"credential-env", "credential-file", "credential-stdin"}, "allow_identified": {"allow-identified"}}) //nolint:gosec // G101: flag names, not a credential.
 	addTestOnly(cmd, &testOnly, "make one test delivery to the webhook as the change would leave it", false)
 	addIfMatchFlag(cmd, &ifMatch)
 	return cmd

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -305,4 +306,24 @@ func (k Sending) CommitmentMark(ctx context.Context) (string, error) {
 		return nil
 	})
 	return mark, err
+}
+
+// SeriesSOPClasses implements tenant.SeriesClasses.
+func (k Sending) SeriesSOPClasses(ctx context.Context, series label.Path) (map[string]string, error) {
+	out := map[string]string{}
+	err := k.Host.Read(ctx, "the series' SOP classes cannot be read", func(tx SendingTx) error {
+		clear(out)
+		return tx.Query(ctx, `SELECT i.sop_instance_uid, i.sop_class_uid
+			FROM series s JOIN instance_search i ON i.series_id = s.id
+			WHERE s.patient_label = ? AND s.study_label = ? AND s.label = ? AND i.sop_class_uid IS NOT NULL AND i.sop_class_uid <> ''`,
+			[]any{series.Patient, series.Study, series.Series}, func(r Row) error {
+				var uid, class string
+				if err := r.Scan(&uid, &class); err != nil {
+					return err
+				}
+				out[uid] = class
+				return nil
+			})
+	})
+	return out, err
 }

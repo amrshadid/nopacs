@@ -337,13 +337,64 @@ rule's selector and VRs, not from a file: an element's own decision is
 
 ### Structured reports: text a person typed
 
-`annex-e/clean-structured-content:2026d` works by element, as PS3.15 Table E.1-1
-lists them: it replaces the names and the UIDs in a structured report's content
-items. It does not read what each item is about (the concepts of Table E.3.4-1),
-so text a person typed into an item (Text Value, (0040,A160)) stays under this
-option alone, whatever it says. A file made under it therefore does not record
-the option's code (113104) in (0012,0064). For a receiver of reports, build on
-`nopacs/strict:1`, which removes that text, or add a rule of your own:
+A structured report's content is a tree of content items, each named by a
+concept (a code) and holding a value of its type: a text, a name, a date, a UID,
+a code, a measurement. Over a version built on `annex-e/basic:2026d`, each item
+of a concept that PS3.15 Table E.3.4-1 lists is treated by its row: the basic
+profile's code, or an option's where the version is built on one that gives a
+code (Retain Device Identity keeps a Device Observer Name, Clean Descriptors
+cleans a Comment). X removes the item and what it holds; D replaces its value
+by a dummy (a UID is remapped, a reference's UIDs are remapped as any UID is);
+K keeps the value; C cleans the text, or shifts a date under Retain
+Longitudinal Temporal Information with Modified Dates. The rest of each item,
+and the items inside it, follow the profile's rules.
+
+- With `annex-e/clean-structured-content:2026d`, the report keeps its items. An
+  item of a concept the table does not list (a site's own template) is treated
+  by its value type, at any depth: a text is cleaned, so the names the file
+  holds elsewhere leave it; a name is given a dummy; a date or a time is a
+  dummy, kept under Retain Longitudinal Temporal Information with Full Dates
+  and shifted under Modified Dates; a UID is remapped, and kept under Retain
+  UIDs. A code, a measurement, coordinates and references follow the profile's
+  rules. The file records the option's code (113104) in (0012,0064).
+- The value of an item the table removes that names a person, an
+  organization, a device or a place, or identifies (an accession number, a
+  serial number, a UID), is searched for in what the file keeps, as the
+  attribute of the same meaning is (Institution Name for an organization):
+  Clean Descriptors cuts it out of a description, and the check after refuses
+  a file that still holds it. A value the file keeps whole at its top level
+  (an organization that is also the Manufacturer) is not searched for, so once
+  a value is kept there, a copy of it in a description is kept too. A
+  comment, a finding, a conclusion or a Device Description is removed with no
+  search, so an ordinary
+  word ("Normal") the report's codes repeat does not hold it.
+- The meaning of an unlisted container's concept, a text its template's author
+  wrote, is given a dummy.
+- With the basic profile alone, Table E.1-1 gives Content Sequence (0040,A730) a
+  dummy: each item becomes a dummy of itself by the table's basic column, and
+  an item of a concept the table does not list is removed, since PS3.15 E.3.4
+  lets a report's content stay only under the option. A container of such a
+  concept stays as the frame of the items it holds, the meaning of its concept
+  name (a text its template's author wrote) given a dummy. A report all of
+  whose items go keeps an empty Content Sequence.
+- A rule of your own version that names an item's value (a `contentItem`
+  selector, a path, or a tag such as Text Value) stands over the table: it
+  keeps, replaces or holds as it says. A rule over a whole VR, a group or a
+  value pattern does not keep an item the table removes: it was not written for
+  that item. A version that removes every element no rule
+  names (`nopacs/strict:1`) keeps removing a text the table would only clean.
+- The table's codes are matched by Code Value and Coding Scheme Designator as
+  the edition the DICOM library holds writes them. The value is read from Code
+  Value, or from Long Code Value or URN Code Value when the item codes its
+  concept that way. A retired SNOMED-RT style code (designators SRT, SNM3 or
+  99SDM) is read as its SNOMED CT concept where PS3.16 Annex O gives the
+  equivalence, for the concepts the table lists; a retired code with no
+  equivalence in the standard (a retired DCM code, say) counts as not listed.
+
+Cleaning takes out the names and identifiers the file holds elsewhere, not
+every kind of text a person may type (a telephone number, an address). To take
+out what a person typed into items of concepts the table does not list, add a
+rule of your own:
 
 ```
 {"name": "report-text", "selector": {"keyword": "TextValue"}, "action": {"remove": {}},
@@ -359,6 +410,23 @@ takes SOP Instance UID's decision, so it maps to the same new UID as its source
 instance, and Creator-Version UID (0008,9123) takes Device UID's. A local
 vocabulary UID (Coding Scheme UID, Context UID, Mapping Resource UID, Context
 Group Extension Creator UID) is remapped unless the standard registers it.
+
+At a receiver that joins results to their archived study
+([Results that join their study](receiving.md#results-that-join-their-study)),
+the UIDs a result shares with the study it joins are the one exception:
+the archive gave them, so they are kept as they are, never remapped again,
+and are not values the check after looks for. A UID of another study is
+remapped, even one the archive gave, and so are the result's own Series and
+SOP Instance UIDs, so the result is always a new series. Such a receiver
+cannot run a profile that retains UIDs. A profile for results keeps the sequences
+the result references its source by (Source Image Sequence, which the basic
+profile removes; a structured report's Content Sequence), so those UIDs are
+there to keep:
+
+```
+{"name": "keep-sources", "selector": {"keyword": "SourceImageSequence"}, "action": {"keep": {}},
+ "reason": "a result names the images it was made from"}
+```
 
 ### A tenant's base profile, and the effective profile of a receiver
 
@@ -687,8 +755,51 @@ A file is not written, and `job failures` lists it with a fixed detail, when:
   the study date, the character set or how the pixel data is laid out
   (`deid_failed/rerun_catalog_element`);
 - the file's character set would not be kept by a rewrite
-  (`deid_failed/rerun_charset`), or the newer version has pixel rules
-  (`deid_failed/rerun_pixel_rules`);
+  (`deid_failed/rerun_charset`);
+- the newer version would change the image's pixels, by a pixel rule's fill or
+  by clearing an overlay embedded in them (an overlay with no Overlay Data, in a
+  bit of every sample) that the older version kept, and the archived pixels are
+  not known to be those received. A re-run makes that change only over pixels
+  archived as received, with the same pixel step a reception under the newer
+  version runs (its fill, its check of frames and sizes against
+  `deid.pixel-limit`, and what it records: Burned In Annotation NO and the Clean
+  Pixel Data code for a fill by rectangles), so the new revision's image is the
+  one that reception archives. The newer version's pixel rules are judged
+  stacked over the tenant's base profile, as a reception runs them, and the
+  checks below about the pixels and the instance's history apply whenever the
+  newer version has a pixel rule, even when it would change nothing in the
+  file. It holds the file instead when:
+  - the older version has pixel rules too, or the file's method record says a
+    pixel rule filled it at reception (the Clean Pixel Data code, or the
+    detector's note), such as one of the base profile in force then: the fill
+    is already in the pixels (`deid_failed/rerun_pixel_rules`);
+  - the series was defaced, wholly or in part, or a correction (an edit, a
+    relabel, an earlier re-run, a replace) rewrote the instance since its
+    reception (`deid_failed/rerun_pixels_not_original`): only an instance never
+    rewritten is known to hold the pixels received, and the values a rule's
+    condition reads, such as Modality, as received;
+  - a condition of a newer pixel rule reads an element the older version
+    removed or changed, or a fact of the reception no longer known, or a rule
+    that fills by template needs Manufacturer, Manufacturer's Model Name or
+    Station Name and the older version did not keep them
+    (`deid_failed/rerun_pixel_conditions`): whether the rule matched the file
+    received cannot be told, so the file is held even when nothing of it would
+    change;
+  - the fill would write the image uncompressed (a lossy syntax, or one no coder
+    here writes) or describe its samples otherwise, which changes what the
+    catalog is built on (`deid_failed/rerun_catalog_element`, naming Transfer
+    Syntax UID or Photometric Interpretation);
+  - the pixel step itself refuses the image or a frame does not decode, as a
+    reception would hold it (`deid_failed/pixel_region_outside`,
+    `deid_failed/pixels_undecodable` and the other causes of a pixel rule);
+  - the newer version would change Float or Double Float Pixel Data
+    (`deid_failed/rerun_pixel_changed`);
+- the file records its face removed and the series' defacing record names no
+  method, or one the file does not record (`deid_failed/rerun_defacing_record`).
+  A new revision keeps what the archived file records of work the re-run leaves
+  in it: the defacing code and method of a defaced image, and the Clean Pixel
+  Data code and Burned In Annotation NO of an image filled at reception that the
+  re-run does not fill again; every other code is the newer version's own;
 - the newer version lets through more than the older one, or cannot be compared
   with it, by the layer rule of [the tenant's base profile](#a-tenants-base-profile-and-the-effective-profile-of-a-receiver)
   (`loosens_lower_layer`, `incomparable_actions`): a looser version would need the
@@ -698,8 +809,9 @@ A file is not written, and `job failures` lists it with a fixed detail, when:
   edit or a move still undoable keeps what it covers until
   it is purged. The file is rewritten by a re-run after that purge.
 
-A re-run does not touch pixels. To blank images already archived by the tenant's
-pixel templates, run `nopacs deid rerun <tenant> [target] --pixels --reason TEXT`
+A re-run touches pixels only as described above. To blank images already
+archived by the tenant's pixel templates as they are now, under the version that
+archived them, run `nopacs deid rerun <tenant> [target] --pixels --reason TEXT`
 (see [pixel templates](pixel-templates.md)).
 
 The files a series' run changes are published together, up to 64 instances or

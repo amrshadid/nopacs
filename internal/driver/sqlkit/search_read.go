@@ -138,6 +138,22 @@ func Concealed(from, to query.Level) bool {
 	return from == query.LevelPatient && to != query.LevelPatient
 }
 
+// StudyScoped returns sq, the compiled search of series, kept to the series
+// of the study whose Study Instance UID is studyUID (PS3.18 10.6.1, the series
+// of a study). The condition is on the series' own id, never on the view's
+// parent column: the view reads the catalog through outer joins, which
+// SQLite does not reorder, so a condition on a column of the catalog joined
+// to a search row would make it read every search row before the join; on the
+// id, the database walks the series of the study by its index (study_id,
+// created, id) and reads each search row by its key. The study is found by
+// its unique UID.
+func StudyScoped(sq query.SQL, d query.Dialect, studyUID string) query.SQL {
+	sq.Args = append(slices.Clone(sq.Args), studyUID)
+	sq.Where = "(" + sq.Where + ") AND " + sq.Alias + ".series_id IN (SELECT id FROM series WHERE study_id IN (SELECT id FROM studies WHERE study_uid = " +
+		d.Placeholder(len(sq.Args)) + "))"
+	return sq
+}
+
 // Search implements tenant.Searching.
 func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tenant.SearchResult, error) {
 	var out tenant.SearchResult
@@ -152,10 +168,7 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 		if q.Level != query.LevelSeries {
 			return out, fault.New(fault.Invalid, "only a search of series is kept to one study")
 		}
-		// The study is found by its unique UID; the series' view holds its id.
-		sq.Args = append(slices.Clone(sq.Args), q.StudyUID)
-		sq.Where = "(" + sq.Where + ") AND " + sq.Alias + ".parent_study_id IN (SELECT id FROM studies WHERE study_uid = " +
-			r.Dialect.Placeholder(len(sq.Args)) + ")"
+		sq = StudyScoped(sq, r.Dialect, q.StudyUID)
 	}
 	parts := []string{string(q.Level), query.Print(q.Condition), strconv.FormatBool(q.Hide), q.StudyUID}
 	var ids []int64

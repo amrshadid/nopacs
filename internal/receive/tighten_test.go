@@ -19,7 +19,7 @@ import (
 
 // tightenEngine compiles the tests' profile with extra rules under the
 // tests' keys, naming the version ref in the method record.
-func tightenEngine(t *testing.T, ref tenant.ProfileRef, extra ...*v1.ProfileRule) *engine.Engine {
+func tightenEngine(t testing.TB, ref tenant.ProfileRef, extra ...*v1.ProfileRule) *engine.Engine {
 	t.Helper()
 	en, err := engine.New(tightenExpanded(t, ref, extra...), testDeidKeys, engine.Options{Method: ref.String()})
 	if err != nil {
@@ -29,7 +29,7 @@ func tightenEngine(t *testing.T, ref tenant.ProfileRef, extra ...*v1.ProfileRule
 }
 
 // tightenExpanded is the expanded text tightenEngine compiles.
-func tightenExpanded(t *testing.T, ref tenant.ProfileRef, extra ...*v1.ProfileRule) *v1.ExpandedProfile {
+func tightenExpanded(t testing.TB, ref tenant.ProfileRef, extra ...*v1.ProfileRule) *v1.ExpandedProfile {
 	t.Helper()
 	doc := basicProfile()
 	doc.Rules = append(doc.Rules, extra...)
@@ -47,7 +47,7 @@ func tightenRule(name, keyword string, action *v1.ProfileAction) *v1.ProfileRule
 
 // archivedByV1 de-identifies a corpus file with the first version, as
 // reception archives it.
-func archivedByV1(t *testing.T, en *engine.Engine) []byte {
+func archivedByV1(t testing.TB, en *engine.Engine) []byte {
 	t.Helper()
 	b := corpus(t, "ct5n-2062.dcm")
 	o := TrialOptions{Keys: testDeidKeys, HeaderLimit: header.MaxHeader, Check: func(n int64) Checker { return check.New(check.Options{MaxFileBytes: n}) }}

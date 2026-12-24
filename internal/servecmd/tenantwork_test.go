@@ -36,7 +36,7 @@ func TestAReceivedStudyIsCopiedToTheReplica(t *testing.T) {
 	p := r.pipeline()
 	r.accept(p, workStudy...)
 	r.waitFor("the reception to be archived", time.Minute, func() bool { return r.archived(1) })
-	r.waitFor("every series to be in step on the replica", 3*time.Minute, r.inStep) // the replicator wakes on its own interval; the whole race run loads the machine
+	r.waitInStep()
 	for _, prefix := range []string{"data/", "meta/pat-"} {
 		main, cp := r.files("main", prefix), r.files("copy", prefix)
 		if len(main) == 0 || len(main) != len(cp) {
@@ -68,7 +68,7 @@ func TestASwitchAcrossARealReception(t *testing.T) {
 	p := r.pipeline()
 	r.accept(p, workStudy...)
 	r.waitFor("the first reception to be archived", time.Minute, func() bool { return r.archived(1) })
-	r.waitFor("every series to be in step on the replica", 3*time.Minute, r.inStep) // the replicator wakes on its own interval; the whole race run loads the machine
+	r.waitInStep()
 
 	sw, err := r.w.switcherFor(r.ctx, "lab", r.db)
 	if err != nil {

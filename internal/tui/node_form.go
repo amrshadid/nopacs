@@ -125,7 +125,7 @@ func nodeFields(set choiceSet, n *v1.Node, web bool) []formField {
 		fields = append(fields,
 			filled(lblSHost, "the node's name or address", d.GetHost()),
 			filled(lblPort, "the node's port, such as 104", port),
-			withKind(kindAE, filled(lblSCalled, "the node's AE title", d.GetCalledAeTitle())),
+			aePicker(lblSCalled, "the node's AE title; offered: the titles of the tenant's senders and other nodes", peerAETItems(set), d.GetCalledAeTitle()),
 			aePicker(lblSCalling, "the title this server calls the node with: a receiver's is offered", receiverAETItems(set), d.GetCallingAeTitle()),
 			formField{label: lblNModel, choices: nodeModels, sel: model, hint: "study root asks at study level; patient root also names the Patient ID"},
 			formField{label: lblNMethod, choices: nodeMethods, sel: method, hint: "move: the node sends to the receiver's AE title; get: the node sends back on this association"},

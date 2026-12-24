@@ -298,8 +298,8 @@ func (x *Transfer) GetDeleteCorrectionId() string {
 }
 
 // TransferPreview is what a transfer would do, as the catalog and the
-// target's receiver stand now. Topics and dataset
-// snapshots are never carried, so it counts none.
+// target's receiver stand now. Dataset snapshots are never carried, so it
+// counts none; topics are carried with the rows and are not counted.
 type TransferPreview struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The studies it covers in the source.
@@ -823,6 +823,211 @@ func (x *ListTransfersResponse) GetNextPageToken() string {
 	return ""
 }
 
+// GetTransferProvenanceRequest asks where instances came from.
+type GetTransferProvenanceRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The target tenant, by name. Required.
+	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// The SOP Instance UIDs, in the target, to look up: 1 to 1000, each valid.
+	SopInstanceUids []string `protobuf:"bytes,2,rep,name=sop_instance_uids,json=sopInstanceUids,proto3" json:"sop_instance_uids,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *GetTransferProvenanceRequest) Reset() {
+	*x = GetTransferProvenanceRequest{}
+	mi := &file_nopacs_v1_transfer_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetTransferProvenanceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetTransferProvenanceRequest) ProtoMessage() {}
+
+func (x *GetTransferProvenanceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_transfer_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetTransferProvenanceRequest.ProtoReflect.Descriptor instead.
+func (*GetTransferProvenanceRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_transfer_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *GetTransferProvenanceRequest) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
+}
+
+func (x *GetTransferProvenanceRequest) GetSopInstanceUids() []string {
+	if x != nil {
+		return x.SopInstanceUids
+	}
+	return nil
+}
+
+// InstanceProvenance is where one instance of the target came from. It holds
+// no UID of the source and no original identifier.
+type InstanceProvenance struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The instance's SOP Instance UID in the target.
+	SopInstanceUid string `protobuf:"bytes,1,opt,name=sop_instance_uid,json=sopInstanceUid,proto3" json:"sop_instance_uid,omitempty"`
+	// The source tenant's id (not its name, which may change).
+	SourceTenantId string `protobuf:"bytes,2,opt,name=source_tenant_id,json=sourceTenantId,proto3" json:"source_tenant_id,omitempty"`
+	// The label of the instance's patient in the source. Empty, with the
+	// study and series labels, for an instance the source archived as
+	// received, whose labels may be an original identifier.
+	PatientLabel string `protobuf:"bytes,3,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of its study in the source; empty as patient_label is.
+	StudyLabel string `protobuf:"bytes,4,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The label of its series in the source; empty as patient_label is.
+	SeriesLabel string `protobuf:"bytes,5,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
+	// The instance's revision in the source when it was copied, 1 or more.
+	Revision int32 `protobuf:"varint,6,opt,name=revision,proto3" json:"revision,omitempty"`
+	// The source's transfer job, which the source's JobService shows.
+	JobId         string `protobuf:"bytes,7,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InstanceProvenance) Reset() {
+	*x = InstanceProvenance{}
+	mi := &file_nopacs_v1_transfer_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InstanceProvenance) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InstanceProvenance) ProtoMessage() {}
+
+func (x *InstanceProvenance) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_transfer_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InstanceProvenance.ProtoReflect.Descriptor instead.
+func (*InstanceProvenance) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_transfer_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *InstanceProvenance) GetSopInstanceUid() string {
+	if x != nil {
+		return x.SopInstanceUid
+	}
+	return ""
+}
+
+func (x *InstanceProvenance) GetSourceTenantId() string {
+	if x != nil {
+		return x.SourceTenantId
+	}
+	return ""
+}
+
+func (x *InstanceProvenance) GetPatientLabel() string {
+	if x != nil {
+		return x.PatientLabel
+	}
+	return ""
+}
+
+func (x *InstanceProvenance) GetStudyLabel() string {
+	if x != nil {
+		return x.StudyLabel
+	}
+	return ""
+}
+
+func (x *InstanceProvenance) GetSeriesLabel() string {
+	if x != nil {
+		return x.SeriesLabel
+	}
+	return ""
+}
+
+func (x *InstanceProvenance) GetRevision() int32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *InstanceProvenance) GetJobId() string {
+	if x != nil {
+		return x.JobId
+	}
+	return ""
+}
+
+// GetTransferProvenanceResponse answers where instances came from.
+type GetTransferProvenanceResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// One entry for each UID that has provenance, in the order the UIDs were
+	// asked; a UID that has none is not listed.
+	Provenance    []*InstanceProvenance `protobuf:"bytes,1,rep,name=provenance,proto3" json:"provenance,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetTransferProvenanceResponse) Reset() {
+	*x = GetTransferProvenanceResponse{}
+	mi := &file_nopacs_v1_transfer_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetTransferProvenanceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetTransferProvenanceResponse) ProtoMessage() {}
+
+func (x *GetTransferProvenanceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_transfer_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetTransferProvenanceResponse.ProtoReflect.Descriptor instead.
+func (*GetTransferProvenanceResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_transfer_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GetTransferProvenanceResponse) GetProvenance() []*InstanceProvenance {
+	if x != nil {
+		return x.Provenance
+	}
+	return nil
+}
+
 var File_nopacs_v1_transfer_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_transfer_proto_rawDesc = "" +
@@ -883,18 +1088,35 @@ const file_nopacs_v1_transfer_proto_rawDesc = "" +
 	"page_token\x18\x03 \x01(\tR\tpageToken\"r\n" +
 	"\x15ListTransfersResponse\x121\n" +
 	"\ttransfers\x18\x01 \x03(\v2\x13.nopacs.v1.TransferR\ttransfers\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken*\xb6\x01\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"b\n" +
+	"\x1cGetTransferProvenanceRequest\x12\x16\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12*\n" +
+	"\x11sop_instance_uids\x18\x02 \x03(\tR\x0fsopInstanceUids\"\x84\x02\n" +
+	"\x12InstanceProvenance\x12(\n" +
+	"\x10sop_instance_uid\x18\x01 \x01(\tR\x0esopInstanceUid\x12(\n" +
+	"\x10source_tenant_id\x18\x02 \x01(\tR\x0esourceTenantId\x12#\n" +
+	"\rpatient_label\x18\x03 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x04 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x05 \x01(\tR\vseriesLabel\x12\x1a\n" +
+	"\brevision\x18\x06 \x01(\x05R\brevision\x12\x15\n" +
+	"\x06job_id\x18\a \x01(\tR\x05jobId\"^\n" +
+	"\x1dGetTransferProvenanceResponse\x12=\n" +
+	"\n" +
+	"provenance\x18\x01 \x03(\v2\x1d.nopacs.v1.InstanceProvenanceR\n" +
+	"provenance*\xb6\x01\n" +
 	"\fTransferStep\x12\x1d\n" +
 	"\x19TRANSFER_STEP_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15TRANSFER_STEP_LISTING\x10\x01\x12\x19\n" +
 	"\x15TRANSFER_STEP_COPYING\x10\x02\x12\x1c\n" +
 	"\x18TRANSFER_STEP_CONFIRMING\x10\x03\x12\x1a\n" +
 	"\x16TRANSFER_STEP_DELETING\x10\x04\x12\x17\n" +
-	"\x13TRANSFER_STEP_ENDED\x10\x052\x94\x02\n" +
+	"\x13TRANSFER_STEP_ENDED\x10\x052\x85\x03\n" +
 	"\x0fTransferService\x12U\n" +
 	"\x0eCreateTransfer\x12 .nopacs.v1.CreateTransferRequest\x1a!.nopacs.v1.CreateTransferResponse\x12Q\n" +
 	"\vGetTransfer\x12\x1d.nopacs.v1.GetTransferRequest\x1a\x1e.nopacs.v1.GetTransferResponse\"\x03\x90\x02\x01\x12W\n" +
-	"\rListTransfers\x12\x1f.nopacs.v1.ListTransfersRequest\x1a .nopacs.v1.ListTransfersResponse\"\x03\x90\x02\x01B\x97\x01\n" +
+	"\rListTransfers\x12\x1f.nopacs.v1.ListTransfersRequest\x1a .nopacs.v1.ListTransfersResponse\"\x03\x90\x02\x01\x12o\n" +
+	"\x15GetTransferProvenance\x12'.nopacs.v1.GetTransferProvenanceRequest\x1a(.nopacs.v1.GetTransferProvenanceResponse\"\x03\x90\x02\x01B\x97\x01\n" +
 	"\rcom.nopacs.v1B\rTransferProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
 	"Nopacs::V1b\x06proto3"
 
@@ -911,39 +1133,45 @@ func file_nopacs_v1_transfer_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_transfer_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_nopacs_v1_transfer_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_nopacs_v1_transfer_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_nopacs_v1_transfer_proto_goTypes = []any{
-	(TransferStep)(0),              // 0: nopacs.v1.TransferStep
-	(*TransferItemCounts)(nil),     // 1: nopacs.v1.TransferItemCounts
-	(*Transfer)(nil),               // 2: nopacs.v1.Transfer
-	(*TransferPreview)(nil),        // 3: nopacs.v1.TransferPreview
-	(*CreateTransferRequest)(nil),  // 4: nopacs.v1.CreateTransferRequest
-	(*CreateTransferResponse)(nil), // 5: nopacs.v1.CreateTransferResponse
-	(*GetTransferRequest)(nil),     // 6: nopacs.v1.GetTransferRequest
-	(*GetTransferResponse)(nil),    // 7: nopacs.v1.GetTransferResponse
-	(*ListTransfersRequest)(nil),   // 8: nopacs.v1.ListTransfersRequest
-	(*ListTransfersResponse)(nil),  // 9: nopacs.v1.ListTransfersResponse
-	(*Job)(nil),                    // 10: nopacs.v1.Job
+	(TransferStep)(0),                     // 0: nopacs.v1.TransferStep
+	(*TransferItemCounts)(nil),            // 1: nopacs.v1.TransferItemCounts
+	(*Transfer)(nil),                      // 2: nopacs.v1.Transfer
+	(*TransferPreview)(nil),               // 3: nopacs.v1.TransferPreview
+	(*CreateTransferRequest)(nil),         // 4: nopacs.v1.CreateTransferRequest
+	(*CreateTransferResponse)(nil),        // 5: nopacs.v1.CreateTransferResponse
+	(*GetTransferRequest)(nil),            // 6: nopacs.v1.GetTransferRequest
+	(*GetTransferResponse)(nil),           // 7: nopacs.v1.GetTransferResponse
+	(*ListTransfersRequest)(nil),          // 8: nopacs.v1.ListTransfersRequest
+	(*ListTransfersResponse)(nil),         // 9: nopacs.v1.ListTransfersResponse
+	(*GetTransferProvenanceRequest)(nil),  // 10: nopacs.v1.GetTransferProvenanceRequest
+	(*InstanceProvenance)(nil),            // 11: nopacs.v1.InstanceProvenance
+	(*GetTransferProvenanceResponse)(nil), // 12: nopacs.v1.GetTransferProvenanceResponse
+	(*Job)(nil),                           // 13: nopacs.v1.Job
 }
 var file_nopacs_v1_transfer_proto_depIdxs = []int32{
-	10, // 0: nopacs.v1.Transfer.job:type_name -> nopacs.v1.Job
+	13, // 0: nopacs.v1.Transfer.job:type_name -> nopacs.v1.Job
 	0,  // 1: nopacs.v1.Transfer.step:type_name -> nopacs.v1.TransferStep
 	1,  // 2: nopacs.v1.Transfer.items:type_name -> nopacs.v1.TransferItemCounts
 	3,  // 3: nopacs.v1.CreateTransferResponse.preview:type_name -> nopacs.v1.TransferPreview
 	2,  // 4: nopacs.v1.CreateTransferResponse.transfer:type_name -> nopacs.v1.Transfer
 	2,  // 5: nopacs.v1.GetTransferResponse.transfer:type_name -> nopacs.v1.Transfer
 	2,  // 6: nopacs.v1.ListTransfersResponse.transfers:type_name -> nopacs.v1.Transfer
-	4,  // 7: nopacs.v1.TransferService.CreateTransfer:input_type -> nopacs.v1.CreateTransferRequest
-	6,  // 8: nopacs.v1.TransferService.GetTransfer:input_type -> nopacs.v1.GetTransferRequest
-	8,  // 9: nopacs.v1.TransferService.ListTransfers:input_type -> nopacs.v1.ListTransfersRequest
-	5,  // 10: nopacs.v1.TransferService.CreateTransfer:output_type -> nopacs.v1.CreateTransferResponse
-	7,  // 11: nopacs.v1.TransferService.GetTransfer:output_type -> nopacs.v1.GetTransferResponse
-	9,  // 12: nopacs.v1.TransferService.ListTransfers:output_type -> nopacs.v1.ListTransfersResponse
-	10, // [10:13] is the sub-list for method output_type
-	7,  // [7:10] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	11, // 7: nopacs.v1.GetTransferProvenanceResponse.provenance:type_name -> nopacs.v1.InstanceProvenance
+	4,  // 8: nopacs.v1.TransferService.CreateTransfer:input_type -> nopacs.v1.CreateTransferRequest
+	6,  // 9: nopacs.v1.TransferService.GetTransfer:input_type -> nopacs.v1.GetTransferRequest
+	8,  // 10: nopacs.v1.TransferService.ListTransfers:input_type -> nopacs.v1.ListTransfersRequest
+	10, // 11: nopacs.v1.TransferService.GetTransferProvenance:input_type -> nopacs.v1.GetTransferProvenanceRequest
+	5,  // 12: nopacs.v1.TransferService.CreateTransfer:output_type -> nopacs.v1.CreateTransferResponse
+	7,  // 13: nopacs.v1.TransferService.GetTransfer:output_type -> nopacs.v1.GetTransferResponse
+	9,  // 14: nopacs.v1.TransferService.ListTransfers:output_type -> nopacs.v1.ListTransfersResponse
+	12, // 15: nopacs.v1.TransferService.GetTransferProvenance:output_type -> nopacs.v1.GetTransferProvenanceResponse
+	12, // [12:16] is the sub-list for method output_type
+	8,  // [8:12] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_transfer_proto_init() }
@@ -958,7 +1186,7 @@ func file_nopacs_v1_transfer_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_transfer_proto_rawDesc), len(file_nopacs_v1_transfer_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

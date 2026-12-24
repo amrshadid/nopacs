@@ -16,9 +16,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
@@ -283,7 +283,7 @@ func TestReconcileOnlyRefuses(t *testing.T) {
 	_ = r.m.Close()
 	cfg := r.reconcileConfig()
 
-	lock, err := server.TakeLock(r.dataDir)
+	lock, err := installation.TakeLock(r.dataDir)
 	if err != nil {
 		t.Fatal(err)
 	}

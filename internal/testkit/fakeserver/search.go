@@ -35,7 +35,9 @@ type searchData struct {
 	total             *int64
 	lower             bool
 	facet             []*v1.FacetValue
-	requests          []*v1.SearchRequest
+	// omitted is the answer's originals_may_be_omitted.
+	omitted  bool
+	requests []*v1.SearchRequest
 	// saved is the saved searches by tenant and name, and etags counts the
 	// version tags handed out.
 	saved map[string]*v1.SavedSearch
@@ -72,6 +74,15 @@ func (s *Server) SetSearchCount(total int64, lower bool, facet ...*v1.FacetValue
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.srch.total, s.srch.lower, s.srch.facet = &total, lower, facet
+}
+
+// SetSearchOriginalsOmitted sets whether every search's answer says the rows
+// archived as received may be left out of it, as the server's does for a
+// masked key while the tenant's mask is off.
+func (s *Server) SetSearchOriginalsOmitted(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.srch.omitted = on
 }
 
 // SearchRequests returns the searches received so far.
@@ -145,7 +156,7 @@ func (h searchHandler) Search(_ context.Context, req *v1.SearchRequest) (*v1.Sea
 	if err != nil {
 		return nil, err
 	}
-	out := &v1.SearchResponse{}
+	out := &v1.SearchResponse{OriginalsMayBeOmitted: s.srch.omitted}
 	patients, studies, seriesList := s.srch.patients, s.srch.studies, s.srch.seriesList
 	instances := s.srch.instances
 	if req.GetLevel() == v1.SearchLevel_SEARCH_LEVEL_INSTANCE && s.srch.instancesBuilding {

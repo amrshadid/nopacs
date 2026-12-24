@@ -20,12 +20,12 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/fileerr"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -454,7 +454,7 @@ func createTenantDB(ctx context.Context, cfg ImportConfig, row master.Tenant) (t
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, fault.Wrap(fault.Internal, err, "backup: "+path+" cannot be checked"+fileerr.Why(err))
 	}
-	if err := server.EnsurePrivateDir(cfg.DataDir + string(os.PathSeparator) + driver.TenantsDir); err != nil {
+	if err := installation.EnsurePrivateDir(cfg.DataDir + string(os.PathSeparator) + driver.TenantsDir); err != nil {
 		return nil, err
 	}
 	return d.Open(ctx, row.ID, row.Name, "")

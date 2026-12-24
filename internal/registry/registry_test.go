@@ -198,7 +198,13 @@ func TestFlappingWritesOncePerMinute(t *testing.T) {
 func TestDeadlinePerTenant(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
-	setup := e.newRegistry(e.config())
+	// The eight tenants are created, and migrated, one after another before
+	// the start under test: on a loaded Windows runner under -race a fresh
+	// tenant's migration once took past the 30 seconds it otherwise shares
+	// with the open, failing the setup, not the deadlines this test is about.
+	setupCfg := e.config()
+	setupCfg.MigrateTimeout = 3 * time.Minute
+	setup := e.newRegistry(setupCfg)
 	names := []string{"hangs", "stuck", "a", "b", "c", "d", "e", "f"}
 	for _, n := range names {
 		e.create(setup, "id-"+n, n, flakyDriver, flakyAddress(n))
@@ -332,7 +338,7 @@ func TestCrashBetweenRowAndUpgrade(t *testing.T) {
 					t.Fatalf("repeated Create = %s, %v; want ready", tn.State, err)
 				}
 			}
-			s, err := r.Store("lab")
+			s, err := waitServed(r, "lab", time.Now().Add(2*time.Minute))
 			if err != nil {
 				t.Fatalf("after the %s the tenant is not served: %v", finish, err)
 			}

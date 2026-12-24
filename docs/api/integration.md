@@ -1,14 +1,15 @@
 # Integration models: how a platform plugs in
 
-<!-- description: Three ways a platform plugs into nopacs: a reader or writer key on a tenant, an admin key on a tenant, or a tenant made per customer. -->
+<!-- description: Four ways a platform plugs into nopacs: a reader or writer key on a tenant, an admin key on a tenant, a tenant made per customer, or an assistant over MCP. -->
 
-[Documentation index](../README.md) · [Why nopacs](../start/why.md) · [The API](overview.md) · [The clients](clients.md) · [The security model](../concepts/security.md) · [Webhooks](../use/webhooks.md)
+[Documentation index](../README.md) · [Why nopacs](../start/why.md) · [The API](overview.md) · [The clients](clients.md) · [The security model](../concepts/security.md) · [Webhooks](../use/webhooks.md) · [Events](events.md)
 
 A platform built on nopacs, such as a company that runs AI on medical images,
 reaches it with a **key**. How much the platform can do is decided by the
 **grants** that key holds: a role (reader, writer, operator or admin) on one
 tenant, or on the whole installation ([roles](../concepts/security.md#grants-and-roles)).
-There are three common shapes, from the least access to the most. Pick the
+There are three common shapes, from the least access to the most, and a fourth
+for an AI assistant that works with a person ([4. An assistant over MCP](#4-an-assistant-over-mcp)). Pick the
 smallest that does the job: a platform can move up later by being given another
 grant, with nothing to install.
 
@@ -17,6 +18,7 @@ grant, with nothing to install.
 | [1. Consume](#1-consume-a-reader-on-a-tenant) | reader (or writer) on one tenant | read studies, get events, send results back | the site |
 | [2. Manage a tenant](#2-manage-a-tenant-admin-on-one-tenant) | admin on one tenant | also set up receivers, routing, de-identification and webhooks, and let its own users in | the site, for the installation; the platform, for its tenant |
 | [3. Provision tenants](#3-provision-tenants-admin-on-the-installation) | admin on the installation | also create a tenant per customer, make keys and grants, by its own rules | the platform |
+| [4. An assistant over MCP](#4-an-assistant-over-mcp) | a masked key, reader or more on a tenant | what a person asks of it: read and search de-identified data, and, with a stronger grant, help run the tenant | the site |
 
 ```mermaid
 flowchart TB
@@ -68,15 +70,51 @@ On the platform's side:
 
 1. A [webhook](../use/webhooks.md) on the tenant (made by the site) posts each
    `study_settled` event to the platform: a study's arrival has ended
-   ([knowing a study has arrived](../use/study-complete.md)).
+   ([knowing a study has arrived](../use/study-complete.md)). A platform that
+   would rather open a connection than serve a URL follows the same events
+   with `MonitorService.Watch` ([events: the two paths](events.md#the-two-paths)).
 2. The platform reads the series with [DICOMweb](dicomweb.md) (WADO-RS) or
    [the Python or TypeScript client](clients.md) (`DataService.ReadFiles`). The
    files are already de-identified by the receiver's profile and checked against
    their checksums as they stream.
 3. It runs its pipeline and, with writer, stores the result back with STOW-RS.
+   By default the result is filed as a **new study**, not inside the study it
+   came from (the receiver's profile gives its files new UIDs). A receiver set
+   to join results files it in its source study instead, as a new series of
+   that study, when the result names the study by the UIDs the archive gave it;
+   the setting is off unless an admin turns it on
+   ([results that join their study](../use/receiving.md#results-that-join-their-study)).
+   Either way the receiver it was stored through de-identifies and names the
+   result by its own profile ([receiving](../use/receiving.md)). The
+   result's own arrival ends with its own `study_settled` event, which the
+   platform's webhook receives like any other: see
+   [telling its own results apart](#telling-its-own-results-apart) below, so
+   that a result does not start the pipeline again.
 
 The platform never sees a scanner, a DICOM association or a de-identification
 rule.
+
+### Telling its own results apart
+
+A result the platform stores ends with a `study_settled` event like an image
+that came from a scanner, so a platform that starts its pipeline on every
+`study_settled` would run on its own output. The event names the receiver the
+reception arrived at (`StudySettled.receiver`, the receiver's name), and a
+platform tells its results apart by it:
+
+- Give the platform its own STOW-RS receiver, a name the platform knows (for
+  example `acme-ai-results`), and list the platform's key on it
+  ([receiving](../use/receiving.md)). A key is listed by **at most one** STOW
+  receiver of a tenant (making a second listing fails with a precondition
+  error), so every request the key makes arrives at that one receiver: the
+  receiver's name identifies the key's results, and its storage, naming and
+  profile are never a choice made request by request.
+- In the platform's handler, skip an event whose `receiver` is its own, and
+  process the others.
+
+`study_settled` carries labels, codes, ids and counts only, never a name or a
+UID a sender gave, so the receiver's name is the mark to use
+([events](../reference/events.md#payloads)).
 
 ## 2. Manage a tenant: admin on one tenant
 
@@ -108,6 +146,7 @@ and calls the same API the command line does:
 | Step | Method | Command line |
 |---|---|---|
 | make the customer's tenant | `TenantService/CreateTenant` | `nopacs tenant create acme` |
+| let the control plane's own key into it, as admin on the tenant | `AccessService/SetGrant` | `nopacs grant set <key-id> --tenant acme --role admin` |
 | give it a storage | `StorageService/CreateStorage` | `nopacs storage create acme main ...` |
 | give it a receiver for the customer's scanners | `ReceiverService/CreateReceiver` | `nopacs receiver create acme scanner1 ...` |
 | set its de-identification and routing | `ProfileService/CreateProfileVersion`, `RouteService/CreateRuleSet` | `nopacs profile create`, `nopacs route create` |
@@ -116,13 +155,29 @@ and calls the same API the command line does:
 | tell the platform of what happens | `WebhookService/CreateWebhook` | `nopacs webhook create` |
 | remove a customer who leaves | `BackupService/ExportTenant`, `TenantService/DeleteTenant` | `nopacs tenant export`, `nopacs tenant delete` |
 
-For example, a tenant and a reader key for a new customer, in plain JSON over
-HTTP:
+**The control plane grants itself the tenant.** A role on the installation
+reaches the installation's own methods (tenants, keys, grants, settings) and the
+list of tenants, and never a tenant's data or its configuration. A tenant just
+made therefore answers the control plane's key `PERMISSION_DENIED` on
+`CreateStorage`, `CreateReceiver` and every other call inside it, until the
+control plane's key holds a role on that tenant too. The installation's admin
+may set a grant on any tenant, its own key included, so the step costs one call
+(the first `SetGrant` below, with the control plane's own key id and
+`ROLE_ADMIN`). A key with an installation role and none on the tenant is told
+so in the refusal's text.
+
+For example, a tenant, its control plane's own admin grant, and a reader key
+for a new customer, in plain JSON over HTTP:
 
 ```sh
 curl -s https://archive.example.org/nopacs.v1.TenantService/CreateTenant \
   -H "Authorization: Bearer $NOPACS_KEY" -H 'content-type: application/json' \
   -d '{"name": "acme", "databaseType": "DATABASE_TYPE_SQLITE", "idempotencyKey": "tenant-acme"}'
+
+# the control plane's key id is the one in `nopacs whoami`, or WhoAmI's principal
+curl -s https://archive.example.org/nopacs.v1.AccessService/SetGrant \
+  -H "Authorization: Bearer $NOPACS_KEY" -H 'content-type: application/json' \
+  -d '{"keyId": "<control-plane-key-id>", "scope": {"tenant": "acme"}, "role": "ROLE_ADMIN"}'
 
 curl -s https://archive.example.org/nopacs.v1.AccessService/CreateKey \
   -H "Authorization: Bearer $NOPACS_KEY" -H 'content-type: application/json' \
@@ -150,6 +205,35 @@ to automate:
 - **Errors by kind.** Each refusal has a code and a reason word a program can act
   on ([reasons and retry delays](errors.md)).
 
+## 4. An assistant over MCP
+
+An AI assistant a person works with (a desktop chat application, a coding
+assistant, an agent framework, or an assistant in a browser through the
+gateway) reaches nopacs through `nopacs mcp`, a [Model Context
+Protocol](https://modelcontextprotocol.io) server. This is a way for a person
+to ask questions of the archive and to help run it, not a way to build an
+unattended pipeline: use the first three models for that. [AI assistants over
+MCP](../use/mcp.md) sets it up.
+
+Its limits are the point of the model:
+
+- **A masked key only.** `nopacs mcp` refuses to start with a key that is not
+  masked, and the server never answers a masked key a value outside its
+  de-identified form. The assistant has exactly the key's grants: reader on a
+  tenant to read, a stronger role only on a tenant whose configuration it is to
+  help with.
+- **No tool sends data out on its own.** There is no retrieve, transfer or
+  header-edit tool and no tool that makes a key. The one send goes to a sender
+  the tenant lists for masked keys (`mask.send-to`), is previewed and
+  confirmed, and the server refuses a masked key every other choice of
+  destination ([masking](../concepts/security.md#keys-for-ai-agents-masked-keys)).
+  What the assistant reads still goes to its model's vendor.
+- **The tools are not covered by the stability promise.** A tool's name, its
+  arguments and its answer may change in any release, as the command line's
+  text does; the API's methods, fields and event types are what a program may
+  rely on ([what 1.0.0 promises](../reference/support-policy.md#what-a-platform-may-rely-on)).
+  A platform that needs a call to keep working calls the API, with a client.
+
 ## Keeping the keys safe
 
 - Keep the installation admin key in the platform's control plane only, never in
@@ -163,8 +247,40 @@ to automate:
 - Use a masked key for anything that sends what it reads outside your control.
 - Revoke a key the moment it may have leaked: it stops on its next request.
 
+## A service key's lifecycle
+
+A key made for a service expires (90 days unless `--expires` or `expire_after`
+says otherwise, and never beyond `key.max-lifetime`), and a service that does
+nothing about it stops working on that day. What a service can do, with no
+person in the loop:
+
+1. **Know its own expiry.** `AccessService/WhoAmI` answers the key the request
+   carried, and `principal.key.expire_time` is when it stops; the field is
+   absent for a key made never to expire. A service reads it at start and then
+   once a day.
+2. **Do not wait for a notice.** The `KEY_CHANGED` event with the change
+   `KEY_CHANGE_EXPIRING`, told once a day while a key expires within
+   `key.expiry-warning`, is in the **installation's feed only**: it is for the
+   people who run the installation (an admin on the installation reads it
+   through `MonitorService.Watch` with `installation_feed`, or an installation
+   webhook). A tenant's feed and a tenant's webhooks never carry it, so a
+   service holding a key on one tenant cannot learn of its expiry from its
+   events.
+3. **Rotate itself.** A key may call `AccessService/RotateKey` on its own id,
+   with no admin role (`nopacs key rotate <id>` does the same). The answer
+   holds the successor's whole key once; it has the same grants, holder,
+   networks and masked flag, and lives as long as the rotated key was made to
+   live, counted from now. The rotated key keeps working for the `overlap`
+   (one day unless given; at least one hour for a key rotating itself, at most
+   30 days), or until its own expiry if that is sooner, so the service writes
+   the new secret where it reads its key and switches with no moment without a
+   working key. A key is rotated at most once; its successor rotates in turn.
+   Rotate with room to spare: a key that has already expired cannot rotate
+   itself (an admin on the installation makes it a new key).
+
 ## Where to go next
 
 - [The API overview](overview.md) and [every method](../reference/api.md).
+- [Events](events.md): the feed, the webhook, order, duplicates and resuming.
 - [The clients](clients.md) for Python and TypeScript.
 - [Who does what](../use/by-role.md), task by task.

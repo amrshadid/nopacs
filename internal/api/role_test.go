@@ -172,15 +172,21 @@ var rolePhrases = map[string]roleShape{
 	"reader on the tenant; operator on the tenant with include_header, since the header holds what the sender sent, identifying data included.":                                         tenantReaderOrOperator,
 	"reader on the tenant asked for; operator on the installation for every tenant.":                                                                                                    monitorScope,
 	"operator on the tenant; admin on the tenant to name a profile version, since a version decides what leaves a file, as a receiver's does.":                                          tenantOperatorOrAdmin,
-	"admin on the installation; on a tenant, admin on the installation or on that tenant, a tenant's admin held to its bounds (the service says which).":                                grantsScope,
-	"admin on the installation; for the grants on a tenant, admin on the installation or on that tenant. A key's grants on every scope are the installation's admin's alone to read.":   grantsScope,
-	"admin on the installation; with a tenant, admin on the installation or on that tenant.":                                                                                            grantsTenant,
+	// The table asks operator, or admin with a profile; the release
+	// undefaced is refused to all but the installation's admin by the
+	// service itself, before anything is released (the undefaced release
+	// tests there).
+	"operator on the tenant; admin on the tenant to name a profile version, since a version decides what leaves a file, as a receiver's does; admin on the installation to release a file undefaced (release_undefaced), since only that admin sets the tenant's setting deface.": tenantOperatorOrAdmin,
+	"admin on the installation; on a tenant, admin on the installation or on that tenant, a tenant's admin held to its bounds (the service says which).":                                                                                                                          grantsScope,
+	"admin on the installation; for the grants on a tenant, admin on the installation or on that tenant. A key's grants on every scope are the installation's admin's alone to read.":                                                                                             grantsScope,
+	"admin on the installation; with a tenant, admin on the installation or on that tenant.":                                                                                                                                                                                      grantsTenant,
 }
 
 // adminWhen names, for each Role line of the shape tenantOperatorOrAdmin,
 // the message field of the request whose presence needs admin.
 var adminWhen = map[string]string{
-	"operator on the tenant; admin on the tenant to name a profile version, since a version decides what leaves a file, as a receiver's does.": "profile",
+	"operator on the tenant; admin on the tenant to name a profile version, since a version decides what leaves a file, as a receiver's does.":                                                                                                                                    "profile",
+	"operator on the tenant; admin on the tenant to name a profile version, since a version decides what leaves a file, as a receiver's does; admin on the installation to release a file undefaced (release_undefaced), since only that admin sets the tenant's setting deface.": "profile",
 }
 
 // operatorWhen names, for each Role line of the shape tenantReaderOrOperator,
@@ -328,6 +334,7 @@ var writesValues = map[string]bool{
 var deletesInBulk = map[string]bool{
 	nopacsv1connect.CorrectionServiceDeleteBatchProcedure:            true,
 	nopacsv1connect.QuarantineServiceDecideQuarantinedFilesProcedure: true,
+	nopacsv1connect.RetentionServiceDisposeProcedure:                 true,
 }
 
 // norm returns r as marked to answer original values, to choose a
@@ -369,7 +376,7 @@ func keepsIdentified(req proto.Message) bool {
 	case *v1.CreateRuleSetRequest:
 		return r.GetActivate() && r.GetForce()
 	case *v1.ReleaseQuarantinedFileRequest:
-		return r.GetProfile() != nil
+		return r.GetProfile() != nil || r.GetReleaseUndefaced()
 	}
 	return false
 }

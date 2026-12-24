@@ -69,7 +69,7 @@ func held(level matching.Level, t uint32) bool {
 // that the identifier matches, as an answer holding the keys it asked for
 // with the archive's values (matching.Response), handed to emit with
 // whether an optional key was left unmatched (the pending status FF01,
-// C.2.2.1.2). It ends with nil once every match is handed over, with the
+// C.4.1.1.4). It ends with nil once every match is handed over, with the
 // Refusal A700 once qr.max-matches were and another matches, with ctx's
 // error when the requestor canceled, or with a refusal before any match is
 // read: a caller not permitted, an identifier the model does not allow
@@ -111,15 +111,19 @@ func (s *Service) find(ctx context.Context, r Request, emit func(*dataset.Datase
 		return level, &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: "the identifier cannot be read"}
 	}
 	// A key is matched on each row when the row holds its attribute; one no
-	// row holds is not matched (C.2.2.1.2), answered empty, and said so.
+	// row holds is not matched (C.2.2.1.3), answered empty, and said so.
 	below, unserved, err := id.belowParts()
+	if err != nil {
+		return level, err
+	}
+	inst, err := instanceKeys(id, keys)
 	if err != nil {
 		return level, err
 	}
 	skipped := map[uint32]bool{}
 	for _, k := range keys {
 		t := uint32(k.Tag())
-		if id.held(t) {
+		if _, ofImage := inst.keys[t]; id.held(t) || ofImage {
 			continue
 		}
 		skipped[t] = true
@@ -169,9 +173,18 @@ func (s *Service) find(ctx context.Context, r Request, emit func(*dataset.Datase
 		return level, err
 	}
 	f := &finder{s: s, r: r, p: p, hide: !q.AllowIdentified, level: level, matches: matches, max: max,
-		examineMax: examineFactor * max}
+		examineMax: examineFactor * max, inst: inst}
 	f.emit = func(c candidate) error {
-		if ok, err := c.satisfies(conds); err != nil || !ok {
+		cs := conds
+		if len(f.inst.keys) > 0 {
+			if ok, err := f.imageValuesOf(ctx, c); err != nil || !ok {
+				return err
+			}
+			if f.inst.off {
+				cs = withoutImageKeys(conds, f.inst)
+			}
+		}
+		if ok, err := c.satisfies(cs); err != nil || !ok {
 			return err
 		}
 		ds := c.dataset()
@@ -192,7 +205,7 @@ func (s *Service) find(ctx context.Context, r Request, emit func(*dataset.Datase
 		id.answerAside(answer, c)
 		id.answerEmpty(answer)
 		*matches++
-		return emit(answer, unserved || unmatched || f.dropped)
+		return emit(answer, unserved || unmatched || f.dropped || f.inst.off && f.inst.asked)
 	}
 	defer func() {
 		if f.stores != nil {
@@ -349,6 +362,9 @@ type finder struct {
 	// search, as no index serves it: no row holds its value to be matched
 	// on, so every match is answered as not matched on it (FF01).
 	dropped bool
+	// inst are the values an image takes from the instance search table
+	// (instanceKeys); none outside an IMAGE query.
+	inst imageValues
 }
 
 // search runs a search of the parts, dropping a part no index serves (a

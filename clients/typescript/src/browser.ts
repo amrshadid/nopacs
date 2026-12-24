@@ -1,13 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { createConnectTransport } from "@connectrpc/connect-web";
 import type { Transport } from "@connectrpc/connect";
 
 import { assertSecure, nopacsInterceptors, createClients, type NopacsClients } from "./core.js";
+import type { Retry } from "./retry.js";
 
 export { ERROR_DOMAIN, errorDetailsOf, NopacsError, REQUEST_ID_HEADER } from "./errors.js";
 export type { ErrorDetails } from "./errors.js";
 export { pages } from "./pages.js";
 export { nopacsInterceptors, createClients, errorInterceptor, keyInterceptor } from "./core.js";
-export type { NopacsClients } from "./core.js";
+export type { Connection, NopacsClients } from "./core.js";
+export { EventsLostError, followEvents } from "./events.js";
+export type { FollowedEvent, FollowEventsOptions } from "./events.js";
+export type { Retry } from "./retry.js";
 export { Code } from "@connectrpc/connect";
 export { Reason } from "./reasons.js";
 export { makeLinks } from "./links.js";
@@ -35,6 +41,8 @@ export type NopacsClientOptions =
        * travel in clear.
        */
       allowInsecure?: boolean;
+      /** Send an ordinary call again when the server could not answer it; see {@link Retry}. Off when absent. */
+      retry?: Retry;
       transport?: undefined;
     }
   | {
@@ -48,6 +56,8 @@ export type NopacsClientOptions =
       allowInsecure?: undefined;
       /** The deadline of a unary call made without its own; see above. */
       timeoutMs?: number;
+      /** Send an ordinary call again when the server could not answer it; see {@link Retry}. Off when absent. */
+      retry?: Retry;
     };
 
 /**
@@ -58,14 +68,20 @@ export type NopacsClientOptions =
  *
  * A browser may call a server on another origin only if the server (or a
  * proxy in front of it) answers the browser's cross-origin check.
+ *
+ * This entry has no `store`, `exportRows`, `download`, `downloadSeries` or
+ * `fetchPackage`: they use `node:http`, `node:fs` and `node:crypto` (a
+ * browser's `fetch` hides the trailers an export proves itself with, and has
+ * no files), so they are on `nopacs/node` only. `followEvents`, `makeLinks`,
+ * `pages` and every RPC are here.
  */
 export function createNopacsClient(options: NopacsClientOptions): NopacsClients {
-  const { timeoutMs } = options;
-  if (options.transport) return createClients(options.transport, { timeoutMs });
+  const { timeoutMs, retry } = options;
+  if (options.transport) return createClients(options.transport, { timeoutMs, retry });
   if (!options.baseUrl) throw new TypeError("baseUrl is required");
   assertSecure(options.baseUrl, options.allowInsecure);
   return createClients(
     createConnectTransport({ baseUrl: options.baseUrl, interceptors: nopacsInterceptors(options.key) }),
-    { timeoutMs },
+    { timeoutMs, retry },
   );
 }

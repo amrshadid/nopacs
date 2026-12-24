@@ -282,3 +282,33 @@ func TestMCPSession(t *testing.T) {
 		}
 	}
 }
+
+// TestMCPSendsItsClientRun guards "nopacs mcp --client-run": every call the
+// session makes to the server carries the run as Nopacs-Client-Run, and a
+// run the server would refuse is refused at start, before any call.
+func TestMCPSendsItsClientRun(t *testing.T) {
+	r := maskedRig(t)
+	m := startMCPArgs(t, r.env, func() time.Time { return fixedNow }, "--client-run", "assistant session 7")
+	if text, isErr := m.tool("list_tenants", `{}`); isErr || !strings.Contains(text, `"name":"lab1"`) {
+		t.Fatalf("list_tenants: %v %s", isErr, text)
+	}
+	if code := m.close(); code != 0 {
+		t.Fatalf("exit %d: %s", code, m.stderr.String())
+	}
+	runs := r.fake.ClientRuns()
+	if len(runs) == 0 {
+		t.Fatal("the session made no call")
+	}
+	for i, run := range runs {
+		if run != "assistant session 7" {
+			t.Errorf("call %d carried the run %q", i, run)
+		}
+	}
+	before := len(r.fake.ClientRuns())
+	if res := r.run("mcp", "--client-run", strings.Repeat("r", 129)); res.code != 2 || !strings.Contains(res.stderr, "--client-run is 1 to 128 bytes") {
+		t.Errorf("a run too long: exit %d, %s", res.code, res.stderr)
+	}
+	if after := len(r.fake.ClientRuns()); after != before {
+		t.Errorf("a refused run made %d calls", after-before)
+	}
+}

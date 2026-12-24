@@ -125,6 +125,9 @@ var fixCases = []fixCase{
 		}
 		return "an admin of the installation allots more with: nopacs setting add receiver.ports 11112 --tenant " + word(f.tenant) + ", or give --port a port already allotted that no receiver uses"
 	}},
+	{regexp.MustCompile(`set allow_identifying_labels to keep the labels readable`), func(fixInput) string {
+		return "give --allow-identifying-labels to keep the labels readable as they are, or write each placeholder hashed, such as {#PatientID}"
+	}},
 	{regexp.MustCompile(`no key has (?:this|that) id`), func(fixInput) string {
 		return "find the id with: nopacs key list"
 	}},

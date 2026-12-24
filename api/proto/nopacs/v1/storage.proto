@@ -458,6 +458,16 @@ message ReplicaStatus {
   // The objects of this replica being recalled now, of an archive-tier
   // replica: requested or in progress. Zero for an online replica.
   int64 recalls_in_progress = 15;
+
+  // True when the series and object counts and recalls_in_progress are 0
+  // because this answer leaves them out: set in a tenant's status
+  // (MonitorService.GetStatus) for a masked key while the tenant's mask is
+  // off (or cannot be read), as for TenantCounts. The series in step,
+  // pending and copying add up to every series on the primary, those
+  // archived as received too, which such a key's catalog reads withhold.
+  // The lag and the rest are still given: they say how late, not how
+  // much.
+  bool counts_withheld = 16;
 }
 
 // DirectoryStorage is a directory on the server's file system, under one of
@@ -787,6 +797,11 @@ message StorageUses {
   // The series with at least one archived instance whose files are on the
   // storage; zero when it holds none.
   int64 archived_series = 5;
+
+  // True when archived_bytes and archived_series are 0 because this answer
+  // leaves them out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts, since they count every series on the storage,
+  // those archived as received too. The names are still given.
+  bool counts_withheld = 6;
 }
 
 // ListStoragesRequest asks for a page of a tenant's storages.

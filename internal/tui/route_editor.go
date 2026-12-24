@@ -368,14 +368,12 @@ func newMakeVersionForm(c *ctx, e ruleSetEditor) screen {
 			return nil, fault.New(fault.Invalid, "a comment is one line of at most 1024 bytes")
 		}
 		rules.Comment = comment
-		return makeRuleSet(c, f.id, tenant, receiver, rules), nil
+		return makeRuleSet(c, f.id, tenant, receiver, rules, false), nil
 	}
 	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
-		m, ok := msg.(ruleSetMadeMsg)
-		if !ok {
-			return nil, nil, false
-		}
-		return f, madeVersion(c, tenant, m.rs, f.pop), true
+		return keepIdentifyingLabels(c, f, msg, func(c *ctx, owner int) tea.Cmd {
+			return makeRuleSet(c, owner, tenant, receiver, rules, true)
+		}, madeVersionResult(tenant))
 	}
 	return f
 }

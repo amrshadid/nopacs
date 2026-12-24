@@ -20,6 +20,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
+	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/api/codes"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/localsock"
@@ -199,10 +200,16 @@ func New(cfg Config) (*Client, error) {
 			interc = append(interc, bearer(key))
 		}
 	}
+	if cfg.ClientRun != "" {
+		if err := access.ValidateClientRun(cfg.ClientRun); err != nil {
+			return nil, err
+		}
+		interc = append(interc, clientRun(cfg.ClientRun))
+	}
 	transport := connecthttp.NewTransport(hc, base,
 		connecthttp.WithReadMaxBytes(maxMessage),
 		connecthttp.WithSendMaxBytes(maxMessage))
-	c := connect.NewClient(transport, append(interc, repeatedReads)...)
+	c := connect.NewClient(transport, append(interc, repeatedReads, downloadMark)...)
 	return &Client{
 		Tenants:    nopacsv1connect.NewTenantServiceClient(c),
 		Access:     nopacsv1connect.NewAccessServiceClient(c),
@@ -314,6 +321,22 @@ func repeatedReads(next connect.ClientFunc) connect.ClientFunc {
 			}
 		}
 		return next(ctx, spec)
+	}
+}
+
+// ClientRunHeader is the request header that names the run a call belongs
+// to (Config.ClientRun), written into the call's audit entries.
+const ClientRunHeader = "Nopacs-Client-Run"
+
+// clientRun sends run as ClientRunHeader on every call.
+func clientRun(run string) connect.ClientInterceptor {
+	return func(next connect.ClientFunc) connect.ClientFunc {
+		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
+			if info, ok := connect.CallInfoForClientContext(ctx); ok {
+				info.RequestHeader().Set(ClientRunHeader, run)
+			}
+			return next(ctx, spec)
+		}
 	}
 }
 
@@ -501,7 +524,7 @@ func (c *Client) classify(ctx context.Context, err error) error {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) || (errors.As(err, &ce) && ce.Code() == connect.CodeDeadlineExceeded) {
 		return fault.Wrap(fault.Unavailable, err, noAnswerPrefix+c.target+" within "+c.timeout.String()+" (see --timeout)")
 	}
-	if errors.As(err, &ce) && ce.IsRemote() {
+	if errors.As(err, &ce) && sentByServer(ce) {
 		return remoteError(ce)
 	}
 	var (
@@ -519,7 +542,7 @@ func (c *Client) classify(ctx context.Context, err error) error {
 	case errors.As(err, &op):
 		return fault.Wrap(fault.Unavailable, err, "cannot reach the server at "+c.target+": "+op.Err.Error()+"; "+c.reachHint())
 	}
-	if ce != nil && !ce.IsRemote() && errors.Is(err, io.ErrUnexpectedEOF) {
+	if ce != nil && !sentByServer(ce) && errors.Is(err, io.ErrUnexpectedEOF) {
 		// The connection ended inside a message (a proxy or the network cut
 		// it): the server did not answer wrongly, it stopped answering, and
 		// trying again may work, as for any connection that failed.
@@ -634,7 +657,17 @@ type Detail struct {
 // silence.
 func Answered(err error) bool {
 	var ce *connect.Error
-	return errors.As(err, &ce) && ce.IsRemote()
+	return errors.As(err, &ce) && sentByServer(ce)
+}
+
+// sentByServer reports whether ce is an error the server sent, decoded from
+// its answer, as opposed to one the client's transport made (a refused or cut
+// connection, a certificate, a message cut short). The client marks both
+// remote, so IsRemote alone cannot tell them apart; an error decoded from the
+// wire has no cause, and every error the transport makes wraps the failure
+// that caused it.
+func sentByServer(ce *connect.Error) bool {
+	return ce.IsRemote() && ce.Unwrap() == nil
 }
 
 // DetailOf returns the Detail of the API error found anywhere in the chain

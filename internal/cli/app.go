@@ -101,6 +101,9 @@ type app struct {
 	// packages it makes for an assistant, "" for the default beside the
 	// contexts file.
 	linksDir string
+	// clientRun is the run "nopacs mcp --client-run" names, sent on every
+	// call it makes (client.Config.ClientRun); "" for none.
+	clientRun string
 	// mcpFolder is the one folder "nopacs mcp --folder" lets the assistant
 	// read a disc from, held open from the start, nil when none was named:
 	// every disc is reached through it, so a link or a junction put in its
@@ -315,6 +318,7 @@ func (a *app) clientConfig(cmd *cobra.Command, keyless bool) (client.Config, fun
 		Timeout: a.opts.timeout,
 		// WithoutKey keeps the key out of the client altogether.
 		WithoutKey: keyless,
+		ClientRun:  a.clientRun,
 	}
 	cfg.CAFile = flagOrEnv(flags.Changed("ca-file"), a.opts.caFile, a.env.Getenv(client.EnvCAFile))
 	cfg.ClientCert = flagOrEnv(flags.Changed("tls-client-cert"), a.opts.clientCert, a.env.Getenv(client.EnvClientCert))

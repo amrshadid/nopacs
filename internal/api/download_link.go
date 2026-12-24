@@ -152,8 +152,22 @@ func (c *core) packageLink(ctx context.Context, w http.ResponseWriter, r *http.R
 	defer release()
 	stores := c.newReadStores(p, name)
 	defer stores.Close()
-	src := &packageSource{c: c, d: d, p: p, stores: stores, name: name, pk: pk}
-	key := layoutKey{id: pk.ID, part: part, etag: pk.ETag}
+	src := &packageSource{c: c, d: d, p: p, st: st, stores: stores, name: name, pk: pk}
+	if pk.Masked {
+		// A masked key's part is judged again as it is laid out
+		// (judgeMasked), under the setting and the header bound as they
+		// are now, which are part of the layout's key: a layout judged
+		// under others is not reused.
+		if src.heads, err = c.values().OnTenant(st).DefaceMaskedPictures(ctx); err != nil {
+			return c.failIn(d, st, err)
+		}
+		limit, err := c.values().HeaderLimit(ctx)
+		if err != nil {
+			return c.failIn(d, st, err)
+		}
+		src.bound = headerBoundOf(limit)
+	}
+	key := layoutKey{id: pk.ID, part: part, etag: pk.ETag, heads: src.heads, bound: src.bound}
 	cont, err := c.layouts.get(key, func() (*pack.Container, error) { return src.layout(ctx, part) })
 	if err != nil {
 		return c.failIn(d, st, err)
@@ -325,9 +339,15 @@ type packageSource struct {
 	c      *core
 	d      access.Decision
 	p      tenant.Pipeline
+	st     tenant.Store
 	stores *checkedread.Stores
 	name   string
 	pk     tenant.Package
+	// heads is the tenant's deface.masked-pictures and bound the bound of a
+	// header read (headerBoundOf) as the request began, for a masked key's
+	// package (judgeMasked); false and 0 for another.
+	heads bool
+	bound int64
 
 	mu    sync.Mutex
 	err   error
@@ -361,7 +381,9 @@ type packageSourceKey struct{}
 
 // layout lays out part (from 1) of the package: every member of it, in
 // order, each opening its bytes from the storage of the request that reads
-// it. A part holds at most tenant.MaxPartMembers members.
+// it. A part holds at most tenant.MaxPartMembers members. A masked key's
+// part is refused when a member's pixels are no longer known clean
+// (judgeMasked), so a layout kept is one judged.
 func (s *packageSource) layout(ctx context.Context, part int) (*pack.Container, error) {
 	if f := s.c.seams.layoutBuilt; f != nil {
 		f()
@@ -380,6 +402,9 @@ func (s *packageSource) layout(ctx context.Context, part int) (*pack.Container, 
 	}
 	if len(rows) == 0 {
 		return nil, fault.New(fault.NotFound, "not found")
+	}
+	if err := s.judgeMasked(ctx, rows); err != nil {
+		return nil, err
 	}
 	payload := make([]pack.Member, len(rows))
 	for i, m := range rows {

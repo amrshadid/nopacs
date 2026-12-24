@@ -617,6 +617,16 @@ func (u *unitRun) answer(ctx context.Context, peer *stowPeer, opened []*item, re
 			failed[strings.TrimSpace(f.SOPInstanceUID)] = f
 		}
 	}
+	// One read of whether the instances the peer holds at their first
+	// revision were ever corrected, for the request, not one per instance
+	// (judgeHeld); a later revision is judged without it.
+	var held []string
+	for _, x := range opened {
+		if f, ok := failed[x.in.SOPInstanceUID]; ok && heldByPeer(f.FailureReason) && x.rev == 1 {
+			held = append(held, x.in.SOPInstanceUID)
+		}
+	}
+	u.readCorrected(held)
 	for _, x := range opened {
 		var r result
 		if s, ok := stored[x.in.SOPInstanceUID]; ok {
@@ -632,6 +642,12 @@ func (u *unitRun) answer(ctx context.Context, peer *stowPeer, opened []*item, re
 				detail = detailWithoutStatus
 			}
 			r = refused(tenant.FailurePeerRefused, int32(f.FailureReason), detail)
+			if heldByPeer(f.FailureReason) {
+				// A repeat the peer lists failed as Duplicate SOP Instance
+				// (PS3.18 10.5.3, its Failure Reason; the request answered
+				// 409 or 202) is judged as a C-STORE's 0111 is.
+				r = u.judgeHeld(warned(statusDuplicate), x.in.SOPInstanceUID, x.rev)
+			}
 			r.sopClass = safeClass(f.SOPClassUID)
 		} else {
 			r = owed()

@@ -34,6 +34,7 @@ func runWebhooks(t *testing.T, open OpenEvents) {
 		{"WebhookURLChangeClearsRetry", testWebhookURLChangeClearsRetry},
 		{"WebhookLog", testWebhookLog},
 		{"WebhookFHIR", testWebhookFHIR},
+		{"WebhookHeldForCredential", testWebhookHeldForCredential},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

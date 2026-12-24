@@ -59,14 +59,18 @@ func TestRecoverReconcilesEachState(t *testing.T) {
 	if err := e.p.area.Commit(leftover.Path); err != nil {
 		t.Fatal(err)
 	}
-	// A file being written.
+	// A file being written, where its sender cannot have been answered
+	// (on Windows such a file is kept: TestAFileWhoseRenameMayHaveBeenUndoneIsHeldAtStart).
+	removesTemps := !e.p.tempsMayBeOwed()
 	id := incoming.NewID()
 	tmp := filepath.Join(e.cfg.IncomingRoot, "lab", "dimse", id[:2])
-	if err := os.MkdirAll(tmp, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(tmp, id+".tmp"), []byte("half"), 0o600); err != nil {
-		t.Fatal(err)
+	if removesTemps {
+		if err := os.MkdirAll(tmp, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tmp, id+".tmp"), []byte("half"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	e.manual = false
@@ -76,7 +80,7 @@ func TestRecoverReconcilesEachState(t *testing.T) {
 	if got := e.p.Stats().MissingFiles.Load(); got != 1 {
 		t.Errorf("missing files %d, want 1", got)
 	}
-	if _, err := os.Stat(filepath.Join(tmp, id+".tmp")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(tmp, id+".tmp")); removesTemps && !os.IsNotExist(err) {
 		t.Error("a file being written was not removed")
 	}
 	// The reception holds the orphan and the leftover, now recorded, the

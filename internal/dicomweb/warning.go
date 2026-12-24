@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// The texts of the Warning headers a search answers with (PS3.18 10.6.3.2,
-// 8.3.4.4, 10.6.1.2.2).
+// The texts of the Warning headers a search or a retrieve answers with
+// (PS3.18 10.6.3.2, 8.3.4.4, 10.6.1.2.2, 10.4.3.1).
 const (
 	// WarnFuzzy is the answer to fuzzymatching=true: the matching was
 	// literal.
@@ -24,6 +24,12 @@ const (
 	// carries its UIDs (PS3.18 10.6.1.2.2), which the mask withholds.
 	WarnMasked = "This key is masked: series archived as received are left out of the results. " +
 		"The search service shows what the tenant's mask keeps of them; a key that is not masked reads them all."
+	// WarnMaskedPixels says the caller's key is masked and a retrieve left
+	// out instances whose pixels are not known free of burned-in text, or
+	// that may show a face not defaced (PS3.18 10.4.3.1: a partial answer
+	// is 206 and holds the instances it can).
+	WarnMaskedPixels = "This key is masked: instances whose pixels are not known free of burned-in text, or that may show a face not defaced, are left out. " +
+		"Retrieving one of them alone says why; a key that is not masked reads them all."
 )
 
 // Warning returns the value of a Warning header with the text (RFC 7234

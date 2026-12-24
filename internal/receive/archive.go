@@ -26,7 +26,8 @@ var errClaimedElsewhere = fault.New(fault.Unavailable, "another reception in fli
 //  1. Read the reception. One past identified took this step before a
 //     crash: its unit is completed with the unit its state needs.
 //  2. Hold as lost every received file whose incoming copy is gone
-//     (dropLost), before any claim. Then for each series, in order of UID: its series label from the catalog, or
+//     (dropLost), before any claim, and count a duplicate each one a retried
+//     reception let go as one. Then for each series, in order of UID: its series label from the catalog, or
 //     the receiver's rule over the same file identify read (the series'
 //     files are held with the label reason when it cannot be made: identify
 //     held them already, and the record's id makes the second hold
@@ -84,7 +85,8 @@ func (p *Pipeline) archive(ctx context.Context, w tenant.Work) error {
 	if err != nil {
 		return err
 	}
-	if groups, err = p.dropLost(ctx, w, r, groups); err != nil {
+	groups, gone, err := p.dropLost(ctx, w, r, groups)
+	if err != nil {
 		return err
 	}
 	catalog, err := p.catalogLabels(ctx, r.StudyUID, groups)
@@ -107,7 +109,9 @@ func (p *Pipeline) archive(ctx context.Context, w tenant.Work) error {
 	if err != nil {
 		return err
 	}
-	var total seriesResult
+	// A gone file the reception this one retries let go as a duplicate is
+	// one here too (dropLost).
+	total := seriesResult{dupFiles: gone.files, dupBytes: gone.bytes}
 	// Series of contours go after the images they may be drawn on, so one
 	// that references a series this step defaces finds it defaced
 	// (defaceSeries).

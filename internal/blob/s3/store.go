@@ -124,7 +124,7 @@ func clientOptions(set settings, tr *http.Transport) awss3.Options {
 		// when many fail at once; neither suits a service that needs a
 		// prompt, clear answer.
 		Retryer: retry.NewStandard(func(o *retry.StandardOptions) {
-			o.MaxAttempts = 3
+			o.MaxAttempts = maxAttempts
 			o.MaxBackoff = 5 * time.Second
 			o.RateLimiter = ratelimit.None
 			o.Retryables = append([]retry.IsErrorRetryable{retry.IsErrorRetryableFunc(func(err error) aws.Ternary {
@@ -140,6 +140,9 @@ func clientOptions(set settings, tr *http.Transport) awss3.Options {
 	}
 	return o
 }
+
+// maxAttempts is how many times in all the SDK tries a request it may repeat.
+const maxAttempts = 3
 
 // probe checks that the bucket can be listed under the prefix, which is what
 // every other call depends on, so a wrong endpoint, bucket or key shows at

@@ -44,6 +44,13 @@ func errBadCursor() error {
 	return fault.New(fault.Invalid, "the page token is not one this list returned with these arguments")
 }
 
+// errBadEventCursor is what a refused event cursor reports. An event cursor
+// is not a page token, so it says what a client may pass: the cursor of an
+// event, of a keep-alive or of a status, unchanged. The kind stays Invalid.
+func errBadEventCursor() error {
+	return fault.New(fault.Invalid, "the cursor is not one this event feed returned: pass the cursor of an event, a keep-alive or a status exactly as it was received")
+}
+
 // Binding returns a short, fixed-length text that stands for parts: the
 // arguments a list was called with, such as a filter's fields. Two calls
 // with the same parts give the same binding, and with different parts a
@@ -160,7 +167,7 @@ func EventPosition(cursor, list, tenantBinding string) (int64, string, error) {
 	if err != nil {
 		old, oldErr := DecodeCursor(cursor, list, "", 2)
 		if oldErr != nil {
-			return 0, "", err
+			return 0, "", errBadEventCursor()
 		}
 		f = append(old, "")
 	}
@@ -169,7 +176,7 @@ func EventPosition(cursor, list, tenantBinding string) (int64, string, error) {
 	}
 	id, err := DecodeCursorInt(f[1])
 	if err != nil || id < 0 {
-		return 0, "", errBadCursor()
+		return 0, "", errBadEventCursor()
 	}
 	return id, f[2], nil
 }

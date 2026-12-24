@@ -68,11 +68,22 @@ func LoadSnapshot(ctx context.Context, d SnapshotDialect, version int, src snaps
 	if err := d.RaiseSequences(ctx, tx, seqs); err != nil {
 		return fault.Wrap(fault.Unavailable, err, "snapshot: the sequences cannot be written")
 	}
+	if d.AfterLoad != nil {
+		if err := d.AfterLoad(ctx, tx, version); err != nil {
+			return fault.Wrap(fault.Unavailable, err, "snapshot: the counters of the rows loaded cannot be written")
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fault.Wrap(fault.Unavailable, err, "the snapshot cannot be committed")
 	}
 	return nil
 }
+
+// rowKeyAlias maps the name of the key column of a table that holds at most
+// one row (SQLite's integer one, Postgres's boolean only_row) to the
+// other driver's name for it, so a snapshot made on either loads into the
+// other. Any other difference of columns is still refused.
+var rowKeyAlias = map[string]string{"one": "only_row", "only_row": "one"}
 
 // loadTable writes the rows of t from src, converting each value to the
 // kind of the database's own column.
@@ -91,13 +102,28 @@ func loadTable(ctx context.Context, tx *sql.Tx, d SnapshotDialect, t snapshot.Ta
 	target := make([]column, len(t.Columns))
 	names := make([]string, len(t.Columns))
 	params := make([]string, len(t.Columns))
+	held := make(map[string]bool, len(t.Columns))
+	for _, c := range t.Columns {
+		held[c.Name] = true
+	}
 	for i, c := range t.Columns {
-		tc, ok := byName[c.Name]
+		name := c.Name
+		tc, ok := byName[name]
+		if !ok {
+			// A table of one row names its key column one way in SQLite and
+			// another in Postgres; a snapshot of one is loaded into the
+			// other under the target's name, only when the other name is
+			// not a column of the snapshot too and the target has it.
+			if alias, isKey := rowKeyAlias[name]; isKey && !held[alias] {
+				tc, ok = byName[alias]
+				name = alias
+			}
+		}
 		if !ok || !c.Kind.Valid() {
 			return fault.New(fault.Invalid, "snapshot: the table "+t.Name+" has other columns here than in the snapshot")
 		}
 		target[i] = tc
-		names[i] = quoteIdent(c.Name)
+		names[i] = quoteIdent(name)
 		params[i] = d.Param(i+1, tc.declared)
 	}
 	// The table and every column are ones the database's own catalog lists

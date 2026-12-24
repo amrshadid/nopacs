@@ -683,8 +683,17 @@ type ReplicaStatus struct {
 	// The objects of this replica being recalled now, of an archive-tier
 	// replica: requested or in progress. Zero for an online replica.
 	RecallsInProgress int64 `protobuf:"varint,15,opt,name=recalls_in_progress,json=recallsInProgress,proto3" json:"recalls_in_progress,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// True when the series and object counts and recalls_in_progress are 0
+	// because this answer leaves them out: set in a tenant's status
+	// (MonitorService.GetStatus) for a masked key while the tenant's mask is
+	// off (or cannot be read), as for TenantCounts. The series in step,
+	// pending and copying add up to every series on the primary, those
+	// archived as received too, which such a key's catalog reads withhold.
+	// The lag and the rest are still given: they say how late, not how
+	// much.
+	CountsWithheld bool `protobuf:"varint,16,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ReplicaStatus) Reset() {
@@ -820,6 +829,13 @@ func (x *ReplicaStatus) GetRecallsInProgress() int64 {
 		return x.RecallsInProgress
 	}
 	return 0
+}
+
+func (x *ReplicaStatus) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // DirectoryStorage is a directory on the server's file system, under one of
@@ -1456,6 +1472,10 @@ type StorageUses struct {
 	// The series with at least one archived instance whose files are on the
 	// storage; zero when it holds none.
 	ArchivedSeries int64 `protobuf:"varint,5,opt,name=archived_series,json=archivedSeries,proto3" json:"archived_series,omitempty"`
+	// True when archived_bytes and archived_series are 0 because this answer
+	// leaves them out: set for a masked key while the tenant's mask is off (or cannot be read), as for TenantCounts, since they count every series on the storage,
+	// those archived as received too. The names are still given.
+	CountsWithheld bool `protobuf:"varint,6,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -1523,6 +1543,13 @@ func (x *StorageUses) GetArchivedSeries() int64 {
 		return x.ArchivedSeries
 	}
 	return 0
+}
+
+func (x *StorageUses) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // ListStoragesRequest asks for a page of a tenant's storages.
@@ -2037,7 +2064,7 @@ const file_nopacs_v1_storage_proto_rawDesc = "" +
 	"replica_of\x18\a \x01(\tR\treplicaOf\x12*\n" +
 	"\x04tier\x18\b \x01(\x0e2\x16.nopacs.v1.StorageTierR\x04tier\x12+\n" +
 	"\x11switch_generation\x18\t \x01(\x03R\x10switchGenerationB\x06\n" +
-	"\x04type\"\xa0\x05\n" +
+	"\x04type\"\xc9\x05\n" +
 	"\rReplicaStatus\x12\x18\n" +
 	"\areplica\x18\x01 \x01(\tR\areplica\x12\x18\n" +
 	"\aprimary\x18\x02 \x01(\tR\aprimary\x12*\n" +
@@ -2055,7 +2082,8 @@ const file_nopacs_v1_storage_proto_rawDesc = "" +
 	"last_fault\x18\f \x01(\x0e2\x17.nopacs.v1.StorageFaultR\tlastFault\x12B\n" +
 	"\x0flast_fault_time\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\rlastFaultTime\x12!\n" +
 	"\fbackfill_job\x18\x0e \x01(\tR\vbackfillJob\x12.\n" +
-	"\x13recalls_in_progress\x18\x0f \x01(\x03R\x11recallsInProgress\"w\n" +
+	"\x13recalls_in_progress\x18\x0f \x01(\x03R\x11recallsInProgress\x12'\n" +
+	"\x0fcounts_withheld\x18\x10 \x01(\bR\x0ecountsWithheld\"w\n" +
 	"\x10DirectoryStorage\x12\x12\n" +
 	"\x04root\x18\x01 \x01(\tR\x04root\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12;\n" +
@@ -2095,13 +2123,14 @@ const file_nopacs_v1_storage_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"n\n" +
 	"\x12GetStorageResponse\x12,\n" +
 	"\astorage\x18\x01 \x01(\v2\x12.nopacs.v1.StorageR\astorage\x12*\n" +
-	"\x04uses\x18\x02 \x01(\v2\x16.nopacs.v1.StorageUsesR\x04uses\"\xc4\x01\n" +
+	"\x04uses\x18\x02 \x01(\v2\x16.nopacs.v1.StorageUsesR\x04uses\"\xed\x01\n" +
 	"\vStorageUses\x12\x1c\n" +
 	"\treceivers\x18\x01 \x03(\tR\treceivers\x12+\n" +
 	"\x11routing_receivers\x18\x02 \x03(\tR\x10routingReceivers\x12\x1a\n" +
 	"\breplicas\x18\x03 \x03(\tR\breplicas\x12%\n" +
 	"\x0earchived_bytes\x18\x04 \x01(\x03R\rarchivedBytes\x12'\n" +
-	"\x0farchived_series\x18\x05 \x01(\x03R\x0earchivedSeries\"i\n" +
+	"\x0farchived_series\x18\x05 \x01(\x03R\x0earchivedSeries\x12'\n" +
+	"\x0fcounts_withheld\x18\x06 \x01(\bR\x0ecountsWithheld\"i\n" +
 	"\x13ListStoragesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +

@@ -393,6 +393,15 @@ func TestUploadADiscWithOutsideTools(t *testing.T) {
 		t.Fatalf("CreateKey: %v", err)
 	}
 	s.addTenant("stow3", made.Key.ID, true)
+	// What a failure below needs to be read: where the upload's receptions
+	// stand, what was held, and the server's own account.
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("receptions: %s", post(t, s.hc, "/nopacs.v1.ReceptionService/ListReceptions", `{"tenant":"stow3","pageSize":10}`))
+			t.Logf("held files: %s", post(t, s.hc, "/nopacs.v1.QuarantineService/ListQuarantinedFiles", `{"tenant":"stow3"}`))
+			t.Logf("the server's log:\n%s", s.child.logText())
+		}
+	})
 	m := s.startMCP(made.Secret, work)
 	text, isErr := m.call("dicomdir_tree", `{"path":"discA"}`)
 	if isErr || !strings.Contains(text, fmt.Sprintf(`"images":%d`, fileIDs)) {

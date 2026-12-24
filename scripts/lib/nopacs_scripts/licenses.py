@@ -47,7 +47,9 @@ MARKERS = (
     ("CC0-1.0", (r"cc0 1\.0 universal",)),
     ("SQLite-public-domain", (r"sqlite is public domain", r"dedicated to the public domain by the authors")),
     ("Zlib", (r"this software is provided ['\"]as-is['\"]", r"altered source versions must be plainly marked")),
-    ("ISC", (r"permission to use, copy, modify, and/or distribute this software for any purpose with or without fee",)),
+    # ISC as the ISC wrote it ("and/or distribute") and as OpenBSD's copy
+    # reads ("and distribute"); the SPDX template takes both.
+    ("ISC", (r"permission to use, copy, modify, and(/or)? distribute this software for any purpose with or without fee",)),
     ("MIT", (r"permission is hereby granted, free of charge, to any person obtaining a copy",
              r"the above copyright notice and this permission notice shall be included")),
     ("BSD-3-Clause", (r"redistribution and use in source and binary forms",

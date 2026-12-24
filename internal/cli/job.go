@@ -110,6 +110,10 @@ func (a *app) jobDetails(j *v1.Job) []output.Pair {
 	// A change of topics counts rows, which have no size: its lines carry
 	// the number alone.
 	count := func(n, bytes int64) string {
+		if cn.GetCountsWithheld() {
+			// Cleared counts read 0: said withheld, never as none.
+			return output.Withheld
+		}
 		if j.GetTopicsBatch() != nil {
 			return strconv.FormatInt(n, 10)
 		}
@@ -332,14 +336,7 @@ is inclusive and --until is exclusive.`,
 			return listOut(a, "jobs", jobs, more, func() error {
 				rows := make([][]string, 0, len(jobs))
 				for _, j := range jobs {
-					cn := output.JobCountsOf(j)
-					by, what := jobKindText(j)
-					rows = append(rows, []string{
-						j.GetId(), by, what, output.JobState(j.GetState()),
-						jobPercentText(j),
-						strconv.FormatInt(cn.GetInstancesSent()+cn.GetInstancesWarned(), 10), strconv.FormatInt(cn.GetInstancesRefused(), 10), strconv.FormatInt(cn.GetInstancesRemaining(), 10),
-						a.when(j.GetCreateTime()),
-					})
+					rows = append(rows, a.jobListRow(j))
 				}
 				return a.write(func(w io.Writer) error {
 					return output.Table(w, a.style(), []string{"ID", "KIND", "ON", "STATE", "DONE", "OK", "NOT OK", "REMAINING", "CREATED"}, rows)
@@ -625,8 +622,25 @@ func forwardMaker(s *v1.SendJob) string {
 // "done, 0%" never reads as work left undone.
 func jobPercentText(j *v1.Job) string {
 	cn := output.JobCountsOf(j)
+	if cn.GetCountsWithheld() {
+		return output.Withheld
+	}
 	if cn.GetInstances() <= 0 && j.GetState() == v1.JobState_JOB_STATE_DONE {
 		return "-"
 	}
 	return strconv.Itoa(output.JobPercent(cn)) + "%"
+}
+
+// jobListRow is the row of j in "job list": counts the server withheld
+// (counts_withheld) read "withheld", never 0.
+func (a *app) jobListRow(j *v1.Job) []string {
+	cn := output.JobCountsOf(j)
+	by, what := jobKindText(j)
+	return []string{
+		j.GetId(), by, what, output.JobState(j.GetState()),
+		jobPercentText(j),
+		output.Count(cn.GetInstancesSent()+cn.GetInstancesWarned(), cn.GetCountsWithheld()), output.Count(cn.GetInstancesRefused(), cn.GetCountsWithheld()),
+		output.Count(cn.GetInstancesRemaining(), cn.GetCountsWithheld()),
+		a.when(j.GetCreateTime()),
+	}
 }

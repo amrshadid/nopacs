@@ -23,8 +23,9 @@ var readExceptions = map[string]string{
 	// installation out: a person looking for what happened wants to see it.
 	"BackupService/CreateBackup": "a backup is shown among the changes",
 	// Reads the API does not mark NO_SIDE_EFFECTS.
-	"TransferService/GetTransfer":   "a read",
-	"TransferService/ListTransfers": "a read",
+	"TransferService/GetTransfer":           "a read",
+	"TransferService/ListTransfers":         "a read",
+	"TransferService/GetTransferProvenance": "a read",
 }
 
 // serverMethods are the methods the server records for HTTP routes, DICOM
@@ -34,11 +35,11 @@ var serverMethods = []string{
 	"GET /metrics", "GET /tenants/{tenant}/instances/{patient}/{study}/{series}/{instance}", "GET /tenants/{tenant}/export",
 	"GET /tenants/{tenant}/dicom-web/{rest...}", "POST /tenants/{tenant}/dicom-web/{rest...}", "GET /study-links/{tenant}/{token}/dicom-web/{rest...}",
 	"dimse.CFind", "dimse.CMove", "dimse.CGet", "dimse.NCreate", "dimse.NSet", "dimse.NAction", "dimse.NEventReport", "dimse.Associate",
-	"dimse.Rejection", "stow.Rejection", "correction.rejection", "correction.rejection_withdrawn",
+	"dimse.Rejection", "stow.Rejection", "correction.rejection", "correction.rejection_withdrawn", "correction.rejection_narrowed",
 	"scrub.schedule", "reception.ended", "server/started", "server/stopped", "scrub.request", "correction.profile_rerun", "correction.delete_batch", "transfer.delete_source", "send.masked_stopped",
 	"retention.dispose", "hold.adopt", "storage.switch", "repair.object", "repair.automatic", "AuditRetention",
 	"access.AuditWriter", "nopacs init", "nopacs tenant import", "nopacs backup restore", "nopacs-server key rotate",
-	"nopacs backup restore --reconcile-only", "nopacs.registry/CreateTenantStarted", "nopacs.registry/SetTenantState",
+	"nopacs backup restore --reconcile-only", "nopacs.registry/CreateTenantStarted", "nopacs.registry/CreateTenantDiscarded", "nopacs.registry/SetTenantState",
 }
 
 // TestEveryAPIMethodHasPlainWords guards the audit table against the API: each

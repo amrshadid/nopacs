@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -72,6 +73,11 @@ func (a *app) rejectionDetailsOf(r *v1.Rejection) []output.Pair {
 		{Label: "Changed", Value: a.whenOr(r.GetChanged(), "-")},
 		{Label: "Targets", Value: rejectionCountsText(r)},
 		{Label: "Corrections", Value: output.Dash(strings.Join(r.GetCorrectionIds(), ", "))},
+	}
+	if cert := r.GetCallerCertificateSha256(); cert != "" {
+		// After the caller it names: the digest a policy matches as
+		// TITLE+sha256:DIGEST.
+		pairs = slices.Insert(pairs, 6, output.Pair{Label: "Certificate", Value: "sha256:" + output.Clean(cert)})
 	}
 	if r.GetIgnoredReason() != "" {
 		pairs = append(pairs, output.Pair{Label: "Why", Value: output.Clean(r.GetIgnoredReason())})

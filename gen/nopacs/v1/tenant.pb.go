@@ -372,10 +372,14 @@ func (x *Tenant) GetQuota() *TenantQuota {
 // is checked as each new file starts: an instance bound is never passed;
 // a bytes bound can be passed by the files being received when it is
 // reached, at most one for each store in flight then, each at most its
-// receiver's largest file.
+// receiver's largest file. The converted copies a download package in
+// another transfer syntax writes count while they are on a storage (their
+// package ends, or is revoked, and they are removed); they are not
+// instances, so used_instances leaves them out.
 type TenantQuota struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The bytes of every file the tenant holds or has received.
+	// The bytes of every file the tenant holds or has received, and of the
+	// converted copies of its download packages that are still on a storage.
 	UsedBytes int64 `protobuf:"varint,1,opt,name=used_bytes,json=usedBytes,proto3" json:"used_bytes,omitempty"`
 	// Those files.
 	UsedInstances int64 `protobuf:"varint,2,opt,name=used_instances,json=usedInstances,proto3" json:"used_instances,omitempty"`
@@ -393,6 +397,12 @@ type TenantQuota struct {
 	PurgeBytes int64 `protobuf:"varint,7,opt,name=purge_bytes,json=purgeBytes,proto3" json:"purge_bytes,omitempty"`
 	// Those files, counted in used_instances.
 	PurgeInstances int64 `protobuf:"varint,8,opt,name=purge_instances,json=purgeInstances,proto3" json:"purge_instances,omitempty"`
+	// True when used_bytes, used_instances, purge_bytes and purge_instances
+	// are 0 because this answer leaves them out: set in a tenant's status
+	// (MonitorService.GetStatus) for a masked key while the tenant's mask is
+	// off (or cannot be read), as for TenantCounts, since they count every
+	// file, those archived as received too. The bounds and state are given.
+	CountsWithheld bool `protobuf:"varint,9,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -481,6 +491,13 @@ func (x *TenantQuota) GetPurgeInstances() int64 {
 		return x.PurgeInstances
 	}
 	return 0
+}
+
+func (x *TenantQuota) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // CreateTenantRequest is the tenant to create.
@@ -1416,7 +1433,7 @@ const file_nopacs_v1_tenant_proto_rawDesc = "" +
 	"createTime\x129\n" +
 	"\n" +
 	"state_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tstateTime\x12,\n" +
-	"\x05quota\x18\a \x01(\v2\x16.nopacs.v1.TenantQuotaR\x05quota\"\xb7\x02\n" +
+	"\x05quota\x18\a \x01(\v2\x16.nopacs.v1.TenantQuotaR\x05quota\"\xe0\x02\n" +
 	"\vTenantQuota\x12\x1d\n" +
 	"\n" +
 	"used_bytes\x18\x01 \x01(\x03R\tusedBytes\x12%\n" +
@@ -1428,7 +1445,8 @@ const file_nopacs_v1_tenant_proto_rawDesc = "" +
 	"\x05state\x18\x06 \x01(\x0e2\x15.nopacs.v1.QuotaStateR\x05state\x12\x1f\n" +
 	"\vpurge_bytes\x18\a \x01(\x03R\n" +
 	"purgeBytes\x12'\n" +
-	"\x0fpurge_instances\x18\b \x01(\x03R\x0epurgeInstances\"\xc0\x01\n" +
+	"\x0fpurge_instances\x18\b \x01(\x03R\x0epurgeInstances\x12'\n" +
+	"\x0fcounts_withheld\x18\t \x01(\bR\x0ecountsWithheld\"\xc0\x01\n" +
 	"\x13CreateTenantRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12<\n" +
 	"\rdatabase_type\x18\x02 \x01(\x0e2\x17.nopacs.v1.DatabaseTypeR\fdatabaseType\x12.\n" +

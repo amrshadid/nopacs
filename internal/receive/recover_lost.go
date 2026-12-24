@@ -5,6 +5,7 @@ package receive
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -16,9 +17,26 @@ import (
 // lostPage is how many recorded files no row keeps are looked up at once.
 const lostPage = 500
 
+// recoverSums bounds how many files a start reads through SHA-256 at once:
+// a few, so a start that finds many files with no row is not one read
+// after another, and the disk and the processors are left to the rest of
+// the server.
+const recoverSums = 4
+
+// readAtStart is a file with no row read at start: its checksum, or why
+// the disk did not give it.
+type readAtStart struct {
+	file incoming.File
+	err  error
+}
+
 // eachJudgedPlace calls fn for each file with what the database's traces of
-// its place say (tenant.JudgeIncoming), asked a page at a time.
-func (p *Pipeline) eachJudgedPlace(ctx context.Context, files []incoming.Entry, fn func(incoming.Entry, tenant.IncomingVerdict) error) error {
+// its place say (tenant.JudgeIncoming), asked a page at a time, and the
+// file read through SHA-256 when needs says its verdict needs it. The reads
+// of a page run up to recoverSums at once before fn is called for any of
+// its files; fn is called one file at a time, in order.
+func (p *Pipeline) eachJudgedPlace(ctx context.Context, files []incoming.Entry, needs func(tenant.IncomingVerdict) bool,
+	fn func(incoming.Entry, tenant.IncomingVerdict, readAtStart) error) error {
 	for start := 0; start < len(files); start += lostPage {
 		page := files[start:min(start+lostPage, len(files))]
 		paths := make([]string, len(page))
@@ -30,8 +48,24 @@ func (p *Pipeline) eachJudgedPlace(ctx context.Context, files []incoming.Entry, 
 			return err
 		}
 		verdicts := tenant.JudgeIncoming(traces)
-		for _, e := range page {
-			if err := fn(e, verdicts[e.Path]); err != nil {
+		reads := make([]readAtStart, len(page))
+		slots := make(chan struct{}, recoverSums)
+		var wg sync.WaitGroup
+		for i, e := range page {
+			if !needs(verdicts[e.Path]) {
+				continue
+			}
+			slots <- struct{}{}
+			wg.Go(func() {
+				defer func() { <-slots }()
+				p.at("recover.sum")
+				reads[i].file, reads[i].err = p.landedFile(e)
+				p.at("recover.summed")
+			})
+		}
+		wg.Wait()
+		for i, e := range page {
+			if err := fn(e, verdicts[e.Path], reads[i]); err != nil {
 				return err
 			}
 		}
@@ -61,11 +95,12 @@ func (p *Pipeline) eachJudgedPlace(ctx context.Context, files []incoming.Entry, 
 // next start.
 func (p *Pipeline) unkept(ctx context.Context, files []incoming.Entry, rep *RecoverReport) error {
 	objects := &objectLook{p: p, silent: map[string]bool{}}
-	return p.eachJudgedPlace(ctx, files, func(e incoming.Entry, v tenant.IncomingVerdict) error {
+	kept := func(v tenant.IncomingVerdict) bool { return !v.LetGo }
+	return p.eachJudgedPlace(ctx, files, kept, func(e incoming.Entry, v tenant.IncomingVerdict, r readAtStart) error {
 		if v.LetGo {
 			return p.removeLetGo(e, rep)
 		}
-		f, err := p.landedFile(e)
+		f, err := r.file, r.err
 		if err != nil {
 			// The disk does not give this file: it is kept and looked
 			// at again at the next start, and the others are not kept
@@ -101,9 +136,55 @@ func (p *Pipeline) unkept(ctx context.Context, files []incoming.Entry, rep *Reco
 			p.takingIn(e, rep)
 			return p.holdOtherForm(ctx, l, rcv)
 		}
+		if from == "" && rcv.Type == tenant.ReceiverImport {
+			waits, err := p.importWillHandIn(ctx, rcv.Name)
+			if err != nil {
+				return err
+			}
+			if waits {
+				rep.ImportWaits++
+				p.log.Info("a file of an import in the incoming area has no row; it is kept until its import hands it in again",
+					"receiver", e.Receiver, "file", e.ID)
+				return nil
+			}
+		}
 		p.takeInAgain(ctx, e, l, rcv, rep)
 		return nil
 	})
+}
+
+// importWillHandIn reports whether an import job of the import receiver
+// named name has not ended: then a recorded file of that receiver whose
+// row the database lost is one the job hands in again. An import writes a
+// file's row in the same transaction as its unit's cursor (package
+// dirimport), and a unit's walk ends only after the files it handed in, so
+// a database that lost the row lost the cursor that passed the file and
+// the end of that walk with it: the job is not ended, and its unit,
+// resuming after the cursor it still has, reads the file again from the
+// import's root, which an import never changes. That copy comes with its
+// path and its parts, which this one lost, so it is the one archived; this
+// copy is kept as it is, neither archived beside it nor held for a person,
+// and a later start removes it once the catalog holds its bytes
+// (archivedAs), or takes it in once no job of the receiver is left to hand
+// it in. Only jobs that have not ended are listed, which a tenant has few
+// of.
+func (p *Pipeline) importWillHandIn(ctx context.Context, name string) (bool, error) {
+	page := master.Page{Limit: master.MaxPageLimit}
+	for {
+		jobs, next, err := p.store.ListJobs(ctx, tenant.JobFilter{InProgress: true}, page)
+		if err != nil {
+			return false, err
+		}
+		for _, j := range jobs {
+			if j.Kind == tenant.JobImport && j.Receiver == name {
+				return true, nil
+			}
+		}
+		if next == "" {
+			return false, nil
+		}
+		page.Cursor = next
+	}
 }
 
 // removeLetGo removes a file the database shows was let go.
@@ -129,13 +210,18 @@ func (p *Pipeline) takingIn(e incoming.Entry, rep *RecoverReport) {
 //
 //   - released from a record into no reception, it is checked as that
 //     release (releaseOf), as a landed one is;
-//   - at a receiver of type job, whether its transfer required it
-//     de-identified is not known, so it is required: archived
-//     de-identified, or held;
-//   - at an import receiver, its path is not known: a naming rule that uses
-//     the path's parts finds one missing, and the file is held.
+//   - at a receiver of type job, it is required de-identified (archived
+//     de-identified, or held) unless the mark written beside it before its
+//     row says its transfer did not require it (MarkAsReceived): the row
+//     that said so is lost, and without the mark, whole and readable, the
+//     requirement is not known;
+//   - at an import receiver, its path is not known: while a job of the
+//     receiver has not ended the file is not taken in at all, since the job
+//     hands it in again with its path (importWillHandIn); with none left, a
+//     naming rule that uses the path's parts finds one missing, and the file
+//     is held.
 func (p *Pipeline) takeInAgain(ctx context.Context, e incoming.Entry, l landed, rcv tenant.Receiver, rep *RecoverReport) {
-	l.told.RequireDeidentified = l.releasedFrom == "" && rcv.Type == tenant.ReceiverJob
+	l.told.RequireDeidentified = l.releasedFrom == "" && rcv.Type == tenant.ReceiverJob && !p.area.MarkedAsReceived(e.Path)
 	p.takingIn(e, rep)
 	p.intakeNow(ctx, l)
 }

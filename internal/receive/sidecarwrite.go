@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/blob"
+	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/manifest"
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -124,29 +125,62 @@ func (p *Pipeline) putSidecar(ctx context.Context, store blob.Store, key string,
 // metadataVouch returns the check putSidecar makes of the series' metadata
 // file it merges, of the series cat holds, before it replaces it: the file
 // is the one the catalog keeps the digest of, or the manifest at
-// manifestKey on store, read then, under the series' lock, is sealed beside
-// it (record.VouchMetadata), or the file this step put itself (*wrote, once
-// set: a commit tried again after the catalog's ids moved merges it). A
-// pipeline given no keys checks the catalog's digest alone.
+// manifestKey on store, read then, under the series' lock, lists the files
+// of that series and is sealed beside it (record.VouchMetadata), or the
+// file this step put itself (*wrote, once set: a commit tried again after
+// the catalog's ids moved merges it). A pipeline given no keys checks the
+// catalog's digest alone.
+//
+// The seal binds a manifest's files and the metadata digest to the tenant,
+// not to the series' place: a sealed pair of another series of the tenant,
+// copied over this one's, verifies. A manifest is therefore taken only when
+// its files are under this series' own key (ownManifest); otherwise the
+// catalog's digest alone decides.
 func (p *Pipeline) metadataVouch(ctx context.Context, store blob.Store, manifestKey string, cat seriesCatalog, wrote *tenant.SHA256) func(tenant.SHA256) error {
 	return func(got tenant.SHA256) error {
 		if !wrote.IsZero() && got == *wrote {
 			return nil
 		}
-		var key []byte
-		var m manifest.Manifest
-		if p.cfg.TenantID != "" && p.cfg.Keys != nil {
-			k, err := p.manifestKey.Manifest(ctx, p.store, p.cfg.Keys, p.cfg.TenantID)
-			if err != nil {
-				return err
-			}
-			if m, err = readManifest(ctx, store, manifestKey); err != nil {
-				return err
-			}
-			key = k
-		}
-		return record.VouchMetadata(got, cat.series.SidecarSHA256, m, p.cfg.TenantID, key)
+		return p.vouchMetadata(ctx, manifestKey, cat, got, func() (manifest.Manifest, error) {
+			return readManifest(ctx, store, manifestKey)
+		})
 	}
+}
+
+// vouchMetadata is metadataVouch's check of got, the digest of the
+// metadata file of the series cat holds, with the series' manifest given
+// by read, which is called only when the pipeline has keys: the archive
+// step reads it from the storage (readManifest), and a join reads it and
+// checks it against the catalog's own digest of it (joinRead).
+func (p *Pipeline) vouchMetadata(ctx context.Context, manifestKey string, cat seriesCatalog, got tenant.SHA256, read func() (manifest.Manifest, error)) error {
+	var key []byte
+	var m manifest.Manifest
+	if p.cfg.TenantID != "" && p.cfg.Keys != nil {
+		k, err := p.manifestKey.Manifest(ctx, p.store, p.cfg.Keys, p.cfg.TenantID)
+		if err != nil {
+			return err
+		}
+		if m, err = read(); err != nil {
+			return err
+		}
+		if !ownManifest(m, manifestKey) {
+			m = manifest.Manifest{}
+		}
+		key = k
+	}
+	return record.VouchMetadata(got, cat.series.SidecarSHA256, m, p.cfg.TenantID, key)
+}
+
+// ownManifest reports whether m lists only files of the series whose
+// manifest is at manifestKey: a decoded manifest's files are all of one
+// series (manifest.Decode), and that series' path must be the key's.
+func ownManifest(m manifest.Manifest, manifestKey string) bool {
+	k, err := layout.Parse(manifestKey)
+	if err != nil || k.Kind != layout.Manifest {
+		return false
+	}
+	at, err := m.Path()
+	return err == nil && at == k.Path
 }
 
 // sidecarLine returns the sidecar line of the written file wr, read from
@@ -175,7 +209,7 @@ func (p *Pipeline) sidecarLine(ctx context.Context, meta sidecarMeta, wr written
 	if js, err := header.DatasetJSON(ds); err == nil {
 		in.Dataset = js
 	}
-	return in, h, instanceRow(in, ds), nil
+	return in, h, instanceRow(ds), nil
 }
 
 // readLine reads what a file's sidecar line holds from the bytes it put

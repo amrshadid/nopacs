@@ -44,6 +44,20 @@ var metricLabels = map[string][]string{
 	"nopacs_quota_used_instances":            {"tenant"},
 	"nopacs_quota_bound_instances":           {"tenant"},
 	"nopacs_quota_state":                     {"tenant"},
+	// The operations metrics: tenants and webhooks are named by an admin; the
+	// steps, states, codes, drivers and classes are fixed lists of the server.
+	"nopacs_receive_files_landed_total":         {"tenant"},
+	"nopacs_receive_files_held_total":           {"tenant"},
+	"nopacs_receive_files_refused_total":        {"tenant"},
+	"nopacs_receive_step_failures_total":        {"tenant"},
+	"nopacs_send_failures_total":                {"code"},
+	"nopacs_storage_errors_total":               {"driver", "class"},
+	"nopacs_receptions_in_progress":             {"tenant", "step"},
+	"nopacs_jobs_in_progress":                   {"tenant", "state"},
+	"nopacs_webhook_oldest_undelivered_seconds": {"tenant", "webhook"},
+	"nopacs_postgres_pool_connections":          {"kind", "database", "state"},
+	"nopacs_receptions_failed":                  {"tenant"},
+	"nopacs_postgres_pool_waits_total":          {"kind", "database"},
 }
 
 // metric is one family of the text a scrape returns.

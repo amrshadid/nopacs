@@ -47,7 +47,7 @@ func webhookDeliveriesPage(c *ctx, owner, gen int, token, tenant, name string) t
 		return answer(res, err, func(r *v1.ListWebhookDeliveriesResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetDeliveries()))
 			for _, d := range r.GetDeliveries() {
-				rows = append(rows, row{cells: []string{whenText(c, d.GetAttemptTime()), deliveryAnswer(d), durationWords(d.GetLatency()), d.GetEventCursor()}, ref: d})
+				rows = append(rows, row{cells: []string{whenText(c, d.GetAttemptTime()), deliveryAnswer(d), durationWords(d.GetLatency()), d.GetWebhookId(), d.GetEventCursor()}, ref: d})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
@@ -56,7 +56,7 @@ func webhookDeliveriesPage(c *ctx, owner, gen int, token, tenant, name string) t
 
 // newWebhookDeliveries makes the screen of a webhook's delivery log.
 func newWebhookDeliveries(c *ctx, tenant, name string) (screen, tea.Cmd) {
-	l := newList(c, topicWebhooks, "Deliveries of webhook "+clean(name), []column{{"TIME", 8, 19}, {"ANSWER", 10, 60}, {"TOOK", 6, 10}, {"EVENT", 8, 40}},
+	l := newList(c, topicWebhooks, "Deliveries of webhook "+clean(name), []column{{"TIME", 8, 19}, {"ANSWER", 10, 60}, {"TOOK", 6, 10}, {"WEBHOOK-ID", 10, 30}, {"EVENT", 8, 40}},
 		"no attempt yet: the webhook tries a delivery when an event it delivers comes")
 	l.crumbText = "deliveries"
 	l.cmd = "nopacs webhook deliveries " + clean(tenant) + " " + clean(name)

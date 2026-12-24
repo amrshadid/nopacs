@@ -31,13 +31,21 @@ DEFAULT_CORPUS = "/Users/amrshadid/Downloads/go-dicom/.vscode/refrance/pydicom-m
 QUIET = "5s"  # the least quiet period a receiver allows
 
 
+# The record a running server keeps on its primary storage to say it is
+# alive: rewritten every few seconds and never copied to a replica, so it
+# is no part of what a storage holds for its tenant.
+ALIVE_RECORD = os.path.join("meta", ".owner-alive.json")
+
+
 def listing(root):
     """{relative path: (size, SHA-256)} of every file under a storage
-    directory, read by Python alone."""
+    directory, read by Python alone, but the server's alive record."""
     out = {}
     for d, _, names in os.walk(root):
         for n in names:
             p = os.path.join(d, n)
+            if os.path.relpath(p, root) == ALIVE_RECORD:
+                continue
             out[os.path.relpath(p, root)] = (os.path.getsize(p), sha256_file(p))
     return out
 
@@ -98,8 +106,8 @@ class Proof(Reporting, Programs):
         else:
             build_binaries(self.args.go, self.bin, self.sbin)
 
-    def run(self, *args, data=None):
-        return subprocess.run([self.exe(*args), "--data-dir", data or self.data, *args], capture_output=True, text=True, timeout=170,
+    def run(self, *args, data=None, timeout=170):
+        return subprocess.run([self.exe(*args), "--data-dir", data or self.data, *args], capture_output=True, text=True, timeout=timeout,
                               env={k: v for k, v in os.environ.items() if k not in ("NOPACS_SERVER", "NOPACS_KEY")})
 
     def m(self, *args):

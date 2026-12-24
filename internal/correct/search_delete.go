@@ -32,6 +32,9 @@ type SeriesLeft struct {
 	// Gone are the instances, by SOP Instance UID, other deletes hide beside
 	// the one asked about while the catalog still shows them.
 	Gone map[string]bool
+	// HeaderLimit returns receiver.header-limit, the most bytes read of a
+	// file as its header; nil reads within header.MaxHeader.
+	HeaderLimit func(ctx context.Context) (int64, error)
 }
 
 // Search returns, by Series Instance UID, the search row of the series of the
@@ -77,7 +80,13 @@ func (l SeriesLeft) read(ctx context.Context, c tenant.Correction) (map[string]s
 	if err != nil {
 		return nil, fault.Wrap(fault.Internal, err, "an instance's line cannot be read back")
 	}
-	row, err := searchRow(ctx, st, in)
+	var bound int64
+	if l.HeaderLimit != nil {
+		if bound, err = l.HeaderLimit(ctx); err != nil {
+			return nil, err
+		}
+	}
+	row, err := searchRow(ctx, st, in, bound)
 	if err != nil && storedheader.Unreadable(err) {
 		// The row names the file all the same, so that a later correction of
 		// another instance does not give the series that one's values.
@@ -123,7 +132,7 @@ func (e *Engine) searchAfterInstanceDelete(ctx context.Context, c tenant.Correct
 	if !ok {
 		return nil
 	}
-	return SeriesLeft{Store: store, OpenStorage: e.cfg.OpenStorage, Log: e.cfg.Log}.Search(ctx, c)
+	return SeriesLeft{Store: store, OpenStorage: e.cfg.OpenStorage, Log: e.cfg.Log, HeaderLimit: e.cfg.HeaderLimit}.Search(ctx, c)
 }
 
 // lineShownAgain returns, for a committed delete of one instance, the
@@ -143,8 +152,11 @@ func (e *Engine) lineShownAgain(ctx context.Context, c tenant.Correction) []byte
 	st, err := e.cfg.OpenStorage(ctx, seriesList[0].Storage)
 	if err == nil {
 		var line []byte
-		if line, err = lineOf(ctx, st, seriesList[0].Path, c.Target.Instance); err == nil {
-			line, err = lineWithDataset(ctx, st, line)
+		var bound int64
+		if bound, err = e.headerBound(ctx); err == nil {
+			if line, err = lineOf(ctx, st, seriesList[0].Path, c.Target.Instance); err == nil {
+				line, err = lineForSearch(ctx, st, line, bound)
+			}
 		}
 		if err == nil {
 			return line

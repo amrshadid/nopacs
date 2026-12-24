@@ -41,6 +41,17 @@ defaults:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  # The same image is also pushed to Docker Hub when the repository holds
+  # the secret DOCKERHUB_TOKEN (a token that may only push to this
+  # repository) beside DOCKERHUB_USERNAME; without them the release goes to
+  # ghcr.io alone, so a release never fails for a registry not set up yet.
+  DOCKERHUB_IMAGE: docker.io/amrshadid/nopacs
+  # The Go release every published file is built with, written once: the
+  # programs and the image are one build of one version, so they must not
+  # differ in a runtime or standard library fix. Both jobs take its newest
+  # patch, and the publish job refuses a run whose two jobs resolved
+  # different patches.
+  GO_RELEASE: '1.27'
 
 # Actions are pinned to a commit, with the release in the comment: a tag can be
 # moved to other code, a commit cannot.
@@ -92,6 +103,8 @@ jobs:
     if: needs.decide.outputs.publish == 'true' || github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      go: ${{ steps.go.outputs.version }}
     permissions:
       contents: read
       id-token: write
@@ -105,8 +118,12 @@ jobs:
       - name: Set up Go
         uses: ./.github/actions/setup-go
         with:
-          go-version: '1.26'
+          go-version: ${{ env.GO_RELEASE }}
           cache: 'false'
+
+      - name: The Go patch release
+        id: go
+        run: echo "version=$(go env GOVERSION | sed 's/^go//')" >> "$GITHUB_OUTPUT"
 
       # make build stamps the version given and writes bin/<program>-<os>-<arch>
       # for every system the Makefile lists; SHA256SUMS is in the format
@@ -210,6 +227,8 @@ jobs:
     # Two architectures, the arm64 one compiled on the amd64 runner without
     # emulation (see the Dockerfile): a build takes a few minutes.
     timeout-minutes: 45
+    outputs:
+      go: ${{ steps.go.outputs.version }}
     permissions:
       contents: read
       packages: write
@@ -221,6 +240,34 @@ jobs:
         with:
           persist-credentials: false
 
+      # The newest patch of GO_RELEASE, as the programs' job resolves it; the
+      # image is built from the golang image of exactly that patch.
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: ${{ env.GO_RELEASE }}
+          cache: 'false'
+
+      - name: The Go patch release
+        id: go
+        run: echo "version=$(go env GOVERSION | sed 's/^go//')" >> "$GITHUB_OUTPUT"
+
+      # Which registries this run pushes to: ghcr.io always, Docker Hub only
+      # when its token is set (see DOCKERHUB_IMAGE above).
+      - name: Which registries
+        id: registries
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          if [ -n "$DOCKERHUB_TOKEN" ] && [ -n "$DOCKERHUB_USERNAME" ]; then
+            echo "dockerhub=true" >> "$GITHUB_OUTPUT"
+            printf 'images<<EOF\n%s\n%s\nEOF\n' "$IMAGE" "$DOCKERHUB_IMAGE" >> "$GITHUB_OUTPUT"
+          else
+            echo "dockerhub=false" >> "$GITHUB_OUTPUT"
+            printf 'images<<EOF\n%s\nEOF\n' "$IMAGE" >> "$GITHUB_OUTPUT"
+          fi
+
       # Tags: the full version, its major.minor and major, and latest. A
       # pre-release (1.0.0-rc.1) gets its own version tag only: a person who
       # pulls latest, or a minor line, never lands on a candidate.
@@ -228,7 +275,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ${{ env.IMAGE }}
+          images: ${{ steps.registries.outputs.images }}
           tags: |
             type=semver,pattern={{version}},value=v${{ needs.decide.outputs.version }}
             type=semver,pattern={{major}}.{{minor}},value=v${{ needs.decide.outputs.version }},enable=${{ needs.decide.outputs.prerelease == 'false' }}
@@ -249,6 +296,14 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to Docker Hub
+        if: needs.decide.outputs.publish == 'true' && steps.registries.outputs.dockerhub == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # The commit as the binaries name it, its first twelve characters, so a
       # client compares the image's build with its own in one form.
@@ -275,6 +330,7 @@ jobs:
           build-args: |
             VERSION=v${{ needs.decide.outputs.version }}
             COMMIT=${{ steps.commit.outputs.short }}
+            GO_VERSION=${{ steps.go.outputs.version }}
 
       - name: Scan the image for known vulnerabilities
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
@@ -299,6 +355,7 @@ jobs:
           build-args: |
             VERSION=v${{ needs.decide.outputs.version }}
             COMMIT=${{ steps.commit.outputs.short }}
+            GO_VERSION=${{ steps.go.outputs.version }}
           # The SBOM and the build's provenance are stored beside the image in
           # the registry, one per architecture.
           sbom: ${{ needs.decide.outputs.publish == 'true' }}
@@ -312,6 +369,16 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
+      # The image on Docker Hub is the same image (one build, one digest), so
+      # its provenance is the same statement, stored there too.
+      - name: Attest the image's provenance on Docker Hub
+        if: needs.decide.outputs.publish == 'true' && steps.registries.outputs.dockerhub == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.DOCKERHUB_IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
   publish:
     name: Publish the release
     needs: [decide, binaries, image, sbom]
@@ -321,6 +388,20 @@ jobs:
     permissions:
       contents: write
     steps:
+      # A new patch released between the two jobs' set-ups would give the
+      # programs and the image different Go; nothing is published then, and
+      # the run is started again.
+      - name: The programs and the image share one Go
+        env:
+          PROGRAMS: ${{ needs.binaries.outputs.go }}
+          IMAGE_GO: ${{ needs.image.outputs.go }}
+        run: |
+          echo "programs: go$PROGRAMS, image: go$IMAGE_GO"
+          if [ -z "$PROGRAMS" ] || [ "$PROGRAMS" != "$IMAGE_GO" ]; then
+            echo "::error::the programs and the image were built with different Go releases"
+            exit 1
+          fi
+
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

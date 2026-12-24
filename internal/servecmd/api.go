@@ -23,6 +23,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/events"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
 	"github.com/amrshadid/nopacs/internal/place"
@@ -45,11 +46,16 @@ const (
 	// whose database comes back is served again within half a minute, at
 	// the cost of one ping per tenant per interval.
 	TenantCheckInterval = 30 * time.Second
-	// TenantOpenTimeout bounds one tenant's open, ping and migration: 10
-	// seconds, ample for a SQLite file or a reachable Postgres server and the
-	// migrations this version ships, and the longest a dead database delays
-	// the start of serve, since the tenants are opened in parallel.
+	// TenantOpenTimeout bounds one tenant's open and ping: 10 seconds, ample
+	// for a SQLite file or a reachable Postgres server, and the longest a
+	// dead database delays the start of serve, since the tenants are opened
+	// in parallel.
 	TenantOpenTimeout = 10 * time.Second
+	// DefaultMigrateTimeout bounds one tenant's migration, which begins once
+	// its database answers: 30 minutes, for a file that rewrites a large
+	// tenant's tables. The serve flag --migrate-timeout changes it. A tenant
+	// migrating is shown upgrading and the others are served meanwhile.
+	DefaultMigrateTimeout = 30 * time.Minute
 	// TenantPingTimeout bounds one check of an open tenant: 2 seconds, so a
 	// database that stops answering is seen within one interval and a ping
 	// never holds a check round for long.
@@ -66,6 +72,15 @@ const (
 	// master that does not answer.
 	tenantNamesTimeout = 2 * time.Second
 )
+
+// migrateTimeout returns the bound a tenant's migration runs under: the one
+// given, or DefaultMigrateTimeout when none is.
+func migrateTimeout(given time.Duration) time.Duration {
+	if given > 0 {
+		return given
+	}
+	return DefaultMigrateTimeout
+}
 
 // APIServices builds the API over an open installation: the tenant registry,
 // with the SQLite and Postgres tenant drivers under the database types a
@@ -95,7 +110,7 @@ func APIServices(d Deps) (Built, error) {
 			s.Poke(name)
 		}
 	}
-	installation, err := server.ReadInstallationID(d.DataDir)
+	installationID, err := installation.ReadInstallationID(d.DataDir)
 	if err != nil {
 		return Built{}, err
 	}
@@ -108,7 +123,13 @@ func APIServices(d Deps) (Built, error) {
 	// storage test's), so no later store removes the work in progress of
 	// one already writing there.
 	cleanups := &place.Cleanups{}
-	ownerCheck := backup.OwnerCheck{Installation: installation, Keys: d.Keys,
+	// The liveness records of the storages each passing check leaves, which
+	// its own timer renews (a runner below), whatever the checks do.
+	alive := backup.NewAlive(clock.Now, d.Log)
+	// Set when a step of the stop before the liveness records' last write
+	// fails to end, so they are not marked stopped (noteStop).
+	unclean := &atomic.Bool{}
+	ownerCheck := backup.OwnerCheck{Installation: installationID, Keys: d.Keys, Alive: alive,
 		Opener: place.Opener{Values: settingvalue.Reader{Master: d.Master}, Keys: d.Keys, StaleUploadAge: -1, Cleanups: cleanups}}
 	reg, err := registry.New(registry.Config{
 		// A tenant a check fences stops its background work at once, not at
@@ -124,13 +145,14 @@ func APIServices(d Deps) (Built, error) {
 			driver.SQLiteDriver:   driver.SQLiteTenants{DataDir: d.DataDir},
 			driver.PostgresDriver: driver.PostgresTenants{},
 		},
-		Now:         clock.Now,
-		Interval:    TenantCheckInterval,
-		OpenTimeout: TenantOpenTimeout,
-		PingTimeout: TenantPingTimeout,
-		MaxOpening:  TenantMaxOpening,
-		Log:         d.Log,
-		NewID:       randid.ID,
+		Now:            clock.Now,
+		Interval:       TenantCheckInterval,
+		OpenTimeout:    TenantOpenTimeout,
+		MigrateTimeout: migrateTimeout(d.MigrateTimeout),
+		PingTimeout:    TenantPingTimeout,
+		MaxOpening:     TenantMaxOpening,
+		Log:            d.Log,
+		NewID:          randid.ID,
 		// A removed tenant's incoming area and TLS files stay, so a new
 		// tenant of the same name is refused while they hold any
 		// (tenantAreas).
@@ -138,6 +160,8 @@ func APIServices(d Deps) (Built, error) {
 		// A tenant let go stops its sends at once, not at the senders'
 		// next reading of the tenants.
 		Unregistered: func(name string) {
+			// Nothing more is renewed in a tenant's places once it is let go.
+			alive.ReleaseName(name)
 			if s := sending.Load(); s != nil {
 				s.TenantRemoved(name)
 			}
@@ -192,7 +216,7 @@ func APIServices(d Deps) (Built, error) {
 	// purges do. One lock per tenant serializes every advance of its owner
 	// records (an export's, a reclaim's, a switch's).
 	owners := &ownerLocks{}
-	work, err := newTenantWork(d, reg, cleanups, installation, owners)
+	work, err := newTenantWork(d, reg, cleanups, installationID, owners)
 	if err != nil {
 		_ = feeds.Close()
 		closeRegistry(reg)
@@ -200,6 +224,9 @@ func APIServices(d Deps) (Built, error) {
 	}
 	work.wakeFeed = feeds.Wake
 	tenantJobs.Store(work)
+	// The time of the last backup that ended whole, read from the master's
+	// audit log, for the metrics.
+	backups := &backupWatch{master: d.Master, log: d.Log, now: clock.Now, longest: settingvalue.Reader{Master: d.Master}.BackupMaxDuration}
 	// The senders, the receivers' retrieves and the API read archived bytes
 	// under one count of reads open, so one bound covers them all.
 	reads := &checkedread.Slots{Limits: readLimits(settingvalue.Reader{Master: d.Master}, time.Now),
@@ -288,12 +315,13 @@ func APIServices(d Deps) (Built, error) {
 	h, err := api.New(api.Config{Access: d.Access, Registry: reg, Master: d.Master, NewID: randid.ID, Log: d.Log, Keys: d.Keys, Now: clock.Now,
 		Receivers: receiverHealth{sup}, Live: receiverHealth{sup}, Feeds: feeds, Incoming: pipelineDecisions{sup}, Headers: heldHeaders{sup}, HeldFiles: heldHeaders{sup}, STOW: stowReceivers,
 		Reads: reads, ReadCounts: readCounts, SenderHealths: senderHealths{s: senders, deid: deids, scrub: scrubs, imports: imports, rebuilds: rebuilds, work: work}, SenderTests: senderTests{senders}, DeidMemory: deidMemory,
-		Installation: installation, ImportGuarded: importGuarded(d.DataDir), Corrections: engines, ReplaceSources: pipes,
+		Installation: installationID, ImportGuarded: importGuarded(d.DataDir), Corrections: engines, ReplaceSources: pipes,
 		Handoffs: handoffs{sup: sup, engines: engines, owners: ownerCheck, locks: owners, work: work, sealer: sealer}, StorageCleanups: cleanups, SealPause: sealer.Pause,
 		Holds:    work.HoldWriter,
 		Webhooks: webhookDeliveries{hooks},
 		Nodes:    nodeClients{s: senders, keys: d.Keys, log: d.Log},
-		TLSDir:   func(tenantName string) string { return server.TLSDir(d.DataDir, tenantName) },
+		Blocks:   apiBlocks(d.Blocks),
+		TLSDir:   func(tenantName string) string { return installation.TLSDir(d.DataDir, tenantName) },
 		// A switch request runs through the tenant's switcher, made when
 		// its reception pipeline starts; none yet is answered as the
 		// server not ready for it, never as a nil switcher.
@@ -376,9 +404,11 @@ func APIServices(d Deps) (Built, error) {
 		// (each giving its unit back), then the receivers and pipelines,
 		// then each tenant's background work and switches (a switch before
 		// its swap refused, once no pipeline writes), then the sealing
-		// pass's timer, then the feeds. The corrections'
+		// pass's timer, then the renewal of the storages' liveness records
+		// (kept to the last, since the server writes until then), then the
+		// feeds. The corrections'
 		// engines start with them but stop after the drain (AfterDrain).
-		Reception: runners{closer{feeds}, sealer, work, sup, startOnly{engines}, senders, deids, scrubs, rebuilds, imports, hooks, events.NewKeeper(events.KeeperConfig{
+		Reception: noteStop{failed: unclean, r: runners{closer{feeds}, alive.Renewer(servedTenant(reg)), sealer, backups, work, sup, startOnly{engines}, senders, deids, scrubs, rebuilds, imports, hooks, events.NewKeeper(events.KeeperConfig{
 			Tenants: keptFeeds{tenants: registryTenants{master: d.Master, registry: reg}, registry: reg, values: settingvalue.Reader{Master: d.Master}},
 			Logger:  d.Log,
 		}),
@@ -391,7 +421,7 @@ func APIServices(d Deps) (Built, error) {
 			// The installation's own feed: the tenants' changes of
 			// configuration copied in, the keys expired told, and its
 			// retention kept.
-			installationRunners(d, reg, feeds)},
+			installationRunners(d, reg, feeds)}},
 		// Once the server has drained its requests: the corrections' pass
 		// and background work (each at its next step), whose storages a
 		// request in flight may still write through, so they are closed only
@@ -400,10 +430,56 @@ func APIServices(d Deps) (Built, error) {
 		// The confirms of reads' damage still running are ended and waited
 		// for while the tenants' databases are open, then the audit's last
 		// seal.
-		AfterDrain: stopThen(engines, func(ctx context.Context) error { return errors.Join(readCounts.Stop(ctx), sealer.Last(ctx)) }),
-		Counters:   func() []obs.Counter { return append(sealCounters(sealer.Stats()), readCounters(readCounts)...) },
-		Gauges:     func() []obs.Gauge { return append(sealGauges(sealer.Stats(), time.Now()), copyGauges(work, scrubs)...) },
+		// The storages' liveness records are marked stopped first, once no
+		// request writes, so a restore after this clean stop does not wait.
+		// They are left running when a stop before (the reception's, the
+		// engines') did not end within its bound, since its work may still
+		// write.
+		AfterDrain: stopThen(noteStop{r: engines, failed: unclean}, func(ctx context.Context) error {
+			return errors.Join(alive.Stop(ctx, !unclean.Load()), readCounts.Stop(ctx), sealer.Last(ctx))
+		}),
+		Counters: func() []obs.Counter {
+			return append(append(sealCounters(sealer.Stats()), readCounters(readCounts)...), operationsCounters(pipes, &work.ops, d.Master)...)
+		},
+		Gauges: func() []obs.Gauge {
+			return append(append(sealGauges(sealer.Stats(), time.Now()), copyGauges(work, scrubs)...),
+				append(work.ops.gauges(d.Master), operationsGauges(incomingUsage(d.DataDir), backups)...)...)
+		},
 	}, nil
+}
+
+// servedTenant answers, for the renewal of the storages' liveness records,
+// whether the tenant named name is open and served (ready, or moved and
+// still read), its id, and whether the registry knows it, from the registry's view
+// alone: it reads no database and takes no tenant's lock, so a renewal
+// never waits for a check, an open or a creation.
+func servedTenant(reg *registry.Registry) backup.AliveServed {
+	return func(name string) (bool, string, bool) {
+		id, known := reg.ID(name)
+		s, ok := reg.State(name)
+		return ok && (s.State == master.StateReady || s.State == master.StateMoved), id, known && ok
+	}
+}
+
+// noteStop is a runner whose stop is noted in failed when it returns an
+// error (a step that did not end within its bound): the server's last step
+// then leaves its storages' liveness records running, since that step's
+// work may still write (backup.Alive.Stop).
+type noteStop struct {
+	r      Runner
+	failed *atomic.Bool
+}
+
+// Start starts the runner.
+func (n noteStop) Start(ctx context.Context) error { return n.r.Start(ctx) }
+
+// Stop stops the runner and notes a failure.
+func (n noteStop) Stop(ctx context.Context) error {
+	err := n.r.Stop(ctx)
+	if err != nil {
+		n.failed.Store(true)
+	}
+	return err
 }
 
 // closeRegistry closes a registry that will not be served, within the
@@ -487,9 +563,19 @@ func tenantAreas(dataDir string) func(name string) []registry.Area {
 		return []registry.Area{
 			{Dir: filepath.Join(dataDir, IncomingDirName, name),
 				Holds: "files a removed tenant of that name received or quarantined (its incoming area)"},
-			{Dir: server.TLSDir(dataDir, name),
+			{Dir: installation.TLSDir(dataDir, name),
 				Holds: "a removed tenant's TLS credentials (the certificates and private keys its receivers and senders present)",
 				Note:  "to give them to the new tenant on purpose, move them back once it is made"},
 		}
 	}
+}
+
+// apiBlocks returns b as the API's Blocks, or nil for none, so a missing
+// table reaches the API as no tables at all and never as a nil pointer
+// inside an interface.
+func apiBlocks(b *server.Blocks) api.Blocks {
+	if b == nil {
+		return nil
+	}
+	return b
 }

@@ -241,7 +241,8 @@ func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 		if cur.params.(searchState).params.saved != "" {
 			return say("the export takes a condition: run the search from the search screen to export it")
 		}
-		return push(newSearchExportForm(c, tenant, cur.params.(searchState).params), nil)
+		form, read := newSearchExportForm(c, tenant, cur.params.(searchState).params)
+		return push(form, read)
 	}})
 	l.actions = append(l.actions, action{key: "A", help: "download every row found", do: func(c *ctx, self screen, _ any) tea.Cmd {
 		cur, _ := self.(listScreen)

@@ -117,7 +117,9 @@ type DatasetServiceClient interface {
 	// list every tenant), failed precondition (more members than
 	// dataset.members, with how many; as many snapshots as dataset.snapshots; a
 	// search of a field still being filled; the tenant is moved or fenced, with
-	// the reason TENANT_MOVED or TENANT_FENCED), resource exhausted (another
+	// the reason TENANT_MOVED or TENANT_FENCED; also IDEMPOTENCY_KEY_REUSED:
+	// the idempotency_key was given with another request within the last day),
+	// resource exhausted (another
 	// snapshot is being made in this tenant: nothing is wrong with the request,
 	// ask again when that one ends), unavailable.
 	CreateDataset(context.Context, *v1.CreateDatasetRequest) (*v1.CreateDatasetResponse, error)
@@ -206,7 +208,9 @@ type DatasetServiceHandler interface {
 	// list every tenant), failed precondition (more members than
 	// dataset.members, with how many; as many snapshots as dataset.snapshots; a
 	// search of a field still being filled; the tenant is moved or fenced, with
-	// the reason TENANT_MOVED or TENANT_FENCED), resource exhausted (another
+	// the reason TENANT_MOVED or TENANT_FENCED; also IDEMPOTENCY_KEY_REUSED:
+	// the idempotency_key was given with another request within the last day),
+	// resource exhausted (another
 	// snapshot is being made in this tenant: nothing is wrong with the request,
 	// ask again when that one ends), unavailable.
 	CreateDataset(context.Context, *v1.CreateDatasetRequest) (*v1.CreateDatasetResponse, error)

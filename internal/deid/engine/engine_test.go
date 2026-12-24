@@ -254,11 +254,11 @@ func TestEveryUIDRemappedIsValidAndKeyed(t *testing.T) {
 		if !Registered(u) {
 			t.Errorf("%s is not taken as registered", u)
 		}
-		if out, replaced := remapUIDValue(testKeys.UID, u); out != u || replaced != nil {
+		if out, replaced := remapUIDValue(testKeys.UID, u, nil); out != u || replaced != nil {
 			t.Errorf("registered %s became %s", u, out)
 		}
 	}
-	out, replaced := remapUIDValue(testKeys.UID, `1.2.3\`+ctImageStorage+`\\1.2.4`)
+	out, replaced := remapUIDValue(testKeys.UID, `1.2.3\`+ctImageStorage+`\\1.2.4`, nil)
 	if want := RemapUID(testKeys.UID, "1.2.3") + `\` + ctImageStorage + `\\` + RemapUID(testKeys.UID, "1.2.4"); out != want || len(replaced) != 2 {
 		t.Errorf("a multi-valued UID: %q, %v", out, replaced)
 	}

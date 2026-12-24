@@ -156,6 +156,6 @@ func transferPreviewLines(c *ctx, ref any) []pair {
 const transferDatasets = "not carried: dataset snapshots stay in the source and, after a move, name these instances as withdrawn"
 
 // transferTopics is what a transfer's preview and result say of topics: the
-// target's rows start with none, and a person must learn it before a move
-// deletes the source's.
-const transferTopics = "not carried: the target's rows start with none"
+// target's rows get the names of the rows they come from, so a move that
+// deletes the source's rows loses none of them.
+const transferTopics = "carried: the target's rows get the topics of the rows they come from"

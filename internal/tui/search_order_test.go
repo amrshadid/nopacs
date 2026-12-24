@@ -107,7 +107,7 @@ func TestSearchBuilderSortsByPickedFields(t *testing.T) {
 		if got := builderOrder(r); got != "SeriesNumber desc, Modality" {
 			t.Fatalf("after d the screen holds the order %q, want the last field removed", got)
 		}
-		r.expect("Order: SeriesNumber largest first, Modality smallest first")
+		r.expect("Order: SeriesNumber largest first")
 
 		r.key("r")
 		if got := orderWords(lastSearch(t, r).GetOrder()); got != "SeriesNumber desc, Modality" {
@@ -164,8 +164,8 @@ func TestSearchBuilderOrderReachesTheFormAndTheExport(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "rows.csv")
 	r.key("ctrl+u")
 	r.typeText(file)
-	r.key("enter", "enter")
-	r.expect("exported 1 row to")
+	r.key("enter", "enter", "enter")
+	r.expect("exported 1 row (readable by you only) to")
 	if got != "SeriesNumber desc, Modality" {
 		t.Errorf("the export asked for the order %q, want SeriesNumber desc, Modality", got)
 	}
@@ -199,5 +199,31 @@ func TestSearchRequestFieldsAreTheContractsWhole(t *testing.T) {
 	slices.Sort(want)
 	if got := SearchRequestFields(); !slices.Equal(got, want) {
 		t.Errorf("the program sets %v of the search request, the contract has %v", got, want)
+	}
+}
+
+// TestOrderFormAndPaneSayWhatEachFieldHolds guards the words of the order: the
+// form draws each field with what it holds (not the bare field name) while its
+// value stays the field the server knows, and the pane words the order the same
+// way.
+func TestOrderFormAndPaneSayWhatEachFieldHolds(t *testing.T) {
+	r := newRig(t, 160, 40, orderSetup)
+	r.key("enter", "enter", "m")
+	r.expect("Search attributes of t000")
+	r.key("a")
+	r.expect("Add a field to sort by")
+	f := r.formOnTop()
+	fld := f.fields[0]
+	i := slices.Index(fld.choices, "SeriesNumber")
+	if i < 0 || !strings.HasPrefix(fld.labels[i], "SeriesNumber (") || strings.TrimSpace(fld.hint) == "" {
+		t.Fatalf("the Field choice %d is labeled %q (choices %v), want the field with what it holds", i, fld.labels, fld.choices)
+	}
+	r.pick("Field", "SeriesNumber")
+	r.expect("[" + fld.labels[i] + "]")
+	r.key("esc")
+	r.addOrder("SeriesNumber", "largest first")
+	r.expect("Order: SeriesNumber largest first (")
+	if got := builderOrder(r); got != "SeriesNumber desc" {
+		t.Fatalf("the order sent is %q: the label must not reach the server", got)
 	}
 }

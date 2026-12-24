@@ -57,7 +57,7 @@ func NextOwner(row tenant.StorageOwner, read OwnerRead, now time.Time) (int64, t
 // mark. row is the database's row before o was put in it.
 //
 // An earlier write of the row's generation whose answer was lost may land
-// after read. Its record is this copy's own, but a database copied since then
+// after read, at the row's time or at one of its earlier tries' (Tried). Its record is this copy's own, but a database copied since then
 // holds the same generation and time, so it is not left there: it is written
 // over with o, and the advance is refused so its caller reads the storage
 // again. Every other record found there is another writer's, and stays.
@@ -71,7 +71,8 @@ func WriteNextOwner(ctx context.Context, st blob.Store, rows OwnerRows, row tena
 	}
 	late, rerr := ReadOwner(ctx, st)
 	if rerr != nil || !late.Found || late.DecodeErr != nil || late.Record.Installation != o.Installation || late.Record.Tenant != o.Tenant ||
-		late.Record.Generation != row.Generation || !sameTime(late.Record.Written, row.Written) || record.VerifyOwner(late.Record, keys) != nil {
+		late.Record.Generation != row.Generation || (!sameTime(late.Record.Written, row.Written) && !triedAt(late.Record.Written, row)) ||
+		record.VerifyOwner(late.Record, keys) != nil {
 		return err
 	}
 	if werr := WriteOwnerIf(ctx, st, o, keys, late); werr != nil {

@@ -109,12 +109,16 @@ func jobRow(j *v1.Job, when string) row {
 		by, what = "transfer", "another tenant"
 	}
 	progress := output.JobBar(cn, 22) + " " + itoa(int64(output.JobPercent(cn))) + "%"
-	if j.GetState() == v1.JobState_JOB_STATE_DONE && cn.GetInstances() == 0 {
+	switch {
+	case cn.GetCountsWithheld():
+		// Cleared counts read 0: said withheld, never as a job not begun.
+		progress = "counts withheld"
+	case j.GetState() == v1.JobState_JOB_STATE_DONE && cn.GetInstances() == 0:
 		// A scrub of an empty storage is done: "0%" would say it did not begin.
 		progress = "nothing to do"
 	}
 	return row{cells: []string{j.GetId(), by, what, output.JobState(j.GetState()),
-		progress, itoa(cn.GetInstancesSent() + cn.GetInstancesWarned()), itoa(cn.GetInstancesRefused()), when}, ref: j}
+		progress, output.Count(cn.GetInstancesSent()+cn.GetInstancesWarned(), cn.GetCountsWithheld()), output.Count(cn.GetInstancesRefused(), cn.GetCountsWithheld()), when}, ref: j}
 }
 
 // jobsPage asks for one page of a tenant's jobs, newest first.

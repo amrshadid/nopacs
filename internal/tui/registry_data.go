@@ -179,8 +179,9 @@ func dataPlaces() []Place {
 			}},
 		{ID: "tenant/search/export", Parent: "tenant/search/results", Words: "export search", Title: "Export the rows of the search of {tenant}", Command: "nopacs search export {tenant}",
 			Topic: string(topicSearch), need: readerNeed, Undo: "cannot be undone: remove the file it wrote",
+			Methods: []string{"SearchService.ListSearchAttributes"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
-				return newSearchExportForm(c, a.tenant, searchParams{}), nil
+				return newSearchExportForm(c, a.tenant, searchParams{})
 			}},
 		{ID: "tenant/search/saved", Parent: "tenant/search", Words: "saved searches", Title: "Saved searches of {tenant}", Command: "nopacs search saved {tenant}",
 			Topic: string(topicSavedSearches), need: readerNeed, jump: true, Methods: []string{"SearchService.ListSavedSearches", "SearchService.Search"},

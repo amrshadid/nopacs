@@ -227,15 +227,8 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 	if err != nil {
 		return rv, err
 	}
-	// A Patient ID in a Study Root retrieve (Slicer sends one) is no key of
-	// the model there: it is checked against the patient of what the
-	// identifier names, and a mismatch refused, never ignored.
-	if id.patientID != "" {
-		for _, sc := range seriesList {
-			if sc.series.PatientLabel != id.patientID {
-				return rv, &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: "Patient ID (0010,0020) is not the patient of what the identifier names"}
-			}
-		}
+	if err := id.namesWhat(seriesList); err != nil {
+		return rv, err
 	}
 	// At the image level the identifier names the instances by their SOP
 	// Instance UIDs, one or a list (C.4.2.1.4.1).

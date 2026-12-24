@@ -75,6 +75,9 @@ var surfaces = map[string]surface{
 	// Approving and refusing are a person's decisions: no tool of "nopacs mcp".
 	"AccessService.ApproveKeyRequest": {Command: "key approve", Screen: "keys/requests"},
 	"AccessService.RefuseKeyRequest":  {Command: "key refuse", Screen: "keys/requests"},
+	// Lifting a block is a person's decision too: no tool of "nopacs mcp".
+	"AccessService.ListBlocks": {Command: "key blocks", Screen: "keys/blocks", MCPTool: "read_access"},
+	"AccessService.LiftBlock":  {Command: "key unblock", Screen: "keys/blocks"},
 	// AuditService.
 	"AuditService.ListAuditEntries": {Command: "audit list", Screen: "audit"},
 	// AuditSealService.
@@ -206,7 +209,7 @@ var surfaces = map[string]surface{
 	"RetentionService.UpdateRetentionRule": {Command: "retention rule update", Screen: "tenant/retention/change", MCPTool: "manage_retention"},
 	"RetentionService.DeleteRetentionRule": {Command: "retention rule delete", Screen: "tenant/retention/remove", MCPTool: "manage_retention"},
 	"RetentionService.ListDueStudies":      {Command: "retention due", Screen: "tenant/retention/due"},
-	"RetentionService.Dispose":             {Command: "retention dispose", Screen: "tenant/retention/dispose", MCPTool: "manage_retention"},
+	"RetentionService.Dispose":             {Command: "retention dispose", Screen: "tenant/retention/dispose"},
 	"RetentionService.ConfirmClock":        {Command: "retention clock --confirm", Screen: "clocks", MCPTool: "manage_retention"},
 	"RetentionService.PlaceHold":           {Command: "hold place", Screen: "tenant/hold/place", MCPTool: "manage_retention"},
 	"RetentionService.ReleaseHold":         {Command: "hold release", Screen: "tenant/hold/release", MCPTool: "manage_retention"},
@@ -279,6 +282,12 @@ var surfaces = map[string]surface{
 	"TransferService.CreateTransfer": {Command: "transfer create", Screen: "tenant/transfer/new"},
 	"TransferService.GetTransfer":    {Command: "transfer show", Screen: "tenant/transfer"},
 	"TransferService.ListTransfers":  {Command: "transfer list", Screen: "tenant/transfers"},
+	// Provenance is read by an instance's UID in the target, which no
+	// screen of the program asks for: an instance is reached through its
+	// series there, and the program's header of an instance shows what its
+	// file holds, not where a transfer brought it from.
+	"TransferService.GetTransferProvenance": {Command: "transfer provenance", MCPTool: "read_endpoints",
+		Reason: "the program reaches an instance through its series and shows what its file holds; a lookup by SOP Instance UID of where a transfer brought it from has no screen"},
 	// WebhookService.
 	"WebhookService.CreateWebhook":         {Command: "webhook create", Screen: "tenant/webhook/add"},
 	"WebhookService.GetWebhook":            {Command: "webhook show", Screen: "tenant/webhook"},

@@ -58,6 +58,10 @@ type SnapshotDialect struct {
 	// RaiseSequences raises the counter of each table to at least its
 	// value and above every id the table holds.
 	RaiseSequences func(ctx context.Context, tx *sql.Tx, seqs map[string]int64) error
+	// AfterLoad, when set, runs last in the load's transaction, after the
+	// sequences are raised, with the schema version loaded: what else a
+	// database counts from its rows is set past them there.
+	AfterLoad func(ctx context.Context, tx *sql.Tx, version int) error
 }
 
 // migrationsTable is the migration runner's table, which every driver

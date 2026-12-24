@@ -5,6 +5,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strconv"
 	"time"
 
@@ -43,6 +44,25 @@ func (t *Tenant) ReleaseFile(ctx context.Context, rel tenant.Release, audit mast
 		case tenant.QuarantineRejected:
 			return tenant.Precondition("the file was rejected")
 		case tenant.QuarantineReleased:
+			marked := false
+			if rel.Undefaced && q.ReleaseReception != "" {
+				var text string
+				err := tx.QueryRowContext(ctx, `SELECT route FROM receptions WHERE id = ?`, q.ReleaseReception).Scan(&text)
+				if err != nil && !errors.Is(err, sql.ErrNoRows) {
+					return err
+				}
+				if marked, err = sqlkit.MarkedUndefaced(text, q); err != nil {
+					return err
+				}
+			}
+			if err := tenant.RepeatAllowed(rel, marked); err != nil {
+				return err
+			}
+			out = q
+			if marked {
+				// The release undefaced it repeats was audited when made.
+				return nil
+			}
 			a, err := sqlkit.ReleaseEntry(audit, q.ReleaseReception)
 			if err != nil {
 				return err
@@ -104,15 +124,18 @@ func (t *Tenant) ReleaseFile(ctx context.Context, rel tenant.Release, audit mast
 				return err
 			}
 			joined = r.ID
-			if err := setReleased(ctx, tx, r, rel.Storage, rel.Profile); err != nil {
+			if err := setReleased(ctx, tx, r, rel.Storage, rel.Profile, sqlkit.UndefacedUID(rel, q)); err != nil {
 				return err
 			}
 			args := []any{r.ID, q.SOPInstanceUID, q.SHA256[:], q.SeriesUID,
 				q.StudyUID, q.SOPClassUID, q.TransferSyntaxUID, q.Size, q.Incoming, q.Caller.CallingAETitle,
 				q.Caller.CalledAETitle, q.Caller.Address, "", 1, micros(now)}
 			var res sql.Result
-			if q.Deidentified {
-				res, err = tx.ExecContext(ctx, insertFlaggedReceivedSQL, append(args, 1, 0)...)
+			if q.Deidentified || q.Caller.CertificateSHA256 != "" {
+				// The record's caller certificate goes with the file, so a
+				// rejection note released is judged by the caller that
+				// sent it (IHE RAD-66).
+				res, err = tx.ExecContext(ctx, insertFlaggedReceivedSQL, append(args, boolInt(q.Deidentified), 0, q.Caller.CertificateSHA256)...)
 			} else {
 				res, err = tx.StmtContext(ctx, st.insertReceived).ExecContext(ctx, args...)
 			}
@@ -123,13 +146,18 @@ func (t *Tenant) ReleaseFile(ctx context.Context, rel tenant.Release, audit mast
 			if err != nil {
 				return err
 			}
+			order, err := nextTraceOrder(ctx, tx)
+			if err != nil {
+				return err
+			}
 			switch {
 			case r.ID == q.ReceptionID:
 				// Back into the reception it was quarantined from, which
 				// counted it received already (by its received file or by
-				// its hold): released there, and no longer quarantined.
-				if _, err := tx.ExecContext(ctx, `UPDATE received_files SET released = 1
-					WHERE reception_id = ? AND sop_instance_uid = ? AND sha256 = ?`, r.ID, q.SOPInstanceUID, q.SHA256[:]); err != nil {
+				// its hold): released there, and no longer quarantined. The
+				// row is ordered as put back now.
+				if _, err := tx.ExecContext(ctx, `UPDATE received_files SET released = 1, trace_order = ?
+					WHERE reception_id = ? AND sop_instance_uid = ? AND sha256 = ?`, order, r.ID, q.SOPInstanceUID, q.SHA256[:]); err != nil {
 					return err
 				}
 				if _, err := tx.ExecContext(ctx, `UPDATE receptions SET files_released = files_released + 1,
@@ -138,6 +166,10 @@ func (t *Tenant) ReleaseFile(ctx context.Context, rel tenant.Release, audit mast
 					return err
 				}
 			case n == 1:
+				if _, err := tx.ExecContext(ctx, `UPDATE received_files SET trace_order = ?
+					WHERE reception_id = ? AND sop_instance_uid = ? AND sha256 = ?`, order, r.ID, q.SOPInstanceUID, q.SHA256[:]); err != nil {
+					return err
+				}
 				if _, err := tx.ExecContext(ctx, `UPDATE receptions SET files_received = files_received + 1,
 					bytes_received = bytes_received + ?, files_released = files_released + 1, last_file = max(last_file, ?)
 					WHERE id = ?`, q.Size, micros(now), r.ID); err != nil {
@@ -249,9 +281,10 @@ func (t *Tenant) RejectQuarantined(ctx context.Context, id, reason string, now t
 // profile version a release into it named (tenant.Release.Storage and
 // Profile); its identify step archives a new study on that storage, and
 // its archive step de-identifies with that version. One that keeps another
-// a release named is a precondition failure (sqlkit.ReleasedRoute).
-func setReleased(ctx context.Context, tx *sql.Tx, r tenant.Reception, storage string, profile tenant.ProfileRef) error {
-	route, changed, err := sqlkit.ReleasedRoute(r.Route, storage, profile)
+// a release named is a precondition failure (sqlkit.ReleasedRoute). A file
+// released undefaced (undefaced, its SOP Instance UID) is kept with it too.
+func setReleased(ctx context.Context, tx *sql.Tx, r tenant.Reception, storage string, profile tenant.ProfileRef, undefaced string) error {
+	route, changed, err := sqlkit.ReleasedRoute(r.Route, storage, profile, undefaced)
 	if err != nil || !changed {
 		return err
 	}

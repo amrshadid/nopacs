@@ -95,8 +95,8 @@ func TestAUnitWhoseFolderIsNowALinkIsSkipped(t *testing.T) {
 		t.Errorf("the counts do not reconcile: %s: %+v", msg, c)
 	}
 	// sessB's two files are not found; its folder is, once.
-	if c.Found != 17 || c.Skipped[tenant.SkipNotRegular] != 2 || c.HandedIn != 9 {
-		t.Errorf("counts %+v, want 17 found, 2 not regular (the link in sessA and sessB itself), 9 handed in", c)
+	if c.Found != treeEntries-1 || c.Skipped[tenant.SkipNotRegular] != 2 || c.HandedIn != 9 {
+		t.Errorf("counts %+v, want %d found, 2 not regular (the link in sessA and sessB itself), 9 handed in", c, treeEntries-1)
 	}
 	if got := e.listedSkips(j.ID)["proj1/sessB"]; got != tenant.SkipNotRegular {
 		t.Errorf("the folder now a link is listed as %q, want not_regular", got)

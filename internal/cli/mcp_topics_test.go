@@ -3,6 +3,8 @@
 package cli_test
 
 import (
+	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -125,6 +127,52 @@ func TestMCPTopics(t *testing.T) {
 	text, isErr = m.tool("add_topics", withToken(hidden, token))
 	if !isErr || !strings.Contains(text, "NOT_FOUND") {
 		t.Errorf("add_topics on a hidden row: error %v, %q; want NOT_FOUND", isErr, text)
+	}
+}
+
+// TestMCPTopicsTakeAWholeChange guards the bound of add_topics and
+// remove_topics: a call with 20 names is answered and puts all 20 on the row,
+// as the command line and the API take them in one change; the schema says
+// how many arguments a call takes; and a call with more names than a row may
+// hold is refused before anything runs.
+func TestMCPTopicsTakeAWholeChange(t *testing.T) {
+	r := maskedRig(t)
+	m := startMCP(t, r.env)
+	for _, tool := range m.request("tools/list", "")["tools"].([]any) {
+		tl := tool.(map[string]any)
+		if name := tl["name"]; name == "add_topics" || name == "remove_topics" {
+			args := tl["inputSchema"].(map[string]any)["properties"].(map[string]any)["args"].(map[string]any)
+			if args["maxItems"] != float64(34) {
+				t.Errorf("%s takes at most %v arguments, want the tenant, the row and 32 names", name, args["maxItems"])
+			}
+		}
+	}
+	call := func(n int) string {
+		args := []string{"lab1", "pat-01/stu-01"}
+		for i := range n {
+			args = append(args, fmt.Sprintf("name-%02d", i))
+		}
+		b, err := json.Marshal(map[string]any{"action": "topic add", "args": args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	add := call(20)
+	p := m.toolDoc("add_topics", add)
+	token, _ := p["confirmToken"].(string)
+	if p["preview"] != true || token == "" {
+		t.Fatalf("a call with 20 names answered %v, want a preview with a token", p)
+	}
+	if done := m.toolDoc("add_topics", withToken(add, token)); done["done"] != true {
+		t.Fatalf("the confirmed call with 20 names is %v", done)
+	}
+	if got := r.fake.TopicsOf("lab1", "pat-01/stu-01"); len(got) != 20 || got[0] != "name-00" || got[19] != "name-19" {
+		t.Fatalf("the server holds %v, want the 20 names", got)
+	}
+	text, isErr := m.tool("add_topics", call(33))
+	if !isErr || !strings.Contains(text, "INVALID_ARGUMENT") || !strings.Contains(text, "args") {
+		t.Errorf("a call with 33 names: error %v, %q; want INVALID_ARGUMENT naming args", isErr, text)
 	}
 }
 

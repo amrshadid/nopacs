@@ -119,7 +119,7 @@ func fillHeld(b *testing.B, path string) {
 		 FROM n`,
 		`UPDATE catalog_totals SET patients = 1, studies = 1000, series = 1000, instances = 1000000`,
 		`INSERT INTO receptions SELECT 'claimer', 'dimse', '2.25.1.5000', 1, 'identified', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		   'pat-01', 'stu-5000', 'store', '', 0, 0, 0, NULL, 0, '[]', 0, '', '', '', NULL, '', '[]', NULL`,
+		   'pat-01', 'stu-5000', 'store', '', 0, 0, 0, NULL, 0, '[]', 0, '', '', '', NULL, '', '[]', NULL, 0, 0`,
 		`ANALYZE`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
@@ -205,7 +205,7 @@ func BenchmarkClaimInstances(b *testing.B) {
 		}
 		for _, c := range claims {
 			if _, err := tx.Exec(`INSERT INTO received_files VALUES ('claimer', ?, ?, ?, ?, '1.2.840.10008.5.1.4.1.1.4',
-				'1.2.840.10008.1.2.1', 524288, 'x', '', '', '', '', 0, 0, 0, 0) ON CONFLICT DO NOTHING`,
+				'1.2.840.10008.1.2.1', 524288, 'x', '', '', '', '', 0, 0, 0, 0, 0, '') ON CONFLICT DO NOTHING`,
 				c.SOPInstanceUID, c.SHA256[:], c.SeriesUID, c.StudyUID); err != nil {
 				b.Fatal(err)
 			}

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import Link from 'next/link';
 import { ArrowRight, AudioLines, BadgeCheck, Bot, Braces, Database, Monitor, Package, Radio, RefreshCw, ScanFace, ShieldCheck, Workflow } from 'lucide-react';
 import { InstallTabs } from '@/components/install-tabs';

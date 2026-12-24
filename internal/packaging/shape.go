@@ -301,6 +301,9 @@ func PartTag(etag string, n int) string { return `"` + etag + "-" + strconv.Itoa
 // itself.
 func (s Shape) Rows(items []Item, t Template, crcs map[string]tenant.CRC32, room PartReserve) ([]tenant.PackageMember, [][]pack.Member, error) {
 	var paths []string
+	// The paths follow the rules the package names, so the stored version and
+	// the stored paths always agree.
+	rules := pack.PathRules(s.safePathVersion())
 	if s.Layout == tenant.PackageMedia {
 		// The File IDs are the paths (PS3.10 8.2, 8.5): numbered in archive
 		// order, each from 1 under its parent.
@@ -312,7 +315,7 @@ func (s Shape) Rows(items []Item, t Template, crcs map[string]tenant.CRC32, room
 	} else {
 		paths = make([]string, len(items))
 		for i, it := range items {
-			p, err := t.Path(it.Values())
+			p, err := t.PathUnder(rules, it.Values())
 			if err != nil {
 				return nil, nil, err
 			}
@@ -324,7 +327,7 @@ func (s Shape) Rows(items []Item, t Template, crcs map[string]tenant.CRC32, room
 			// folder's top, where a member's own path could land.
 			reserved = []string{pack.PlainManifest, tenant.PackageFileLeftOut, tenant.PackageFileMetadataCSV, tenant.PackageFileMetadataJSONL, tenant.PackageFileDataset}
 		}
-		paths = pack.UniquePathsAvoiding(reserved, paths)
+		paths = rules.UniqueAvoiding(reserved, paths)
 	}
 	payload := make([]pack.Member, len(items))
 	for i, it := range items {

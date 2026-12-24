@@ -19,7 +19,7 @@ import (
 // readDatabases records what the server stored once it has stopped, read
 // through the database ports: every entry of the master's audit log, and,
 // of each tenant, every entry of its audit log and every event of its feed.
-func readDatabases(t *testing.T, s *site, rec *recorder) {
+func readDatabases(t *testing.T, s *site, w *world, rec *recorder) {
 	t.Helper()
 	ctx := context.Background()
 	m, err := driver.OpenMaster(ctx, driver.SQLiteScheme+filepath.Join(s.dataDir, "master.db"))
@@ -56,7 +56,12 @@ func readDatabases(t *testing.T, s *site, rec *recorder) {
 		if err != nil {
 			continue
 		}
-		st, err := (driver.SQLiteTenants{DataDir: s.dataDir}).Open(ctx, row.ID, name, "")
+		var st tenant.Store
+		if name == w.tenant && w.postgres != "" {
+			st, err = (driver.PostgresTenants{}).Open(ctx, row.ID, name, w.postgres)
+		} else {
+			st, err = (driver.SQLiteTenants{DataDir: s.dataDir}).Open(ctx, row.ID, name, "")
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -152,6 +157,8 @@ func checkReached(t *testing.T, items []surface) {
 		{"rejections-db", "lab1", `"State":"applied"`},
 		{"rejections-db targets", "lab1", `"Outcome":"other_study"`},
 		{"api/rejection answer", "local-operator", `REJECTION_OUTCOME_OTHER_STUDY`},
+		{"rejections-db targets", "lab1", `"Outcome":"applied"`},
+		{"api/rejection answer", "local-operator", `REJECTION_OUTCOME_APPLIED`},
 		{"cli/catalog series", "tenant-reader", "pat-"},
 		{"cli/quarantine list --json", "tenant-operator", `"schemaVersion"`},
 		{"http/canceled-GetSeries", "tenant-reader", `context deadline exceeded`},

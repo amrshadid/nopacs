@@ -67,6 +67,14 @@ func TestEveryEventIsDescribed(t *testing.T) {
 			"study link revoked: link id l1"},
 		{&v1.Event{Payload: &v1.Event_ReplicaBehind{ReplicaBehind: &v1.ReplicaBehind{Replica: "r", Primary: "m", Lag: durationpb.New(time.Hour), SeriesBehind: 2}}},
 			"replica behind: replica r, primary m, lag " + Span(time.Hour) + ", series behind 2, recovered no"},
+		// Counts the server left out are said so, not drawn as none.
+		{&v1.Event{Payload: &v1.Event_ReplicaBehind{ReplicaBehind: &v1.ReplicaBehind{Replica: "r", Primary: "m", Lag: durationpb.New(time.Hour), CountsWithheld: true}}},
+			"replica behind: replica r, primary m, lag " + Span(time.Hour) + ", recovered no, counts withheld"},
+		{&v1.Event{Payload: &v1.Event_StorageSpace{StorageSpace: &v1.StorageSpaceChanged{Storage: "main",
+			State: v1.StorageSpaceState_STORAGE_SPACE_STATE_NEARLY_FULL, CountsWithheld: true}}},
+			"storage main is nearly full: its use withheld"},
+		{&v1.Event{Payload: &v1.Event_JobProgress{JobProgress: &v1.JobProgressed{Job: "j1", Counts: &v1.JobCounts{Listed: true, CountsWithheld: true}}}},
+			"job j1: counts withheld"},
 	} {
 		if got := EventSummary(c.event); got != c.want {
 			t.Errorf("the line = %q, want %q", got, c.want)

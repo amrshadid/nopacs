@@ -32,6 +32,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
+	instdir "github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
 	"github.com/amrshadid/nopacs/internal/randid"
@@ -196,7 +197,7 @@ func newEnv(tb testing.TB, o options) *env {
 	if methods == nil {
 		methods = servertest.Contract()
 	}
-	lock, err := server.TakeLock(e.dir)
+	lock, err := instdir.TakeLock(e.dir)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -297,7 +298,7 @@ func (e *env) socketClient(h2 bool) *http.Client {
 	} else {
 		p.SetHTTP1(true)
 	}
-	path := server.SocketPath(e.dir)
+	path := instdir.SocketPath(e.dir)
 	c := &http.Client{Transport: &http.Transport{
 		Protocols: &p,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {

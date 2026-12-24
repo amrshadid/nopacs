@@ -173,10 +173,13 @@ type Config struct {
 	// larger than the whole bound is turned down as too_large. Nil bounds
 	// each series by the engine's own limit alone.
 	DefaceMemory check.Memory
-	// Rejections is, when not nil, called after a commit archived an
-	// instance while the tenant had a rejection target pending
-	// (Pipeline.SetPendingRejections), so the rejection's runner hides it
-	// at once; it must not block.
+	// Rejections is, when not nil, called after a commit that recorded a
+	// rejection note or archived an instance while the tenant had a
+	// rejection target pending (Pipeline.SetPendingRejections), and again
+	// when a reception ends while one is pending or after it recorded a
+	// note to apply, since a rejection's delete waits for every reception
+	// of its study to end: so the rejection's runner hides the instance at
+	// once. It must not block.
 	Rejections func()
 	// Workers is the most steps run at once; 0 is DefaultWorkers.
 	Workers int

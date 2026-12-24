@@ -25,6 +25,10 @@ type EventJobCounts struct {
 	Series             int64 `json:"series"`
 	SeriesDone         int64 `json:"series_done"`
 	Listed             bool  `json:"listed"`
+	// CountsWithheld is set on the copy told to a key that may not read the
+	// totals, whose counts were cleared. It is never stored: the event
+	// written holds the counts.
+	CountsWithheld bool `json:"-"`
 }
 
 // eventJobCounts returns c as an event carries it.

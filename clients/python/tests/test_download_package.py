@@ -9,7 +9,7 @@ against the manifest. Everything is a public corpus file: no patient data.
 import pathlib
 import sys
 import tempfile
-import urllib.error
+import grpc
 
 import pytest
 
@@ -20,6 +20,7 @@ from nopacs.v1 import catalog_pb2, download_pb2
 
 sys.path.insert(0, str(REPO / "clients" / "python" / "examples"))
 import download_package as example  # noqa: E402
+from nopacs import package  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -51,18 +52,18 @@ def test_a_package_is_fetched_cut_resumed_extracted_and_checked(platform):
     with tempfile.TemporaryDirectory(prefix="nopacs-pk.") as scratch:
         out = pathlib.Path(scratch)
         whole = out / "whole.tar"
-        total = example.fetch_archive(link, whole)
+        total = package.fetch_archive(link, whole)
         assert total == whole.stat().st_size
 
         # A run cut half-way leaves half the bytes; the next run continues them.
         cut = out / "cut.tar"
         cut.write_bytes(whole.read_bytes()[: total // 2])
         asked = []
-        assert example.fetch_archive(link, cut, piece=64 * 1024, broken=asked.append) == total
+        assert package.fetch_archive(link, cut, piece=64 * 1024, broken=asked.append) == total
         assert cut.read_bytes() == whole.read_bytes()
 
         # The checked count is the instances of the study.
-        assert example.fetch_package(link, out / "fetched") == len(STUDY)
+        assert nopacs.fetch_package(link, out / "fetched") == len(STUDY)
         assert not (out / "fetched" / "package.tar").exists()
 
 
@@ -74,9 +75,10 @@ def test_a_revoked_link_is_refused_and_not_asked_again(platform):
     link = base + made.parts[0].url
     client.downloads.RevokePackage(download_pb2.RevokePackageRequest(tenant=TENANT, id=made.package.id))
     with tempfile.TemporaryDirectory(prefix="nopacs-pk.") as scratch:
-        with pytest.raises(urllib.error.HTTPError) as err:
-            example.fetch_archive(link, pathlib.Path(scratch) / "x.tar")
-        assert err.value.code == 410
+        with pytest.raises(nopacs.Error) as err:
+            package.fetch_archive(link, pathlib.Path(scratch) / "x.tar")
+        assert "410" in err.value.message
+        assert err.value.code != grpc.StatusCode.UNAVAILABLE
 
 
 def test_a_tampered_file_fails_the_check(platform):
@@ -86,9 +88,17 @@ def test_a_tampered_file_fails_the_check(platform):
     with tempfile.TemporaryDirectory(prefix="nopacs-pk.") as scratch:
         out = pathlib.Path(scratch)
         archive_path = out / "p.tar"
-        example.fetch_archive(link, archive_path)
-        folder = example.extract(archive_path, out / "files")
+        package.fetch_archive(link, archive_path)
+        folder = package.extract(archive_path, out / "files")
         victim = next(p for p in folder.rglob("*.dcm"))
         victim.write_bytes(victim.read_bytes() + b"x")
         with pytest.raises(ValueError, match="SHA-256"):
-            example.verify(folder)
+            package.verify(folder)
+
+
+def test_a_link_that_is_not_an_http_url_is_refused_before_anything_is_read(tmp_path):
+    """A file: link would read the machine's own files as a package."""
+    for link in ("file:///etc/hosts", "ftp://host/p.tar", "p.tar"):
+        with pytest.raises(ValueError, match="URL"):
+            nopacs.fetch_package(link, tmp_path / "out")
+    assert not (tmp_path / "out").exists()

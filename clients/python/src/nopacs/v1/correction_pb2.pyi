@@ -224,7 +224,7 @@ class PeerCopy(_message.Message):
     def __init__(self, sender: _Optional[str] = ..., instances: _Optional[int] = ..., last_send_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class DeletePreview(_message.Message):
-    __slots__ = ("counts", "storages", "sent_to", "jobs", "jobs_not_listed", "confirm", "purge_time", "storage_purges", "holds", "studies_under_minimum", "keep_until", "quarantined", "receptions", "held_after_purge", "tenant_jobs", "blocked_by_corrections")
+    __slots__ = ("counts", "storages", "sent_to", "jobs", "jobs_not_listed", "confirm", "purge_time", "storage_purges", "holds", "studies_under_minimum", "keep_until", "quarantined", "receptions", "held_after_purge", "tenant_jobs", "blocked_by_corrections", "counts_withheld")
     COUNTS_FIELD_NUMBER: _ClassVar[int]
     STORAGES_FIELD_NUMBER: _ClassVar[int]
     SENT_TO_FIELD_NUMBER: _ClassVar[int]
@@ -241,6 +241,7 @@ class DeletePreview(_message.Message):
     HELD_AFTER_PURGE_FIELD_NUMBER: _ClassVar[int]
     TENANT_JOBS_FIELD_NUMBER: _ClassVar[int]
     BLOCKED_BY_CORRECTIONS_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     counts: CorrectionCounts
     storages: _containers.RepeatedScalarFieldContainer[str]
     sent_to: _containers.RepeatedCompositeFieldContainer[PeerCopy]
@@ -257,10 +258,11 @@ class DeletePreview(_message.Message):
     held_after_purge: _containers.RepeatedScalarFieldContainer[str]
     tenant_jobs: int
     blocked_by_corrections: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, counts: _Optional[_Union[CorrectionCounts, _Mapping]] = ..., storages: _Optional[_Iterable[str]] = ..., sent_to: _Optional[_Iterable[_Union[PeerCopy, _Mapping]]] = ..., jobs: _Optional[_Iterable[str]] = ..., jobs_not_listed: _Optional[int] = ..., confirm: _Optional[str] = ..., purge_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., storage_purges: _Optional[_Iterable[_Union[StoragePurge, _Mapping]]] = ..., holds: _Optional[_Iterable[str]] = ..., studies_under_minimum: _Optional[int] = ..., keep_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., quarantined: _Optional[int] = ..., receptions: _Optional[int] = ..., held_after_purge: _Optional[_Iterable[str]] = ..., tenant_jobs: _Optional[int] = ..., blocked_by_corrections: _Optional[_Iterable[str]] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, counts: _Optional[_Union[CorrectionCounts, _Mapping]] = ..., storages: _Optional[_Iterable[str]] = ..., sent_to: _Optional[_Iterable[_Union[PeerCopy, _Mapping]]] = ..., jobs: _Optional[_Iterable[str]] = ..., jobs_not_listed: _Optional[int] = ..., confirm: _Optional[str] = ..., purge_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., storage_purges: _Optional[_Iterable[_Union[StoragePurge, _Mapping]]] = ..., holds: _Optional[_Iterable[str]] = ..., studies_under_minimum: _Optional[int] = ..., keep_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., quarantined: _Optional[int] = ..., receptions: _Optional[int] = ..., held_after_purge: _Optional[_Iterable[str]] = ..., tenant_jobs: _Optional[int] = ..., blocked_by_corrections: _Optional[_Iterable[str]] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class Correction(_message.Message):
-    __slots__ = ("id", "kind", "state", "target", "to_label", "quarantined_file", "reason", "created_by_key_id", "create_time", "purge_time", "end_time", "counts", "sent_to", "state_reason", "old_sha256", "new_sha256", "arrivals_allowed", "undo_reason", "old_revision", "new_revision", "commit_time", "dispositions", "unresolved", "origin", "retention_rule", "retention_due_time", "override_retention", "override_reason", "job", "copies_abandoned", "holds", "swept", "identity_rewrite_refused", "holds_withheld", "rejection_id")
+    __slots__ = ("id", "kind", "state", "target", "to_label", "quarantined_file", "reason", "created_by_key_id", "create_time", "purge_time", "end_time", "counts", "sent_to", "state_reason", "old_sha256", "new_sha256", "arrivals_allowed", "undo_reason", "old_revision", "new_revision", "commit_time", "dispositions", "unresolved", "origin", "retention_rule", "retention_due_time", "override_retention", "override_reason", "job", "copies_abandoned", "holds", "swept", "identity_rewrite_refused", "holds_withheld", "rejection_id", "counts_withheld")
     ID_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
@@ -296,6 +298,7 @@ class Correction(_message.Message):
     IDENTITY_REWRITE_REFUSED_FIELD_NUMBER: _ClassVar[int]
     HOLDS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     REJECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     id: str
     kind: CorrectionKind
     state: CorrectionState
@@ -331,7 +334,8 @@ class Correction(_message.Message):
     identity_rewrite_refused: str
     holds_withheld: bool
     rejection_id: str
-    def __init__(self, id: _Optional[str] = ..., kind: _Optional[_Union[CorrectionKind, str]] = ..., state: _Optional[_Union[CorrectionState, str]] = ..., target: _Optional[_Union[CorrectionTarget, _Mapping]] = ..., to_label: _Optional[str] = ..., quarantined_file: _Optional[str] = ..., reason: _Optional[str] = ..., created_by_key_id: _Optional[str] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., purge_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., counts: _Optional[_Union[CorrectionCounts, _Mapping]] = ..., sent_to: _Optional[_Iterable[_Union[PeerCopy, _Mapping]]] = ..., state_reason: _Optional[str] = ..., old_sha256: _Optional[str] = ..., new_sha256: _Optional[str] = ..., arrivals_allowed: _Optional[bool] = ..., undo_reason: _Optional[str] = ..., old_revision: _Optional[int] = ..., new_revision: _Optional[int] = ..., commit_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., dispositions: _Optional[_Iterable[_Union[StorageDisposition, _Mapping]]] = ..., unresolved: _Optional[bool] = ..., origin: _Optional[_Union[CorrectionOrigin, str]] = ..., retention_rule: _Optional[str] = ..., retention_due_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., override_retention: _Optional[bool] = ..., override_reason: _Optional[str] = ..., job: _Optional[str] = ..., copies_abandoned: _Optional[_Iterable[str]] = ..., holds: _Optional[_Iterable[_Union[HeldValue, _Mapping]]] = ..., swept: _Optional[bool] = ..., identity_rewrite_refused: _Optional[str] = ..., holds_withheld: _Optional[bool] = ..., rejection_id: _Optional[str] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, id: _Optional[str] = ..., kind: _Optional[_Union[CorrectionKind, str]] = ..., state: _Optional[_Union[CorrectionState, str]] = ..., target: _Optional[_Union[CorrectionTarget, _Mapping]] = ..., to_label: _Optional[str] = ..., quarantined_file: _Optional[str] = ..., reason: _Optional[str] = ..., created_by_key_id: _Optional[str] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., purge_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., counts: _Optional[_Union[CorrectionCounts, _Mapping]] = ..., sent_to: _Optional[_Iterable[_Union[PeerCopy, _Mapping]]] = ..., state_reason: _Optional[str] = ..., old_sha256: _Optional[str] = ..., new_sha256: _Optional[str] = ..., arrivals_allowed: _Optional[bool] = ..., undo_reason: _Optional[str] = ..., old_revision: _Optional[int] = ..., new_revision: _Optional[int] = ..., commit_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., dispositions: _Optional[_Iterable[_Union[StorageDisposition, _Mapping]]] = ..., unresolved: _Optional[bool] = ..., origin: _Optional[_Union[CorrectionOrigin, str]] = ..., retention_rule: _Optional[str] = ..., retention_due_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., override_retention: _Optional[bool] = ..., override_reason: _Optional[str] = ..., job: _Optional[str] = ..., copies_abandoned: _Optional[_Iterable[str]] = ..., holds: _Optional[_Iterable[_Union[HeldValue, _Mapping]]] = ..., swept: _Optional[bool] = ..., identity_rewrite_refused: _Optional[str] = ..., holds_withheld: _Optional[bool] = ..., rejection_id: _Optional[str] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class DeleteRequest(_message.Message):
     __slots__ = ("tenant", "target", "reason", "validate_only", "confirm", "override_retention", "override_reason")
@@ -418,20 +422,22 @@ class DeleteBatchResponse(_message.Message):
     def __init__(self, preview: _Optional[_Union[DeleteBatchPreview, _Mapping]] = ..., job: _Optional[_Union[_job_pb2.Job, _Mapping]] = ...) -> None: ...
 
 class DeleteBatchTarget(_message.Message):
-    __slots__ = ("position", "target", "outcome", "correction_id", "instances", "bytes")
+    __slots__ = ("position", "target", "outcome", "correction_id", "instances", "bytes", "counts_withheld")
     POSITION_FIELD_NUMBER: _ClassVar[int]
     TARGET_FIELD_NUMBER: _ClassVar[int]
     OUTCOME_FIELD_NUMBER: _ClassVar[int]
     CORRECTION_ID_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
     BYTES_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     position: int
     target: CorrectionTarget
     outcome: DeleteBatchOutcome
     correction_id: str
     instances: int
     bytes: int
-    def __init__(self, position: _Optional[int] = ..., target: _Optional[_Union[CorrectionTarget, _Mapping]] = ..., outcome: _Optional[_Union[DeleteBatchOutcome, str]] = ..., correction_id: _Optional[str] = ..., instances: _Optional[int] = ..., bytes: _Optional[int] = ...) -> None: ...
+    counts_withheld: bool
+    def __init__(self, position: _Optional[int] = ..., target: _Optional[_Union[CorrectionTarget, _Mapping]] = ..., outcome: _Optional[_Union[DeleteBatchOutcome, str]] = ..., correction_id: _Optional[str] = ..., instances: _Optional[int] = ..., bytes: _Optional[int] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class ListDeleteBatchTargetsRequest(_message.Message):
     __slots__ = ("tenant", "job_id", "page_size", "page_token")

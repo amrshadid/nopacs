@@ -134,7 +134,10 @@
 //     the reason STORAGE_SWITCHING, a write to a storage being switched to
 //     its replica waits for the swap (ReplicaService.SwitchStorage); it
 //     carries a google.rpc.RetryInfo detail, and STOW-RS a Retry-After
-//     header.
+//     header. A CreateTenant or RestoreTenant made while an earlier failed
+//     creation of the same name, or of any tenant in the same database (for
+//     Postgres, the same server and database, whatever the schema), is still
+//     being undone carries a google.rpc.RetryInfo detail; its message says so.
 //   - cursor expired: OUT_OF_RANGE (HTTP 400). Only MonitorService.Watch
 //     answers it, with one of two reasons: CURSOR_EXPIRED, the cursor points
 //     before the oldest event kept, so the events after it can no longer all
@@ -370,6 +373,10 @@ const (
 	// AccessServiceRefuseKeyRequestProcedure is the procedure name of the AccessService's
 	// RefuseKeyRequest RPC.
 	AccessServiceRefuseKeyRequestProcedure = "/nopacs.v1.AccessService/RefuseKeyRequest"
+	// AccessServiceListBlocksProcedure is the procedure name of the AccessService's ListBlocks RPC.
+	AccessServiceListBlocksProcedure = "/nopacs.v1.AccessService/ListBlocks"
+	// AccessServiceLiftBlockProcedure is the procedure name of the AccessService's LiftBlock RPC.
+	AccessServiceLiftBlockProcedure = "/nopacs.v1.AccessService/LiftBlock"
 )
 
 var (
@@ -500,6 +507,21 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_nopacs_v1_access_proto.Services().ByName("AccessService").Methods().ByName("RefuseKeyRequest"),
 			Procedure:  AccessServiceRefuseKeyRequestProcedure,
+		}
+	})
+	accessServiceListBlocksSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_access_proto.Services().ByName("AccessService").Methods().ByName("ListBlocks"),
+			Procedure:        AccessServiceListBlocksProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	accessServiceLiftBlockSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_access_proto.Services().ByName("AccessService").Methods().ByName("LiftBlock"),
+			Procedure:  AccessServiceLiftBlockProcedure,
 		}
 	})
 )
@@ -848,6 +870,38 @@ type AccessServiceClient interface {
 	// precondition (the request is no longer pending, or has expired),
 	// unavailable (the master database does not answer).
 	RefuseKeyRequest(context.Context, *v1.RefuseKeyRequestRequest) (*v1.RefuseKeyRequestResponse, error)
+	// ListBlocks answers the blocks of failed calls running now on the server
+	// that answers: an address, or a key, that failed twice
+	// access.failure-limit within access.failure-window, and is refused at
+	// once until access.block-time has passed (Block). Blocks are held in the
+	// server's memory, so a restart ends them all, and each server of an
+	// installation holds its own. The blocks started last come first, at
+	// most 1000; total counts them all.
+	//
+	// Role: admin on the installation.
+	// Audit: one entry in the installation's log.
+	// Errors: unauthenticated, permission denied, unavailable (the master
+	// database does not answer the check of the caller's key).
+	ListBlocks(context.Context, *v1.ListBlocksRequest) (*v1.ListBlocksResponse, error)
+	// LiftBlock ends one block before its time, and forgets the failed calls
+	// counted against the same address or key, so the next refusal starts a
+	// new count. Lifting a key's block changes nothing else of the key: one
+	// revoked, expired, suspended or refused by its network rules stays so.
+	// A person decides it: lifting a block undoes a guard against guessing
+	// keys, so a masked key may not.
+	//
+	// Role: admin on the installation, not masked (as ListKeyRequests).
+	// Audit: one entry in the installation's log, with the address or the
+	// key's id as its object and "block_kind", "blocked_at" and "until" in
+	// details; written before the block is lifted, so a block is never lifted
+	// unaudited.
+	// Errors: unauthenticated, permission denied (also a masked key), invalid
+	// (also both address and key_id, or neither; an address that is not an
+	// IP address, or an IPv6 network other than a /64; an id that is not a
+	// key id), not found (no block of that address or key runs now),
+	// unavailable (the master database does not answer, and nothing was
+	// lifted).
+	LiftBlock(context.Context, *v1.LiftBlockRequest) (*v1.LiftBlockResponse, error)
 }
 
 // NewAccessServiceClient constructs a client for the nopacs.v1.AccessService service. Multiple
@@ -1200,6 +1254,38 @@ type AccessServiceHandler interface {
 	// precondition (the request is no longer pending, or has expired),
 	// unavailable (the master database does not answer).
 	RefuseKeyRequest(context.Context, *v1.RefuseKeyRequestRequest) (*v1.RefuseKeyRequestResponse, error)
+	// ListBlocks answers the blocks of failed calls running now on the server
+	// that answers: an address, or a key, that failed twice
+	// access.failure-limit within access.failure-window, and is refused at
+	// once until access.block-time has passed (Block). Blocks are held in the
+	// server's memory, so a restart ends them all, and each server of an
+	// installation holds its own. The blocks started last come first, at
+	// most 1000; total counts them all.
+	//
+	// Role: admin on the installation.
+	// Audit: one entry in the installation's log.
+	// Errors: unauthenticated, permission denied, unavailable (the master
+	// database does not answer the check of the caller's key).
+	ListBlocks(context.Context, *v1.ListBlocksRequest) (*v1.ListBlocksResponse, error)
+	// LiftBlock ends one block before its time, and forgets the failed calls
+	// counted against the same address or key, so the next refusal starts a
+	// new count. Lifting a key's block changes nothing else of the key: one
+	// revoked, expired, suspended or refused by its network rules stays so.
+	// A person decides it: lifting a block undoes a guard against guessing
+	// keys, so a masked key may not.
+	//
+	// Role: admin on the installation, not masked (as ListKeyRequests).
+	// Audit: one entry in the installation's log, with the address or the
+	// key's id as its object and "block_kind", "blocked_at" and "until" in
+	// details; written before the block is lifted, so a block is never lifted
+	// unaudited.
+	// Errors: unauthenticated, permission denied (also a masked key), invalid
+	// (also both address and key_id, or neither; an address that is not an
+	// IP address, or an IPv6 network other than a /64; an id that is not a
+	// key id), not found (no block of that address or key runs now),
+	// unavailable (the master database does not answer, and nothing was
+	// lifted).
+	LiftBlock(context.Context, *v1.LiftBlockRequest) (*v1.LiftBlockResponse, error)
 }
 
 // RegisterAccessServiceHandler registers svc as the nopacs.v1.AccessService implementation on
@@ -1224,6 +1310,8 @@ func RegisterAccessServiceHandler(server *connect.Server, svc AccessServiceHandl
 		connect.Method{Spec: accessServiceListKeyRequestsSpec(), Handler: adapter.listKeyRequests},
 		connect.Method{Spec: accessServiceApproveKeyRequestSpec(), Handler: adapter.approveKeyRequest},
 		connect.Method{Spec: accessServiceRefuseKeyRequestSpec(), Handler: adapter.refuseKeyRequest},
+		connect.Method{Spec: accessServiceListBlocksSpec(), Handler: adapter.listBlocks},
+		connect.Method{Spec: accessServiceLiftBlockSpec(), Handler: adapter.liftBlock},
 	)
 }
 
@@ -1296,6 +1384,14 @@ func (UnimplementedAccessServiceHandler) ApproveKeyRequest(context.Context, *v1.
 
 func (UnimplementedAccessServiceHandler) RefuseKeyRequest(context.Context, *v1.RefuseKeyRequestRequest) (*v1.RefuseKeyRequestResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.AccessService.RefuseKeyRequest is not implemented")
+}
+
+func (UnimplementedAccessServiceHandler) ListBlocks(context.Context, *v1.ListBlocksRequest) (*v1.ListBlocksResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.AccessService.ListBlocks is not implemented")
+}
+
+func (UnimplementedAccessServiceHandler) LiftBlock(context.Context, *v1.LiftBlockRequest) (*v1.LiftBlockResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.AccessService.LiftBlock is not implemented")
 }
 
 type accessServiceClient struct {
@@ -1433,6 +1529,22 @@ func (c *accessServiceClient) ApproveKeyRequest(ctx context.Context, req *v1.App
 func (c *accessServiceClient) RefuseKeyRequest(ctx context.Context, req *v1.RefuseKeyRequestRequest) (*v1.RefuseKeyRequestResponse, error) {
 	var res v1.RefuseKeyRequestResponse
 	if err := c.client.CallUnary(ctx, accessServiceRefuseKeyRequestSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *accessServiceClient) ListBlocks(ctx context.Context, req *v1.ListBlocksRequest) (*v1.ListBlocksResponse, error) {
+	var res v1.ListBlocksResponse
+	if err := c.client.CallUnary(ctx, accessServiceListBlocksSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *accessServiceClient) LiftBlock(ctx context.Context, req *v1.LiftBlockRequest) (*v1.LiftBlockResponse, error) {
+	var res v1.LiftBlockResponse
+	if err := c.client.CallUnary(ctx, accessServiceLiftBlockSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1638,6 +1750,30 @@ func (h accessServiceHandler) refuseKeyRequest(ctx context.Context, _ connect.Sp
 		return err
 	}
 	res, err := h.svc.RefuseKeyRequest(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h accessServiceHandler) listBlocks(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListBlocksRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListBlocks(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h accessServiceHandler) liftBlock(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.LiftBlockRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.LiftBlock(ctx, &req)
 	if err != nil {
 		return err
 	}

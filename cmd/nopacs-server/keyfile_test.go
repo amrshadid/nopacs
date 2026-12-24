@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	mgserver "github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/installation"
 )
 
 // TestServeRefusesAnotherKeyFile guards the program's answer to a key file
@@ -38,7 +38,7 @@ func TestServeRefusesAnotherKeyFile(t *testing.T) {
 	}
 	var stdout, stderr bytes.Buffer
 	code := run(t.Context(), []string{"serve", "--data-dir", ours}, &stdout, &stderr)
-	want := "nopacs-server: " + mgserver.MessageWrongKeyFile + "\n"
+	want := "nopacs-server: " + installation.MessageWrongKeyFile + "\n"
 	const exitState = 5
 	if code != exitState || stderr.String() != want || stdout.Len() != 0 {
 		t.Fatalf("serve with another key file: exit %d, standard error %q, standard output %q; want exit %d and %q", code, stderr.String(), stdout.String(), exitState, want)

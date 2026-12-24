@@ -8,6 +8,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/holds"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -115,7 +116,16 @@ func (s retentionService) servePlaceHold(ctx context.Context, req *v1.PlaceHoldR
 		}
 		facts.Details[detailValidateOnly] = "true"
 		c.recordValidated(d, st, facts)
-		return &v1.PlaceHoldResponse{Preview: &v1.HoldPreview{Series: cv.Series, Instances: cv.Instances, Bytes: cv.Bytes}}, nil
+		pv := &v1.HoldPreview{Series: cv.Series, Instances: cv.Instances, Bytes: cv.Bytes}
+		// A hold of the whole tenant counts every series, and one of a row
+		// the catalog withholds the counts of counts what was archived as
+		// received: neither is answered a masked key while the totals are
+		// withheld from it.
+		if c.maskedTotals(ctx, d, st) && (target.WholeTenant ||
+			withholderFor(ctx, d, p).withholds(label.Path{Patient: target.Patient, Study: target.Study, Series: target.Series})) {
+			pv.Series, pv.Instances, pv.Bytes, pv.CountsWithheld = 0, 0, 0, true
+		}
+		return &v1.PlaceHoldResponse{Preview: pv}, nil
 	}
 	w, err := c.holdWriter(ctx, req.GetTenant())
 	if err != nil {

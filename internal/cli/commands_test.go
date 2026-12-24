@@ -629,8 +629,9 @@ func TestSettingCommands(t *testing.T) {
 	}
 }
 
-// TestAuditCommands guards audit list in both forms: the table, each filter
-// reaching the server, and the refusals of a bad time or outcome.
+// TestAuditCommands guards audit list in both forms: the table, with the
+// run a caller named, each filter reaching the server, and the refusals of
+// a bad time or outcome.
 func TestAuditCommands(t *testing.T) {
 	r := newRig(t)
 	r.must("tenant", "create", "lab1")
@@ -641,18 +642,18 @@ func TestAuditCommands(t *testing.T) {
 		}
 		return ts
 	}
-	r.fake.AddAudit(&v1.AuditEntry{Id: "3", Time: at("2026-11-17T09:00:00Z"), KeyId: "k1", Method: "/nopacs.v1.TenantService/CreateTenant", Object: "lab1", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE, RequestId: "req-3"})
+	r.fake.AddAudit(&v1.AuditEntry{Id: "3", Time: at("2026-11-17T09:00:00Z"), KeyId: "k1", Method: "/nopacs.v1.TenantService/CreateTenant", Object: "lab1", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE, RequestId: "req-3", ClientRun: "session 7"})
 	r.fake.AddAudit(&v1.AuditEntry{Id: "2", Time: at("2026-11-16T09:00:00Z"), LocalUserId: "501", Method: "/nopacs.v1.AccessService/CreateKey", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_FAILED, RequestId: "req-2", Reason: "the master database does not answer"})
 	r.fake.AddAudit(&v1.AuditEntry{Id: "1", Time: at("2026-11-10T09:00:00Z"), KeyId: "k2", Method: "/nopacs.v1.AccessService/RevokeKey", Object: "k1", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_REFUSED, RequestId: "req-1", Reason: "permission denied"})
 	r.fake.AddAudit(&v1.AuditEntry{Id: "t1", Time: at("2026-11-16T10:00:00Z"), KeyId: "k1", Tenant: "lab1", Method: "/nopacs.v1.SettingsService/SetSetting", Object: "audit.retention", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE, RequestId: "req-t1"})
 
 	r.fake.AddAudit(&v1.AuditEntry{Id: "0", Time: at("2026-11-09T09:00:00Z"), KeyId: "k3", Method: "/nopacs.v1.AccessService/ListKeys", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE, RequestId: "req-0", Sealed: true})
 	expect(t, r.run("audit", "list"), 0,
-		"TIME                        WHO        METHOD                      TENANT  OBJECT  OUTCOME  REQUEST ID  SEALED  REASON\n"+
-			"2026-11-17 12:00:00 +03:00  k1         TenantService/CreateTenant  -       lab1    done     req-3       no      -\n"+
-			"2026-11-16 12:00:00 +03:00  local:501  AccessService/CreateKey     -       -       failed   req-2       no      the master database does not answer\n"+
-			"2026-11-10 12:00:00 +03:00  k2         AccessService/RevokeKey     -       k1      refused  req-1       no      permission denied\n"+
-			"2026-11-09 12:00:00 +03:00  k3         AccessService/ListKeys      -       -       done     req-0       yes     -\n", "")
+		"TIME                        WHO        METHOD                      TENANT  OBJECT  OUTCOME  REQUEST ID  CLIENT RUN  SEALED  REASON\n"+
+			"2026-11-17 12:00:00 +03:00  k1         TenantService/CreateTenant  -       lab1    done     req-3       session 7   no      -\n"+
+			"2026-11-16 12:00:00 +03:00  local:501  AccessService/CreateKey     -       -       failed   req-2       -           no      the master database does not answer\n"+
+			"2026-11-10 12:00:00 +03:00  k2         AccessService/RevokeKey     -       k1      refused  req-1       -           no      permission denied\n"+
+			"2026-11-09 12:00:00 +03:00  k3         AccessService/ListKeys      -       -       done     req-0       -           yes     -\n", "")
 	if es := document(t, r.run("audit", "list", "--json"))["entries"].([]any); len(es) != 4 {
 		t.Errorf("list --json: %d entries", len(es))
 	}

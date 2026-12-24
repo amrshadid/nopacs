@@ -84,7 +84,7 @@ class RejectionPolicy(_message.Message):
     def __init__(self, callers: _Optional[_Iterable[str]] = ..., titles: _Optional[_Iterable[_Union[RejectionTitle, str]]] = ..., scope: _Optional[_Union[RejectionScope, str]] = ..., before_storage: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ...) -> None: ...
 
 class Rejection(_message.Message):
-    __slots__ = ("id", "title", "note_instance_uid", "receiver", "caller_ae_title", "caller_key_id", "caller_address", "state", "ignored_reason", "counts", "correction_ids", "received", "changed")
+    __slots__ = ("id", "title", "note_instance_uid", "receiver", "caller_ae_title", "caller_key_id", "caller_address", "state", "ignored_reason", "counts", "correction_ids", "received", "changed", "caller_certificate_sha256")
     ID_FIELD_NUMBER: _ClassVar[int]
     TITLE_FIELD_NUMBER: _ClassVar[int]
     NOTE_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
@@ -98,6 +98,7 @@ class Rejection(_message.Message):
     CORRECTION_IDS_FIELD_NUMBER: _ClassVar[int]
     RECEIVED_FIELD_NUMBER: _ClassVar[int]
     CHANGED_FIELD_NUMBER: _ClassVar[int]
+    CALLER_CERTIFICATE_SHA256_FIELD_NUMBER: _ClassVar[int]
     id: str
     title: RejectionTitle
     note_instance_uid: str
@@ -111,7 +112,8 @@ class Rejection(_message.Message):
     correction_ids: _containers.RepeatedScalarFieldContainer[str]
     received: _timestamp_pb2.Timestamp
     changed: _timestamp_pb2.Timestamp
-    def __init__(self, id: _Optional[str] = ..., title: _Optional[_Union[RejectionTitle, str]] = ..., note_instance_uid: _Optional[str] = ..., receiver: _Optional[str] = ..., caller_ae_title: _Optional[str] = ..., caller_key_id: _Optional[str] = ..., caller_address: _Optional[str] = ..., state: _Optional[_Union[RejectionState, str]] = ..., ignored_reason: _Optional[str] = ..., counts: _Optional[_Iterable[_Union[RejectionOutcomeCount, _Mapping]]] = ..., correction_ids: _Optional[_Iterable[str]] = ..., received: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., changed: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+    caller_certificate_sha256: str
+    def __init__(self, id: _Optional[str] = ..., title: _Optional[_Union[RejectionTitle, str]] = ..., note_instance_uid: _Optional[str] = ..., receiver: _Optional[str] = ..., caller_ae_title: _Optional[str] = ..., caller_key_id: _Optional[str] = ..., caller_address: _Optional[str] = ..., state: _Optional[_Union[RejectionState, str]] = ..., ignored_reason: _Optional[str] = ..., counts: _Optional[_Iterable[_Union[RejectionOutcomeCount, _Mapping]]] = ..., correction_ids: _Optional[_Iterable[str]] = ..., received: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., changed: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., caller_certificate_sha256: _Optional[str] = ...) -> None: ...
 
 class RejectionOutcomeCount(_message.Message):
     __slots__ = ("outcome", "count")

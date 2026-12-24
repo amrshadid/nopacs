@@ -12,10 +12,10 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/auditseal"
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/servecmd"
-	"github.com/amrshadid/nopacs/internal/server"
 )
 
 // TestServeSealsTheAudit guards that the real server seals its audit logs:
@@ -65,7 +65,7 @@ func TestServeSealsTheAudit(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	id, err := server.ReadInstallationID(dir)
+	id, err := installation.ReadInstallationID(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

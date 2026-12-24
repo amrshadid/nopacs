@@ -25,7 +25,7 @@ const receivedInsertColumns = `reception_id, sop_instance_uid, sha256, series_ui
 	size, incoming, calling_ae, called_ae, remote_addr, association, released, received`
 
 // receivedColumns are the columns a received file is read with.
-const receivedColumns = receivedInsertColumns + `, deidentified, must_deidentify`
+const receivedColumns = receivedInsertColumns + `, deidentified, must_deidentify, caller_certificate`
 
 // scanReceived reads one row of receivedColumns.
 func scanReceived(row scanner) (tenant.ReceivedFile, error) {
@@ -34,7 +34,7 @@ func scanReceived(row scanner) (tenant.ReceivedFile, error) {
 	var received time.Time
 	err := row.Scan(&f.ReceptionID, &f.SOPInstanceUID, &sum, &f.SeriesUID, &f.StudyUID, &f.SOPClassUID, &f.TransferSyntaxUID,
 		&f.Size, &f.Incoming, &f.Caller.CallingAETitle, &f.Caller.CalledAETitle, &f.Caller.Address, &f.Association,
-		&f.Released, &received, &f.Deidentified, &f.MustDeidentify)
+		&f.Released, &received, &f.Deidentified, &f.MustDeidentify, &f.Caller.CertificateSHA256)
 	f.SHA256, f.Received = sqlkit.ToSHA256(sum), received.UTC()
 	return f, err
 }
@@ -55,10 +55,12 @@ const insertReceivedSQL = `INSERT INTO received_files (` + receivedInsertColumns
 	ON CONFLICT DO NOTHING RETURNING sop_instance_uid, sha256`
 
 // insertFlaggedReceivedSQL is insertReceivedSQL with each file's flags
-// deidentified and must_deidentify, a sixteenth and a seventeenth array.
+// deidentified and must_deidentify, a sixteenth and a seventeenth array,
+// and its caller's certificate digest, an eighteenth.
 const insertFlaggedReceivedSQL = `INSERT INTO received_files (` + receivedColumns + `)
 	SELECT * FROM unnest($1::text[], $2::text[], $3::bytea[], $4::text[], $5::text[], $6::text[], $7::text[], $8::bigint[],
-		$9::text[], $10::text[], $11::text[], $12::text[], $13::text[], $14::boolean[], $15::timestamptz[], $16::boolean[], $17::boolean[])
+		$9::text[], $10::text[], $11::text[], $12::text[], $13::text[], $14::boolean[], $15::timestamptz[], $16::boolean[], $17::boolean[],
+		$18::text[])
 	ON CONFLICT DO NOTHING RETURNING sop_instance_uid, sha256`
 
 // insertReceived writes files (all of one reception, no key twice) with
@@ -67,8 +69,8 @@ const insertFlaggedReceivedSQL = `INSERT INTO received_files (` + receivedColumn
 func insertReceived(ctx context.Context, tx pgx.Tx, files []tenant.ReceivedFile, at time.Time) (map[fileKey]bool, error) {
 	n := len(files)
 	text := func() []string { return make([]string, 0, n) }
-	rids, uids, seriesUID, studyUIDs, classes, syntaxes, incoming, calling, called, addrs, assocs :=
-		text(), text(), text(), text(), text(), text(), text(), text(), text(), text(), text()
+	rids, uids, seriesUID, studyUIDs, classes, syntaxes, incoming, calling, called, addrs, assocs, certs :=
+		text(), text(), text(), text(), text(), text(), text(), text(), text(), text(), text(), text()
 	sums := make([][]byte, 0, n)
 	sizes := make([]int64, 0, n)
 	released, deidentified, must := make([]bool, 0, n), make([]bool, 0, n), make([]bool, 0, n)
@@ -80,11 +82,12 @@ func insertReceived(ctx context.Context, tx pgx.Tx, files []tenant.ReceivedFile,
 		calling, called, addrs = append(calling, f.Caller.CallingAETitle), append(called, f.Caller.CalledAETitle), append(addrs, f.Caller.Address)
 		assocs, released, times = append(assocs, f.Association), append(released, f.Released), append(times, micros(at))
 		deidentified, must = append(deidentified, f.Deidentified), append(must, f.MustDeidentify)
+		certs = append(certs, f.Caller.CertificateSHA256)
 	}
 	args := []any{rids, uids, sums, seriesUID, studyUIDs, classes, syntaxes, sizes, incoming, calling, called, addrs, assocs, released, times}
 	query := insertReceivedSQL
-	if slices.Contains(deidentified, true) || slices.Contains(must, true) {
-		query, args = insertFlaggedReceivedSQL, append(args, deidentified, must)
+	if slices.Contains(deidentified, true) || slices.Contains(must, true) || slices.ContainsFunc(certs, func(c string) bool { return c != "" }) {
+		query, args = insertFlaggedReceivedSQL, append(args, deidentified, must, certs)
 	}
 	rows, err := tx.Query(ctx, query, args...)
 	keys, err := collect(rows, err, func(row scanner) (fileKey, error) {
@@ -100,6 +103,11 @@ func insertReceived(ctx context.Context, tx pgx.Tx, files []tenant.ReceivedFile,
 	out := make(map[fileKey]bool, len(keys))
 	for _, k := range keys {
 		out[k] = true
+	}
+	if slices.Contains(released, true) {
+		if err := orderReleasedFiles(ctx, tx, files, out); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }

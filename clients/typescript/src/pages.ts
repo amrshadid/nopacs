@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 /** A list request: page_size and page_token are the fields the contract's list calls share. */
 type PagedRequest = { pageToken?: string };
 

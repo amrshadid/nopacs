@@ -19,10 +19,10 @@ Service for the API and each DICOM port), but no Kubernetes manifest is given
 here yet: one is added when it has been run on a cluster.
 
 The image is published as `ghcr.io/amrshadid/nopacs`, for `linux/amd64` and
-`linux/arm64`, with each release. The newest release, v0.1.0-rc.2, is a pre-release, and
-a pre-release's image has its version tag only (`0.1.0-rc.2`), no `latest` and no
-major or minor tag: pull `ghcr.io/amrshadid/nopacs:0.1.0-rc.2`, and where this page
-says `ghcr.io/amrshadid/nopacs` with no tag, add `:0.1.0-rc.2`. To build the image from
+`linux/arm64`, with each release. The newest release, v1.0.0, is a stable release, and
+a stable release's image has the tags `1.0.0`, `1.0`, `1` and `latest` (a
+pre-release's image has its version tag only): pull `ghcr.io/amrshadid/nopacs:1.0.0`, and where this page
+says `ghcr.io/amrshadid/nopacs` with no tag, add `:1.0.0`. To build the image from
 a checkout instead, run `make image`, which tags it `nopacs:dev` (`make image
 IMAGE=name:tag` changes the tag) and stamps the version; use that tag in place of
 the published one. The image is built from `Dockerfile` in the repository, runs as the user
@@ -296,7 +296,7 @@ A new image is a new tag; the data volume stays. Back up first
 ([backup](backup.md): `docker exec nopacs nopacs backup create`), then:
 
 ```sh
-docker pull ghcr.io/amrshadid/nopacs:0.1.0-rc.2
+docker pull ghcr.io/amrshadid/nopacs:1.0.0
 docker stop nopacs && docker rm nopacs
 docker run -d --name nopacs ...        # the same command, the new tag
 docker exec nopacs nopacs version
@@ -306,7 +306,7 @@ With Compose: change the tag and `docker compose up -d`. The server applies a
 new version's database migrations when it starts ([upgrading](upgrading.md)),
 and a database a newer build has migrated is refused by an older one, so
 going back means restoring the backup, not starting the old tag. Pin a tag in
-production; `latest` will be the newest release that is not a pre-release.
+production; `latest` is the newest release that is not a pre-release.
 
 ## Back up
 
@@ -327,11 +327,11 @@ both, and the key file apart:
 A release's image is signed by the workflow that built it, and the workflow
 scans it for known vulnerabilities before pushing it: a critical one that has a
 fix stops the release. `gh attestation
-verify oci://ghcr.io/amrshadid/nopacs:0.1.0-rc.2 --repo amrshadid/nopacs` checks
+verify oci://ghcr.io/amrshadid/nopacs:1.0.0 --repo amrshadid/nopacs` checks
 that this digest was built from this repository by its release workflow;
-`docker buildx imagetools inspect ghcr.io/amrshadid/nopacs:0.1.0-rc.2` lists the two
+`docker buildx imagetools inspect ghcr.io/amrshadid/nopacs:1.0.0` lists the two
 architectures and the software bill of materials and provenance stored beside
-each. `docker run --rm --entrypoint nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2 version`
+each. `docker run --rm --entrypoint nopacs ghcr.io/amrshadid/nopacs:1.0.0 version`
 prints the version and the commit it was built from.
 
 ## What is weak

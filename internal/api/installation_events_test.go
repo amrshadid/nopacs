@@ -53,6 +53,7 @@ var notConfiguration = map[string]string{
 	"/nopacs.v1.AccessService/RequestKey":                 "a request that changes no key, grant or setting until a person approves it; told by key.requested",
 	"/nopacs.v1.AccessService/KeyRequestStatus":           "a poll of a request, which records only when it was asked",
 	"/nopacs.v1.AccessService/RefuseKeyRequest":           "a decision on requests, which changes no key, grant or setting",
+	"/nopacs.v1.AccessService/LiftBlock":                  "the end of a block of failed calls held in the server's memory, which changes no key, grant or setting",
 	"/nopacs.v1.CorrectionService/Delete":                 "a correction of data (catalog_changed)",
 	"/nopacs.v1.CorrectionService/DeleteBatch":            "a correction of data (job_step)",
 	"/nopacs.v1.CorrectionService/Relabel":                "a correction of data (catalog_changed)",

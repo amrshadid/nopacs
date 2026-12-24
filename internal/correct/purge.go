@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -30,9 +32,24 @@ const targetPage = 500
 
 // PurgeNow starts the purge of a committed correction now, as an admin
 // asks (confirming an unresolved delete), and runs it. An admin's purge
-// trusts the clock it runs at (tenant.Corrections.StartPurge).
+// trusts the clock it runs at (tenant.Corrections.StartPurge). An
+// instance's delete that must wait for its series' delete (purgeFirst) has
+// that delete purged first, whole, then its own.
 func (e *Engine) PurgeNow(ctx context.Context, id string, audit master.AuditEntry, guard tenant.Guard) (tenant.Correction, error) {
 	c, err := e.cfg.Store.StartPurge(ctx, id, e.now(), &audit, guard)
+	if hider, ok := e.purgeFirst(ctx, id, err); ok {
+		if hider.State == record.StateCommitted {
+			_, err = e.PurgeNow(ctx, hider.ID, purgedBefore(audit, hider.ID, id), guard)
+		} else {
+			_, err = e.ContinuePurge(ctx, hider.ID)
+		}
+		if err != nil {
+			return c, err
+		}
+		c, err = e.cfg.Store.StartPurge(ctx, id, e.now(), &audit, guard)
+	} else {
+		err = e.refusal(ctx, id, err)
+	}
 	if err != nil {
 		return c, err
 	}
@@ -47,8 +64,108 @@ func (e *Engine) PurgeNow(ctx context.Context, id string, audit master.AuditEntr
 // engine's clock, and answers it without running the purge, which the
 // caller leaves to the background (ContinuePurge). A correction purging or
 // purged is answered as it stands.
+//
+// An instance's delete that must wait for its series' delete (purgeFirst)
+// is not started: the series' delete's purge is started instead, with an
+// audit entry of its own that names the one asked for, and the answer is a
+// Precondition error holding a *PurgeFirstError, which names it, so the
+// caller runs that purge in the background and the person asks again once
+// it is purged. The request never runs a series' purge itself.
 func (e *Engine) StartPurge(ctx context.Context, id string, audit master.AuditEntry, guard tenant.Guard) (tenant.Correction, error) {
-	return e.cfg.Store.StartPurge(ctx, id, e.now(), &audit, guard)
+	c, err := e.cfg.Store.StartPurge(ctx, id, e.now(), &audit, guard)
+	hider, ok := e.purgeFirst(ctx, id, err)
+	if !ok {
+		return c, e.refusal(ctx, id, err)
+	}
+	if hider.State == record.StateCommitted {
+		if _, serr := e.cfg.Store.StartPurge(ctx, hider.ID, e.now(), ptr(purgedBefore(audit, hider.ID, id)), guard); serr != nil {
+			return c, errors.Join(err, serr)
+		}
+	}
+	return c, fault.Wrap(fault.Precondition, &PurgeFirstError{ID: id, First: hider.ID},
+		"the delete "+hider.ID+" that hides the instance's series is purged first, and its purge has started: purge "+id+" again once "+
+			hider.ID+" is purged")
+}
+
+// PurgeFirstError names, for a purge refused while the delete that hides
+// the instance's series is purged first, that delete (First) and the one
+// asked for (ID).
+type PurgeFirstError struct {
+	ID, First string
+}
+
+// Error implements error.
+func (e *PurgeFirstError) Error() string {
+	return "the delete " + e.ID + " waits for the purge of " + e.First
+}
+
+// ptr returns a pointer to a copy of v.
+func ptr[T any](v T) *T { return &v }
+
+// purgedBefore is the audit entry of the purge of the delete first, made
+// for a person's purge of the delete id (audit): its own entry, which names
+// the one asked for.
+func purgedBefore(audit master.AuditEntry, first, id string) master.AuditEntry {
+	out := audit
+	out.ID, out.Object = randid.ID(), first
+	out.Details = maps.Clone(audit.Details)
+	if out.Details == nil {
+		out.Details = map[string]string{}
+	}
+	out.Details["purged_before"] = id
+	return out
+}
+
+// purgeFirst answers the delete to purge before the delete id, when err,
+// the refusal of id's purge, is the one an instance's delete gets while the
+// delete of its series' last instance hides the series (a rejection's
+// delete, IHE RAD TF-2 4.66.4.1.3): that purge rewrites the series'
+// manifest, which the series' delete holds as it read it. The series'
+// delete is purged first only when no one loses a choice by it: it is the
+// same rejection's, or its grace period has ended, or its purge has already
+// started. A delete still within its grace (a retention rejection's, a
+// person's) could still be undone or withdrawn, and one only a person purges
+// (a patient safety rejection's) waits for that person's decision on its own
+// note, so the refusal, which names it, is kept.
+func (e *Engine) purgeFirst(ctx context.Context, id string, err error) (tenant.Correction, bool) {
+	blockers := tenant.OverlapBlockers(err)
+	if !errors.Is(err, tenant.ErrOverlap) || len(blockers) != 1 || blockers[0] == id {
+		return tenant.Correction{}, false
+	}
+	asked, aerr := e.cfg.Store.Correction(ctx, id)
+	hider, herr := e.cfg.Store.Correction(ctx, blockers[0])
+	if aerr != nil || herr != nil || asked.Kind != record.KindDelete || asked.Level != record.LevelInstance || hider.Kind != record.KindDelete {
+		return tenant.Correction{}, false
+	}
+	switch {
+	case hider.State == record.StatePurging:
+		return hider, true
+	case hider.State != record.StateCommitted:
+		return tenant.Correction{}, false
+	case hider.RejectionID != "" && hider.RejectionID == asked.RejectionID,
+		!hider.ManualPurge && !hider.Unresolved && !hider.PurgeAfter.IsZero() && !hider.PurgeAfter.After(e.now()):
+		return hider, true
+	}
+	return tenant.Correction{}, false
+}
+
+// refusal returns err, the refusal of the purge of the delete id, with the
+// way out it names made right for a series' delete only a person purges (a
+// rejection whose deletes wait for a person, IHE RAD TF-2 4.66.4.1.3 to
+// 4.66.4.3.3): such a delete has no grace period that ends, so the refusal
+// names that person's purge of it instead. Any other refusal is err as it is.
+func (e *Engine) refusal(ctx context.Context, id string, err error) error {
+	blockers := tenant.OverlapBlockers(err)
+	if len(blockers) != 1 || blockers[0] == id {
+		return err
+	}
+	hider, herr := e.cfg.Store.Correction(ctx, blockers[0])
+	if herr != nil || hider.Kind != record.KindDelete || hider.State != record.StateCommitted || !hider.ManualPurge {
+		return err
+	}
+	return fault.Wrap(fault.Precondition, err, "the delete "+hider.ID+" of the rejection "+hider.RejectionID+
+		" hides the instance's series and waits for a person's purge, which no grace period ends: purge "+hider.ID+
+		" first, once that rejection is decided (nopacs correction purge TENANT "+hider.ID+"), then "+id)
 }
 
 // ContinuePurge runs the purge of a correction already purging, as when an

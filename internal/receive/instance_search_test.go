@@ -113,7 +113,8 @@ func corpusHeaders(t testing.TB) map[string]*header.Header {
 // instead of that text: for every corpus
 // file it is what search.ExtractInstanceJSON reads from the data set the
 // line keeps, the text a rebuild or a backfill reads, value for value; a
-// line that keeps none gives the zero row by both.
+// header that gives no data set gives the zero row; one whose line omitted
+// its data set for its length still gives its values.
 func TestInstanceRowOfTheHeaderIsTheLines(t *testing.T) {
 	hs := corpusHeaders(t)
 	valued := 0
@@ -126,7 +127,7 @@ func TestInstanceRowOfTheHeaderIsTheLines(t *testing.T) {
 		if js, err := header.DatasetJSON(ds); err == nil {
 			in.Dataset = js
 		}
-		got, want := instanceRow(in, ds), search.ExtractInstanceJSON(in.KeptDataset())
+		got, want := instanceRow(ds), search.ExtractInstanceJSON(in.KeptDataset())
 		if !reflect.DeepEqual(got.Normal(), want.Normal()) {
 			t.Errorf("%s: the header gives %+v, the line %+v", name, got.Normal().Cells, want.Normal().Cells)
 		}
@@ -138,15 +139,18 @@ func TestInstanceRowOfTheHeaderIsTheLines(t *testing.T) {
 	if valued < 10 {
 		t.Fatalf("%d of %d files gave a row with values", valued, len(hs))
 	}
-	// A data set past the line's bound is omitted from it, so its header
-	// gives no values either, whatever it holds.
-	long := sidecar.Instance{Dataset: make([]byte, sidecar.MaxDataset+1)}
+	// A data set past the line's bound is omitted from the line, yet its
+	// header gives the values: a search by an instance's attribute is
+	// answered from the row, where the line holds none to read.
 	mr, err := hs["receive/MR_small.dcm"].Values()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := instanceRow(long, mr); len(r.Cells) != 0 {
-		t.Fatalf("a line past the bound gives %+v from its header, want the zero row", r.Cells)
+	if r := instanceRow(mr); len(r.Cells) == 0 {
+		t.Fatal("a header whose line is past the bound gives the zero row, want its values")
+	}
+	if r := instanceRow(nil); len(r.Cells) != 0 {
+		t.Fatalf("no data set gives %+v, want the zero row", r.Cells)
 	}
 }
 
@@ -169,7 +173,7 @@ func BenchmarkInstanceRow(b *testing.B) {
 		in := sidecar.Instance{Dataset: js}
 		b.Run(filepath.Base(name)+"/dataset", func(b *testing.B) {
 			for b.Loop() {
-				instanceRow(in, ds)
+				instanceRow(ds)
 			}
 		})
 		b.Run(filepath.Base(name)+"/line", func(b *testing.B) {
@@ -242,26 +246,45 @@ func TestArchiveWritesAnInstanceRowPerInstance(t *testing.T) {
 	}
 }
 
-// TestALineWithoutItsDatasetGivesTheCatalogColumnsOnly guards an instance
+// TestALineWithoutItsDatasetStillGivesItsHeadersValues guards an instance
 // whose data set is too large for its line (the line says
-// dataset_omitted): its row is written, so the instance is found among its
-// series' instances, with no value of any attribute rather than values
-// guessed from another instance.
-func TestALineWithoutItsDatasetGivesTheCatalogColumnsOnly(t *testing.T) {
-	e := newEnv(t, envOptions{headerLimit: func(context.Context) (int64, error) { return 1 << 20, nil }})
+// dataset_omitted): its row is written with the values of its own header,
+// so a search by an instance's attribute finds it without reading its file.
+func TestALineWithoutItsDatasetStillGivesItsHeadersValues(t *testing.T) {
 	file := perFrameFile(t, 20000)
-	e.sendBytes(file, Received)
-	rs := e.settle(1)
-	if !done(rs[0]) {
-		t.Fatalf("reception %s, want done", rs[0].State)
-	}
-	_, lines := sidecarOf(t, e, seriesPaths(t, e, rs)[0])
-	if len(lines) != 1 || !lines[0].DatasetOmitted {
-		t.Fatalf("lines %+v, want one with its data set omitted", lines)
-	}
-	got := instanceSearchRows(t, e)
 	uid := uidOf(t, file)
-	if w := "- - - - - - - - -"; len(got) != 1 || got[uid] != w {
-		t.Fatalf("rows %v, want only %s as %q", got, uid, w)
+	for _, c := range []struct {
+		name   string
+		limit  int64
+		values bool
+	}{
+		{"a header within the limit", 256 << 20, true},
+		// A header past the limit is read as an outline: it has no values at
+		// all, rather than values guessed from another instance.
+		{"a header past the limit", 1 << 20, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t, envOptions{headerLimit: func(context.Context) (int64, error) { return c.limit, nil }})
+			e.sendBytes(file, Received)
+			rs := e.settle(1)
+			if !done(rs[0]) {
+				t.Fatalf("reception %s, want done", rs[0].State)
+			}
+			_, lines := sidecarOf(t, e, seriesPaths(t, e, rs)[0])
+			if len(lines) != 1 || !lines[0].DatasetOmitted {
+				t.Fatalf("lines %+v, want one with its data set omitted", lines)
+			}
+			got := instanceSearchRows(t, e)
+			if len(got) != 1 {
+				t.Fatalf("rows %v, want one", got)
+			}
+			if c.values {
+				if !strings.HasPrefix(got[uid], "1.2.840.10008.5.1.4.1.1.4 ") {
+					t.Fatalf("row %q, want the SOP Class UID of its header", got[uid])
+				}
+			} else if w := "- - - - - - - - -"; got[uid] != w {
+				t.Fatalf("row %q, want %q", got[uid], w)
+			}
+		})
 	}
 }

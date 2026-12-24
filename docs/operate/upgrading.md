@@ -69,13 +69,31 @@ release.
 
 ### A large tenant, or a busy database
 
-A tenant has 10 seconds to open, its migrations included. One that takes longer
-shows `unreachable`, and is tried again about every 30 seconds. Each migration
-that finished stays, so the next try goes on from there. For scale: the
-migrations of a SQLite catalog of 38,000 series took 0.2 seconds on a laptop.
-On Postgres, a session of your own that holds a table (an open transaction in
-`psql`, say) makes the migration wait; end it, and the tenant opens at the next
-try.
+A tenant has 10 seconds to open and answer a ping. Its migrations then run under
+a bound of their own, 30 minutes, which `nopacs-server serve --migrate-timeout`
+changes. While they run the tenant is `upgrading` (a request into it is refused
+as such, not as unreachable) and the other tenants are served. A tenant whose
+database does not answer is still `unreachable` and tried again about every 30
+seconds.
+
+A migration that passes its bound is rolled back whole and the tenant is
+`failed`, with the reason that it did not finish within the migration timeout:
+trying again at the same bound would end the same way. Raise the bound and
+start the server again; the files that finished stay, so the next start goes on
+from there. For scale: the migrations of a SQLite catalog of 38,000 series took
+0.2 seconds on a laptop. On Postgres, a session of your own that holds a table
+(an open transaction in `psql`, say) makes the migration wait; end it, and the
+migration goes on, if its bound has not passed.
+
+The migration that remakes the search indexes of a Postgres tenant holds the
+`series_search` table while it runs, so a file received meanwhile waits for it.
+Measured on an Apple silicon laptop (10 cores, 32 GB), on a tenant of 200,000 series
+(no instances) whose search rows hold a value in every column, it took 2.9 seconds, so it is not split into
+one migration for each index. The migration of the index of the rows archived as
+received reads each of two catalog tables once, and builds an index of the rows
+that hold the flag (none, in a tenant that archives nothing as received). On the
+same laptop, on 200,000 series in 35,000 studies (no instances, one series in fifty
+holding the flag), the two indexes took 0.04 seconds together.
 
 ## If it is interrupted
 
@@ -89,7 +107,7 @@ the databases (below), so go on with the new one.
 | Which database | What happens |
 |---|---|
 | The master | The server does not start. It says `the master database cannot be migrated`, the migration's file and the reason. |
-| A tenant | The server starts and serves the other tenants. This one is `failed`: `nopacs tenant show <tenant>` names the file, and nothing of the tenant is served. |
+| A tenant | The server starts and serves the other tenants. This one is `failed`: `nopacs tenant show <tenant>` names the file and what the database itself said (for example `migration 0042_x.sql failed: no such table: y`), and nothing of the tenant is served. |
 
 The migration that failed leaves nothing behind; those before it stay. Remove
 the cause and start the new server again: it goes on from that file.

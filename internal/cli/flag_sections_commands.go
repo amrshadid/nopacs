@@ -16,10 +16,10 @@ func sectionReceiverFlags(cmd *cobra.Command, forSet bool) {
 	}
 	sectionFlags(cmd,
 		flagSection{first, []string{"type", "storage", "port", "aet", "allow-aet", "enabled"}},
-		flagSection{"DICOM (DIMSE)", []string{"bind-address", "allow-aet-from", "allow-from", "any-caller", "no-callers", "sop-class", "transfer-syntax"}},
+		flagSection{"DICOM (DIMSE)", []string{"bind-address", "allow-aet-from", "allow-from", "any-caller", "no-callers", "sop-class", "transfer-syntax", "accept-unknown-*"}},
 		flagSection{"STOW-RS", []string{"allow-key", "no-keys", "max-request-size"}},
 		flagSection{"Import", []string{"root", "layout", "pattern", "unit-depth", "map-*"}},
-		flagSection{"De-identification and routing", []string{"profile", "as-received", "forward-to", "naming-*", "namespace", "default-naming", "deface"}},
+		flagSection{"De-identification and routing", []string{"profile", "as-received", "forward-to", "naming-*", "namespace", "default-naming", "allow-identifying-labels", "deface", "join-*"}},
 		flagSection{"Query/Retrieve", []string{"qr-*"}},
 		flagSection{"Worklist and MPPS", []string{"wl-*"}},
 		flagSection{"Storage commitment", []string{"commit-*"}},

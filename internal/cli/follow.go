@@ -176,6 +176,12 @@ func (a *app) followJob(ctx context.Context, c *client.Client, cmd *cobra.Comman
 // job that failed or was canceled (1) without reading the message.
 const exitJobPartial = 11
 
+// exitFinishedEarlier is the exit status of "mcp rotate-key" when it only
+// finished an earlier rotation and added no version, the status
+// nopacs-server key rotate gives the same case: a script that rotates
+// because the file may have been seen tells it must run again.
+const exitFinishedEarlier = 11
+
 // exitCodedError is an error whose exit status is its own rather than its
 // kind's: the message is printed as for any error, the status is code.
 type exitCodedError struct {

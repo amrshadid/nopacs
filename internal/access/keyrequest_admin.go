@@ -305,15 +305,22 @@ func (a *Access) RefusePendingKeyRequests(ctx context.Context, d Decision, tenan
 // passed, one entry each, and removes those decided or expired more than
 // keyRequestKeep ago. A failure is logged and the next sweep tries again.
 func (a *Access) sweepKeyRequests() {
-	ctx, cancel := context.WithTimeout(a.workCtx, expiryTimeout)
+	if a.upkeepCtx.Err() != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(a.upkeepCtx, expiryTimeout)
 	defer cancel()
 	now := a.clock()
 	e := master.AuditEntry{ID: a.newID(), Time: now, Method: methodKeyRequestSweep, Outcome: master.OutcomeDone,
 		Reason: "no one decided the request before its expiry"}
 	if _, err := a.store.ExpireKeyRequests(ctx, now, e); err != nil {
-		a.log.Warn("access: the key requests past their expiry were not marked", "kind", fault.KindOf(err).String(), "error", err)
+		if !a.upkeepStopped() {
+			a.log.Warn("access: the key requests past their expiry were not marked", "kind", fault.KindOf(err).String(), "error", err)
+		}
 	}
 	if _, err := a.store.PruneKeyRequests(ctx, now.Add(-keyRequestKeep)); err != nil {
-		a.log.Warn("access: the key requests decided over an hour ago were not removed", "kind", fault.KindOf(err).String(), "error", err)
+		if !a.upkeepStopped() {
+			a.log.Warn("access: the key requests decided over an hour ago were not removed", "kind", fault.KindOf(err).String(), "error", err)
+		}
 	}
 }

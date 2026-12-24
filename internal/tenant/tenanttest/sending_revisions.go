@@ -10,9 +10,11 @@ import (
 
 // testJobRevisions guards the record of the revision each send of a job
 // carried: a write naming the revision of a replaced instance keeps it, a
-// write sent again keeps it once, an instance never replaced is not listed,
-// the list pages in order, a job not there is NotFound, and a write naming a
-// revision of an instance past its cursor, or a revision below 2, is refused.
+// write sent again keeps it once, an instance never replaced is not listed
+// (by either list, though the write names its first revision), the list
+// pages in order, a job not there is NotFound, and a write naming a
+// revision of an instance past its cursor, or a revision below 1, is
+// refused.
 func testJobRevisions(e *senv) {
 	_, target := e.setup("orthanc", 1, 4)
 	e.createJob("j1", "orthanc", target, at(3600))
@@ -29,15 +31,15 @@ func testJobRevisions(e *senv) {
 	uid := func(i int) string { return ins[i].SOPInstanceUID }
 
 	bad := progress(w, "", ins[:2], 0, allSent, at(3701))
-	bad.Revisions = map[string]int{uid(1): 1}
+	bad.Revisions = map[string]int{uid(1): 0}
 	_, err := e.p.RecordJobProgress(e.ctx, bad)
-	e.wantKind("RecordJobProgress naming revision 1", err, fault.Invalid)
+	e.wantKind("RecordJobProgress naming revision 0", err, fault.Invalid)
 	bad.Revisions = map[string]int{uid(3): 2}
 	_, err = e.p.RecordJobProgress(e.ctx, bad)
 	e.wantKind("RecordJobProgress naming an instance past its cursor", err, fault.Invalid)
 
 	first := progress(w, "", ins[:2], 0, allSent, at(3702))
-	first.Revisions = map[string]int{uid(1): 3}
+	first.Revisions = map[string]int{uid(0): 1, uid(1): 3}
 	_, err = e.p.RecordJobProgress(e.ctx, first)
 	e.ok("RecordJobProgress with a revision", err)
 	_, err = e.p.RecordJobProgress(e.ctx, first)
@@ -52,6 +54,11 @@ func testJobRevisions(e *senv) {
 	want := []tenant.JobRevision{{SOPInstanceUID: uid(1), Revision: 3}, {SOPInstanceUID: uid(3), Revision: 2}}
 	if next != "" || len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		e.Errorf("ListJobRevisions = %+v next %q, want %+v (instances never replaced not listed)", got, next, want)
+	}
+	sent, next, err := revs.ListSentRevisions(e.ctx, "j1", master.Page{Limit: 10})
+	e.ok("ListSentRevisions", err)
+	if next != "" || len(sent) != 2 || sent[0] != want[0] || sent[1] != want[1] {
+		e.Errorf("ListSentRevisions = %+v next %q, want %+v (the first revision of an instance never corrected not kept)", sent, next, want)
 	}
 	page, next, err := revs.ListJobRevisions(e.ctx, "j1", master.Page{Limit: 1})
 	e.ok("ListJobRevisions first page", err)

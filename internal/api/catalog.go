@@ -13,6 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -103,6 +104,30 @@ func seriesMessage(s tenant.CatalogSeries) *v1.Series {
 	return m
 }
 
+// listedTopics returns the topics of the row at index i of a listed page
+// (tenant.CatalogPage.Topics), none for a row whose counts are withheld
+// (a row archived as received, for a masked key, whose search
+// never lists): the names put on such a row are no more shown than its
+// values, and TopicService.GetTopics answers it not found.
+func listedTopics(topics [][]string, i int, withheld bool) []string {
+	if withheld {
+		return nil
+	}
+	return rowTopics(topics, i)
+}
+
+// noStudySeen reports whether none of the patient's studies is one a masked
+// key may see (none is archived de-identified): the rule TopicService
+// applies, which answers such a patient not found, so its topics are not
+// listed either, whether or not the tenant's mask is on.
+func noStudySeen(ctx context.Context, p tenant.StudyReads, patientLabel string) (bool, error) {
+	got, err := p.ListStudies(ctx, tenant.StudyFilter{PatientLabel: patientLabel, Order: tenant.OrderLabel, Originals: tenant.OriginalsOmitted}, master.Page{Limit: 1})
+	if err != nil {
+		return false, err
+	}
+	return len(got.Items) == 0, nil
+}
+
 // ListPatients answers a page of a tenant's patients.
 func (s catalogService) ListPatients(ctx context.Context, req *v1.ListPatientsRequest) (*v1.ListPatientsResponse, error) {
 	c := s.c
@@ -141,14 +166,25 @@ func (s catalogService) ListPatients(ctx context.Context, req *v1.ListPatientsRe
 	if err != nil {
 		return nil, c.failIn(d, st, listError(err, page.Cursor))
 	}
-	c.done(d, st)
 	out := &v1.ListPatientsResponse{Patients: make([]*v1.Patient, 0, len(got.Items)), NextPageToken: got.Next, TotalCount: got.Total}
 	if m != nil {
 		out.MaskNotice = m.notice()
 	}
-	for _, it := range got.Items {
-		out.Patients = append(out.Patients, patientMessageFor(m, it))
+	for i, it := range got.Items {
+		pm, err := patientMessageFor(ctx, p, d.Masked(), m, it)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		unseen := false
+		if d.Masked() && len(rowTopics(got.Topics, i)) > 0 {
+			if unseen, err = noStudySeen(ctx, p, it.Label); err != nil {
+				return nil, c.failIn(d, st, err)
+			}
+		}
+		pm.Topics = listedTopics(got.Topics, i, pm.GetCountsWithheld() || unseen)
+		out.Patients = append(out.Patients, pm)
 	}
+	c.done(d, st)
 	return out, nil
 }
 
@@ -178,8 +214,12 @@ func (s catalogService) GetPatient(ctx context.Context, req *v1.GetPatientReques
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	pm, err := patientMessageFor(ctx, p, d.Masked(), m, got)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	c.done(d, st)
-	out := &v1.GetPatientResponse{Patient: patientMessageFor(m, got)}
+	out := &v1.GetPatientResponse{Patient: pm}
 	if m != nil {
 		out.MaskNotice = m.notice()
 	}
@@ -246,8 +286,10 @@ func (s catalogService) ListStudies(ctx context.Context, req *v1.ListStudiesRequ
 		return nil, c.failIn(d, st, relabeled(ctx, st, filterPath(f.PatientLabel, ""), listError(err, page.Cursor)))
 	}
 	out := &v1.ListStudiesResponse{Studies: make([]*v1.Study, 0, len(got.Items)), NextPageToken: got.Next, TotalCount: got.Total}
-	for _, it := range got.Items {
-		out.Studies = append(out.Studies, studyMessageFor(d.Masked(), m, it))
+	for i, it := range got.Items {
+		sm := studyMessageFor(d.Masked(), m, it)
+		sm.Topics = listedTopics(got.Topics, i, sm.GetCountsWithheld() || (d.Masked() && it.AsReceived))
+		out.Studies = append(out.Studies, sm)
 	}
 	if m != nil {
 		out.MaskNotice = m.notice()
@@ -356,8 +398,10 @@ func (s catalogService) ListSeries(ctx context.Context, req *v1.ListSeriesReques
 		return nil, c.failIn(d, st, relabeled(ctx, st, filterPath(f.PatientLabel, f.StudyLabel), listError(err, page.Cursor)))
 	}
 	out := &v1.ListSeriesResponse{Series: make([]*v1.Series, 0, len(got.Items)), NextPageToken: got.Next, TotalCount: got.Total}
-	for _, it := range got.Items {
-		out.Series = append(out.Series, seriesMessageFor(d.Masked(), m, it))
+	for i, it := range got.Items {
+		sm := seriesMessageFor(d.Masked(), m, it)
+		sm.Topics = listedTopics(got.Topics, i, sm.GetCountsWithheld() || (d.Masked() && it.AsReceived))
+		out.Series = append(out.Series, sm)
 	}
 	if m != nil {
 		out.MaskNotice = m.notice()

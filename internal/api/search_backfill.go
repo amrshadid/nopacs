@@ -57,5 +57,5 @@ func (s searchService) BackfillAttribute(ctx context.Context, req *v1.BackfillAt
 		return nil, c.failWith(d, st, facts, err)
 	}
 	c.sendersChanged(req.GetTenant()) // a quiet tenant's job loops start the backfill now
-	return &v1.BackfillAttributeResponse{Job: c.newJobViews(p, req.GetTenant()).message(ctx, job)}, nil
+	return &v1.BackfillAttributeResponse{Job: c.newJobViews(d, p, req.GetTenant()).message(ctx, job)}, nil
 }

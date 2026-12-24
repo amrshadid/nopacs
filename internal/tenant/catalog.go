@@ -56,6 +56,11 @@ type ConfirmedInstance struct {
 	// PixelRiskAccepted says the file's image was at risk of burned-in text
 	// and a pixel rule of Profile accepted it as it is; only with Profile.
 	PixelRiskAccepted bool
+	// KeptUIDs is how many UIDs the file kept as the archive gave them, for
+	// a file joined to its archived study (Receiver.JoinArchived): at least
+	// its Study Instance UID, so 0 is a file that joined nothing. The
+	// reception counts it (Reception.Joined); only with Profile.
+	KeptUIDs int
 	// Search is what the instance search table holds of the instance, read
 	// from its line of the series' metadata file written with this commit
 	// (search.ExtractInstanceJSON). The commit writes it with the instance's
@@ -169,6 +174,11 @@ func (c SeriesCommit) Validate() error {
 			}
 		} else if in.PixelRiskAccepted {
 			return invalid("an instance records an accepted pixel risk only with the profile version that accepted it")
+		} else if in.KeptUIDs != 0 {
+			return invalid("an instance keeps the archive's UIDs only with the profile version that de-identified it")
+		}
+		if in.KeptUIDs < 0 || in.KeptUIDs > MaxArchivedLookup {
+			return invalid("an instance keeps between none and the bound of a look-up of archived UIDs")
 		}
 		seen[in.SOPInstanceUID] = true
 		k, err := layout.Parse(in.Key)

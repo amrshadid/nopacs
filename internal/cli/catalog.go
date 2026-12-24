@@ -242,7 +242,8 @@ names one when no filter does.`,
 			return catalogOut(a, "patients", "patient", items, more, total, func() error {
 				rows := make([][]string, 0, len(items))
 				for _, s := range items {
-					rows = append(rows, []string{s.GetLabel(), count(s.GetStudyCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), a.when(s.GetArchiveTime())})
+					w := s.GetCountsWithheld()
+					rows = append(rows, []string{s.GetLabel(), output.Count(s.GetStudyCount(), w), output.Count(s.GetInstanceCount(), w), sizeOr(s.GetSizeBytes(), w), a.when(s.GetArchiveTime())})
 				}
 				return a.write(func(w io.Writer) error {
 					return output.Table(w, a.style(), []string{"PATIENT", "STUDIES", "INSTANCES", "SIZE", "FIRST ARCHIVED"}, rows)
@@ -264,6 +265,16 @@ func needIf(needs []catalogNeed, given bool, flag string, order v1.CatalogOrder)
 
 // count writes a count in decimal.
 func count(n int64) string { return strconv.FormatInt(n, 10) }
+
+// sizeOr writes a size in bytes as a person reads it, or the word withheld
+// when the server withheld the row's counts (counts_withheld): it clears
+// them to 0, which read as a number would say the row is empty.
+func sizeOr(n int64, withheld bool) string {
+	if withheld {
+		return output.Withheld
+	}
+	return output.Human(n)
+}
 
 // countIf words a number that 0 says is not there: empty for 0.
 func countIf(n int64) string {
@@ -389,7 +400,8 @@ is renamed.`,
 					}
 					rows = append(rows, append(row,
 						output.Value(s.GetValuesWithheld(), s.GetStudyDate()), output.Value(s.GetValuesWithheld(), strings.Join(s.GetModalities(), ",")),
-						count(s.GetSeriesCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), output.Dash(s.GetReceiver()), a.when(s.GetArchiveTime()),
+						output.Count(s.GetSeriesCount(), s.GetCountsWithheld()), output.Count(s.GetInstanceCount(), s.GetCountsWithheld()), sizeOr(s.GetSizeBytes(), s.GetCountsWithheld()),
+						output.Dash(s.GetReceiver()), a.when(s.GetArchiveTime()),
 					))
 				}
 				head := []string{"PATIENT", "STUDY"}
@@ -515,7 +527,8 @@ and the server refuses a combination it does not serve.`,
 						row = append(row, output.Dash(countIf(s.GetRunNumber())))
 					}
 					row = append(row, output.Value(s.GetValuesWithheld(), s.GetModality()), seriesNumber(s),
-						output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), a.when(s.GetArchiveTime()))
+						output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), output.Count(s.GetInstanceCount(), s.GetCountsWithheld()), sizeOr(s.GetSizeBytes(), s.GetCountsWithheld()),
+						a.when(s.GetArchiveTime()))
 					if defacing {
 						row = append(row, defacedCell(s.GetDefacing()))
 					}

@@ -74,6 +74,39 @@ func (k Sending) KeepSeriesDefacingInTx(ctx context.Context, tx SendingTx, c ten
 	return err
 }
 
+// writeShadowDefacingInTx writes, in a build's transaction, into the shadow
+// of prefix p, what defacing did to series s as its metadata keeps it
+// (tenant.RebuiltSeries.Defacing), its time the series' latest commit's;
+// nothing for a series whose metadata keeps none. Each write of a series in
+// part writes it again, the same.
+func (k Rebuild) writeShadowDefacingInTx(ctx context.Context, tx SendingTx, p string, s *tenant.RebuiltSeries) error {
+	d := s.Defacing
+	if d == nil {
+		return nil
+	}
+	// #nosec G202 -- p is the shadow's own prefix, never a caller's text.
+	_, err := tx.Exec(ctx, `INSERT INTO `+p+`rebuild_defacing (series_uid, defaced, reason, method, head_overlap, mask_in_view, voxels_changed, made)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (series_uid) DO UPDATE SET defaced = excluded.defaced, reason = excluded.reason, method = excluded.method,
+		head_overlap = excluded.head_overlap, mask_in_view = excluded.mask_in_view, voxels_changed = excluded.voxels_changed, made = excluded.made`,
+		s.SeriesUID, k.D.Bool(d.Defaced), d.Reason, d.Method, d.HeadOverlap, d.MaskInView, d.VoxelsChanged, k.D.Time(s.Updated))
+	return err
+}
+
+// keepShadowDefacingInTx writes, in the activation's transaction, the
+// defacing the build read from each series' metadata (the shadow of prefix
+// sp) over the catalog's record of the series, so a catalog made again from
+// the storage alone keeps what was done to each face. A series whose
+// metadata kept none keeps the record the catalog in use holds, if any.
+func keepShadowDefacingInTx(ctx context.Context, tx SendingTx, sp string) error {
+	// #nosec G202 -- sp is the shadow's own prefix, never a caller's text.
+	_, err := tx.Exec(ctx, `INSERT INTO series_defacing (series_uid, defaced, reason, method, head_overlap, mask_in_view, voxels_changed, made)
+		SELECT series_uid, defaced, reason, method, head_overlap, mask_in_view, voxels_changed, made FROM `+sp+`rebuild_defacing WHERE true
+		ON CONFLICT (series_uid) DO UPDATE SET defaced = excluded.defaced, reason = excluded.reason, method = excluded.method,
+		head_overlap = excluded.head_overlap, mask_in_view = excluded.mask_in_view, voxels_changed = excluded.voxels_changed, made = excluded.made`)
+	return err
+}
+
 // ReceptionSeriesDefaced counts, in tx, the series a reception put instances
 // in whose catalog record says the face was removed: the number the
 // reception's archived step event carries

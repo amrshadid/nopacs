@@ -29,13 +29,37 @@ import (
 // (IHE RAD TF-2 4.66.4.1.3: store it). Applying it is the rejection
 // runner's, from the tenant's database, after the commit.
 
+// maxNoted bounds the receptions a pipeline remembers as having committed
+// a note to apply (rejectionState.noted): past it a note's targets wait for
+// the runner's interval, as they do after a restart.
+const maxNoted = 1024
+
 // rejectionState is a pipeline's part of rejections.
+//
+// A rejection's delete is refused while a reception of its target's study
+// has not ended (it would commit into rows the delete hides), and the
+// archive step commits a series before its reception ends. So the runner is
+// told of an arrival, and of a note's, again when the reception ends
+// (finished or failed): the pass that wakes then hides what the reception
+// brought, where the pass the commit woke found it refused and left it to
+// the next interval. A note whose delete waits for another reception of
+// its study or patient, still open when the note's own ends, is worked at
+// the interval.
 type rejectionState struct {
 	// pending is the count of the tenant's rejection targets that wait for
 	// their instance, as the runner last read it (SetPendingRejections):
-	// the archive step tells the runner of a commit only while it is above
-	// zero, so a tenant with none pays one comparison per commit.
+	// the archive step and a reception's end tell the runner only while it
+	// is above zero, so a tenant with none pays one comparison for each.
 	pending atomic.Int64
+	// noted holds the receptions that committed a note to apply, until each
+	// ends, and count how many it holds, so a reception's end with none
+	// pays one comparison. Memory only: after a restart the interval works
+	// such a note's targets.
+	noted struct {
+		mu    sync.Mutex
+		ids   map[string]struct{}
+		count atomic.Int64
+	}
 	// limit is the bound on a note's targets last read and when.
 	limit struct {
 		mu    sync.Mutex
@@ -53,6 +77,54 @@ func (p *Pipeline) SetPendingRejections(n int64) { p.rejections.pending.Store(ma
 // target waits: one comparison when none does.
 func (p *Pipeline) arrivedForRejections() {
 	if p.rejections.pending.Load() > 0 && p.cfg.Rejections != nil {
+		p.cfg.Rejections()
+	}
+}
+
+// notedForRejections tells the rejection runner of a commit that recorded
+// notes, and remembers the reception when one of them is to be applied, so
+// its end tells the runner again (endedForRejections).
+func (p *Pipeline) notedForRejections(receptionID string, notes []tenant.RejectionNote) {
+	if len(notes) == 0 || p.cfg.Rejections == nil {
+		return
+	}
+	applied := false
+	for _, n := range notes {
+		applied = applied || n.Ignored == ""
+	}
+	if applied {
+		s := &p.rejections.noted
+		s.mu.Lock()
+		if _, ok := s.ids[receptionID]; !ok && len(s.ids) < maxNoted {
+			if s.ids == nil {
+				s.ids = map[string]struct{}{}
+			}
+			s.ids[receptionID] = struct{}{}
+			s.count.Add(1)
+		}
+		s.mu.Unlock()
+	}
+	p.cfg.Rejections()
+}
+
+// endedForRejections tells the rejection runner that a reception ended,
+// while a target waits or when the reception committed a note to apply:
+// a rejection's delete of an instance of the reception's study, refused
+// while the reception was open, can be made now.
+func (p *Pipeline) endedForRejections(receptionID string) {
+	if p.cfg.Rejections == nil {
+		return
+	}
+	noted := false
+	if s := &p.rejections.noted; s.count.Load() > 0 {
+		s.mu.Lock()
+		if _, noted = s.ids[receptionID]; noted {
+			delete(s.ids, receptionID)
+			s.count.Add(-1)
+		}
+		s.mu.Unlock()
+	}
+	if noted || p.rejections.pending.Load() > 0 {
 		p.cfg.Rejections()
 	}
 }
@@ -200,6 +272,11 @@ func noteAudit(tenantName string, rcv tenant.Receiver, n tenant.RejectionNote, n
 	}
 	if n.Caller.KeyID != "" {
 		d["caller_key_id"] = n.Caller.KeyID
+	}
+	if n.Caller.CertificateSHA256 != "" {
+		// The digest of a public certificate, not a secret: it says which
+		// listed caller, or which stranger, sent the note.
+		d["caller_certificate_sha256"] = n.Caller.CertificateSHA256
 	}
 	return master.AuditEntry{ID: endedAuditID("rejection:" + n.SOPInstanceUID), Time: now, LocalUser: "server",
 		Method: tenant.RejectionAuditMethod(rcv.Type), TenantName: tenantName, Object: "receiver/" + rcv.Name,

@@ -29,9 +29,10 @@ func TestAnUpgradeMarksAPendingOwnerWriteOfUnknownTime(t *testing.T) {
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	mustExec(t, admin(t, address), `ALTER TABLE storage_owners DROP COLUMN previous`, `DROP TABLE dataset_members`, `DROP TABLE datasets`,
+	mustExec(t, admin(t, address), append(slices.Clone(undoTraceOrder), `ALTER TABLE storage_owners DROP COLUMN previous`, `ALTER TABLE storage_owners DROP COLUMN tried`,
+		`DROP TABLE dataset_members`, `DROP TABLE datasets`,
 		`DELETE FROM schema_migrations WHERE version >= 16`,
-		`INSERT INTO storage_owners (storage, generation, written, pending) VALUES ('first', 1, now(), true), ('pending', 2, now(), true), ('whole', 2, now(), false)`)
+		`INSERT INTO storage_owners (storage, generation, written, pending) VALUES ('first', 1, now(), true), ('pending', 2, now(), true), ('whole', 2, now(), false)`)...)
 	old, err := s.StorageOwners(ctx)
 	if err != nil {
 		t.Fatalf("the rows read before the upgrade: %v", err)

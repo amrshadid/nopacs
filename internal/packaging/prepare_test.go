@@ -47,7 +47,9 @@ type fakeDB struct {
 	left      []tenant.PackageLeftOut
 	instances map[string]tenant.SeriesInstance
 	recorded  []int
-	changes   []tenant.PackageStateChange
+	// refuse, when set, is what recording a prepared member answers.
+	refuse  error
+	changes []tenant.PackageStateChange
 	// otherPrepared is what the tenant's other packages' prepared copies
 	// hold.
 	otherPrepared int64
@@ -83,6 +85,9 @@ func (d *fakeDB) PackageMembersToPrepare(_ context.Context, _ string, limit int)
 }
 
 func (d *fakeDB) RecordPreparedMember(_ context.Context, _ string, ord int, m tenant.PreparedMember) error {
+	if d.refuse != nil {
+		return d.refuse
+	}
 	d.recorded = append(d.recorded, ord)
 	d.members[ord].Size, d.members[ord].SHA256, d.members[ord].Prepared = m.Size, m.SHA256, true
 	return nil
@@ -163,8 +168,11 @@ type prepFixture struct {
 	// maxPrepared is download.prepared-bytes; reserve is storage.reserve,
 	// and usage, when known, the storage's space as it reports it.
 	maxPrepared int64
-	reserve     settings.Reserve
-	usage       blob.Usage
+	// quota is quota.bytes, 0 for none, and heldElse what the quota counts
+	// besides the prepared copies.
+	quota, heldElse int64
+	reserve         settings.Reserve
+	usage           blob.Usage
 }
 
 func newPrepFixture(t *testing.T, target string, names ...string) *prepFixture {
@@ -197,8 +205,13 @@ func (f *prepFixture) preparer(t *testing.T, maxDecode, maxPackage int64) *packa
 		Open:        func(context.Context, string) (blob.Store, error) { return keepOpenStore{f.store, f.usage}, nil },
 		MaxBytes:    func(context.Context) (int64, error) { return maxPackage, nil },
 		MaxPrepared: func(context.Context) (int64, error) { return f.maxPrepared, nil },
-		Reserve:     func(context.Context) (settings.Reserve, error) { return f.reserve, nil },
-		Now:         func() time.Time { return time.Unix(1_700_000_100, 0).UTC() },
+		Quota:       func(context.Context) (tenant.QuotaBounds, error) { return tenant.QuotaBounds{Bytes: f.quota}, nil },
+		Use: func(ctx context.Context) (tenant.QuotaUse, error) {
+			n, _ := f.db.PreparedBytes(ctx)
+			return tenant.QuotaUse{HeldBytes: f.heldElse, PreparedBytes: n}, nil
+		},
+		Reserve: func(context.Context) (settings.Reserve, error) { return f.reserve, nil },
+		Now:     func() time.Time { return time.Unix(1_700_000_100, 0).UTC() },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -363,6 +376,51 @@ func TestPreparerEndsAPackagePastTheTenantsPreparedBytes(t *testing.T) {
 	g.maxPrepared = 0
 	if err := g.preparer(t, 1<<30, 1<<30).Prepare(context.Background(), "pk"); err != nil || g.db.pk.State != tenant.PackageGone {
 		t.Errorf("with none allowed: %v, the package is %s", err, g.db.pk.State)
+	}
+}
+
+// TestPreparerEndsAPackageThatWouldPassTheTenantsQuota guards quota.bytes for
+// converted copies: with what the tenant's files hold, the copies of its
+// other packages and the member's own copy, a write that would pass the quota
+// is never made and the package ends with the reason; a quota with room for
+// every copy lets the package be made, and none set checks nothing.
+func TestPreparerEndsAPackageThatWouldPassTheTenantsQuota(t *testing.T) {
+	t.Parallel()
+	f := newPrepFixture(t, explicitLE, "MR_small_RLE.dcm", "ct2n-6293.dcm")
+	f.heldElse, f.db.otherPrepared = 1000, 50
+	f.quota = f.heldElse + f.db.otherPrepared + 100
+	if err := f.preparer(t, 1<<30, 1<<30).Prepare(context.Background(), "pk"); err != nil {
+		t.Fatal(err)
+	}
+	if f.db.pk.State != tenant.PackageGone || f.db.pk.GoneReason != tenant.PackageGoneOverQuota {
+		t.Errorf("the package is %s (%q), want gone as over the quota", f.db.pk.State, f.db.pk.GoneReason)
+	}
+	if got := f.keys(t); len(got) != 0 || len(f.db.recorded) != 0 {
+		t.Errorf("written %v, recorded %v: want nothing past the quota", got, f.db.recorded)
+	}
+	for _, quota := range []int64{1 << 40, 0} {
+		g := newPrepFixture(t, explicitLE, "MR_small_RLE.dcm")
+		g.heldElse, g.quota = 1000, quota
+		if err := g.preparer(t, 1<<30, 1<<30).Prepare(context.Background(), "pk"); err != nil || g.db.pk.State == tenant.PackageGone {
+			t.Errorf("quota %d: %v, the package is %s (%q)", quota, err, g.db.pk.State, g.db.pk.GoneReason)
+		}
+	}
+}
+
+// TestPreparerRemovesACopyWhoseRecordIsRefused guards a copy written for a
+// member whose record is refused (the package ended meanwhile, or a storage
+// switch moved what its storage's name stands for): the object is removed at
+// once, since the row that would name it for a later clean-up does not.
+func TestPreparerRemovesACopyWhoseRecordIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newPrepFixture(t, explicitLE, "MR_small_RLE.dcm")
+	f.db.refuse = tenant.Precondition("the package is gone, not preparing")
+	err := f.preparer(t, 1<<30, 1<<30).Prepare(context.Background(), "pk")
+	if fault.KindOf(err) != fault.Precondition {
+		t.Fatalf("the pass answered %v, want the refusal", err)
+	}
+	if got := f.keys(t); len(got) != 0 {
+		t.Errorf("%v are left on the storage with no record", got)
 	}
 }
 

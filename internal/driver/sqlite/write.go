@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // Group commit. With synchronous=FULL every commit waits for the disk to
@@ -114,6 +115,12 @@ func (b *base) writeTx(ctx context.Context, message string, fn func(tx *sql.Tx) 
 	}
 	c := &change{ctx: ctx, message: message, fn: fn, done: make(chan outcome, 1)}
 	b.w.mu.Lock()
+	if b.closed.Load() {
+		// Read under the writer's lock, as shutdown's wait for the writer
+		// reads it: a close that saw no writer is never followed by one.
+		b.w.mu.Unlock()
+		return b.open()
+	}
 	if !b.w.running {
 		// Alone: the caller writes its own change in its own goroutine, as
 		// a transaction of its own, and then hands the writer on to the
@@ -163,6 +170,28 @@ func (b *base) handOff() {
 		return
 	}
 	go b.drain()
+}
+
+// waitIdle returns once no writer goroutine runs and the write connection
+// is back in its pool, or after busyTimeout, the longest a statement of the
+// writer waits for a lock, so a close under a change that never ends still
+// closes. The connection is waited for too: when a change written alone has
+// its caller's context end, database/sql rolls the transaction back on a
+// goroutine of its own, which may still hold it once the writer is idle.
+// The store is marked closed by then, and writeTx reads that mark under the
+// writer's lock before it starts a writer, so none starts after the wait
+// has seen none running.
+func (b *base) waitIdle() {
+	deadline := time.Now().Add(busyTimeout)
+	for {
+		b.w.mu.Lock()
+		running := b.w.running
+		b.w.mu.Unlock()
+		if (!running && b.p.write.Stats().InUse == 0) || time.Now().After(deadline) {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 // drain writes the queue, a batch at a time, until it is empty, then marks

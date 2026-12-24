@@ -312,6 +312,7 @@ The 27 services, one per `*.proto` file:
 ## Walkthroughs and clients
 
 - [Integration models](integration.md): what a platform's key may do, from reading one tenant to making a tenant per customer.
+- [Events](events.md): following a tenant's events by webhook or the Watch feed, in order, with duplicates dropped and resuming.
 - [Receiving data through the API](reception-walkthrough.md): three uses, call by call.
 - [DICOMweb](dicomweb.md): QIDO-RS, WADO-RS and STOW-RS, under `/tenants/<name>/dicom-web`.
 - [The clients](clients.md): Python and TypeScript, generated from the contract.

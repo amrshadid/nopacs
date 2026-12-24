@@ -210,7 +210,7 @@ func namingTemplateForm(c *ctx, id int, v namingView, level string) screen {
 		if text == "" {
 			return nil, fault.New(fault.Invalid, "write the template, or pick a placeholder to start it")
 		}
-		return probeNaming(c, f.id, 0, v.tenant, v.receiver, withLabelTemplate(v.rule, level, text), v.samples, v.show), nil
+		return probeNaming(c, f.id, 0, v.tenant, v.rc, withLabelTemplate(v.rule, level, text), v.samples, v.show), nil
 	}
 	f.result = probedResult(id)
 	return f
@@ -358,7 +358,7 @@ func namingExtractorForm(c *ctx, id int, v namingView) screen {
 		default:
 			rule.Extractors[at] = x
 		}
-		return probeNaming(c, f.id, 0, v.tenant, v.receiver, rule, v.samples, v.show), nil
+		return probeNaming(c, f.id, 0, v.tenant, v.rc, rule, v.samples, v.show), nil
 	}
 	f.result = probedResult(id)
 	return f
@@ -430,7 +430,7 @@ func namingSampleForm(c *ctx, id int, v namingView) screen {
 			}
 			samples = append(samples, map[string]string{a: val})
 		}
-		return probeNaming(c, f.id, 0, v.tenant, v.receiver, v.rule, samples, v.show), nil
+		return probeNaming(c, f.id, 0, v.tenant, v.rc, v.rule, samples, v.show), nil
 	}
 	f.result = probedResult(id)
 	return f

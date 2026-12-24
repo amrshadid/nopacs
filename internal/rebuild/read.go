@@ -19,6 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/manifest"
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
 	"github.com/amrshadid/nopacs/internal/receive/storedheader"
 	"github.com/amrshadid/nopacs/internal/search"
@@ -411,6 +412,10 @@ func readSeries(ctx context.Context, st Storage, storage string, path label.Path
 	var searched search.Row
 	haveSearch := false
 	var long *sidecar.Instance
+	// The lines that omitted their data set for its length, with the place
+	// of their instance in instances: read from their files once the
+	// manifest that names them is verified.
+	var omitted []omittedLine
 	why := ""
 	for why == "" {
 		line, _, err := rd.Next()
@@ -445,6 +450,9 @@ func readSeries(ctx context.Context, st Storage, storage string, path label.Path
 				searched = search.ExtractJSON(line.Dataset, line.SOPInstanceUID)
 			}
 		}
+		if line.DatasetOmitted && !gone.instances[hideKey(path, rd.Series().SeriesUID)][line.SOPInstanceUID] {
+			omitted = append(omitted, omittedLine{at: len(instances), line: line})
+		}
 		instances = append(instances, in)
 	}
 	// What the reader left unread is hashed too, so the digest is the
@@ -472,6 +480,9 @@ func readSeries(ctx context.Context, st Storage, storage string, path label.Path
 		out.unreadable = "the manifest and the metadata list other instances"
 		return out, nil
 	}
+	if err := longInstances(ctx, st, instances, omitted, headerLimit); err != nil {
+		return out, err
+	}
 	h := rd.Series()
 	if long != nil && !gone.seriesList[hideKey(path, h.SeriesUID)] {
 		// Read only now: the manifest, which names the file, is verified.
@@ -489,6 +500,7 @@ func readSeries(ctx context.Context, st Storage, storage string, path label.Path
 	out.series.Route = h.Route.Tenant()
 	out.series.Values = h.Values.Tenant()
 	out.series.Visit, out.series.Run = h.Visit, h.Run.Tenant()
+	out.series.Defacing = h.Defacing.Tenant()
 	out.series.Created, out.series.Updated = h.Created, h.Updated
 	return out, nil
 }
@@ -509,6 +521,50 @@ func longSearch(ctx context.Context, st Storage, line sidecar.Instance, headerLi
 		return search.ExtractJSON([]byte("{}"), line.SOPInstanceUID), true, nil
 	}
 	return search.Row{}, false, err
+}
+
+// omittedLine is a line of a series' metadata file that omitted its data
+// set for its length, and where its instance is among the series' rebuilt
+// instances.
+type omittedLine struct {
+	at   int
+	line sidecar.Instance
+}
+
+// longInstances gives each instance whose line omitted its data set
+// (sidecar.MaxDataset) the search row the archive made of it, read from its
+// file within headerLimit bytes as longSearch reads a series': a row left
+// with the catalog's columns only would make a search by the instance's
+// attribute miss it after a rebuild. A file that gives no header
+// (storedheader.Unreadable) keeps the catalog's columns only, and the
+// rebuild goes on. The headers of one series are read within header.MaxHeader
+// bytes together, each charged by the header bytes it gave (not by its file,
+// whose pixels are never read); once that is spent the instances left keep
+// the catalog's columns only.
+func longInstances(ctx context.Context, st Storage, instances []tenant.RebuiltInstance, omitted []omittedLine, headerLimit int64) error {
+	budget := headerBudget(headerLimit)
+	for _, o := range omitted {
+		if budget <= 0 {
+			return nil
+		}
+		bound := budget
+		if headerLimit > 0 {
+			bound = min(headerLimit, budget)
+		}
+		js, err := storedheader.Dataset(ctx, st, o.line.Key, o.line.Size, bound)
+		var tooLarge *header.TooLargeError
+		switch {
+		case err == nil:
+			budget -= int64(len(js))
+			instances[o.at].Search = search.ExtractInstanceJSON(js)
+		case errors.As(err, &tooLarge):
+			// What the bound allowed was spent on a header that did not fit.
+			budget -= bound
+		case !storedheader.Unreadable(err):
+			return err
+		}
+	}
+	return nil
 }
 
 // instanceOf returns the instance a metadata line and its manifest line
@@ -574,3 +630,9 @@ func readAll(ctx context.Context, st Storage, key string, limit int64) ([]byte, 
 	}
 	return b, nil
 }
+
+// headerBudget is the bytes of headers one series' reads may take together:
+// the reader's own bound (header.MaxHeader), or receiver.header-limit when
+// that is raised past it, so a header the archive step let through is read
+// again by a rebuild.
+func headerBudget(limit int64) int64 { return max(limit, int64(header.MaxHeader)) }

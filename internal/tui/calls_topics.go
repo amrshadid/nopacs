@@ -104,8 +104,52 @@ func topicNamesPage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
 	})
 }
 
+// maxTopicChoices is the most names in use a topic form reads to offer, in
+// pages: enough for a tenant's whole vocabulary at a level, and a bound on
+// what a form holds when a tenant has many more. maxTopicChoicePages bounds
+// the pages as well, so a server that answered pages short of names, each
+// with a next token, cannot keep the form reading.
+const (
+	maxTopicChoices     = 10 * pageSize
+	maxTopicChoicePages = 10
+)
+
+// topicNamesUpTo reads the names in use at level, page after page, until the
+// server has no more or the bounds are reached; cut says names were left.
+// One page alone offered only the first hundred names, so a person typed a
+// second spelling of a name the form never showed.
+func topicNamesUpTo(ctx context.Context, cl *client.Client, tenant string, level v1.TopicLevel) (names []*v1.TopicName, cut bool, err error) {
+	return topicNamesPaged(func(token string) (*v1.ListTopicNamesResponse, error) {
+		return client.Call(ctx, cl, "topic list", func(ctx context.Context) (*v1.ListTopicNamesResponse, error) {
+			return cl.Topics.ListTopicNames(ctx, &v1.ListTopicNamesRequest{Tenant: tenant, Level: level, PageSize: pageSize, PageToken: token})
+		})
+	})
+}
+
+// topicNamesPaged is topicNamesUpTo over list, which answers the page after
+// a token ("" for the first).
+func topicNamesPaged(list func(token string) (*v1.ListTopicNamesResponse, error)) (names []*v1.TopicName, cut bool, err error) {
+	token := ""
+	for pages := 1; ; pages++ {
+		res, err := list(token)
+		if err != nil {
+			return nil, false, err
+		}
+		names = append(names, res.GetNames()...)
+		token = res.GetNextPageToken()
+		switch {
+		case token == "" && len(names) <= maxTopicChoices:
+			return names, false, nil
+		case len(names) >= maxTopicChoices:
+			return names[:maxTopicChoices], true, nil
+		case token == "" || pages >= maxTopicChoicePages:
+			return names, token != "", nil
+		}
+	}
+}
+
 // topicChoicesCall reads what a topic form offers: the row's topics now and,
-// when names is set, the first page of the names in use at the row's level.
+// when names is set, the names in use at the row's level (topicNamesUpTo).
 func topicChoicesCall(c *ctx, owner int, tenant, path string, names bool) tea.Cmd {
 	cl := c.client
 	target, terr := topicTarget(path)
@@ -124,13 +168,9 @@ func topicChoicesCall(c *ctx, owner int, tenant, path string, names bool) tea.Cm
 			set.rowTopics = append(set.rowTopics, e.GetTopic())
 		}
 		if names {
-			res, err := client.Call(ctx, cl, "topic list", func(ctx context.Context) (*v1.ListTopicNamesResponse, error) {
-				return cl.Topics.ListTopicNames(ctx, &v1.ListTopicNamesRequest{Tenant: tenant, Level: topicLevelOf(path), PageSize: pageSize})
-			})
-			if err != nil {
+			if set.topicNames, set.topicsCut, err = topicNamesUpTo(ctx, cl, tenant, topicLevelOf(path)); err != nil {
 				return failMsg{err}
 			}
-			set.topicNames, set.topicsCut = res.GetNames(), res.GetNextPageToken() != ""
 		}
 		return choicesMsg{set: set}
 	})
@@ -225,18 +265,16 @@ func topicsBatchLevel(l v1.SearchLevel) (v1.TopicLevel, bool) {
 	return v1.TopicLevel_TOPIC_LEVEL_UNSPECIFIED, false
 }
 
-// topicsBatchChoicesCall reads the first page of the topic names in use at a
-// level, which the form offers to pick.
+// topicsBatchChoicesCall reads the topic names in use at a level
+// (topicNamesUpTo), which the form offers to pick.
 func topicsBatchChoicesCall(c *ctx, owner int, tenant string, level v1.TopicLevel) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "topic list", func(ctx context.Context) (*v1.ListTopicNamesResponse, error) {
-			return cl.Topics.ListTopicNames(ctx, &v1.ListTopicNamesRequest{Tenant: tenant, Level: level, PageSize: pageSize})
-		})
+		names, cut, err := topicNamesUpTo(ctx, cl, tenant, level)
 		if err != nil {
 			return failMsg{err}
 		}
-		return choicesMsg{set: choiceSet{topicNames: res.GetNames(), topicsCut: res.GetNextPageToken() != ""}}
+		return choicesMsg{set: choiceSet{topicNames: names, topicsCut: cut}}
 	})
 }
 

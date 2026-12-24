@@ -156,6 +156,9 @@ gc() {
 gtls() { gc -cacert "$work/cert.pem" "$@"; }
 want_unauth='Code: Unauthenticated Message: the request carries no valid key'
 want_denied='Code: PermissionDenied Message: the key may not do this'
+# A grant on the installation is refused a tenant's data with the reason and
+# what to do instead (access.MessageDeniedInstallationRole).
+want_denied_install="$want_denied: its grant is on the installation, which does not reach a tenant's data; grant the key a role on the tenant itself (SetGrant)"
 # Details (the error's reason, an ErrorInfo grpcurl cannot name) follow the message and are cut off: the code and the message are compared.
 flat() { tr -s ' \n' ' ' | sed 's/^ //; s/ $//; s/ERROR: //; s/ Details:.*$//'; }
 r=$(gtls -d '{}' "127.0.0.1:$port" nopacs.v1.AccessService/ListKeys | flat); [ "$r" = "$want_unauth" ] || fail "grpcurl tls no key: $r"; ok "grpcurl tls no key: $r"
@@ -191,7 +194,7 @@ if [ "$real" = 1 ]; then
 	r=$(gwa -d '{"setting":{"name":"receiver.allow-as-received","scope":{"tenant":"grpc1"},"value":"true"}}' "127.0.0.1:$port" nopacs.v1.SettingsService/SetSetting)
 	echo "$r" | grep -q '"true"' || fail "grpcurl receiver.allow-as-received: $r"; ok "grpcurl tls receiver.allow-as-received set on grpc1 by the installation's admin"
 	r=$(gwa -d '{"tenant":"grpc1","storage":{"name":"main","directory":{"root":"fast","path":"mri"}}}' "127.0.0.1:$port" nopacs.v1.StorageService/CreateStorage | flat)
-	[ "$r" = "$want_denied" ] || fail "grpcurl CreateStorage by the installation's admin: $r"; ok "grpcurl tls CreateStorage by the installation's admin, no role inside the tenant: $r"
+	[ "$r" = "$want_denied_install" ] || fail "grpcurl CreateStorage by the installation's admin: $r"; ok "grpcurl tls CreateStorage by the installation's admin, no role inside the tenant: $r"
 	r=$(gwl -d '{"tenant":"grpc1","storage":{"name":"main","directory":{"root":"fast","path":"mri"}}}' "unix://$sock" nopacs.v1.StorageService/CreateStorage)
 	echo "$r" | grep -q '"root": "fast"' || fail "grpcurl CreateStorage: $r"
 	[ -d "$work/roots/fast/grpc1/mri" ] || fail "grpcurl CreateStorage made no directory"; ok "grpcurl socket CreateStorage main: the directory made"

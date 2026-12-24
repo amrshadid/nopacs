@@ -38,6 +38,10 @@ const (
 // StowReceiver).
 const messageNoSTOWReceiver = "no stow receiver of the tenant takes requests from this key"
 
+// messageMaskedKeyUploadAsReceived refuses an upload with a masked key to a
+// stow receiver that archives as received.
+const messageMaskedKeyUploadAsReceived = "a masked key uploads only through a receiver that de-identifies, and the receiver that lists this key archives as received"
+
 // STOWNeed is the requirement and the audit facts of a request to
 // STOWPattern, read from the path values the server sets before the check:
 // writer on the tenant the path names, the role that sends data in
@@ -80,6 +84,13 @@ func (c *core) stow(ctx context.Context, w http.ResponseWriter, r *http.Request)
 	}
 	if !ok || ep == nil {
 		return c.failWith(d, st, access.Facts{Details: facts.Details}, fault.New(fault.Denied, messageNoSTOWReceiver))
+	}
+	if d.Masked() && !ep.Receiver().Deidentifies() {
+		// Checked again at each upload, beside where the receiver is set
+		// (checkMaskedKeysListed): a receiver stored before that rule, or
+		// whose key was made masked after it was listed, would archive what
+		// a masked key sends with every original value.
+		return c.failWith(d, st, access.Facts{Details: facts.Details}, fault.New(fault.Denied, messageMaskedKeyUploadAsReceived))
 	}
 	// A request may take as long as its client sends: the caller's key and
 	// grant are checked again every RecheckInterval, as for a long read,
