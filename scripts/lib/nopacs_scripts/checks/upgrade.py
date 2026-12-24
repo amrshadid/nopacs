@@ -208,6 +208,10 @@ def prepare(p):
     """Fills the installation, stops it, backs it up with the old program and
     copies it; keeps what the checks compare with."""
     fill(p)
+    # A job the old server queued by itself and stopped halfway would be
+    # carried on by the next start, and its rows would change for that
+    # reason alone: the rows are taken from an installation at rest.
+    wait_jobs(p)
     p.stop()
     p.before, p.old_versions, p.total = p.rows(), p.versions(), len(p.held())
     p.files = stored(p)

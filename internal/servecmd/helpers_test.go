@@ -158,8 +158,12 @@ func (r *workRig) seedTenant() {
 	if _, _, _, err := r.db.AttachReplica(r.ctx, "copy", "main", at, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
+	// On the quick clock these are 1 s and 3 minutes: a loaded runner once
+	// took past the 250 ms and 3 s of a 5 s quiet period and a minute's
+	// open time between the files of one study, which then became two
+	// receptions, and a test waiting for one never saw it.
 	if _, err := r.db.CreateReceiver(r.ctx, tenant.Receiver{Name: "dimse", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
-		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
+		QuietPeriod: 20 * time.Second, MaxOpenTime: time.Hour, MaxFileBytes: 1 << 30,
 		DIMSE: tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE", AnyCaller: true}}, at, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +241,7 @@ func (r *workRig) waitFor(what string, d time.Duration, cond func() bool) {
 	deadline := time.Now().Add(max(d, minWait))
 	for !cond() {
 		if time.Now().After(deadline) {
-			r.t.Fatalf("timed out waiting for %s", what)
+			r.t.Fatalf("timed out waiting for %s; the receptions: %s", what, r.receptions())
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -247,6 +251,20 @@ func (r *workRig) waitFor(what string, d time.Duration, cond func() bool) {
 // hang, which a reception beside other packages' tests on a small machine
 // has passed at three minutes.
 const minWait = 10 * time.Minute
+
+// receptions describes each reception of the rig's tenant, so a wait that
+// times out says whether a study was split in two or one never ended.
+func (r *workRig) receptions() string {
+	rs, _, err := r.db.ListReceptions(r.ctx, tenant.ReceptionFilter{}, master.Page{Limit: 1000})
+	if err != nil {
+		return "not read: " + err.Error()
+	}
+	out := make([]string, 0, len(rs))
+	for _, rc := range rs {
+		out = append(out, fmt.Sprintf("%s arrival %d state %v ended %v counts %+v failure %q", rc.ID, rc.Arrival, rc.State, rc.State.Ended(), rc.Counts, rc.Failure))
+	}
+	return fmt.Sprintf("%d %v", len(out), out)
+}
 
 // archived reports whether want receptions have all reached done.
 func (r *workRig) archived(want int) bool {
