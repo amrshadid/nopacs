@@ -142,7 +142,7 @@ replication alone does not save the files in the incoming area.
 
 **Finding what to send again.** With the replica in step, most of the lost files
 are listed: `nopacs quarantine list <tenant> --quarantine-reason incoming-lost`
-(77 to 84 of 90 in the check; the last moment's are not). With a replica that was
+(77 to 88 of 90 in the check; the last moment's are not). With a replica that was
 behind, none are. Ask the sender for everything it sent since shortly before
 the loss: a file the archive already holds is not stored twice.
 

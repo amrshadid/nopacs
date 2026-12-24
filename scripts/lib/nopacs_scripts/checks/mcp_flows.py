@@ -470,8 +470,19 @@ def check_upload_files(flow, folder, known):
     os.makedirs(os.path.join(up, "nested", "deeper"))
     names = {"ct.dcm": "CT_small.dcm", "noextension": "MR_small.dcm", os.path.join("nested", "deeper", "dose"): "rtdose_1frame.dcm"}
     sources = []
+    from pydicom import dcmread
+
     for dest, src in names.items():
-        shutil.copy(os.path.join(flow.corpus, src), os.path.join(up, dest))
+        ds = dcmread(os.path.join(flow.corpus, src))
+        # The CT and MR files name no body part, so they may be slices of a
+        # head, whose pixels the masked key is refused until they are
+        # defaced: each names a part that is not, and keeps its pixels and
+        # UIDs.
+        if ds.get("Modality") in ("CT", "MR"):
+            ds.BodyPartExamined = "CHEST" if ds.Modality == "CT" else "KNEE"
+            ds.save_as(os.path.join(up, dest))
+        else:
+            shutil.copy(os.path.join(flow.corpus, src), os.path.join(up, dest))
         sources.append(os.path.join(flow.corpus, src))
     with open(os.path.join(up, "notes.txt"), "w") as f:
         f.write("not a DICOM file\n")

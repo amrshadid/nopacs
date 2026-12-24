@@ -417,7 +417,10 @@ func checkQRRecords(t *testing.T, hc *http.Client, tenantName string, labels map
 	}
 	// A query's entry names its keys, never their values. Other entries
 	// (a reception's end) name the study by the archive's own label as their
-	// object, which is what such an entry is for.
+	// object, which is what such an entry is for; and a retrieve's entry
+	// names the studies it sent by those labels in its studies detail, the
+	// participants of its DICOM audit message (PS3.15 A.5.3.7), and nowhere
+	// else.
 	var audit struct {
 		Entries []json.RawMessage `json:"entries"`
 	}
@@ -436,6 +439,20 @@ func checkQRRecords(t *testing.T, hc *http.Client, tenantName string, labels map
 			continue
 		}
 		queries++
+		if head.Method == "dimse.CGet" || head.Method == "dimse.CMove" {
+			var entry map[string]any
+			if err := json.Unmarshal(e, &entry); err != nil {
+				t.Fatalf("an audit entry: %v", err)
+			}
+			if d, ok := entry["details"].(map[string]any); ok {
+				delete(d, "studies")
+			}
+			out, err := json.Marshal(entry)
+			if err != nil {
+				t.Fatalf("an audit entry: %v", err)
+			}
+			e = out
+		}
 		for _, label := range labels {
 			if bytes.Contains(e, []byte(label)) {
 				t.Errorf("the audit entry of %s holds a value a query asked by: %s", head.Method, label)

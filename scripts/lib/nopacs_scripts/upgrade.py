@@ -122,10 +122,10 @@ class SqliteDatabases:
         """Every table, index, view and trigger as SQLite holds its text."""
         return sorted((r["type"], r["name"], r["sql"] or "") for r in self.rows(which, "SELECT type, name, sql FROM sqlite_schema"))
 
-    def kill_in_migration(self, target):
+    def kill_in_migration(self, target, table=""):
         """Starts the server and kills it (SIGKILL) as soon as the tenant is
         seen at version target, while the next file is applied or about to
-        be. Returns what was seen."""
+        be; table is Postgres's alone. Returns what was seen."""
         db = sqlite3.connect(self.path("tenant"), timeout=30, isolation_level=None)
         try:
             self.p.start()
@@ -213,20 +213,20 @@ class PostgresDatabases:
                 WHERE connamespace = 'public'::regnamespace
             UNION ALL SELECT 'view', viewname, definition FROM pg_views WHERE schemaname = 'public'"""))
 
-    def kill_in_migration(self, target):
-        """Starts the server while another session reads the table
-        corrections, so the file that adds columns to it stops half way, its
-        own new tables made and not committed, waiting for that session;
-        kills the server there (SIGKILL) and lets the session go. target is
-        the version before that file. Returns what was seen."""
+    def kill_in_migration(self, target, table):
+        """Starts the server while another session reads table, so the file
+        after version target, which alters it after a statement of its own,
+        stops half way, not committed, waiting for that session; kills the
+        server there (SIGKILL) and lets the session go. Returns what was
+        seen."""
         name = self.names["tenant"]
-        waiting = "SELECT count(*) AS n FROM pg_locks WHERE NOT granted AND relation = 'corrections'::regclass"
+        waiting = "SELECT count(*) AS n FROM pg_locks WHERE NOT granted AND relation = '%s'::regclass" % table
         reader = subprocess.Popen([*self.command, "-X", "-q", "-d", name, "-c", "SET application_name = 'nopacs_upgrade_reader'", "-c",
-                                   "BEGIN; LOCK TABLE corrections IN ACCESS SHARE MODE; SELECT pg_sleep(120)"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                   "BEGIN; LOCK TABLE %s IN ACCESS SHARE MODE; SELECT pg_sleep(120)" % table], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            self._until("SELECT count(*) AS n FROM pg_locks WHERE granted AND relation = 'corrections'::regclass", "the reading session took no lock")
+            self._until("SELECT count(*) AS n FROM pg_locks WHERE granted AND relation = '%s'::regclass" % table, "the reading session took no lock")
             self.p.start()
-            self._until(waiting, "no migration waited for the table corrections")
+            self._until(waiting, "no migration waited for the table %s" % table)
             at = self.p.version("tenant")
             self.p.kill9()
         finally:
@@ -234,7 +234,7 @@ class PostgresDatabases:
             reader.wait(60)
         if at != target:
             raise Failure("the file that waited follows version %d, not %d" % (at, target))
-        return "killed inside the file after version %d, its ALTER TABLE corrections waiting (pg_locks)" % at
+        return "killed inside the file after version %d, its ALTER TABLE %s waiting (pg_locks)" % (at, table)
 
     def _until(self, sql, why):
         """Waits until a query of the tenant's database counts one or more."""

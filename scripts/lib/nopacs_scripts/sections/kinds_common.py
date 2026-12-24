@@ -15,8 +15,9 @@ dcmdump, hashlib and curl. Each prints one line.
                   the reason the kind is expected to be held for
   3 cataloged     the DICOMweb search answers agree with pydicom's reading
   4 read          the whole file, the metadata and the frames agree with the
-                  file and with pydicom, or the frames are refused as the
-                  kind's documentation says
+                  file and with pydicom, or the frames are refused, or a
+                  video's one stream is served, as the kind's documentation
+                  says
   5 sent          what two DICOM peers received is the stored bytes, or the
                   failure the job names
   6 deleted       deleted and purged: no object, no row, a re-send held
@@ -321,7 +322,8 @@ def read(p, k):
     p.result(label(k, 4, "read: metadata"), not meta, "the metadata served equals pydicom's reading of the stored file (bulk data aside)", meta)
     p.result(label(k, 4, "read: frames (%s)" % k.frames), not fr, "frames %s" % {
         "stored": "as stored equal pydicom's, every frame", "none": "answer not found: the instance has no pixel data",
-        "refused": "are refused: they are not byte ranges of the file"}[k.frames], fr)
+        "refused": "are refused: they are not byte ranges of the file",
+        "stream": "are one stream, served as frame 1; frame 2 and on are not found"}[k.frames], fr)
 
 
 def frame_problems(p, k, name, ds, base):
@@ -334,6 +336,17 @@ def frame_problems(p, k, name, ds, base):
         return [] if code == 404 and b"no pixel data" in body else ["%s: frames answered HTTP %d %s, not found for no pixel data" % (name, code, body[:100])]
     if k.frames == "refused":
         return [] if code == 406 and b"not byte ranges" in body else ["%s: frames answered HTTP %d %s, not the documented refusal" % (name, code, body[:100])]
+    if k.frames == "stream":
+        # A video is one stream, served whole as its frame 1 in a video media
+        # type (PS3.18 Table 8.7.3-5); any other frame is not found.
+        out = []
+        if code != 404 or b"ask for frame 1" not in body:
+            out.append("%s: frames %s answered HTTP %d %s, not that a video holds frame 1 alone" % (name, ask, code, body[:100]))
+        code, hd, body = p.web("%s/frames/1" % base, "*/*")
+        kind = hd.get("content-type", "")
+        if code != 200 or not body or not ("video/" in kind or "multipart/related" in kind):
+            out.append("%s: frame 1 answered HTTP %d (%s, %d bytes), not the stream" % (name, code, kind, len(body)))
+        return out
     want = web.stored_frames(ds)
     if want is None:
         return ["%s: pydicom cannot divide the file into frames; the kind's frames expectation is wrong" % name]

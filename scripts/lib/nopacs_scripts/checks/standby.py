@@ -163,15 +163,24 @@ def count(p, q, c, replication, shared):
     # rebuild lists it (catalog below).
     detail = "%d files acknowledged at the kill: %s" % (len(c.flight), say(c.where))
     names = {f.get("sopInstanceUid") for f in quarantine(q, "incoming-lost")}
-    c.named = sum(1 for f in c.where["lost"] if dcmread(f, stop_before_pixels=True).SOPInstanceUID in names)
+    # In the order they were sent: whereabouts keeps the order of c.flight.
+    listed = [dcmread(f, stop_before_pixels=True).SOPInstanceUID in names for f in c.where["lost"]]
+    c.named = sum(listed)
     if not shared:
         accounted = sum(len(c.where[k]) for k in ("archived", "uncatalogued", "held", "lost"))
-        # Each file is accounted as exactly one outcome, and every file that
-        # is lost has its record in the quarantine as incoming lost: a file the
-        # server lost and never named is what this check is for.
-        p.result("with the incoming area lost, each acknowledged file is archived, on the storage but not in the catalog, held or lost (every lost one listed in quarantine as incoming lost), and none is different",
-                 not c.where["different"] and accounted == len(c.flight) and c.named == len(c.where["lost"]),
-                 detail + "; %d of the lost are listed in quarantine as incoming lost" % c.named)
+        # Each file is accounted as exactly one outcome, and every lost file
+        # is listed in the quarantine as incoming lost but the last ones sent:
+        # a sender is answered once its file is durable in the incoming area,
+        # and its row is written with the next batch (at most the batch
+        # interval later), so the files of the last moment before the kill
+        # have no row to name them by. A file not named before one that is
+        # named is one the server lost and never named, which this check is
+        # for.
+        tail = listed.index(False) if False in listed else len(listed)
+        p.result("with the incoming area lost, each acknowledged file is archived, on the storage but not in the catalog, held or lost (every lost one listed in quarantine as incoming lost, but the last moment's), and none is different",
+                 not c.where["different"] and accounted == len(c.flight) and not any(listed[tail:]),
+                 detail + "; %d of the lost are listed in quarantine as incoming lost, the %d not listed the last sent" % (c.named, len(listed) - c.named)
+                 if not any(listed[tail:]) else detail + "; %d of the lost are listed in quarantine as incoming lost; one not listed was sent before one that is" % c.named)
     elif replication == "synchronous":
         p.result("with the incoming area kept, no acknowledged file is lost", not c.where["lost"] and not c.where["different"], detail)
     else:

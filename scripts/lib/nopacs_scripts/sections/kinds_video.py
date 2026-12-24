@@ -28,8 +28,8 @@ def stream_decodes(codec):
 
 UNSEARCHED = held("deid_failed", "pixel_text_unsearched")
 KINDS = [
-    Kind("video-h264", ["built:video-h264.dcm"], via={"basic": UNSEARCHED}, frames="refused", own=stream_decodes("h264"),
+    Kind("video-h264", ["built:video-h264.dcm"], via={"basic": UNSEARCHED}, frames="stream", own=stream_decodes("h264"),
          needs=("ffmpeg's libx264",), note="MPEG-4 AVC, one fragment"),
-    Kind("video-hevc", ["built:video-hevc.dcm"], via={"basic": UNSEARCHED}, frames="refused", own=stream_decodes("hevc"),
+    Kind("video-hevc", ["built:video-hevc.dcm"], via={"basic": UNSEARCHED}, frames="stream", own=stream_decodes("hevc"),
          needs=("ffmpeg's libx265",), note="HEVC, one fragment"),
 ]

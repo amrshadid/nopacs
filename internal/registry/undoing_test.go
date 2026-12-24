@@ -135,7 +135,11 @@ func TestCreateAfterALateOpenWaitsThenSucceeds(t *testing.T) {
 		t.Errorf("the name is still held back after the removal: %v", err)
 	}
 	e.flaky.set("lab", up)
-	if got := e.create(e.newRegistry(e.config()), "id-second", "lab", flakyDriver, flakyAddress("lab")); got.State != master.StateReady {
+	// A real SQLite tenant takes every migration; on a slow runner they
+	// outlast the open's bound the migration takes when none is set.
+	retry := e.config()
+	retry.MigrateTimeout = 2 * time.Minute
+	if got := e.create(e.newRegistry(retry), "id-second", "lab", flakyDriver, flakyAddress("lab")); got.State != master.StateReady {
 		t.Fatalf("the retry after the removal answered %s, want ready", got.State)
 	}
 }

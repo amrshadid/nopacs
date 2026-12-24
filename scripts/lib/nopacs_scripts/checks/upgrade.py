@@ -27,7 +27,8 @@ master and the tenant on SQLite and once with both on Postgres:
             tenant: what the server says, what it leaves, and who opens the
             data after
   back      the copy put back serves under the old program; the old server
-            refuses the upgraded databases and changes nothing; the backup
+            refuses the upgraded databases (or, when the master's schema is
+            the same, fails each upgraded tenant) and changes nothing; the backup
             restored by the old program serves, with every instance of the
             storage in its catalog
 
@@ -323,9 +324,18 @@ def put_back(p, version):
 
 def killed(p):
     """The new server killed while it migrates, then started again."""
-    for target in (p.old_versions[1], 4, 8, 12) if p.db.kind == "sqlite" else (8,):
+    old, new = p.old_versions[1], p.new_versions[1]
+    if p.db.kind == "sqlite":
+        # The version the old one left, then versions spread over what the
+        # upgrade applies.
+        targets = [(old, "")] + [(v, "") for v in (4, 8, 12, 20, 23) if old < v < new]
+    else:
+        # A file that alters a table after a statement of its own, among those
+        # the upgrade applies: 0009 alters corrections, 0019 quarantine.
+        targets = [(8, "corrections")] if old < 8 else [(18, "quarantine")]
+    for target, table in targets:
         put_back(p, "new")
-        seen = p.db.kill_in_migration(target)
+        seen = p.db.kill_in_migration(target, table)
         at, whole = p.versions(), [p.db.whole(w) for w in DATABASES]
         gone = lost(p.before, p.rows(p.before))
         p.result("killed in a migration, every database is at a whole version and holds every row", whole == ["ok"] * len(DATABASES) and not gone and at[1] < p.new_versions[1],
@@ -369,6 +379,15 @@ def block_of(p, which, index):
     return BLOCKS[which][max(known)]
 
 
+def tenant_newer(p, name):
+    """Whether the running server holds a tenant failed as one a newer
+    binary has upgraded, and what it says of it."""
+    shown = p.mj("tenant", "show", name)
+    shown = shown.get("tenant", shown)
+    reason = shown.get("stateReason", shown.get("reason", ""))
+    return shown.get("state") == "TENANT_STATE_FAILED" and "newer" in reason, "%s: %s" % (shown.get("state"), reason)
+
+
 def refused(p):
     """A migration that cannot be applied: something of the name it makes is
     in the way."""
@@ -409,19 +428,26 @@ def refused(p):
         code, said = p.refused()
         p.result("the old program then refuses, since the master and the files before are applied", code not in (None, 0) and "newer" in said, "exit %s: %s" % (code, said))
         p.db.execute("tenant", take)
+        base = p.before
     else:
-        # Nothing was applied: the failed migration was the tenant's first,
-        # and the master has none, so the old program opens the data as it
-        # was.
+        # The master has no migration and the blocked one was the tenant's
+        # first, so nothing of it was applied: the old program starts and
+        # serves that tenant as it was, and fails the second tenant, which
+        # the new server did upgrade, as one a newer binary has upgraded.
         p.db.execute("tenant", take)
         p.serve()
         code, wrong = same_study(p, p.raw)
-        p.result("nothing was applied, and the old program serves the tenant as it was", at == p.old_versions and code == 200 and not wrong,
-                 "versions %s; the old server: HTTP %d, differences: %s" % (at, code, wrong or "none"))
+        upgraded = tenant_newer(p, SECOND)
+        p.result("nothing of the failed tenant was applied: the old program serves it as it was, and fails the upgraded one as newer",
+                 at[:2] == p.old_versions[:2] and code == 200 and not wrong and upgraded[0],
+                 "versions %s; the old server: HTTP %d, differences: %s; the upgraded tenant: %s" % (at, code, wrong or "none", upgraded[1]))
         p.stop()
+        # The old server's read moved the key's last use: what follows is
+        # compared with the rows as it left them.
+        base = p.rows(p.before)
     p.use("new")
     p.serve()
-    gone = lost(p.before, p.rows(p.before))
+    gone = lost(base, p.rows(base))
     p.result("with the cause removed the next start ends the upgrade", p.versions() == p.new_versions and not gone, "versions %s; lost or changed: %s" % (p.versions(), gone or "none"))
     p.stop()
 
@@ -442,9 +468,21 @@ def back(p):
     p.stop()
     at = p.versions()
     p.use("old")
-    code, said = p.refused()
-    p.result("the old program refuses the upgraded databases and changes nothing", code not in (None, 0) and "newer" in said and p.versions() == at,
-             "exit %s: %s; versions %s" % (code, said, p.versions()))
+    if p.old_versions[0] < p.new_versions[0]:
+        code, said = p.refused()
+        p.result("the old program refuses the upgraded databases and changes nothing", code not in (None, 0) and "newer" in said and p.versions() == at,
+                 "exit %s: %s; versions %s" % (code, said, p.versions()))
+    else:
+        # The two versions share the master's schema: the old program starts,
+        # and fails each upgraded tenant as one a newer binary has upgraded,
+        # serving nothing of it.
+        p.serve()
+        first, second = tenant_newer(p, TENANT), tenant_newer(p, SECOND)
+        code, _, body, _ = p.curl("/tenants/%s/dicom-web/studies" % TENANT)
+        p.stop()
+        p.result("the old program fails each upgraded tenant as newer, serves nothing of it and changes nothing",
+                 first[0] and second[0] and code >= 400 and p.versions() == at,
+                 "%s; %s; a read: HTTP %d %s; versions %s" % (first[1], second[1], code, body[:120], p.versions()))
     shutil.move(p.data, p.data + ".upgraded")
     p.db.empty()
     r = p.run("backup", "restore", p.backup, "--key-file", p.keyfile, *p.db.restore_args)
