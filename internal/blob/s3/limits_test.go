@@ -42,7 +42,15 @@ func peakHeap(fn func()) uint64 {
 			var m runtime.MemStats
 			runtime.ReadMemStats(&m)
 			if m.HeapAlloc > peak.Load() {
-				peak.Store(m.HeapAlloc)
+				// A new peak may count garbage a collector behind the work
+				// has not freed yet (a slow runner once read 94 MiB where
+				// 60 were live): collect, and keep what is still live.
+				v := m.HeapAlloc
+				runtime.GC()
+				runtime.ReadMemStats(&m)
+				if v = min(v, m.HeapAlloc); v > peak.Load() {
+					peak.Store(v)
+				}
 			}
 			select {
 			case <-done:
