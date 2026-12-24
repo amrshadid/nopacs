@@ -103,16 +103,19 @@ func (a *Access) expiryWorker() {
 // due. A failure is logged and the round skipped: the next one tries again.
 func (a *Access) expiryRound() {
 	defer a.expiry.rounds.Add(1)
-	ctx, cancel := context.WithTimeout(a.workCtx, expiryTimeout)
+	if a.upkeepCtx.Err() != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(a.upkeepCtx, expiryTimeout)
 	defer cancel()
 	within, err := a.expiry.warning(ctx)
 	if err != nil {
-		a.log.Warn("access: the keys about to expire were not read", "kind", fault.KindOf(err).String(), "error", err)
+		a.upkeepFailed("access: the keys about to expire were not read", err)
 		return
 	}
 	keys, err := a.ExpiringKeys(ctx, within)
 	if err != nil {
-		a.log.Warn("access: the keys about to expire were not read", "kind", fault.KindOf(err).String(), "error", err)
+		a.upkeepFailed("access: the keys about to expire were not read", err)
 		return
 	}
 	now := a.clock()

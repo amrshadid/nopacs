@@ -164,6 +164,13 @@ type Access struct {
 	// cancels it when its own deadline passes.
 	workCtx    context.Context
 	workCancel context.CancelFunc
+	// upkeepCtx is the context of the expiry and audit.reads workers'
+	// rounds, canceled as soon as Close begins: their reads keep no count,
+	// their writes (the key-request sweep's change and its audit entry) are
+	// whole or not made and the next round tries again, and a round left
+	// running would still hold the master when the caller closes it.
+	upkeepCtx    context.Context
+	upkeepCancel context.CancelFunc
 
 	marks     chan mark
 	marksDone chan struct{}
@@ -304,6 +311,7 @@ func New(cfg Config) (*Access, error) {
 		retries = 0
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	upkeep, upkeepCancel := context.WithCancel(context.Background())
 	a := &Access{
 		store:         cfg.Store,
 		clock:         cfg.Clock,
@@ -313,6 +321,8 @@ func New(cfg Config) (*Access, error) {
 		stop:          make(chan struct{}),
 		workCtx:       ctx,
 		workCancel:    cancel,
+		upkeepCtx:     upkeep,
+		upkeepCancel:  upkeepCancel,
 		marks:         make(chan mark, orDefault(cfg.MarkQueue, DefaultMarkQueue)),
 		marksDone:     make(chan struct{}),
 		refusals:      make(chan master.AuditEntry, orDefault(cfg.RefusalQueue, DefaultRefusalQueue)),
@@ -357,6 +367,16 @@ func New(cfg Config) (*Access, error) {
 	return a, nil
 }
 
+// upkeepFailed logs a round of the expiry or audit.reads worker that
+// failed, but not one Close canceled: a stop is not a failure of the
+// master.
+func (a *Access) upkeepFailed(msg string, err error) {
+	if a.upkeepCtx.Err() != nil {
+		return
+	}
+	a.log.Warn(msg, "kind", fault.KindOf(err).String(), "error", err)
+}
+
 // orDefault returns v, or def when v is zero.
 func orDefault[T int | time.Duration](v, def T) T {
 	if v == 0 {
@@ -365,11 +385,13 @@ func orDefault[T int | time.Duration](v, def T) T {
 	return v
 }
 
-// Close stops both workers. Each first writes what it already holds and what
-// is queued, until ctx is done. Then Close stops waiting, even for a store
-// that ignores its context: the writes in flight are canceled, everything
-// the workers held or had queued is counted as dropped, one line is logged,
-// and Close returns ctx's error. A worker stuck in such a store returns when
+// Close stops the workers. The key-mark and audit workers first write what
+// they already hold and what is queued, until ctx is done; the expiry and
+// audit.reads rounds are canceled at once, and one still running at the
+// deadline makes Close return ctx's error. Then Close stops waiting, even
+// for a store that ignores its context: the writes in flight are canceled,
+// everything the workers held or had queued is counted as dropped, one line
+// is logged, and Close returns ctx's error. A worker stuck in such a store returns when
 // the store does, and changes no count then. Every entry and mark handed in
 // is counted once, as written, failed or dropped. Checks made after Close
 // still work, but their marks and audit entries are dropped and counted.
@@ -381,16 +403,21 @@ func (a *Access) Close(ctx context.Context) error {
 		a.closed = true
 		a.sendMu.Unlock()
 		close(a.stop)
+		a.upkeepCancel()
 	})
 	marksOK := waitDone(ctx, a.marksDone)
 	auditOK := marksOK && waitDone(ctx, a.auditDone)
-	// The expiry and audit.reads workers write nothing that must be
-	// counted; they are waited for so no goroutine outlives Close, and
-	// given up at the deadline.
-	_ = waitDone(ctx, a.expiry.done)
-	_ = waitDone(ctx, a.reads.done)
+	// The expiry and audit.reads workers keep no count; their rounds are
+	// canceled above and waited for, so none
+	// still holds the master once Close returns. One that does not end by
+	// the deadline (a store that ignores its context) is said, not hidden.
+	upkeepOK := waitDone(ctx, a.expiry.done) && waitDone(ctx, a.reads.done)
 	if marksOK && auditOK {
 		a.workCancel()
+		if !upkeepOK {
+			a.log.Error("access: Close's deadline passed before the key expiry and audit.reads workers ended")
+			return ctx.Err()
+		}
 		return nil
 	}
 	// The workers are given up on before their writes are canceled: what

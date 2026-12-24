@@ -257,6 +257,11 @@ know before choosing nopacs are listed in the
 
 ### Fixed
 
+- A server's stop no longer closes the master database under a read of the
+  access check's upkeep: the rounds that read the keys about to expire,
+  sweep key requests past their expiry and read audit.reads are now canceled
+  as the stop begins, not at its deadline, and one still running at the
+  deadline is reported instead of passed over.
 - A batch delete records a target deleted only by a published delete. Two
   runners of one job whose previews fell on the same clock tick held one
   confirm token, and the second was answered the first's delete while it

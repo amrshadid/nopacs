@@ -61,12 +61,23 @@ func OpenedHandler(ctx context.Context, dir string) (h http.Handler, adminKey st
 		deps = d
 		return APIServices(d)
 	}}.withDefaults()
-	srv, _, err := open(ctx, opts, serveFlags{dataDir: dir}, dir, filepath.Join(dir, KeyFileName), lock, outputs.Logger, outputs)
+	srv, reception, err := open(ctx, opts, serveFlags{dataDir: dir}, dir, filepath.Join(dir, KeyFileName), lock, outputs.Logger, outputs)
 	if err != nil {
 		_ = outputs.Close()
 		return nil, "", nil, errors.Join(err, lock.Release())
 	}
-	stop = func() error { return errors.Join(srv.Stop(), outputs.Close()) }
+	// The reception is never started here, but parts of it run from open
+	// on (the installation feed's key notices): it is stopped before the
+	// server, as serve stops it, so none outlives the master.
+	stop = func() error {
+		var rerr error
+		if reception != nil {
+			rctx, cancel := context.WithTimeout(context.Background(), ReceptionStopTimeout)
+			rerr = reception.Stop(rctx)
+			cancel()
+		}
+		return errors.Join(rerr, srv.Stop(), outputs.Close())
+	}
 	made, err := secret.MakeAPIKey()
 	if err != nil {
 		return nil, "", nil, errors.Join(err, stop())
