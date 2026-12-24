@@ -45,7 +45,7 @@ env:
   # the secret DOCKERHUB_TOKEN (a token that may only push to this
   # repository) beside DOCKERHUB_USERNAME; without them the release goes to
   # ghcr.io alone, so a release never fails for a registry not set up yet.
-  DOCKERHUB_IMAGE: docker.io/amrshadid/nopacs
+  DOCKERHUB_IMAGE: docker.io/shadidamr/nopacs
   # The Go release every published file is built with, written once: the
   # programs and the image are one build of one version, so they must not
   # differ in a runtime or standard library fix. Both jobs take its newest
