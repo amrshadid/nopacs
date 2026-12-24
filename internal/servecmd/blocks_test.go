@@ -3,9 +3,11 @@
 package servecmd_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -25,13 +27,20 @@ func TestBlocksAreTheFrontStepsOwn(t *testing.T) {
 	if _, err := run(t, nil, "init", "--data-dir", dir); err != nil {
 		t.Fatal(err)
 	}
-	h, admin, stop, err := servecmd.OpenedHandler(t.Context(), dir)
+	// Opened with a context the stop ends, as serve's: t.Context is
+	// canceled before the cleanups run, so what open started on it would
+	// begin to end before the stop it is the stop's to order.
+	h, admin, stop, err := servecmd.OpenedHandler(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
-			t.Error(err)
+			// A part that does not close in time is abandoned and still
+			// running here: every goroutine's stack says where it waits,
+			// a statement still in use or the database file's own close.
+			buf := make([]byte, 4<<20)
+			t.Errorf("%v\nthe goroutines as the stop ends:\n%s", err, buf[:runtime.Stack(buf, true)])
 		}
 	})
 	send := func(path, from, key, body string) *httptest.ResponseRecorder {
