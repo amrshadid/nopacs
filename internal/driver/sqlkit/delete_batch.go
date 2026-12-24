@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	corr "github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -400,6 +401,27 @@ func (k Sending) RecordBatchTarget(ctx context.Context, r tenant.BatchRecord) (t
 		}
 		if r.Outcome == tenant.BatchDeleted && r.Correction != correction {
 			return tenant.Precondition("a target is recorded deleted only by the delete its prepare recorded on it")
+		}
+		if r.Outcome == tenant.BatchDeleted {
+			// Only a published delete deleted the target. Two runners whose
+			// previews share one clock tick hold one token, and the second
+			// is answered the first's delete while it is still prepared, or
+			// after it was abandoned: recorded deleted then, the target
+			// would read deleted and its study would still be there.
+			var state string
+			found, err := tx.QueryRow(ctx, `SELECT state FROM corrections WHERE id = ?`, []any{correction}, &state)
+			if err != nil {
+				return err
+			}
+			if !found {
+				return tenant.Precondition("a target is recorded deleted only by a delete the archive holds")
+			}
+			switch state {
+			case string(corr.StatePrepared):
+				return tenant.BatchTargetTakenError("the delete of that target is not published yet")
+			case string(corr.StateAbandoned):
+				return tenant.Precondition("a target is not recorded deleted by a delete that was abandoned")
+			}
 		}
 		if r.Outcome != tenant.BatchDeleted {
 			if err := checkBatchDelete(ctx, tx, correction); err != nil {

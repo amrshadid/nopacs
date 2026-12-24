@@ -282,3 +282,114 @@ func TestBatchBacksOffAFailingStorage(t *testing.T) {
 		t.Fatal("a met target leaves the job's wait")
 	}
 }
+
+// sameTick runs the two runners of TestBatchTwoRunnersRecordTheDelete with
+// one clock, as a coarse wall clock gives two previews made together: the
+// first is held at its prepare while the second, whose preview gave the
+// same token, tries the same target; held runs while the first is held.
+// down is set once the first is let go, so its delete is abandoned.
+func (b *batchRig) sameTick(id string, down bool, held func()) (first, second BatchResult, firstErr, secondErr error) {
+	at := time.Now()
+	var broken atomic.Bool
+	one := b.engineWith(func(c *Config) {
+		c.Now = func() time.Time { return at }
+		c.OpenStorage = func(context.Context, string) (blob.Store, error) {
+			if broken.Load() {
+				return nil, fault.New(fault.Unavailable, "the storage does not answer")
+			}
+			return b.storage, nil
+		}
+	})
+	two := b.engineWith(func(c *Config) { c.Now = func() time.Time { return at } })
+	prepared, release := make(chan struct{}), make(chan struct{})
+	one.SetCrashAt(func(step string) error {
+		if step == "prepared" {
+			close(prepared)
+			<-release
+			broken.Store(down)
+		}
+		return nil
+	})
+	var wg sync.WaitGroup
+	var started sync.Once
+	second, secondErr = two.RunBatch(b.ctx, BatchRun{Store: b.p, JobID: id,
+		Audit: func(tenant.CorrectionTarget, time.Time) master.AuditEntry {
+			started.Do(func() {
+				wg.Go(func() {
+					first, firstErr = one.RunBatch(b.ctx, BatchRun{Store: b.p, JobID: id,
+						Audit: func(tenant.CorrectionTarget, time.Time) master.AuditEntry { return b.audit() }})
+				})
+				<-prepared
+			})
+			return b.audit()
+		}})
+	if held != nil {
+		held()
+	}
+	close(release)
+	wg.Wait()
+	return first, second, firstErr, secondErr
+}
+
+// TestBatchRunnersOnOneTickRecordOnlyAPublishedDelete guards a batch target
+// met by two runners whose previews fell on one clock tick, and so gave one
+// token: the second is answered the first's delete while it is prepared,
+// and leaves the target waiting instead of recording it deleted and ending
+// the job; the store refuses to record it deleted then too; the first
+// publishes and records it.
+func TestBatchRunnersOnOneTickRecordOnlyAPublishedDelete(t *testing.T) {
+	b := newBatchRig(t, false)
+	id := b.queue(b.mr)
+	first, second, firstErr, secondErr := b.sameTick(id, false, func() {
+		ts, err := b.p.DeleteBatchTargets(b.ctx, id, 0, 10)
+		if err != nil || len(ts) != 1 || ts[0].Correction == "" {
+			t.Fatalf("the targets while the first delete is prepared: %+v, %v", ts, err)
+		}
+		_, err = b.p.RecordBatchTarget(b.ctx, tenant.BatchRecord{JobID: id, Ord: ts[0].Ord, Outcome: tenant.BatchDeleted,
+			Correction: ts[0].Correction, Now: time.Now()})
+		if !errors.Is(err, tenant.ErrBatchTargetTaken) {
+			t.Errorf("recording the target deleted while its delete is prepared answers %v, want the target taken", err)
+		}
+	})
+	if secondErr != nil || second.Waiting != 1 || len(second.Met) != 0 || second.Ended {
+		t.Fatalf("the second runner answers %+v, %v; want the target left waiting", second, secondErr)
+	}
+	if firstErr != nil || first.Met[tenant.BatchDeleted] != 1 || !first.Ended {
+		t.Fatalf("the first runner answers %+v, %v", first, firstErr)
+	}
+	if got := b.outcomes(id); got[0] != tenant.BatchDeleted {
+		t.Fatalf("the target is %q, want deleted", got[0])
+	}
+	if d := b.deletes(); len(d[record.StateCommitted]) != 1 || len(d) != 1 {
+		t.Fatalf("the deletes by state: %v; want one, published", d)
+	}
+}
+
+// TestBatchRunnersOnOneTickRetryAnAbandonedDelete guards the same two
+// runners when the first's delete is abandoned after its prepare: neither
+// records the target deleted nor ends the job, the study is still held,
+// and a later pass, from a new preview, deletes it.
+func TestBatchRunnersOnOneTickRetryAnAbandonedDelete(t *testing.T) {
+	b := newBatchRig(t, false)
+	id := b.queue(b.mr)
+	first, second, _, secondErr := b.sameTick(id, true, nil)
+	if secondErr != nil || len(second.Met) != 0 || second.Ended || len(first.Met) != 0 || first.Ended {
+		t.Fatalf("the runners answer %+v, %v and %+v; want neither to record the target", second, secondErr, first)
+	}
+	if got := b.outcomes(id); got[0] != "" {
+		t.Fatalf("the target is %q while its only delete was abandoned, want not yet met", got[0])
+	}
+	if !b.studyHeld(b.mr) {
+		t.Fatal("the study is gone, though its delete was abandoned")
+	}
+	if j, _ := b.p.Job(b.ctx, id); j.State.Ended() {
+		t.Fatalf("the job ended %s with its target not met", j.State)
+	}
+	res, err := b.run(b.engine(), id, nil)
+	if err != nil || res.Met[tenant.BatchDeleted] != 1 || !res.Ended {
+		t.Fatalf("the next pass answers %+v, %v", res, err)
+	}
+	if b.studyHeld(b.mr) {
+		t.Fatal("the next pass recorded the target deleted and the study is still held")
+	}
+}

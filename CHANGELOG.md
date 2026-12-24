@@ -257,6 +257,14 @@ know before choosing nopacs are listed in the
 
 ### Fixed
 
+- A batch delete records a target deleted only by a published delete. Two
+  runners of one job whose previews fell on the same clock tick held one
+  confirm token, and the second was answered the first's delete while it
+  was still prepared: it recorded the target deleted and ended the job, and
+  when that delete was then abandoned the job read done with the study still
+  held. The runner now leaves such a target waiting, and the database
+  refuses to record it deleted, so a later pass deletes it from a new
+  preview.
 - The check of a de-identification profile stops compiling its regular
   expressions once their budget is passed: a document of many distinct
   patterns still compiled every one of them after its budget's problem was
