@@ -110,11 +110,17 @@ func (b *base) ping(ctx context.Context) error {
 }
 
 // shutdown closes the prepared statements (when close is not nil) and both
-// pools, once; a second call does nothing.
+// pools, once; a second call does nothing. It first waits for the writer
+// to end the transaction it holds: database/sql's Close does not wait for a
+// connection in use, and the writer goes on after the callers it answered
+// have returned (a change that failed at once, or one given up, in a batch
+// still open), so the file would stay open past Close, which on Windows
+// keeps it from being removed, moved or replaced.
 func (b *base) shutdown(closeStatements func()) error {
 	if b.closed.Swap(true) {
 		return nil
 	}
+	b.waitIdle()
 	if closeStatements != nil {
 		closeStatements()
 	}

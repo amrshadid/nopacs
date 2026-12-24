@@ -257,6 +257,11 @@ know before choosing nopacs are listed in the
 
 ### Fixed
 
+- Closing a SQLite database now waits for the write it is finishing. A
+  stop answers the writes it cancels at once, while the transaction they
+  were grouped in could still be open; the close returned with the file
+  still open, which on Windows kept it from being moved, replaced or
+  removed right after.
 - An instance that arrives after a rejection note naming it, within the
   note's before-storage window, is now hidden as its reception ends, as is
   an instance a note names that was archived before the note. Both used to

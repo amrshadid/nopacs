@@ -73,10 +73,10 @@ func newWorkRig(t *testing.T) *workRig {
 }
 
 // releaseFiles removes dir, the tenant's database files, once the rig has
-// closed them. On Windows a file just closed may stay held for a while by
-// a scanner of new files, past the two seconds the removal of a test's
-// directory waits; one still held after half a minute is a handle the rig
-// left open, and every goroutine's stack then says which.
+// closed them. On Windows an open file cannot be removed, and the removal
+// of a test's directory tries for two seconds only: this one tries for half
+// a minute, and a file still held after that is a handle the rig left
+// open, every goroutine's stack then saying which.
 func releaseFiles(t *testing.T, dir string) {
 	deadline := time.Now().Add(30 * time.Second)
 	for {
