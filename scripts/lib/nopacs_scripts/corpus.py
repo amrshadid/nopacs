@@ -15,6 +15,8 @@ Plain functions: arguments in, data out.
 import hashlib
 import json
 import os
+import time
+import urllib.error
 import urllib.request
 
 from nopacs_scripts.report import Failure
@@ -84,16 +86,45 @@ def check(e, cache=None):
     return None
 
 
-def download(url, dest, timeout=300):
+# How many times a download is tried, and the longest wait between two.
+# A host that serves many files to many runners answers 429 Too Many
+# Requests, or a 5xx, for a while; a fetch of the whole corpus once failed
+# on GitHub's raw file host that way.
+ATTEMPTS, LONGEST_WAIT = 6, 60
+
+
+def download(url, dest, timeout=300, sleep=time.sleep):
     """Downloads url (http, https or ftp) to dest through a temporary name,
-    so a file that is half there is never taken for a whole one."""
+    so a file that is half there is never taken for a whole one. A refusal
+    that passes by itself (429, a 5xx, a broken connection) is tried again,
+    after the wait the server's Retry-After names or a doubling one."""
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     tmp = dest + ".part"
     req = urllib.request.Request(url, headers={"User-Agent": "nopacs-kinds-corpus"})
-    with urllib.request.urlopen(req, timeout=timeout) as r, open(tmp, "wb") as f:
-        for block in iter(lambda: r.read(CHUNK), b""):
-            f.write(block)
-    os.replace(tmp, dest)
+    for attempt in range(ATTEMPTS):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r, open(tmp, "wb") as f:
+                for block in iter(lambda: r.read(CHUNK), b""):
+                    f.write(block)
+            os.replace(tmp, dest)
+            return
+        except urllib.error.HTTPError as err:
+            if (err.code != 429 and err.code < 500) or attempt == ATTEMPTS - 1:
+                raise
+            wait = retry_after(err.headers.get("Retry-After"), 5 * 2 ** attempt)
+        except (urllib.error.URLError, OSError):
+            if attempt == ATTEMPTS - 1:
+                raise
+            wait = 5 * 2 ** attempt
+        sleep(min(wait, LONGEST_WAIT))
+
+
+def retry_after(value, otherwise):
+    """The seconds a Retry-After header of seconds names, or otherwise."""
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return otherwise
 
 
 def fetch(cache=None, optional=False, log=print, kinds=()):

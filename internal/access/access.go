@@ -367,15 +367,10 @@ func New(cfg Config) (*Access, error) {
 	return a, nil
 }
 
-// upkeepFailed logs a round of the expiry or audit.reads worker that
-// failed, but not one Close canceled: a stop is not a failure of the
-// master.
-func (a *Access) upkeepFailed(msg string, err error) {
-	if a.upkeepCtx.Err() != nil {
-		return
-	}
-	a.log.Warn(msg, "kind", fault.KindOf(err).String(), "error", err)
-}
+// upkeepStopped reports whether Close has begun, after which a round of
+// the expiry or audit.reads worker that failed is not logged: a stop is not
+// a failure of the master.
+func (a *Access) upkeepStopped() bool { return a.upkeepCtx.Err() != nil }
 
 // orDefault returns v, or def when v is zero.
 func orDefault[T int | time.Duration](v, def T) T {

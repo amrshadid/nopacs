@@ -239,7 +239,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 623 events.
+Every line the server can write, by message, with its level and the package that writes it. 624 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -333,6 +333,7 @@ Every line the server can write, by message, with its level and the package that
 | `a transfer's file could not be marked as not required de-identified; a start that finds it with no row holds it` | warn | `internal/receive` |
 | `a unit of work gave up after its last attempt` | warn | `internal/receive` |
 | `access event` | warn | `internal/access` |
+| `access: Close's deadline passed before the key expiry and audit.reads workers ended` | error | `internal/access` |
 | `access: Close's deadline passed before the workers finished; what they held is dropped` | error | `internal/access` |
 | `access: a key's last use was not recorded` | warn | `internal/access` |
 | `access: a tenant's audit log did not answer; its entries go to the installation's log` | warn | `internal/access` |

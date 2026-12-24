@@ -314,9 +314,13 @@ func (a *Access) sweepKeyRequests() {
 	e := master.AuditEntry{ID: a.newID(), Time: now, Method: methodKeyRequestSweep, Outcome: master.OutcomeDone,
 		Reason: "no one decided the request before its expiry"}
 	if _, err := a.store.ExpireKeyRequests(ctx, now, e); err != nil {
-		a.upkeepFailed("access: the key requests past their expiry were not marked", err)
+		if !a.upkeepStopped() {
+			a.log.Warn("access: the key requests past their expiry were not marked", "kind", fault.KindOf(err).String(), "error", err)
+		}
 	}
 	if _, err := a.store.PruneKeyRequests(ctx, now.Add(-keyRequestKeep)); err != nil {
-		a.upkeepFailed("access: the key requests decided over an hour ago were not removed", err)
+		if !a.upkeepStopped() {
+			a.log.Warn("access: the key requests decided over an hour ago were not removed", "kind", fault.KindOf(err).String(), "error", err)
+		}
 	}
 }

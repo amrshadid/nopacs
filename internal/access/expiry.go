@@ -110,12 +110,16 @@ func (a *Access) expiryRound() {
 	defer cancel()
 	within, err := a.expiry.warning(ctx)
 	if err != nil {
-		a.upkeepFailed("access: the keys about to expire were not read", err)
+		if !a.upkeepStopped() {
+			a.log.Warn("access: the keys about to expire were not read", "kind", fault.KindOf(err).String(), "error", err)
+		}
 		return
 	}
 	keys, err := a.ExpiringKeys(ctx, within)
 	if err != nil {
-		a.upkeepFailed("access: the keys about to expire were not read", err)
+		if !a.upkeepStopped() {
+			a.log.Warn("access: the keys about to expire were not read", "kind", fault.KindOf(err).String(), "error", err)
+		}
 		return
 	}
 	now := a.clock()

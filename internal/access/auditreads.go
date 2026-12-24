@@ -6,6 +6,8 @@ import (
 	"context"
 	"sync/atomic"
 	"time"
+
+	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // DefaultReadsInterval is how often the installation's audit.reads is read
@@ -58,7 +60,9 @@ func (a *Access) readsRound() {
 	defer cancel()
 	durable, err := a.reads.read(ctx)
 	if err != nil {
-		a.upkeepFailed("access: audit.reads was not read; the value read last holds", err)
+		if !a.upkeepStopped() {
+			a.log.Warn("access: audit.reads was not read; the value read last holds", "kind", fault.KindOf(err).String(), "error", err)
+		}
 		return
 	}
 	a.reads.durable.Store(durable)
