@@ -557,9 +557,7 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 		}
 		p.wake()
 		p.arrivedForRejections()
-		if len(c.Notes) > 0 && p.cfg.Rejections != nil {
-			p.cfg.Rejections()
-		}
+		p.notedForRejections(r.ID, c.Notes)
 		var bytes int64
 		for _, wr := range part {
 			bytes += wr.size

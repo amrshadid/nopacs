@@ -19,7 +19,9 @@ import (
 const (
 	// rejectionInterval is how often a tenant's rejections not yet applied,
 	// or with a target pending, are worked; an archived note or an instance
-	// a pending target waits for wakes the loop at once.
+	// a pending target waits for wakes the loop at once, and again when its
+	// reception ends (a delete waits for every reception of its study to
+	// end).
 	rejectionInterval = 5 * time.Second
 	// rejectionPage is the most rejections one pass reads.
 	rejectionPage = 100

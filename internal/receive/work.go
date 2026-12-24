@@ -146,6 +146,7 @@ func (p *Pipeline) gaveUp(units []tenant.GaveUpWork) {
 		if u.ReceptionFailed {
 			p.log.Error("a reception failed: its work gave up after its last attempt; its files are kept for a retry or a discard",
 				"reception", u.ReceptionID, "work", u.WorkID)
+			p.endedForRejections(u.ReceptionID)
 		} else {
 			p.log.Warn("a unit of work gave up after its last attempt", "work", u.WorkID)
 		}
@@ -201,6 +202,8 @@ func (p *Pipeline) runUnit(w tenant.Work) {
 			p.due.note(failed.Due)
 		case tenant.WorkFailed:
 			p.recordFailed(context.WithoutCancel(ctx), w)
+			// Its reception failed with it, and has ended.
+			p.endedForRejections(w.ReceptionID)
 		}
 		// A unit that gave up fails its reception in the same transaction,
 		// which writes an event.
@@ -262,6 +265,9 @@ func (p *Pipeline) step(ctx context.Context, w tenant.Work, s tenant.ReceptionSt
 		if r, _, err = p.store.Reception(ctx, s.ID); err != nil {
 			return r, err
 		}
+		if r.State.Ended() {
+			p.endedForRejections(r.ID)
+		}
 		return r, p.recordEnded(ctx, r)
 	}
 	if err != nil {
@@ -271,6 +277,9 @@ func (p *Pipeline) step(ctx context.Context, w tenant.Work, s tenant.ReceptionSt
 		return tenant.Reception{}, err
 	}
 	p.wake()
+	if r.State.Ended() {
+		p.endedForRejections(r.ID)
+	}
 	return r, nil
 }
 

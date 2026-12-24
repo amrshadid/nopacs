@@ -133,6 +133,8 @@ type envOptions struct {
 	deid *deidOptions
 	// forwarded, when set, is the pipeline's Config.Forwarded.
 	forwarded func()
+	// rejections, when set, is the pipeline's Config.Rejections.
+	rejections func()
 	// routing, when set, is the receiver's rule set, made and activated
 	// before the pipeline starts, with the storages and senders it names
 	// added (route_test.go).
@@ -238,7 +240,7 @@ func newEnvAt(t testing.TB, dataDir string, start time.Time, opts envOptions) *e
 		},
 		IncomingRoot: filepath.Join(e.dataDir, "incoming"), Workers: workers, Lease: 30 * time.Second,
 		PollInterval: 2 * time.Second, BatchInterval: 5 * time.Second, RetryInterval: 20 * time.Second,
-		Forwarded: opts.forwarded, Pause: opts.pause,
+		Forwarded: opts.forwarded, Pause: opts.pause, Rejections: opts.rejections,
 	}
 	if opts.keys != nil {
 		e.cfg.TenantID, e.cfg.Keys = sealTenant, opts.keys

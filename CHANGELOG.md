@@ -257,6 +257,13 @@ know before choosing nopacs are listed in the
 
 ### Fixed
 
+- An instance that arrives after a rejection note naming it, within the
+  note's before-storage window, is now hidden as its reception ends, as is
+  an instance a note names that was archived before the note. Both used to
+  stay shown, to DICOMweb search among others, for one more pass of the
+  rejection runner (about five seconds): the pass the archive woke ran
+  before the reception had ended, and a delete waits for every reception of
+  its study to end.
 - A server's stop no longer closes the master database under a read of the
   access check's upkeep: the rounds that read the keys about to expire,
   sweep key requests past their expiry and read audit.reads are now canceled

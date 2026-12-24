@@ -121,17 +121,46 @@ def store(port, calling, paths):
     return out
 
 
+# How many times qido reads a study again when a retrieve answers 404 for
+# an instance its search listed, and the pause between reads.
+QIDO_READS = 5
+QIDO_PAUSE = 0.5
+
+
 def qido(url, study_uid):
-    """The study's instances a search answers, and those a retrieve brings."""
+    """The study's instances a search answers, and those a retrieve brings.
+
+    An instance may be hidden between the search that lists it and its
+    retrieve (a rejection applied meanwhile), which then answers 404: the
+    search and the retrieves are made again, a few times, so the two lists
+    come from one moment. An instance still listed and still not retrieved
+    after the last read is left out of the retrieve list only, and the
+    caller reports the two lists differing.
+    """
+    import time
+
+    import requests
     from dicomweb_client.api import DICOMwebClient
     client = DICOMwebClient(url=url, headers={"Authorization": "Bearer " + os.environ["NOPACS_DICOMWEB_KEY"]})
-    found = sorted(r["00080018"]["Value"][0] for r in client.search_for_instances(study_instance_uid=study_uid))
-    fetched = []
-    for r in client.search_for_instances(study_instance_uid=study_uid, fields=["0020000E"]):
-        series = r["0020000E"]["Value"][0]
-        sop = r["00080018"]["Value"][0]
-        ds = client.retrieve_instance(study_uid, series, sop)
-        fetched.append(str(ds.SOPInstanceUID))
+    for read in range(QIDO_READS):
+        rows = client.search_for_instances(study_instance_uid=study_uid, fields=["0020000E"])
+        found = sorted(r["00080018"]["Value"][0] for r in rows)
+        fetched, gone = [], False
+        for r in rows:
+            series = r["0020000E"]["Value"][0]
+            sop = r["00080018"]["Value"][0]
+            try:
+                ds = client.retrieve_instance(study_uid, series, sop)
+            except requests.exceptions.HTTPError as e:
+                if e.response is None or e.response.status_code != 404:
+                    raise
+                gone = True
+                continue
+            fetched.append(str(ds.SOPInstanceUID))
+        if not gone:
+            break
+        if read + 1 < QIDO_READS:
+            time.sleep(QIDO_PAUSE)
     return {"search": found, "retrieve": sorted(fetched)}
 
 
