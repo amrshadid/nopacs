@@ -22,6 +22,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/naming"
+	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
@@ -300,7 +301,11 @@ func (r *workRig) receptions() string {
 	return fmt.Sprintf("%d %v", len(out), out)
 }
 
-// archived reports whether want receptions have all reached done.
+// archived reports whether want receptions have all reached done. One
+// that ended otherwise, failed or quarantined, never will, and was once
+// counted as archived, the test then finding its instances missing with
+// no word of why: it ends the test at once, with every reception's state
+// and failure.
 func (r *workRig) archived(want int) bool {
 	r.t.Helper()
 	rs, _, err := r.db.ListReceptions(r.ctx, tenant.ReceptionFilter{}, master.Page{Limit: 1000})
@@ -309,8 +314,11 @@ func (r *workRig) archived(want int) bool {
 	}
 	done := 0
 	for _, rc := range rs {
-		if rc.State.Ended() {
+		switch {
+		case rc.State == reception.Done:
 			done++
+		case rc.State.Ended():
+			r.t.Fatalf("a reception ended %v, not done: %s", rc.State, r.receptions())
 		}
 	}
 	return done == want && len(rs) == want
