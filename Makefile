@@ -103,7 +103,7 @@ VERSION ?=
 LDFLAGS := -s -w $(if $(VERSION),-X $(MODULE)/internal/version.Version=$(VERSION))
 
 .DEFAULT_GOAL := check
-.PHONY: check check-comments fmt vet lint vuln test test-scale bench-events build size check-seal fuzz
+.PHONY: check check-comments fmt vet lint vuln test test-scale bench-events build size check-seal fuzz check-fuzz-list
 
 check: check-comments fmt vet lint vuln test build size
 
@@ -1145,7 +1145,24 @@ FUZZ_TARGETS := \
 	internal/core/settings:FuzzParseDirectoryRoots \
 	internal/core/settings:FuzzParseS3Endpoints \
 	internal/core/settings:FuzzParseBindAddresses \
-	internal/core/settings:FuzzParseHeaderLimit
+	internal/core/settings:FuzzParseHeaderLimit \
+	internal/core/label:FuzzCheck \
+	internal/core/layout:FuzzParse \
+	internal/core/manifest:FuzzDecode \
+	internal/core/naming:FuzzPattern \
+	internal/core/naming:FuzzSeriesTemplate \
+	internal/core/naming:FuzzTemplate \
+	internal/core/record:FuzzDecode \
+	internal/core/uid:FuzzCheck \
+	internal/deid/check:FuzzCheck \
+	internal/deid/engine:FuzzDates \
+	internal/query:FuzzFold \
+	internal/query:FuzzParse
+
+# The list above against the fuzz targets in the code: a target written and
+# never listed is never fuzzed, and twelve once went unfuzzed that way.
+check-fuzz-list:
+	@bash scripts/check/fuzz-list.sh $(FUZZ_TARGETS)
 
 fuzz:
 	@set -e; for target in $(FUZZ_TARGETS); do \

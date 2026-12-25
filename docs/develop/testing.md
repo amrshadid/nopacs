@@ -20,6 +20,7 @@ the repository reads, the programs' as well, is listed in [the generated referen
 | `make test-s3` | The S3 driver's tests against each S3 server `make s3-up` starts, and the S3 tests of the reception, of serve, of the API and of backups, failing if one is not up. |
 | `make test-386` | The tests as 32-bit binaries, on a Linux x86-64 host. |
 | `make fuzz` | Each fuzz target for `FUZZTIME` (10 seconds unless given). |
+| `make check-fuzz-list` | That `make fuzz`'s list holds every fuzz function the test files declare, and nothing else. |
 | `go test -short ./...` | Only the tests that start no process and take under a second. |
 
 The outside checks use a tool that is not nopacs' own code, so a result is

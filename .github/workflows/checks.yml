@@ -105,6 +105,9 @@ jobs:
       - name: Comments and pages cite nothing outside the repository
         run: make check-comments PYTHON=python3
 
+      - name: make fuzz runs every fuzz target the code declares
+        run: make check-fuzz-list
+
       # The alert rules a page ships are read by Prometheus' own checker: a
       # rule with a broken expression would load nowhere. promtool comes from
       # Prometheus' release, pinned by version and SHA-256.
