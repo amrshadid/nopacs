@@ -256,7 +256,9 @@ The image `ghcr.io/amrshadid/nopacs` (`linux/amd64` and `linux/arm64`) holds the
 two programs on a base with no shell, and runs the server as a user that is not
 root. Pull the release's tag with `docker pull ghcr.io/amrshadid/nopacs:1.0.0` (a stable release's image
 also has the tags `1.0`, `1` and `latest`; a pre-release has its version tag only),
-and the commands below name the version tag. To build it
+and the commands below name the version tag. The same image, with the same
+tags and digest, is on Docker Hub as `docker.io/shadidamr/nopacs`
+(`docker pull shadidamr/nopacs:1.0.0`) from v1.0.0 on; either name works below. To build it
 from a checkout instead, run `make image`, which tags it `nopacs:dev`, and use
 that name in place of `ghcr.io/amrshadid/nopacs`. How to make the installation in
 a volume, start the server, keep the key file outside the image, run the

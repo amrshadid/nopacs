@@ -119,9 +119,10 @@ The ones to know before you choose nopacs:
   sample from each scanner.
 - **No login with your site's accounts** (no single sign-on): access is by keys.
 - **Many speeds were never measured** ([the list](service-levels.md#not-measured)).
-  The long-running proof is a mixed load of 5.5 hours repeated nightly, not one
-  process running for days: growth that shows only over days of one server's
-  life is not ruled out.
+  No long run under a mixed load has been made yet: the longest runs are the
+  test suite, the proofs and the scale tests on GitHub's machines. Growth that
+  shows only after hours or days of one server's life (memory, open files,
+  queues) is not ruled out.
 - **An assistant on the same computer as `nopacs mcp` can read that computer's
   files.** Masking binds the key, not the computer: give such an assistant no
   shell or file tool, or reach nopacs through the

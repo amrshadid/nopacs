@@ -19,7 +19,8 @@ Service for the API and each DICOM port), but no Kubernetes manifest is given
 here yet: one is added when it has been run on a cluster.
 
 The image is published as `ghcr.io/amrshadid/nopacs`, for `linux/amd64` and
-`linux/arm64`, with each release. The newest release, v1.0.0, is a stable release, and
+`linux/arm64`, with each release, and from v1.0.0 on also on Docker Hub as
+`docker.io/shadidamr/nopacs`: the same image, with the same tags and digest. The newest release, v1.0.0, is a stable release, and
 a stable release's image has the tags `1.0.0`, `1.0`, `1` and `latest` (a
 pre-release's image has its version tag only): pull `ghcr.io/amrshadid/nopacs:1.0.0`, and where this page
 says `ghcr.io/amrshadid/nopacs` with no tag, add `:1.0.0`. To build the image from
