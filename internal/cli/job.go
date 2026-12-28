@@ -100,21 +100,22 @@ func (a *app) jobDetails(j *v1.Job) []output.Pair {
 	}
 	pairs = append(pairs, output.ReplicationJobPairs(j)...)
 	sentLabel, refusedLabel := countLabels(j)
-	totalLabel, warnedLabel := "Instances", "Warned"
-	if j.GetTopicsBatch() != nil {
-		totalLabel, warnedLabel = "Rows", "Unchanged"
+	unit, sized := output.JobUnit(j)
+	totalLabel, warnedLabel := output.UpperFirst(unit), "Warned"
+	if unit != "instances" {
+		warnedLabel = "Unchanged"
 	}
 	if j.GetReason() != "" {
 		pairs = append(pairs, output.Pair{Label: "Reason", Value: j.GetReason()})
 	}
-	// A change of topics counts rows, which have no size: its lines carry
-	// the number alone.
+	// A change of topics counts rows and a search backfill series, which
+	// have no size: their lines carry the number alone.
 	count := func(n, bytes int64) string {
 		if cn.GetCountsWithheld() {
 			// Cleared counts read 0: said withheld, never as none.
 			return output.Withheld
 		}
-		if j.GetTopicsBatch() != nil {
+		if !sized {
 			return strconv.FormatInt(n, 10)
 		}
 		return fmt.Sprintf("%d, %s", n, output.Human(bytes))

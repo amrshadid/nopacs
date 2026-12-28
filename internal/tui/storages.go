@@ -250,7 +250,7 @@ func newStorageTest(c *ctx, tenant, name string) (screen, tea.Cmd) {
 			if r.GetFault() != v1.StorageFault_STORAGE_FAULT_UNSPECIFIED {
 				v += ": " + output.StorageFault(r.GetFault())
 			}
-			ps = append(ps, pair{upperFirst(output.StorageTestStep(r.GetStep())), v})
+			ps = append(ps, pair{output.UpperFirst(output.StorageTestStep(r.GetStep())), v})
 		}
 		return []panelSpec{rowsPanel(c, "Test", ps)}
 	}

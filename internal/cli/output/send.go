@@ -205,10 +205,23 @@ func JobProgress(c *v1.JobCounts) string { return jobProgress(c, "sent", "refuse
 // out, and the others' sent or refused.
 func JobProgressOf(j *v1.Job) string {
 	sent, refused := JobCountWords(j)
-	if _, ok := j.GetKind().(*v1.Job_TopicsBatch); ok {
-		return jobProgressOf(JobCountsOf(j), sent, refused, "rows")
+	unit, _ := JobUnit(j)
+	return jobProgressOf(JobCountsOf(j), sent, refused, unit)
+}
+
+// JobUnit names what a job's counts count, in the plural, and reports
+// whether they carry bytes. A change of topics counts rows, and a search
+// backfill the series it read (its contract says so); neither has a size,
+// so their counts are drawn as numbers alone. Every other job counts
+// instances, with their bytes.
+func JobUnit(j *v1.Job) (unit string, sized bool) {
+	switch j.GetKind().(type) {
+	case *v1.Job_TopicsBatch:
+		return "rows", false
+	case *v1.Job_SearchBackfill:
+		return "series", false
 	}
-	return jobProgress(j.GetCounts(), sent, refused)
+	return "instances", true
 }
 
 // JobCountsOf is a job's counts as the progress of its kind is drawn. A
@@ -222,6 +235,15 @@ func JobCountsOf(j *v1.Job) *v1.JobCounts {
 	}
 	return &v1.JobCounts{Instances: c.GetSeries(), InstancesSent: c.GetInstancesSent(), InstancesWarned: c.GetInstancesWarned(),
 		InstancesRefused: c.GetInstancesRefused(), InstancesRemaining: max(c.GetSeries()-c.GetSeriesDone(), 0), Listed: true}
+}
+
+// UpperFirst puts the first letter of s in upper case, for a label made of
+// a job's count word (JobCountWords).
+func UpperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // JobCountWords names the two outcomes of a job's instances as its kind
@@ -250,7 +272,15 @@ func JobCountWords(j *v1.Job) (sent, refused string) {
 		// Files archived (new or already held) and files refused (skipped,
 		// quarantined, lost, failed or discarded), as the job's counts mean them.
 		return "archived", "refused"
+	case *v1.Job_SearchBackfill:
+		return "filled", "unreadable"
+	case *v1.Job_DeidCoverage:
+		return "read", "unreadable"
+	case *v1.Job_Retrieve:
+		return "arrived", "quarantined"
 	}
+	// A send, and a C-MOVE or C-GET answered: sent is the peer's acceptance,
+	// its C-STORE status Success.
 	return "sent", "refused"
 }
 
@@ -279,7 +309,8 @@ func jobProgressOf(c *v1.JobCounts, sentWord, refusedWord, unit string) string {
 		s += fmt.Sprintf(", %d %s", c.GetInstancesRefused(), refusedWord)
 	}
 	s += fmt.Sprintf("; %d remaining", c.GetInstancesRemaining())
-	if c.GetSeries() > 0 {
+	// A job that counts series says them once.
+	if c.GetSeries() > 0 && unit != "series" {
 		s += fmt.Sprintf("; series %d of %d done", c.GetSeriesDone(), c.GetSeries())
 	}
 	if !c.GetListed() {

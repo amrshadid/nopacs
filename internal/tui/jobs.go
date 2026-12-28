@@ -430,15 +430,6 @@ func jobCountWords(j *v1.Job) (sent, refused string) {
 	return output.JobCountWords(j)
 }
 
-// upperFirst puts the first letter of s in upper case, for a label made of a
-// job's count word.
-func upperFirst(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
-}
-
 // countAndBytes words a count of instances with their size.
 func countAndBytes(n, bytes int64) string {
 	return num(n) + ", " + output.Human(bytes)
@@ -456,7 +447,7 @@ func jobPanels(c *ctx, tenant string, j *v1.Job) []panelSpec {
 	failed := cn.GetInstancesRefused() + cn.GetInstancesWarned()
 	if failed > 0 || j.GetFailuresNotListed() > 0 {
 		_, refused := jobCountWords(j)
-		ps := []pair{{upperFirst(refused), num(cn.GetInstancesRefused())}, {"With a warning", num(cn.GetInstancesWarned())}}
+		ps := []pair{{output.UpperFirst(refused), num(cn.GetInstancesRefused())}, {"With a warning", num(cn.GetInstancesWarned())}}
 		if n := j.GetFailuresNotListed(); n > 0 {
 			ps = append(ps, pair{"Not listed", num(n) + " past the number a job keeps"})
 		}
@@ -521,13 +512,20 @@ func jobProgressLines(c *ctx, j *v1.Job) func(inner int) []string {
 		if cn.GetInstancesRefused() > 0 {
 			t = toneWarn
 		}
-		unit, warned := "instances", "Warned"
-		if j.GetTopicsBatch() != nil {
-			unit, warned = "rows", "Unchanged"
+		unit, sized := output.JobUnit(j)
+		warned := "Warned"
+		if unit != "instances" {
+			warned = "Unchanged"
 		}
-		words := "no instance counted yet"
-		if j.GetTopicsBatch() != nil {
-			words = "no row counted yet"
+		words := "none counted yet"
+		if unit == "instances" {
+			words = "no instance counted yet"
+		}
+		count := func(n, bytes int64) string {
+			if !sized {
+				return num(n)
+			}
+			return countAndBytes(n, bytes)
 		}
 		switch {
 		case cn.GetCountsWithheld():
@@ -537,19 +535,19 @@ func jobProgressLines(c *ctx, j *v1.Job) func(inner int) []string {
 			words = num(output.JobDone(cn)) + " of " + num(cn.GetInstances()) + " " + unit + " answered"
 		}
 		meters := []meter{{"Answered", percentBar(output.JobDone(cn), cn.GetInstances(), barCells), words, t}}
-		if cn.GetSeries() > 0 {
+		if cn.GetSeries() > 0 && unit != "series" {
 			meters = append(meters, meter{"Series", percentBar(cn.GetSeriesDone(), cn.GetSeries(), barCells),
 				num(cn.GetSeriesDone()) + " of " + num(cn.GetSeries()) + " series done", toneNone})
 		}
 		var ps []pair
 		if cn.GetInstances() > 0 {
-			ps = append(ps, pair{upperFirst(sent), countAndBytes(cn.GetInstancesSent(), cn.GetBytesSent())})
+			ps = append(ps, pair{output.UpperFirst(sent), count(cn.GetInstancesSent(), cn.GetBytesSent())})
 			if cn.GetInstancesWarned() > 0 {
-				ps = append(ps, pair{warned, countAndBytes(cn.GetInstancesWarned(), cn.GetBytesWarned())})
+				ps = append(ps, pair{warned, count(cn.GetInstancesWarned(), cn.GetBytesWarned())})
 			}
-			ps = append(ps, pair{upperFirst(refused), countAndBytes(cn.GetInstancesRefused(), cn.GetBytesRefused())})
+			ps = append(ps, pair{output.UpperFirst(refused), count(cn.GetInstancesRefused(), cn.GetBytesRefused())})
 			if !output.JobEnded(j.GetState()) || cn.GetInstancesRemaining() > 0 {
-				ps = append(ps, pair{"Remaining", countAndBytes(cn.GetInstancesRemaining(), cn.GetBytesRemaining())})
+				ps = append(ps, pair{"Remaining", count(cn.GetInstancesRemaining(), cn.GetBytesRemaining())})
 			}
 		}
 		lines := measureRows(c, meters, ps, inner)

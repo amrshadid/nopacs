@@ -36,3 +36,32 @@ func TestJobDetailsOfRowsHaveNoSize(t *testing.T) {
 		t.Errorf("a send job's Instances line lost its size: %q", got)
 	}
 }
+
+// TestJobDetailsOfASearchBackfillCountSeries guards the details of a search
+// backfill, whose counts are of the series it read: they are named series
+// and filled, never instances and sent, carry no size, and say the series
+// once.
+func TestJobDetailsOfASearchBackfillCountSeries(t *testing.T) {
+	a := &app{}
+	j := &v1.Job{Id: "sb1", Kind: &v1.Job_SearchBackfill{SearchBackfill: &v1.SearchBackfillJob{Fields: []string{"BodyPartExamined"}}},
+		Counts: &v1.JobCounts{Instances: 73, InstancesSent: 72, InstancesRefused: 1, Series: 73, SeriesDone: 73, Listed: true}}
+	lines := map[string]string{}
+	for _, p := range a.jobDetails(j) {
+		lines[p.Label] = p.Value
+	}
+	for label, want := range map[string]string{"Series": "73", "Filled": "72", "Unreadable": "1", "Remaining": "0"} {
+		if lines[label] != want {
+			t.Errorf("%s line is %q, want %q", label, lines[label], want)
+		}
+	}
+	for _, label := range []string{"Instances", "Sent", "Refused"} {
+		if v, ok := lines[label]; ok {
+			t.Errorf("a search backfill's details have an %s line: %q", label, v)
+		}
+	}
+	progress := lines["Progress"]
+	if !strings.Contains(progress, "73 of 73 series answered (100%): 72 filled, 1 unreadable; 0 remaining") ||
+		strings.Contains(progress, "instances") || strings.Contains(progress, "sent") || strings.Contains(progress, "series 73 of 73 done") {
+		t.Errorf("progress of a search backfill: %q", progress)
+	}
+}

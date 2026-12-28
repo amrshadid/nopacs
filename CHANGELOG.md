@@ -16,6 +16,12 @@ All notable changes to nopacs are written here. The form is
   recorded as a normal end. The streams stay bounded by the number one
   key may hold and the number held in all, and the stream's key is checked
   again every 15 seconds.
+- The progress of a search backfill (`job show`, `job watch`, the
+  interactive program) names what it counts, series: "73 of 73 series
+  answered: 72 filled, 1 unreadable", with no size. It said "instances
+  answered" and "sent" for series it read and sent nowhere, with "0 B"
+  beside each count. The de-identification coverage and retrieve jobs'
+  progress text now uses their own words too, as their details did.
 
 ## [1.0.0] - 2026-12-24
 

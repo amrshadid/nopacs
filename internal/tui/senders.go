@@ -141,7 +141,7 @@ func senderTestPanels(c *ctx, t senderTest) []panelSpec {
 		if r.GetDetail() != "" {
 			v += ": " + r.GetDetail()
 		}
-		ps = append(ps, pair{upperFirst(output.SenderTestStep(r.GetStep())), withDot(v)})
+		ps = append(ps, pair{output.UpperFirst(output.SenderTestStep(r.GetStep())), withDot(v)})
 	}
 	if len(ps) == 0 {
 		return []panelSpec{rowsPanel(c, "Steps", []pair{{"Test", "waiting for the peer"}})}
