@@ -101,7 +101,7 @@ var placePurposes = map[string]string{
 	"tenant/setup":       "The first steps for a new tenant, in order. Each says what it is for; a step done is marked, and the next one is offered.",
 	"tenant/status":      "How the tenant stands now: what it holds, files arriving, space used, the state of its receivers and senders, and what waits.",
 	"tenant/settings":    "This tenant's settings in areas: receiving, de-identification, space, retention and more. Each shows whether the value is its own or inherited.",
-	"tenant/grants":      "Who may do what on this tenant: each line is a key, its holder and its role (reader, writer, operator, admin, or uploader, a key that can only upload). Add a grant or remove one.",
+	"tenant/grants":      "Who may do what on this tenant: each line is a key, its holder and its role (reader, writer, operator, admin or uploader). Add a grant or remove one.",
 	"tenant/audit":       "Everything done on this tenant: by which key, what, when and from where, newest first. Open an entry to read it whole.",
 	"tenant/seal":        "Checks that this tenant's audit log has not been altered: each entry is chained to the one before it and signed.",
 	"tenant/checkpoints": "The signed marks the tenant's audit log makes on its own, each fixing everything before it, so a change after it shows.",

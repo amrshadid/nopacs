@@ -32,11 +32,13 @@ func dicomEntries(t *testing.T) []entry {
 }
 
 // planSummary writes what a plan holds without where it was found: studies,
-// instances and sizes, and each file left out by its name under root.
+// instances and sizes, and each file left out by its name under root. A
+// folder's names are written with forward slashes, as an archive's entries
+// are: on Windows a folder's path holds backslashes.
 func planSummary(p *Plan, root string) string {
 	var b strings.Builder
 	name := func(path string) string {
-		return strings.TrimLeft(strings.TrimPrefix(path, root), "!/")
+		return strings.TrimLeft(filepath.ToSlash(strings.TrimPrefix(path, root)), "!/")
 	}
 	for _, s := range p.Studies {
 		fmt.Fprintf(&b, "study %s %v series=%d bytes=%d:", s.UID, s.Modalities, s.Series, s.Bytes)
