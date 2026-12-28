@@ -42,7 +42,16 @@ flowchart LR
 5. **Start the server** as before, with the same data directory, key file and
    flags.
 6. **Look**: `nopacs version`, then `nopacs tenant list` and
-   `nopacs tenant status <tenant>` for each. A tenant must say `ready`.
+   `nopacs tenant status <tenant>` for each. A tenant must say `ready`. Its
+   `Search` line says what a search still waits for: after an upgrade from a
+   version that kept no search row for each instance, the instance rows of
+   the instances already archived are built by a search backfill, which the
+   server queues by itself in the first seconds after the start. Until it
+   ends, a search of instances (or with `has instance`) is refused and says
+   so; `nopacs job list <tenant>` shows the backfill, and
+   `nopacs job watch <tenant> <job>` follows it. A backfill that failed is
+   not queued again until the next start; `nopacs search backfill <tenant>
+   instance` queues one.
 
 ## What the start does
 

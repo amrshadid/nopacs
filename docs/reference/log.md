@@ -239,7 +239,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 624 events.
+Every line the server can write, by message, with its level and the package that writes it. 625 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -718,6 +718,7 @@ Every line the server can write, by message, with its level and the package that
 | `search backfill: a backfill ended` | info | `internal/servecmd` |
 | `search backfill: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `search backfill: a series' values cannot be read from its file, whose header is too long for the series' metadata file; the series keeps the row it has` | warn | `internal/searchfill` |
+| `search backfill: the instance rows are being built for the instances already archived; a backfill was queued` | info | `internal/servecmd` |
 | `sender: a STOW-RS request got no answer` | info | `internal/send` |
 | `sender: a connection to the peer failed` | info | `internal/send` |
 | `sender: a masked key's send job was stopped: its sender is no longer one the key may send to` | info | `internal/send` |

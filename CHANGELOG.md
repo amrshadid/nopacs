@@ -8,6 +8,14 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- After an upgrade from a version that kept no search row for each
+  instance, a search of instances is no longer refused until someone runs a
+  backfill. The server now queues the backfill of the instance rows by
+  itself when it starts the tenant's work, at most once a run, and records
+  it in the tenant's audit as its own step. Until it ends a search of
+  instances is refused, as before, and says why. `tenant status` gains a
+  Search line saying what a search still waits for, and the upgrade guide
+  says what to look at.
 - A watch of the event feed whose client sends no deadline is no longer
   ended at the 30-second default of other calls, as the contract of Watch
   says. Every follower (`tenant watch`, a platform's event reader) was cut
