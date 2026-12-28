@@ -44,10 +44,12 @@ flowchart TB
   db("<b>Tenant catalog</b><br>SQLite or PostgreSQL"):::store
   gap(( )):::hidden
   objects("<b>DICOM objects</b><br>Directory or S3 storage"):::store
-  scan & apps & agent --> server
-  server --> db
+  scan -->|images in| server
+  apps <-->|queries · answers| server
+  agent <-->|questions · answers| server
+  server <-->|records| db
   server ~~~ gap
-  server --> objects
+  server <-->|files| objects
   classDef outside fill:#4a7a5f,stroke:#7fae92,color:#ffffff
   classDef core fill:#2f5a44,stroke:#7fae92,color:#ffffff
   classDef store fill:#566b60,stroke:#93a89b,color:#ffffff
