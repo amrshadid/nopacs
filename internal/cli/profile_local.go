@@ -115,8 +115,11 @@ func problemsList(ps profile.Problems) []*v1.ProfileProblem {
 }
 
 // tryLocal runs a trial in this process: no server, no tenant, nothing
-// sent; each file read in turn, at most trial.MaxHeldBytes.
-func (a *app) tryLocal(ctx context.Context, f *trialProfileFlags, paths []string) (*v1.TryProfileResponse, error) {
+// sent; each file read in turn, at most trial.MaxHeldBytes. With keep, the
+// caller writes what passed (trial.LocalTrial.Keep), and skipped is told of
+// each entry under a directory that is not read.
+func (a *app) tryLocal(ctx context.Context, f *trialProfileFlags, lf *localFlags, templateFile string, paths []string,
+	keep func(trial.Kept), skipped func(regular bool)) (*v1.TryProfileResponse, error) {
 	if f.document == "" {
 		return nil, fault.New(fault.Invalid, "--local needs --document: a document, or a version's export")
 	}
@@ -124,9 +127,19 @@ func (a *app) tryLocal(ctx context.Context, f *trialProfileFlags, paths []string
 	if err != nil {
 		return nil, err
 	}
+	t := trial.LocalTrial{
+		Expanded: p.expanded, Checksum: p.checksum, Method: p.method, Version: p.version,
+		// With no server there is no naming rule: a template's label and
+		// visit placeholders write stand-ins.
+		Reception: engine.Reception{CallingAETitle: f.calling, CalledAETitle: f.called, Labels: engine.StandInLabels()},
+		Keep:      keep,
+	}
+	if err := localInputs(lf, templateFile, &t); err != nil {
+		return nil, err
+	}
 	sizes := map[string]int64{}
 	var names []string
-	err = walkFiles(paths, func(path string, size int64) error {
+	err = walkFilesSkipping(paths, func(path string, size int64) error {
 		if size == 0 || size > trial.MaxHeldBytes {
 			return fault.New(fault.Invalid, fmt.Sprintf("%s is %s; a local trial reads files of 1 byte to 64MiB", path, output.Bytes(size)))
 		}
@@ -135,19 +148,14 @@ func (a *app) tryLocal(ctx context.Context, f *trialProfileFlags, paths []string
 		}
 		sizes[path] = size
 		return nil
-	})
+	}, skipped)
 	if err != nil {
 		return nil, err
 	}
 	if len(names) == 0 {
 		return nil, fault.New(fault.Invalid, "name at least one file, or a directory that holds DICOM files")
 	}
-	return trial.TryLocal(ctx, trial.LocalTrial{
-		Expanded: p.expanded, Checksum: p.checksum, Method: p.method, Version: p.version,
-		// With no server there is no naming rule: a template's label and
-		// visit placeholders write stand-ins.
-		Reception: engine.Reception{CallingAETitle: f.calling, CalledAETitle: f.called, Labels: engine.StandInLabels()},
-		Names:     names,
-		Read:      func(name string) ([]byte, error) { return readBounded(name, sizes[name]) },
-	})
+	t.Names = names
+	t.Read = func(name string) ([]byte, error) { return readBounded(name, sizes[name]) }
+	return trial.TryLocal(ctx, t)
 }

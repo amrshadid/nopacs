@@ -1772,7 +1772,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `read_profiles`.
 
 Run a profile over sample files and show what it would do, storing nothing
 
-Usage: `nopacs profile try (<tenant> (--profile NAME[@VERSION] | --document FILE|-) [FILE|DIR ...] [--record ID ...] | --local --document FILE|- FILE|DIR ...) [--show-values] [flags]`
+Usage: `nopacs profile try (<tenant> (--profile NAME[@VERSION] | --document FILE|-) [FILE|DIR ...] [--record ID ...] | --local --document FILE|- [--lookup TABLE=FILE ...] [--template-file FILE] [--out DIR] FILE|DIR ...) [--show-values] [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
 
@@ -1784,6 +1784,8 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this comp
 | `--document` | string |  | an unsaved document to run, its file, or - to read it from standard input |
 | `--fail-on-held` | bool |  | exit 5 when any file would be held or is undecided, or no receiver could name the profile |
 | `--local` | bool |  | run the engine and the check in this command, with no server: every argument is a file or directory, the profile a --document or a version's export |
+| `--lookup` | stringArray |  | with --local, the codes of a lookup table, TABLE=FILE, a CSV of value and code as a lookup import reads; repeat for more tables |
+| `--out` | string |  | with --local, write each file that passes the check after, de-identified, into DIR as study/series/instance.dcm named by the new UIDs; a file not written exits 5 |
 | `--profile` | string |  | the stored version to run, NAME or NAME@VERSION (the latest without @) |
 | `--receiver` | string |  | one of the tenant's receivers: the sent files are tried as arriving at it, its receiving checks and labels included; without it the verdict is de-identification's alone |
 | `--record` | stringArray |  | the id of a quarantine record whose held file to try; repeat for more (refused to a masked key) |

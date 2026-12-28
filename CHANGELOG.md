@@ -32,9 +32,20 @@ All notable changes to nopacs are written here. The form is
   16 GiB or more than 100 GiB in all is refused before anything is sent. A
   file whose bytes changed since the plan is not sent. A tar is read twice,
   once to plan and once to send, and again for a request sent again.
+- `nopacs profile try --local --out DIR` de-identifies on your own machine,
+  before anything is sent: each file that passes the check after is written
+  as study/series/instance.dcm named by its new UIDs, owner only and never
+  over an existing file; a file that would be held, lacks a lookup code or
+  cannot be read is not written, is listed with its reason, and the command
+  exits 5. DIR is kept apart from what is read. `--lookup TABLE=FILE` gives a
+  lookup table's codes, and `--local` now applies `--template-file`. The run
+  uses keys of its own, so its UIDs, hashes and shifted dates are not the
+  server's.
 
 ### Fixed
 
+- `nopacs profile try --template-file` now sends each template's station, so
+  a station's template is no longer tried on every station of the device.
 - DICOMweb frames of an instance stored uncompressed, asked for in a
   compressed type (`image/jls`, `image/jp2`, `image/jxl`, ...), are encoded
   and answered as the documentation said, instead of refused with `406`.
