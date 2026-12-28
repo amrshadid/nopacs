@@ -496,14 +496,22 @@ func (m model) togglePause(top screen) (tea.Model, tea.Cmd) {
 const idlePause = 15 * time.Minute
 
 // idleCheck pauses the live screens, as ctrl+p does, when nobody has pressed
-// a key for idlePause and the screen in front is live; a program showing
-// nothing that reads by itself has nothing to pause.
+// a key for idlePause and a screen of the stack is live: one under a help
+// page still follows its tenant's events. A program holding nothing that
+// reads by itself has nothing to pause.
 func (m model) idleCheck() model {
 	c := m.c
-	if c.paused || c.refresh <= 0 || len(m.stack) == 0 || c.now().Sub(c.lastInput) < idlePause {
+	if c.paused || c.refresh <= 0 || c.now().Sub(c.lastInput) < idlePause {
 		return m
 	}
-	if lv, ok := m.top().(liver); !ok || !lv.isLive() {
+	live := false
+	for _, s := range m.stack {
+		if lv, ok := s.(liver); ok && lv.isLive() {
+			live = true
+			break
+		}
+	}
+	if !live {
 		return m
 	}
 	c.paused, c.idlePaused = true, true

@@ -204,3 +204,22 @@ func TestAnIdlePauseEndsWithAnyKeyAndCoversEventLists(t *testing.T) {
 		t.Errorf("resuming read %d times, want once", got)
 	}
 }
+
+// TestAnIdlePauseCoversAListUnderAHelpPage guards a list that follows its
+// tenant's events left under a screen that does not refresh by itself, the
+// help page: left alone, the program pauses on the next event and opens no
+// stream for the ones after it.
+func TestAnIdlePauseCoversAListUnderAHelpPage(t *testing.T) {
+	r, id, _, clock := eventRig(t)
+	r.key("?")
+	*clock = clock.Add(16 * time.Minute)
+	r.send(deliverMsg{to: id, msg: eventSeenMsg{cursor: "c1"}})
+	if !r.m.c.idlePaused {
+		t.Fatal("a list under the help page, left alone 16 minutes, did not pause when an event came")
+	}
+	watches := r.calls("Watch")
+	r.send(deliverMsg{to: id, msg: eventSeenMsg{cursor: "c2"}})
+	if got := r.calls("Watch") - watches; got != 0 {
+		t.Errorf("a paused list under the help page opened %d streams", got)
+	}
+}
