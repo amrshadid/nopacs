@@ -22,6 +22,16 @@ All notable changes to nopacs are written here. The form is
 - The TypeScript package's `thumbnail` (in `nopacs/node`) fetches a study's or a
   series' DICOMweb thumbnail by its stable id, with the client's key and TLS
   options, as JPEG or PNG fitted into a viewport.
+- `nopacs upload` takes `.zip`, `.tar`, `.tar.gz` and `.tgz` files: their
+  entries are uploaded as the files of a folder are, without unpacking the
+  archive to disk, and shown as `archive.zip!path/inside`. Links, devices,
+  folder entries and archives inside the archive are left out with their
+  reason. An archive with an encrypted entry, an entry longer or shorter than
+  it states, zip entries that share data, more than 100,000 entries, more than
+  16 MiB of entry names, a zip central directory over 64 MiB, an entry over
+  16 GiB or more than 100 GiB in all is refused before anything is sent. A
+  file whose bytes changed since the plan is not sent. A tar is read twice,
+  once to plan and once to send, and again for a request sent again.
 
 ### Fixed
 

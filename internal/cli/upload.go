@@ -39,6 +39,16 @@ report what became of each file: archived, already in the archive (a
 duplicate), held in quarantine with the reason and what to do next, or
 refused, and where each study was filed.
 
+An archive: a PATH that is a .zip, .tar, .tar.gz or .tgz file is read as a
+folder of its entries, shown as archive.zip!path/inside. Nothing is unpacked
+to disk and an entry's name is never used as a path. Links, devices, folder
+entries and archives inside the archive are left out. An archive is refused
+whole, naming the entry, when an entry is encrypted, is longer or shorter
+than it states, when two entries of a zip share data, or when it passes
+100,000 entries, 16 MiB of entry names (64 MiB of a zip's central directory),
+16 GiB in one entry or 100 GiB decompressed in all. A tar is read twice, once to plan and once to
+send, and again for a request sent again; its requests go one at a time.
+
 Who may: a key with writer or more on the tenant that a STOW-RS receiver of
 the tenant lists, over --server or a context. An admin makes one with
 nopacs receiver create TENANT upload --type stow --storage STORAGE --allow-key
@@ -101,6 +111,7 @@ anything was refused, quarantined, not confirmed or is still being handled
 missing; 5 when the --report file exists.`,
 		Example: `  nopacs upload lab1 ./scans
   nopacs upload lab1 ./scans --dry-run
+  nopacs upload lab1 study-export.zip
   nopacs upload lab1 ./ct ./mr/one.dcm --receiver web --report upload-report.json
   nopacs upload lab1 ./scans --no-wait --json
   nopacs upload lab1 /media/disc --tree

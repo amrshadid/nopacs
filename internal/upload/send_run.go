@@ -78,16 +78,14 @@ func Send(ctx context.Context, store Store, plan *Plan, o SendOptions) (*Sent, e
 	s := &sender{soft: ctx, hard: hard, waits: waits, refuse: refuse, store: store, plan: plan, o: o,
 		sent: &Sent{Started: time.Now(), Results: make([][]FileResult, len(plan.Studies))}}
 	s.progress.Studies = make([]StudyProgress, len(plan.Studies))
-	var jobs []job
 	for i, st := range plan.Studies {
 		s.sent.Results[i] = make([]FileResult, len(st.Files))
 		s.progress.Studies[i].Files = len(st.Files)
 		s.progress.FilesTotal += len(st.Files)
 		s.progress.BytesTotal += st.Bytes
-		for _, idx := range Requests(st.Files, o.MaxRequestBytes, o.MaxParts) {
-			jobs = append(jobs, job{study: i, files: idx})
-		}
 	}
+	jobs, inOrder := planJobs(plan, o.MaxRequestBytes, o.MaxParts)
+	defer closeArchives(plan)
 	s.report()
 	queue := make(chan job)
 	var wg sync.WaitGroup
@@ -103,6 +101,11 @@ func Send(ctx context.Context, store Store, plan *Plan, o SendOptions) (*Sent, e
 	}
 	close(queue)
 	wg.Wait()
+	// The entries of a tar go one request at a time, in the archive's order,
+	// so the tar is read once from its start.
+	for _, j := range inOrder {
+		s.run(j)
+	}
 	s.sent.Ended = time.Now()
 	s.sent.Since = s.sinceTime()
 	s.sent.Stopped = ctx.Err() != nil
@@ -190,6 +193,13 @@ func (s *sender) run(j job) {
 			// half goes on in this loop.
 			mid := len(pending) / 2
 			s.retried()
+			if inTar(s.plan.Studies[j.study].Files[pending[0]]) {
+				// In the archive's order: the other way round would read the
+				// tar from its start once more.
+				s.run(job{study: j.study, files: append([]int(nil), pending[:mid]...)})
+				pending = pending[mid:]
+				continue
+			}
 			s.run(job{study: j.study, files: append([]int(nil), pending[mid:]...)})
 			pending = pending[:mid]
 		case res.fatal != nil:

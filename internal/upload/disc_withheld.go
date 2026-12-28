@@ -110,10 +110,11 @@ func (d *Disc) PlannedStudies(plan *Plan) []PlannedStudy {
 	for _, st := range plan.Studies {
 		ps := PlannedStudy{Ordinals: []string{}, Modalities: []string{}, Series: st.Series, Files: len(st.Files), Bytes: st.Bytes}
 		for _, f := range st.Files {
-			if f.src == nil || f.src.root != d.root {
+			src, ok := f.src.(*source)
+			if !ok || src.root != d.root {
 				continue
 			}
-			if o, ok := ordinalOf[f.src.rel]; ok && !slices.Contains(ps.Ordinals, o) {
+			if o, ok := ordinalOf[src.rel]; ok && !slices.Contains(ps.Ordinals, o) {
 				ps.Ordinals = append(ps.Ordinals, o)
 			}
 		}
