@@ -96,6 +96,13 @@ jobs:
       - name: No overclaiming phrase in README.md, docs/ or the site
         run: make check-doc-wording PYTHON=python3
 
+      # A pull request into main publishes a release: its changelog section
+      # must be the version's, since the release takes it as its notes.
+      - name: The public text names VERSION as the newest release
+        env:
+          RELEASE: ${{ github.base_ref == 'main' && '1' || '' }}
+        run: make check-versions PYTHON=python3 RELEASE="$RELEASE"
+
       - name: Code samples in the guides use names the clients have
         run: make check-doc-snippets PYTHON=python3
 

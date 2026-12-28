@@ -17,7 +17,7 @@ and every package whose code or tests import one. A change to the module, the
 Makefile, the shared test kit, the contract or `CONFORMANCE.md` tests every
 package. `make gates` runs every gate over the whole tree and never the scale
 tests:
-`check-comments`, `check-docs`, `check-doc-links`, `check-doc-wording`,
+`check-comments`, `check-docs`, `check-doc-links`, `check-doc-wording`, `check-versions`,
 `check-licenses`, `check-spdx`, `fmt`, `go vet` on 64 bits, linux/386 and windows, `lint`,
 and `go test -race` over every package (whose scale tests skip unless
 `NOPACS_TEST_SCALE` is set).
@@ -30,6 +30,7 @@ and `go test -race` over every package (whose scale tests skip unless
 | `make check-docs` | fails, naming the page, when a page of `docs/reference` differs from what `make docs` would write; it starts a throwaway server to read its metrics |
 | `make check-doc-links` | every relative link and every anchor in `docs/` and `README.md` resolves (`scripts/check/doc-links.py`) |
 | `make check-doc-wording` | no page of `docs/`, the README or the site claims more than nopacs does: a legal claim of compliance, or a word that promises more than de-identification (the phrases and what to write instead are in `scripts/check/doc-wording.py`, tried first on planted ones) |
+| `make check-versions` | every place in the public text that names the newest release (an image tag, a release's address, "the newest release", the version `nopacs version` prints) names the version in `VERSION`, and the changelog's first section is `[Unreleased]` or that version's; `RELEASE=1`, which the checks set on a pull request into `main`, requires the version's dated section and no `[Unreleased]` left |
 | `make site-check` | builds the documentation site: every page of `docs/` is copied in, each with a summary of at most 160 characters and placed in a group of the navigation (`website/scripts/sync-docs.mjs` fails otherwise), then checks the site's types and the links of `llms.txt` |
 | `make check-docs-screens` | the pictures of the interactive program in the docs match what the program draws now (`make docs-screens` makes them again); it builds the programs and needs Python with pydicom and dcmtk, so it runs on a developer's machine, not in the pull request's checks |
 | `make check-licenses` | every module either binary links has a license on the allow list in `scripts/lib/nopacs_scripts/licenses.py`, and `internal/notices/third_party.txt` is what those modules produce (`make notices` rewrites it); it needs the modules in the module cache |

@@ -125,7 +125,7 @@ check-quick: check-comments fmt vet lint
 # go vet on 64 bits, linux/386 and windows, lint, and the race tests of every
 # package. The scale variables are emptied, so a value left in the shell does
 # not turn a scale test on.
-gates: check-comments check-docs check-doc-links check-doc-wording check-doc-snippets check-licenses check-spdx fmt vet lint
+gates: check-comments check-docs check-doc-links check-doc-wording check-versions check-doc-snippets check-licenses check-spdx fmt vet lint
 	NOPACS_TEST_SCALE= NOPACS_TEST_ALL_SEEDS= NOPACS_SCALE_INSTANCES= $(GO) test -race -count=1 -timeout 30m ./...
 
 # The reference pages of docs/reference are written from the code that defines
@@ -143,7 +143,7 @@ site:
 site-check: site
 	cd website && npm run types:check && node scripts/check-llms.mjs
 
-.PHONY: docs check-docs check-doc-links check-doc-wording
+.PHONY: docs check-docs check-doc-links check-doc-wording check-versions
 docs:
 	$(GO) run ./internal/testkit/cmd/refdocs
 
@@ -164,6 +164,17 @@ check-doc-wording:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-doc-wording: no interpreter $(PYTHON)" >&2; exit 1; }
 	$(PYTHON) -I scripts/check/doc-wording.py --self-test
 	$(PYTHON) -I scripts/check/doc-wording.py
+
+# Every place in the public text that names the newest release (an image tag,
+# a release's address, "the newest release", the version nopacs prints) names
+# VERSION, and the changelog's first section is [Unreleased] or VERSION's;
+# RELEASE=1 (the pull request that publishes a release) requires VERSION's
+# section, dated, and no [Unreleased] left. The checker is tried first on a
+# tree of its own.
+check-versions:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-versions: no interpreter $(PYTHON)" >&2; exit 1; }
+	$(PYTHON) -I scripts/check/versions.py --self-test
+	$(PYTHON) -I scripts/check/versions.py $(if $(RELEASE),--release)
 
 # Every nopacs name a code sample in the client guides and the feature pages
 # uses exists in the clients, and a copy of an example is the example's lines;
