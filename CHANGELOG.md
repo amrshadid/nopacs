@@ -4,6 +4,19 @@ All notable changes to nopacs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A watch of the event feed whose client sends no deadline is no longer
+  ended at the 30-second default of other calls, as the contract of Watch
+  says. Every follower (`tenant watch`, a platform's event reader) was cut
+  twice a minute, and each cut was logged as an error and recorded as a
+  failed stream. A stream ended by the client's own deadline is now
+  recorded as a normal end. The streams stay bounded by the number one
+  key may hold and the number held in all, and the stream's key is checked
+  again every 15 seconds.
+
 ## [1.0.0] - 2026-12-24
 
 The first stable release. nopacs is the imaging core of research and clinical

@@ -395,7 +395,16 @@ func APIServices(d Deps) (Built, error) {
 		// stream for as long as they take, as their contract says when the
 		// client sends no deadline; a backup's client that stops reading is
 		// cut by the stall bound, which ends the read transactions it held.
+		// A watch of the event feed has no deadline when its client sends
+		// none, as its contract says: under the 30-second default every
+		// follower was cut and logged as failed twice a minute. What bounds
+		// it is the feed's count of streams (per caller and in all) and the
+		// check of its key, made again every 15 seconds; the stall bound
+		// cuts a client that stops reading only once its buffers are full,
+		// which a quiet feed's keep-alives take hours to do. Like every long
+		// method it is sent uncompressed.
 		LongMethods: []string{nopacsv1connect.DataServiceReadFilesProcedure, api.DownloadPattern, api.PackagePattern, api.DICOMwebPattern, api.StudyLinkPattern, api.STOWPattern, api.ExportPattern,
+			nopacsv1connect.MonitorServiceWatchProcedure,
 			nopacsv1connect.AuditSealServiceExportAuditProcedure, nopacsv1connect.BackupServiceExportTenantProcedure,
 			nopacsv1connect.BackupServiceCreateBackupProcedure},
 		// Stopped last first: the event keeper, the webhooks (a delivery in

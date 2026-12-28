@@ -79,6 +79,13 @@ type maskedTenant struct {
 // finds none is judged on its own when sent.
 const maxPendingDecisions = 4 * tenant.MaxEventPage
 
+// maxJobsKnown bounds the jobs a tenant's judgments are kept for. A watch
+// with no deadline can stay open for weeks and meet every job of a busy
+// tenant; past the bound what is known is dropped, and a job met again is
+// read and judged again (a job not known has its counts withheld until
+// then, never shown).
+const maxJobsKnown = 4 * tenant.MaxEventPage
+
 // newMaskedFeed returns the judge of a stream opened by the masked key of
 // d.
 func newMaskedFeed(c *core, d access.Decision) *maskedFeed {
@@ -389,10 +396,22 @@ func (f *maskedFeed) jobHidden(ctx context.Context, name string, p tenant.Pipeli
 		return true
 	}
 	f.mu.Lock()
-	f.tenant(name).jobs[id] = hidden
-	f.tenant(name).own[id] = !hidden && jobCountsReadable(j)
+	f.tenant(name).rememberJob(id, hidden, !hidden && jobCountsReadable(j))
 	f.mu.Unlock()
 	return hidden
+}
+
+// rememberJob keeps the judgment of the job of id: whether it is hidden and
+// whether its counts are of rows the key may read. Past maxJobsKnown jobs
+// both are dropped together, so a job is never known as shown but not
+// whether its counts are. The caller holds the feed's mu.
+func (t *maskedTenant) rememberJob(id string, hidden, own bool) {
+	if _, ok := t.jobs[id]; !ok && len(t.jobs) >= maxJobsKnown {
+		clear(t.jobs)
+		clear(t.own)
+	}
+	t.jobs[id] = hidden
+	t.own[id] = own
 }
 
 // maskedTenants is the stream of every tenant for a masked key: each
