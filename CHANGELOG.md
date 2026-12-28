@@ -45,6 +45,13 @@ All notable changes to nopacs are written here. The form is
   lookup table's codes, and `--local` now applies `--template-file`. The run
   uses keys of its own, so its UIDs, hashes and shifted dates are not the
   server's.
+- WADO-URI (PS3.18 9) at `/tenants/<tenant>/wado` and under a study link's
+  root: one instance as `application/dicom` (with `transferSyntax`, converted
+  without loss as WADO-RS converts) or as an `image/jpeg` or `image/png`
+  picture (`frameNumber`, `rows` and `columns`, `region`, `windowCenter` and
+  `windowWidth`, `imageQuality`), answered by the WADO-RS code with its keys,
+  masked-key rules, bounds and audit. `anonymize=yes` and presentation states
+  are refused with `400`; every other media type with `406`.
 
 ### Fixed
 

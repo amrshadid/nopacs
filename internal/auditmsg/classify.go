@@ -151,6 +151,8 @@ const (
 	routeExport   = "GET /tenants/{tenant}/export"
 	routeWeb      = "GET /tenants/{tenant}/dicom-web/{rest...}"
 	routeLinkWeb  = "GET /study-links/{tenant}/{token}/dicom-web/{rest...}"
+	routeURI      = "GET /tenants/{tenant}/wado"
+	routeLinkURI  = "GET /study-links/{tenant}/{token}/wado"
 	routeStore    = "POST /tenants/{tenant}/dicom-web/{rest...}"
 )
 
@@ -168,7 +170,7 @@ var securitySettings = []string{"access.", "audit.", "key.", "download.", "study
 // job's (jobKinds).
 func classify(method string, e *v1.AuditEntry) (rule, bool) {
 	switch method {
-	case routeWeb, routeLinkWeb:
+	case routeWeb, routeLinkWeb, routeURI, routeLinkURI:
 		if isCollection(e.GetDetails()["resource"]) {
 			return rule{class: classQuery, action: actExecute}, true
 		}

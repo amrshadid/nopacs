@@ -99,6 +99,8 @@ var refused = outcome(v1.AuditOutcome_AUDIT_OUTCOME_REFUSED)
 // rows holds an entry for every row of the mapping.
 var rows = []row{
 	{"wado-read", entry(routeWeb, object("pat-1/st-1"), detail("resource", "studies/{study}")), "110103", "R", ""},
+	{"wado-uri", entry(routeURI, object("pat-1/st-1/se-1"), detail("resource", "studies/{study}/series/{series}/instances/{instance}/rendered")), "110103", "R", ""},
+	{"wado-uri-link", entry(routeLinkURI, object("pat-1/st-1/se-1"), detail("resource", "studies/{study}/series/{series}/instances/{instance}")), "110103", "R", ""},
 	{"wado-frames", entry(routeWeb, object("pat-1/st-1/se-1"), detail("resource", "studies/{study}/series/{series}/instances/{instance}/frames/{frames}")), "110103", "R", ""},
 	{"catalog-get-study", entry("/nopacs.v1.CatalogService/GetStudy", object("pat-1/st-1")), "110103", "R", ""},
 	{"read-files", entry("/nopacs.v1.DataService/ReadFiles", object("pat-1/st-1/se-1")), "110103", "R", ""},

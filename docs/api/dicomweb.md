@@ -5,7 +5,8 @@
 [Documentation index](../README.md) · [The API: an overview](overview.md) · [Reading the archive](../use/reading.md) · [A reception, end to end](../use/receiving.md)
 
 Each tenant serves a DICOMweb (PS3.18) service under
-`https://host:port/tenants/<tenant>/dicom-web`, for viewers and tools that speak it.
+`https://host:port/tenants/<tenant>/dicom-web`, for viewers and tools that speak it,
+and the URI service (WADO-URI) at `https://host:port/tenants/<tenant>/wado`.
 It uses the same keys, roles and audit as the rest of the API: a key needs the **reader** role on the
 tenant to search and retrieve, and a **STOW-RS** receiver that lists the key (and the
 key must hold writer or more) to store.
@@ -19,6 +20,7 @@ key must hold writer or more) to store.
 | Rendered pictures | `.../rendered` of a study, a series, an instance, and `.../frames/<list>/rendered` | WADO-RS, PS3.18 10.4.1.1.3 |
 | Thumbnails | `.../thumbnail` of a study, a series, an instance, and `.../frames/<n>/thumbnail` | WADO-RS, PS3.18 10.4.1.1.6 |
 | Store | `POST .../studies` into a STOW-RS receiver | STOW-RS, PS3.18 10.5 |
+| One instance, or a picture of it, named by query parameters | `GET /tenants/<tenant>/wado?requestType=WADO&...` ([below](#wado-uri)) | WADO-URI, PS3.18 9 |
 
 Search answers come from the catalog, and the metadata from files kept beside each
 series; retrieved instances are sent as they are stored and compared with their SHA-256
@@ -219,6 +221,52 @@ window, then color converted to RGB):
   (0088,0200), two small pictures a header can hold inline. Everything else in
   them is as before. A key that is not masked is given every instance its grant
   allows.
+
+## WADO-URI
+
+Older viewers and tools ask for one instance by query parameters, the URI
+service of PS3.18 chapter 9, at the tenant's own address:
+
+```
+GET https://host:port/tenants/<tenant>/wado?requestType=WADO&studyUID=<uid>&seriesUID=<uid>&objectUID=<uid>&contentType=application/dicom
+```
+
+A study link answers it too, under the link's root with `/wado` in place of
+`/dicom-web`, or with its token as the bearer token at the address above; it
+reads its own study alone. The key is sent in the `Authorization` header as
+for every DICOMweb read. A key in the query string is never read (RFC 6750
+2.3), and the request is refused `401`.
+
+A request is answered by the same code as the WADO-RS read that asks the
+same, so the reader role, a masked key's rules, the open-read bounds, the
+bounds on pictures and conversions, the checksums and the audit are those of
+WADO-RS. The audit entry names the route `GET /tenants/{tenant}/wado` and the
+resource as WADO-RS names it. The request log never holds the query.
+
+| Parameter | What it does |
+|---|---|
+| `requestType=WADO`, `studyUID`, `seriesUID`, `objectUID` | Required. A missing or invalid one is `400`; an instance the tenant does not hold is `404` |
+| `contentType=application/dicom` | The instance. With `transferSyntax`, in that syntax; with none, in Explicit VR Little Endian, the default. An instance held in another syntax is converted without loss, as WADO-RS converts (`406` when it cannot be, as for a lossy syntax named). The answer's type is `application/dicom` with no parameter (PS3.18 9.1.3) |
+| `contentType=image/jpeg` or `image/png` | A picture. `image/jpeg` is the default: a request with no `contentType` gets JPEG, unless its `Accept` header names `image/png` |
+| `frameNumber` | The frame drawn. Without it, an instance of several frames is `406`: a JPEG or PNG holds one picture |
+| `rows`, `columns` | The picture fitted inside rows by columns, its proportions kept. Both are given or neither (`400`) |
+| `region` | `xmin,ymin,xmax,ymax`, fractions of the image: that part drawn, fitted to `rows` and `columns` when they are given and at its own size otherwise |
+| `windowCenter`, `windowWidth` | A linear window. Both are given or neither (`400`) |
+| `imageQuality` | The JPEG quality, 1 to 100 |
+| `annotation` | `patient`, `technique`: as WADO-RS draws them, refused `403` to a masked key |
+| `charset` | Ignored: a picture and an instance hold no text to convert |
+
+Refused:
+
+- `anonymize=yes` is `400`. An instance is archived as its receiver's profile
+  made it (as received, where the receiver names none), and no second
+  de-identification is made at a read.
+- `presentationUID` and `presentationSeriesUID` are `400`: a picture is drawn
+  without a presentation state.
+- Every other type, `image/gif`, video, and the types of a report or a document
+  (`text/html`, `text/plain`, `application/pdf`) among them, is `406`, with a
+  body that names the three types served. Retrieve such an instance with
+  `contentType=application/dicom`.
 
 ## What it does not do
 

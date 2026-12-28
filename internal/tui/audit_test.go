@@ -34,6 +34,7 @@ var readExceptions = map[string]string{
 var serverMethods = []string{
 	"GET /metrics", "GET /tenants/{tenant}/instances/{patient}/{study}/{series}/{instance}", "GET /tenants/{tenant}/export",
 	"GET /tenants/{tenant}/dicom-web/{rest...}", "POST /tenants/{tenant}/dicom-web/{rest...}", "GET /study-links/{tenant}/{token}/dicom-web/{rest...}",
+	"GET /tenants/{tenant}/wado", "GET /study-links/{tenant}/{token}/wado",
 	"dimse.CFind", "dimse.CMove", "dimse.CGet", "dimse.NCreate", "dimse.NSet", "dimse.NAction", "dimse.NEventReport", "dimse.Associate",
 	"dimse.Rejection", "stow.Rejection", "correction.rejection", "correction.rejection_withdrawn", "correction.rejection_narrowed",
 	"scrub.schedule", "reception.ended", "server/started", "server/stopped", "scrub.request", "correction.profile_rerun", "correction.delete_batch", "transfer.delete_source", "send.masked_stopped",

@@ -380,6 +380,10 @@ func APIServices(d Deps) (Built, error) {
 			// one study. A store, on the next line, takes keys alone.
 			{Pattern: api.DICOMwebPattern, Need: api.DICOMwebNeed, Handler: h.DICOMweb, Bearer: h.StudyLinkBearer, Shaped: api.StudyLinkShaped},
 			{Pattern: api.StudyLinkPattern, Need: api.DICOMwebNeed, Handler: h.DICOMweb, Token: h.StudyLinkToken, Shaped: api.StudyLinkShaped},
+			// The URI service (WADO-URI) reads one instance as the DICOMweb
+			// reads do, and takes a study link the same two ways.
+			{Pattern: api.WADOURIPattern, Need: api.WADOURINeed, Handler: h.WADOURI, Bearer: h.WADOURIBearer, Shaped: api.StudyLinkShaped},
+			{Pattern: api.StudyLinkWADOURIPattern, Need: api.WADOURINeed, Handler: h.WADOURI, Token: h.StudyLinkWADOURIToken, Shaped: api.StudyLinkShaped},
 			// STOW-RS, a POST on the same subtree, served by the tenant's
 			// stow receiver that lists the caller's key.
 			{Pattern: api.STOWPattern, Need: api.STOWNeed, Handler: h.STOW},
@@ -593,7 +597,7 @@ func apiBlocks(b *server.Blocks) api.Blocks {
 // its contract says no deadline is applied: under the 30-second default a
 // drain longer than that answered a deadline while the switch ran on.
 func longMethods() []string {
-	return []string{nopacsv1connect.DataServiceReadFilesProcedure, api.DownloadPattern, api.PackagePattern, api.DICOMwebPattern, api.StudyLinkPattern, api.STOWPattern, api.ExportPattern,
+	return []string{nopacsv1connect.DataServiceReadFilesProcedure, api.DownloadPattern, api.PackagePattern, api.DICOMwebPattern, api.StudyLinkPattern, api.WADOURIPattern, api.StudyLinkWADOURIPattern, api.STOWPattern, api.ExportPattern,
 		nopacsv1connect.MonitorServiceWatchProcedure,
 		nopacsv1connect.AuditSealServiceExportAuditProcedure, nopacsv1connect.BackupServiceExportTenantProcedure,
 		nopacsv1connect.BackupServiceCreateBackupProcedure,

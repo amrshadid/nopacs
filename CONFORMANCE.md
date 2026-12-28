@@ -51,7 +51,7 @@ is never negotiated.
 
 **Table 1-2. Media services:** none ([section 5](#5-media-interchange)).
 
-DICOMweb (QIDO-RS, WADO-RS and STOW-RS, PS3.18) is described in
+DICOMweb (QIDO-RS, WADO-RS, WADO-URI and STOW-RS, PS3.18) is described in
 [4.5](#45-dicomweb-services).
 
 ## 2 Table of contents
@@ -245,6 +245,7 @@ status. Either side releases the association when done, or aborts it.
 | TCP/IP | Transmission Control Protocol / Internet Protocol |
 | TLS | Transport Layer Security |
 | UID | Unique Identifier |
+| WADO-URI | Web Access to DICOM Objects by URI, the URI service (PS3.18 9) |
 
 ### 3.7 References
 
@@ -261,7 +262,7 @@ de-identification is built from row for row, in edition 2026d.
 - PS3.10 Media Storage and File Format (Part 10 files)
 - PS3.15 Security and System Management Profiles (Annex B, TLS; Annex E, de-identification)
 - PS3.16 Content Mapping Resource (CID 7050)
-- PS3.18 Web Services (QIDO-RS, WADO-RS, STOW-RS)
+- PS3.18 Web Services (QIDO-RS, WADO-RS, WADO-URI, STOW-RS)
 
 ## 4 Networking
 
@@ -1376,6 +1377,26 @@ save, a screen capture, a dose page or a report (SCREEN SAVE, SCREEN
 CAPTURE, DOSE INFO, DOSE REPORT, REPORT) without Burned In Annotation NO.
 The resources, media types and limits are in
 [DICOMweb](docs/api/dicomweb.md).
+
+Each tenant also serves the URI service, WADO-URI (PS3.18 9), at
+`/tenants/<tenant>/wado`, answered by the code of the WADO-RS read that asks
+the same, with its keys, roles, masked-key rules, bounds and audit.
+requestType=WADO, studyUID, seriesUID and objectUID are required (400 when
+one is missing or not a UID; 404 for an instance the tenant does not hold).
+contentType=application/dicom (PS3.18 9.4) answers the instance in the
+syntax transferSyntax names, or in Explicit VR Little Endian when it names
+none, converted without loss as WADO-RS converts (406 when it cannot be),
+its media type without the transfer-syntax parameter (PS3.18 9.1.3).
+image/jpeg, the default rendered type (PS3.18 Table 8.7.4-1), and image/png
+(PS3.18 9.5) draw the frame frameNumber names, or the one frame of a
+single-frame image (406 for several frames without frameNumber), with rows
+and columns as the viewport (both or neither, 400 otherwise), region,
+windowCenter and windowWidth as a linear window, imageQuality and
+annotation. charset is ignored. anonymize=yes is 400 (an instance is
+archived as its receiver's profile made it, and no second de-identification
+is made at a read), as is a presentation state (presentationUID,
+presentationSeriesUID); every other media type, image/gif and the types of
+reports and documents among them, is 406.
 
 STOW-RS answers each part refused with a Failure Reason (0008,1197) in the
 Failed SOP Sequence (PS3.18 Annex I.2). PS3.18 I.2.2 allows codes beyond

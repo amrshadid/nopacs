@@ -101,13 +101,25 @@ func (x *webRequest) pictures(ctx context.Context) error {
 	if err != nil {
 		return x.fail(err)
 	}
+	// A URI request's region is in fractions of the image, made pixels
+	// here, once the frame's size is read.
+	if want, err = x.uriRegion(want, items[0].src); err != nil {
+		if perr, ok := asWebError(err); ok {
+			return x.refuse(perr)
+		}
+		return x.fail(err)
+	}
 	total := 0
 	for _, it := range items {
 		total += len(it.numbers)
 	}
 	if total > 1 && !want.Multipart() {
+		ask := "frames/{n}/rendered"
+		if x.uri != nil {
+			ask = "frameNumber"
+		}
 		return x.refuse(&dicomweb.Error{Status: http.StatusNotAcceptable,
-			Message: strconv.Itoa(total) + ` frames are rendered as multipart/related; type="` + want.Media() + `", which the request does not accept; ask for one frame with frames/{n}/rendered`})
+			Message: strconv.Itoa(total) + ` frames are rendered as multipart/related; type="` + want.Media() + `", which the request does not accept; ask for one frame with ` + ask})
 	}
 	// The first picture is made before anything is written, so one that
 	// cannot be drawn is still answered with its status.
