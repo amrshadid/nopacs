@@ -132,3 +132,47 @@ func TestLiveListFollowsTheTenantsEvents(t *testing.T) {
 		t.Errorf("an event fetched while paused")
 	}
 }
+
+// TestALiveScreenLeftAlonePausesItself guards a screen forgotten open: with
+// no key for fifteen minutes the program pauses its live screens as ctrl+p
+// does, says so in the header and the status line, and reads nothing on
+// its timer; the next key resumes it, reads once at once, and does what it
+// does.
+func TestALiveScreenLeftAlonePausesItself(t *testing.T) {
+	r := newRig(t, 100, 30, func(f *fakeserver.Server) { addTenants(f, 3) })
+	clock := fixedNow
+	r.m.c.now = func() time.Time { return clock }
+	r.key("1")
+	id := r.m.top().sid()
+	armTimers(r)
+	first := func() string { return strings.TrimRight(strings.Split(r.screen(), "\n")[0], " ") }
+	before := r.calls("ListTenants")
+	clock = clock.Add(14 * time.Minute)
+	r.send(tickMsg{to: id})
+	if r.calls("ListTenants") != before+1 {
+		t.Fatalf("a list used 14 minutes ago did not read on its timer")
+	}
+	clock = clock.Add(2 * time.Minute)
+	before = r.calls("ListTenants")
+	r.send(tickMsg{to: id})
+	r.send(tickMsg{to: id})
+	if r.calls("ListTenants") != before {
+		t.Errorf("a list left alone for 16 minutes read %d times on its timer", r.calls("ListTenants")-before)
+	}
+	if got := first(); !strings.Contains(got, "○ paused (idle)") {
+		t.Errorf("the header of a list paused for being idle: %q", got)
+	}
+	r.expect("no key for 15 minutes")
+	r.key("down")
+	if r.calls("ListTenants") != before+1 {
+		t.Errorf("a key after the idle pause read %d times, want once", r.calls("ListTenants")-before)
+	}
+	if got := first(); !strings.Contains(got, "● live") {
+		t.Errorf("the header after a key: %q", got)
+	}
+	before = r.calls("ListTenants")
+	r.send(tickMsg{to: id})
+	if r.calls("ListTenants") != before+1 {
+		t.Errorf("a list in use again did not read on its timer")
+	}
+}

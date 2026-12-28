@@ -66,6 +66,11 @@ type ctx struct {
 	// paused stops every live screen from refreshing itself, until the person
 	// resumes it with ctrl+p.
 	paused bool
+	// idlePaused says the program paused itself, idlePause after the last
+	// key; the next key resumes it.
+	idlePaused bool
+	// lastInput is when the person last pressed a key or pasted.
+	lastInput time.Time
 	// server is the build of the server the program is connected to, from
 	// who-am-I; its version is empty until the answer arrives.
 	server version.Info

@@ -8,6 +8,11 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A screen of the interactive program left open no longer reads the server every
+  few seconds for ever: with no key for 15 minutes the program pauses its live
+  screens (`○ paused (idle)`), and the next key resumes them with a fresh read. A
+  window forgotten overnight had made tens of thousands of calls, each a line of
+  the server's log.
 - An answer cut because its client went away (a viewer cancels reads when its
   user moves on) is logged as the normal end it is, at INFO, not as an ERROR of
   the server; a read of a storage that fails stays an ERROR.
