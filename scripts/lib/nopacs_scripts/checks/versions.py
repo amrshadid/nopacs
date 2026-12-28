@@ -28,6 +28,8 @@ import os
 import re
 import tempfile
 
+from nopacs_scripts import release_line
+
 SEMVER = r"(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)"
 
 # Each entry is (pattern, what it names). A pattern's first group is the
@@ -113,7 +115,7 @@ def failures(root, release):
 
 def self_test():
     """Checks the check on a tree with each kind of place, right and wrong,
-    and both changelog forms; returns 0 when it finds exactly the planted
+    and both changelog forms, and the rules of a release's line; returns 0 when it finds exactly the planted
     failures."""
     with tempfile.TemporaryDirectory() as root:
         def write(rel, text):
@@ -134,6 +136,10 @@ def self_test():
         released = failures(root, True)
         write("CHANGELOG.md", "# Changelog\n\n## [2.1.0] - 2026-02-01\n\n## [2.0.0] - 2026-01-01\n")
         ready = changelog_failures(root, "2.1.0", True)
+    wrong = release_line.self_test()
+    if wrong:
+        print("versions self-test: release_line answered wrong (case, got, want): %r" % wrong)
+        return 1
     want = 4
     if len(got) != want or len(released) != want + 2 or ready:
         print("versions self-test: want %d failures, %d for a release and none for a "

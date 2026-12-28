@@ -19,6 +19,10 @@ that breaks something in the table below needs a new major version, and the
 [changelog](../../CHANGELOG.md) says each change under *Added*, *Changed*,
 *Deprecated*, *Removed* and *Fixed*.
 
+- A release with new features raises the middle number: 1.0.0, then 1.1.0.
+- A release of fixes only raises the last: 1.1.0, then 1.1.1.
+- A change that breaks a promise below raises the first: 2.0.0.
+
 ## What a platform may rely on
 
 A platform, a script or a client may rely on all of the following from 1.0.0 on,
@@ -90,6 +94,21 @@ stable one, for a time for the stable release before it.
 [The security policy](../../SECURITY.md) says which versions, how to report
 a problem and the target times. These are targets of a small team, not a
 contract.
+
+When a newer stable release is out, a critical or high security fix for the
+stable release before it is released as a patch of that older line: 1.0.3
+after 1.1.0, for example. Such a patch never takes the names that point at
+the newest release, so nothing that follows the newest moves back to it:
+
+| Where | The newest release (1.1.2) | A patch of an older line (1.0.3) |
+|---|---|---|
+| Container image tags | `1.1.2`, `1.1`, `1`, `latest` | `1.0.3`, `1.0` |
+| GitHub release | marked the latest | not marked the latest |
+| npm | tag `latest` | tag `release-1.0` |
+| PyPI | the highest version, which `pip install nopacs` takes | not taken unless asked for: `pip install "nopacs==1.0.*"` |
+
+To stay on an older line, follow its own image tag (`1.0`), or pin the
+client to it (`npm install nopacs@release-1.0`, `nopacs==1.0.*`).
 
 Other bugs are fixed in the next release. There is no paid support and no
 promised answer time. Report a bug as an

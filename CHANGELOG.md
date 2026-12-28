@@ -6,6 +6,15 @@ All notable changes to nopacs are written here. The form is
 
 ## [Unreleased]
 
+### Added
+
+- A security patch of an older stable line (1.0.3 once 1.1.0 is out) is
+  published under that line's own names: image tags `1.0.3` and `1.0`, npm tag
+  `release-1.0`, a GitHub release not marked the latest. It never moves
+  `latest`, `1` or npm's `latest` back; the
+  [support policy](https://nopacs.shadid.dev/docs/reference/support-policy#what-gets-fixes)
+  shows how to follow an older line.
+
 ### Fixed
 
 - A DICOMweb request whose Accept leaves the quotes out of a multipart type
