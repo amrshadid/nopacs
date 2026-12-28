@@ -8,6 +8,9 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A DICOMweb request whose Accept leaves the quotes out of a multipart type
+  (`multipart/related; type=application/dicom`) is read as the quoted form it
+  means instead of being answered `406` with no word of why.
 - The selected action in the interactive program is marked with `>`, as the
   selected row of a list already was, instead of `›`, which a terminal whose
   font lacks it drew as `�`.

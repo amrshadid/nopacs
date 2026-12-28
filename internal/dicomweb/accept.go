@@ -61,7 +61,7 @@ func acceptOf(r *http.Request) []acceptEntry {
 	}
 	var out []acceptEntry
 	for _, part := range splitAccept(accept) {
-		media, params, err := mime.ParseMediaType(part)
+		media, params, _, err := parseRange(part)
 		if err != nil {
 			continue
 		}
@@ -86,16 +86,71 @@ func AcceptRanges(r *http.Request) []string {
 	}
 	var out []string
 	for _, part := range splitAccept(accept) {
-		_, params, err := mime.ParseMediaType(part)
+		_, params, written, err := parseRange(part)
 		if err != nil {
 			continue
 		}
 		if q, err := strconv.ParseFloat(params["q"], 64); err == nil && q == 0 {
 			continue
 		}
-		out = append(out, strings.TrimSpace(part))
+		out = append(out, written)
 	}
 	return out
+}
+
+// parseRange parses one media range of an Accept value, and returns it as
+// written or, when it held a parameter value that is not a token left
+// unquoted, as it reads with that value quoted. PS3.18 8.7.3.5 writes
+// type="application/dicom" quoted, as RFC 9110 5.6.6 requires of a value
+// with a "/", but some clients leave the quotes out; such a value has one
+// reading, so it is taken as quoted rather than the range dropped and the
+// request answered 406 with no word of why.
+func parseRange(part string) (media string, params map[string]string, written string, err error) {
+	written = strings.TrimSpace(part)
+	media, params, err = mime.ParseMediaType(written)
+	if err == nil {
+		return media, params, written, nil
+	}
+	quoted, changed := quoteParams(written)
+	if !changed {
+		return "", nil, "", err
+	}
+	media, params, err = mime.ParseMediaType(quoted)
+	if err != nil {
+		return "", nil, "", err
+	}
+	return media, params, quoted, nil
+}
+
+// quoteParams quotes each parameter value of a media range that is neither
+// quoted nor a token (RFC 9110 5.6.2), reporting whether it quoted any. The
+// value of a parameter ends at the next ";", which no media type, transfer
+// syntax UID or quality holds.
+func quoteParams(s string) (string, bool) {
+	parts := strings.Split(s, ";")
+	changed := false
+	for i := 1; i < len(parts); i++ {
+		name, value, ok := strings.Cut(parts[i], "=")
+		value = strings.TrimSpace(value)
+		if !ok || value == "" || strings.HasPrefix(value, `"`) || isToken(value) {
+			continue
+		}
+		parts[i] = strings.TrimSpace(name) + `="` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(value) + `"`
+		changed = true
+	}
+	return strings.Join(parts, ";"), changed
+}
+
+// isToken reports whether s is an RFC 9110 5.6.2 token: visible ASCII but
+// for the delimiters.
+func isToken(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c <= ' ' || c >= 0x7f || strings.IndexByte(`"(),/:;<=>?@[\]{}`, c) >= 0 {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // splitAccept splits an Accept value at the commas between media ranges,
