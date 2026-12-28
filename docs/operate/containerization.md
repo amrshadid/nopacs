@@ -20,10 +20,10 @@ here yet: one is added when it has been run on a cluster.
 
 The image is published as `ghcr.io/amrshadid/nopacs`, for `linux/amd64` and
 `linux/arm64`, with each release, and from v1.0.0 on also on Docker Hub as
-`docker.io/shadidamr/nopacs`: the same image, with the same tags and digest. The newest release, v1.0.0, is a stable release, and
-a stable release's image has the tags `1.0.0`, `1.0`, `1` and `latest` (a
-pre-release's image has its version tag only): pull `ghcr.io/amrshadid/nopacs:1.0.0`, and where this page
-says `ghcr.io/amrshadid/nopacs` with no tag, add `:1.0.0`. To build the image from
+`docker.io/shadidamr/nopacs`: the same image, with the same tags and digest. The newest release, v1.1.0, is a stable release, and
+a stable release's image has the tags `1.1.0`, `1.1`, `1` and `latest` (a
+pre-release's image has its version tag only): pull `ghcr.io/amrshadid/nopacs:1.1.0`, and where this page
+says `ghcr.io/amrshadid/nopacs` with no tag, add `:1.1.0`. To build the image from
 a checkout instead, run `make image`, which tags it `nopacs:dev` (`make image
 IMAGE=name:tag` changes the tag) and stamps the version; use that tag in place of
 the published one. The image is built from `Dockerfile` in the repository, runs as the user
@@ -297,7 +297,7 @@ A new image is a new tag; the data volume stays. Back up first
 ([backup](backup.md): `docker exec nopacs nopacs backup create`), then:
 
 ```sh
-docker pull ghcr.io/amrshadid/nopacs:1.0.0
+docker pull ghcr.io/amrshadid/nopacs:1.1.0
 docker stop nopacs && docker rm nopacs
 docker run -d --name nopacs ...        # the same command, the new tag
 docker exec nopacs nopacs version
@@ -328,11 +328,11 @@ both, and the key file apart:
 A release's image is signed by the workflow that built it, and the workflow
 scans it for known vulnerabilities before pushing it: a critical one that has a
 fix stops the release. `gh attestation
-verify oci://ghcr.io/amrshadid/nopacs:1.0.0 --repo amrshadid/nopacs` checks
+verify oci://ghcr.io/amrshadid/nopacs:1.1.0 --repo amrshadid/nopacs` checks
 that this digest was built from this repository by its release workflow;
-`docker buildx imagetools inspect ghcr.io/amrshadid/nopacs:1.0.0` lists the two
+`docker buildx imagetools inspect ghcr.io/amrshadid/nopacs:1.1.0` lists the two
 architectures and the software bill of materials and provenance stored beside
-each. `docker run --rm --entrypoint nopacs ghcr.io/amrshadid/nopacs:1.0.0 version`
+each. `docker run --rm --entrypoint nopacs ghcr.io/amrshadid/nopacs:1.1.0 version`
 prints the version and the commit it was built from.
 
 ## What is weak

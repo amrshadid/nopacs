@@ -40,8 +40,11 @@ PLACES = (
      "an image tag"),
     (r"github\.com/amrshadid/nopacs/releases/(?:download|tag)/v" + SEMVER + r"\b",
      "a release's address"),
-    (r"newest release(?:,| is the stable| \()\s*`?v" + SEMVER + r"\b",
+    (r"newest (?:release|one)(?:,| is| is the stable| \()\s*`?v" + SEMVER + r"\b",
      "the newest release"),
+    (r"the tags `" + SEMVER + r"`", "the tags of a stable release's image"),
+    (r"add `:" + SEMVER + r"`", "the tag a page's image takes"),
+    (r"stable release · v" + SEMVER + r"\b", "the stable release line"),
     (r"^(?:nopacs|Server:)\s+v" + SEMVER + r" \(commit",
      "the version nopacs prints"),
 )
@@ -124,11 +127,14 @@ def self_test():
                 f.write(text)
         write("VERSION", "2.1.0\n")
         write("README.md", "docker pull ghcr.io/amrshadid/nopacs:2.1.0\n"
-                           "From 1.0.0 on the versions are stable.\n")
+                           "From 1.0.0 on the versions are stable.\n"
+                           "**Stable release · v2.0.0.** Upgraded in place.\n")
         write("SECURITY.md", "The newest release is the stable\n`v2.0.0`.\n")
         write("docs/start/connect.md", "curl -fLO https://github.com/amrshadid/nopacs/releases/download/v2.1.0/x\n"
                                        "<https://github.com/amrshadid/nopacs/releases/tag/v1.9.0>\n"
                                        "```\nnopacs v2.0.1 (commit 1a2b3c4d5e6f, go1.26.11)\n```\n")
+        write("docs/operate/containerization.md", "The newest release is\nv2.1.0, its image has the tags `2.0.0`,\n"
+                                                  "and an image with no tag takes `:2.1.0`; add `:1.9.0` to it.\n")
         write("website/components/tabs.tsx", "'docker run shadidamr/nopacs:0.1.0-rc.2 init'\n")
         write("website/components/node_modules/x.ts", "ghcr.io/amrshadid/nopacs:0.0.1\n")
         write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n## [2.0.0] - 2026-01-01\n")
@@ -140,7 +146,7 @@ def self_test():
     if wrong:
         print("versions self-test: release_line answered wrong (case, got, want): %r" % wrong)
         return 1
-    want = 4
+    want = 7
     if len(got) != want or len(released) != want + 2 or ready:
         print("versions self-test: want %d failures, %d for a release and none for a "
               "ready changelog; got %d, %d, %d:" % (want, want + 2, len(got), len(released), len(ready)))

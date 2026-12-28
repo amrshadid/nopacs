@@ -266,7 +266,7 @@ Its limits are the point of the model:
 - **The tools are not covered by the stability promise.** A tool's name, its
   arguments and its answer may change in any release, as the command line's
   text does; the API's methods, fields and event types are what a program may
-  rely on ([what 1.0.0 promises](../reference/support-policy.md#what-a-platform-may-rely-on)).
+  rely on ([what a stable release promises](../reference/support-policy.md#what-a-platform-may-rely-on)).
   A platform that needs a call to keep working calls the API, with a client.
 
 ## Keeping the keys safe

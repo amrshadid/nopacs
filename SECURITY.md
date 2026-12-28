@@ -76,18 +76,19 @@ with its control and its test) is in
 A fix is made for the newest release, and for nothing older: a site that runs an
 older release is asked to move to the newest, whose upgrade notes are in
 [Upgrading](docs/operate/upgrading.md). The newest release is the stable
-`v1.0.0`. The
+`v1.1.0`. The
 `develop` branch always carries the newest fixes before they are released.
 
 | Version | Gets security fixes |
 |---|---|
-| The newest release (`v1.0.0`) | Yes |
+| The newest release (`v1.1.0`) | Yes |
 | The `develop` branch | Yes, first |
+| The 1.0 line (`v1.0.x`) | A critical or high problem only, until 2027-06-29, as a patch of that line ([what gets fixes](docs/reference/support-policy.md#what-gets-fixes)) |
 | Any older release | No: move to the newest |
 
 When a newer stable release is out, the stable release before it still gets
 fixes for a critical or high problem for six months after the newer one is
-released; this page is changed before that begins.
+released, as a patch of its own line; this page names the line and the date.
 
 ## What happens after a report, and when
 

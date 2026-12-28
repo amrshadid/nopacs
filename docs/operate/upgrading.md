@@ -5,11 +5,14 @@
 How to replace the two programs with a newer version's and keep the data, what
 the new version does to the databases, and how to go back.
 
-**An installation made by v0.1.0-rc.1 is upgraded by this version when its
-server starts.** Nothing is exported, sent again or made again. A check builds
-v0.1.0-rc.1 from its tag, makes an installation with it and upgrades it, with
-the databases on SQLite and on Postgres (`make check-upgrade`,
-[the gates](../develop/gates.md)); this page says what that check showed.
+**An installation made by v1.0.0, or by a pre-release from v0.1.0-rc.1 on,
+is upgraded by this version when its server starts.** Nothing is exported,
+sent again or made again. Two checks build an older version from its tag,
+make an installation with it and upgrade it, with the databases on SQLite and
+on Postgres: from v1.0.0, the newest stable release (`make check-upgrade`),
+and from v0.1.0-rc.1, the first one published, which takes the most
+migrations (`make check-upgrade-first`; [the gates](../develop/gates.md)).
+This page says what they showed.
 
 ## Upgrade
 
@@ -134,6 +137,11 @@ has migrated, and changes nothing in it (exit 8):
 ```text
 the database is at schema version 2 and this binary knows only up to 1; a newer binary has upgraded it
 ```
+
+A patch release of the older line (a 1.0.x after 1.1.0) is such an older
+program too: once an installation is upgraded to 1.1, a 1.0.x patch cannot be
+put on it. Stay on the newer line, which carries the same fixes, or go back as
+below first.
 
 Stop the new server, put the old programs back, then take one of two ways.
 

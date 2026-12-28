@@ -573,7 +573,8 @@ check-install-systemd:
 # (http://KEY:SECRET@HOST:PORT/BUCKET, such as a test server of s3-up) adds
 # an S3 storage. Needs dcmtk, curl, shasum and the tag in this
 # clone.
-UPGRADE_FROM ?= v0.1.0-rc.2
+# The newest stable release before this one, the version most sites run.
+UPGRADE_FROM ?= v1.0.0
 .PHONY: check-upgrade check-upgrade-first
 check-upgrade:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-upgrade: no interpreter $(PYTHON)" >&2; exit 1; }

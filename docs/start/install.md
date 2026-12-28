@@ -20,7 +20,7 @@ Both are static programs with no libraries to install.
 
 ## What exists today
 
-The newest release, v1.0.0, is a stable release: an installation
+The newest release, v1.1.0, is a stable release: an installation
 made with v0.1.0-rc.1 or v0.1.0-rc.2 is upgraded in place when this version's server starts
 ([upgrading](../operate/upgrading.md)). Make a backup first, as before any upgrade. There are three ways to install: download the programs, pull the container
 image, or build from source.
@@ -254,11 +254,11 @@ works.
 
 The image `ghcr.io/amrshadid/nopacs` (`linux/amd64` and `linux/arm64`) holds the
 two programs on a base with no shell, and runs the server as a user that is not
-root. Pull the release's tag with `docker pull ghcr.io/amrshadid/nopacs:1.0.0` (a stable release's image
+root. Pull the release's tag with `docker pull ghcr.io/amrshadid/nopacs:1.1.0` (a stable release's image
 also has the tags `1.0`, `1` and `latest`; a pre-release has its version tag only),
 and the commands below name the version tag. The same image, with the same
 tags and digest, is on Docker Hub as `docker.io/shadidamr/nopacs`
-(`docker pull shadidamr/nopacs:1.0.0`) from v1.0.0 on; either name works below. To build it
+(`docker pull shadidamr/nopacs:1.1.0`) from v1.0.0 on; either name works below. To build it
 from a checkout instead, run `make image`, which tags it `nopacs:dev`, and use
 that name in place of `ghcr.io/amrshadid/nopacs`. How to make the installation in
 a volume, start the server, keep the key file outside the image, run the
@@ -267,9 +267,9 @@ up is in [Running nopacs in a container](../operate/containerization.md).
 
 ```sh
 docker volume create nopacs-data
-docker run --rm -v nopacs-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:1.0.0 init
+docker run --rm -v nopacs-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:1.1.0 init
 docker run -d --name nopacs --stop-timeout 150 --ulimit nofile=65536:65536 \
-  -v nopacs-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:1.0.0 serve
+  -v nopacs-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:1.1.0 serve
 docker exec nopacs nopacs whoami        # the local socket, as the user in the container
 ```
 
