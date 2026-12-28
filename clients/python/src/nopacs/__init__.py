@@ -19,6 +19,7 @@ from nopacs.package import fetch_package
 from nopacs.reasons import Reason
 from nopacs.retry import Retry
 from nopacs.store import RefusedInstance, StorageFullError, StoredInstance, StoreResult
+from nopacs.thumbnail import Thumbnail
 from nopacs.webhook import WebhookVerificationError, verify_webhook
 
 __all__ = [
@@ -35,6 +36,7 @@ __all__ = [
     "StorageFullError",
     "StoreResult",
     "StoredInstance",
+    "Thumbnail",
     "WebhookVerificationError",
     "fetch_package",
     "follow_events",

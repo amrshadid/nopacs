@@ -213,6 +213,17 @@ picture = web.get(f"/studies/{uid}/series/{first}/instances/{_first(metadata[0],
 yield f"rendered image/jpeg, {len(picture)} bytes"
 ```
 
+A program that keeps only stable ids (from the catalog, or a `StudySettled`
+event) gets a study's or a series' thumbnail with `client.thumbnail`: it asks
+the catalog for the UIDs and the tenant's DICOMweb for the picture, with the
+client's key and TLS. The key needs the reader role; a masked key is refused
+with `PERMISSION_DENIED`, as DICOMweb refuses it pictures.
+
+```python
+thumb = client.thumbnail(tenant, "ser_...", media_type="image/png", viewport=(256, 256))
+open("series.png", "wb").write(thumb.data)
+```
+
 ## Store a result
 
 A program that produces a result as DICOM (a segmentation, a structured report)

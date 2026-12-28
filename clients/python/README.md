@@ -140,6 +140,12 @@ guide shows the same lines.
   makes download links for one instance, or for every instance of a series: URLs any
   HTTP client fetches without a key, for a short time ([links](../../docs/use/links.md)).
   It returns a list of `nopacs.Link`, each with its URL, length, SHA-256 and end.
+- `client.thumbnail(tenant, id, media_type="image/jpeg", viewport=None)` fetches
+  the DICOMweb thumbnail of a study (`stu_...`) or a series (`ser_...`) by its
+  stable id, as a `nopacs.Thumbnail` (`data`, `media_type`): JPEG or PNG,
+  fitted into `viewport` (`(width, height)`, 128 pixels when None). It asks the
+  catalog for the UIDs, so it needs the reader role; a masked key gets
+  `PERMISSION_DENIED`.
 - `client.store(tenant, files, max_parts=500, max_bytes=256 MiB, max_waits=30, on_wait=None)`
   stores DICOM Part 10 files through the tenant's STOW-RS service
   (`POST /tenants/<tenant>/dicom-web/studies`, PS3.18 10.5), as

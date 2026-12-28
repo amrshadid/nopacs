@@ -19,9 +19,10 @@ All notable changes to nopacs are written here. The form is
   12-bit, 8-bit and RGB images, a STOW send to a peer that takes only it, and
   a C-GET. A C-MOVE converts only into the uncompressed syntaxes, as the
   documentation now says.
-- The TypeScript package's `thumbnail` (in `nopacs/node`) fetches a study's or a
-  series' DICOMweb thumbnail by its stable id, with the client's key and TLS
-  options, as JPEG or PNG fitted into a viewport.
+- Both clients fetch a study's or a series' DICOMweb thumbnail by its stable
+  id, with the client's key and TLS options, as JPEG or PNG fitted into a
+  viewport: `thumbnail` in the TypeScript package (`nopacs/node`) and
+  `Client.thumbnail` in the Python one.
 - `nopacs upload` takes `.zip`, `.tar`, `.tar.gz` and `.tgz` files: their
   entries are uploaded as the files of a folder are, without unpacking the
   archive to disk, and shown as `archive.zip!path/inside`. Links, devices,

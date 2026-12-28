@@ -53,6 +53,7 @@ from nopacs.export import HttpTarget, export_rows
 from nopacs.links import make_links
 from nopacs.retry import Retry, may_repeat
 from nopacs.store import DEFAULT_MAX_BYTES, DEFAULT_MAX_PARTS, DEFAULT_MAX_WAITS, StoreResult, store
+from nopacs.thumbnail import Thumbnail, thumbnail
 
 # A key is the visible ASCII characters, with no space: anything else cannot
 # be an HTTP header value, and would be echoed back by the transport's errors.
@@ -573,6 +574,45 @@ class Client:
             lifetime,
             base_url,
         )
+
+    def thumbnail(
+        self,
+        tenant: str,
+        id: str,
+        *,
+        media_type: str = "image/jpeg",
+        viewport: Optional[tuple] = None,
+    ) -> "Thumbnail":
+        """Fetch the DICOMweb thumbnail of a study or a series by its stable id.
+
+        The thumbnail is the one picture DICOMweb answers for the resource
+        (PS3.18 10.4.1.1.6), the middle frame of its middle instance, drawn by
+        the server. The id (``stu_...`` or ``ser_...``, as the catalog and the
+        events give it) is turned into the DICOM UIDs by the catalog, so a
+        platform that keeps only stable ids needs no UIDs of its own; the
+        request goes to the tenant's DICOMweb with this client's key and TLS.
+
+        Args:
+            tenant: the tenant's name.
+            id: the stable id of a study or a series.
+            media_type: ``"image/jpeg"`` (the default) or ``"image/png"``.
+            viewport: ``(width, height)`` in pixels the picture is fitted
+                into; the server's 128 when None. It is never enlarged.
+
+        Returns:
+            a nopacs.Thumbnail with the picture's bytes and media type.
+
+        Raises:
+            nopacs.Error: ``PERMISSION_DENIED`` for a masked key, which the
+                catalog gives no UIDs and DICOMweb no pictures (they may show
+                burned-in text or a face); ``NOT_FOUND`` for an id the tenant
+                does not hold; another code for a refusal of the server, such
+                as a series with no pixels.
+            ValueError: an id of another level, a media type other than JPEG
+                or PNG, a viewport that is not two whole pixels, or a client
+                whose address is a Unix socket.
+        """
+        return thumbnail(self, HttpTarget.of(*self._http_args), tenant, id, media_type, viewport)
 
     def store(
         self,
