@@ -66,6 +66,10 @@ All notable changes to nopacs are written here. The form is
   files and why a failed one failed, within a time limit (and an
   `AbortSignal` in TypeScript). They read only the receptions of the key
   that stored, so they work for a key that may do no more.
+  A store result can be saved as JSON and followed later, from another
+  process or after a restart: `StoreResult.to_dict()` and `from_dict()` in
+  Python, `JSON.stringify` and `JSON.parse` in TypeScript, with the same
+  field names, so either client follows what the other saved.
 
 ### Fixed
 

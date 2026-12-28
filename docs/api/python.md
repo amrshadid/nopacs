@@ -256,6 +256,10 @@ events of its own receiver ([telling its own results apart](integration.md#telli
 - A call that raises may have stored the files of its earlier requests. Calling
   again is safe: the archive answers a copy it holds as a duplicate.
 
+Give each sending system its own key and its own receiver: files of one study
+sent by two keys to one receiver can arrive in one reception, whose counts
+hold both keys' files.
+
 **What became of the files.** `store` ends when the server has taken the files;
 archiving follows, after the receiver's quiet period. `follow_store` follows the
 receptions of those files until each is archived, quarantined or failed:
@@ -282,6 +286,24 @@ except nopacs.FollowTimeoutError as err:
   the key's files arrived in since the store began is followed. Give
   `study_instance_uids`, as the files hold them, when another store may run with
   the same key at the same time.
+
+**Follow later.** A result saved as JSON can be followed from another process,
+or after a restart:
+
+```python
+import json
+import pathlib
+
+saved = pathlib.Path("sent.json")
+saved.write_text(json.dumps(result.to_dict()))
+# later, with a client made again from the same key
+client.follow_store(nopacs.StoreResult.from_dict(json.loads(saved.read_text())))
+```
+
+A follow needs `tenant`, `keyId`, `since`, `studyInstanceUids`, `unlisted` and
+each stored instance's `sopInstanceUid`; none is a secret. The names are those
+the TypeScript client's result is written with by `JSON.stringify`, so either
+client can follow what the other saved.
 
 A result can also be marked on the study it came from. A topic is a short name a
 search finds and an event announces, and adding one does not settle the study

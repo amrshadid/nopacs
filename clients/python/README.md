@@ -193,6 +193,24 @@ guide shows the same lines.
   give `study_instance_uids` (as the files hold them) when another store may run
   with the same key at the same time.
 
+  To follow later, from another process or after a restart, save
+  `result.to_dict()` as JSON and read it back with
+  `nopacs.StoreResult.from_dict`. A follow needs `tenant`, `keyId`, `since`,
+  `studyInstanceUids`, `unlisted` and each stored instance's `sopInstanceUid`;
+  none is a secret. The names are those the TypeScript client's result is
+  written with by `JSON.stringify`, so either client can follow what the other
+  saved.
+
+  Give each sending system its own key and its own receiver: files of one
+  study sent by two keys to one receiver can arrive in one reception, whose
+  counts hold both keys' files.
+
+  ```python
+  pathlib.Path("sent.json").write_text(json.dumps(result.to_dict()))
+  # later, with a client made again from the same key
+  client.follow_store(nopacs.StoreResult.from_dict(json.loads(pathlib.Path("sent.json").read_text())))
+  ```
+
   ```python
   for r in client.follow_store(result):
       print(r.id, r.step, r.archived, "archived", r.quarantined, "quarantined", r.reason)

@@ -142,6 +142,27 @@ def test_the_time_limit_names_the_receptions_still_open(archive):
         assert [r.id for r in writer.follow_store(sent, timeout=60)] == [open_one.id]
 
 
+def test_a_result_saved_as_json_is_followed_by_a_new_client(archive):
+    """What store answered, written as JSON and read back, names the same receptions to a client made afterwards."""
+    with client_of(archive, archive.writer) as writer:
+        saved = json.dumps(writer.store(RAW, [CORPUS / FILES[0]]).to_dict())
+    with client_of(archive, archive.writer) as later:
+        (got,) = later.follow_store(nopacs.StoreResult.from_dict(json.loads(saved)), timeout=60)
+    assert (got.step, got.received) == (reception_pb2.RECEPTION_STEP_DONE, 1)
+
+
+def test_the_saved_form_is_the_one_the_typescript_client_writes():
+    """One fixture, read by both clients' tests: the names and the time's form are kept both ways."""
+    data = json.loads((pathlib.Path(__file__).parent / "saved_store_result.json").read_text())
+    result = nopacs.StoreResult.from_dict(data)
+    assert (result.tenant, result.key_id, result.study_instance_uids) == ("lab1", "k1", ["2.25.13"])
+    assert result.since.isoformat() == "2026-03-04T05:06:07.089000+00:00"
+    assert result.stored[0].sop_instance_uid == "2.25.11" and result.refused[0].reason == 0xC000
+    assert result.to_dict() == data
+    with pytest.raises(ValueError):
+        nopacs.StoreResult.from_dict({"since": 5})
+
+
 def test_a_result_with_nothing_stored_is_followed_without_a_call(archive):
     """A store that stored nothing has no reception to wait for; one not made by store is refused."""
     with client_of(archive, archive.writer) as writer:

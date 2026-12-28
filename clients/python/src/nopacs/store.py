@@ -9,7 +9,7 @@ import re
 import secrets
 import time
 import urllib.parse
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -149,6 +149,80 @@ class StoreResult:
     def refused_count(self) -> int:
         """How many instances the server refused."""
         return len(self.refused)
+
+    def to_dict(self) -> dict:
+        """The result as plain data for ``json.dumps``, to follow later, from another process if need be.
+
+        The names are those the TypeScript client's result is written with by
+        ``JSON.stringify``, so either client can follow what the other saved.
+        ``since`` is an ISO 8601 time in UTC, cut to milliseconds (never later
+        than the moment held). It holds no secret: ``keyId`` is the key's id.
+        """
+        since = None
+        if self.since is not None:
+            since = self.since.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        return {
+            "stored": [
+                {
+                    "sopClassUid": s.sop_class_uid,
+                    "sopInstanceUid": s.sop_instance_uid,
+                    "warningReason": s.warning_reason,
+                    "warning": s.warning,
+                }
+                for s in self.stored
+            ],
+            "refused": [
+                {
+                    "sopClassUid": r.sop_class_uid,
+                    "sopInstanceUid": r.sop_instance_uid,
+                    "reason": r.reason,
+                    "reasonText": r.reason_text,
+                }
+                for r in self.refused
+            ],
+            "requests": self.requests,
+            "unlisted": self.unlisted,
+            "tenant": self.tenant,
+            "keyId": self.key_id,
+            "since": since,
+            "studyInstanceUids": list(self.study_instance_uids),
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping) -> "StoreResult":
+        """Read back a result saved by ``to_dict``, or by the TypeScript client with ``JSON.stringify``.
+
+        What a follow needs is ``tenant``, ``keyId``, ``since``,
+        ``studyInstanceUids``, ``unlisted`` and each stored instance's
+        ``sopInstanceUid``; anything else absent is left at its empty value.
+
+        Raises:
+            ValueError: the data is not of that shape.
+        """
+        try:
+            since = data.get("since")
+            if since is not None:
+                since = datetime.fromisoformat(since.replace("Z", "+00:00"))
+                if since.tzinfo is None:
+                    since = since.replace(tzinfo=timezone.utc)
+            return cls(
+                stored=[
+                    StoredInstance(s.get("sopClassUid", ""), s["sopInstanceUid"], s.get("warningReason", 0))
+                    for s in data.get("stored") or []
+                ],
+                refused=[
+                    RefusedInstance(r.get("sopClassUid", ""), r.get("sopInstanceUid", ""), r.get("reason", 0))
+                    for r in data.get("refused") or []
+                ],
+                requests=data.get("requests", 0),
+                unlisted=data.get("unlisted", 0),
+                tenant=data.get("tenant") or "",
+                key_id=data.get("keyId") or "",
+                since=since,
+                study_instance_uids=list(data.get("studyInstanceUids") or []),
+            )
+        except (AttributeError, KeyError, TypeError, ValueError) as err:
+            raise ValueError(f"not a saved store result: {type(err).__name__}: {err}") from None
 
 
 def _size(item) -> int:

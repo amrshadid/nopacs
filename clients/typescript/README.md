@@ -260,6 +260,23 @@ guide shows the same lines.
     followed: give `studyInstanceUids` (as the files hold them) when another
     store may run with the same key at the same time.
 
+    To follow later, from another process or after a restart, save the result
+    with `JSON.stringify` and give `followStore` what `JSON.parse` reads back
+    (`since` is then a string, which it accepts). A follow needs `tenant`,
+    `keyId`, `since`, `studyInstanceUids`, `unlisted` and each stored
+    instance's `sopInstanceUid`; none is a secret. The Python client reads the
+    same JSON (`nopacs.StoreResult.from_dict`).
+
+    Give each sending system its own key and its own receiver: files of one
+    study sent by two keys to one receiver can arrive in one reception, whose
+    counts hold both keys' files.
+
+    ```ts
+    writeFileSync("sent.json", JSON.stringify(result));
+    // later, with a client made again from the same key
+    await followStore(JSON.parse(readFileSync("sent.json", "utf8")), { client });
+    ```
+
     ```ts
     for (const r of await followStore(result, { client })) {
       console.log(r.id, ReceptionStep[r.step], r.archived, "archived", r.quarantined, "quarantined", r.reason);

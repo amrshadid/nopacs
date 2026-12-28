@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-import { Code, createNopacsClient, followStore, FollowTimeoutError, NopacsError, ReceptionStep, store, type NopacsClients } from "../src/node.js";
+import { Code, createNopacsClient, followStore, FollowTimeoutError, NopacsError, ReceptionStep, store, type NopacsClients, type SavedStoreResult } from "../src/node.js";
 import { Server } from "./server.js";
 
 const CORPUS = "/Users/amrshadid/Downloads/go-dicom/.vscode/refrance/pydicom-main/src/pydicom/data/test_files";
@@ -21,6 +21,7 @@ describe.skipIf(!present)("followStore against STOW-RS receivers", () => {
   let writer: NopacsClients;
   let other: NopacsClients;
   let writerId: string;
+  let writerKey: string;
 
   beforeAll(async () => {
     server = await Server.start(inject("binary"));
@@ -33,6 +34,7 @@ describe.skipIf(!present)("followStore against STOW-RS receivers", () => {
     const keys = [server.makeKey("uploader"), server.makeKey("uploader2")];
     const ids = keys.map((k) => k.split("_")[1]!);
     writerId = ids[0]!;
+    writerKey = keys[0]!;
     for (const tenant of [RAW, HIDDEN]) {
       server.cli("tenant", "create", tenant);
       server.cli("storage", "add", tenant, "main", "--type", "dir", "--root", "fast", "--path", tenant);
@@ -134,6 +136,20 @@ describe.skipIf(!present)("followStore against STOW-RS receivers", () => {
 
     const done = await followStore(sent, { client: writer, timeoutMs: 60_000 });
     expect(done.map((r) => r.id)).toEqual(err!.receptions.map((r) => r.id));
+  }, 90_000);
+
+  // What store() answered, written as JSON and read back, names the same receptions to a client made afterwards.
+  it("follows a result saved as JSON with a new client", async () => {
+    const sent = await store({ client: writer, tenant: RAW, files: [FILES[0]!] });
+    const saved = JSON.stringify(sent);
+    const later = createNopacsClient({ baseUrl, key: writerKey });
+    const got = await followStore(JSON.parse(saved) as SavedStoreResult, { client: later, timeoutMs: 60_000 });
+    expect(got.map((r) => [r.step, r.received])).toEqual([[ReceptionStep.DONE, 1]]);
+    // The Python client writes and reads the same names, held to one fixture by both clients' tests.
+    const fixture = JSON.parse(readFileSync(join(inject("repo"), "clients/python/tests/saved_store_result.json"), "utf8")) as Record<string, unknown>;
+    expect(Object.keys(JSON.parse(saved) as object).sort()).toEqual(Object.keys(fixture).sort());
+    expect(Object.keys((JSON.parse(saved) as { stored: object[] }).stored[0]!).sort()).toEqual(Object.keys((fixture.stored as object[])[0]!).sort());
+    await expect(followStore({ ...sent, since: "not a time" }, { client: later })).rejects.toThrow(TypeError);
   }, 90_000);
 
   // A store that stored nothing has no reception to wait for; a result not made by store is refused.

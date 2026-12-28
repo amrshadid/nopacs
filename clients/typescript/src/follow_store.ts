@@ -24,6 +24,13 @@ const MAX_PAGES = 20;
 
 const ENDED: ReadonlySet<ReceptionStep> = new Set([ReceptionStep.DONE, ReceptionStep.QUARANTINED, ReceptionStep.FAILED]);
 
+/**
+ * A {@link StoreResult} as it reads back from `JSON.parse(JSON.stringify(result))`:
+ * the same, but `since` is the ISO 8601 string a `Date` is written as. The
+ * Python client's `StoreResult.to_dict()` writes the same names.
+ */
+export type SavedStoreResult = Omit<StoreResult, "since"> & { since?: Date | string };
+
 /** What became of one reception of the files a store sent. */
 export interface FollowedReception {
   /** The reception's id. */
@@ -117,6 +124,10 @@ function followed(r: Reception): FollowedReception {
  * twice is received once), and every one has ended. They are
  * answered oldest first. A result that stored nothing answers an empty list.
  *
+ * The result may be one saved as JSON and read back, in this process or
+ * another. A follow needs its `tenant`, `keyId`, `since`, `studyInstanceUids`,
+ * `unlisted` and each stored instance's `sopInstanceUid`.
+ *
  * A study that was still arriving from an earlier call is one reception with
  * this one's, so its counts include the earlier files.
  *
@@ -130,13 +141,14 @@ function followed(r: Reception): FollowedReception {
  *   console.log(r.id, ReceptionStep[r.step], r.archived, "archived", r.reason);
  * }
  */
-export async function followStore(result: StoreResult, options: FollowStoreOptions): Promise<FollowedReception[]> {
+export async function followStore(result: SavedStoreResult, options: FollowStoreOptions): Promise<FollowedReception[]> {
   const { client, signal, receiver = "" } = options;
-  const { tenant, keyId, since } = result;
+  const { tenant, keyId } = result;
+  const since = typeof result.since === "string" ? new Date(result.since) : result.since;
   const timeoutMs = options.timeoutMs ?? DEFAULT_FOLLOW_TIMEOUT_MS;
   if (!(timeoutMs >= 0)) throw new TypeError("timeoutMs is 0 (no limit) or more");
   if (result.stored.length === 0 && result.unlisted === 0) return [];
-  if (!tenant || !keyId || !since) throw new TypeError("the result is not one store() answered: it names no tenant, key or start time");
+  if (!tenant || !keyId || !since || Number.isNaN(since.getTime())) throw new TypeError("the result is not one store() answered: it names no tenant, key or start time");
   const wanted = new Set(options.studyInstanceUids ?? result.studyInstanceUids ?? []);
   const deadline = timeoutMs === 0 ? Infinity : Date.now() + timeoutMs;
   const known = new Map<string, FollowedReception>();
