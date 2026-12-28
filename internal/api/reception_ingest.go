@@ -20,7 +20,7 @@ func ingestSummaryMessage(s tenant.IngestSummary) *v1.IngestSummary {
 	out := &v1.IngestSummary{SeriesTruncated: s.SeriesTruncated, RuleSet: s.RuleSet, Profile: s.Profile, ProfileVersion: s.ProfileVersion,
 		Mpps: mppsSummaryMessage(s.MPPS)}
 	for _, sc := range s.Series {
-		out.Series = append(out.Series, &v1.IngestSeries{Label: sc.Label, InstancesArchivedNow: sc.InstancesArchivedNow,
+		out.Series = append(out.Series, &v1.IngestSeries{Label: sc.Label, Id: sc.ID, InstancesArchivedNow: sc.InstancesArchivedNow,
 			InstancesInSeriesNow: sc.InstancesInSeriesNow, Bytes: sc.Bytes})
 	}
 	for _, q := range s.Quarantined {

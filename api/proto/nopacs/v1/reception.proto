@@ -469,6 +469,11 @@ message IngestSeries {
 
   // The bytes the reception archived into the series.
   int64 bytes = 4;
+
+  // The series' stable id (ser_...), beside its label: kept by every
+  // relabel and move, so a platform follows the series by it. Empty in an
+  // event written before series carried it.
+  string id = 5;
 }
 
 // IngestQuarantine is the files a reception quarantined for one reason.

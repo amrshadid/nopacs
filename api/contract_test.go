@@ -373,6 +373,7 @@ var textFields = []string{
 	"nopacs.v1.ListReceptionsResponse.next_page_token",
 	"nopacs.v1.GetReceptionRequest.tenant",
 	"nopacs.v1.GetReceptionRequest.id",
+	"nopacs.v1.IngestSeries.id",
 	"nopacs.v1.IngestSeries.label",
 	"nopacs.v1.IngestSummary.profile",
 	"nopacs.v1.StudyArrival.reception",

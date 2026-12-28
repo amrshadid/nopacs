@@ -32,6 +32,9 @@ All notable changes to nopacs are written here. The form is
   16 GiB or more than 100 GiB in all is refused before anything is sent. A
   file whose bytes changed since the plan is not sent. A tar is read twice,
   once to plan and once to send, and again for a request sent again.
+- Each series of a `study_settled` event, and of `GetStudyIngest`, carries its
+  stable id (`summary.series[].id`, `ser_...`) beside its label, so a platform
+  follows a new series by the id it keeps for the patient and the study.
 - `nopacs profile try --local --out DIR` de-identifies on your own machine,
   before anything is sent: each file that passes the check after is written
   as study/series/instance.dcm named by its new UIDs, owner only and never

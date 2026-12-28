@@ -196,16 +196,18 @@ class GetReceptionResponse(_message.Message):
     def __init__(self, reception: _Optional[_Union[Reception, _Mapping]] = ..., series: _Optional[_Iterable[_Union[ReceptionSeries, _Mapping]]] = ..., series_truncated: _Optional[bool] = ..., arrivals: _Optional[_Iterable[_Union[ReceptionArrival, _Mapping]]] = ...) -> None: ...
 
 class IngestSeries(_message.Message):
-    __slots__ = ("label", "instances_archived_now", "instances_in_series_now", "bytes")
+    __slots__ = ("label", "instances_archived_now", "instances_in_series_now", "bytes", "id")
     LABEL_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_ARCHIVED_NOW_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_IN_SERIES_NOW_FIELD_NUMBER: _ClassVar[int]
     BYTES_FIELD_NUMBER: _ClassVar[int]
+    ID_FIELD_NUMBER: _ClassVar[int]
     label: str
     instances_archived_now: int
     instances_in_series_now: int
     bytes: int
-    def __init__(self, label: _Optional[str] = ..., instances_archived_now: _Optional[int] = ..., instances_in_series_now: _Optional[int] = ..., bytes: _Optional[int] = ...) -> None: ...
+    id: str
+    def __init__(self, label: _Optional[str] = ..., instances_archived_now: _Optional[int] = ..., instances_in_series_now: _Optional[int] = ..., bytes: _Optional[int] = ..., id: _Optional[str] = ...) -> None: ...
 
 class IngestQuarantine(_message.Message):
     __slots__ = ("code", "files")

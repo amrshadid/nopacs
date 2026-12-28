@@ -1093,7 +1093,11 @@ type IngestSeries struct {
 	// The instances the series holds now, whichever arrival brought them.
 	InstancesInSeriesNow int64 `protobuf:"varint,3,opt,name=instances_in_series_now,json=instancesInSeriesNow,proto3" json:"instances_in_series_now,omitempty"`
 	// The bytes the reception archived into the series.
-	Bytes         int64 `protobuf:"varint,4,opt,name=bytes,proto3" json:"bytes,omitempty"`
+	Bytes int64 `protobuf:"varint,4,opt,name=bytes,proto3" json:"bytes,omitempty"`
+	// The series' stable id (ser_...), beside its label: kept by every
+	// relabel and move, so a platform follows the series by it. Empty in an
+	// event written before series carried it.
+	Id            string `protobuf:"bytes,5,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1154,6 +1158,13 @@ func (x *IngestSeries) GetBytes() int64 {
 		return x.Bytes
 	}
 	return 0
+}
+
+func (x *IngestSeries) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
 }
 
 // IngestQuarantine is the files a reception quarantined for one reason.
@@ -1978,12 +1989,13 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\treception\x18\x01 \x01(\v2\x14.nopacs.v1.ReceptionR\treception\x122\n" +
 	"\x06series\x18\x02 \x03(\v2\x1a.nopacs.v1.ReceptionSeriesR\x06series\x12)\n" +
 	"\x10series_truncated\x18\x03 \x01(\bR\x0fseriesTruncated\x127\n" +
-	"\barrivals\x18\x04 \x03(\v2\x1b.nopacs.v1.ReceptionArrivalR\barrivals\"\xa7\x01\n" +
+	"\barrivals\x18\x04 \x03(\v2\x1b.nopacs.v1.ReceptionArrivalR\barrivals\"\xb7\x01\n" +
 	"\fIngestSeries\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x124\n" +
 	"\x16instances_archived_now\x18\x02 \x01(\x03R\x14instancesArchivedNow\x125\n" +
 	"\x17instances_in_series_now\x18\x03 \x01(\x03R\x14instancesInSeriesNow\x12\x14\n" +
-	"\x05bytes\x18\x04 \x01(\x03R\x05bytes\"Y\n" +
+	"\x05bytes\x18\x04 \x01(\x03R\x05bytes\x12\x0e\n" +
+	"\x02id\x18\x05 \x01(\tR\x02id\"Y\n" +
 	"\x10IngestQuarantine\x12/\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x1b.nopacs.v1.QuarantineReasonR\x04code\x12\x14\n" +
 	"\x05files\x18\x02 \x01(\x03R\x05files\"\xb4\x02\n" +

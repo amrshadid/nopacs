@@ -32,9 +32,10 @@ series description): `GetSeries` answers those to the callers allowed them.
 | `reception`, `receiver` | the reception and the receiver it arrived at |
 | `arrival`, `first_arrival` | the arrival number among the receptions of the study, and whether it is the first |
 | `patient_label`, `study_label` | where the files went; empty when every file was quarantined before the reception was identified |
+| `patient_id`, `study_id` | the stable ids of that patient and study, kept by every relabel and move |
 | `end` | `RECEPTION_STEP_DONE`, `RECEPTION_STEP_QUARANTINED` or `RECEPTION_STEP_FAILED` |
 | `counts` | the reception's totals at the end: files and bytes received, archived, ignored as duplicates, quarantined; `files_duplicate` is the duplicates |
-| `summary.series` | each series it archived into: its `label`, `instances_archived_now`, `instances_in_series_now` and `bytes` (at most 1,000, then `series_truncated`) |
+| `summary.series` | each series it archived into: its `label`, its stable `id` (`ser_...`), `instances_archived_now`, `instances_in_series_now` and `bytes` (at most 1,000, then `series_truncated`) |
 | `summary.quarantined` | the files it quarantined by reason: a `code` and a number of `files` |
 | `summary.rule_set`, `summary.profile`, `summary.profile_version` | the version of the receiver's rule set that routed it, and the profile version that de-identified its files |
 | `retry_of` | the failed reception this one runs again, when it was made by `nopacs reception retry` |
