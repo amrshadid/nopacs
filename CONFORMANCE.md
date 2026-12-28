@@ -1342,9 +1342,12 @@ the server's transcodes within 30 seconds is answered 503 with Retry-After
 before the answer begins, and left out after. A copy decoded from a lossy
 syntax carries Lossy Image Compression (0028,2110) 01 and, when absent, its
 method (PS3.3 C.7.6.1.1.5). Frames are
-answered as stored, or decoded to application/octet-stream in Explicit VR
-Little Endian when the request accepts only that; never encoded into
-another compressed syntax (406). A video instance (an MPEG-2, MPEG-4 AVC/H.264 or
+answered as stored, or, when the request accepts no stored form, decoded to
+application/octet-stream in Explicit VR Little Endian or encoded into the
+compressed type it names: without loss, unless it names a lossy syntax and
+the frames have not lost detail already. JPEG XL frames made this way, under
+1.2.840.10008.1.2.4.110 and under .112 alike, are coded without loss; an
+instance itself is converted into .110 and not into .112. A video instance (an MPEG-2, MPEG-4 AVC/H.264 or
 HEVC/H.265 transfer syntax) holds one stream, its frame 1 (another number is
 404): answered video/mp4 (H.264), video/H265 (H.265, an Annex B stream) or
 video/mpeg (MPEG-2), per PS3.18 Table 8.7.3-5, put into that type without

@@ -14,9 +14,17 @@ All notable changes to nopacs are written here. The form is
   `latest`, `1` or npm's `latest` back; the
   [support policy](https://nopacs.shadid.dev/docs/reference/support-policy#what-gets-fixes)
   shows how to follow an older line.
+- JPEG XL Lossless is checked end to end against libjxl and pydicom, every
+  sample equal: DICOMweb instances and frames of signed and unsigned 16-bit,
+  12-bit, 8-bit and RGB images, a STOW send to a peer that takes only it, and
+  a C-GET. A C-MOVE converts only into the uncompressed syntaxes, as the
+  documentation now says.
 
 ### Fixed
 
+- DICOMweb frames of an instance stored uncompressed, asked for in a
+  compressed type (`image/jls`, `image/jp2`, `image/jxl`, ...), are encoded
+  and answered as the documentation said, instead of refused with `406`.
 - A DICOMweb request whose Accept leaves the quotes out of a multipart type
   (`multipart/related; type=application/dicom`) is read as the quoted form it
   means instead of being answered `406` with no word of why.

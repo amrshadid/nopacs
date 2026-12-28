@@ -146,11 +146,15 @@ window, then color converted to RGB):
   `multipart/related; type="application/octet-stream"; transfer-syntax=1.2.840.10008.1.2.1`
   (or with no transfer syntax) is sent decoded, its samples pixel after pixel, little
   endian. A frame asked in a compressed type it is not stored in (`image/jls`,
-  `image/jp2`, `image/dicom-rle`, ...) is decoded and encoded without loss in that
+  `image/jp2`, `image/jxl`, `image/dicom-rle`, ...) is decoded, if it is stored
+  compressed, and encoded without loss in that
   type's lossless syntax; it is encoded into a lossy syntax only when the request
   names it with `transfer-syntax` and the frame has not lost detail already. A frame
   that has (a JPEG frame asked as `image/jls`) is `406`, as is one no coder writes,
-  and one larger than `transcode.max-bytes` decoded is `413`.
+  and one larger than `transcode.max-bytes` decoded is `413`. JPEG XL is asked as
+  `multipart/related; type="image/jxl"`, with `transfer-syntax` naming JPEG XL
+  Lossless (`1.2.840.10008.1.2.4.110`) or JPEG XL (`1.2.840.10008.1.2.4.112`);
+  frames the server codes under either are coded without loss.
 - An instance without pixel data is `501` for its own rendered or thumbnail
   resource, as is a study or series with none. Float pixel data is `501`. Frames
   that are not byte ranges of the file (a deflated data set, 1-bit pixels), frames in
@@ -222,7 +226,7 @@ window, then color converted to RGB):
   when the request accepts its transfer syntax. Otherwise, it is converted without
   loss into the first syntax the request names that a coder writes (Explicit VR
   Little Endian, Implicit VR Little Endian, RLE, JPEG-LS lossless, JPEG lossless, JPEG
-  2000 lossless): `transfer-syntax=1.2.840.10008.1.2.1` gets every instance decoded,
+  2000 lossless, JPEG XL Lossless; not JPEG XL `.112`, a syntax that may lose): `transfer-syntax=1.2.840.10008.1.2.1` gets every instance decoded,
   `*` gets the stored bytes, and a request that names only a lossy syntax is `406`
   (`206` when some instances were kept); an instance whose header marks it
   lossy, asked for in a compressed syntax, is left out the same way, and a

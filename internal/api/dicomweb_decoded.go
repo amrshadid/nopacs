@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/amrshadid/go-dicom/compress"
 	"github.com/amrshadid/go-dicom/dataelem"
 	"github.com/amrshadid/go-dicom/dataset"
 	gdweb "github.com/amrshadid/go-dicom/dicomweb"
@@ -77,9 +78,13 @@ func (x *webRequest) decodedFrames(ctx context.Context, src *pixelSource, count 
 		if err != nil {
 			return nil, err
 		}
-		out, err := src.attrs.DecodeFrame(stored)
-		if err != nil {
-			return nil, pixelFailure(src, err)
+		// A native frame is its samples already, and go-dicom decodes
+		// only compressed ones: it is encoded as it was read.
+		out := stored
+		if compress.IsEncapsulated(src.frames.transferSyntax) {
+			if out, err = src.attrs.DecodeFrame(stored); err != nil {
+				return nil, pixelFailure(src, err)
+			}
 		}
 		if encode == "" {
 			return out, nil

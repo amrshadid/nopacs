@@ -4,10 +4,8 @@ package api_test
 
 import (
 	"bytes"
-	"encoding/json"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,35 +14,9 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/receive/frames"
 	"github.com/amrshadid/nopacs/internal/receive/header"
+	"github.com/amrshadid/nopacs/internal/testkit"
 	"github.com/amrshadid/nopacs/internal/transcode"
 )
-
-// jxlCheck is the outside check of a JPEG XL frame: the codestream
-// decoded by libjxl's djxl to a PGM, its samples against pydicom's pixels
-// of the native file it was made from, as their bit patterns in Bits
-// Stored.
-const jxlCheck = `
-import json, subprocess, sys
-import numpy as np
-import pydicom
-
-djxl, codestream, pgm, dcm = sys.argv[1:5]
-subprocess.run([djxl, codestream, pgm], check=True, capture_output=True)
-data = open(pgm, "rb").read()
-# A PGM (Netpbm) header: magic, width, height, the largest value; the
-# samples are the file's last bytes, big endian when past 255.
-magic, width, height, maxval = data.split(maxsplit=4)[:4]
-width, height, maxval = int(width), int(height), int(maxval)
-size = 2 if maxval > 255 else 1
-got = np.frombuffer(data[len(data) - width * height * size:], dtype=">u2" if size == 2 else np.uint8)
-got = got.reshape(height, width).astype(np.int64)
-ds = pydicom.dcmread(dcm)
-# The codestream holds the stored bits as unsigned samples: a signed value
-# is its bit pattern in Bits Stored.
-want = ds.pixel_array.astype(np.int64) & ((1 << ds.BitsStored) - 1)
-print(json.dumps({"magic": magic.decode(), "shape": list(got.shape), "want": list(want.shape), "maxval": maxval,
-                  "differ": int(np.count_nonzero(got != want))}))
-`
 
 // TestAJPEGXLLosslessImageIsServedDecodedAndDrawn guards an instance
 // stored in JPEG XL Lossless (PS3.5 A.4.12, 1.2.840.10008.1.2.4.110),
@@ -93,35 +65,7 @@ func TestAJPEGXLLosslessImageIsServedDecodedAndDrawn(t *testing.T) {
 	}
 	decodedImage(t, get(i+"/frames/1/rendered", "Accept", "image/png"), "image/png")
 	decodedImage(t, get(i+"/thumbnail"), "image/jpeg")
-
-	djxl, err := exec.LookPath("djxl")
-	if err != nil {
-		t.Skip("the outside check needs libjxl's djxl on the PATH")
-	}
-	py := pythonWithPillow(t)
-	work := t.TempDir()
-	codestream, dcm := filepath.Join(work, "frame.jxl"), filepath.Join(work, "native.dcm")
-	if err := os.WriteFile(codestream, stored[0].body, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(dcm, native, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	out, err := exec.Command(py, "-I", "-c", jxlCheck, djxl, codestream, filepath.Join(work, "frame.pgm"), dcm).CombinedOutput() // #nosec G204 -- the test's own script and files.
-	if err != nil {
-		t.Fatalf("the outside check: %v %s", err, out)
-	}
-	var got struct {
-		Shape, Want []int
-		Differ      int
-	}
-	if err := json.Unmarshal(out, &got); err != nil {
-		t.Fatalf("the outside check's output %q: %v", out, err)
-	}
-	t.Logf("djxl against pydicom: %s", strings.TrimSpace(string(out)))
-	if len(got.Shape) != 2 || len(got.Want) != 2 || got.Shape[0] != got.Want[0] || got.Shape[1] != got.Want[1] || got.Differ != 0 {
-		t.Errorf("djxl's decoding of the stored frame differs from pydicom's pixels of the native file: %s", out)
-	}
+	testkit.CheckJPEGXL(t, stored[0].body, native)
 }
 
 // isJPEGXL tells a JPEG XL stream by its start: a bare codestream begins
@@ -129,4 +73,112 @@ func TestAJPEGXLLosslessImageIsServedDecodedAndDrawn(t *testing.T) {
 // its signature box (ISO/IEC 18181-2 9.1).
 func isJPEGXL(b []byte) bool {
 	return bytes.HasPrefix(b, []byte{0xFF, 0x0A}) || bytes.HasPrefix(b, []byte{0, 0, 0, 0x0C, 'J', 'X', 'L', ' '})
+}
+
+// The JPEG XL syntaxes (PS3.5 A.4.12, 8.2.15).
+const (
+	jxlLossless = "1.2.840.10008.1.2.4.110"
+	jxlAny      = "1.2.840.10008.1.2.4.112"
+)
+
+// jxlFrameOf returns the bytes of the only frame of the encapsulated Part
+// 10 file, the fragments of its frame table joined.
+func jxlFrameOf(t *testing.T, file []byte) []byte {
+	t.Helper()
+	h, err := header.Read(bytes.NewReader(file), int64(len(file)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := frames.Table(h, bytes.NewReader(file))
+	if err != nil || len(table) != 1 {
+		t.Fatalf("the file's frames: %d, %v", len(table), err)
+	}
+	var out []byte
+	for _, r := range table[0] {
+		out = append(out, file[r.Offset:r.Offset+r.Length]...)
+	}
+	return out
+}
+
+// TestANativeImageIsGivenInJPEGXL guards what a DICOMweb reader asking a
+// native instance for JPEG XL is answered, for each kind of pixels: a
+// retrieve in JPEG XL Lossless (PS3.18 8.7.3.5) answers a Part 10 file in
+// that syntax with the same UIDs and no lossy flag; its frames asked as
+// image/jxl in JPEG XL Lossless and in JPEG XL (PS3.18 Table 8.7.3-2) come
+// in the syntax named, coded without loss in both (PS3.3 C.7.6.1.1.5 marks a
+// lossy coding, and none is made); libjxl's djxl decodes each codestream to
+// the samples pydicom reads from the native file. A retrieve of the whole
+// instance in JPEG XL, whose coder may lose, is 406. The kinds other than
+// signed 16-bit need pydicom's corpus and are skipped without it.
+func TestANativeImageIsGivenInJPEGXL(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []struct {
+		name, file string
+		corpus     bool
+	}{
+		{name: "signed16", file: "MR_small.dcm"},
+		{name: "unsigned16", file: "examples_overlay.dcm", corpus: true},
+		{name: "unsigned8", file: "examples_palette.dcm", corpus: true},
+		{name: "rgb8", file: "examples_rgb_color.dcm", corpus: true},
+	} {
+		t.Run(kind.name, func(t *testing.T) {
+			t.Parallel()
+			var native []byte
+			if !kind.corpus {
+				native = corpusFile(t, kind.file)
+			} else {
+				dir := os.Getenv(corpusEnv)
+				if dir == "" {
+					t.Skip(corpusEnv + " is not set; it names pydicom's public test files")
+				}
+				var err error
+				if native, err = os.ReadFile(filepath.Join(dir, kind.file)); err != nil { // #nosec G304 G703 -- a file of the public corpus the operator names.
+					t.Fatal(err)
+				}
+			}
+			f := newPlaceFixture(t)
+			receiveArchive(t, f, [][]byte{native})
+			web := serveWeb(t, f.env)
+			u := uidsOfFile(t, native)
+			get := func(rest string, headers ...string) httpAnswer {
+				return web.get(t, http.MethodGet, webPath(rest), f.lab1Reader, headers...)
+			}
+			i := instancePath(u)
+
+			whole := partsOf(t, get(i, "Accept", `multipart/related; type="application/dicom"; transfer-syntax=`+jxlLossless), "application/dicom")
+			if len(whole) != 1 {
+				t.Fatalf("the instance in JPEG XL Lossless: %d parts", len(whole))
+			}
+			syntax, err := header.ReadTransferSyntax(bytes.NewReader(whole[0].body), int64(len(whole[0].body)))
+			if err != nil || syntax != jxlLossless {
+				t.Fatalf("the instance came in %q (%v), want %s", syntax, err, jxlLossless)
+			}
+			if got := uidsOfFile(t, whole[0].body); got != u {
+				t.Errorf("the converted instance has other UIDs: %+v", got)
+			}
+			info, err := transcode.Inspect(whole[0].body)
+			if err != nil || info.Lossy {
+				t.Errorf("the converted instance is marked lossy: %+v, %v", info, err)
+			}
+			streams := map[string][]byte{"instance " + jxlLossless: jxlFrameOf(t, whole[0].body)}
+
+			for _, ts := range []string{jxlLossless, jxlAny} {
+				parts := partsOf(t, get(i+"/frames/1", "Accept", `multipart/related; type="image/jxl"; transfer-syntax=`+ts), "image/jxl")
+				if len(parts) != 1 || !isJPEGXL(parts[0].body) {
+					t.Fatalf("the frame in %s: %d parts, not a JPEG XL stream", ts, len(parts))
+				}
+				if !strings.HasSuffix(parts[0].contentType, "transfer-syntax="+ts) {
+					t.Errorf("the frame's part is %q, want transfer-syntax=%s", parts[0].contentType, ts)
+				}
+				streams["frame "+ts] = parts[0].body
+			}
+
+			if a := get(i, "Accept", `multipart/related; type="application/dicom"; transfer-syntax=`+jxlAny); a.status != http.StatusNotAcceptable {
+				t.Errorf("the instance asked in JPEG XL: status %d, want 406", a.status)
+			}
+			for name, stream := range streams {
+				t.Run(strings.ReplaceAll(name, " ", "-"), func(t *testing.T) { testkit.CheckJPEGXL(t, stream, native) })
+			}
+		})
+	}
 }
