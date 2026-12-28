@@ -99,8 +99,15 @@ func (s jobListScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		}
 		return s, cmd
 	case jobEventMsg:
+		if c.paused {
+			// Paused, the list asks nothing of the server, the stream
+			// included: the page it reads once the pause ends shows what
+			// came meanwhile, and follows again (pageMsg above).
+			s.following = false
+			return s, nil
+		}
 		follow := followJobs(c, s.id, s.tenant, msg.cursor)
-		if s.loading || c.topID != s.id || c.paused {
+		if s.loading || c.topID != s.id {
 			// Under another screen the list only keeps following; it asks for
 			// its page again when its own timer fires on top.
 			return s, follow
@@ -117,6 +124,10 @@ func (s jobListScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return s, tea.Tick(followAgainAfter, func(time.Time) tea.Msg { return followMsg{to: id} })
 	case followMsg:
 		if s.following {
+			return s, nil
+		}
+		if c.paused {
+			// The page read once the pause ends follows again.
 			return s, nil
 		}
 		s.following = true

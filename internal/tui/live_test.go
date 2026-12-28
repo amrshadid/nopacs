@@ -223,3 +223,43 @@ func TestAnIdlePauseCoversAListUnderAHelpPage(t *testing.T) {
 		t.Errorf("a paused list under the help page opened %d streams", got)
 	}
 }
+
+// TestPausedScreensOpenNoStream guards the screens that follow events with
+// a stream of their own, a tenant's status, its jobs and the installation's
+// events: while paused, an event that ends a stream opens no new one, and
+// a timer that fires reads nothing. A screen that opens one anyway waits on
+// the fake server's stream, so the test then fails by its timeout.
+func TestPausedScreensOpenNoStream(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(*fakeserver.Server)
+		keys  []string
+		title string
+		event tea.Msg
+	}{
+		{"status", addLab, []string{"1", "enter", "S"}, "Status of lab1", eventSeenMsg{cursor: "c1"}},
+		{"jobs", addLab, []string{"1", "enter", "w"}, "Jobs of lab1", jobEventMsg{cursor: "c1"}},
+		{"installation events", instSetup, []string{"7"}, "Installation events", instEventMsg{cursor: "c1", ev: &v1.Event{Type: v1.EventType_EVENT_TYPE_KEY_CHANGED}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, 100, 30, tc.setup)
+			r.key(tc.keys...)
+			r.expect(tc.title)
+			armed := armTimers(r)
+			id := r.m.top().sid()
+			r.m.c.paused = true
+			watches := r.calls("Watch")
+			r.send(deliverMsg{to: id, msg: tc.event})
+			r.send(deliverMsg{to: id, msg: tickMsg{to: id}})
+			r.send(deliverMsg{to: id, msg: followMsg{to: id}})
+			if got := r.calls("Watch") - watches; got != 0 {
+				t.Errorf("a paused %s screen opened %d streams", tc.name, got)
+			}
+			if tc.name != "jobs" && *armed == 0 {
+				// The timer is what follows on once the pause ends.
+				t.Errorf("a paused %s screen armed no timer to follow again", tc.name)
+			}
+		})
+	}
+}
