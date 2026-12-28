@@ -86,6 +86,20 @@ func (h receptionHandler) GetReception(_ context.Context, req *v1.GetReceptionRe
 		}
 	}
 	sort.SliceStable(out.Arrivals, func(i, j int) bool { return out.Arrivals[i].GetArrival() < out.Arrivals[j].GetArrival() })
+	// The count of its held files by reason, as the server answers every
+	// caller, in the order of the reason.
+	held := map[v1.QuarantineReason]int64{}
+	for _, k := range forTenant(s.arch.files, req.GetTenant()) {
+		if f := s.arch.files[k]; f.GetReception() == r.GetId() && f.GetState() == v1.QuarantineState_QUARANTINE_STATE_HELD {
+			held[f.GetReason()]++
+		}
+	}
+	for reason, n := range held {
+		out.QuarantineReasons = append(out.QuarantineReasons, &v1.ReceptionQuarantineReason{Reason: reason, Files: n})
+	}
+	sort.Slice(out.QuarantineReasons, func(i, j int) bool {
+		return out.QuarantineReasons[i].GetReason().String() < out.QuarantineReasons[j].GetReason().String()
+	})
 	return out, nil
 }
 

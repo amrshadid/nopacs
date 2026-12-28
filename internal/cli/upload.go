@@ -466,6 +466,13 @@ func heldText(w io.Writer, r *upload.Report) error {
 				}
 				first = false
 			}
+			if h.ID == "" {
+				// A count by reason, for a key that reads no record.
+				if _, err := fmt.Fprintf(w, "  %d %s: %s\n    next: %s\n", h.Files, map[bool]string{true: "file", false: "files"}[h.Files == 1], h.Words, output.Clean(h.Next)); err != nil {
+					return err
+				}
+				continue
+			}
 			line := fmt.Sprintf("  %s: %s", output.Clean(h.ID), h.Words)
 			if h.Path != "" {
 				line += " (" + output.Clean(h.Path) + ")"

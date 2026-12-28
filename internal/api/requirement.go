@@ -345,11 +345,13 @@ var rules = map[string]rule{
 	nopacsv1connect.ReceiverServiceCreateReceiverProcedure: byMessage(func(r *v1.CreateReceiverRequest) (access.Requirement, access.Request) {
 		return receiverChangeNeed(r.GetTenant(), r.GetReceiver(), nil), access.Request{Object: r.GetReceiver().GetName(), Details: requestReceiverDetails(r.GetReceiver())}
 	}),
+	// An uploader reads the stow receivers that list its key, and the handler
+	// answers it no other.
 	nopacsv1connect.ReceiverServiceGetReceiverProcedure: byMessage(func(r *v1.GetReceiverRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: r.GetName()}
+		return onTenantNamed(r.GetTenant(), master.RoleReader).OrUploader(), access.Request{Object: r.GetName()}
 	}),
 	nopacsv1connect.ReceiverServiceListReceiversProcedure: byMessage(func(r *v1.ListReceiversRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+		return onTenantNamed(r.GetTenant(), master.RoleReader).OrUploader(), access.Request{}
 	}),
 	nopacsv1connect.ReceiverServiceUpdateReceiverProcedure: byMessage(func(r *v1.UpdateReceiverRequest) (access.Requirement, access.Request) {
 		need := receiverChangeNeed(r.GetTenant(), r.GetReceiver(), r.GetUpdateMask().GetPaths())
@@ -424,15 +426,16 @@ var rules = map[string]rule{
 	// reception, and operator to look a study up by its UID. A reception's
 	// Study Instance UID is the one received, so a search by it tells
 	// whether an original value is in the archive, which a masked key is
-	// refused.
+	// refused. An uploader reads the receptions its own requests made, which
+	// the handler keeps it to.
 	nopacsv1connect.ReceptionServiceListReceptionsProcedure: byMessage(func(r *v1.ListReceptionsRequest) (access.Requirement, access.Request) {
 		if r.GetStudyInstanceUid() != "" {
 			return onTenantNamed(r.GetTenant(), master.RoleOperator).AnswersOriginals(), access.Request{Details: receptionFilterDetails(r)}
 		}
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Details: receptionFilterDetails(r)}
+		return onTenantNamed(r.GetTenant(), master.RoleReader).OrUploader(), access.Request{Details: receptionFilterDetails(r)}
 	}),
 	nopacsv1connect.ReceptionServiceGetReceptionProcedure: byMessage(func(r *v1.GetReceptionRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: r.GetId()}
+		return onTenantNamed(r.GetTenant(), master.RoleReader).OrUploader(), access.Request{Object: r.GetId()}
 	}),
 	nopacsv1connect.ReceptionServiceGetStudyIngestProcedure: byMessage(func(r *v1.GetStudyIngestRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetPatientLabel(), r.GetStudyLabel()), r.GetId())}

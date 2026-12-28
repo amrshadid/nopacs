@@ -5,6 +5,7 @@ import { Code } from "@connectrpc/connect";
 
 import type { NopacsClients } from "./core.js";
 import { NopacsError } from "./errors.js";
+import { QuarantineReason } from "./gen/nopacs/v1/quarantine_pb.js";
 import { ReceptionStep, type Reception } from "./gen/nopacs/v1/reception_pb.js";
 import { sleep } from "./retry.js";
 import type { StoreResult } from "./store.js";
@@ -31,6 +32,14 @@ const ENDED: ReadonlySet<ReceptionStep> = new Set([ReceptionStep.DONE, Reception
  */
 export type SavedStoreResult = Omit<StoreResult, "since"> & { since?: Date | string };
 
+/** How many of a reception's files are held in quarantine for one reason. */
+export interface FollowedQuarantineReason {
+  /** Why they are held. */
+  reason: QuarantineReason;
+  /** How many of the files still held give this reason. */
+  files: number;
+}
+
 /** What became of one reception of the files a store sent. */
 export interface FollowedReception {
   /** The reception's id. */
@@ -50,11 +59,16 @@ export interface FollowedReception {
   /** The files held in quarantine, not archived. */
   quarantined: number;
   /**
-   * Why a failed reception failed, in the server's words; empty otherwise. The
-   * server gives no words for quarantined files: a person with access to the
-   * quarantine reads why.
+   * Why, in one line: the server's words for a failed reception; else, for one
+   * that ended with files held, a summary of `quarantineReasons`, such as
+   * `2 files held: DIFFERENT_FILE 1, PROFILE_REFUSED 1`; else empty.
    */
   reason: string;
+  /**
+   * Why its files are held, a count for each reason, once it has ended; empty
+   * when none is held. Branch on this, not on the words of `reason`.
+   */
+  quarantineReasons: FollowedQuarantineReason[];
 }
 
 /**
@@ -94,7 +108,15 @@ export interface FollowStoreOptions {
   studyInstanceUids?: string[];
 }
 
-function followed(r: Reception): FollowedReception {
+// A line for a person; a reason a newer server adds is written as its number.
+function heldSummary(reasons: FollowedQuarantineReason[]): string {
+  const total = reasons.reduce((n, q) => n + q.files, 0);
+  if (total === 0) return "";
+  const each = reasons.map((q) => `${QuarantineReason[q.reason] ?? q.reason} ${q.files}`);
+  return `${total} ${total === 1 ? "file" : "files"} held: ${each.join(", ")}`;
+}
+
+function followed(r: Reception, held: FollowedQuarantineReason[]): FollowedReception {
   const c = r.counts;
   return {
     id: r.id,
@@ -105,7 +127,8 @@ function followed(r: Reception): FollowedReception {
     archived: Number(c?.filesArchived ?? 0n),
     duplicate: Number(c?.filesDuplicate ?? 0n),
     quarantined: Number(c?.filesQuarantined ?? 0n),
-    reason: r.failure,
+    reason: r.failure || heldSummary(held),
+    quarantineReasons: held,
   };
 }
 
@@ -116,8 +139,8 @@ function followed(r: Reception): FollowedReception {
  *
  * It reads only the receptions of the key that stored (`ListReceptions` by key
  * id and start time, and those in progress; `GetReception` for one that left
- * both lists), so a key that may only store and read its own receptions can
- * call it. A reception is taken when its study is one the answer named (see
+ * both lists or that ended with files held), so a key that may only store and
+ * read its own receptions can call it. A reception is taken when its study is one the answer named (see
  * `studyInstanceUids` for a receiver that de-identifies), and the call returns
  * once each study has a reception, the receptions have received at least as
  * many files as there are instances the server said it stored (a file sent
@@ -139,6 +162,7 @@ function followed(r: Reception): FollowedReception {
  * const result = await store({ client, tenant: "lab1", files: ["a.dcm"] });
  * for (const r of await followStore(result, { client })) {
  *   console.log(r.id, ReceptionStep[r.step], r.archived, "archived", r.reason);
+ *   for (const q of r.quarantineReasons) console.log(QuarantineReason[q.reason], q.files);
  * }
  */
 export async function followStore(result: SavedStoreResult, options: FollowStoreOptions): Promise<FollowedReception[]> {
@@ -152,6 +176,8 @@ export async function followStore(result: SavedStoreResult, options: FollowStore
   const wanted = new Set(options.studyInstanceUids ?? result.studyInstanceUids ?? []);
   const deadline = timeoutMs === 0 ? Infinity : Date.now() + timeoutMs;
   const known = new Map<string, FollowedReception>();
+  // Why an ended reception holds files, read once: an ended reception takes no more.
+  const held = new Map<string, FollowedQuarantineReason[]>();
   // Instances, not files sent: a reception counts an identical file sent twice once.
   const instances = new Set(result.stored.map((s) => s.sopInstanceUid)).size;
   // Studies are matched here, not by the server's filter, which needs a role that may search by identifier.
@@ -194,7 +220,18 @@ export async function followStore(result: SavedStoreResult, options: FollowStore
       found.set(id, answer.reception!);
     }
     const sorted = [...found.values()].sort((a, b) => Number((a.startTime?.seconds ?? 0n) - (b.startTime?.seconds ?? 0n)) || (a.startTime?.nanos ?? 0) - (b.startTime?.nanos ?? 0));
-    return sorted.map(followed);
+    const out: FollowedReception[] = [];
+    for (const r of sorted) {
+      let why = held.get(r.id);
+      if (!why && ENDED.has(r.step) && (r.counts?.filesQuarantined ?? 0n) > 0n) {
+        // Only GetReception names the reasons, and a key that may only store may call it.
+        const answer = await client.receptions.getReception({ tenant, id: r.id }, { signal });
+        why = answer.quarantineReasons.map((q) => ({ reason: q.reason, files: Number(q.files) }));
+        held.set(r.id, why);
+      }
+      out.push(followed(r, why ?? []));
+    }
+    return out;
   };
 
   let receptions: FollowedReception[] = [];

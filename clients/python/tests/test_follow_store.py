@@ -15,7 +15,7 @@ import pytest
 
 import nopacs
 from conftest import Server
-from nopacs.v1 import reception_pb2
+from nopacs.v1 import quarantine_pb2, reception_pb2
 
 CORPUS = pathlib.Path("/Users/amrshadid/Downloads/go-dicom/.vscode/refrance/pydicom-main/src/pydicom/data/test_files")
 FILES = ["CT_small.dcm", "MR_small.dcm", "rtplan.dcm"]
@@ -56,6 +56,7 @@ def archive(server):
         # The default reserve (10% free) would turn every store away as "nearly full" on a disk that is 90% used.
         cli("setting", "set", "storage.reserve", "1%")
         srv.writer, srv.other = srv.make_key("uploader"), srv.make_key("uploader2")
+        srv.uploader = srv.make_key("uploader3")
         for tenant in (RAW, HIDDEN):
             cli("tenant", "create", tenant)
             cli("storage", "add", tenant, "main", "--type", "dir", "--root", "fast", "--path", tenant)
@@ -65,7 +66,8 @@ def archive(server):
         doc.write_text(json.dumps({"bases": ["annex-e/basic:2026d"]}))
         cli("grant", "set", srv.key.split("_")[1], "--role", "admin", "--tenant", HIDDEN)
         cli("profile", "create", HIDDEN, "basic", "--document", str(doc), "--note", "the basic profile")
-        for tenant, how in ((RAW, ["--as-received"]), (HIDDEN, ["--profile", "basic@1"])):
+        cli("grant", "set", srv.uploader.split("_")[1], "--role", "uploader", "--tenant", HIDDEN)
+        for tenant, how in ((RAW, ["--as-received"]), (HIDDEN, ["--profile", "basic@1", "--allow-key", srv.uploader.split("_")[1]])):
             cli("receiver", "create", tenant, "web", "--type", "stow", "--storage", "main", *how,
                 "--allow-key", srv.writer.split("_")[1], "--allow-key", srv.other.split("_")[1],
                 "--quiet-period", "5s", "--enabled")
@@ -110,13 +112,18 @@ def test_a_receiver_that_deidentifies_is_followed_by_the_keys_own_receptions_onl
 
 
 def test_files_held_by_a_reception_are_counted_as_quarantined(archive):
-    """A file whose pixels may carry text is taken and then held: its reception ends quarantined."""
-    with client_of(archive, archive.writer) as writer:
+    """A file whose pixels may carry text is taken and then held: its reception ends quarantined,
+    and a key that may only store is told the reason and its count."""
+    with client_of(archive, archive.uploader) as writer:
         sent = writer.store(HIDDEN, [CORPUS / "examples_rgb_color.dcm"])
         assert sent.stored_count == 1
         (held,) = writer.follow_store(sent, timeout=60)
         assert held.step == reception_pb2.RECEPTION_STEP_QUARANTINED
         assert (held.received, held.archived, held.quarantined) == (1, 0, 1)
+        (why,) = held.quarantine_reasons
+        assert why.files == 1 and why.reason != quarantine_pb2.QUARANTINE_REASON_UNSPECIFIED
+        name = quarantine_pb2.QuarantineReason.Name(why.reason).removeprefix("QUARANTINE_REASON_")
+        assert held.reason == f"1 file held: {name} 1"
 
 
 def test_a_file_sent_twice_in_one_store_does_not_hold_the_follow_open(archive):

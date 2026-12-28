@@ -130,7 +130,7 @@ func (a Actor) Validate() error {
 		return err
 	}
 	if a.role != "" && !a.role.Valid() {
-		return invalid("a role is reader, writer, operator or admin")
+		return invalid("a role is reader, writer, operator, admin or uploader")
 	}
 	if a.clock == nil {
 		return invalid("an acting key has a clock to judge its expiry by")
@@ -213,7 +213,7 @@ func (a Actor) Judge(found bool, revoked, suspended, expires time.Time, role Rol
 		reason = RefusedSuspended
 	case !expires.IsZero() && !a.clock().Before(expires):
 		reason = RefusedExpired
-	case a.role != "" && !role.Includes(a.role):
+	case a.role != "" && !role.Meets(a.role):
 		return fault.Wrap(fault.Denied, &Refusal{Reason: RefusedNoRole}, messageNoRole)
 	default:
 		return nil
@@ -221,7 +221,21 @@ func (a Actor) Judge(found bool, revoked, suspended, expires time.Time, role Rol
 	return fault.Wrap(fault.Unauthenticated, &Refusal{Reason: reason}, messageKeyNoGood)
 }
 
-// rank orders the roles: each includes the ones before it.
+// Meets reports whether a key holding r may still act as an actor that
+// needs need: by the ladder (Includes), or, for an actor acting as an uploader,
+// only while the key is still an uploader. An uploader's grant changed to any
+// other role, or removed, ends what it was doing as an uploader, so a role it
+// never had is never the ground of a change it makes.
+func (r Role) Meets(need Role) bool {
+	if need == RoleUploader {
+		return r == RoleUploader
+	}
+	return r.Includes(need)
+}
+
+// rank orders the roles of the ladder: each includes the ones before it.
+// RoleUploader is not on it and ranks 0, as an unknown role does, so it
+// includes nothing and nothing includes it.
 func (r Role) rank() int {
 	switch r {
 	case RoleReader:
@@ -238,7 +252,8 @@ func (r Role) rank() int {
 
 // Includes reports whether r allows what need allows: each role includes the
 // ones before it (reader, writer, operator, admin). No role includes an
-// unknown one, and the empty role includes nothing.
+// unknown one or RoleUploader, RoleUploader includes none, and the empty role
+// includes nothing.
 func (r Role) Includes(need Role) bool {
 	n := need.rank()
 	return n > 0 && r.rank() >= n

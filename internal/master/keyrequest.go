@@ -281,7 +281,10 @@ func (r KeyRequest) Validate() error {
 	if err := ValidateID("tenant id", r.TenantID); err != nil {
 		return err
 	}
-	if !r.Role.Valid() || r.Role == RoleAdmin {
+	if !r.Role.Valid() || r.Role == RoleAdmin || r.Role == RoleUploader {
+		// An uploader's key is made by an administrator for a system, never
+		// asked for by a person: the request's approval lowers a role along
+		// the ladder, which an uploader is not on.
 		return invalid("a requested role is reader, writer or operator")
 	}
 	if err := validateText("justification", r.Justification, 0, MaxJustificationLength); err != nil {
@@ -432,7 +435,7 @@ func (a KeyApproval) Validate() error {
 			return err
 		}
 	}
-	if a.Role != "" && (!a.Role.Valid() || a.Role == RoleAdmin) {
+	if a.Role != "" && (!a.Role.Valid() || a.Role == RoleAdmin || a.Role == RoleUploader) {
 		return invalid("an approved role is reader, writer or operator")
 	}
 	if err := ValidateTime("decision time", a.Now); err != nil {

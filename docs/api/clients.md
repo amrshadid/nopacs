@@ -58,7 +58,8 @@ and the words of an error's `reason` as constants. In TypeScript these are on
 
 `store` sends DICOM files to a tenant's [STOW-RS](dicomweb.md) service, the way
 [`nopacs upload`](../use/uploading.md) does. You need a STOW-RS receiver of the
-tenant that lists your key, and the key needs the writer role or more. The helper
+tenant that lists your key, and the key needs the writer role or more, or the
+uploader role, a key that can only upload. The helper
 reads each file only as its request is sent, keeps each request to 500 files and
 256 MiB (you can change both; a larger file goes alone), waits out a `429` or `503`
 for as long as its `Retry-After` asks, and answers, for each instance, whether the

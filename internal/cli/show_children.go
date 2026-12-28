@@ -142,10 +142,10 @@ func rolesOf(ctx context.Context, c *client.Client, cmd *cobra.Command, tenant s
 	r := callerRoles{local: res.GetPrincipal().GetLocalOperator() != nil}
 	for _, g := range res.GetPrincipal().GetGrants() {
 		if g.GetScope().GetInstallation() != nil {
-			r.installation = max(r.installation, g.GetRole())
-			r.on = max(r.on, g.GetRole())
+			r.installation = max(r.installation, output.Ladder(g.GetRole()))
+			r.on = max(r.on, output.Ladder(g.GetRole()))
 		} else if g.GetScope().GetTenant() == tenant {
-			r.on = max(r.on, g.GetRole())
+			r.on = max(r.on, output.Ladder(g.GetRole()))
 		}
 	}
 	return r

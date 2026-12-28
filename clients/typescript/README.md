@@ -250,9 +250,12 @@ guide shows the same lines.
     says what became of the files a `store` call sent: it follows their
     receptions until each is `DONE` (archived), `QUARANTINED` or `FAILED`, and
     resolves to `{ id, receiver, studyInstanceUid, step, received, archived,
-    duplicate, quarantined, reason }` for each, oldest first. It reads only the
-    receptions of the key that stored. `reason` is given for a failed reception;
-    the server gives none for quarantined files. After `timeoutMs` (15 minutes;
+    duplicate, quarantined, reason, quarantineReasons }` for each, oldest first.
+    It reads only the receptions of the key that stored. For held files
+    `quarantineReasons` is `[{ reason, files }]`, a `QuarantineReason` and how
+    many files give it, and `reason` sums them up in one line
+    (`2 files held: DIFFERENT_FILE 1, PROFILE_REFUSED 1`); for a failed
+    reception `reason` is the server's words. After `timeoutMs` (15 minutes;
     0 for no limit) it throws a `FollowTimeoutError`, a `NopacsError` with
     `Code.DeadlineExceeded` that names the receptions still open and holds them
     in `receptions`. A receiver that de-identifies names no study in its answer,
@@ -280,6 +283,7 @@ guide shows the same lines.
     ```ts
     for (const r of await followStore(result, { client })) {
       console.log(r.id, ReceptionStep[r.step], r.archived, "archived", r.quarantined, "quarantined", r.reason);
+      for (const q of r.quarantineReasons) console.log(QuarantineReason[q.reason], q.files);
     }
     ```
   - `fetchPackage(link, dest, { nodeOptions?, timeoutMs?, signal?, maxBytes?, pieceBytes? })`

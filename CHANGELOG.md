@@ -70,6 +70,20 @@ All notable changes to nopacs are written here. The form is
   process or after a restart: `StoreResult.to_dict()` and `from_dict()` in
   Python, `JSON.stringify` and `JSON.parse` in TypeScript, with the same
   field names, so either client follows what the other saved.
+  For files held in quarantine they give each reason with its count of
+  files (`quarantineReasons` / `quarantine_reasons`) and a one-line
+  `reason`, also to a key with the uploader role.
+- An uploader role on a tenant: a key that can only upload. It stores over
+  STOW-RS through the receivers that list it, reads only those receivers
+  (with their health) and the receptions its own requests made (also those
+  of the keys it was rotated from), and is refused everything else; its
+  store answer carries no Retrieve URL. A system that only sends files in no
+  longer needs a key that can read the archive. A 1.0 command line shows an
+  uploader key the screens of an admin (the server still refuses every
+  call): use the 1.1 one with such a key.
+- `GetReception` answers `quarantine_reasons`: how many of the reception's
+  files are held, by reason, with no identifier or value from a file.
+  `nopacs upload` uses it for a key that may not read the quarantine.
 
 ### Fixed
 

@@ -89,7 +89,8 @@ A repeated delete whose first answer was lost can come back "already deleted"
 ## Keys and what a key may do
 
 A key holds grants, and a grant is a role on one tenant or on the installation:
-reader, writer, operator or admin. The server checks it on every call. Ask the
+reader, writer, operator or admin, or on a tenant uploader, a key that can only
+upload. The server checks it on every call. Ask the
 server what yours holds:
 
 ```ts
@@ -318,9 +319,12 @@ try {
 
 - It reads only the receptions of the key that stored, so it needs no access to
   the archive's studies. A `signal` cancels it.
-- `reason` says why a reception failed. The server gives no words for quarantined
-  files: a person with access to the quarantine reads why
-  ([quarantine](../use/receiving.md)).
+- For files held in quarantine, `quarantineReasons` gives each reason with how
+  many files have it, and `reason` sums them up in one line
+  (`2 files held: DIFFERENT_FILE 1, PROFILE_REFUSED 1`). It names no file; a
+  person with access to the quarantine sees which
+  ([quarantine](../use/receiving.md)). Branch on `quarantineReasons`, not on the
+  words. For a failed reception `reason` is the server's words.
 - The files stay stored when the time limit passes (15 minutes unless
   `timeoutMs` says): call `followStore` again with the same result.
 - A receiver that de-identifies names no study in its answer, so every reception

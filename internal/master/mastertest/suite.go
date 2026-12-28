@@ -48,6 +48,7 @@ func Run(t *testing.T, open Open) {
 		{"MarkKeyUsedConcurrent", testMarkKeyUsedConcurrent},
 		{"Grants", testGrants},
 		{"TenantAdminGrants", testTenantAdminGrants},
+		{"UploaderGrant", testUploaderGrant},
 		{"GrantsListed", testGrantsListed},
 		{"SetGrantRace", testSetGrantRace},
 		{"Settings", testSettings},

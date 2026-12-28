@@ -32,7 +32,7 @@ func (a *Access) CreateKey(ctx context.Context, d Decision, holder string, exp E
 // made with its grants, written with it in one transaction, so a key never
 // exists without the roles it was made with (master.Store.CreateKeyWithGrants);
 // a refusal of any grant makes no key. Each grant is judged as SetGrant
-// judges it: writer is not a role on the installation, a tenant that does
+// judges it: writer and uploader are not roles on the installation, a tenant that does
 // not exist is NotFound, and a masked caller gives no admin role, since who
 // holds admin is a person's decision. The entry names the grants in its
 // details (detailGrants). The result's Grants are those made, by name.
@@ -81,10 +81,10 @@ func (a *Access) createKey(ctx context.Context, d Decision, holder string, exp E
 	}
 	for _, g := range grants {
 		if !g.Role.Valid() {
-			return CreatedKey{}, a.failAfter(entry, fault.New(fault.Invalid, "a role is reader, writer, operator or admin"))
+			return CreatedKey{}, a.failAfter(entry, fault.New(fault.Invalid, "a role is reader, writer, operator, admin or uploader"))
 		}
-		if g.Role == master.RoleWriter && g.Scope.IsInstallation() {
-			return CreatedKey{}, a.failAfter(entry, fault.New(fault.Invalid, "writer is not a role on the installation"))
+		if g.Role.TenantOnly() && g.Scope.IsInstallation() {
+			return CreatedKey{}, a.failAfter(entry, fault.New(fault.Invalid, string(g.Role)+" is not a role on the installation"))
 		}
 		if d.principal.Masked() && g.Role == master.RoleAdmin {
 			// Who holds admin is a person's decision, as for SetGrant.

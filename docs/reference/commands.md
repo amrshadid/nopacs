@@ -879,7 +879,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_grants`.
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--installation` | bool |  | the installation itself the role acts on, not a tenant |
-| `--role` | string |  | the role to give: reader, writer, operator or admin; what each allows is in nopacs help roles (required) |
+| `--role` | string |  | the role to give: reader, writer, operator, admin or uploader (on a tenant only); what each allows is in nopacs help roles (required) |
 | `--tenant` | string |  | the tenant the role acts on |
 
 #### `nopacs grant unset`
@@ -1236,7 +1236,7 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers a secret);
 | `--network` | stringArray |  | a network the key may be used from, such as 10.0.0.0/8 or 192.0.2.7; give it once per network (default: every network) |
 | `--no-expiry` | bool |  | make a key that never expires (admin on the installation only) |
 | `--out` | string |  | save the key in this new file, readable only by you, instead of printing it; a file already there is refused |
-| `--role` | stringArray |  | a role the key is made with: reader, writer, operator or admin (what each allows: nopacs help roles); repeat for more grants |
+| `--role` | stringArray |  | a role the key is made with: reader, writer, operator, admin or uploader (what each allows: nopacs help roles); repeat for more grants |
 | `--tenant` | stringArray |  | the tenant of the --role at the same place (default: the selected context's tenant for every role) |
 
 #### `nopacs key extend`

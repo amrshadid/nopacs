@@ -88,6 +88,32 @@ func testReceivedFiles(e *penv) {
 			e.Errorf("ListReceptions by key id %s listed %d, want %d", id, len(list), want)
 		}
 	}
+	// AnyKeyID keeps a reception that any one of the ids brought, a whole
+	// id only, and narrows a KeyID filter rather than widening it.
+	for name, c := range map[string]struct {
+		f    tenant.ReceptionFilter
+		want int
+	}{
+		"one of two":            {tenant.ReceptionFilter{AnyKeyID: []string{"nope", "late"}}, 1},
+		"none of them":          {tenant.ReceptionFilter{AnyKeyID: []string{"keyB2", "k0", "k_1"}}, 0},
+		"with a key id of them": {tenant.ReceptionFilter{KeyID: "k01", AnyKeyID: []string{"late"}}, 1},
+		"with a key id not one": {tenant.ReceptionFilter{KeyID: "keyB2", AnyKeyID: []string{"late"}}, 0},
+	} {
+		c.f.Receiver, c.f.Since = "a", at(0)
+		list, _, err := e.p.ListReceptions(e.ctx, c.f, master.Page{Limit: 10})
+		e.ok("ListReceptions by any key id, "+name, err)
+		if len(list) != c.want {
+			e.Errorf("ListReceptions by any key id, %s: listed %d, want %d", name, len(list), c.want)
+		}
+	}
+	many := make([]string, tenant.MaxAnyKeyIDs+1)
+	for i := range many {
+		many[i] = fmt.Sprintf("m%02d", i)
+	}
+	_, _, err = e.p.ListReceptions(e.ctx, tenant.ReceptionFilter{AnyKeyID: many}, master.Page{Limit: 10})
+	e.wantKind("ListReceptions by too many key ids", err, fault.Invalid)
+	_, _, err = e.p.ListReceptions(e.ctx, tenant.ReceptionFilter{AnyKeyID: []string{"late", "a key"}}, master.Page{Limit: 10})
+	e.wantKind("ListReceptions by any key id with a space", err, fault.Invalid)
 	_, _, err = e.p.ListReceptions(e.ctx, tenant.ReceptionFilter{KeyID: "a key"}, master.Page{Limit: 10})
 	e.wantKind("ListReceptions by a key id with a space", err, fault.Invalid)
 	bad := file(r, 1, 200)
@@ -394,6 +420,48 @@ func testQuarantineReject(e *penv) {
 	e.wantPrecondition("RejectQuarantined of a released file", err)
 	_, err = e.p.RejectQuarantined(e.ctx, q.ID, " ", at(60), e.audit(), nil)
 	e.wantKind("RejectQuarantined with a reason of spaces", err, fault.Invalid)
+}
+
+// testQuarantineReasons guards the count of a reception's held files by
+// reason: only files held now, of that reception, each reason once in the
+// order of its word; a file released or rejected leaves its count; a
+// reception with none held, or not there, answers none.
+func testQuarantineReasons(e *penv) {
+	e.createReceiver("a", "store", 11112)
+	r := e.openReception("a", 1, at(1))
+	other := e.openReception("a", 2, at(1))
+	large := func(receptionID string) tenant.QuarantinedFile {
+		return tenant.QuarantinedFile{ID: e.id("q"), Reason: tenant.QuarantineTooLarge, Details: map[string]string{"limit": "4096"},
+			Receiver: "a", ReceptionID: receptionID, Size: 8192, StudyUID: uidOf(1, 1), Quarantined: at(2)}
+	}
+	lone := e.heldFile("a", 10, 3)
+	first, second := e.differentFile("a", r.ID, 4), e.differentFile("a", r.ID, 5)
+	big := large(r.ID)
+	big.StudyUID = r.StudyUID
+	elsewhere := large(other.ID)
+	elsewhere.StudyUID = other.StudyUID
+	_, err := e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{lone, first, second, big, elsewhere}, nil)
+	e.ok("HoldFiles", err)
+	got, err := e.p.QuarantineReasons(e.ctx, r.ID)
+	e.ok("QuarantineReasons", err)
+	want := []tenant.ReasonCount{{Reason: tenant.QuarantineDifferentFile, Files: 2}, {Reason: tenant.QuarantineTooLarge, Files: 1}}
+	if !reflect.DeepEqual(got, want) {
+		e.Errorf("QuarantineReasons = %+v, want %+v", got, want)
+	}
+	_, err = e.p.RejectQuarantined(e.ctx, first.ID, "not wanted", at(10), e.audit(), nil)
+	e.ok("RejectQuarantined", err)
+	got, _ = e.p.QuarantineReasons(e.ctx, r.ID)
+	want[0].Files = 1
+	if !reflect.DeepEqual(got, want) {
+		e.Errorf("after a rejection: %+v, want %+v", got, want)
+	}
+	for _, id := range []string{e.openReception("a", 3, at(1)).ID, "missing"} {
+		got, err := e.p.QuarantineReasons(e.ctx, id)
+		e.ok("QuarantineReasons of "+id, err)
+		if len(got) != 0 {
+			e.Errorf("QuarantineReasons of %s = %+v, want none", id, got)
+		}
+	}
 }
 
 // testQuarantineTotals guards the running totals: after every change, held,

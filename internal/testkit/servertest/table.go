@@ -246,8 +246,8 @@ func Contract() Table {
 
 		// ReceiverService: the same lines.
 		nopacsv1connect.ReceiverServiceCreateReceiverProcedure:     onTenant(func() *nopacsv1.CreateReceiverRequest { return &nopacsv1.CreateReceiverRequest{} }, master.RoleAdmin),
-		nopacsv1connect.ReceiverServiceGetReceiverProcedure:        onTenant(func() *nopacsv1.GetReceiverRequest { return &nopacsv1.GetReceiverRequest{} }, master.RoleReader),
-		nopacsv1connect.ReceiverServiceListReceiversProcedure:      onTenant(func() *nopacsv1.ListReceiversRequest { return &nopacsv1.ListReceiversRequest{} }, master.RoleReader),
+		nopacsv1connect.ReceiverServiceGetReceiverProcedure:        onTenantOrUploader(func() *nopacsv1.GetReceiverRequest { return &nopacsv1.GetReceiverRequest{} }, master.RoleReader),
+		nopacsv1connect.ReceiverServiceListReceiversProcedure:      onTenantOrUploader(func() *nopacsv1.ListReceiversRequest { return &nopacsv1.ListReceiversRequest{} }, master.RoleReader),
 		nopacsv1connect.ReceiverServiceUpdateReceiverProcedure:     onTenant(func() *nopacsv1.UpdateReceiverRequest { return &nopacsv1.UpdateReceiverRequest{} }, master.RoleAdmin),
 		nopacsv1connect.ReceiverServiceTryReceiverProfileProcedure: onTenant(func() *nopacsv1.TryReceiverProfileRequest { return &nopacsv1.TryReceiverProfileRequest{} }, master.RoleAdmin),
 		nopacsv1connect.ReceiverServiceDeleteReceiverProcedure:     onTenant(func() *nopacsv1.DeleteReceiverRequest { return &nopacsv1.DeleteReceiverRequest{} }, master.RoleAdmin),
@@ -278,10 +278,13 @@ func Contract() Table {
 		nopacsv1connect.ReceptionServiceListReceptionsProcedure: byMessage(
 			func() *nopacsv1.ListReceptionsRequest { return &nopacsv1.ListReceptionsRequest{} },
 			func(m *nopacsv1.ListReceptionsRequest) access.Requirement {
-				return tenantRole(m.GetTenant(), master.RoleReader, m.GetStudyInstanceUid() != "")
+				if m.GetStudyInstanceUid() != "" {
+					return tenantRole(m.GetTenant(), master.RoleReader, true)
+				}
+				return tenantRole(m.GetTenant(), master.RoleReader, false).OrUploader()
 			},
 		),
-		nopacsv1connect.ReceptionServiceGetReceptionProcedure:     onTenant(func() *nopacsv1.GetReceptionRequest { return &nopacsv1.GetReceptionRequest{} }, master.RoleReader),
+		nopacsv1connect.ReceptionServiceGetReceptionProcedure:     onTenantOrUploader(func() *nopacsv1.GetReceptionRequest { return &nopacsv1.GetReceptionRequest{} }, master.RoleReader),
 		nopacsv1connect.ReceptionServiceGetStudyIngestProcedure:   onTenant(func() *nopacsv1.GetStudyIngestRequest { return &nopacsv1.GetStudyIngestRequest{} }, master.RoleReader),
 		nopacsv1connect.ReceptionServiceRetryReceptionProcedure:   onTenant(func() *nopacsv1.RetryReceptionRequest { return &nopacsv1.RetryReceptionRequest{} }, master.RoleOperator),
 		nopacsv1connect.ReceptionServiceDiscardReceptionProcedure: onTenant(func() *nopacsv1.DiscardReceptionRequest { return &nopacsv1.DiscardReceptionRequest{} }, master.RoleOperator),
@@ -592,6 +595,13 @@ type tenanted interface {
 // names by its field "tenant".
 func onTenant[M tenanted](newMsg func() M, role master.Role) Entry {
 	return byMessage(newMsg, func(m M) access.Requirement { return tenantRole(m.GetTenant(), role, false) })
+}
+
+// onTenantOrUploader is onTenant whose requirement on a named tenant is met
+// also by a key that holds the uploader role there (Requirement.OrUploader):
+// the few reads such a key is let through to, answered only what is its own.
+func onTenantOrUploader[M tenanted](newMsg func() M, role master.Role) Entry {
+	return byMessage(newMsg, func(m M) access.Requirement { return tenantRole(m.GetTenant(), role, false).OrUploader() })
 }
 
 // webhookRead is the entry of a read of webhooks: "reader on the tenant;

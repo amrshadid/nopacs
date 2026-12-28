@@ -327,8 +327,8 @@ ReceiverService adds, reads, changes and removes a tenant's receivers.
 | Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
 |---|---|---|---|---|
 | `CreateReceiver` | `/nopacs.v1.ReceiverService/CreateReceiver` | no | admin on the tenant | CreateReceiver adds a receiver to a tenant. |
-| `GetReceiver` | `/nopacs.v1.ReceiverService/GetReceiver` | no | reader on the tenant | GetReceiver answers one receiver of a tenant, with its health now. |
-| `ListReceivers` | `/nopacs.v1.ReceiverService/ListReceivers` | no | reader on the tenant | ListReceivers answers the receivers of a tenant, ordered by name, each with its health now. |
+| `GetReceiver` | `/nopacs.v1.ReceiverService/GetReceiver` | no | reader on the tenant, or uploader on the tenant for a stow receiver that lists its key | GetReceiver answers one receiver of a tenant, with its health now. |
+| `ListReceivers` | `/nopacs.v1.ReceiverService/ListReceivers` | no | reader on the tenant, or uploader on the tenant for the stow receivers that list its key | ListReceivers answers the receivers of a tenant, ordered by name, each with its health now. |
 | `UpdateReceiver` | `/nopacs.v1.ReceiverService/UpdateReceiver` | no | admin on the tenant | UpdateReceiver changes some fields of a receiver: those its update_mask names, and no other. |
 | `DeleteReceiver` | `/nopacs.v1.ReceiverService/DeleteReceiver` | no | admin on the tenant | DeleteReceiver stops a receiver and removes its configuration. |
 | `TryReceiverProfile` | `/nopacs.v1.ReceiverService/TryReceiverProfile` | no | admin on the tenant, never a masked key: what the archive's files say is a person's choice | TryReceiverProfile tries a profile version over what a receiver last received (change control), before the receiver is pointed at it. |
@@ -341,8 +341,8 @@ ReceptionService reads a tenant's receptions, and settles those that failed.
 
 | Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
 |---|---|---|---|---|
-| `ListReceptions` | `/nopacs.v1.ReceptionService/ListReceptions` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListReceptions answers a tenant's receptions, newest first by the time of their first file, filtered by receiver, study, step and time. |
-| `GetReception` | `/nopacs.v1.ReceptionService/GetReception` | no | reader on the tenant | GetReception answers one reception, with the series it archived into and the other arrivals of its study. |
+| `ListReceptions` | `/nopacs.v1.ReceptionService/ListReceptions` | no | reader on the tenant, or uploader on the tenant for the receptions its key's requests made; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListReceptions answers a tenant's receptions, newest first by the time of their first file, filtered by receiver, study, step and time. |
+| `GetReception` | `/nopacs.v1.ReceptionService/GetReception` | no | reader on the tenant, or uploader on the tenant for a reception its key's requests made | GetReception answers one reception, with the series it archived into and the other arrivals of its study. |
 | `GetStudyIngest` | `/nopacs.v1.ReceptionService/GetStudyIngest` | no | reader on the tenant | GetStudyIngest answers every arrival of a study, the earliest first, each with its step, its counts and what it brought. |
 | `RetryReception` | `/nopacs.v1.ReceptionService/RetryReception` | no | operator on the tenant | RetryReception runs a failed reception's files again, once its cause is mended (a storage that answers again, say). |
 | `DiscardReception` | `/nopacs.v1.ReceptionService/DiscardReception` | no | operator on the tenant | DiscardReception removes a failed reception's files that were not archived from the server's incoming area, for good, with a reason that must be given. |

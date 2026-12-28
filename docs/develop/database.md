@@ -76,7 +76,7 @@ erDiagram
         text key_id PK, FK
         text scope PK "empty for the installation, else the tenant id"
         text tenant_id FK "null for the installation"
-        text role "reader, writer, operator, admin"
+        text role "reader, writer, operator, admin, uploader"
     }
     settings {
         text name PK

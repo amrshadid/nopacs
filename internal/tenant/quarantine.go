@@ -161,6 +161,15 @@ func (r QuarantineReason) Valid() bool {
 	return ok
 }
 
+// ReasonCount is how many held records give one reason
+// (Pipeline.QuarantineReasons).
+type ReasonCount struct {
+	// Reason is the reason, as a store keeps it.
+	Reason QuarantineReason
+	// Files counts the records still held that give it.
+	Files int64
+}
+
 // QuarantineState is what has been decided about a quarantined file.
 type QuarantineState string
 

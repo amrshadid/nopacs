@@ -9,7 +9,8 @@ Each tenant serves a DICOMweb (PS3.18) service under
 and the URI service (WADO-URI) at `https://host:port/tenants/<tenant>/wado`.
 It uses the same keys, roles and audit as the rest of the API: a key needs the **reader** role on the
 tenant to search and retrieve, and a **STOW-RS** receiver that lists the key (and the
-key must hold writer or more) to store.
+key must hold writer or more, or the uploader role, a key that can only upload:
+[security](../concepts/security.md#a-key-that-can-only-upload)) to store.
 
 | What | Request | Standard |
 |---|---|---|
@@ -60,7 +61,9 @@ for (const study of await res.json()) console.log(study["0020000D"].Value[0]);
 ```
 
 The same header works for retrieving (`GET .../studies/<uid>`) and, with a
-writer key a STOW-RS receiver lists, for storing. A search that matches nothing
+writer's or an uploader's key a STOW-RS receiver lists, for storing. An
+uploader's store answer has no Retrieve URL (0008,1190): it names each file
+stored by its SOP Instance UID, and still marks one already there. A search that matches nothing
 answers `200` with `[]`, never `204` (PS3.18, CP-2473).
 
 ## When a store is turned away

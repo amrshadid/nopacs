@@ -130,6 +130,11 @@ const (
 	// monitorWatch: monitorScope, and admin on the installation, whatever
 	// scope the request names, when it asks for the installation's feed.
 	monitorWatch
+	// tenantReaderOrUploader: reader on the tenant the request names, met
+	// also by the uploader role there (Requirement.OrUploader); reader on
+	// the installation with no tenant, which no uploader meets; operator on
+	// the tenant alone when the request sets a field operatorWhen names.
+	tenantReaderOrUploader
 )
 
 // rolePhrases is every Role line the contract has, with the shape it
@@ -160,18 +165,22 @@ var rolePhrases = map[string]roleShape{
 	"operator on the tenant, never a masked key: a person decides how much of the archive goes at once, and where.": tenantOperator,
 	"admin on the tenant.":  tenantAdmin,
 	"writer on the tenant.": tenantWriter,
-	"reader on the tenant; with no tenant, admin on the installation.":                                                                                                                  tenantReaderOrInstallationAdmin,
-	"reader on the tenant asked for; operator on the installation for every tenant; admin on the installation for the installation's feed.":                                             monitorWatch,
-	"admin on the tenant, never a masked key: a person decides how much of the archive goes at once.":                                                                                   tenantAdmin,
-	"admin on the tenant, never a masked key: what the archive's files say is a person's choice.":                                                                                       tenantAdmin,
-	"admin on the tenant, never a masked key: where archived data is filed is a person's choice.":                                                                                       tenantAdmin,
-	"admin on the tenant, never a masked key: whether data a delete took may arrive again is a person's choice.":                                                                        tenantAdmin,
-	"admin on the tenant, and writer on the target tenant, never a masked key: where archived data goes is a person's choice.":                                                          tenantAdmin,
-	"reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data.": tenantReaderOrOperator,
-	"reader on the tenant; operator on the tenant to filter by a UID, since looking a file up by an identifier the caller already holds is a search for a person's data.":               tenantReaderOrOperator,
-	"reader on the tenant; operator on the tenant with include_header, since the header holds what the sender sent, identifying data included.":                                         tenantReaderOrOperator,
-	"reader on the tenant asked for; operator on the installation for every tenant.":                                                                                                    monitorScope,
-	"operator on the tenant; admin on the tenant to name a profile version, since a version decides what leaves a file, as a receiver's does.":                                          tenantOperatorOrAdmin,
+	"reader on the tenant; with no tenant, admin on the installation.":                                                                                                                                                                                        tenantReaderOrInstallationAdmin,
+	"reader on the tenant asked for; operator on the installation for every tenant; admin on the installation for the installation's feed.":                                                                                                                   monitorWatch,
+	"admin on the tenant, never a masked key: a person decides how much of the archive goes at once.":                                                                                                                                                         tenantAdmin,
+	"admin on the tenant, never a masked key: what the archive's files say is a person's choice.":                                                                                                                                                             tenantAdmin,
+	"admin on the tenant, never a masked key: where archived data is filed is a person's choice.":                                                                                                                                                             tenantAdmin,
+	"admin on the tenant, never a masked key: whether data a delete took may arrive again is a person's choice.":                                                                                                                                              tenantAdmin,
+	"admin on the tenant, and writer on the target tenant, never a masked key: where archived data goes is a person's choice.":                                                                                                                                tenantAdmin,
+	"reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data.":                                                                       tenantReaderOrOperator,
+	"reader on the tenant, or uploader on the tenant for a stow receiver that lists its key.":                                                                                                                                                                 tenantReaderOrUploader,
+	"reader on the tenant, or uploader on the tenant for the stow receivers that list its key.":                                                                                                                                                               tenantReaderOrUploader,
+	"reader on the tenant, or uploader on the tenant for a reception its key's requests made.":                                                                                                                                                                tenantReaderOrUploader,
+	"reader on the tenant, or uploader on the tenant for the receptions its key's requests made; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data.": tenantReaderOrUploader,
+	"reader on the tenant; operator on the tenant to filter by a UID, since looking a file up by an identifier the caller already holds is a search for a person's data.":                                                                                     tenantReaderOrOperator,
+	"reader on the tenant; operator on the tenant with include_header, since the header holds what the sender sent, identifying data included.":                                                                                                               tenantReaderOrOperator,
+	"reader on the tenant asked for; operator on the installation for every tenant.":                                                                                                                                                                          monitorScope,
+	"operator on the tenant; admin on the tenant to name a profile version, since a version decides what leaves a file, as a receiver's does.":                                                                                                                tenantOperatorOrAdmin,
 	// The table asks operator, or admin with a profile; the release
 	// undefaced is refused to all but the installation's admin by the
 	// service itself, before anything is released (the undefaced release
@@ -192,9 +201,10 @@ var adminWhen = map[string]string{
 // operatorWhen names, for each Role line of the shape tenantReaderOrOperator,
 // the fields of the request whose presence needs operator.
 var operatorWhen = map[string][]string{
-	"reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data.": {"study_instance_uid"},
-	"reader on the tenant; operator on the tenant to filter by a UID, since looking a file up by an identifier the caller already holds is a search for a person's data.":               {"study_instance_uid", "sop_instance_uid"},
-	"reader on the tenant; operator on the tenant with include_header, since the header holds what the sender sent, identifying data included.":                                         {"include_header"},
+	"reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data.":                                                                       {"study_instance_uid"},
+	"reader on the tenant; operator on the tenant to filter by a UID, since looking a file up by an identifier the caller already holds is a search for a person's data.":                                                                                     {"study_instance_uid", "sop_instance_uid"},
+	"reader on the tenant; operator on the tenant with include_header, since the header holds what the sender sent, identifying data included.":                                                                                                               {"include_header"},
+	"reader on the tenant, or uploader on the tenant for the receptions its key's requests made; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data.": {"study_instance_uid"},
 }
 
 // originalsWhen names, for each method whose answer can hold a value not in
@@ -684,6 +694,22 @@ func TestRequirementsFollowTheRoleLines(t *testing.T) {
 				t.Fatalf("%s: the table does not read the request", proc)
 			}
 			checkTenantRole(t, proc, need, msg, role)
+			for _, f := range operatorWhen[text] {
+				checkTenantRole(t, proc+" with "+f, need, withField(t, msg, f, "2.25.1"), master.RoleOperator)
+			}
+		case tenantReaderOrUploader:
+			if msg == nil {
+				t.Fatalf("%s: the table does not read the request", proc)
+			}
+			if got := need(withField(t, msg, "tenant", "lab1")); got != norm(access.OnTenant("lab1", master.RoleReader).OrUploader()) || !got.AdmitsUploader() {
+				t.Errorf("%s with a tenant: %+v, want reader there or uploader", proc, got)
+			}
+			if got := need(withField(t, msg, "tenant", "Lab 1")); got != norm(access.OnInstallation(master.RoleReader)) {
+				t.Errorf("%s with a malformed tenant: %+v, want reader on the installation", proc, got)
+			}
+			if got := need(msg); got != norm(access.OnInstallation(master.RoleReader)) {
+				t.Errorf("%s with no tenant: %+v, want reader on the installation", proc, got)
+			}
 			for _, f := range operatorWhen[text] {
 				checkTenantRole(t, proc+" with "+f, need, withField(t, msg, f, "2.25.1"), master.RoleOperator)
 			}

@@ -697,7 +697,8 @@ class Client:
         The store's answer says only that the files were taken; this says what
         became of them. It reads only the receptions of the key that stored
         (``ListReceptions`` by key id and start time, and those in progress;
-        ``GetReception`` for one that left both lists), so a key that may only
+        ``GetReception`` for one that left both lists or that ended with files
+        held), so a key that may only
         store and read its own receptions can call it. A reception is taken
         when its study is one the answer named, and the call returns once each
         study has a reception, the receptions have received at least as many
@@ -722,8 +723,9 @@ class Client:
         Returns:
             a nopacs.FollowedReception for each reception, oldest first: its
             id, step (DONE, QUARANTINED or FAILED), counts of files received,
-            archived, duplicate and quarantined, and the reason of a failed
-            one. Empty for a result that stored nothing.
+            archived, duplicate and quarantined, why in one line (``reason``)
+            and the count of held files for each reason
+            (``quarantine_reasons``). Empty for a result that stored nothing.
 
         Raises:
             nopacs.FollowTimeoutError: the time limit passed first

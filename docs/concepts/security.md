@@ -53,7 +53,9 @@ flowchart LR
     check --> g1["Grant: a role on one tenant"]
     check --> g2["Grant: a role on the installation"]
     g1 --> roles["Roles, each including the ones below<br/>reader, writer, operator, admin"]
+    g1 --> uploader["uploader, apart:<br/>includes none of them"]
     g2 --> roles
+    uploader --> method
     roles --> method{"Does the role cover<br/>what the method needs?"}
     method -->|"yes"| run["The method runs"]
     method -->|"no grant, or too low"| refused["Refused"]
@@ -68,9 +70,85 @@ flowchart LR
 | **writer** | a reader that may also send data in | not given there |
 | **operator** | a writer that may also run jobs and review quarantined files | a reader that may also see every tenant's status |
 | **admin** | an operator that may also change the tenant's configuration, its settings and read its audit log | also create and remove tenants, make and revoke keys, set grants, change the installation's settings, and read its audit log |
+| **uploader** | a key that can only upload: see [below](#a-key-that-can-only-upload) | not given there |
 
-Each role includes the ones below it, so one grant per scope is enough. The
-contract names, on every method, the role it needs.
+Each role from reader to admin includes the ones above it in the table, so one
+grant per scope is enough. The uploader role stands apart: it includes none of
+them, and none of them includes it. The contract names, on every method, the
+role it needs.
+
+### A key that can only upload
+
+A system that only sends files in (a scanner's gateway, an upload service, a
+pipeline that writes results back) should not hold a key that can also read
+the archive: if that key leaks, it must not open the archive. The
+**uploader** role, held on one tenant only, lets a key:
+
+- store through STOW-RS, only into the stow receiver that lists the key;
+- read that receiver (`GetReceiver`, `ListReceivers`): its name, whether it is
+  enabled, its health, its quiet period, its size limits and whether it
+  de-identifies; nothing of where files go or how they are named;
+- list and read only the receptions its own requests brought files to
+  (`ListReceptions`, `GetReception`): the step, the counts of received,
+  archived, duplicate and quarantined files, the failure, and the count of its
+  held files by reason (`quarantine_reasons`), a reason and a number with no
+  identifier, label or value from a file.
+
+Everything else is refused: the catalog, search, images, metadata,
+thumbnails, export, study links, the event feed, the quarantine's records,
+other keys' receptions and every change. A receiver or a reception that is not
+its own is answered as one the tenant does not have. Its store answer names
+what was stored by SOP Instance UID, without Retrieve URL (0008,1190), and
+still says when a file was already there (the duplicate count and warning
+0111), so its client can tell "already there" from "newly stored". After a
+rotation the new key follows the receptions of the key it replaced, up to 16
+rotations back.
+
+What an uploader can still learn: whether a file it sends was already
+stored (the duplicate count, warning 0111, a different file under an
+archived UID), and, from how long a refusal takes, whether a receiver of a
+name it guessed exists. Receiver names are not secret: name them for what
+they do, not for a patient or a study. A reception's id is random.
+
+Like every key, an uploader's key may also call the methods that need no
+role: `WhoAmI`, rotating itself, `ListTenants` (its tenant by name and state
+only), and two that hold nothing of a tenant: `ListProfileBases` (the
+built-in profile bases, the same on every installation) and
+`GetAuditPublicKey` (the public key the audit seal is checked with).
+
+**One key and one receiver per sending system** is the recommended setup: a
+reception is one study at one receiver, and when two keys send the same study
+to a shared receiver, both see that reception and its counts are those of the
+files of both. A receiver of its own keeps each system's counts its own.
+
+```sh
+nopacs key create --holder "upload gateway" --role uploader --tenant lab1
+nopacs receiver create lab1 gateway --type stow --storage main --profile research@1 --allow-key <key-id> --enabled
+```
+
+#### Checking an upload key without sending anything
+
+A system can check, before it stores anything, that its key works, that a
+receiver lists it and that the receiver is up:
+
+```sh
+export NOPACS_KEY=nopacs_...      # the uploader's key
+nopacs --server archive.example.org:8443 whoami          # the key is valid; its grant is uploader on lab1
+nopacs --server archive.example.org:8443 receiver list lab1   # the receivers that list it, with their health
+```
+
+or with curl, against the API's JSON form:
+
+```sh
+curl -s -H "Authorization: Bearer $NOPACS_KEY" -H 'Content-Type: application/json' \
+  -d '{}' https://archive.example.org:8443/nopacs.v1.AccessService/WhoAmI
+curl -s -H "Authorization: Bearer $NOPACS_KEY" -H 'Content-Type: application/json' \
+  -d '{"tenant":"lab1"}' https://archive.example.org:8443/nopacs.v1.ReceiverService/ListReceivers
+```
+
+`ListReceivers` answers only the receivers that list the key, each with its
+`health`; an empty list means no receiver lists it yet. `GetReceiver` of a
+receiver that does not list the key answers not found.
 
 ### What a tenant admin may grant
 
@@ -79,7 +157,7 @@ the installation makes and revokes keys. Which keys may use a tenant is that ten
 business, so a person holds one key and is let into each tenant by that tenant's admin. A
 tenant's admin (an admin grant on that tenant, not on the installation) may:
 
-- **set, change and remove grants on its own tenant**, at `reader`, `writer` or `operator`
+- **set, change and remove grants on its own tenant**, at `reader`, `writer`, `operator` or `uploader`
   (`nopacs grant set <key-id> --role operator --tenant lab1`, `nopacs grant unset
   <key-id> --tenant lab1`);
 - **list the grants on its tenant** (`nopacs grant list --tenant lab1`) and **the keys that

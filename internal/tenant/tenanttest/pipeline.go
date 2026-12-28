@@ -92,6 +92,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"QuarantineKeepsCallerCertificate", testQuarantineKeepsCallerCertificate},
 		{"QuarantineReject", testQuarantineReject},
 		{"QuarantineTotals", testQuarantineTotals},
+		{"QuarantineReasons", testQuarantineReasons},
 		{"QuarantineList", testQuarantineList},
 		{"QuarantineDevice", testQuarantineDevice},
 		{"WorkClaim", testWorkClaim},

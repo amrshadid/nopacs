@@ -34,8 +34,8 @@ func (a *Access) resolve(ctx context.Context, s Scope) (master.Scope, error) {
 // role it held there, and returns the grant and the role it replaced (the
 // empty Role for none). It needs the installation's admin, or, on a tenant,
 // that tenant's admin, held to what a tenant's admin may do
-// (master.CheckGrantChange, in the change's transaction). Writer is not a
-// role on the installation and is Invalid there; an unknown key or tenant is
+// (master.CheckGrantChange, in the change's transaction). Writer and uploader
+// are not roles on the installation and are Invalid there; an unknown key or tenant is
 // NotFound; a revoked key is Precondition. The audit entry has the scope and,
 // from the master, the old and the new role.
 func (a *Access) SetGrant(ctx context.Context, d Decision, keyID string, scope Scope, role master.Role) (Grant, master.Role, error) {
@@ -47,10 +47,10 @@ func (a *Access) SetGrant(ctx context.Context, d Decision, keyID string, scope S
 		return Grant{}, "", a.failAfter(entry, err)
 	}
 	if !role.Valid() {
-		return Grant{}, "", a.failAfter(entry, fault.New(fault.Invalid, "a role is reader, writer, operator or admin"))
+		return Grant{}, "", a.failAfter(entry, fault.New(fault.Invalid, "a role is reader, writer, operator, admin or uploader"))
 	}
-	if role == master.RoleWriter && scope.IsInstallation() {
-		return Grant{}, "", a.failAfter(entry, fault.New(fault.Invalid, "writer is not a role on the installation"))
+	if role.TenantOnly() && scope.IsInstallation() {
+		return Grant{}, "", a.failAfter(entry, fault.New(fault.Invalid, string(role)+" is not a role on the installation"))
 	}
 	if d.principal.Masked() && role == master.RoleAdmin {
 		// Who holds admin is a person's decision.

@@ -274,7 +274,7 @@ installation itself is --installation-role.`,
 	})
 	cmd.Flags().StringVar(&out, "out", "", "save the key in this new file, readable only by you, instead of printing it; a file already there is refused")
 	cmd.Flags().StringVar(&holder, "holder", "", "who holds the key: a person or a system, at most 256 bytes (required)")
-	cmd.Flags().StringArrayVar(&roles, "role", nil, "a role the key is made with: reader, writer, operator or admin (what each allows: nopacs help roles); repeat for more grants")
+	cmd.Flags().StringArrayVar(&roles, "role", nil, "a role the key is made with: reader, writer, operator, admin or uploader (what each allows: nopacs help roles); repeat for more grants")
 	cmd.Flags().StringArrayVar(&tenants, "tenant", nil, "the tenant of the --role at the same place (default: the selected context's tenant for every role)")
 	cmd.Flags().StringArrayVar(&installationRoles, "installation-role", nil, "a role the key is made with on the installation itself, such as admin; repeat for more")
 	cmd.Flags().StringVar(&expires, "expires", "", "how long the key works: a number and s, m, h, d or w, such as 90d (default: the installation's setting key.default-lifetime, 90 days unless set)")

@@ -11,7 +11,7 @@ import grpc
 
 from nopacs.errors import Error
 from nopacs.store import StoreResult
-from nopacs.v1 import reception_pb2
+from nopacs.v1 import quarantine_pb2, reception_pb2
 
 #: How long follow_store follows when the call does not say, in seconds.
 DEFAULT_FOLLOW_TIMEOUT = 15 * 60.0
@@ -35,6 +35,19 @@ _PASSING = (grpc.StatusCode.UNAVAILABLE, grpc.StatusCode.DEADLINE_EXCEEDED)
 
 
 @dataclass(frozen=True)
+class FollowedQuarantineReason:
+    """How many of a reception's files are held in quarantine for one reason.
+
+    Attributes:
+        reason: why they are held, a ``quarantine_pb2.QuarantineReason``.
+        files: how many of the files still held give this reason.
+    """
+
+    reason: int
+    files: int
+
+
+@dataclass(frozen=True)
 class FollowedReception:
     """What became of one reception of the files a store sent.
 
@@ -49,9 +62,13 @@ class FollowedReception:
         archived: the files written to the archive.
         duplicate: the files ignored because the archive already held them.
         quarantined: the files held in quarantine, not archived.
-        reason: why a failed reception failed, in the server's words; empty
-            otherwise. The server gives no words for quarantined files: a
-            person with access to the quarantine reads why.
+        reason: why, in one line: the server's words for a failed reception;
+            else, for one that ended with files held, a summary of
+            ``quarantine_reasons``, such as
+            ``2 files held: DIFFERENT_FILE 1, PROFILE_REFUSED 1``; else empty.
+        quarantine_reasons: why its files are held, a
+            ``FollowedQuarantineReason`` for each reason, once it has ended;
+            empty when none is held. Branch on this, not on ``reason``.
     """
 
     id: str
@@ -63,6 +80,7 @@ class FollowedReception:
     duplicate: int
     quarantined: int
     reason: str
+    quarantine_reasons: tuple = ()
 
 
 class FollowTimeoutError(Error):
@@ -80,11 +98,26 @@ class FollowTimeoutError(Error):
         self.receptions = receptions
 
 
-def _followed(r: reception_pb2.Reception) -> FollowedReception:
+def _reason_name(value: int) -> str:
+    # A reason a newer server adds is written as its number.
+    known = quarantine_pb2.QuarantineReason.DESCRIPTOR.values_by_number.get(value)
+    return known.name.removeprefix("QUARANTINE_REASON_") if known else str(value)
+
+
+def _held_summary(reasons: tuple) -> str:
+    total = sum(q.files for q in reasons)
+    if not total:
+        return ""
+    each = ", ".join(f"{_reason_name(q.reason)} {q.files}" for q in reasons)
+    return f"{total} {'file' if total == 1 else 'files'} held: {each}"
+
+
+def _followed(r: reception_pb2.Reception, held: tuple) -> FollowedReception:
     c = r.counts
     return FollowedReception(
         r.id, r.receiver, r.study_instance_uid, r.step,
-        c.files_received, c.files_archived, c.files_duplicate, c.files_quarantined, r.failure,
+        c.files_received, c.files_archived, c.files_duplicate, c.files_quarantined,
+        r.failure or _held_summary(held), held,
     )
 
 
@@ -107,6 +140,8 @@ def follow_store(
     wanted = set(result.study_instance_uids if study_instance_uids is None else study_instance_uids)
     deadline = math.inf if timeout is None else time.monotonic() + timeout
     known: dict = {}
+    # Why an ended reception holds files, read once: an ended reception takes no more.
+    held: dict = {}
     # Instances, not files sent: a reception counts an identical file sent twice once.
     instances = len({s.sop_instance_uid for s in result.stored})
 
@@ -137,7 +172,13 @@ def follow_store(
                 request = reception_pb2.GetReceptionRequest(tenant=result.tenant, id=id)
                 found[id] = client.receptions.GetReception(request).reception
         ordered = sorted(found.values(), key=lambda r: (r.start_time.seconds, r.start_time.nanos))
-        return [_followed(r) for r in ordered]
+        for r in ordered:
+            if r.id not in held and r.step in _ENDED and r.counts.files_quarantined:
+                # Only GetReception names the reasons, and a key that may only store may call it.
+                request = reception_pb2.GetReceptionRequest(tenant=result.tenant, id=r.id)
+                reasons = client.receptions.GetReception(request).quarantine_reasons
+                held[r.id] = tuple(FollowedQuarantineReason(q.reason, q.files) for q in reasons)
+        return [_followed(r, held.get(r.id, ())) for r in ordered]
 
     receptions: list = []
     failure: Optional[Error] = None

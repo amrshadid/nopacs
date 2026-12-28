@@ -6,7 +6,7 @@
 
 A platform built on nopacs, such as a company that runs AI on medical images,
 reaches it with a **key**. How much the platform can do is decided by the
-**grants** that key holds: a role (reader, writer, operator or admin) on one
+**grants** that key holds: a role (reader, writer, operator or admin, or uploader for a key that can only upload) on one
 tenant, or on the whole installation ([roles](../concepts/security.md#grants-and-roles)).
 There are three common shapes, from the least access to the most, and a fourth
 for an AI assistant that works with a person ([4. An assistant over MCP](#4-an-assistant-over-mcp)). Pick the
@@ -68,6 +68,13 @@ nopacs grant set <key-id> --role reader --tenant lab1
 - Give **writer** instead of reader when the platform sends its results back as
   DICOM (a segmentation, a structured report) through the tenant's STOW-RS
   receiver, so they are archived and cataloged beside the images.
+- Give an **uploader** key, apart from the reader key, to the part of the
+  platform that only sends files in: it stores through the STOW-RS receiver
+  that lists it and follows what became of its own files (the step, the
+  counts and the held files by reason), and opens nothing else of the archive
+  if it leaks ([a key that can only upload](../concepts/security.md#a-key-that-can-only-upload)).
+  Give each sending system its own key and its own receiver, so its counts
+  are its own.
 
 On the platform's side:
 
@@ -159,7 +166,7 @@ configures that tenant itself, through the API:
 - jobs, the quarantine, retention and corrections.
 
 It also lets its own users and services in: a tenant's admin sets grants on its
-tenant at reader, writer or operator for keys the installation's admin made
+tenant at reader, writer, operator or uploader for keys the installation's admin made
 ([what a tenant admin may grant](../concepts/security.md#what-a-tenant-admin-may-grant)).
 It cannot make or revoke keys, grant admin, or touch another tenant. Where a
 webhook may deliver stays the installation's choice (`webhook.destinations`).

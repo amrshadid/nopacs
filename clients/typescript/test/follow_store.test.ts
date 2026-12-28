@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-import { Code, createNopacsClient, followStore, FollowTimeoutError, NopacsError, ReceptionStep, store, type NopacsClients, type SavedStoreResult } from "../src/node.js";
+import { Code, createNopacsClient, followStore, FollowTimeoutError, NopacsError, QuarantineReason, ReceptionStep, store, type NopacsClients, type SavedStoreResult } from "../src/node.js";
 import { Server } from "./server.js";
 
 const CORPUS = "/Users/amrshadid/Downloads/go-dicom/.vscode/refrance/pydicom-main/src/pydicom/data/test_files";
@@ -22,6 +22,7 @@ describe.skipIf(!present)("followStore against STOW-RS receivers", () => {
   let other: NopacsClients;
   let writerId: string;
   let writerKey: string;
+  let uploader: NopacsClients;
 
   beforeAll(async () => {
     server = await Server.start(inject("binary"));
@@ -33,6 +34,8 @@ describe.skipIf(!present)("followStore against STOW-RS receivers", () => {
     server.cli("setting", "set", "storage.reserve", "1%");
     const keys = [server.makeKey("uploader"), server.makeKey("uploader2")];
     const ids = keys.map((k) => k.split("_")[1]!);
+    const uploaderKey = server.makeKey("uploader3");
+    const uploaderId = uploaderKey.split("_")[1]!;
     writerId = ids[0]!;
     writerKey = keys[0]!;
     for (const tenant of [RAW, HIDDEN]) {
@@ -44,10 +47,12 @@ describe.skipIf(!present)("followStore against STOW-RS receivers", () => {
     writeFileSync(doc, JSON.stringify({ bases: ["annex-e/basic:2026d"] }));
     server.cli("grant", "set", server.key.split("_")[1]!, "--role", "admin", "--tenant", HIDDEN);
     server.cli("profile", "create", HIDDEN, "basic", "--document", doc, "--note", "the basic profile");
+    server.cli("grant", "set", uploaderId, "--role", "uploader", "--tenant", HIDDEN);
     baseUrl = `http://${server.address}`;
+    uploader = createNopacsClient({ baseUrl, key: uploaderKey });
     writer = createNopacsClient({ baseUrl, key: keys[0]! });
     other = createNopacsClient({ baseUrl, key: keys[1]! });
-    for (const [tenant, how] of [[RAW, ["--as-received"]], [HIDDEN, ["--profile", "basic@1"]]] as const) {
+    for (const [tenant, how] of [[RAW, ["--as-received"]], [HIDDEN, ["--profile", "basic@1", "--allow-key", uploaderId]]] as const) {
       server.cli("receiver", "create", tenant, "web", "--type", "stow", "--storage", "main", ...how,
         "--allow-key", ids[0]!, "--allow-key", ids[1]!, "--quiet-period", "5s", "--enabled");
       // The server picks up a new receiver a moment after it is created: a body that is not DICOM stores nothing and shows when the receiver takes the key.
@@ -99,12 +104,17 @@ describe.skipIf(!present)("followStore against STOW-RS receivers", () => {
     expect(their.map((r) => r.id)).not.toContain(got[0]!.id);
   }, 90_000);
 
-  // Guards the quarantined count of a file taken and then held.
+  // Guards the quarantined count and reason of a file taken and then held, told to a key that may only store.
   it("reports a reception whose file was held as quarantined", async () => {
-    const sent = await store({ client: writer, tenant: HIDDEN, files: [HELD] });
+    const sent = await store({ client: uploader, tenant: HIDDEN, files: [HELD] });
     expect(sent.stored).toHaveLength(1);
-    const got = await followStore(sent, { client: writer, timeoutMs: 60_000 });
+    const got = await followStore(sent, { client: uploader, timeoutMs: 60_000 });
     expect(got.map((r) => [r.step, r.received, r.archived, r.quarantined])).toEqual([[ReceptionStep.QUARANTINED, 1, 0, 1]]);
+    const [why, ...rest] = got[0]!.quarantineReasons;
+    expect(rest).toEqual([]);
+    expect(why!.files).toBe(1);
+    expect(why!.reason).not.toBe(QuarantineReason.UNSPECIFIED);
+    expect(got[0]!.reason).toBe(`1 file held: ${QuarantineReason[why!.reason]} 1`);
   }, 90_000);
 
   // The server lists both as stored and the reception receives the file once: the follow still ends.

@@ -33,6 +33,18 @@ func Role(r v1.Role) string {
 	return enumWord(r.String(), "ROLE_")
 }
 
+// Ladder is r as a step of the ladder reader < writer < operator < admin,
+// for a comparison of roles by number: ROLE_UPLOADER (5) stands outside the
+// ladder and includes none of its roles, so it counts as no role
+// (ROLE_UNSPECIFIED). Without it an uploader's key would compare above an
+// admin's and be offered every screen and command.
+func Ladder(r v1.Role) v1.Role {
+	if r == v1.Role_ROLE_UPLOADER {
+		return v1.Role_ROLE_UNSPECIFIED
+	}
+	return r
+}
+
 // Database is a database type as a word.
 func Database(t v1.DatabaseType) string {
 	if t == v1.DatabaseType_DATABASE_TYPE_UNSPECIFIED {

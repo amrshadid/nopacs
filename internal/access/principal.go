@@ -68,10 +68,23 @@ func (p Principal) Role(scope master.Scope) master.Role {
 	if p.study != nil && scope.IsInstallation() {
 		return ""
 	}
-	if (p.link != nil || p.study != nil) && r.Includes(master.RoleReader) {
-		return master.RoleReader
+	if p.link != nil || p.study != nil {
+		// A link reads as its key does, never more than a reader; a key
+		// that no longer reads (an uploader, or no grant) opens nothing by a
+		// link it made before.
+		if r.Includes(master.RoleReader) {
+			return master.RoleReader
+		}
+		return ""
 	}
 	return r
+}
+
+// Uploader reports whether the caller is a key whose role on the tenant the
+// check read is master.RoleUploader: a key that can only upload, answered
+// only what its own requests made (Requirement.OrUploader).
+func (p Principal) Uploader() bool {
+	return p.isKey && p.link == nil && p.study == nil && p.tenantID != "" && p.tenantRole == master.RoleUploader
 }
 
 // role is Role before a link's bound.
@@ -312,3 +325,20 @@ func (d Decision) RefuseOriginals() error {
 
 // Masked reports whether the request's caller is a masked key.
 func (d Decision) Masked() bool { return d.principal.Masked() }
+
+// Uploader reports whether the request's caller is a key that holds
+// master.RoleUploader on the tenant the requirement named, let through only
+// by a requirement made with OrUploader: its handler answers it only what its
+// own requests made. The zero Decision reports false.
+func (d Decision) Uploader() bool { return d.checked() && d.principal.Uploader() }
+
+// actingRole is the role the change re-checks of d ask for on a tenant:
+// the requirement's, or RoleUploader for an uploader let through by OrUploader, so
+// an uploader's key goes on acting only while it is still an uploader
+// (master.Role.Meets).
+func (d Decision) actingRole() master.Role {
+	if d.req.uploader && d.Uploader() {
+		return master.RoleUploader
+	}
+	return d.req.role
+}

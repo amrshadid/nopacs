@@ -183,10 +183,13 @@ guide shows the same lines.
   until each is done (archived), quarantined or failed, and returns a
   `nopacs.FollowedReception` for each, oldest first: `id`, `receiver`,
   `study_instance_uid`, `step` (a `reception_pb2.ReceptionStep`), `received`,
-  `archived`, `duplicate`, `quarantined` and `reason`. It reads only the
-  receptions of the key that stored. `reason` is given for a failed reception;
-  the server gives none for quarantined files. After `timeout` seconds (None for
-  no limit) it raises `nopacs.FollowTimeoutError`, a `nopacs.Error` with code
+  `archived`, `duplicate`, `quarantined`, `reason` and `quarantine_reasons`. It
+  reads only the receptions of the key that stored. For held files
+  `quarantine_reasons` holds a `nopacs.FollowedQuarantineReason` (`reason`, a
+  `quarantine_pb2.QuarantineReason`, and `files`) for each reason, and `reason`
+  sums them up in one line (`2 files held: DIFFERENT_FILE 1, PROFILE_REFUSED 1`);
+  for a failed reception `reason` is the server's words. After `timeout` seconds
+  (None for no limit) it raises `nopacs.FollowTimeoutError`, a `nopacs.Error` with code
   `DEADLINE_EXCEEDED` that names the receptions still open and holds them in
   `receptions`. A receiver that de-identifies names no study in its answer, so
   every reception the key's files arrived in since the store began is followed:
@@ -214,6 +217,8 @@ guide shows the same lines.
   ```python
   for r in client.follow_store(result):
       print(r.id, r.step, r.archived, "archived", r.quarantined, "quarantined", r.reason)
+      for q in r.quarantine_reasons:
+          print(quarantine_pb2.QuarantineReason.Name(q.reason), q.files)
   ```
 - `client.follow_events(tenant, types=(), cursor="", ...)` yields each event of
   a tenant's feed as a `nopacs.FollowedEvent` (`event`, and `cursor`, the position

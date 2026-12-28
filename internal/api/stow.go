@@ -44,12 +44,13 @@ const messageMaskedKeyUploadAsReceived = "a masked key uploads only through a re
 
 // STOWNeed is the requirement and the audit facts of a request to
 // STOWPattern, read from the path values the server sets before the check:
-// writer on the tenant the path names, the role that sends data in
-// (access.proto, Role), with the resource's shape in the details. Whether
-// a receiver lists the key is asked after the check, so a caller without
-// the role learns nothing of the tenant's receivers.
+// writer on the tenant the path names, the role that sends data in, or
+// uploader, the role that can only upload (access.proto, Role), with the
+// resource's shape in the details. Whether a receiver lists the key is
+// asked after the check, so a caller without the role learns nothing of the
+// tenant's receivers.
 func STOWNeed(r *http.Request) (access.Requirement, access.Request) {
-	return onTenantNamed(r.PathValue("tenant"), master.RoleWriter),
+	return onTenantNamed(r.PathValue("tenant"), master.RoleWriter).OrUploader(),
 		access.Request{Details: map[string]string{detailResource: dicomweb.ShapeOf(r.PathValue("rest"))}}
 }
 
@@ -104,6 +105,10 @@ func (c *core) stow(ctx context.Context, w http.ResponseWriter, r *http.Request)
 		Base:        webBase(r, tenantWebPath(name), public),
 		Caller:      tenant.Caller{Address: callerAddress(r.RemoteAddr), KeyID: d.Principal().KeyID()},
 		Association: w.Header().Get(RequestIDHeader),
+		// An uploader reads nothing of the archive, so its answer names no
+		// read: each part is told for the UIDs it sent, nothing more
+		// (PS3.18 10.5.3).
+		NoRetrieve: d.Uploader(),
 		Refused: func() bool {
 			_, refused := refusedWhileOpen(ctx)
 			return refused

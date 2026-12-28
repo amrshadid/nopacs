@@ -1410,6 +1410,12 @@ its own when the conformance statement defines them; 0111 is such a use.
 | 0110 | Processing failure | The part could not be kept for any other reason |
 | 0111 | Duplicate SOP Instance (PS3.7), used here as an implementation-specific STOW-RS code | The archive already holds the part's SOP Instance UID as another file or under another study or series. The part is held in quarantine for a person and is not archived. It is never sent by a receiver that de-identifies, so the archive's UIDs are not disclosed |
 
+A key that holds the uploader role (a key that can only upload) is answered
+without Retrieve URL (0008,1190), in the answer and in each Referenced SOP
+Sequence item: PS3.18 10.5.3 gives it for the resource stored, which that key
+may not read. Each stored part is still named by its SOP Class and SOP
+Instance UID, and the duplicate count and 0111 are answered as to any key.
+
 The answer for 0111 is best effort: it is made from a read before the part
 is claimed, so an undo or a delete in between can make it differ from what
 becomes of the part.
