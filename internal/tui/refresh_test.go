@@ -107,6 +107,8 @@ func TestEventsDuringAReadAreKeptAndReadOnce(t *testing.T) {
 func TestEventWhileReadingIsReadAfterIt(t *testing.T) {
 	r, id, armed, clock := eventRig(t)
 	*clock = clock.Add(time.Hour)
+	// Someone is at the program: the hour is the gate's, not an idle one.
+	r.m.c.lastInput = *clock
 	l := r.m.top().(listScreen)
 	l.loading = true
 	r.m.stack[len(r.m.stack)-1] = l

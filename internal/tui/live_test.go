@@ -176,3 +176,31 @@ func TestALiveScreenLeftAlonePausesItself(t *testing.T) {
 		t.Errorf("a list in use again did not read on its timer")
 	}
 }
+
+// TestAnIdlePauseEndsWithAnyKeyAndCoversEventLists guards the edges of the
+// pause a program makes when nobody is there: ctrl+p, the key that resumes
+// a pause, resumes it and does not pause it again, and says so; a list that
+// reads after each event of the tenant, and so has no timer, pauses too when
+// an event comes past the idle time, and then reads nothing and opens no
+// stream until a key.
+func TestAnIdlePauseEndsWithAnyKeyAndCoversEventLists(t *testing.T) {
+	r, id, _, clock := eventRig(t)
+	*clock = clock.Add(16 * time.Minute)
+	reads, watches := r.calls("ListQuarantinedFiles"), r.calls("Watch")
+	r.send(deliverMsg{to: id, msg: eventSeenMsg{cursor: "c1"}})
+	if !r.m.c.idlePaused {
+		t.Fatal("a list that follows events, left alone 16 minutes, did not pause when an event came")
+	}
+	r.send(deliverMsg{to: id, msg: eventSeenMsg{cursor: "c2"}})
+	if got, gotW := r.calls("ListQuarantinedFiles")-reads, r.calls("Watch")-watches; got != 0 || gotW != 0 {
+		t.Errorf("a list paused for being idle made %d reads and %d streams on events", got, gotW)
+	}
+	r.key("ctrl+p")
+	if r.m.c.paused || r.m.c.idlePaused {
+		t.Errorf("ctrl+p on a list paused for being idle left it paused (%v, idle %v)", r.m.c.paused, r.m.c.idlePaused)
+	}
+	r.expect("live refresh resumed")
+	if got := r.calls("ListQuarantinedFiles") - reads; got != 1 {
+		t.Errorf("resuming read %d times, want once", got)
+	}
+}

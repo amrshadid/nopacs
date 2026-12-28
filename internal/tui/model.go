@@ -161,6 +161,14 @@ func (m model) deliver(to int, msg tea.Msg) (model, tea.Cmd) {
 // Update is the root's update function: navigation, calls finishing and the
 // keys every screen shares, then the rest to the top screen.
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.PasteMsg:
+	default:
+		// A screen that reads on a timer, or after each event of the
+		// tenant, goes on doing so with nobody there; any message may be
+		// the one past idlePause.
+		m = m.idleCheck()
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.c.w, m.c.h = msg.Width, msg.Height
@@ -168,12 +176,25 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.syncChrome()
 		return m, nil
 	case tea.KeyPressMsg:
-		m, wake := m.woken()
+		m, woke, wake := m.woken()
+		if woke && msg.String() == "ctrl+p" {
+			// The key that resumes a paused screen resumes this one too,
+			// and must not pause it again.
+			m.note = "live refresh resumed"
+			return m, wake
+		}
 		next, cmd := m.key(msg)
+		if nm, ok := next.(model); ok && woke && nm.note == "" && nm.err == nil {
+			nm.note = "live refresh resumed"
+			next = nm
+		}
 		return next, tea.Batch(wake, cmd)
 	case tea.PasteMsg:
-		m, wake := m.woken()
+		m, woke, wake := m.woken()
 		m, cmd := m.deliver(m.top().sid(), msg)
+		if woke && m.note == "" {
+			m.note = "live refresh resumed"
+		}
 		return m, tea.Batch(wake, cmd)
 	case doneMsg:
 		return m.done(msg)
@@ -223,7 +244,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m, cmd := m.deliver(msg.to, msg.msg)
 		return m, cmd
 	case tickMsg:
-		m = m.idleCheck()
 		m, cmd := m.deliver(msg.to, msg)
 		return m, cmd
 	case followMsg:
@@ -476,11 +496,14 @@ func (m model) togglePause(top screen) (tea.Model, tea.Cmd) {
 const idlePause = 15 * time.Minute
 
 // idleCheck pauses the live screens, as ctrl+p does, when nobody has pressed
-// a key for idlePause; a screen's timer asks it, so a program with no live
-// screen never pauses.
+// a key for idlePause and the screen in front is live; a program showing
+// nothing that reads by itself has nothing to pause.
 func (m model) idleCheck() model {
 	c := m.c
-	if c.paused || c.refresh <= 0 || c.now().Sub(c.lastInput) < idlePause {
+	if c.paused || c.refresh <= 0 || len(m.stack) == 0 || c.now().Sub(c.lastInput) < idlePause {
+		return m
+	}
+	if lv, ok := m.top().(liver); !ok || !lv.isLive() {
 		return m
 	}
 	c.paused, c.idlePaused = true, true
@@ -489,17 +512,21 @@ func (m model) idleCheck() model {
 }
 
 // woken notes a key or a paste, and resumes the live screens when the
-// program paused them for being idle: the screen on top reads fresh data at
-// once, as on ctrl+p. The key then does what it does.
-func (m model) woken() (model, tea.Cmd) {
+// program paused them for being idle, reporting it did: the screen on top,
+// when it is live, reads fresh data at once, as on ctrl+p. The key then does
+// what it does.
+func (m model) woken() (model, bool, tea.Cmd) {
 	c := m.c
 	c.lastInput = c.now()
 	if !c.idlePaused {
-		return m, nil
+		return m, false, nil
 	}
 	c.paused, c.idlePaused = false, false
-	m.note = "live refresh resumed"
-	return m.deliver(m.top().sid(), reloadMsg{})
+	if lv, ok := m.top().(liver); !ok || !lv.isLive() {
+		return m, true, nil
+	}
+	m, cmd := m.deliver(m.top().sid(), reloadMsg{})
+	return m, true, cmd
 }
 
 // quit stops every call and ends the program.
