@@ -15,8 +15,10 @@ import (
 // action, so a person never has to learn a letter to use the program.
 
 // selMarker stands in front of the selected action, so the selection reads
-// without color (NO_COLOR, a screen reader) as well as with it.
-const selMarker = "› "
+// without color (NO_COLOR, a screen reader) as well as with it. It is ASCII,
+// as a list's selected row is marked: a terminal whose font lacks a glyph
+// draws it as U+FFFD.
+const selMarker = "> "
 
 // orderActions puts actions in the order they are drawn: grouped under their
 // headings, each group where its first action stands, the actions of a group

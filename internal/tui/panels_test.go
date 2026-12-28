@@ -185,7 +185,7 @@ func TestKeysFitAShortTerminal(t *testing.T) {
 	r := newRig(t, 80, 24, addLab)
 	r.key("enter", "enter")
 	// The selected place stands behind the marker; the others keep its room.
-	r.expect("Admin          grants", "Explore      › catalog   nodes   search")
+	r.expect("Admin          grants", "Explore      > catalog   nodes   search")
 	r = newRig(t, 140, 40, addLab)
 	r.key("enter", "enter")
 	if lineWith(r.screen(), "Explore", "Data in", "Admin") == "" {

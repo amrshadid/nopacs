@@ -8,6 +8,9 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- The selected action in the interactive program is marked with `>`, as the
+  selected row of a list already was, instead of `›`, which a terminal whose
+  font lacks it drew as `�`.
 - A screen of the interactive program left open no longer reads the server every
   few seconds for ever: with no key for 15 minutes the program pauses its live
   screens (`○ paused (idle)`), and the next key resumes them with a fresh read. A
