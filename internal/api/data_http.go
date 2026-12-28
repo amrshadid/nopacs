@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -319,7 +320,7 @@ func (c *core) downloadAnswer(ctx context.Context, w http.ResponseWriter, r *htt
 	} else if checkedread.Mismatched(err) || isFault(err) {
 		err = instanceFailure(err, path)
 	}
-	abortAnswer(err, reason)
+	abortAnswer(r, err, reason)
 	return nil
 }
 
@@ -337,12 +338,20 @@ func (a abortedAnswer) Error() string { return "the answer was cut: " + a.cause.
 // the one and fault.KindOf the other.
 func (a abortedAnswer) Unwrap() []error { return []error{http.ErrAbortHandler, a.cause} }
 
-// abortAnswer aborts an answer already begun, its cause err: a fault as it
-// is, as is the end of the request's context; any other error (a write to
-// a client that went away or stalled) is Unavailable with reason, the
-// message the audit entry gives.
-func abortAnswer(err error, reason string) {
+// abortAnswer aborts an answer to r already begun, its cause err: a fault
+// as it is, as is the end of the request's context; any other error (a
+// write to a client that went away or stalled) is Unavailable with reason,
+// the message the audit entry gives. When r's context has ended too, the
+// client left (net/http ends it when the connection closes or the HTTP/2
+// stream is reset) or the server is stopping: the cause then also carries
+// fault.ErrStreamEnd, so the server's log does not count a viewer that
+// moved on as a failure of the server. A read of a storage that failed
+// is a fault, and stays one whether the client is still there or not.
+func abortAnswer(r *http.Request, err error, reason string) {
 	if !isFault(err) && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		if r.Context().Err() != nil {
+			err = fmt.Errorf("%w: %w", fault.ErrStreamEnd, err)
+		}
 		err = fault.Wrap(fault.Unavailable, err, reason)
 	}
 	panic(abortedAnswer{cause: err})

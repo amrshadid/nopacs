@@ -163,6 +163,6 @@ func (s *webStream) end(err error, results int) error {
 		x.c.log.Error("api: a DICOMweb answer was cut: an instance's bytes on its storage do not match its manifest",
 			"request_id", x.w.Header().Get(RequestIDHeader), "series", x.object, "error", err.Error())
 	}
-	abortAnswer(err, reason)
+	abortAnswer(x.r, err, reason)
 	return nil
 }
