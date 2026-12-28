@@ -8,6 +8,11 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A storage switch (`replica switch`, `SwitchStorage`) whose client sends
+  no deadline is no longer answered with a deadline after 30 seconds while
+  its drain runs on, as its contract says: the call waits for the switch,
+  bounded by the drain's own timeout (10 minutes unless the request names
+  one, an hour at most).
 - A rendered picture or thumbnail of a grayscale image of one frame with no
   window and no VOI LUT, asked for with no window, is drawn from its lowest
   value to its highest, as dcmtk's `--min-max-window` and most viewers show

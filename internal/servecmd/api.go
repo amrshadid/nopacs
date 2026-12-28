@@ -384,29 +384,7 @@ func APIServices(d Deps) (Built, error) {
 			// stow receiver that lists the caller's key.
 			{Pattern: api.STOWPattern, Need: api.STOWNeed, Handler: h.STOW},
 		},
-		// No deadline applies to a read of a patient's instances, whose
-		// stream may take hours; a client that stops reading is cut by the
-		// server's stall bound instead. DICOMweb's one route carries both
-		// retrieval, which may stream a whole study, and search, which is
-		// bounded by its own row limits, so the route is long as a whole.
-		// A store by STOW-RS may send a whole study in one request; a client
-		// that stops sending is cut by the receiver's read stall bound.
-		// An export of a long audit log, a tenant's export and a backup
-		// stream for as long as they take, as their contract says when the
-		// client sends no deadline; a backup's client that stops reading is
-		// cut by the stall bound, which ends the read transactions it held.
-		// A watch of the event feed has no deadline when its client sends
-		// none, as its contract says: under the 30-second default every
-		// follower was cut and logged as failed twice a minute. What bounds
-		// it is the feed's count of streams (per caller and in all) and the
-		// check of its key, made again every 15 seconds; the stall bound
-		// cuts a client that stops reading only once its buffers are full,
-		// which a quiet feed's keep-alives take hours to do. Like every long
-		// method it is sent uncompressed.
-		LongMethods: []string{nopacsv1connect.DataServiceReadFilesProcedure, api.DownloadPattern, api.PackagePattern, api.DICOMwebPattern, api.StudyLinkPattern, api.STOWPattern, api.ExportPattern,
-			nopacsv1connect.MonitorServiceWatchProcedure,
-			nopacsv1connect.AuditSealServiceExportAuditProcedure, nopacsv1connect.BackupServiceExportTenantProcedure,
-			nopacsv1connect.BackupServiceCreateBackupProcedure},
+		LongMethods: longMethods(),
 		// Stopped last first: the event keeper, the webhooks (a delivery in
 		// flight cut, and delivered again after a start), the imports (each
 		// finishing the file it hands in), the scrubs, the deid jobs and the senders
@@ -587,4 +565,37 @@ func apiBlocks(b *server.Blocks) api.Blocks {
 		return nil
 	}
 	return b
+}
+
+// longMethods are the calls no default deadline applies to.
+//
+// No deadline applies to a read of a patient's instances, whose
+// stream may take hours; a client that stops reading is cut by the
+// server's stall bound instead. DICOMweb's one route carries both
+// retrieval, which may stream a whole study, and search, which is
+// bounded by its own row limits, so the route is long as a whole.
+// A store by STOW-RS may send a whole study in one request; a client
+// that stops sending is cut by the receiver's read stall bound.
+// An export of a long audit log, a tenant's export and a backup
+// stream for as long as they take, as their contract says when the
+// client sends no deadline; a backup's client that stops reading is
+// cut by the stall bound, which ends the read transactions it held.
+// A watch of the event feed has no deadline when its client sends
+// none, as its contract says: under the 30-second default every
+// follower was cut and logged as failed twice a minute. What bounds
+// it is the feed's count of streams (per caller and in all) and the
+// check of its key, made again every 15 seconds; the stall bound
+// cuts a client that stops reading only once its buffers are full,
+// which a quiet feed's keep-alives take hours to do. Like every long
+// method it is sent uncompressed.
+// A switch of a storage waits for its drain, bounded by its own
+// drain_timeout (an hour at most) and each write after it by 30 seconds, as
+// its contract says no deadline is applied: under the 30-second default a
+// drain longer than that answered a deadline while the switch ran on.
+func longMethods() []string {
+	return []string{nopacsv1connect.DataServiceReadFilesProcedure, api.DownloadPattern, api.PackagePattern, api.DICOMwebPattern, api.StudyLinkPattern, api.STOWPattern, api.ExportPattern,
+		nopacsv1connect.MonitorServiceWatchProcedure,
+		nopacsv1connect.AuditSealServiceExportAuditProcedure, nopacsv1connect.BackupServiceExportTenantProcedure,
+		nopacsv1connect.BackupServiceCreateBackupProcedure,
+		nopacsv1connect.ReplicaServiceSwitchStorageProcedure}
 }
