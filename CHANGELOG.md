@@ -15,7 +15,8 @@ All notable changes to nopacs are written here. The form is
   the server's log.
 - An answer cut because its client went away (a viewer cancels reads when its
   user moves on) is logged as the normal end it is, at INFO, not as an ERROR of
-  the server; a read of a storage that fails stays an ERROR.
+  the server; a read of a storage that fails, and a client that stopped reading,
+  stay an ERROR.
 - A DICOMweb read past the open-read bounds (`read.per-caller`, `read.per-server`)
   waits up to 10 seconds for one to end instead of being refused at once, so a
   viewer that asks for a series' frames all at once gets each of them; one still

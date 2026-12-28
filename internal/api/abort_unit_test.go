@@ -5,9 +5,12 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 )
@@ -17,8 +20,10 @@ import (
 // the client left (the request's context ended, as on an HTTP/2 stream
 // reset) is a normal end, logged as no error, since a viewer cancels reads
 // whenever its user moves on; the same write failing with the client still
-// there, and a storage's fault whether or not the client left, stay
-// failures of the server.
+// there, a write to a client that stopped reading, and a storage's fault
+// whether or not the client left, stay failures of the server. A write that
+// fails a moment before its context ends, as when a whole HTTP/2
+// connection closes, is a normal end too.
 func TestAnAnswerCutByItsClientIsANormalEnd(t *testing.T) {
 	cut := func(ctx context.Context, err error) (cause error) {
 		t.Helper()
@@ -37,6 +42,9 @@ func TestAnAnswerCutByItsClientIsANormalEnd(t *testing.T) {
 	left, leave := context.WithCancel(context.Background())
 	leave()
 	write := errors.New("http2: stream closed")
+	stalled := fmt.Errorf("write tcp: %w", os.ErrDeadlineExceeded)
+	late, leaveLate := context.WithCancel(context.Background())
+	time.AfterFunc(10*time.Millisecond, leaveLate)
 	storage := fault.New(fault.Unavailable, "the storage does not answer")
 	for _, c := range []struct {
 		what   string
@@ -46,6 +54,8 @@ func TestAnAnswerCutByItsClientIsANormalEnd(t *testing.T) {
 	}{
 		{"a write to a client that left", left, write, true},
 		{"a write that failed with the client there", context.Background(), write, false},
+		{"a write that failed a moment before its connection's streams ended", late, write, true},
+		{"a write to a client that stopped reading, after it left", left, stalled, false},
 		{"a storage's fault after the client left", left, storage, false},
 		{"a storage's fault", context.Background(), storage, false},
 	} {

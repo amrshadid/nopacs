@@ -9,6 +9,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 
@@ -341,20 +342,41 @@ func (a abortedAnswer) Unwrap() []error { return []error{http.ErrAbortHandler, a
 // abortAnswer aborts an answer to r already begun, its cause err: a fault
 // as it is, as is the end of the request's context; any other error (a
 // write to a client that went away or stalled) is Unavailable with reason,
-// the message the audit entry gives. When r's context has ended too, the
-// client left (net/http ends it when the connection closes or the HTTP/2
-// stream is reset) or the server is stopping: the cause then also carries
+// the message the audit entry gives. When r's context ends too, the client
+// left (net/http ends it when the connection closes or the HTTP/2 stream is
+// reset) or the server is stopping: the cause then also carries
 // fault.ErrStreamEnd, so the server's log does not count a viewer that
-// moved on as a failure of the server. A read of a storage that failed
-// is a fault, and stays one whether the client is still there or not.
+// moved on as a failure of the server. When a whole HTTP/2 connection
+// closes, a write can fail a moment before net/http ends the streams'
+// contexts, so the context is given clientLeftWait to end. A read of a
+// storage that failed is a fault, and stays one whether the client is still
+// there or not; a write that missed its deadline (a client that stopped
+// reading, StallTimeout) stays a failure too, as a slow server makes one.
 func abortAnswer(r *http.Request, err error, reason string) {
 	if !isFault(err) && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-		if r.Context().Err() != nil {
+		if !errors.Is(err, os.ErrDeadlineExceeded) && clientLeft(r.Context()) {
 			err = fmt.Errorf("%w: %w", fault.ErrStreamEnd, err)
 		}
 		err = fault.Wrap(fault.Unavailable, err, reason)
 	}
 	panic(abortedAnswer{cause: err})
+}
+
+// clientLeftWait is how long a failed write waits for its request's context
+// to end before the failure is taken for the server's. The answer is already
+// lost, so the wait costs its client nothing.
+const clientLeftWait = 100 * time.Millisecond
+
+// clientLeft reports whether ctx ends within clientLeftWait.
+func clientLeft(ctx context.Context) bool {
+	t := time.NewTimer(clientLeftWait)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return true
+	case <-t.C:
+		return false
+	}
 }
 
 // fileSender is a storage's stream that can write its next bytes to a
