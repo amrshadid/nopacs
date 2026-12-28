@@ -62,6 +62,9 @@ nopacs grant set <key-id> --role reader --tenant lab1
   service (a hosted model, an AI assistant): the server then never answers that
   key a value outside its de-identified form, whatever the client asks
   ([masked keys](../concepts/security.md#keys-for-ai-agents-masked-keys)).
+  A masked key is for an assistant, not for a viewer or a pipeline that reads
+  pixels: it is refused the pixels of a series that may show a face or
+  burned-in text whole, so such a platform takes a plain reader key.
 - Give **writer** instead of reader when the platform sends its results back as
   DICOM (a segmentation, a structured report) through the tenant's STOW-RS
   receiver, so they are archived and cataloged beside the images.
@@ -93,6 +96,18 @@ On the platform's side:
 
 The platform never sees a scanner, a DICOM association or a de-identification
 rule.
+
+### Which id to keep
+
+Key the platform's own records on the archive's **stable ids**, `pat_…`,
+`stu_…` and `ser_…`: `Patient.id`, `Study.id` and `Series.id` in the catalog,
+`patient_id` and `study_id` in an event such as `study_settled`. A relabel, a
+move to another patient and an edit keep them; a label (`label`,
+`patient_label`, `study_label`) is for showing and may change. A merge leaves the merged patient's id answering not found with the
+reason `MERGED` and the id that holds its data now. What each id does through
+a correction: [stable ids](../concepts/archive.md#stable-ids). A study also
+carries `visit_number`, its place among its patient's studies (1 for the
+first to arrive), which never changes.
 
 ### Telling its own results apart
 

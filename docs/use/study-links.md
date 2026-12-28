@@ -130,10 +130,18 @@ window.config = {
 
 Then:
 
-1. List the address the viewer is served from, so a browser lets the page read
+1. Serve the archive's API with a certificate the viewer's browser trusts: one
+   from a public certificate authority, or from the site's own authority where
+   every computer that opens the viewer trusts it. A browser refuses a
+   certificate it cannot trace to an authority it knows, and the viewer then
+   shows nothing (the server logs `tls: unknown certificate`). Where the
+   archive's own certificate cannot change, put the site's reverse proxy, with
+   a trusted certificate, in front of it and set `server.public-url` to the
+   proxy's address.
+2. List the address the viewer is served from, so a browser lets the page read
    the archive: `nopacs setting set api.cors-origins https://viewer.example.org`
    (an admin on the installation; the setting is empty, closed, by default).
-2. Open `https://viewer.example.org/viewer?StudyInstanceUIDs=<studyUid>`, with
+3. Open `https://viewer.example.org/viewer?StudyInstanceUIDs=<studyUid>`, with
    the `studyUid` the answer gave.
 
 Whoever can fetch that `app-config.js` can read the link in it: serve it only to
