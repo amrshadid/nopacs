@@ -295,6 +295,35 @@ events of its own receiver ([telling its own results apart](integration.md#telli
 - A call that throws may have stored the files of its earlier requests. Calling
   again is safe: the archive answers a copy it holds as a duplicate.
 
+**What became of the files.** `store` ends when the server has taken the files;
+archiving follows, after the receiver's quiet period. `followStore` follows the
+receptions of those files until each is archived, quarantined or failed:
+
+```ts
+import { followStore, FollowTimeoutError, ReceptionStep } from "nopacs/node";
+
+try {
+  for (const r of await followStore(result, { client, timeoutMs: 10 * 60_000 })) {
+    console.log(r.id, ReceptionStep[r.step], r.received, r.archived, r.duplicate, r.quarantined, r.reason);
+  }
+} catch (err) {
+  if (!(err instanceof FollowTimeoutError)) throw err;
+  console.log("still being handled:", err.receptions.map((r) => r.id));
+}
+```
+
+- It reads only the receptions of the key that stored, so it needs no access to
+  the archive's studies. A `signal` cancels it.
+- `reason` says why a reception failed. The server gives no words for quarantined
+  files: a person with access to the quarantine reads why
+  ([quarantine](../use/receiving.md)).
+- The files stay stored when the time limit passes (15 minutes unless
+  `timeoutMs` says): call `followStore` again with the same result.
+- A receiver that de-identifies names no study in its answer, so every reception
+  the key's files arrived in since the store began is followed. Give
+  `studyInstanceUids`, as the files hold them, when another store may run with the
+  same key at the same time.
+
 A result can also be marked on the study it came from. A topic is a short name a
 search finds and an event announces, and adding one does not settle the study
 again:
@@ -694,9 +723,9 @@ The package has two entries, and the difference is what needs Node.
 | Client | `createNopacsClient({ baseUrl, key })`, Connect over `fetch` | the same, and `protocol: "grpc"` or `"grpc-web"`, `httpVersion`, `nodeOptions`; `clientFromEnv` |
 | Every call of every service | yes | yes |
 | `pages`, `followEvents`, `makeLinks`, `Reason`, `Code`, `NopacsError`, `EventsLostError` | yes | yes |
-| `store`, `exportRows`, `download`, `downloadSeries`, `fetchPackage`, `thumbnail`, `verifyWebhook` | no | yes |
+| `store`, `followStore`, `exportRows`, `download`, `downloadSeries`, `fetchPackage`, `thumbnail`, `verifyWebhook` | no | yes |
 
-The browser entry has no `store`, no `exportRows`, no `download`, no `downloadSeries`
+The browser entry has no `store`, no `followStore`, no `exportRows`, no `download`, no `downloadSeries`
 and no `fetchPackage`: they use `node:http`, `node:fs` and `node:crypto`, and a
 browser's `fetch` hides the trailers an export proves itself with. Do these on a
 server.

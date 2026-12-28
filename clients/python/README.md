@@ -178,6 +178,25 @@ guide shows the same lines.
   for r in result.refused:
       print(r.sop_instance_uid, r.reason_text)
   ```
+- `client.follow_store(result, timeout=900, receiver="", study_instance_uids=None)`
+  says what became of the files a `store` call sent: it follows their receptions
+  until each is done (archived), quarantined or failed, and returns a
+  `nopacs.FollowedReception` for each, oldest first: `id`, `receiver`,
+  `study_instance_uid`, `step` (a `reception_pb2.ReceptionStep`), `received`,
+  `archived`, `duplicate`, `quarantined` and `reason`. It reads only the
+  receptions of the key that stored. `reason` is given for a failed reception;
+  the server gives none for quarantined files. After `timeout` seconds (None for
+  no limit) it raises `nopacs.FollowTimeoutError`, a `nopacs.Error` with code
+  `DEADLINE_EXCEEDED` that names the receptions still open and holds them in
+  `receptions`. A receiver that de-identifies names no study in its answer, so
+  every reception the key's files arrived in since the store began is followed:
+  give `study_instance_uids` (as the files hold them) when another store may run
+  with the same key at the same time.
+
+  ```python
+  for r in client.follow_store(result):
+      print(r.id, r.step, r.archived, "archived", r.quarantined, "quarantined", r.reason)
+  ```
 - `client.follow_events(tenant, types=(), cursor="", ...)` yields each event of
   a tenant's feed as a `nopacs.FollowedEvent` (`event`, and `cursor`, the position
   to store once the event is handled). It opens `monitor.Watch` itself, takes

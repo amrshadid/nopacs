@@ -256,6 +256,33 @@ events of its own receiver ([telling its own results apart](integration.md#telli
 - A call that raises may have stored the files of its earlier requests. Calling
   again is safe: the archive answers a copy it holds as a duplicate.
 
+**What became of the files.** `store` ends when the server has taken the files;
+archiving follows, after the receiver's quiet period. `follow_store` follows the
+receptions of those files until each is archived, quarantined or failed:
+
+```python
+from nopacs.v1 import reception_pb2
+
+try:
+    for r in client.follow_store(result, timeout=600):
+        step = reception_pb2.ReceptionStep.Name(r.step)
+        print(r.id, step, r.received, r.archived, r.duplicate, r.quarantined, r.reason)
+except nopacs.FollowTimeoutError as err:
+    print("still being handled:", [r.id for r in err.receptions])
+```
+
+- It reads only the receptions of the key that stored, so it needs no access to
+  the archive's studies.
+- `reason` says why a reception failed. The server gives no words for quarantined
+  files: a person with access to the quarantine reads why
+  ([quarantine](../use/receiving.md)).
+- The files stay stored when the time limit passes (15 minutes unless `timeout`
+  says): call `follow_store` again with the same result.
+- A receiver that de-identifies names no study in its answer, so every reception
+  the key's files arrived in since the store began is followed. Give
+  `study_instance_uids`, as the files hold them, when another store may run with
+  the same key at the same time.
+
 A result can also be marked on the study it came from. A topic is a short name a
 search finds and an event announces, and adding one does not settle the study
 again:

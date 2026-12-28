@@ -50,6 +50,7 @@ from nopacs.download import Download, download, download_series
 from nopacs.errors import Error
 from nopacs.events import FollowedEvent, follow_events
 from nopacs.export import HttpTarget, export_rows
+from nopacs.follow_store import DEFAULT_FOLLOW_TIMEOUT, follow_store
 from nopacs.links import make_links
 from nopacs.retry import Retry, may_repeat
 from nopacs.store import DEFAULT_MAX_BYTES, DEFAULT_MAX_PARTS, DEFAULT_MAX_WAITS, StoreResult, store
@@ -681,6 +682,65 @@ class Client:
             max_bytes=max_bytes,
             max_waits=max_waits,
             on_wait=on_wait,
+        )
+
+    def follow_store(
+        self,
+        result: StoreResult,
+        *,
+        timeout: Optional[float] = DEFAULT_FOLLOW_TIMEOUT,
+        receiver: str = "",
+        study_instance_uids: Optional[Sequence[str]] = None,
+    ) -> list:
+        """Follow the receptions of the files a ``store`` call sent until each has ended.
+
+        The store's answer says only that the files were taken; this says what
+        became of them. It reads only the receptions of the key that stored
+        (``ListReceptions`` by key id and start time, and those in progress;
+        ``GetReception`` for one that left both lists), so a key that may only
+        store and read its own receptions can call it. A reception is taken
+        when its study is one the answer named, and the call returns once each
+        study has a reception, the receptions have received at least as many
+        files as there are instances the server said it stored (a file sent
+        twice is received once), and every one has ended. A study
+        that was still arriving from an earlier call is one reception with this
+        one's, so its counts include the earlier files.
+
+        Args:
+            result: what ``store`` answered.
+            timeout: seconds to follow before giving up (15 minutes); None for
+                no limit.
+            receiver: only receptions of this receiver; empty for every
+                receiver the key stored into.
+            study_instance_uids: the Study Instance UIDs of the files sent, as
+                the files hold them, instead of those the answer named. A
+                receiver that de-identifies names none, so without them every
+                reception the key's files arrived in since the store began is
+                followed, those of another store made at the same time with
+                the same key among them.
+
+        Returns:
+            a nopacs.FollowedReception for each reception, oldest first: its
+            id, step (DONE, QUARANTINED or FAILED), counts of files received,
+            archived, duplicate and quarantined, and the reason of a failed
+            one. Empty for a result that stored nothing.
+
+        Raises:
+            nopacs.FollowTimeoutError: the time limit passed first
+                (DEADLINE_EXCEEDED); it names the receptions still open.
+            nopacs.Error: any other refusal; a server that cannot answer for a
+                while is asked again until the limit.
+            ValueError: the result is not one ``store`` answered, or the
+                timeout is negative.
+
+        Example::
+
+            result = client.store("lab1", ["a.dcm"])
+            for r in client.follow_store(result):
+                print(r.id, r.step, r.archived, r.reason)
+        """
+        return follow_store(
+            self, result, timeout=timeout, receiver=receiver, study_instance_uids=study_instance_uids
         )
 
     def follow_events(

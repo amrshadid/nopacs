@@ -246,6 +246,25 @@ guide shows the same lines.
     console.log(result.stored.length, "stored,", result.refused.length, "refused");
     for (const r of result.refused) console.log(r.sopInstanceUid, r.reasonText);
     ```
+  - `followStore(result, { client, timeoutMs?, signal?, receiver?, studyInstanceUids? })`
+    says what became of the files a `store` call sent: it follows their
+    receptions until each is `DONE` (archived), `QUARANTINED` or `FAILED`, and
+    resolves to `{ id, receiver, studyInstanceUid, step, received, archived,
+    duplicate, quarantined, reason }` for each, oldest first. It reads only the
+    receptions of the key that stored. `reason` is given for a failed reception;
+    the server gives none for quarantined files. After `timeoutMs` (15 minutes;
+    0 for no limit) it throws a `FollowTimeoutError`, a `NopacsError` with
+    `Code.DeadlineExceeded` that names the receptions still open and holds them
+    in `receptions`. A receiver that de-identifies names no study in its answer,
+    so every reception the key's files arrived in since the store began is
+    followed: give `studyInstanceUids` (as the files hold them) when another
+    store may run with the same key at the same time.
+
+    ```ts
+    for (const r of await followStore(result, { client })) {
+      console.log(r.id, ReceptionStep[r.step], r.archived, "archived", r.quarantined, "quarantined", r.reason);
+    }
+    ```
   - `fetchPackage(link, dest, { nodeOptions?, timeoutMs?, signal?, maxBytes?, pieceBytes? })`
     downloads a package (a tar of a patient, a study or a series) from the link
     `downloads.createPackage` made, in ranges, extracts it into `dest/files`
@@ -295,7 +314,7 @@ its address and key, or the older `baseUrl` and `key`; a value given in the call
 wins. A client made with your own `transport` has no address, so give `baseUrl`.
 
 The entry `nopacs` imports no Node module, so a bundler can use it for a
-browser; `nopacs/node` is for Node. The browser entry has no `store`,
+browser; `nopacs/node` is for Node. The browser entry has no `store`, `followStore`,
 `exportRows`, `download`, `downloadSeries`, `fetchPackage`, `thumbnail` or `clientFromEnv`:
 they need `node:*` modules (files, sockets, trailers). It does have
 `followEvents`, `retry` and `makeLinks`.

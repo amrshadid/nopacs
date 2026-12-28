@@ -59,6 +59,13 @@ All notable changes to nopacs are written here. The form is
 - `CatalogService.BatchGetPatients` and `BatchGetStudies` read up to 100
   patients or studies by stable id in one call, and the audit entry names
   each id read; `nopacs patient show` and `study show` take `--ids`.
+- Both clients follow what became of a store: `client.follow_store(result)`
+  in Python and `followStore(result, { client })` in `nopacs/node` report
+  each reception its files made until it is archived, quarantined or failed,
+  with its step, its counts of received, archived, duplicate and quarantined
+  files and why a failed one failed, within a time limit (and an
+  `AbortSignal` in TypeScript). They read only the receptions of the key
+  that stored, so they work for a key that may do no more.
 
 ### Fixed
 
