@@ -23,9 +23,13 @@ name: Release
 # Started by hand (workflow_dispatch), or by a pull request that changes this
 # file, the Dockerfile or the Makefile, it builds the binaries and the image
 # and publishes nothing: that is how such a change is tried before main.
+#
+# Only a line's own branch, release/X.Y in numbers, starts a push run: any
+# other branch under release/ (one that gathers a coming release's work)
+# would start it too and be refused, a red run on its pull request.
 on:
   push:
-    branches: [main, 'release/*']
+    branches: [main, 'release/[0-9]+.[0-9]+']
   pull_request:
     paths:
       - '.github/workflows/release.yml'
