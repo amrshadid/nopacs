@@ -63,6 +63,9 @@ type rule struct {
 	fromTarget bool
 	// nodeQuery says nopacs is the one asking, of a node.
 	nodeQuery bool
+	// reads is the level, "patient" or "study", of the rows a batched read
+	// names in its details, each a participant object of its message.
+	reads string
 }
 
 // rules maps the methods an export carries, by the short name output.Method
@@ -81,6 +84,8 @@ var rules = map[string]rule{
 	"CatalogService/ListPatients":           {class: classQuery, action: actExecute},
 	"CatalogService/ListStudies":            {class: classQuery, action: actExecute},
 	"CatalogService/ListSeries":             {class: classQuery, action: actExecute},
+	"CatalogService/BatchGetPatients":       {class: classQuery, action: actExecute, reads: "patient"},
+	"CatalogService/BatchGetStudies":        {class: classQuery, action: actExecute, reads: "study"},
 	"SearchService/Search":                  {class: classQuery, action: actExecute},
 	"dimse.CFind":                           {class: classQuery, action: actExecute},
 	"NodeService/Query":                     {class: classQuery, action: actExecute, nodeQuery: true},

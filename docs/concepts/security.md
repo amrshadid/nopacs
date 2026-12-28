@@ -125,8 +125,10 @@ lookup imports, an import's paths, the metadata and files of data archived as
 received, and backups and exports; quarantine records and receptions reach it
 without their UIDs as received. The catalog answers it a study or series archived
 as received with its labels, counts, sizes and times, but without the values read
-from its files (the study and series UIDs, the study date, the modality, the
-series description and number): they are empty, `values_withheld` is true, and the
+from its files (the study and series UIDs, the study date and description, the
+modality, the series description and number, and the other
+[values the files give](../api/overview.md#what-the-files-say-of-a-study-and-a-series)):
+they are empty, `values_withheld` is true, and the
 command line prints "withheld". A filter on such a value never matches a
 study or series archived as received, and an order by one lists them last.
 While the tenant's mask is off, it is also answered no total of what the tenant
@@ -374,7 +376,9 @@ standard tools can check without the server.
 entries that have a counterpart in the standard's Audit Trail Message Format
 (PS3.15 A.5.3) into XML messages, for a system that already collects them (an
 IHE ATNA record repository, a SIEM that reads them). A read or an edit of
-instances is DICOM Instances Accessed; a search is Query; a retrieve or a job's
+instances is DICOM Instances Accessed; a search is Query, and so is a read of
+many patients or studies by their ids, with a participant object for each id
+asked; a retrieve or a job's
 transfer is DICOM Instances Transferred or Begin Transferring; an import and an
 export are Data Import and Data Export; a deletion is DICOM Study Deleted or
 Patient Record; a worklist step is Procedure Record; a change of keys, grants,

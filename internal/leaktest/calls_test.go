@@ -139,6 +139,8 @@ func apiCalls(w *world) []apiCall {
 		{method: "GetPatient", variant: "raw", body: `{` + tn + `,"patientLabel":` + q(r.patient) + `}`},
 		{method: "GetPatient", variant: "not-found", body: `{` + tn + `,"patientLabel":"pat-nosuchsubject"}`},
 		{method: "ListStudies", body: `{` + tn + `}`},
+		{method: "BatchGetPatients", body: `{` + tn + `,"ids":[` + q(d.patientID) + `,` + q(r.patientID) + `]}`},
+		{method: "BatchGetStudies", body: `{` + tn + `,"ids":[` + q(d.studyID) + `,` + q(r.studyID) + `]}`},
 		{method: "GetStudy", body: `{` + tn + `,"patientLabel":` + q(d.patient) + `,"studyLabel":` + q(d.study) + `}`},
 		{method: "GetStudyIngest", body: `{` + tn + `,"patientLabel":` + q(d.patient) + `,"studyLabel":` + q(d.study) + `}`},
 		{method: "GetStudyIngest", variant: "raw", body: `{` + tn + `,"patientLabel":` + q(r.patient) + `,"studyLabel":` + q(r.study) + `}`},

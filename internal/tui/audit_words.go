@@ -67,6 +67,8 @@ var auditMethods = map[string]methodWords{
 	"CatalogService/GetPatient":           {"read a patient", true},
 	"CatalogService/ListStudies":          {"listed studies", true},
 	"CatalogService/GetStudy":             {"read a study", true},
+	"CatalogService/BatchGetPatients":     {"read patients by id", true},
+	"CatalogService/BatchGetStudies":      {"read studies by id", true},
 	"CatalogService/ListSeries":           {"listed series", true},
 	"CatalogService/GetSeries":            {"read a series", true},
 	"DataService/ReadFiles":               {"read files", true},

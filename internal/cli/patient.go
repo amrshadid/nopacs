@@ -28,17 +28,23 @@ the tenant.`,
 
 // newPatientShow builds "patient show".
 func (a *app) newPatientShow() *cobra.Command {
-	return &cobra.Command{
-		Use:   "show <tenant> <patient|id>",
+	var ids []string
+	cmd := &cobra.Command{
+		Use:   "show <tenant> <patient|id> | show <tenant> --ids ID,...",
 		Short: "Show one patient with its studies, instances and size",
 		Long: `Show the catalog's row of one patient: how many studies and instances it has,
 their size, when it was first archived and last changed. "catalog studies
-<tenant> <patient>" lists its studies.`,
+<tenant> <patient>" lists its studies. --ids shows up to 100 patients by their
+stable ids in one call; an id that names no patient any more is left out.`,
 		Example: `  nopacs patient show lab1 pat-3f9a
+  nopacs patient show lab1 --ids pat_7k2qx4m9a3hd5w6e,pat_b3nq8s2xk5tj7vza
   nopacs patient show lab1 pat_7k2qx4m9a3hd5w6e
   nopacs patient show lab1 pat-3f9a --json`,
-		Args: exactArgs(2),
+		Args: showArgs,
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed(idsFlag) {
+				return a.showPatients(ctx, cmd, args[0], ids)
+			}
 			req := &v1.GetPatientRequest{Tenant: args[0], PatientLabel: args[1]}
 			if id := refID(args[1], "patient"); id != "" {
 				req.PatientLabel, req.Id = "", id
@@ -83,23 +89,31 @@ their size, when it was first archived and last changed. "catalog studies
 			})
 		}),
 	}
+	cmd.Flags().StringSliceVar(&ids, idsFlag, nil, "show the patients of these stable ids (pat_...), comma-separated, at most 100")
+	return cmd
 }
 
 // newStudyShow builds "study show".
 func (a *app) newStudyShow() *cobra.Command {
-	return &cobra.Command{
-		Use:   "show <tenant> <patient>/<study>|<id>",
+	var ids []string
+	cmd := &cobra.Command{
+		Use:   "show <tenant> <patient>/<study>|<id> | show <tenant> --ids ID,...",
 		Short: "Show one study with its UID, series, instances and size",
 		Long: `Show the catalog's row of one study: its Study Instance UID and date, the
 modalities of its series, how many series and instances it has, their size, its
 storage and the receiver its first file came through. A key that sees only
 masked values is shown the labels and counts, the study's values withheld.
 "catalog series <tenant> <patient>/<study>" lists its series; "study ingest"
-shows how it arrived.`,
+shows how it arrived. --ids shows up to 100 studies by their stable ids in one
+call; an id that names no study any more is left out.`,
 		Example: `  nopacs study show lab1 pat-3f9a/stu-81c2
+  nopacs study show lab1 --ids stu_7k2qx4m9a3hd5w6e,stu_b3nq8s2xk5tj7vza
   nopacs study show lab1 pat-3f9a/stu-81c2 --json`,
-		Args: exactArgs(2),
+		Args: showArgs,
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed(idsFlag) {
+				return a.showStudies(ctx, cmd, args[0], ids)
+			}
 			req := &v1.GetStudyRequest{Tenant: args[0], Id: refID(args[1], "study")}
 			if req.Id == "" {
 				var err error
@@ -143,6 +157,9 @@ shows how it arrived.`,
 					{Label: "Archived", Value: a.when(s.GetArchiveTime())},
 					{Label: "Updated", Value: a.when(s.GetUpdateTime())},
 				}...)
+				if d := s.GetStudyDescription(); d != "" {
+					pairs = append(pairs, output.Pair{Label: "Description", Value: output.Clean(d)})
+				}
 				if held != "" {
 					pairs = append(pairs, output.Pair{Label: "Held", Value: held})
 				}
@@ -153,4 +170,6 @@ shows how it arrived.`,
 			})
 		}),
 	}
+	cmd.Flags().StringSliceVar(&ids, idsFlag, nil, "show the studies of these stable ids (stu_...), comma-separated, at most 100")
+	return cmd
 }

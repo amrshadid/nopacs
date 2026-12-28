@@ -165,6 +165,8 @@ CatalogService reads what a tenant holds.
 | `GetStudy` | `/nopacs.v1.CatalogService/GetStudy` | no | reader on the tenant | GetStudy answers one study. |
 | `ListSeries` | `/nopacs.v1.CatalogService/ListSeries` | no | reader on the tenant | ListSeries answers a page of a tenant's series, newest first, by label or by series description, of one study, of one patient or of every patient. |
 | `GetSeries` | `/nopacs.v1.CatalogService/GetSeries` | no | reader on the tenant | GetSeries answers one series. |
+| `BatchGetPatients` | `/nopacs.v1.CatalogService/BatchGetPatients` | no | reader on the tenant | BatchGetPatients answers the patients of many stable ids in one call, for a platform that keeps the ids. |
+| `BatchGetStudies` | `/nopacs.v1.CatalogService/BatchGetStudies` | no | reader on the tenant | BatchGetStudies answers the studies of many stable ids in one call, as BatchGetPatients does for patients. |
 
 ### CorrectionService
 
@@ -534,4 +536,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 32 services and 211 methods.
+The contract has 32 services and 213 methods.

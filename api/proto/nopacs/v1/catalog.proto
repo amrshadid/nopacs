@@ -162,6 +162,50 @@ service CatalogService {
   rpc GetSeries(GetSeriesRequest) returns (GetSeriesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  // BatchGetPatients answers the patients of many stable ids in one call,
+  // for a platform that keeps the ids: each as GetPatient answers it, in
+  // the order of the ids given, a repeated id once. An id the tenant holds
+  // no patient of (deleted, or absorbed by a merge, which GetPatient
+  // answers not found with the reason MERGED and the surviving id) is left
+  // out, not an error: ask GetPatient for an id that is missing to learn
+  // why.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with no object. Its details hold
+  // the ids asked, each once in their order and comma-separated, under
+  // "ids", and their number under "count"; a value that is not a patient's id
+  // is recorded as "invalid". Ids too long for one detail are written over
+  // "ids_1", "ids_2" and so on, with the SHA-256 of the whole list under
+  // "ids_sha256". A request naming more than 100 ids records the count only.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid
+  // (more than 100 ids, or one that is not a patient's id), not found (a
+  // tenant that does not exist, for a caller who may list every tenant),
+  // unavailable (the tenant's database does not answer, or the tenant is
+  // not ready).
+  rpc BatchGetPatients(BatchGetPatientsRequest) returns (BatchGetPatientsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // BatchGetStudies answers the studies of many stable ids in one call, as
+  // BatchGetPatients does for patients: each as GetStudy answers it, in the
+  // order of the ids given, a repeated id once, an id the tenant holds no
+  // study of left out.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the ids asked and their number
+  // in details, as BatchGetPatients records them, a value that is not a
+  // study's id as "invalid".
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid
+  // (more than 100 ids, or one that is not a study's id), not found (a
+  // tenant that does not exist, for a caller who may list every tenant),
+  // unavailable (the tenant's database does not answer, or the tenant is
+  // not ready).
+  rpc BatchGetStudies(BatchGetStudiesRequest) returns (BatchGetStudiesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 // CatalogOrder is the order a catalog list answers in. Each order ends
@@ -349,6 +393,13 @@ message Study {
   // while the tenant's mask is off, as such a key's searches leave the
   // study out whole. While the mask is on the counts are given.
   bool counts_withheld = 19;
+
+  // Its Study Description (0008,1030), as the search tables hold it: that of
+  // the first cataloged series that has one. Empty when no series' files held
+  // one. GetStudy, ListStudies and BatchGetStudies answer it; a search answer
+  // leaves it empty. It is a value read from the files: withheld, or shown as
+  // the tenant's mask shows it, with the others (values_withheld).
+  string study_description = 20;
 }
 
 // Defacing is what removing the face did to one series, recorded with
@@ -473,6 +524,40 @@ message Series {
   // they cannot be added up from its series. While the mask is on the
   // counts are given.
   bool counts_withheld = 22;
+
+  // The fields below are read from the file the search tables describe the
+  // series by, the one of its lowest SOP Instance UID, as they hold them.
+  // GetSeries and ListSeries answer them; a search answer leaves them empty
+  // or absent. Each is a value read from the files: withheld, or shown as
+  // the tenant's mask shows it, with the others (values_withheld). Empty or
+  // absent means the file held none, or the value was withheld.
+
+  // Its Protocol Name (0018,1030).
+  string protocol_name = 23;
+
+  // Its Body Part Examined (0018,0015), such as "HEAD".
+  string body_part_examined = 24;
+
+  // Its Manufacturer (0008,0070).
+  string manufacturer = 25;
+
+  // Its Image Type (0008,0008), each value one entry in the order the file
+  // writes them, such as ["ORIGINAL", "PRIMARY", "M", "ND"] (PS3.3
+  // C.7.6.1.1.2).
+  repeated string image_type = 26;
+
+  // Its Magnetic Field Strength (0018,0087), in tesla. Absent when the file
+  // held no number.
+  optional double magnetic_field_strength = 27;
+
+  // Its Slice Thickness (0018,0050), in millimeters. Absent as above.
+  optional double slice_thickness = 28;
+
+  // Its Repetition Time (0018,0080), in milliseconds. Absent as above.
+  optional double repetition_time = 29;
+
+  // Its Echo Time (0018,0081), in milliseconds. Absent as above.
+  optional double echo_time = 30;
 }
 
 // MaskNotice says an answer to a masked key went through the tenant's mask
@@ -633,6 +718,24 @@ message GetPatientResponse {
   MaskNotice mask_notice = 2;
 }
 
+// BatchGetPatientsRequest names patients by their stable ids.
+message BatchGetPatientsRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The patients' stable ids ("pat_..."), at most 100.
+  repeated string ids = 2;
+}
+
+// BatchGetPatientsResponse is the patients named that the tenant holds.
+message BatchGetPatientsResponse {
+  // The patients, in the order of the ids, each once.
+  repeated Patient patients = 1;
+
+  // Present when the answer went through the tenant's mask (MaskNotice).
+  MaskNotice mask_notice = 2;
+}
+
 // ListStudiesRequest asks for a page of a tenant's studies. The
 // combinations an index serves:
 //
@@ -762,6 +865,24 @@ message GetStudyRequest {
 message GetStudyResponse {
   // The study.
   Study study = 1;
+
+  // Present when the answer went through the tenant's mask (MaskNotice).
+  MaskNotice mask_notice = 2;
+}
+
+// BatchGetStudiesRequest names studies by their stable ids.
+message BatchGetStudiesRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The studies' stable ids ("stu_..."), at most 100.
+  repeated string ids = 2;
+}
+
+// BatchGetStudiesResponse is the studies named that the tenant holds.
+message BatchGetStudiesResponse {
+  // The studies, in the order of the ids, each once.
+  repeated Study studies = 1;
 
   // Present when the answer went through the tenant's mask (MaskNotice).
   MaskNotice mask_notice = 2;

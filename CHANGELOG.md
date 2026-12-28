@@ -52,6 +52,13 @@ All notable changes to nopacs are written here. The form is
   `windowWidth`, `imageQuality`), answered by the WADO-RS code with its keys,
   masked-key rules, bounds and audit. `anonymize=yes` and presentation states
   are refused with `400`; every other media type with `406`.
+- The catalog answers a study's description and a series' protocol name,
+  body part examined, manufacturer, image type, magnetic field strength, slice
+  thickness, repetition time and echo time. A masked key is refused them as it
+  is the other values read from the files.
+- `CatalogService.BatchGetPatients` and `BatchGetStudies` read up to 100
+  patients or studies by stable id in one call, and the audit entry names
+  each id read; `nopacs patient show` and `study show` take `--ids`.
 
 ### Fixed
 

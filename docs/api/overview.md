@@ -217,7 +217,51 @@ curl -s -H "Authorization: Bearer $NOPACS_KEY" -H 'Content-Type: application/jso
   https://archive.example.org/nopacs.v1.CatalogService/GetSeries
 ```
 
+A platform that keeps many ids reads them in one call:
+`CatalogService.BatchGetPatients` and `BatchGetStudies` take up to 100 ids and
+answer each row as `GetPatient` and `GetStudy` would, in the order of the ids, a
+repeated id once. An id that names no row any more (deleted, or absorbed by a
+merge) is left out rather than refusing the call; ask the single `Get` for a
+missing one to learn why. More than 100 ids, or one that is not an id of the
+right level, is `INVALID_ARGUMENT`. The audit log has one entry a call, with no
+object: its details name the ids asked, each once, under `ids` (`ids_1`,
+`ids_2` and so on, with their SHA-256 under `ids_sha256`, when one detail cannot
+hold them) and their number under `count`; a value that is not an id is written
+`invalid`. To find who read a study, look for its id there as well as in the
+object of `GetStudy` entries. On the command line:
+`nopacs patient show lab1 --ids ID,ID` and `nopacs study show lab1 --ids ID,ID`.
+
+```sh
+curl -s -H "Authorization: Bearer $NOPACS_KEY" -H 'Content-Type: application/json' \
+  -d '{"tenant": "lab1", "ids": ["stu_7k2qx4m9a3hd5w6e", "stu_b3nq8s2xk5tj7vza"]}' \
+  https://archive.example.org/nopacs.v1.CatalogService/BatchGetStudies
+```
+
+## What the files say of a study and a series
+
+Beside the labels, counts and times, the catalog answers what a platform
+usually chooses data by, so it need not read a header to find it. A study has
+`study_description`; a series has `modality`, `series_description`,
+`series_number`, `protocol_name`, `body_part_examined`, `manufacturer`,
+`image_type` (each value one entry), `magnetic_field_strength` (tesla),
+`slice_thickness` (millimeters), `repetition_time` and `echo_time`
+(milliseconds). A value the files did not hold is empty, and a number is left
+out, which differs from 0. `GetStudy`, `ListStudies` and `BatchGetStudies`
+answer `study_description`, and `GetSeries` and `ListSeries` a series' values
+(there is no batched read of series); a `SearchService` answer does not (ask a
+search for the fields it should return). A series' values from
+`protocol_name` to `echo_time` are read from its file with the lowest SOP
+Instance UID, and a study's description from its first cataloged series that
+has one. They are values read from the files: a masked key is answered them
+only as far as the next section says.
+
 ## Values withheld from a masked key
+
+For a series or a study a receiver archived as received, a masked key is
+answered none of the values read from its files, and the answer says so with
+`values_withheld`. While the tenant's mask is on, it is answered those the mask
+keeps (the free text, such as a description or a protocol name, stays
+withheld).
 
 A masked key is never answered a SOP Instance UID a sender gave. Where a record names
 an instance archived as received, or one the catalog no longer vouches for, its

@@ -121,6 +121,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"NewQuarantineReasons", testNewQuarantineReasons},
 		{"PipelineTenantsApart", testPipelineTenantsApart},
 		{"CatalogGets", testCatalogGets},
+		{"CatalogBatch", testCatalogBatch},
 		{"CatalogIDsGiven", testCatalogIDsGiven},
 		{"CommitIDs", testCommitIDs},
 		{"CatalogLists", testCatalogLists},

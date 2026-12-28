@@ -519,6 +519,12 @@ var rules = map[string]rule{
 	nopacsv1connect.CatalogServiceGetStudyProcedure: byMessage(func(r *v1.GetStudyRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetPatientLabel(), r.GetStudyLabel()), r.GetId())}
 	}),
+	nopacsv1connect.CatalogServiceBatchGetPatientsProcedure: byMessage(func(r *v1.BatchGetPatientsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Details: batchDetails("patient", r.GetIds())}
+	}),
+	nopacsv1connect.CatalogServiceBatchGetStudiesProcedure: byMessage(func(r *v1.BatchGetStudiesRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Details: batchDetails("study", r.GetIds())}
+	}),
 	nopacsv1connect.CatalogServiceListSeriesProcedure: byMessage(func(r *v1.ListSeriesRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetPatientLabel(), r.GetStudyLabel()), r.GetStudyId(), r.GetPatientId()), Details: seriesFilterDetails(r)}
 	}),

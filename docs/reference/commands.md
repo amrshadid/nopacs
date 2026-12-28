@@ -1615,9 +1615,13 @@ Usage: `nopacs patient`
 
 Show one patient with its studies, instances and size
 
-Usage: `nopacs patient show <tenant> <patient|id>`
+Usage: `nopacs patient show <tenant> <patient|id> | show <tenant> --ids ID,... [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): the tool `show_record`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--ids` | stringSlice |  | show the patients of these stable ids (pat_...), comma-separated, at most 100 |
 
 ### `nopacs profile`
 
@@ -3419,9 +3423,13 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_study_links`.
 
 Show one study with its UID, series, instances and size
 
-Usage: `nopacs study show <tenant> <patient>/<study>|<id>`
+Usage: `nopacs study show <tenant> <patient>/<study>|<id> | show <tenant> --ids ID,... [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): the tool `show_record`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--ids` | stringSlice |  | show the studies of these stable ids (stu_...), comma-separated, at most 100 |
 
 ### `nopacs tenant`
 

@@ -103,6 +103,8 @@ var rows = []row{
 	{"wado-uri-link", entry(routeLinkURI, object("pat-1/st-1/se-1"), detail("resource", "studies/{study}/series/{series}/instances/{instance}")), "110103", "R", ""},
 	{"wado-frames", entry(routeWeb, object("pat-1/st-1/se-1"), detail("resource", "studies/{study}/series/{series}/instances/{instance}/frames/{frames}")), "110103", "R", ""},
 	{"catalog-get-study", entry("/nopacs.v1.CatalogService/GetStudy", object("pat-1/st-1")), "110103", "R", ""},
+	{"catalog-batch-get-patients", entry("/nopacs.v1.CatalogService/BatchGetPatients", detail("ids", "pat_aaaaaaaaaaaaaaaa,pat_bbbbbbbbbbbbbbbb", "count", "2")), "110112", "E", ""},
+	{"catalog-batch-get-studies", entry("/nopacs.v1.CatalogService/BatchGetStudies", detail("ids", "stu_aaaaaaaaaaaaaaaa,invalid", "count", "2")), "110112", "E", ""},
 	{"read-files", entry("/nopacs.v1.DataService/ReadFiles", object("pat-1/st-1/se-1")), "110103", "R", ""},
 	{"download", entry(routeDownload, object("pat-1/st-1/se-1")), "110103", "R", ""},
 	{"qido", entry(routeWeb, detail("resource", "studies", "keys", "PatientID,StudyDate")), "110112", "E", ""},

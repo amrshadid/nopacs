@@ -121,3 +121,28 @@ func (t *Tenant) ListHiddenStudies(ctx context.Context, patientLabel string) ([]
 func (t *Tenant) ListHiddenSeries(ctx context.Context, patientLabel, studyLabel string) ([]tenant.CatalogSeries, error) {
 	return t.sending().ListHiddenSeries(ctx, patientLabel, studyLabel)
 }
+
+// CatalogPatientsByID implements tenant.PatientReads.
+func (t *Tenant) CatalogPatientsByID(ctx context.Context, ids []string) ([]tenant.CatalogPatient, error) {
+	return t.catalog().CatalogPatientsByID(ctx, ids)
+}
+
+// PatientsWithoutOriginals implements tenant.PatientReads.
+func (t *Tenant) PatientsWithoutOriginals(ctx context.Context, ids []string) (map[string]bool, error) {
+	return t.catalog().PatientsWithoutOriginals(ctx, ids)
+}
+
+// CatalogStudiesByID implements tenant.StudyReads.
+func (t *Tenant) CatalogStudiesByID(ctx context.Context, ids []string) ([]tenant.CatalogStudy, error) {
+	return t.catalog().CatalogStudiesByID(ctx, ids)
+}
+
+// CatalogStudyDescriptions implements tenant.StudyReads.
+func (t *Tenant) CatalogStudyDescriptions(ctx context.Context, ids []string) (map[string]tenant.StudyDescription, error) {
+	return t.catalog().CatalogStudyDescriptions(ctx, ids)
+}
+
+// CatalogSeriesAttributes implements tenant.SeriesReads.
+func (t *Tenant) CatalogSeriesAttributes(ctx context.Context, ids []string) (map[string]tenant.SeriesAttributes, error) {
+	return t.catalog().CatalogSeriesAttributes(ctx, ids)
+}

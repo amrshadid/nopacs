@@ -316,6 +316,9 @@ func (m *readMask) study(s *tenant.CatalogStudy, labelsOnly bool) {
 	if labelsOnly || m.attribute(tagModality) != profile.MaskKept {
 		s.Modalities = nil
 	}
+	if labelsOnly || !m.keeps(tagStudyDescription) {
+		s.Description = ""
+	}
 	if labelsOnly {
 		s.StudyDate = ""
 	}
@@ -324,6 +327,7 @@ func (m *readMask) study(s *tenant.CatalogStudy, labelsOnly bool) {
 // series masks s, a series archived as received, in place.
 func (m *readMask) series(s *tenant.CatalogSeries, labelsOnly bool) {
 	s.SeriesUID = ""
+	s.Attributes = m.attributes(s.Attributes, labelsOnly)
 	s.Created, s.Updated = m.when(s.PatientLabel, s.Created), m.when(s.PatientLabel, s.Updated)
 	if labelsOnly {
 		s.Created, s.Updated = time.Time{}, time.Time{}

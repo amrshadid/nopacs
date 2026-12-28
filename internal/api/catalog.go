@@ -82,7 +82,7 @@ func studyMessage(s tenant.CatalogStudy) *v1.Study {
 		Modalities: append([]string(nil), s.Modalities...), SeriesCount: s.Series, InstanceCount: s.Instances,
 		SizeBytes: s.Bytes, Storage: s.Storage, Receiver: s.Receiver,
 		ArchiveTime: timestamp(s.Created), UpdateTime: timestamp(s.Updated),
-		VisitNumber: s.VisitNumber, VisitIndex: s.VisitIndex,
+		VisitNumber: s.VisitNumber, VisitIndex: s.VisitIndex, StudyDescription: s.Description,
 	}
 }
 
@@ -101,6 +101,7 @@ func seriesMessage(s tenant.CatalogSeries) *v1.Series {
 		n := s.Values.SeriesNumber
 		m.SeriesNumber = &n
 	}
+	writeAttributes(m, s.Attributes)
 	return m
 }
 
@@ -285,6 +286,9 @@ func (s catalogService) ListStudies(ctx context.Context, req *v1.ListStudiesRequ
 	if err != nil {
 		return nil, c.failIn(d, st, relabeled(ctx, st, filterPath(f.PatientLabel, ""), listError(err, page.Cursor)))
 	}
+	if err := describeStudies(ctx, p, got.Items); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	out := &v1.ListStudiesResponse{Studies: make([]*v1.Study, 0, len(got.Items)), NextPageToken: got.Next, TotalCount: got.Total}
 	for i, it := range got.Items {
 		sm := studyMessageFor(d.Masked(), m, it)
@@ -323,12 +327,16 @@ func (s catalogService) GetStudy(ctx context.Context, req *v1.GetStudyRequest) (
 	if err != nil {
 		return nil, c.failIn(d, st, relabeled(ctx, st, path, err))
 	}
+	rows := []tenant.CatalogStudy{got}
+	if err := describeStudies(ctx, p, rows); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	m, err := c.maskFor(ctx, d, st, req.GetTenant())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
-	out := &v1.GetStudyResponse{Study: studyMessageFor(d.Masked(), m, got)}
+	out := &v1.GetStudyResponse{Study: studyMessageFor(d.Masked(), m, rows[0])}
 	if m != nil {
 		out.MaskNotice = m.notice()
 	}
@@ -397,6 +405,9 @@ func (s catalogService) ListSeries(ctx context.Context, req *v1.ListSeriesReques
 	if err != nil {
 		return nil, c.failIn(d, st, relabeled(ctx, st, filterPath(f.PatientLabel, f.StudyLabel), listError(err, page.Cursor)))
 	}
+	if err := describeSeries(ctx, p, got.Items); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	out := &v1.ListSeriesResponse{Series: make([]*v1.Series, 0, len(got.Items)), NextPageToken: got.Next, TotalCount: got.Total}
 	for i, it := range got.Items {
 		sm := seriesMessageFor(d.Masked(), m, it)
@@ -439,8 +450,12 @@ func (s catalogService) GetSeries(ctx context.Context, req *v1.GetSeriesRequest)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	m := seriesMessageFor(d.Masked(), mask, got)
-	if err := withDefacing(ctx, p, []tenant.CatalogSeries{got}, []*v1.Series{m}); err != nil {
+	rows := []tenant.CatalogSeries{got}
+	if err := describeSeries(ctx, p, rows); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	m := seriesMessageFor(d.Masked(), mask, rows[0])
+	if err := withDefacing(ctx, p, rows, []*v1.Series{m}); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)

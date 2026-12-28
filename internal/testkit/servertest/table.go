@@ -322,12 +322,14 @@ func Contract() Table {
 		nopacsv1connect.MetadataServiceGetInstanceMetadataProcedure: onTenant(func() *nopacsv1.GetInstanceMetadataRequest { return &nopacsv1.GetInstanceMetadataRequest{} }, master.RoleReader),
 
 		// CatalogService: reader on the tenant for every list and get.
-		nopacsv1connect.CatalogServiceListPatientsProcedure: onTenant(func() *nopacsv1.ListPatientsRequest { return &nopacsv1.ListPatientsRequest{} }, master.RoleReader),
-		nopacsv1connect.CatalogServiceGetPatientProcedure:   onTenant(func() *nopacsv1.GetPatientRequest { return &nopacsv1.GetPatientRequest{} }, master.RoleReader),
-		nopacsv1connect.CatalogServiceListStudiesProcedure:  onTenant(func() *nopacsv1.ListStudiesRequest { return &nopacsv1.ListStudiesRequest{} }, master.RoleReader),
-		nopacsv1connect.CatalogServiceGetStudyProcedure:     onTenant(func() *nopacsv1.GetStudyRequest { return &nopacsv1.GetStudyRequest{} }, master.RoleReader),
-		nopacsv1connect.CatalogServiceListSeriesProcedure:   onTenant(func() *nopacsv1.ListSeriesRequest { return &nopacsv1.ListSeriesRequest{} }, master.RoleReader),
-		nopacsv1connect.CatalogServiceGetSeriesProcedure:    onTenant(func() *nopacsv1.GetSeriesRequest { return &nopacsv1.GetSeriesRequest{} }, master.RoleReader),
+		nopacsv1connect.CatalogServiceListPatientsProcedure:     onTenant(func() *nopacsv1.ListPatientsRequest { return &nopacsv1.ListPatientsRequest{} }, master.RoleReader),
+		nopacsv1connect.CatalogServiceGetPatientProcedure:       onTenant(func() *nopacsv1.GetPatientRequest { return &nopacsv1.GetPatientRequest{} }, master.RoleReader),
+		nopacsv1connect.CatalogServiceListStudiesProcedure:      onTenant(func() *nopacsv1.ListStudiesRequest { return &nopacsv1.ListStudiesRequest{} }, master.RoleReader),
+		nopacsv1connect.CatalogServiceGetStudyProcedure:         onTenant(func() *nopacsv1.GetStudyRequest { return &nopacsv1.GetStudyRequest{} }, master.RoleReader),
+		nopacsv1connect.CatalogServiceBatchGetPatientsProcedure: onTenant(func() *nopacsv1.BatchGetPatientsRequest { return &nopacsv1.BatchGetPatientsRequest{} }, master.RoleReader),
+		nopacsv1connect.CatalogServiceBatchGetStudiesProcedure:  onTenant(func() *nopacsv1.BatchGetStudiesRequest { return &nopacsv1.BatchGetStudiesRequest{} }, master.RoleReader),
+		nopacsv1connect.CatalogServiceListSeriesProcedure:       onTenant(func() *nopacsv1.ListSeriesRequest { return &nopacsv1.ListSeriesRequest{} }, master.RoleReader),
+		nopacsv1connect.CatalogServiceGetSeriesProcedure:        onTenant(func() *nopacsv1.GetSeriesRequest { return &nopacsv1.GetSeriesRequest{} }, master.RoleReader),
 
 		// SearchService: reader on the tenant for a search and its attributes.
 		nopacsv1connect.SearchServiceSearchProcedure:               onTenant(func() *nopacsv1.SearchRequest { return &nopacsv1.SearchRequest{} }, master.RoleReader),
