@@ -109,6 +109,12 @@ a correction: [stable ids](../concepts/archive.md#stable-ids). A study also
 carries `visit_number`, its place among its patient's studies (1 for the
 first to arrive), which never changes.
 
+The tenant's exact totals (patients, studies, series, instances, files in
+quarantine) are one call with the reader key: `MonitorService.GetStatus`
+answers them as `TenantCounts`, with the cursor of the event feed in the same
+snapshot, so a platform that keeps its own index fills it once and follows
+`MonitorService.Watch` from that cursor without missing or counting twice.
+
 ### Telling its own results apart
 
 A result the platform stores ends with a `study_settled` event like an image
