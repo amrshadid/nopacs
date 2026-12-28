@@ -194,7 +194,9 @@ func (s dataService) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, st
 	if err != nil {
 		return err
 	}
-	if req.GetId() != "" {
+	// named holds what a later failure records of a request by id.
+	var named access.Facts
+	if id := req.GetId(); id != "" {
 		levels := anyLevel
 		if req.GetInstanceId() != "" {
 			levels = seriesLevel
@@ -203,21 +205,23 @@ func (s dataService) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, st
 		if err := fillLabels(ctx, p, "id", &req.Id, &req.PatientLabel, &req.StudyLabel, &req.SeriesLabel, levels...); err != nil {
 			return c.failIn(d, st, err)
 		}
+		named = namedByID(id, details, label.Path{Patient: req.GetPatientLabel(), Study: req.GetStudyLabel()})
+		details = named.Details
 	}
 	q, err := readQueryOf(req)
 	if err != nil {
-		return c.failIn(d, st, err)
+		return c.failWith(d, st, named, err)
 	}
 	release, err := c.reads.Take(ownerOf(d))
 	if err != nil {
-		return c.failIn(d, st, err)
+		return c.failWith(d, st, named, err)
 	}
 	defer release()
 	if err := q.exists(ctx, p); err != nil {
-		return c.failIn(d, st, err)
+		return c.failWith(d, st, named, err)
 	}
 	if err := q.refuseOriginals(ctx, p, d); err != nil {
-		return c.failIn(d, st, err)
+		return c.failWith(d, st, named, err)
 	}
 	ctx, stop := c.watchKey(ctx, d)
 	defer stop()
@@ -234,7 +238,7 @@ func (s dataService) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, st
 		judge := &fileReader{c: c, d: d, p: p, q: q, stores: stores, pixels: gate, judgeOnly: true,
 			send: func(*v1.ReadFilesResponse) error { return nil }}
 		if err := judge.run(ctx); err != nil {
-			return c.failIn(d, st, err)
+			return c.failWith(d, st, named, err)
 		}
 	}
 

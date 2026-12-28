@@ -378,7 +378,9 @@ entries that have a counterpart in the standard's Audit Trail Message Format
 IHE ATNA record repository, a SIEM that reads them). A read or an edit of
 instances is DICOM Instances Accessed; a search is Query, and so is a read of
 many patients or studies by their ids, with a participant object for each id
-asked; a retrieve or a job's
+asked. A read that names its row by a stable id keeps the id as the entry's
+object and adds the labels it stood for (`patient_label`, `study_label`), which
+the message names as it does for a read by labels; a retrieve or a job's
 transfer is DICOM Instances Transferred or Begin Transferring; an import and an
 export are Data Import and Data Export; a deletion is DICOM Study Deleted or
 Patient Record; a worklist step is Procedure Record; a change of keys, grants,

@@ -25,6 +25,7 @@ import (
 	"time"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/reception"
 )
 
@@ -308,7 +309,9 @@ func (c *Converter) studyObject(tenant, patient, study string) participantObject
 }
 
 // pathOf returns the label path an entry names, at most its patient and study:
-// from the detail "target" for a correction or a job, else from its object.
+// from the detail "target" for a correction or a job; else, for a read that
+// named its row by a stable id, from the details of the labels the id stood
+// for; else from its object.
 func pathOf(e *v1.AuditEntry, fromTarget bool) []string {
 	s := ""
 	if fromTarget {
@@ -316,6 +319,11 @@ func pathOf(e *v1.AuditEntry, fromTarget bool) []string {
 	}
 	if s == "" && (!fromTarget || strings.Contains(e.GetObject(), "/")) {
 		s = e.GetObject()
+		// An id is no label, so an object that has the shape of one names
+		// nothing here by itself. An entry without the details keeps it.
+		if p := e.GetDetails()["patient_label"]; p != "" && label.IDShaped(s) {
+			s = p + "/" + e.GetDetails()["study_label"]
+		}
 	}
 	var out []string
 	for _, seg := range strings.Split(s, "/") {

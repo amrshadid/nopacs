@@ -69,6 +69,11 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A read that names a study or series by its stable id (`GetStudy`,
+  `GetSeries`, `GetSeriesMetadata`, `GetInstanceMetadata`, `ReadFiles`) now
+  has its message in the DICOM audit export: its audit entry records the
+  patient and study labels beside the id. Entries written before the
+  upgrade still have none; the archive's own audit log always held them.
 - `nopacs profile try --template-file` now sends each template's station, so
   a station's template is no longer tried on every station of the device.
 - DICOMweb frames of an instance stored uncompressed, asked for in a
