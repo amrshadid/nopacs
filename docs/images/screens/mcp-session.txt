@@ -70,7 +70,8 @@ true}]}
 "seriesInstanceUid": "2.25.886230283599062653829707850069160329985", "modality": "CT", "seriesNumber": 5434, "instanceCount": "65",
 "sizeBytes": "34180736", "storage": "main", "manifestSha256": "9287e236363ff0dc46eba9164816422f67bdbd79f813e1582e8fcb4025753c69",
 "receiver": "deid", "archiveTime": "2026-12-04T09:00:00.000000Z", "updateTime": "2026-12-04T09:00:00.000000Z", "id": "ser_h5c9wt2xmj7dq4nb",
- "studyId": "stu_f8n2rq6xk4vc9thj", "patientId": "pat_x3k9mq7wc2dh5vna"}, {"patientLabel": "pat-b2xw6fjn9tq5cm8e", "studyLabel":
+ "studyId": "stu_f8n2rq6xk4vc9thj", "patientId": "pat_x3k9mq7wc2dh5vna", "bodyPartExamined": "CHEST", "manufacturer": "SIEMENS",
+"imageType": ["ORIGINAL", "PRIMARY", "AXIAL", "CT_SOM5 SPI"], "sliceThickness": 5}, {"patientLabel": "pat-b2xw6fjn9tq5cm8e", "studyLabel":
 "stu-k7rd4yzg3hv9pa2x", "label": "ser-m3cs8tw5jq6nb9ye", "storage": "main", "manifestSha256":
 "b1565820a5cdac40e0520d23f9d0b1497f240ddc51d72eac6423d97d952d444f", "receiver": "raw", "archiveTime": "2026-12-04T09:00:00.000000Z",
 "updateTime": "2026-12-04T09:00:00.000000Z", "valuesWithheld": true, "id": "ser_t4v8xk2qn6hc7dwm", "studyId": "stu_w9m3hq5xd7tn2kcf",

@@ -72,7 +72,7 @@ SHOWCASE = [
     {"name": "masked-study", "title": "nopacs: one study, a plain key and a masked key",
      "steps": [{"as": "reviewer", "args": ["study", "show", "demo", "{RAW_STUDY_PATH}"]},
                {"as": "assistant", "args": ["study", "show", "demo", "{RAW_STUDY_PATH}"]}],
-     "words": ["Study date: 20160229", "Study date: withheld"]},
+     "words": ["20160229", "Study date: withheld"]},
     {"name": "masked-refused", "title": "nopacs: a held file's header, a plain key and a masked key",
      "steps": [{"as": "reviewer", "args": ["quarantine", "show", "demo", "{QID}", "--header", "--show-values"], "head": 14},
                {"as": "assistant", "args": ["quarantine", "show", "demo", "{QID}", "--header", "--show-values"], "exit": 3}],
