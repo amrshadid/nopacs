@@ -54,6 +54,7 @@ type Slots struct {
 	byOwner map[string]int
 	total   int
 	decode  decodeState
+	waits   readWaits
 }
 
 // bounds returns the bounds of the next read; a caller's is never above
@@ -111,6 +112,7 @@ func (o *Slots) hold(names ...string) func() {
 				}
 			}
 			o.total--
+			o.waits.wakeAll()
 		})
 	}
 }

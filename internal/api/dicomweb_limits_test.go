@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -105,20 +106,60 @@ func TestDICOMwebSearchStreamsItsAnswer(t *testing.T) {
 
 // TestDICOMwebSearchHoldsAnOpenRead guards that a search counts as one of
 // the open reads the server serves at once, as a retrieve does: with every
-// one held, a search is refused with 429 and reads nothing, and once one
-// is free it is answered.
+// one held, a search is refused with 429 and Retry-After and reads
+// nothing, and once one is free it is answered.
 func TestDICOMwebSearchHoldsAnOpenRead(t *testing.T) {
 	t.Parallel()
 	w := newWebFixture(t)
+	api.SetReadWait(w.s.h, -1)
 	release := api.HoldServerReads(w.s.h)
 	for _, rest := range []string{"studies", "series", "instances?PatientName=nobody"} {
-		if a := w.get(t, rest); a.status != http.StatusTooManyRequests {
-			t.Errorf("%s with every open read held: %d %s", rest, a.status, clipBody(a.body))
+		if a := w.get(t, rest); a.status != http.StatusTooManyRequests || a.header.Get("Retry-After") != "1" {
+			t.Errorf("%s with every open read held: %d, Retry-After %q, %s", rest, a.status, a.header.Get("Retry-After"), clipBody(a.body))
 		}
 	}
 	release()
 	if a := w.get(t, "studies"); a.status != http.StatusOK {
 		t.Errorf("a search once the reads are free: %d %s", a.status, clipBody(a.body))
+	}
+}
+
+// TestDICOMwebReadsPastTheBoundWaitForOneToEnd guards a viewer's burst:
+// forty reads asked at once while every open read is held, as a viewer asks
+// for a series' frames, are each answered 200 once the reads ahead of them
+// end, none refused with 429; and with a wait too short for any to end, the
+// read is refused with 429 and Retry-After.
+func TestDICOMwebReadsPastTheBoundWaitForOneToEnd(t *testing.T) {
+	t.Parallel()
+	w := newWebFixture(t)
+	release := api.HoldServerReads(w.s.h)
+	const burst = 40
+	answers := make(chan httpAnswer, burst)
+	var wg sync.WaitGroup
+	for range burst {
+		wg.Go(func() { answers <- w.get(t, "studies") })
+	}
+	// Every read past the caller's bound must be seen waiting before the
+	// reads ahead end, or the burst would pass without any wait.
+	for deadline := time.Now().Add(30 * time.Second); api.ReadsWaiting(w.s.h) < burst; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d of the burst's reads wait, want %d", api.ReadsWaiting(w.s.h), burst)
+		}
+	}
+	release()
+	wg.Wait()
+	close(answers)
+	for a := range answers {
+		if a.status != http.StatusOK {
+			t.Errorf("a read of the burst: %d, Retry-After %q, %s", a.status, a.header.Get("Retry-After"), clipBody(a.body))
+		}
+	}
+
+	api.SetReadWait(w.s.h, 50*time.Millisecond)
+	release = api.HoldServerReads(w.s.h)
+	defer release()
+	if a := w.get(t, "studies"); a.status != http.StatusTooManyRequests || a.header.Get("Retry-After") != "1" {
+		t.Errorf("a read whose wait ended with none free: %d, Retry-After %q, %s", a.status, a.header.Get("Retry-After"), clipBody(a.body))
 	}
 }
 
@@ -131,6 +172,7 @@ func TestOpenReadsAreSharedWithSenders(t *testing.T) {
 	w := newWebFixture(t)
 	reads := &checkedread.Slots{}
 	s := serveWebWith(t, w.f.env, reads)
+	api.SetReadWait(s.h, -1)
 	var releases []func()
 	for i := range api.MaxServerReads {
 		release, err := reads.Take("send:lab1/s" + strconv.Itoa(i/checkedread.MaxOpenReads) + "-" + strconv.Itoa(i))

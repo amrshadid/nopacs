@@ -248,8 +248,9 @@ conversation.
 - A link's open reads are counted apart from its key's, so a viewer takes none of
   what the platform's key reads with. One link holds at most half of
   `read.per-caller` (8 by default), the links of one key together at most a quarter
-  of `read.per-server` (64), and all links half of it (128). A read past a bound is
-  answered `429` with `Retry-After`, as for a key.
+  of `read.per-server` (64), and all links half of it (128). A read past a bound
+  waits up to 10 seconds for one to end, then is answered `429` with `Retry-After`,
+  as for a key.
 - After a restore, or in a tenant moved here, make again the links that are still
   needed: the earlier ones are revoked.
 - A viewer that uses its link while the tenant's database is down gets `401`, not

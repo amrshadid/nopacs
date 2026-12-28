@@ -238,8 +238,11 @@ window, then color converted to RGB):
   was sent with and gives no Retrieve URL: the archive holds it under remapped UIDs,
   and a URL by them would hand the sender the mapping.
 
-A search that would be too large is refused (`413`); reads past the open-read bounds
-are refused with `429` and `Retry-After` (`read.per-caller`, `read.per-server`).
+A search that would be too large is refused (`413`). A read past the open-read bounds
+(`read.per-caller`, `read.per-server`) waits up to 10 seconds for one of the reads
+ahead of it to end, since a viewer asks for a series' frames all at once; one still
+waiting then, or past four waiting for each place, is refused with `429` and
+`Retry-After: 1`.
 An instance whose header is longer than 1 MiB is still answered whole by a search
 and by metadata, up to 64 MiB for one answer (the gRPC `MetadataService` keeps its
 1 MiB bound and sets `json_too_large`). An instance that cannot be answered whole, because its header is longer than

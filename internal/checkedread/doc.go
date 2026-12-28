@@ -72,6 +72,9 @@
 // bound for its owner, or past the server's, is refused
 // with fault.Exhausted and is not queued: a client that asks again later gets
 // its read, and one that waits in line would hold a connection while it waits.
+// A DICOMweb read is the exception (TakeWaiting): a viewer asks for every frame
+// at once, so it waits up to ReadWait for one to end, with at most four waiters
+// for each place, then is refused as any other.
 // The count is in memory, which is the whole server's count, since one process
 // serves an installation (the lock on its data directory).
 //

@@ -126,6 +126,7 @@ func TestMaskedKeyJudgesPixelsWithinItsReads(t *testing.T) {
 	f := x.f
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
 	web, data := serveWeb(t, f.env), serveData(t, f.env)
+	api.SetReadWait(web.h, -1)
 	hu := x.uids(t, "head")
 	inst := instancePath(hu)
 	ask := func(want int, held string) {

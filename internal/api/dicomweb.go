@@ -120,16 +120,32 @@ type webRequest struct {
 // from the key's that made it, under smaller bounds (checkedread.LinkBounds):
 // its holder is another person, who must not be able to stop the key's own
 // reads.
+//
+// A read past its bound waits a short while for one to end
+// (checkedread.ReadWait), since a viewer asks for a series' frames all at
+// once; one still refused is answered 429 with Retry-After (RFC 6585 4,
+// RFC 9110 10.2.3), so a viewer that retries learns when.
 func (x *webRequest) holdRead() error {
 	if x.release != nil {
 		return nil
 	}
-	take := func() (func(), error) { return x.c.reads.Take(ownerOf(x.d)) }
+	ctx, wait := x.r.Context(), checkedread.ReadWait
+	if x.c.seams.readWait != 0 {
+		wait = x.c.seams.readWait
+	}
+	take := func() (func(), error) {
+		return x.c.reads.TakeWaiting(ctx, ownerOf(x.d), wait)
+	}
 	if l, linked := x.d.Principal().StudyLink(); linked {
-		take = func() (func(), error) { return x.c.reads.TakeLink(l.ID, x.d.Principal().KeyID()) }
+		take = func() (func(), error) {
+			return x.c.reads.TakeLinkWaiting(ctx, l.ID, x.d.Principal().KeyID(), wait)
+		}
 	}
 	release, err := take()
 	if err != nil {
+		if fault.KindOf(err) == fault.Exhausted {
+			x.w.Header().Set("Retry-After", "1")
+		}
 		return err
 	}
 	x.release = release

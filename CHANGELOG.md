@@ -8,6 +8,11 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A DICOMweb read past the open-read bounds (`read.per-caller`, `read.per-server`)
+  waits up to 10 seconds for one to end instead of being refused at once, so a
+  viewer that asks for a series' frames all at once gets each of them; one still
+  refused is answered `429` with `Retry-After: 1`, which the DICOMweb answer did
+  not carry before, as the documentation said it did.
 - A storage switch (`replica switch`, `SwitchStorage`) whose client sends
   no deadline is no longer answered with a deadline after 30 seconds while
   its drain runs on, as its contract says: the call waits for the switch,
