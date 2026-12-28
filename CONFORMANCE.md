@@ -1355,7 +1355,11 @@ an instance or a frame list (PS3.18 10.4.1.1.3) and thumbnails (PS3.18
 10.4.1.1.4) are image/jpeg or image/png, with the query parameters window,
 viewport, quality, iccprofile and annotation of PS3.18 8.3.5.1 (annotation
 burned in; refused 403 to a masked key, as it draws the patient's
-identifiers and the study date); image/gif is 406. A request turns at most 256
+identifiers and the study date); image/gif is 406. A grayscale image of one
+frame with no window and no VOI LUT, asked for with no window, is drawn from
+its lowest to its highest modality value (a LINEAR_EXACT window, PS3.3
+C.11.2.1.3.2); one of several frames over the range of its stored bits (the
+identity VOI LUT, PS3.3 C.11.2.1.2.2). A request turns at most 256
 frames into pixels, at most 128 MiB decoded a frame and 1 GiB in all (413
 past them). A key made for an AI agent or another outside service (a masked key) is
 answered 403, with the reason and what an administrator can do, and the

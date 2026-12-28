@@ -8,6 +8,13 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A rendered picture or thumbnail of a grayscale image of one frame with no
+  window and no VOI LUT, asked for with no window, is drawn from its lowest
+  value to its highest, as dcmtk's `--min-max-window` and most viewers show
+  it. It was drawn over the whole range its stored bits can hold, so a CT
+  stored in 16 bits came out a flat gray square (9 gray levels of 256) in a
+  viewer, a thumbnail or an assistant. An image of several frames keeps one
+  scale for every frame, as before.
 - After an upgrade from a version that kept no search row for each
   instance, a search of instances is no longer refused until someone runs a
   backfill. The server now queues the backfill of the instance rows by

@@ -133,6 +133,15 @@ window, then color converted to RGB):
   patient's name, identifier, birth date and sex; the modality, study date,
   series and image numbers, window and slice; a masked key is refused it with
   `403`). A value not well formed is `400`.
+- **With no window**: a picture is drawn with the window the request names, or
+  else the image's own window or VOI LUT. A grayscale image of one frame that
+  has neither is drawn from its lowest value to its highest (after its
+  rescale; padding values left out), as dcmtk's `--min-max-window` and most
+  viewers show it; checked within one gray level of dcmtk and equal to
+  pydicom's values. An image of several frames with neither is drawn over the
+  range its stored bits can hold, so every frame has one scale: a CT of
+  12 bits stored in 16 then looks nearly flat gray, and a `window` parameter
+  draws it as wanted.
 - **Decoded frames**: a compressed frame asked as
   `multipart/related; type="application/octet-stream"; transfer-syntax=1.2.840.10008.1.2.1`
   (or with no transfer syntax) is sent decoded, its samples pixel after pixel, little
