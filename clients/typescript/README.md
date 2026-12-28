@@ -273,6 +273,12 @@ guide shows the same lines.
     secret's base64 bytes) and its timestamp (five minutes either way); it
     returns when the delivery is good and throws `WebhookVerificationError`
     when it is not. Pass the body exactly as received.
+- `thumbnail(clients, { tenant, id, type?, viewport?, nodeOptions?, timeoutMs?, signal? })`
+  fetches the DICOMweb thumbnail of a study (`stu_...`) or a series (`ser_...`)
+  by its stable id, as `{ bytes, type }`: JPEG unless `type` is `"image/png"`,
+  fitted into `viewport` (128 pixels when absent). It asks the catalog for the
+  UIDs, so it needs the reader role; a masked key gets `Code.PermissionDenied`.
+  Node only.
 - `makeLinks(clients, { baseUrl, tenant, patientLabel, studyLabel, seriesLabel, instanceId?, lifetimeSeconds? })`
   makes download links for one instance, or for every instance of a series: URLs any
   HTTP client fetches without a key, for a short time ([links](../../docs/use/links.md)).
@@ -290,7 +296,7 @@ wins. A client made with your own `transport` has no address, so give `baseUrl`.
 
 The entry `nopacs` imports no Node module, so a bundler can use it for a
 browser; `nopacs/node` is for Node. The browser entry has no `store`,
-`exportRows`, `download`, `downloadSeries`, `fetchPackage` or `clientFromEnv`:
+`exportRows`, `download`, `downloadSeries`, `fetchPackage`, `thumbnail` or `clientFromEnv`:
 they need `node:*` modules (files, sockets, trailers). It does have
 `followEvents`, `retry` and `makeLinks`.
 

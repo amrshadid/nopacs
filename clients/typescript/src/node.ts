@@ -33,6 +33,8 @@ export { download, downloadSeries, MANIFEST_NAME } from "./download.js";
 export { failureWords, store, StorageFullError, warningWords, DEFAULT_MAX_BYTES, DEFAULT_MAX_PARTS, DEFAULT_MAX_WAITS } from "./store.js";
 export type { RefusedInstance, StorageFullReason, StoredInstance, StoreFile, StoreOptions, StoreResult } from "./store.js";
 export { makeLinks } from "./links.js";
+export { thumbnail } from "./thumbnail.js";
+export type { Thumbnail, ThumbnailOptions } from "./thumbnail.js";
 export type { DownloadLink, MakeLinksOptions } from "./links.js";
 export type { Download, DownloadedFile, DownloadOptions, DownloadSeriesOptions } from "./download.js";
 export { DEFAULT_WEBHOOK_TOLERANCE_SECONDS, verifyWebhook, WebhookVerificationError } from "./webhook.js";

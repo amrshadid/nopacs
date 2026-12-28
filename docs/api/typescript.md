@@ -248,6 +248,18 @@ const picture = await web.get(
 yield `rendered image/jpeg, ${picture.length} bytes`;
 ```
 
+A program that keeps only stable ids (from the catalog, or a `StudySettled`
+event) gets a study's or a series' thumbnail on Node with `thumbnail`: it asks
+the catalog for the UIDs and the tenant's DICOMweb for the picture, with the
+client's key and TLS options. The key needs the reader role; a masked key is
+refused with `Code.PermissionDenied`, as DICOMweb refuses it pictures.
+
+```ts
+import { thumbnail } from "nopacs/node";
+
+const { bytes, type } = await thumbnail(client, { tenant, id: "ser_...", type: "image/png", viewport: { width: 256, height: 256 } });
+```
+
 ## Store a result
 
 A program that produces a result as DICOM (a segmentation, a structured report)
@@ -682,7 +694,7 @@ The package has two entries, and the difference is what needs Node.
 | Client | `createNopacsClient({ baseUrl, key })`, Connect over `fetch` | the same, and `protocol: "grpc"` or `"grpc-web"`, `httpVersion`, `nodeOptions`; `clientFromEnv` |
 | Every call of every service | yes | yes |
 | `pages`, `followEvents`, `makeLinks`, `Reason`, `Code`, `NopacsError`, `EventsLostError` | yes | yes |
-| `store`, `exportRows`, `download`, `downloadSeries`, `fetchPackage`, `verifyWebhook` | no | yes |
+| `store`, `exportRows`, `download`, `downloadSeries`, `fetchPackage`, `thumbnail`, `verifyWebhook` | no | yes |
 
 The browser entry has no `store`, no `exportRows`, no `download`, no `downloadSeries`
 and no `fetchPackage`: they use `node:http`, `node:fs` and `node:crypto`, and a

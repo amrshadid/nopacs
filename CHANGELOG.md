@@ -19,6 +19,9 @@ All notable changes to nopacs are written here. The form is
   12-bit, 8-bit and RGB images, a STOW send to a peer that takes only it, and
   a C-GET. A C-MOVE converts only into the uncompressed syntaxes, as the
   documentation now says.
+- The TypeScript package's `thumbnail` (in `nopacs/node`) fetches a study's or a
+  series' DICOMweb thumbnail by its stable id, with the client's key and TLS
+  options, as JPEG or PNG fitted into a viewport.
 
 ### Fixed
 
