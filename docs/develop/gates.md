@@ -76,7 +76,7 @@ its own, against a tool that is not nopacs:
 | `make test-386` | the tests as linux/386 binaries, which a Linux x86-64 machine runs natively (macOS cannot) |
 | `make check-server PYTHON=... GRPCURL=grpcurl` | the server against three clients that are not nopacs: `scripts/check/server.sh` runs a real server with stand-in handlers, then curl, grpcurl and Python's grpcio (`scripts/requirements/check-server.txt`) each get the same refusal for no key, a malformed key, an unknown key and a key with no grant, and success for an admin key over TLS and for the local operator on the socket; `/metrics` is parsed by the Prometheus Python client; SIGTERM must exit 0 |
 | `make check-install-container PYTHON=...`, `make check-install-systemd PYTHON=...` | the install recipes of the container and systemd pages, run from a clean machine to one study sent with `storescu` and read back with pydicom. They need Docker and jq, and remove what they made |
-| `make check-upgrade PYTHON=... DCMTK=dir` | an upgrade of a whole installation: `scripts/check/upgrade.py` builds an older version from its tag (`UPGRADE_FROM`, v0.1.0-rc.1 unless given), makes an installation with it, starts this tree's server on it, and compares before and after with `sqlite3`, `psql`, `shasum` and pydicom; then a server killed while it migrates, a migration that fails, and the way back. `PROVE_POSTGRES` and `PROVE_PSQL` add the same on Postgres; without them only SQLite is checked |
+| `make check-upgrade PYTHON=... DCMTK=dir` | an upgrade of a whole installation: `scripts/check/upgrade.py` builds an older version from its tag (`UPGRADE_FROM`, the newest stable release below `VERSION` unless given; `make check-upgrade-stable` starts from v1.0.0 and `make check-upgrade-first` from v0.1.0-rc.1), makes an installation with it, starts this tree's server on it, and compares before and after with `sqlite3`, `psql`, `shasum` and pydicom; then a server killed while it migrates, a migration that fails, and the way back. `PROVE_POSTGRES` and `PROVE_PSQL` add the same on Postgres; without them only SQLite is checked |
 | `make check-standby PYTHON=... DCMTK=dir` | a second server that takes over an installation whose host is lost: `scripts/check/standby.py` runs two Postgres servers in Docker, the second streaming from the first, kills the first host in the middle of a `storescu` send, promotes the replica and starts this tree's server on the second host, six times: the replication asynchronous, synchronous and behind, the incoming area lost and kept. It counts every file `storescu` saw acknowledged as archived, held or lost, compares the archived ones with pydicom, and starts the first server again by mistake ([a standby server](../operate/standby.md)). `STANDBY_CASES` runs some of the cases |
 | `make check-compatibility PYTHON=... DCMTK=dir` | nopacs beside other DICOM products: `scripts/check/compatibility.py` starts Orthanc and dcm4chee-arc in Docker (images named by digest) and an installation of this tree's programs, moves 41 public files of most kinds and transfer syntaxes in and out with them, dcmtk, pynetdicom and dicomweb-client, over DIMSE and DICOMweb, and compares each with pydicom; it asks the same queries of nopacs with each, and the same storage commitments and rejection notes of nopacs and dcm4chee-arc. A difference passes only when its cause is written in `compat/explained.py`, and the tables must be those of [the page](../reference/compatibility.md); `COMPATIBILITY_WRITE=1` writes them there. Needs `make fetch-corpus`, Docker, about 4 GiB of memory for it, and the packages of `scripts/requirements/prove-kinds.txt`; takes about eight minutes |
 | `make check-runbooks PYTHON=... DCMTK=dir` | the ten [runbooks](../README.md#runbooks), as written: `scripts/check/runbooks.py` takes each marked shell block from the pages themselves and runs them in order on an installation of this tree's programs, with Postgres and an S3 server in Docker and synthetic studies sent by `storescu`; a page's check must print what the page shows. The restore runs on a second host with a Postgres of its own, the upgrade on an installation made by the program of the tag `UPGRADE_FROM`, and the Undo blocks at the end. `systemctl`, `sudo`, `psql`, `install` and `rsync` are stand-ins, so systemd, the users and the firewall are not part of it. Blocks marked as done by hand are listed, not run. `scripts/check/runbooks.py --list` shows how each block is marked, and runs nothing |
@@ -120,7 +120,7 @@ directly.
 
 The workflows in `.github/workflows` run the same gates on Linux with Go
 1.26 and 1.27, on Windows and on macOS, with Postgres 16 and 18 and two S3
-servers (Silo and RustFS). `CI Passed` is the one check the branches require. They run in two lanes
+servers (Silo and RustFS). The branches require the checks' last job, which passes only when every other job passed or was skipped because the change leaves its area untouched (`scripts/check/release-gate.py`). On a pull request into `develop` it is named `CI Passed`; on one that publishes, into `main` or a maintenance branch, `Release gate`, and there no job may be skipped. They run in two lanes
 ([how a change gets in](../../CONTRIBUTING.md#how-a-change-gets-in)):
 
 - **A pull request into `develop`** runs the fast lane: the static checks and
@@ -136,13 +136,15 @@ servers (Silo and RustFS). `CI Passed` is the one check the branches require. Th
   to documentation alone runs only `check-doc-links`, `check-docs` and
   `check-comments`.
 - **A push to `develop`** (each merged pull request), **a pull request into
-  `main`**, a run by hand, and a pull request that changes the module, the
+  `main` or a maintenance branch** (`release/X.Y`), a run by hand, and a pull request that changes the module, the
   workflows, the Makefile or the shared test kit run everything: every
   package, both Go releases, Windows, macOS, 32-bit, the proofs, fuzzing and
   the scale test.
 
 A failure that only the full run finds lands on `develop`, where it is fixed
-before other work; a release cannot pass without the full run. `make test-postgres` and `make test-s3` run the
+before other work. The release workflow publishes a merge only when `Release gate`
+and the release proof's last job, `The report`, passed on its pull request and
+the merge holds the same files, whatever the branch rules let through. `make test-postgres` and `make test-s3` run the
 database drivers, the S3 driver and the reception end to end against those
 services, and fail if the service they need is missing. Without one, the
 tests that need it skip and say so in the log.

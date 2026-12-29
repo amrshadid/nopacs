@@ -53,7 +53,7 @@ jobs:
             echo "The source is develop in this repository. Allowed."
             exit 0
           fi
-          echo "::error::A pull request into main must come from develop in this repository; this one comes from '$HEAD_REF' on '$HEAD_REPO'. Retarget it at develop: edit the pull request and change its base branch."
+          echo "::error::A pull request into main must come from develop in this repository; this one comes from '$HEAD_REF' on '$HEAD_REPO'. Retarget it at develop: edit the pull request, change its base branch, then close and open it again so its checks start."
           exit 1
 
       # Only for main: the release workflow publishes v<VERSION> when main

@@ -7,13 +7,15 @@ name: Checks
 # skips the Go suite (.github/actions/changes). A pull request into develop
 # runs the fast lane: the static checks, the race tests of the packages its
 # change can affect, and the jobs of the areas it touches; every other run
-# is full (docs/develop/gates.md). A pull request is checked
-# again when its base branch changes ("edited"): what it changes depends on
-# the base it would merge into.
+# is full (docs/develop/gates.md). A maintenance branch, release/X.Y, publishes
+# as main does, so a pull request into one is checked in full too. An edited
+# title or text starts nothing: it would cancel the run under way and begin
+# again. A pull request whose base branch is changed is closed and opened
+# again, since what it changes depends on the base it would merge into.
 on:
   pull_request:
-    branches: [develop, main]
-    types: [opened, synchronize, reopened, edited]
+    branches: [develop, main, 'release/[0-9]+.[0-9]+']
+    types: [opened, synchronize, reopened]
   push:
     branches: [develop]
   # By hand on any branch: the whole suite, whatever changed.
@@ -89,6 +91,10 @@ jobs:
           cache-dependency-path: |
             go.sum
             internal/testkit/cmd/refdocs/*.go
+
+      # Here, in a job every change runs: these rules decide what a pass is.
+      - name: The rules of the last job and of a release
+        run: python3 scripts/check/release-gate.py --self-test
 
       - name: Links and anchors in README.md and docs/
         run: make check-doc-links PYTHON=python3
@@ -1150,7 +1156,7 @@ jobs:
   bits32:
     name: Tests on 32 bits
     needs: changes
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -1176,8 +1182,13 @@ jobs:
   # old name; one gate that depends on every job keeps that list in this file,
   # reviewed with the jobs. It runs whatever happened (always()), so it must
   # fail on its own when any job it needs failed or was cancelled.
+  #
+  # On a pull request that publishes it has a name of its own: a check belongs
+  # to a commit, and one commit can be the head of a pull request into develop
+  # (the fast lane) and of one into a maintenance branch, or be pushed to
+  # develop, and none of those may answer for the full run.
   ci-passed:
-    name: CI Passed
+    name: ${{ (github.event_name == 'pull_request' && github.base_ref != 'develop') && 'Release gate' || 'CI Passed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always()
@@ -1201,13 +1212,15 @@ jobs:
       - s3
       - contract
     steps:
-      - name: Every job passed or was skipped on purpose
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A skipped job passes only when the changes job said its area is
+      # untouched (scripts/lib/nopacs_scripts/release_gate.py).
+      - name: Every job passed, or was skipped on purpose
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: |
-          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          bad=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key] | join(", ")')
-          if [ -n "$bad" ]; then
-            echo "::error::Jobs that did not pass: $bad"
-            exit 1
-          fi
+          RELEASE: ${{ github.event_name == 'pull_request' && github.base_ref != 'develop' }}
+        run: python3 scripts/check/release-gate.py jobs

@@ -5,15 +5,16 @@
 # same commit, so this workflow runs them together and its last job writes one
 # report: what ran, how long it took, the last line each printed.
 #
-# It runs on the pull request that makes a release (into main), by hand, and
-# on a push to a branch named proof/..., since a workflow started by hand must
-# also be on the default branch. It is not a required check: whoever merges
-# the release reads its report first.
+# It runs on the pull request that makes a release (into main or a maintenance
+# branch, release/X.Y), by hand, and on a push to a branch named proof/...,
+# since a workflow started by hand must also be on the default branch. The
+# release asks for its last job, "The report", before it publishes
+# (scripts/lib/nopacs_scripts/release_gate.py).
 name: Release proof
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'release/[0-9]+.[0-9]+']
   push:
     branches: ['proof/**']
   workflow_dispatch:
@@ -103,6 +104,9 @@ jobs:
             requirements: prove-reception
           - step: 5 Recover
             target: check-upgrade
+            requirements: prove-reception
+          - step: 5 Recover
+            target: check-upgrade-stable
             requirements: prove-reception
           - step: 5 Recover
             target: check-upgrade-first

@@ -32,6 +32,10 @@ master and the tenant on SQLite and once with both on Postgres:
             restored by the old program serves, with every instance of the
             storage in its catalog
 
+Between two versions with the same schema nothing migrates: "killed" and
+"refused" say so, and in "back" the old program serves the data the new one
+used.
+
 Each check prints one line, "ok" or "FAIL", with what it saw; exit status 1
 when one failed, and the work directory is then kept.
 """
@@ -263,6 +267,15 @@ def complaints(p):
     return [x[:300] for x in p.log() if '"level":"WARN"' in x or '"level":"ERROR"' in x]
 
 
+def newest(kind):
+    """The schema versions this tree's programs bring the databases to: the
+    number of the last migration file of each. Compared with the files, not
+    with the old version, since a release may have none of its own."""
+    root = os.path.join(ROOT, "internal", "driver", kind, "migrations")
+    master, tenant = (max(int(f[:4]) for f in os.listdir(os.path.join(root, d)) if f.endswith(".sql")) for d in ("master", "tenant"))
+    return master, tenant, tenant
+
+
 def upgraded(p):
     """This tree's programs on the old version's data."""
     p.use("new")
@@ -273,7 +286,7 @@ def upgraded(p):
     p.wait_receivers(p.second_receivers, SECOND)
     wait_jobs(p)
     p.new_versions, p.schemas = p.versions(), {w: p.db.schema(w) for w in DATABASES}
-    p.result("the new server starts on the old databases and migrates both", p.new_versions > p.old_versions and not complaints(p),
+    p.result("the new server starts on the old databases and brings each to its newest schema", tuple(p.new_versions) == newest(p.db.kind) and not complaints(p),
              "versions %s -> %s, answering after %.1f s; warnings in its log: %s" % (p.old_versions, p.new_versions, up, complaints(p) or "none"))
     gone = lost(p.before, p.rows(p.before))
     p.result("every row of both databases is there in the columns it had, but the marks a start moves on", not gone,
@@ -336,6 +349,10 @@ def put_back(p, version):
 
 def killed(p):
     """The new server killed while it migrates, then started again."""
+    if p.old_versions == p.new_versions:
+        print("--   no migration between the two versions: a server killed in one is shown "
+              "by an upgrade from an older version", flush=True)
+        return
     old, new = p.old_versions[1], p.new_versions[1]
     if p.db.kind == "sqlite":
         # The version the old one left, then versions spread over what the
@@ -520,6 +537,12 @@ def back(p):
         code, said = p.refused()
         p.result("the old program refuses the upgraded databases and changes nothing", (code == 8 or (code not in (None, 0) and "newer" in said)) and p.versions() == at,
                  "exit %s: %s; versions %s" % (code, said, p.versions()))
+    elif p.old_versions == p.new_versions:
+        p.serve()
+        code, wrong = same_study(p, p.mixed)
+        p.stop()
+        p.result("the two versions share one schema: the old program serves the data the new one used", code == 200 and not wrong and p.versions() == at,
+                 "HTTP %d, differences: %s; versions %s" % (code, wrong or "none", p.versions()))
     else:
         # The two versions share the master's schema: the old program starts,
         # and fails each upgraded tenant as one a newer binary has upgraded,

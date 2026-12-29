@@ -29,6 +29,15 @@ def is_newest(version, tags):
     return all(own >= t for t in (parse(tag) for tag in tags) if t is not None)
 
 
+def before(version, tags):
+    """The tag of the newest stable release below version, the one most sites
+    upgrade from: v1.1.0 for 1.1.1, and for 1.2.0-rc.1 v1.1.1. A pre-release
+    counts as the version it leads to. None when there is none."""
+    own = parse(version.strip().split("-", 1)[0])
+    older = [t for t in (parse(tag) for tag in tags) if t is not None and own is not None and t < own]
+    return "v%d.%d.%d" % max(older) if older else None
+
+
 def branch_of(version):
     """The maintenance branch of a stable version's line: release/X.Y."""
     own = parse(version)
@@ -57,6 +66,10 @@ def self_test():
         (is_newest("1.0.2", tags), False),
         (is_newest("1.2.0-rc.1", tags), False),
         (is_newest("2.0.0", []), True),
+        (before("1.1.1", tags), "v1.1.0"),
+        (before("1.1.0", tags), "v1.0.1"),
+        (before("1.2.0-rc.1", tags), "v1.1.0"),
+        (before("1.0.0", tags), None),
         (branch_of("1.0.2"), "release/1.0"),
         (npm_tag("1.0.2", tags), "release-1.0"),
         (npm_tag("1.1.1", tags), "latest"),

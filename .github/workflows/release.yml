@@ -20,9 +20,14 @@ name: Release
 # newest one (the image's major and latest tags, GitHub's latest release).
 # main refuses a version below the newest stable release.
 #
+# Nothing is published but a merge whose files passed the full checks and the
+# release proof on their pull request: the decide job asks for both, so a push
+# to main, or a merge past red checks, publishes nothing.
+#
 # Started by hand (workflow_dispatch), or by a pull request that changes this
-# file, the Dockerfile or the Makefile, it builds the binaries and the image
-# and publishes nothing: that is how such a change is tried before main.
+# file, what it builds with, or VERSION (as every release does), it builds the
+# binaries and the image and publishes nothing: that is how a release is tried
+# before its merge.
 #
 # Only a line's own branch, release/X.Y in numbers, starts a push run: any
 # other branch under release/ (one that gathers a coming release's work)
@@ -35,16 +40,24 @@ on:
       - '.github/workflows/release.yml'
       - 'Dockerfile'
       - 'Makefile'
+      - 'VERSION'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/actions/setup-go/**'
+      - 'scripts/check/release-gate.py'
+      - 'scripts/lib/nopacs_scripts/release_gate.py'
       - 'scripts/lib/nopacs_scripts/release_line.py'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# One release at a time; a second merge waits for the first to finish.
+# One release of a branch at a time; a second merge waits for the first to
+# finish. A trial has a group of its own: only one run waits in a group, so a
+# trial queued in the release's would cancel a release that waits.
 concurrency:
-  group: release
-  cancel-in-progress: false
+  group: release-${{ github.event_name == 'push' && github.ref || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -73,6 +86,9 @@ jobs:
     name: Decide whether this is a release
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      checks: read
+      contents: read
     outputs:
       version: ${{ steps.v.outputs.version }}
       publish: ${{ steps.v.outputs.publish }}
@@ -102,6 +118,7 @@ jobs:
         id: v
         env:
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REF: ${{ github.ref }}
         run: |
           v=$(tr -d '[:space:]' < VERSION)
@@ -118,6 +135,12 @@ jobs:
           if [ "$EVENT" != push ]; then
             echo "Started by hand on $REF: the builds run, nothing is published."
           elif git rev-parse -q --verify "refs/tags/v$v" > /dev/null; then
+            # A tag alone, made by hand or left by a release that broke off,
+            # would end this run green with nothing published.
+            if [ "$(gh release view "v$v" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" != false ]; then
+              echo "::error::the tag v$v exists and its release does not; remove the tag, or raise VERSION."
+              exit 1
+            fi
             echo "::notice::v$v is released already; this run publishes nothing."
           elif [ "$REF" = refs/heads/main ]; then
             if [ "$pre" = false ] && [ "$newest" = false ]; then
@@ -135,6 +158,13 @@ jobs:
           fi
           { echo "version=$v"; echo "publish=$publish"; echo "prerelease=$pre"; echo "latest=$latest"; } >> "$GITHUB_OUTPUT"
           echo "Version $v, publish $publish, pre-release $pre, newest $latest."
+
+      - name: The files to publish passed their checks
+        if: steps.v.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: python3 scripts/check/release-gate.py tested "$SHA"
 
   binaries:
     name: Build the programs
@@ -268,6 +298,8 @@ jobs:
     timeout-minutes: 45
     outputs:
       go: ${{ steps.go.outputs.version }}
+      digest: ${{ steps.build.outputs.digest }}
+      dockerhub: ${{ steps.registries.outputs.dockerhub }}
     permissions:
       contents: read
       packages: write
@@ -336,9 +368,10 @@ jobs:
           print("Docker Hub grants push to " + os.environ["REPO"])
           ' <<< "$answer"
 
-      # Tags: the full version, its major.minor and major, and latest. A
-      # pre-release (1.0.0-rc.1) gets its own version tag only: a person who
-      # pulls latest, or a minor line, never lands on a candidate.
+      # The full version only. The names that move (latest, the major and the
+      # minor) are set by the last job, once the release is out: set here, a
+      # release that broke off later would leave them on an image that has
+      # none.
       - name: Work out the image's tags and labels
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -346,9 +379,6 @@ jobs:
           images: ${{ steps.registries.outputs.images }}
           tags: |
             type=semver,pattern={{version}},value=v${{ needs.decide.outputs.version }}
-            type=semver,pattern={{major}}.{{minor}},value=v${{ needs.decide.outputs.version }},enable=${{ needs.decide.outputs.prerelease == 'false' }}
-            type=semver,pattern={{major}},value=v${{ needs.decide.outputs.version }},enable=${{ needs.decide.outputs.latest == 'true' }}
-            type=raw,value=latest,enable=${{ needs.decide.outputs.latest == 'true' }}
           flavor: latest=false
 
       - name: Set up QEMU
@@ -488,6 +518,9 @@ jobs:
           merge-multiple: true
           path: bin
 
+      - name: The programs are the ones that were built
+        run: cd bin && sha256sum -c SHA256SUMS
+
       # The notes are the changelog's first section up to its list of what
       # the product does (the version's words and its known issues), the
       # headings of that list with a link to the whole of it, then how to
@@ -546,3 +579,57 @@ jobs:
           [ "$PRE" = false ] && [ "$LATEST" = false ] && flags+=(--latest=false)
           gh release create "v$VERSION" bin/nopacs-* bin/SHA256SUMS \
             --target "$SHA" --title "nopacs v$VERSION" --notes-file notes.txt "${flags[@]}"
+
+  # The names that move: major.minor, and for the newest stable release the
+  # major and latest too. A pre-release has none: a person who pulls latest, or
+  # a minor line, never lands on a candidate. Each is set to the digest that
+  # was built and attested, then read back.
+  names:
+    name: Point the image's short names at it
+    needs: [decide, image, publish]
+    if: needs.decide.outputs.publish == 'true' && needs.decide.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to Docker Hub
+        if: needs.image.outputs.dockerhub == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Set the names and read them back
+        env:
+          VERSION: ${{ needs.decide.outputs.version }}
+          LATEST: ${{ needs.decide.outputs.latest }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+          DOCKERHUB: ${{ needs.image.outputs.dockerhub }}
+        run: |
+          names=("${VERSION%.*}")
+          [ "$LATEST" = true ] && names+=("${VERSION%%.*}" latest)
+          images=("$IMAGE")
+          [ "$DOCKERHUB" = true ] && images+=("$DOCKERHUB_IMAGE")
+          for image in "${images[@]}"; do
+            for name in "${names[@]}"; do
+              docker buildx imagetools create --tag "$image:$name" "$image@$DIGEST"
+              got=$(docker buildx imagetools inspect "$image:$name" --format '{{ .Manifest.Digest }}')
+              if [ "$got" != "$DIGEST" ]; then
+                echo "::error::$image:$name is $got, not $DIGEST"
+                exit 1
+              fi
+              echo "$image:$name is $DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+            done
+          done

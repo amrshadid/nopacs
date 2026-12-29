@@ -573,14 +573,21 @@ check-install-systemd:
 # (http://KEY:SECRET@HOST:PORT/BUCKET, such as a test server of s3-up) adds
 # an S3 storage. Needs dcmtk, curl, shasum and the tag in this
 # clone.
-# The newest stable release before this one, the version most sites run.
-UPGRADE_FROM ?= v1.0.0
-.PHONY: check-upgrade check-upgrade-first
+# UPGRADE_FROM is the newest stable release below VERSION, the version most
+# sites run, read from this clone's tags: written here by hand, it stayed at
+# v1.0.0 when v1.1.0 was out.
+UPGRADE_FROM ?= $(shell git tag -l 'v*' | $(PYTHON) scripts/check/release-gate.py before "$$(cat VERSION)")
+.PHONY: check-upgrade check-upgrade-stable check-upgrade-first
 check-upgrade:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-upgrade: no interpreter $(PYTHON)" >&2; exit 1; }
 	"$(PYTHON)" scripts/check/upgrade.py --go "$(GO)" --dcmtk "$(DCMTK)" --tag "$(UPGRADE_FROM)" \
 		$(if $(PROVE_POSTGRES),--postgres "$(PROVE_POSTGRES)" --psql "$(PROVE_PSQL)") \
 		$(if $(UPGRADE_S3),--s3 "$(UPGRADE_S3)")
+
+# The same upgrade from the first stable release, skipping those between.
+UPGRADE_STABLE ?= v1.0.0
+check-upgrade-stable:
+	@$(MAKE) --no-print-directory check-upgrade UPGRADE_FROM="$(UPGRADE_STABLE)"
 
 # The same upgrade from the first published version, which a site may still
 # run: its schema is older than the latest one's, so it takes more migrations.
