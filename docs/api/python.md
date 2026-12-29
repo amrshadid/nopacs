@@ -82,7 +82,8 @@ A repeated delete whose first answer was lost can come back "already deleted"
 ## Keys and what a key may do
 
 A key holds grants, and a grant is a role on one tenant or on the installation:
-reader, writer, operator or admin. The server checks it on every call. Ask the
+reader, writer, operator or admin, or on a tenant uploader, a key that can only
+upload. The server checks it on every call. Ask the
 server what yours holds:
 
 ```python
@@ -213,6 +214,17 @@ picture = web.get(f"/studies/{uid}/series/{first}/instances/{_first(metadata[0],
 yield f"rendered image/jpeg, {len(picture)} bytes"
 ```
 
+A program that keeps only stable ids (from the catalog, or a `StudySettled`
+event) gets a study's or a series' thumbnail with `client.thumbnail`: it asks
+the catalog for the UIDs and the tenant's DICOMweb for the picture, with the
+client's key and TLS. The key needs the reader role; a masked key is refused
+with `PERMISSION_DENIED`, as DICOMweb refuses it pictures.
+
+```python
+thumb = client.thumbnail(tenant, "ser_...", media_type="image/png", viewport=(256, 256))
+open("series.png", "wb").write(thumb.data)
+```
+
 ## Store a result
 
 A program that produces a result as DICOM (a segmentation, a structured report)
@@ -244,6 +256,58 @@ events of its own receiver ([telling its own results apart](integration.md#telli
   `PERMISSION_DENIED`.
 - A call that raises may have stored the files of its earlier requests. Calling
   again is safe: the archive answers a copy it holds as a duplicate.
+
+Give each sending system its own key and its own receiver: files of one study
+sent by two keys to one receiver can arrive in one reception, whose counts
+hold both keys' files.
+
+**What became of the files.** `store` ends when the server has taken the files;
+archiving follows, after the receiver's quiet period. `follow_store` follows the
+receptions of those files until each is archived, quarantined or failed:
+
+```python
+from nopacs.v1 import reception_pb2
+
+try:
+    for r in client.follow_store(result, timeout=600):
+        step = reception_pb2.ReceptionStep.Name(r.step)
+        print(r.id, step, r.received, r.archived, r.duplicate, r.quarantined, r.reason)
+except nopacs.FollowTimeoutError as err:
+    print("still being handled:", [r.id for r in err.receptions])
+```
+
+- It reads only the receptions of the key that stored, so it needs no access to
+  the archive's studies.
+- For files held in quarantine, `quarantine_reasons` gives each reason with how
+  many files have it, and `reason` sums them up in one line
+  (`2 files held: DIFFERENT_FILE 1, PROFILE_REFUSED 1`). It names no file; a
+  person with access to the quarantine sees which
+  ([quarantine](../use/receiving.md)). Branch on `quarantine_reasons`, not on the
+  words. For a failed reception `reason` is the server's words.
+- The files stay stored when the time limit passes (15 minutes unless `timeout`
+  says): call `follow_store` again with the same result.
+- A receiver that de-identifies names no study in its answer, so every reception
+  the key's files arrived in since the store began is followed. Give
+  `study_instance_uids`, as the files hold them, when another store may run with
+  the same key at the same time.
+
+**Follow later.** A result saved as JSON can be followed from another process,
+or after a restart:
+
+```python
+import json
+import pathlib
+
+saved = pathlib.Path("sent.json")
+saved.write_text(json.dumps(result.to_dict()))
+# later, with a client made again from the same key
+client.follow_store(nopacs.StoreResult.from_dict(json.loads(saved.read_text())))
+```
+
+A follow needs `tenant`, `keyId`, `since`, `studyInstanceUids`, `unlisted` and
+each stored instance's `sopInstanceUid`; none is a secret. The names are those
+the TypeScript client's result is written with by `JSON.stringify`, so either
+client can follow what the other saved.
 
 A result can also be marked on the study it came from. A topic is a short name a
 search finds and an event announces, and adding one does not settle the study

@@ -22,6 +22,7 @@ on:
       - 'clients/**'
       - 'scripts/check/client-packages.py'
       - 'scripts/lib/nopacs_scripts/client_packages.py'
+      - 'scripts/lib/nopacs_scripts/release_line.py'
       - 'VERSION'
 
 permissions:
@@ -52,6 +53,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
 
       # npm gives the tag "latest" to whatever is published without another
       # one, and npm install takes "latest": a pre-release is tagged "next".
@@ -62,7 +65,10 @@ jobs:
         run: |
           version=$(tr -d '[:space:]' < VERSION)
           python=$(PYTHONPATH=scripts/lib python3 -c 'import sys; from nopacs_scripts.client_packages import pep440; print(pep440(sys.argv[1]))' "$version")
-          case $version in *-*) tag=next ;; *) tag=latest ;; esac
+          # next for a pre-release, latest for the newest stable release,
+          # release-X.Y for a patch of an older line, which npm install then
+          # never takes unasked.
+          tag=$(PYTHONPATH=scripts/lib python3 -c 'import sys; from nopacs_scripts import release_line as r; print(r.npm_tag(sys.argv[1], sys.stdin.read().split()))' "$version" < <(git tag -l 'v*'))
           publish=false
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             if [ "$GITHUB_REF" != "refs/tags/v$version" ]; then

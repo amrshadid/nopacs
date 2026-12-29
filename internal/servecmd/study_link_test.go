@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -158,7 +159,7 @@ var routeWildcard = regexp.MustCompile(`\{[a-z]+(\.\.\.)?\}`)
 // good for, on a real server: every route the server registers and every
 // method of the API, read from the server and the contract so one added
 // later is walked too, refuses the token as a bearer token but the reads of
-// its tenant's DICOMweb; every one refuses it as a download link's
+// its tenant's DICOMweb and URI service; every one refuses it as a download link's
 // parameter, and the root whose path holds it takes no store. The site's key
 // in its place shows the walk reaches what it calls.
 func TestStudyLinkOpensNothingButDICOMwebReads(t *testing.T) {
@@ -220,14 +221,16 @@ func TestStudyLinkOpensNothingButDICOMwebReads(t *testing.T) {
 		switch {
 		case a.unauthenticated():
 			refused++
-		case a.status == http.StatusOK:
+		case a.status == http.StatusOK || route == api.WADOURIPattern && a.status == http.StatusBadRequest:
+			// The URI service takes the token and then refuses a request
+			// that names no instance.
 			open = append(open, route)
 		default:
 			t.Errorf("%s with a link's token: %d %q, want 401", route, a.status, a.body)
 		}
 		// As a download link's parameter the token opens nothing, not even
 		// what it opens in its place.
-		if route == api.StudyLinkPattern {
+		if route == api.StudyLinkPattern || route == api.StudyLinkWADOURIPattern {
 			continue
 		}
 		headers.Del("Authorization")
@@ -236,8 +239,9 @@ func TestStudyLinkOpensNothingButDICOMwebReads(t *testing.T) {
 		}
 	}
 	// The one whose path holds the token refuses a header beside it.
-	if len(open) != 1 || open[0] != api.DICOMwebPattern || refused < 200 {
-		t.Errorf("a link's token opens %v and is refused by %d routes, want only %q open", open, refused, api.DICOMwebPattern)
+	slices.Sort(open)
+	if want := []string{api.DICOMwebPattern, api.WADOURIPattern}; !slices.Equal(open, want) || refused < 200 {
+		t.Errorf("a link's token opens %v and is refused by %d routes, want only %q open", open, refused, want)
 	}
 	if a := s.send(http.MethodGet, made.LinkPath+"/studies", "", nil); a.status != http.StatusOK || !bytes.Contains(a.body, []byte(ctStudyUID)) {
 		t.Errorf("the link's own root: %d %s", a.status, a.body)

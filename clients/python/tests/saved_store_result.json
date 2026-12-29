@@ -1,0 +1,10 @@
+{
+  "stored": [{ "sopClassUid": "1.2.840.10008.5.1.4.1.1.2", "sopInstanceUid": "2.25.11", "warningReason": 45056, "warning": "stored with attributes coerced (B000H)" }],
+  "refused": [{ "sopClassUid": "1.2.840.10008.5.1.4.1.1.4", "sopInstanceUid": "2.25.12", "reason": 49152, "reasonText": "the server cannot understand it as a DICOM file (C000H)" }],
+  "requests": 1,
+  "unlisted": 0,
+  "tenant": "lab1",
+  "keyId": "k1",
+  "since": "2026-03-04T05:06:07.089Z",
+  "studyInstanceUids": ["2.25.13"]
+}

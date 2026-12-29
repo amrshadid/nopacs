@@ -50,6 +50,11 @@ type Held struct {
 	// Show is the command that shows the record; Next says what to do.
 	Show string `json:"show"`
 	Next string `json:"next"`
+	// Files, set only for a key that may not read the quarantine (an
+	// uploader), is how many of the reception's files are held for Reason:
+	// such a key is told a count by reason (GetReception's
+	// quarantine_reasons), never a record, so ID, Path and Show are empty.
+	Files int64 `json:"files,omitempty"`
 }
 
 // Reception is one reception the upload made, as the server tells it.
@@ -151,7 +156,9 @@ type Followed struct {
 // read again by id) until each study the upload stored has a reception and
 // every reception taken has ended, or the timeout passes, and then reads
 // each one's held files (QuarantineService.ListQuarantinedFiles, by
-// reception). Both need reader on the tenant. A study sent in two arrivals
+// reception; for a key the quarantine is refused to, such as an
+// uploader's, their count by reason). Both need reader on the tenant, or
+// the uploader role for the key's own receptions. A study sent in two arrivals
 // (a pause past the quiet period) may be followed in its first only.
 func Follow(ctx context.Context, cl *client.Client, o FollowOptions) (*Followed, error) {
 	if o.Poll <= 0 {
@@ -213,10 +220,34 @@ func Follow(ctx context.Context, cl *client.Client, o FollowOptions) (*Followed,
 			continue
 		}
 		held, err := heldOf(ctx, cl, o.Tenant, out.Receptions[i].ID, o.Paths)
+		if fault.KindOf(err) == fault.Denied {
+			held, err = heldReasons(ctx, cl, o.Tenant, out.Receptions[i].ID)
+		}
 		if err != nil {
 			return nil, err
 		}
 		out.Receptions[i].Held = held
+	}
+	return out, nil
+}
+
+// heldReasons reads how many of a reception's files are held, by reason
+// (GetReception's quarantine_reasons), for a key the quarantine is refused
+// to, such as an uploader's, which may read its own receptions but no
+// record of a held file.
+func heldReasons(ctx context.Context, cl *client.Client, tenant, reception string) ([]Held, error) {
+	res, err := client.Call(ctx, cl, "upload", func(ctx context.Context) (*v1.GetReceptionResponse, error) {
+		return cl.Receptions.GetReception(ctx, &v1.GetReceptionRequest{Tenant: tenant, Id: reception})
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := []Held{}
+	for _, r := range res.GetQuarantineReasons() {
+		out = append(out, Held{
+			Reason: r.GetReason().String(), Words: output.QuarantineReason(r.GetReason()), Files: r.GetFiles(),
+			Next: "a reader of tenant " + output.Clean(tenant) + " reads the held files: nopacs quarantine list " + output.Clean(tenant) + " --reception " + output.Clean(reception),
+		})
 	}
 	return out, nil
 }

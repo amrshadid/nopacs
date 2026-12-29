@@ -4,6 +4,159 @@ All notable changes to nopacs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-29
+
+### Added
+
+- A security patch of an older stable line (1.0.3 once 1.1.0 is out) is
+  published under that line's own names: image tags `1.0.3` and `1.0`, npm tag
+  `release-1.0`, a GitHub release not marked the latest. It never moves
+  `latest`, `1` or npm's `latest` back; the
+  [support policy](https://nopacs.shadid.dev/docs/reference/support-policy#what-gets-fixes)
+  shows how to follow an older line.
+- JPEG XL Lossless is checked end to end against libjxl and pydicom, every
+  sample equal: DICOMweb instances and frames of signed and unsigned 16-bit,
+  12-bit, 8-bit and RGB images, a STOW send to a peer that takes only it, and
+  a C-GET. A C-MOVE converts only into the uncompressed syntaxes, as the
+  documentation now says.
+- Both clients fetch a study's or a series' DICOMweb thumbnail by its stable
+  id, with the client's key and TLS options, as JPEG or PNG fitted into a
+  viewport: `thumbnail` in the TypeScript package (`nopacs/node`) and
+  `Client.thumbnail` in the Python one.
+- `nopacs upload` takes `.zip`, `.tar`, `.tar.gz` and `.tgz` files: their
+  entries are uploaded as the files of a folder are, without unpacking the
+  archive to disk, and shown as `archive.zip!path/inside`. Links, devices,
+  folder entries and archives inside the archive are left out with their
+  reason. An archive with an encrypted entry, an entry longer or shorter than
+  it states, zip entries that share data, more than 100,000 entries, more than
+  16 MiB of entry names, a zip central directory over 64 MiB, an entry over
+  16 GiB or more than 100 GiB in all is refused before anything is sent. A
+  file whose bytes changed since the plan is not sent. A tar is read twice,
+  once to plan and once to send, and again for a request sent again.
+- Each series of a `study_settled` event, and of `GetStudyIngest`, carries its
+  stable id (`summary.series[].id`, `ser_...`) beside its label, so a platform
+  follows a new series by the id it keeps for the patient and the study.
+- `nopacs profile try --local --out DIR` de-identifies on your own machine,
+  before anything is sent: each file that passes the check after is written
+  as study/series/instance.dcm named by its new UIDs, owner only and never
+  over an existing file; a file that would be held, lacks a lookup code or
+  cannot be read is not written, is listed with its reason, and the command
+  exits 5. DIR is kept apart from what is read. `--lookup TABLE=FILE` gives a
+  lookup table's codes, and `--local` now applies `--template-file`. The run
+  uses keys of its own, so its UIDs, hashes and shifted dates are not the
+  server's.
+- WADO-URI (PS3.18 9) at `/tenants/<tenant>/wado` and under a study link's
+  root: one instance as `application/dicom` (with `transferSyntax`, converted
+  without loss as WADO-RS converts) or as an `image/jpeg` or `image/png`
+  picture (`frameNumber`, `rows` and `columns`, `region`, `windowCenter` and
+  `windowWidth`, `imageQuality`), answered by the WADO-RS code with its keys,
+  masked-key rules, bounds and audit. `anonymize=yes` and presentation states
+  are refused with `400`; every other media type with `406`.
+- The catalog answers a study's description and a series' protocol name,
+  body part examined, manufacturer, image type, magnetic field strength, slice
+  thickness, repetition time and echo time. A masked key is refused them as it
+  is the other values read from the files.
+- `CatalogService.BatchGetPatients` and `BatchGetStudies` read up to 100
+  patients or studies by stable id in one call, and the audit entry names
+  each id read; `nopacs patient show` and `study show` take `--ids`.
+- Both clients follow what became of a store: `client.follow_store(result)`
+  in Python and `followStore(result, { client })` in `nopacs/node` report
+  each reception its files made until it is archived, quarantined or failed,
+  with its step, its counts of received, archived, duplicate and quarantined
+  files and why a failed one failed, within a time limit (and an
+  `AbortSignal` in TypeScript). They read only the receptions of the key
+  that stored, so they work for a key that may do no more.
+  A store result can be saved as JSON and followed later, from another
+  process or after a restart: `StoreResult.to_dict()` and `from_dict()` in
+  Python, `JSON.stringify` and `JSON.parse` in TypeScript, with the same
+  field names, so either client follows what the other saved.
+  For files held in quarantine they give each reason with its count of
+  files (`quarantineReasons` / `quarantine_reasons`) and a one-line
+  `reason`, also to a key with the uploader role.
+- An uploader role on a tenant: a key that can only upload. It stores over
+  STOW-RS through the receivers that list it, reads only those receivers
+  (with their health) and the receptions its own requests made (also those
+  of the keys it was rotated from), and is refused everything else; its
+  store answer carries no Retrieve URL. A system that only sends files in no
+  longer needs a key that can read the archive. A 1.0 command line shows an
+  uploader key the screens of an admin (the server still refuses every
+  call): use the 1.1 one with such a key.
+- `GetReception` answers `quarantine_reasons`: how many of the reception's
+  files are held, by reason, with no identifier or value from a file.
+  `nopacs upload` uses it for a key that may not read the quarantine.
+
+### Fixed
+
+- A folded search on Cherokee text (case and accents ignored) matched by
+  the small or the capital letter, not both: the case folder folded a
+  small letter to its capital and a capital to its small letter. Both fold
+  to the capital, as Unicode's case folding says. A series written before
+  keeps the folded text it was written with until it is written again.
+- A read that names a study or series by its stable id (`GetStudy`,
+  `GetSeries`, `GetSeriesMetadata`, `GetInstanceMetadata`, `ReadFiles`) now
+  has its message in the DICOM audit export: its audit entry records the
+  patient and study labels beside the id. Entries written before the
+  upgrade still have none; the archive's own audit log always held them.
+- `nopacs profile try --template-file` now sends each template's station, so
+  a station's template is no longer tried on every station of the device.
+- DICOMweb frames of an instance stored uncompressed, asked for in a
+  compressed type (`image/jls`, `image/jp2`, `image/jxl`, ...), are encoded
+  and answered as the documentation said, instead of refused with `406`.
+- A DICOMweb request whose Accept leaves the quotes out of a multipart type
+  (`multipart/related; type=application/dicom`) is read as the quoted form it
+  means instead of being answered `406` with no word of why.
+- The selected action in the interactive program is marked with `>`, as the
+  selected row of a list already was, instead of `›`, which a terminal whose
+  font lacks it drew as `�`.
+- A screen of the interactive program left open no longer reads the server every
+  few seconds for ever: with no key for 15 minutes the program pauses its live
+  screens (`○ paused (idle)`), and the next key resumes them with a fresh read. A
+  window forgotten overnight had made tens of thousands of calls, each a line of
+  the server's log.
+- An answer cut because its client went away (a viewer cancels reads when its
+  user moves on) is logged as the normal end it is, at INFO, not as an ERROR of
+  the server; a read of a storage that fails, and a client that stopped reading,
+  stay an ERROR.
+- A DICOMweb read past the open-read bounds (`read.per-caller`, `read.per-server`)
+  waits up to 10 seconds for one to end instead of being refused at once, so a
+  viewer that asks for a series' frames all at once gets each of them; one still
+  refused is answered `429` with `Retry-After: 1`, which the DICOMweb answer did
+  not carry before, as the documentation said it did.
+- A storage switch (`replica switch`, `SwitchStorage`) whose client sends
+  no deadline is no longer answered with a deadline after 30 seconds while
+  its drain runs on, as its contract says: the call waits for the switch,
+  bounded by the drain's own timeout (10 minutes unless the request names
+  one, an hour at most).
+- A rendered picture or thumbnail of a grayscale image of one frame with no
+  window and no VOI LUT, asked for with no window, is drawn from its lowest
+  value to its highest, as dcmtk's `--min-max-window` and most viewers show
+  it. It was drawn over the whole range its stored bits can hold, so a CT
+  stored in 16 bits came out a flat gray square (9 gray levels of 256) in a
+  viewer, a thumbnail or an assistant. An image of several frames keeps one
+  scale for every frame, as before.
+- After an upgrade from a version that kept no search row for each
+  instance, a search of instances is no longer refused until someone runs a
+  backfill. The server now queues the backfill of the instance rows by
+  itself when it starts the tenant's work, at most once a run, and records
+  it in the tenant's audit as its own step. Until it ends a search of
+  instances is refused, as before, and says why. `tenant status` gains a
+  Search line saying what a search still waits for, and the upgrade guide
+  says what to look at.
+- A watch of the event feed whose client sends no deadline is no longer
+  ended at the 30-second default of other calls, as the contract of Watch
+  says. Every follower (`tenant watch`, a platform's event reader) was cut
+  twice a minute, and each cut was logged as an error and recorded as a
+  failed stream. A stream ended by the client's own deadline is now
+  recorded as a normal end. The streams stay bounded by the number one
+  key may hold and the number held in all, and the stream's key is checked
+  again every 15 seconds.
+- The progress of a search backfill (`job show`, `job watch`, the
+  interactive program) names what it counts, series: "73 of 73 series
+  answered: 72 filled, 1 unreadable", with no size. It said "instances
+  answered" and "sent" for series it read and sent nowhere, with "0 B"
+  beside each count. The de-identification coverage and retrieve jobs'
+  progress text now uses their own words too, as their details did.
+
 ## [1.0.0] - 2026-12-24
 
 The first stable release. nopacs is the imaging core of research and clinical

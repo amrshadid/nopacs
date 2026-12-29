@@ -58,8 +58,10 @@ func parseRole(s string) (v1.Role, error) {
 		return v1.Role_ROLE_OPERATOR, nil
 	case "admin":
 		return v1.Role_ROLE_ADMIN, nil
+	case "uploader":
+		return v1.Role_ROLE_UPLOADER, nil
 	}
-	return 0, fault.New(fault.Invalid, fmt.Sprintf("--role %q is not a role; use reader, writer, operator or admin", output.Clean(s)))
+	return 0, fault.New(fault.Invalid, fmt.Sprintf("--role %q is not a role; use reader, writer, operator, admin or uploader", output.Clean(s)))
 }
 
 // parseOutcome reads an audit outcome name.

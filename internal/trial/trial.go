@@ -80,13 +80,19 @@ func NewEngine(expanded *v1.ExpandedProfile, method string, unassigned *int, tem
 	if err != nil {
 		return nil, keys, err
 	}
+	en, err := newEngine(expanded, method, keys, Lookups{Unassigned: unassigned}, templates)
+	return en, keys, err
+}
+
+// newEngine compiles the expanded profile under the run's keys.
+func newEngine(expanded *v1.ExpandedProfile, method string, keys engine.Keys, lookups engine.Lookups, templates engine.PixelTemplates) (*engine.Engine, error) {
 	// A trial's engine is used once: its lists are not kept in the cache
 	// stored versions' engines share.
-	en, err := engine.New(expanded, keys, engine.Options{Lookups: Lookups{Unassigned: unassigned}, PixelTemplates: templates, Method: method, OneOff: true})
+	en, err := engine.New(expanded, keys, engine.Options{Lookups: lookups, PixelTemplates: templates, Method: method, OneOff: true})
 	if err != nil {
-		return nil, keys, fault.New(fault.Precondition, "profile: this server cannot run the profile: "+ReceptionRefusal(err))
+		return nil, fault.New(fault.Precondition, "profile: this server cannot run the profile: "+ReceptionRefusal(err))
 	}
-	return en, keys, nil
+	return en, nil
 }
 
 // SafeError returns err with its kind and its message only: what a trial

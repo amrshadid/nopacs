@@ -37,6 +37,13 @@ func HoldServerReads(h Handlers) func() {
 	}
 }
 
+// ReadsWaiting is how many reads of h wait for one to end.
+func ReadsWaiting(h Handlers) int { return h.c.reads.Waiting() }
+
+// SetReadWait makes a DICOMweb read of h past its bound wait d for one to
+// end instead of checkedread.ReadWait; a negative d refuses it at once.
+func SetReadWait(h Handlers, d time.Duration) { h.c.seams.readWait = d }
+
 // SetExportPage makes the bulk export of h read n rows a page instead of the
 // most a page holds.
 func SetExportPage(h Handlers, n int) { h.c.seams.exportPage = n }

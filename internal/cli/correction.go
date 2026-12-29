@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -114,7 +113,7 @@ func (a *app) correctionDetails(c *v1.Correction) []output.Pair {
 		{Label: "State", Value: enumWord(c.GetState().String(), correctionStatePrefix)},
 		{Label: "Target", Value: targetText(c.GetTarget())},
 		{Label: "Reason", Value: output.Clean(c.GetReason())},
-		{Label: "Made by", Value: output.MakerOr(c.GetCreatedByKeyId(), passMaker(c.GetReason()))},
+		{Label: "Made by", Value: output.MakerOr(c.GetCreatedByKeyId(), output.PassMaker(c.GetReason()))},
 		{Label: "Made", Value: a.when(c.GetCreateTime())},
 		{Label: "Committed", Value: a.whenOr(c.GetCommitTime(), "-")},
 		{Label: "Purge after", Value: a.whenOr(c.GetPurgeTime(), "-")},
@@ -589,17 +588,4 @@ time, so a withdrawal is never lifted wider than meant.`,
 	cmd.Flags().StringVar(&reason, "reason", "", "why, kept with the correction (required)")
 	_ = cmd.MarkFlagRequired("reason")
 	return cmd
-}
-
-// passReason is the reason the daily pass writes, in its exact form.
-var passReason = regexp.MustCompile(`^retention rule [^,]+, due \d{4}-\d{2}-\d{2}$`)
-
-// passMaker names who made a correction that no key made: the daily retention
-// pass, whose reason the server writes as "retention rule <rule>, due <date>";
-// "" for any other reason.
-func passMaker(reason string) string {
-	if passReason.MatchString(reason) {
-		return "retention pass (scheduled)"
-	}
-	return ""
 }

@@ -4,10 +4,8 @@ package upload
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -15,9 +13,7 @@ import (
 	"strings"
 
 	"github.com/amrshadid/nopacs/internal/core/naming"
-	"github.com/amrshadid/nopacs/internal/core/uid"
 	"github.com/amrshadid/nopacs/internal/fault"
-	"github.com/amrshadid/nopacs/internal/receive/header"
 )
 
 // MaxFiles bounds the files one scan looks at, skipped ones included: a
@@ -90,6 +86,13 @@ const (
 	// SkipNotInDICOMDIR is a DICOM file of a disc that no record of its
 	// DICOMDIR names, left out because only chosen records are uploaded.
 	SkipNotInDICOMDIR SkipReason = "not_in_dicomdir"
+	// SkipDirectory is a folder entry of an archive, which holds no file of
+	// its own.
+	SkipDirectory SkipReason = "directory"
+	// SkipHardLink is a hard link entry of an archive, which is not followed.
+	SkipHardLink SkipReason = "hard_link"
+	// SkipNestedArchive is an archive inside an archive, which is not opened.
+	SkipNestedArchive SkipReason = "nested_archive"
 )
 
 // Words says the reason in plain words, for a person.
@@ -125,13 +128,21 @@ func (r SkipReason) Words() string {
 		return "a DICOMDIR record whose File ID is not allowed (PS3.10 8.5)"
 	case SkipNotInDICOMDIR:
 		return "a DICOM file the DICOMDIR does not name (not selected)"
+	case SkipDirectory:
+		return "a folder entry of an archive (holds no file)"
+	case SkipHardLink:
+		return "a hard link (not followed)"
+	case SkipNestedArchive:
+		return "an archive inside an archive (not opened)"
 	}
 	return string(r)
 }
 
 // File is one DICOM file the upload sends.
 type File struct {
-	// Path is where it is on this machine. It is never sent.
+	// Path is where it is on this machine, or, for an entry of an archive, the
+	// archive's path, "!" and the entry's name, which is only a label and is
+	// never used as a path. It is never sent.
 	Path string `json:"path"`
 	// Size is its length in bytes when it was scanned.
 	Size int64 `json:"size"`
@@ -141,9 +152,10 @@ type File struct {
 	SOPClassUID    string `json:"sopClassUid,omitempty"`
 	SeriesUID      string `json:"seriesInstanceUid"`
 
-	// src is where a file of a disc is reached: through the disc's open
-	// folder, never again by its path; nil for a file found by its path.
-	src *source
+	// src is where the bytes are reached when not by Path: a file of a disc
+	// through the disc's open folder, an entry of an archive through the
+	// archive; nil for a file found by its path.
+	src content
 }
 
 // Study is the files of one Study Instance UID, with what the plan shows of
@@ -259,6 +271,15 @@ type ScanOptions struct {
 	// OnFile, when set, is told how many files have been looked at, after
 	// each, so a front-end can show the scan moving.
 	OnFile func(n int)
+
+	// test holds what a test changes.
+	test scanSeams
+}
+
+// scanSeams are what a test of this package changes about a scan.
+type scanSeams struct {
+	// limits bound an archive; zero is the defaults.
+	limits archiveLimits
 }
 
 // scanner is one scan in progress.
@@ -271,11 +292,16 @@ type scanner struct {
 	byUID   map[string]File
 	skipped []Skip
 	paths   map[string]bool
+	// archives are the archives already read, apart from paths: an archive
+	// also walked over inside a folder is skipped there and read when named.
+	archives map[string]bool
 }
 
 // Scan walks the paths (files and folders, folders walked whole) and reads
 // each file's header, never its pixel data, grouping the DICOM files by
-// Study Instance UID. Every other file is listed with its reason. A path
+// Study Instance UID. A path that names a .zip, .tar, .tar.gz or .tgz file is
+// read as an archive, its entries as files. Every other file is listed with
+// its reason. A path
 // that does not exist is an error (Invalid), as is a walk past MaxFiles;
 // a file that cannot be read is skipped, not an error.
 func Scan(ctx context.Context, paths []string, opts ScanOptions) (*Plan, error) {
@@ -294,7 +320,7 @@ func Scan(ctx context.Context, paths []string, opts ScanOptions) (*Plan, error) 
 // newScanner starts a scan.
 func newScanner(ctx context.Context, opts ScanOptions) *scanner {
 	return &scanner{ctx: ctx, opts: opts, studies: map[string]*Study{}, series: map[string]map[string]bool{},
-		byUID: map[string]File{}, paths: map[string]bool{}}
+		byUID: map[string]File{}, paths: map[string]bool{}, archives: map[string]bool{}}
 }
 
 // path scans one path the person named: a file, or a folder walked whole.
@@ -304,6 +330,9 @@ func (s *scanner) path(p string) error {
 		return fault.Wrap(fault.Invalid, err, fmt.Sprintf("cannot read %s: %s", p, pathError(err)))
 	}
 	if !info.IsDir() {
+		if kind := archiveKindOf(p); kind != notArchive && info.Mode().IsRegular() {
+			return s.archive(p, kind)
+		}
 		// A file named on its own is read even through a link: the
 		// person chose it.
 		return s.file(p, info, nil)
@@ -381,147 +410,6 @@ func (s *scanner) skip(k Skip, dir bool) error {
 		return fs.SkipDir
 	}
 	return nil
-}
-
-// file looks at one file: its kind, its header, and where it goes. src is
-// where a file of a disc is reached, nil for a file found by its path.
-func (s *scanner) file(path string, info fs.FileInfo, src *source) error {
-	key := path
-	if src != nil {
-		// A file reached through an open folder is named by where that
-		// folder is, not by the path shown, which is relative to the
-		// folder and would resolve against whatever folder this process
-		// is in.
-		key = filepath.Join(src.root.Name(), src.rel)
-	}
-	if abs, err := filepath.Abs(key); err == nil {
-		// A file named twice, as a file and inside a folder named too, is
-		// looked at once.
-		if s.paths[abs] {
-			return nil
-		}
-		s.paths[abs] = true
-	}
-	switch {
-	case !info.Mode().IsRegular():
-		return s.skip(Skip{Path: path, Reason: SkipNotRegular}, false)
-	case info.Size() == 0:
-		return s.skip(Skip{Path: path, Reason: SkipEmpty}, false)
-	case info.Size() < minPart10:
-		return s.skip(Skip{Path: path, Reason: SkipNotDICOM, Size: info.Size()}, false)
-	}
-	f, reason := readFile(File{Path: path, Size: info.Size(), src: src})
-	if reason != "" {
-		return s.skip(Skip{Path: path, Reason: reason, Size: info.Size()}, false)
-	}
-	if err := s.count(); err != nil {
-		return err
-	}
-	if first, ok := s.byUID[f.file.SOPInstanceUID]; ok {
-		reason := SkipConflicting
-		if same, err := sameBytes(first, f.file); err == nil && same {
-			reason = SkipRepeated
-		}
-		s.skipped = append(s.skipped, Skip{Path: path, Reason: reason, Size: f.file.Size, Other: first.Path})
-		return nil
-	}
-	s.byUID[f.file.SOPInstanceUID] = f.file
-	st := s.studies[f.study]
-	if st == nil {
-		st = &Study{UID: f.study, Date: f.date, Description: f.description}
-		s.studies[f.study] = st
-		s.series[f.study] = map[string]bool{}
-	}
-	st.Files = append(st.Files, f.file)
-	st.Bytes += f.file.Size
-	s.series[f.study][f.file.SeriesUID] = true
-	if f.modality != "" && !slices.Contains(st.Modalities, f.modality) {
-		st.Modalities = append(st.Modalities, f.modality)
-	}
-	return nil
-}
-
-// scanned is what one file's header said.
-type scanned struct {
-	file                               File
-	study, date, description, modality string
-}
-
-// readFile reads the header of the file at f.Path (through f's disc when it
-// has one), f.Size bytes long, with the reception pipeline's reader, within
-// its bound (header.MaxHeader), and returns where the file goes, or why it
-// is skipped.
-func readFile(f File) (scanned, SkipReason) {
-	path, size := f.Path, f.Size
-	fh, err := f.openRead()
-	if err != nil {
-		return scanned{}, SkipUnreadable
-	}
-	defer func() { _ = fh.Close() }()
-	h, err := header.ReadOutline(fh, size, header.MaxHeader)
-	var notDICOM *header.NotDICOMError
-	var big *header.TooLargeError
-	switch {
-	case errors.As(err, &notDICOM):
-		return scanned{}, SkipNotDICOM
-	case errors.As(err, &big):
-		return scanned{}, SkipHeaderTooLarge
-	case err != nil:
-		return scanned{}, SkipUnreadable
-	}
-	if _, ok := h.Lookup(tagDirectoryRecords); ok || strings.EqualFold(filepath.Base(path), "DICOMDIR") {
-		return scanned{}, SkipDICOMDIR
-	}
-	sop, _ := h.UID(header.SOPInstanceUID)
-	study, _ := h.UID(header.StudyUID)
-	series, _ := h.UID(header.SeriesUID)
-	class, _ := h.UID(header.SOPClassUID)
-	switch {
-	case sop == "" || study == "":
-		return scanned{}, SkipMissingUID
-	case !uid.Valid(sop) || !uid.Valid(study) || (series != "" && !uid.Valid(series)):
-		return scanned{}, SkipBadUID
-	}
-	date, modality, _, _ := h.CatalogText()
-	description, _ := h.Lookup(tagStudyDescription)
-	return scanned{
-		file:  File{Path: path, Size: size, SOPInstanceUID: sop, SOPClassUID: class, SeriesUID: series, src: f.src},
-		study: study, date: date, description: description, modality: modality,
-	}, ""
-}
-
-// sameBytes reports whether the two files hold the same bytes, by length
-// and SHA-256, read as streams: it is asked only for two files of one SOP
-// Instance UID, which is rare.
-func sameBytes(a, b File) (bool, error) {
-	if a.Size != b.Size {
-		return false, nil
-	}
-	ha, err := fileSum(a)
-	if err != nil {
-		return false, err
-	}
-	hb, err := fileSum(b)
-	if err != nil {
-		return false, err
-	}
-	return ha == hb, nil
-}
-
-// fileSum is the SHA-256 of a file.
-func fileSum(file File) ([sha256.Size]byte, error) {
-	var sum [sha256.Size]byte
-	f, err := file.openRead()
-	if err != nil {
-		return sum, err
-	}
-	defer func() { _ = f.Close() }()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return sum, err
-	}
-	copy(sum[:], h.Sum(nil))
-	return sum, nil
 }
 
 // plan orders what the scan found: the studies by date, then UID; each

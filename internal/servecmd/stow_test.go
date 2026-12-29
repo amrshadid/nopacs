@@ -23,6 +23,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/blob/dir"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // ctStudyUID is the Study Instance UID of ctStudy.
@@ -69,6 +70,10 @@ func newSTOWSite(t *testing.T, maxFile int, serveArgs ...string) *stowSite {
 	hc := s.hc
 	post(t, hc, "/nopacs.v1.SettingsService/SetSetting",
 		`{"setting":{"name":"storage.directory-roots","scope":{"installation":{}},"value":`+quoted("fast="+roots)+`}}`)
+	// The built-in reserve is measured on the host disk; a nearly full one
+	// would hold the receiver down for a reason that is not the code's.
+	post(t, hc, "/nopacs.v1.SettingsService/SetSetting",
+		`{"setting":{"name":"storage.reserve","scope":{"installation":{}},"value":`+quoted(testkit.Headroom)+`}}`)
 	post(t, hc, "/nopacs.v1.TenantService/CreateTenant", `{"name":"`+s.tenant+`","databaseType":"DATABASE_TYPE_SQLITE"}`)
 	// The receiver archives as received, which a tenant made now allows
 	// only when the installation's admin says so.

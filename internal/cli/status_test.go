@@ -121,3 +121,34 @@ func lineOf(out, prefix string) string {
 	}
 	return ""
 }
+
+// TestTenantStatusSaysWhatSearchWaitsFor guards the Search line of "tenant
+// status": ready when every attribute and the instance rows are; while the
+// instance rows are still built for the instances archived before (after an
+// upgrade), it says a search of instances waits for the backfill and names
+// the jobs to look at; an attribute being filled is named, one being
+// removed is not.
+func TestTenantStatusSaysWhatSearchWaitsFor(t *testing.T) {
+	r := newArchiveRig(t)
+	ready := &v1.SearchAttribute{Field: "Modality", Ready: true, State: "ready"}
+	instance := []*v1.SearchAttribute{{Field: "InstanceNumber", Ready: true}}
+	r.fake.SetSearchAttributes(ready)
+	r.fake.SetSearchInstances(nil, instance, false)
+	if got := field(r.must("tenant", "status", "lab1").stdout, "Search"); got != "ready" {
+		t.Errorf("Search of a tenant whose search is ready: %q", got)
+	}
+
+	r.fake.SetSearchAttributes(ready, &v1.SearchAttribute{Field: "BodyPartExamined", State: "building"},
+		&v1.SearchAttribute{Field: "OldTag", Extra: true, State: "removing"})
+	r.fake.SetSearchInstances(nil, instance, true)
+	got := field(r.must("tenant", "status", "lab1").stdout, "Search")
+	for _, want := range []string{"the instance rows are still being built", "a search of instances waits for the backfill",
+		"1 attribute still being filled (BodyPartExamined)", "nopacs job list lab1"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("Search while the rows are built lacks %q: %q", want, got)
+		}
+	}
+	if strings.Contains(got, "OldTag") {
+		t.Errorf("Search names an attribute being removed as being filled: %q", got)
+	}
+}

@@ -112,6 +112,9 @@ func (m model) liveTexts() []rightText {
 		dot, word, t := dotOn, "live", toneGood
 		if c.paused {
 			dot, word, t = dotOff, "paused", toneOff
+			if c.idlePaused {
+				word = "paused (idle)"
+			}
 		}
 		state := dot + " " + word
 		long := ""

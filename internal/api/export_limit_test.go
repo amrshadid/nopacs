@@ -56,7 +56,7 @@ func TestExportLimit(t *testing.T) {
 			a.trailer.Get(api.ExportMoreTrailer) != strconv.FormatBool(c.more) {
 			t.Errorf("limit %d: trailers %v", c.limit, a.trailer)
 		}
-		en := entriesOf(f.tenantLog("lab1"), a.header.Get(api.RequestIDHeader))
+		en := f.readEntries("lab1", a.header.Get(api.RequestIDHeader))
 		if len(en) != 1 || en[0].Outcome != master.OutcomeDone || en[0].Details["results"] != strconv.Itoa(c.rows) || en[0].Details["limit"] != strconv.Itoa(c.limit) {
 			t.Errorf("limit %d: the entry is %+v", c.limit, en)
 		}

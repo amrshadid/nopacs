@@ -127,7 +127,7 @@ func TestEnterAtTheEndOfTheStepsSavesNothing(t *testing.T) {
 	r := newRig(t, 120, 40, retentionSetup)
 	r.key("enter", "enter", "i")
 	ruleToPreview(r, "review-all", "1y", "2y", false)
-	r.expect("what it would make due", "› e change the values")
+	r.expect("what it would make due", "> e change the values")
 	r.key("enter")
 	r.expect("periods and action")
 	if n := len(storedRules(r, "t000")); n != 0 {

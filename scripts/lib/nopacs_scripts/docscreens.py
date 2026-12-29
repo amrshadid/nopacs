@@ -119,7 +119,7 @@ def settle(s, quiet=0.45, limit=12.0):
 
 def choose(s, place):
     """Moves the menu's selection ("› ") to the place named and presses enter on it."""
-    marker = "\u203a " + place
+    marker = "> " + place
     for key in [KEYS["down"]] * 40 + [KEYS["up"]] * 40:
         if marker in s.screen.text():
             s.press(KEYS["enter"])

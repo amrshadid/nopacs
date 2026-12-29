@@ -623,7 +623,7 @@ THE SOFTWARE.
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2
-Version: v1.51.1
+Version: v1.51.2
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -839,7 +839,7 @@ Copyright 2014-2015 Stripe, Inc.
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream
-Version: v1.8.1
+Version: v1.8.2
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -1049,7 +1049,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/internal/configsources
-Version: v1.5.19
+Version: v1.5.20
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -1259,7 +1259,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/internal/endpoints/v2
-Version: v2.8.19
+Version: v2.8.20
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -1469,7 +1469,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/internal/v4a
-Version: v1.5.19
+Version: v1.5.20
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -1679,7 +1679,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding
-Version: v1.13.31
+Version: v1.13.32
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -1889,7 +1889,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/service/internal/checksum
-Version: v1.11.20
+Version: v1.11.21
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -2099,7 +2099,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/service/internal/presigned-url
-Version: v1.14.19
+Version: v1.14.20
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -2309,7 +2309,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/service/internal/s3shared
-Version: v1.21.1
+Version: v1.21.2
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -2519,7 +2519,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/aws-sdk-go-v2/service/s3
-Version: v1.119.2
+Version: v1.119.3
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -2729,7 +2729,7 @@ Linked by: nopacs-server
 
 ==============================================================================
 Module: github.com/aws/smithy-go
-Version: v1.31.2
+Version: v1.32.1
 License: Apache-2.0
 Linked by: nopacs-server
 ==============================================================================
@@ -3552,7 +3552,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
 Module: github.com/jackc/pgx/v5
-Version: v5.13.0
+Version: v5.14.0
 License: MIT
 Linked by: nopacs-server
 ==============================================================================
@@ -3583,7 +3583,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
 Module: github.com/jackc/puddle/v2
-Version: v2.2.3
+Version: v2.2.4
 License: MIT
 Linked by: nopacs-server
 ==============================================================================

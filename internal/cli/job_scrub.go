@@ -199,40 +199,10 @@ func rebuildMode(m v1.RebuildJobMode) string {
 	return "unknown"
 }
 
-// countLabels names the first two counts of a job as its kind means them: a
-// send's sent and refused, a scrub's read good and with a finding, a
-// rebuild's cataloged and left out.
+// countLabels names the first two counts of a job as its kind means them
+// (output.JobCountWords): a send's sent and refused, a scrub's read good and
+// with a finding, a rebuild's cataloged and left out.
 func countLabels(j *v1.Job) (sent, refused string) {
-	switch j.GetKind().(type) {
-	case *v1.Job_Scrub:
-		return "Read good", "With a finding"
-	case *v1.Job_Rebuild:
-		return "Cataloged", "Left out"
-	case *v1.Job_Replicate:
-		return "Copied", "Failed"
-	case *v1.Job_Repair:
-		return "Repaired", "Refused"
-	case *v1.Job_Dispose:
-		return "Deleted", "Failed"
-	case *v1.Job_DeleteBatch:
-		return "Deleted", "Skipped"
-	case *v1.Job_ImportJob:
-		return "Archived", "Refused"
-	case *v1.Job_SearchBackfill:
-		return "Filled", "Unreadable"
-	case *v1.Job_TopicsBatch:
-		return "Changed", "Left full"
-	case *v1.Job_Rejection:
-		return "Hidden", "Not applied"
-	case *v1.Job_Transfer:
-		return "Confirmed", "Failed"
-	case *v1.Job_DeidCoverage:
-		return "Read", "Unreadable"
-	case *v1.Job_QrMove, *v1.Job_QrGet:
-		// Sent is the peer's acceptance: its C-STORE status Success.
-		return "Sent", "Refused"
-	case *v1.Job_Retrieve:
-		return "Arrived", "Quarantined"
-	}
-	return "Sent", "Refused"
+	sent, refused = output.JobCountWords(j)
+	return output.UpperFirst(sent), output.UpperFirst(refused)
 }

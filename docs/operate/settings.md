@@ -93,11 +93,12 @@ them too. All are read at each request. See [Query/Retrieve](../use/query-retrie
 ## Reads, de-identification and memory
 
 - `read.per-caller` and `read.per-server` bound the reads of archived bytes (a
-  download, a `ReadFiles` stream, a DICOMweb retrieve or search that reads a storage). A
-  viewer keeps about three open, so the default leaves room for several windows; raise
-  it for a viewer that opens more. Each read holds a storage connection or file and two
-  buffers of 1 MiB, so memory is about 2 MiB a read. A read past the bound is refused,
-  never queued (`RESOURCE_EXHAUSTED`; HTTP 429 with `Retry-After`). The reads by
+  download, a `ReadFiles` stream, a DICOMweb retrieve or search that reads a storage).
+  Each read holds a storage connection or file and two buffers of 1 MiB, so memory is
+  about 2 MiB a read. A download or stream past the bound is refused at once
+  (`RESOURCE_EXHAUSTED`; HTTP 429 with `Retry-After`). A DICOMweb read past it waits up
+  to 10 seconds for one to end, as a viewer asks for many frames at once, then is
+  refused the same way; at most four wait for each place. The reads by
   [study links](../use/study-links.md#limits) are counted apart from their key's: one
   link holds at most half of `read.per-caller`, the links of a key a quarter of
   `read.per-server`, all links half of it.

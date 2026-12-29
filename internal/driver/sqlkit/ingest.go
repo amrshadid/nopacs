@@ -15,10 +15,10 @@ import (
 // "?" for each parameter.
 const (
 	// ingestSeriesSQL reads the series a reception confirmed instances in,
-	// with the series' total now: reception_series' primary key, then the
-	// series' primary key. A series a correction hid has no row in
+	// with the series' stable id and its total now: reception_series'
+	// primary key, then the series' primary key. A series a correction hid has no row in
 	// reception_series (the hidden copy is in hidden_reception_series).
-	ingestSeriesSQL = `SELECT s.label, r.instances, s.instances, r.bytes FROM reception_series AS r
+	ingestSeriesSQL = `SELECT s.label, s.ref, r.instances, s.instances, r.bytes FROM reception_series AS r
 		JOIN series AS s ON s.id = r.series_id WHERE r.reception_id = ? AND r.instances > 0 ORDER BY r.series_id LIMIT ?`
 	// ingestQuarantineSQL counts the files a reception quarantined by
 	// reason, leaving out those released back into it, which ReceptionCounts
@@ -46,7 +46,7 @@ func IngestSummary(ctx context.Context, tx SendingTx, r tenant.Reception, series
 	out := tenant.IngestSummary{Series: []tenant.SettledSeries{}, Quarantined: []tenant.QuarantineCount{}, RuleSet: r.Route.RuleSet}
 	err := tx.Query(ctx, ingestSeriesSQL, []any{r.ID, seriesLimit + 1}, func(row Row) error {
 		var s tenant.SettledSeries
-		if err := row.Scan(&s.Label, &s.InstancesArchivedNow, &s.InstancesInSeriesNow, &s.Bytes); err != nil {
+		if err := row.Scan(&s.Label, &s.ID, &s.InstancesArchivedNow, &s.InstancesInSeriesNow, &s.Bytes); err != nil {
 			return err
 		}
 		out.Series = append(out.Series, s)

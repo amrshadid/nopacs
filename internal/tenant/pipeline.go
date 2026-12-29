@@ -423,6 +423,12 @@ type Pipeline interface {
 	// them, running totals kept in the transaction of every change, so
 	// they equal a count over the records after every commit.
 	QuarantineTotals(ctx context.Context) (files, bytes int64, err error)
+	// QuarantineReasons returns, of the records of the reception of that
+	// id still held, how many there are for each reason, ordered by
+	// reason; none for a reception with none held or that is not there. A
+	// count only, never a record's values, so it is what a caller that may
+	// not read the records is told of why its files were held.
+	QuarantineReasons(ctx context.Context, receptionID string) ([]ReasonCount, error)
 	// IncomingNamed reports whether a row still keeps the bytes at the
 	// incoming path: a received file's row, or a quarantine record that
 	// holds its content. Bytes a row keeps belong to it, whatever asked for

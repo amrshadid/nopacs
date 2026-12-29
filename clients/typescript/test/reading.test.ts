@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { Code, makeLinks, NopacsError, pages } from "../src/browser.js";
-import { createNopacsClient } from "../src/node.js";
+import { createNopacsClient, thumbnail } from "../src/node.js";
 import type { ArchivedFile, ReadFilesResponse, SeriesMarker } from "../src/gen/nopacs/v1/data_pb.js";
 import { findStorescu, read, sha256, startArchive, STUDY, TENANT } from "./archive.js";
 import type { Server } from "./server.js";
@@ -171,5 +171,21 @@ describe.skipIf(!storescu)("reading an archived study", () => {
       return;
     }
     throw new Error("the call did not fail");
+  });
+
+  it("fetches a study's and a series' thumbnail by stable id, and refuses an id of another level", async () => {
+    const { ses, series } = (await walk())[0]!;
+    expect(ses.id).toMatch(/^stu_/);
+    const jpeg = await thumbnail(reader, { tenant: TENANT, id: ses.id });
+    expect(jpeg.type).toBe("image/jpeg");
+    expect([...jpeg.bytes.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+    const png = await thumbnail(reader, { tenant: TENANT, id: series.id, type: "image/png", viewport: { width: 4, height: 4 } });
+    expect(png.type).toBe("image/png");
+    expect(png.bytes.subarray(1, 4).toString("latin1")).toBe("PNG");
+    // The PNG header's width and height (big endian, after the IHDR tag): fitted within 4, which the stored images are larger than.
+    expect(Math.max(png.bytes.readUInt32BE(16), png.bytes.readUInt32BE(20))).toBeLessThanOrEqual(4);
+    await expect(thumbnail(reader, { tenant: TENANT, id: "pat_AAAAAAAAAAAAAAAA" })).rejects.toThrow(TypeError);
+    // A series id no series has: a study's id under the series prefix.
+    await expect(thumbnail(reader, { tenant: TENANT, id: ses.id.replace(/^stu_/, "ser_") })).rejects.toMatchObject({ code: Code.NotFound });
   });
 });

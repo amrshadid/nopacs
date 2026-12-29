@@ -184,28 +184,40 @@ class GetReceptionRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
 
 class GetReceptionResponse(_message.Message):
-    __slots__ = ("reception", "series", "series_truncated", "arrivals")
+    __slots__ = ("reception", "series", "series_truncated", "arrivals", "quarantine_reasons")
     RECEPTION_FIELD_NUMBER: _ClassVar[int]
     SERIES_FIELD_NUMBER: _ClassVar[int]
     SERIES_TRUNCATED_FIELD_NUMBER: _ClassVar[int]
     ARRIVALS_FIELD_NUMBER: _ClassVar[int]
+    QUARANTINE_REASONS_FIELD_NUMBER: _ClassVar[int]
     reception: Reception
     series: _containers.RepeatedCompositeFieldContainer[ReceptionSeries]
     series_truncated: bool
     arrivals: _containers.RepeatedCompositeFieldContainer[ReceptionArrival]
-    def __init__(self, reception: _Optional[_Union[Reception, _Mapping]] = ..., series: _Optional[_Iterable[_Union[ReceptionSeries, _Mapping]]] = ..., series_truncated: _Optional[bool] = ..., arrivals: _Optional[_Iterable[_Union[ReceptionArrival, _Mapping]]] = ...) -> None: ...
+    quarantine_reasons: _containers.RepeatedCompositeFieldContainer[ReceptionQuarantineReason]
+    def __init__(self, reception: _Optional[_Union[Reception, _Mapping]] = ..., series: _Optional[_Iterable[_Union[ReceptionSeries, _Mapping]]] = ..., series_truncated: _Optional[bool] = ..., arrivals: _Optional[_Iterable[_Union[ReceptionArrival, _Mapping]]] = ..., quarantine_reasons: _Optional[_Iterable[_Union[ReceptionQuarantineReason, _Mapping]]] = ...) -> None: ...
+
+class ReceptionQuarantineReason(_message.Message):
+    __slots__ = ("reason", "files")
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    FILES_FIELD_NUMBER: _ClassVar[int]
+    reason: _quarantine_pb2.QuarantineReason
+    files: int
+    def __init__(self, reason: _Optional[_Union[_quarantine_pb2.QuarantineReason, str]] = ..., files: _Optional[int] = ...) -> None: ...
 
 class IngestSeries(_message.Message):
-    __slots__ = ("label", "instances_archived_now", "instances_in_series_now", "bytes")
+    __slots__ = ("label", "instances_archived_now", "instances_in_series_now", "bytes", "id")
     LABEL_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_ARCHIVED_NOW_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_IN_SERIES_NOW_FIELD_NUMBER: _ClassVar[int]
     BYTES_FIELD_NUMBER: _ClassVar[int]
+    ID_FIELD_NUMBER: _ClassVar[int]
     label: str
     instances_archived_now: int
     instances_in_series_now: int
     bytes: int
-    def __init__(self, label: _Optional[str] = ..., instances_archived_now: _Optional[int] = ..., instances_in_series_now: _Optional[int] = ..., bytes: _Optional[int] = ...) -> None: ...
+    id: str
+    def __init__(self, label: _Optional[str] = ..., instances_archived_now: _Optional[int] = ..., instances_in_series_now: _Optional[int] = ..., bytes: _Optional[int] = ..., id: _Optional[str] = ...) -> None: ...
 
 class IngestQuarantine(_message.Message):
     __slots__ = ("code", "files")

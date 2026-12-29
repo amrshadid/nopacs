@@ -372,7 +372,11 @@ transfer syntax it is stored in whenever the peer accepted a context of it.
 - A C-MOVE proposes to its destination one presentation context for each
   SOP class and transfer syntax the retrieve holds, so a study of several
   classes arrives whole, and for each class one of Explicit and Implicit VR
-  Little Endian beside them.
+  Little Endian beside them. So a C-MOVE converts only into an uncompressed
+  syntax: a destination that takes only a compressed one the instance is not
+  stored in (JPEG XL Lossless, say) is not sent it. A C-GET whose caller
+  proposes JPEG XL Lossless, a [STOW sender](sending.md) that lists it, or a
+  DICOMweb read gets it converted.
 - A C-GET sends each instance back on the context its caller proposed for
   exactly that class and syntax (PS3.4 C.4.3.1), or, when it proposed none,
   on another it proposed for the class, the instance decoded (below). A

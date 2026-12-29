@@ -67,6 +67,12 @@ MARKS = {("master", "key_expiry_marks"), ("master", "audit_anchors")} | {
 # and totals change as they run, before the backup and again after the start.
 MARKS |= {("second", table) for table in ("jobs", "job_series", "work", "replica_series", "replica_totals")}
 
+# The tables SQLite's full-text search keeps for its index (FTS5's shadow
+# tables): made from the rows of the table they index, which are compared,
+# and written again by the index as it merges its segments, so a start that
+# adds to a search table changes them without losing a row of data.
+FTS_SHADOWS = ("_fts_data", "_fts_idx", "_fts_docsize", "_fts_config")
+
 
 def shasum(*roots):
     """{path: SHA-256} of every file under the directories, by shasum."""
@@ -79,8 +85,10 @@ def shasum(*roots):
 
 def stored(p):
     """{path: SHA-256} of every file of the storages of both tenants (the
-    replica's too) and of the incoming area."""
-    return shasum(p.storage_root(), p.storage_root(SECOND, "main"), p.storage_root(SECOND, "copy"), os.path.join(p.data, "incoming"))
+    replica's too) and of the incoming area, but the mark of the server that
+    owns a storage (meta/.owner-alive.json), which each start writes again."""
+    files = shasum(p.storage_root(), p.storage_root(SECOND, "main"), p.storage_root(SECOND, "copy"), os.path.join(p.data, "incoming"))
+    return {k: v for k, v in files.items() if not k.endswith(".owner-alive.json")}
 
 
 def s3_of(address):
@@ -97,7 +105,7 @@ def lost(before, after):
     for at, (_, rows) in sorted(before.items()):
         if after[at] is None:
             out.append("%s.%s: the table or a column of it is gone" % at)
-        elif at not in MARKS and rows - after[at][1]:
+        elif at not in MARKS and not at[1].endswith(FTS_SHADOWS) and rows - after[at][1]:
             out.append("%s.%s: %d of %d rows" % (*at, sum((rows - after[at][1]).values()), sum(rows.values())))
     return out
 
@@ -331,18 +339,22 @@ def killed(p):
     old, new = p.old_versions[1], p.new_versions[1]
     if p.db.kind == "sqlite":
         # The version the old one left, then versions spread over what the
-        # upgrade applies.
-        targets = [(old, "")] + [(v, "") for v in (4, 8, 12, 20, 23) if old < v < new]
+        # upgrade applies. From a version whose tenants have every migration,
+        # the kill comes as the start migrates the master.
+        targets = [(old, "", "tenant")] + [(v, "", "tenant") for v in (4, 8, 12, 20, 23) if old < v < new]
+    elif old == new:
+        # Only the master migrates: 0003 alters grants first.
+        targets = [(p.old_versions[0], "grants", "master")]
     else:
         # A file that alters a table after a statement of its own, among those
         # the upgrade applies: 0009 alters corrections, 0019 quarantine.
-        targets = [(8, "corrections")] if old < 8 else [(18, "quarantine")]
-    for target, table in targets:
+        targets = [(8, "corrections", "tenant")] if old < 8 else [(18, "quarantine", "tenant")]
+    for target, table, which in targets:
         put_back(p, "new")
-        seen = p.db.kill_in_migration(target, table)
+        seen = p.db.kill_in_migration(target, table, which)
         at, whole = p.versions(), [p.db.whole(w) for w in DATABASES]
         gone = lost(p.before, p.rows(p.before))
-        p.result("killed in a migration, every database is at a whole version and holds every row", whole == ["ok"] * len(DATABASES) and not gone and at[1] < p.new_versions[1],
+        p.result("killed in a migration, every database is at a whole version and holds every row", whole == ["ok"] * len(DATABASES) and not gone and at != p.new_versions,
                  "%s; versions %s; checked by the database: %s; lost or changed: %s" % (seen, at, whole, gone or "none"))
         p.serve()
         p.wait_receivers()
@@ -363,6 +375,13 @@ def killed(p):
 BLOCKS = {
     "master": {
         2: ("0002_key_requests.sql", "CREATE TABLE key_requests (in_the_way integer)", "DROP TABLE key_requests"),
+        # SQLite makes the table again under a new name; Postgres replaces
+        # the role's check, which is not there to drop once it is taken.
+        3: ("0003_uploader_role.sql",
+            {"sqlite": "CREATE TABLE grants_new (in_the_way integer)",
+             "postgres": "ALTER TABLE grants DROP CONSTRAINT grants_role_check"},
+            {"sqlite": "DROP TABLE grants_new",
+             "postgres": "ALTER TABLE grants ADD CONSTRAINT grants_role_check CHECK (role IN ('reader', 'writer', 'operator', 'admin'))"}),
     },
     "tenant": {
         17: ("0017_datasets.sql", "CREATE TABLE datasets (in_the_way integer)", "DROP TABLE datasets"),
@@ -371,16 +390,21 @@ BLOCKS = {
 }
 
 
-def block_of(p, which, index):
-    """The block of the last migration of a database the old version lacks,
-    or None when the two versions share every migration of it."""
+def block_of(p, which, index, first=False):
+    """The block of the last migration of a database the old version lacks
+    (with first, of the first one), or None when the two versions share
+    every migration of it."""
     old, new = p.old_versions[index], p.new_versions[index]
     if old == new:
         return None
     known = [v for v in BLOCKS[which] if old < v <= new]
     if not known:
         raise Failure("no way to make a migration of the %s between %d and %d fail: add one to BLOCKS" % (which, old, new))
-    return BLOCKS[which][max(known)]
+    name, put, take = BLOCKS[which][min(known) if first else max(known)]
+    # A block written per database kind, where the two drivers' files differ.
+    if isinstance(put, dict):
+        put, take = put[p.db.kind], take[p.db.kind]
+    return name, put, take
 
 
 def tenant_newer(p, name):
@@ -395,7 +419,9 @@ def tenant_newer(p, name):
 def refused(p):
     """A migration that cannot be applied: something of the name it makes is
     in the way."""
-    block = block_of(p, "master", 0)
+    # The master's first migration the old version lacks: none of the
+    # master's files is applied, so the old program serves as it did.
+    block = block_of(p, "master", 0, first=True)
     if block is None:
         print("--   no migration of the master between the two versions: a refused one is shown "
               "by an upgrade from an older version", flush=True)
@@ -413,7 +439,18 @@ def refused(p):
         p.result("both databases are as they were, and the old program serves them", at == p.old_versions and code == 200 and not wrong,
                  "versions %s; the old server: HTTP %d, differences: %s" % (at, code, wrong or "none"))
 
-    name, put, take = block_of(p, "tenant", 1)
+    tenant_block = block_of(p, "tenant", 1)
+    if tenant_block is None:
+        print("--   no migration of a tenant between the two versions: a refused one is shown "
+              "by an upgrade from an older version", flush=True)
+        put_back(p, "new")
+        p.serve()
+        gone = lost(p.before, p.rows(p.before))
+        p.result("with the cause removed the next start ends the upgrade", p.versions() == p.new_versions and not gone,
+                 "versions %s; lost or changed: %s" % (p.versions(), gone or "none"))
+        p.stop()
+        return
+    name, put, take = tenant_block
     put_back(p, "new")
     p.db.execute("tenant", put)
     p.serve()
@@ -477,8 +514,11 @@ def back(p):
     at = p.versions()
     p.use("old")
     if p.old_versions[0] < p.new_versions[0]:
+        # Exit 8 is the refusal of a database a newer program has upgraded;
+        # v1.0.0 prints only "the master database cannot be migrated" with
+        # it, without the line that says why.
         code, said = p.refused()
-        p.result("the old program refuses the upgraded databases and changes nothing", code not in (None, 0) and "newer" in said and p.versions() == at,
+        p.result("the old program refuses the upgraded databases and changes nothing", (code == 8 or (code not in (None, 0) and "newer" in said)) and p.versions() == at,
                  "exit %s: %s; versions %s" % (code, said, p.versions()))
     else:
         # The two versions share the master's schema: the old program starts,

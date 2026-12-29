@@ -338,6 +338,44 @@ func (h catalogHandler) GetStudy(_ context.Context, req *v1.GetStudyRequest) (*v
 	return nil, fault.New(fault.NotFound, "the tenant has no such study")
 }
 
+// BatchGetPatients answers the patients of the ids given that the fake holds.
+func (h catalogHandler) BatchGetPatients(_ context.Context, req *v1.BatchGetPatientsRequest) (*v1.BatchGetPatientsResponse, error) {
+	if err := h.s.check(req.GetTenant()); err != nil {
+		return nil, err
+	}
+	h.s.read.mu.Lock()
+	defer h.s.read.mu.Unlock()
+	out := &v1.BatchGetPatientsResponse{}
+	for _, id := range req.GetIds() {
+		for _, x := range h.s.read.patients[req.GetTenant()] {
+			if x.GetId() == id {
+				out.Patients = append(out.Patients, x)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+// BatchGetStudies answers the studies of the ids given that the fake holds.
+func (h catalogHandler) BatchGetStudies(_ context.Context, req *v1.BatchGetStudiesRequest) (*v1.BatchGetStudiesResponse, error) {
+	if err := h.s.check(req.GetTenant()); err != nil {
+		return nil, err
+	}
+	h.s.read.mu.Lock()
+	defer h.s.read.mu.Unlock()
+	out := &v1.BatchGetStudiesResponse{}
+	for _, id := range req.GetIds() {
+		for _, x := range h.s.read.studies[req.GetTenant()] {
+			if x.GetId() == id {
+				out.Studies = append(out.Studies, x)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
 // ListSeries answers a page of series.
 func (h catalogHandler) ListSeries(_ context.Context, req *v1.ListSeriesRequest) (*v1.ListSeriesResponse, error) {
 	if err := h.s.check(req.GetTenant()); err != nil {

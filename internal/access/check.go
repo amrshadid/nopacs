@@ -380,7 +380,8 @@ func allows(p Principal, req Requirement, tenantID string) bool {
 	case needInstallation:
 		return atLeast(p.Role(master.Installation), req.role)
 	case needTenant:
-		return atLeast(p.Role(master.TenantScope(tenantID)), req.role)
+		have := p.Role(master.TenantScope(tenantID))
+		return atLeast(have, req.role) || (req.uploader && have == master.RoleUploader)
 	case needTenantRegistration:
 		return atLeast(p.Role(master.TenantScope(tenantID)), master.RoleReader) || p.CanListTenants()
 	case needTenantGrants:

@@ -16,7 +16,8 @@
 //
 // An upload has five steps, each a function here:
 //
-//   - Scan walks the paths and reads each file's header only (the
+//   - Scan walks the paths (a .zip, .tar, .tar.gz or .tgz among them read
+//     as an archive, never copied out) and reads each file's header only (the
 //     reception pipeline's own header reader, internal/receive/header),
 //     groups the files by Study Instance UID and lists each file it skips
 //     with its reason. Nothing is sent.

@@ -139,7 +139,7 @@ func (a *Access) Confirm(ctx context.Context, d Decision) (Decision, error) {
 	case needInstallation:
 		by = d.Actor(master.Installation, d.req.role)
 	case needTenant:
-		by = d.Actor(master.TenantScope(d.tenant.ID), d.req.role)
+		by = d.Actor(master.TenantScope(d.tenant.ID), d.actingRole())
 	case needTenantGrants:
 		by = d.grantsActor()
 	default:

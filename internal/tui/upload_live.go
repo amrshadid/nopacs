@@ -387,6 +387,9 @@ func reviewPanels(c *ctx, ref any) []panelSpec {
 			var out []string
 			for _, h := range held {
 				text := h.ID + ": " + h.Words
+				if h.ID == "" {
+					text = fmt.Sprintf("%d held: %s", h.Files, h.Words)
+				}
 				if h.Path != "" {
 					text += " (" + h.Path + ")"
 				}

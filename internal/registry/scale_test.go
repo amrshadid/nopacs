@@ -97,6 +97,7 @@ func benchStore(b *testing.B, r *Registry, name string) {
 // BenchmarkStore10 measures getting a ready tenant's store among 10.
 func BenchmarkStore10(b *testing.B) {
 	r, _, _, _ := startMany(b, 10, 8)
+	waitAllReady(b, r, 10, "")
 	benchStore(b, r, "t0005")
 }
 
@@ -106,6 +107,10 @@ func BenchmarkStore1000(b *testing.B) {
 		b.Skip("1,000 tenants: skipped under -short")
 	}
 	r, _, _, _ := startMany(b, 1000, 32)
+	// Start returns while a tenant may still be migrating; a store asked
+	// for before it is ready is refused as upgrading, which a loaded runner
+	// once showed for the tenant measured.
+	waitAllReady(b, r, 1000, "")
 	benchStore(b, r, "t0500")
 }
 
@@ -113,6 +118,10 @@ func BenchmarkStore1000(b *testing.B) {
 // once, as concurrent requests do: there is no lock for them to meet.
 func BenchmarkStoreParallel(b *testing.B) {
 	r, _, _, _ := startMany(b, 10, 8)
+	waitAllReady(b, r, 10, "")
+	// RunParallel, unlike b.Loop, times from the benchmark's start: the
+	// start of the registry is left out of the measure.
+	b.ResetTimer()
 	b.ReportAllocs()
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
@@ -217,7 +226,7 @@ func TestScaleThousandTenants(t *testing.T) {
 // sharing MaxOpening slots, the last ones migrate after Start is over, and
 // they are counted here. A tenant not ready within ten minutes fails the
 // test with its error, which says why.
-func waitAllReady(t *testing.T, r *Registry, n int, when string) time.Duration {
+func waitAllReady(t testing.TB, r *Registry, n int, when string) time.Duration {
 	t.Helper()
 	begin := time.Now()
 	deadline := begin.Add(10 * time.Minute)

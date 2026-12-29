@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"slices"
 	"strconv"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -203,6 +204,20 @@ func (s receptionService) ListReceptions(ctx context.Context, req *v1.ListRecept
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	var line []string
+	if d.Uploader() {
+		// An uploader lists only what its own requests made, whatever the
+		// request names: the line of its key is set here, never read from
+		// the request, and a key_id outside it keeps nothing.
+		if line, err = c.uploaderLine(ctx, d); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		if filter.KeyID != "" && !slices.Contains(line, filter.KeyID) {
+			c.done(d, st)
+			return &v1.ListReceptionsResponse{Receptions: []*v1.Reception{}}, nil
+		}
+		filter.AnyKeyID = line
+	}
 	items, next, err := p.ListReceptions(ctx, filter, page)
 	if err != nil {
 		return nil, c.failIn(d, st, listError(err, page.Cursor))
@@ -210,7 +225,11 @@ func (s receptionService) ListReceptions(ctx context.Context, req *v1.ListRecept
 	c.done(d, st)
 	out := &v1.ListReceptionsResponse{Receptions: make([]*v1.Reception, 0, len(items)), NextPageToken: next}
 	for _, it := range items {
-		out.Receptions = append(out.Receptions, receptionFor(d, it))
+		m := receptionFor(d, it)
+		if line != nil {
+			m = uploaderReception(m, line)
+		}
+		out.Receptions = append(out.Receptions, m)
 	}
 	return out, nil
 }
@@ -234,12 +253,31 @@ func (s receptionService) GetReception(ctx context.Context, req *v1.GetReception
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	var line []string
+	if d.Uploader() {
+		if line, err = c.uploaderLine(ctx, d); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		if !uploaderOwns(r, line) {
+			// Answered as an id the tenant does not have, so an uploader
+			// learns nothing of a reception another key's files made.
+			return nil, c.failIn(d, st, fault.New(fault.NotFound, messageNoReception))
+		}
+	}
+	held, err := p.QuarantineReasons(ctx, r.ID)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if line != nil {
+		c.done(d, st)
+		return &v1.GetReceptionResponse{Reception: uploaderReception(receptionFor(d, r), line), QuarantineReasons: heldMessage(held)}, nil
+	}
 	seriesList, more, err := p.ReceptionSeries(ctx, req.GetId())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
-	out := &v1.GetReceptionResponse{Reception: receptionFor(d, r), SeriesTruncated: more}
+	out := &v1.GetReceptionResponse{Reception: receptionFor(d, r), SeriesTruncated: more, QuarantineReasons: heldMessage(held)}
 	for _, sc := range seriesList {
 		out.Series = append(out.Series, receptionSeriesFor(d, sc))
 	}
@@ -247,6 +285,18 @@ func (s receptionService) GetReception(ctx context.Context, req *v1.GetReception
 		out.Arrivals = append(out.Arrivals, &v1.ReceptionArrival{Id: a.ID, Arrival: int32(a.Arrival), Step: stepOf(a.State), StartTime: timestamp(a.Started)}) //nolint:gosec // G115: an arrival number, far below 2^31.
 	}
 	return out, nil
+}
+
+// heldMessage returns a reception's held records counted by reason as
+// the contract writes them; a reason the contract has no value for is
+// counted under QUARANTINE_REASON_UNSPECIFIED rather than left out, so the
+// counts still add up to what is held.
+func heldMessage(counts []tenant.ReasonCount) []*v1.ReceptionQuarantineReason {
+	out := make([]*v1.ReceptionQuarantineReason, 0, len(counts))
+	for _, r := range counts {
+		out = append(out, &v1.ReceptionQuarantineReason{Reason: reasons[r.Reason], Files: r.Files})
+	}
+	return out
 }
 
 // RetryReception runs a failed reception's files again in a new reception;

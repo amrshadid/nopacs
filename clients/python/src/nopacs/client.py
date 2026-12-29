@@ -50,9 +50,11 @@ from nopacs.download import Download, download, download_series
 from nopacs.errors import Error
 from nopacs.events import FollowedEvent, follow_events
 from nopacs.export import HttpTarget, export_rows
+from nopacs.follow_store import DEFAULT_FOLLOW_TIMEOUT, follow_store
 from nopacs.links import make_links
 from nopacs.retry import Retry, may_repeat
 from nopacs.store import DEFAULT_MAX_BYTES, DEFAULT_MAX_PARTS, DEFAULT_MAX_WAITS, StoreResult, store
+from nopacs.thumbnail import Thumbnail, thumbnail
 
 # A key is the visible ASCII characters, with no space: anything else cannot
 # be an HTTP header value, and would be echoed back by the transport's errors.
@@ -574,6 +576,45 @@ class Client:
             base_url,
         )
 
+    def thumbnail(
+        self,
+        tenant: str,
+        id: str,
+        *,
+        media_type: str = "image/jpeg",
+        viewport: Optional[tuple] = None,
+    ) -> "Thumbnail":
+        """Fetch the DICOMweb thumbnail of a study or a series by its stable id.
+
+        The thumbnail is the one picture DICOMweb answers for the resource
+        (PS3.18 10.4.1.1.6), the middle frame of its middle instance, drawn by
+        the server. The id (``stu_...`` or ``ser_...``, as the catalog and the
+        events give it) is turned into the DICOM UIDs by the catalog, so a
+        platform that keeps only stable ids needs no UIDs of its own; the
+        request goes to the tenant's DICOMweb with this client's key and TLS.
+
+        Args:
+            tenant: the tenant's name.
+            id: the stable id of a study or a series.
+            media_type: ``"image/jpeg"`` (the default) or ``"image/png"``.
+            viewport: ``(width, height)`` in pixels the picture is fitted
+                into; the server's 128 when None. It is never enlarged.
+
+        Returns:
+            a nopacs.Thumbnail with the picture's bytes and media type.
+
+        Raises:
+            nopacs.Error: ``PERMISSION_DENIED`` for a masked key, which the
+                catalog gives no UIDs and DICOMweb no pictures (they may show
+                burned-in text or a face); ``NOT_FOUND`` for an id the tenant
+                does not hold; another code for a refusal of the server, such
+                as a series with no pixels.
+            ValueError: an id of another level, a media type other than JPEG
+                or PNG, a viewport that is not two whole pixels, or a client
+                whose address is a Unix socket.
+        """
+        return thumbnail(self, HttpTarget.of(*self._http_args), tenant, id, media_type, viewport)
+
     def store(
         self,
         tenant: str,
@@ -641,6 +682,67 @@ class Client:
             max_bytes=max_bytes,
             max_waits=max_waits,
             on_wait=on_wait,
+        )
+
+    def follow_store(
+        self,
+        result: StoreResult,
+        *,
+        timeout: Optional[float] = DEFAULT_FOLLOW_TIMEOUT,
+        receiver: str = "",
+        study_instance_uids: Optional[Sequence[str]] = None,
+    ) -> list:
+        """Follow the receptions of the files a ``store`` call sent until each has ended.
+
+        The store's answer says only that the files were taken; this says what
+        became of them. It reads only the receptions of the key that stored
+        (``ListReceptions`` by key id and start time, and those in progress;
+        ``GetReception`` for one that left both lists or that ended with files
+        held), so a key that may only
+        store and read its own receptions can call it. A reception is taken
+        when its study is one the answer named, and the call returns once each
+        study has a reception, the receptions have received at least as many
+        files as there are instances the server said it stored (a file sent
+        twice is received once), and every one has ended. A study
+        that was still arriving from an earlier call is one reception with this
+        one's, so its counts include the earlier files.
+
+        Args:
+            result: what ``store`` answered.
+            timeout: seconds to follow before giving up (15 minutes); None for
+                no limit.
+            receiver: only receptions of this receiver; empty for every
+                receiver the key stored into.
+            study_instance_uids: the Study Instance UIDs of the files sent, as
+                the files hold them, instead of those the answer named. A
+                receiver that de-identifies names none, so without them every
+                reception the key's files arrived in since the store began is
+                followed, those of another store made at the same time with
+                the same key among them.
+
+        Returns:
+            a nopacs.FollowedReception for each reception, oldest first: its
+            id, step (DONE, QUARANTINED or FAILED), counts of files received,
+            archived, duplicate and quarantined, why in one line (``reason``)
+            and the count of held files for each reason
+            (``quarantine_reasons``). Empty for a result that stored nothing.
+
+        Raises:
+            nopacs.FollowTimeoutError: the time limit passed first
+                (DEADLINE_EXCEEDED); it names the receptions still open.
+            nopacs.Error: any other refusal; a server that cannot answer for a
+                while is asked again until the limit.
+            ValueError: the result is not one ``store`` answered, or the
+                timeout is negative.
+
+        Example::
+
+            result = client.store("lab1", ["a.dcm"])
+            for r in client.follow_store(result):
+                print(r.id, r.step, r.archived, r.reason)
+        """
+        return follow_store(
+            self, result, timeout=timeout, receiver=receiver, study_instance_uids=study_instance_uids
         )
 
     def follow_events(

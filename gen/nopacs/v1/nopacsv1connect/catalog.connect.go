@@ -42,6 +42,12 @@ const (
 	CatalogServiceListSeriesProcedure = "/nopacs.v1.CatalogService/ListSeries"
 	// CatalogServiceGetSeriesProcedure is the procedure name of the CatalogService's GetSeries RPC.
 	CatalogServiceGetSeriesProcedure = "/nopacs.v1.CatalogService/GetSeries"
+	// CatalogServiceBatchGetPatientsProcedure is the procedure name of the CatalogService's
+	// BatchGetPatients RPC.
+	CatalogServiceBatchGetPatientsProcedure = "/nopacs.v1.CatalogService/BatchGetPatients"
+	// CatalogServiceBatchGetStudiesProcedure is the procedure name of the CatalogService's
+	// BatchGetStudies RPC.
+	CatalogServiceBatchGetStudiesProcedure = "/nopacs.v1.CatalogService/BatchGetStudies"
 )
 
 var (
@@ -90,6 +96,22 @@ var (
 			StreamType:       connect.StreamTypeUnary,
 			Schema:           v1.File_nopacs_v1_catalog_proto.Services().ByName("CatalogService").Methods().ByName("GetSeries"),
 			Procedure:        CatalogServiceGetSeriesProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	catalogServiceBatchGetPatientsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_catalog_proto.Services().ByName("CatalogService").Methods().ByName("BatchGetPatients"),
+			Procedure:        CatalogServiceBatchGetPatientsProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	catalogServiceBatchGetStudiesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_catalog_proto.Services().ByName("CatalogService").Methods().ByName("BatchGetStudies"),
+			Procedure:        CatalogServiceBatchGetStudiesProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
@@ -180,6 +202,44 @@ type CatalogServiceClient interface {
 	// for a caller who may list every tenant), unavailable (the tenant's
 	// database does not answer, or the tenant is not ready).
 	GetSeries(context.Context, *v1.GetSeriesRequest) (*v1.GetSeriesResponse, error)
+	// BatchGetPatients answers the patients of many stable ids in one call,
+	// for a platform that keeps the ids: each as GetPatient answers it, in
+	// the order of the ids given, a repeated id once. An id the tenant holds
+	// no patient of (deleted, or absorbed by a merge, which GetPatient
+	// answers not found with the reason MERGED and the surviving id) is left
+	// out, not an error: ask GetPatient for an id that is missing to learn
+	// why.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with no object. Its details hold
+	// the ids asked, each once in their order and comma-separated, under
+	// "ids", and their number under "count"; a value that is not a patient's id
+	// is recorded as "invalid". Ids too long for one detail are written over
+	// "ids_1", "ids_2" and so on, with the SHA-256 of the whole list under
+	// "ids_sha256". A request naming more than 100 ids records the count only.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid
+	// (more than 100 ids, or one that is not a patient's id), not found (a
+	// tenant that does not exist, for a caller who may list every tenant),
+	// unavailable (the tenant's database does not answer, or the tenant is
+	// not ready).
+	BatchGetPatients(context.Context, *v1.BatchGetPatientsRequest) (*v1.BatchGetPatientsResponse, error)
+	// BatchGetStudies answers the studies of many stable ids in one call, as
+	// BatchGetPatients does for patients: each as GetStudy answers it, in the
+	// order of the ids given, a repeated id once, an id the tenant holds no
+	// study of left out.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with the ids asked and their number
+	// in details, as BatchGetPatients records them, a value that is not a
+	// study's id as "invalid".
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid
+	// (more than 100 ids, or one that is not a study's id), not found (a
+	// tenant that does not exist, for a caller who may list every tenant),
+	// unavailable (the tenant's database does not answer, or the tenant is
+	// not ready).
+	BatchGetStudies(context.Context, *v1.BatchGetStudiesRequest) (*v1.BatchGetStudiesResponse, error)
 }
 
 // NewCatalogServiceClient constructs a client for the nopacs.v1.CatalogService service. Multiple
@@ -273,6 +333,44 @@ type CatalogServiceHandler interface {
 	// for a caller who may list every tenant), unavailable (the tenant's
 	// database does not answer, or the tenant is not ready).
 	GetSeries(context.Context, *v1.GetSeriesRequest) (*v1.GetSeriesResponse, error)
+	// BatchGetPatients answers the patients of many stable ids in one call,
+	// for a platform that keeps the ids: each as GetPatient answers it, in
+	// the order of the ids given, a repeated id once. An id the tenant holds
+	// no patient of (deleted, or absorbed by a merge, which GetPatient
+	// answers not found with the reason MERGED and the surviving id) is left
+	// out, not an error: ask GetPatient for an id that is missing to learn
+	// why.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with no object. Its details hold
+	// the ids asked, each once in their order and comma-separated, under
+	// "ids", and their number under "count"; a value that is not a patient's id
+	// is recorded as "invalid". Ids too long for one detail are written over
+	// "ids_1", "ids_2" and so on, with the SHA-256 of the whole list under
+	// "ids_sha256". A request naming more than 100 ids records the count only.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid
+	// (more than 100 ids, or one that is not a patient's id), not found (a
+	// tenant that does not exist, for a caller who may list every tenant),
+	// unavailable (the tenant's database does not answer, or the tenant is
+	// not ready).
+	BatchGetPatients(context.Context, *v1.BatchGetPatientsRequest) (*v1.BatchGetPatientsResponse, error)
+	// BatchGetStudies answers the studies of many stable ids in one call, as
+	// BatchGetPatients does for patients: each as GetStudy answers it, in the
+	// order of the ids given, a repeated id once, an id the tenant holds no
+	// study of left out.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with the ids asked and their number
+	// in details, as BatchGetPatients records them, a value that is not a
+	// study's id as "invalid".
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid
+	// (more than 100 ids, or one that is not a study's id), not found (a
+	// tenant that does not exist, for a caller who may list every tenant),
+	// unavailable (the tenant's database does not answer, or the tenant is
+	// not ready).
+	BatchGetStudies(context.Context, *v1.BatchGetStudiesRequest) (*v1.BatchGetStudiesResponse, error)
 }
 
 // RegisterCatalogServiceHandler registers svc as the nopacs.v1.CatalogService implementation on
@@ -286,6 +384,8 @@ func RegisterCatalogServiceHandler(server *connect.Server, svc CatalogServiceHan
 		connect.Method{Spec: catalogServiceGetStudySpec(), Handler: adapter.getStudy},
 		connect.Method{Spec: catalogServiceListSeriesSpec(), Handler: adapter.listSeries},
 		connect.Method{Spec: catalogServiceGetSeriesSpec(), Handler: adapter.getSeries},
+		connect.Method{Spec: catalogServiceBatchGetPatientsSpec(), Handler: adapter.batchGetPatients},
+		connect.Method{Spec: catalogServiceBatchGetStudiesSpec(), Handler: adapter.batchGetStudies},
 	)
 }
 
@@ -314,6 +414,14 @@ func (UnimplementedCatalogServiceHandler) ListSeries(context.Context, *v1.ListSe
 
 func (UnimplementedCatalogServiceHandler) GetSeries(context.Context, *v1.GetSeriesRequest) (*v1.GetSeriesResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.CatalogService.GetSeries is not implemented")
+}
+
+func (UnimplementedCatalogServiceHandler) BatchGetPatients(context.Context, *v1.BatchGetPatientsRequest) (*v1.BatchGetPatientsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.CatalogService.BatchGetPatients is not implemented")
+}
+
+func (UnimplementedCatalogServiceHandler) BatchGetStudies(context.Context, *v1.BatchGetStudiesRequest) (*v1.BatchGetStudiesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.CatalogService.BatchGetStudies is not implemented")
 }
 
 type catalogServiceClient struct {
@@ -363,6 +471,22 @@ func (c *catalogServiceClient) ListSeries(ctx context.Context, req *v1.ListSerie
 func (c *catalogServiceClient) GetSeries(ctx context.Context, req *v1.GetSeriesRequest) (*v1.GetSeriesResponse, error) {
 	var res v1.GetSeriesResponse
 	if err := c.client.CallUnary(ctx, catalogServiceGetSeriesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *catalogServiceClient) BatchGetPatients(ctx context.Context, req *v1.BatchGetPatientsRequest) (*v1.BatchGetPatientsResponse, error) {
+	var res v1.BatchGetPatientsResponse
+	if err := c.client.CallUnary(ctx, catalogServiceBatchGetPatientsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *catalogServiceClient) BatchGetStudies(ctx context.Context, req *v1.BatchGetStudiesRequest) (*v1.BatchGetStudiesResponse, error) {
+	var res v1.BatchGetStudiesResponse
+	if err := c.client.CallUnary(ctx, catalogServiceBatchGetStudiesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -436,6 +560,30 @@ func (h catalogServiceHandler) getSeries(ctx context.Context, _ connect.Spec, st
 		return err
 	}
 	res, err := h.svc.GetSeries(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h catalogServiceHandler) batchGetPatients(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.BatchGetPatientsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.BatchGetPatients(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h catalogServiceHandler) batchGetStudies(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.BatchGetStudiesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.BatchGetStudies(ctx, &req)
 	if err != nil {
 		return err
 	}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/checkedread"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/searchfill"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -255,5 +256,99 @@ func TestSearchBackfillKeepsASeriesDamagedPastItsFirstLine(t *testing.T) {
 	}
 	if len(got) != len(want) {
 		t.Errorf("the backfill wrote %d instance rows, the archive %d", len(got), len(want))
+	}
+}
+
+// TestTheServerBackfillsTheInstanceRowsByItself guards a tenant whose
+// instances were archived before it kept their search rows (one an earlier
+// version archived, upgraded): the server's loop queues their backfill by
+// itself, signed as the server's step, and runs it, so a search of
+// instances is answered without anyone asking for the backfill; it queues
+// it once a run, never again once the rows were asked for.
+func TestTheServerBackfillsTheInstanceRowsByItself(t *testing.T) {
+	r := newWorkRig(t)
+	p := r.pipeline()
+	r.accept(p, workStudy...)
+	r.waitFor("the receptions to be archived", time.Minute, func() bool { return r.archived(1) })
+	want := r.instanceRows()
+	if len(want) == 0 {
+		t.Fatal("the archive wrote no instance rows")
+	}
+	db := r.raw()
+	for _, tbl := range search.InstanceTables() {
+		if _, err := db.ExecContext(r.ctx, `DELETE FROM `+tbl); err != nil { // #nosec G202 -- the registry's table names.
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.ExecContext(r.ctx, `UPDATE search_attributes SET state = 'building' WHERE field = ?`, search.InstanceRows); err != nil {
+		t.Fatal(err)
+	}
+
+	loop := &tenantSearchFills{w: r.w, name: "lab", st: r.db, log: slog.New(slog.DiscardHandler)}
+	backfills := func() []tenant.Job {
+		jobs, _, err := r.db.ListJobs(r.ctx, tenant.JobFilter{}, master.Page{Limit: master.MaxPageLimit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []tenant.Job
+		for _, j := range jobs {
+			if j.Kind == tenant.JobSearchBackfill {
+				out = append(out, j)
+			}
+		}
+		return out
+	}
+	deadline := time.Now().Add(time.Minute)
+	for {
+		if _, err := loop.once(r.ctx); err != nil {
+			t.Fatal(err)
+		}
+		s, err := r.db.SearchInstanceRows(r.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Ready {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the instance rows are still building; backfills %+v", backfills())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	jobs := backfills()
+	if len(jobs) != 1 || jobs[0].State != tenant.JobDone {
+		t.Fatalf("backfills after the loop: %+v, want one, done", jobs)
+	}
+	if got := r.instanceRows(); !maps.Equal(got, want) {
+		t.Errorf("the server's backfill wrote %d instance rows, the archive %d: %v, want %v", len(got), len(want), got, want)
+	}
+	entries, _, err := r.db.ListAudit(r.ctx, master.AuditFilter{}, master.Page{Limit: master.MaxPageLimit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed := 0
+	for _, e := range entries {
+		if e.Method == searchBackfillAutomaticMethod {
+			signed++
+			if e.LocalUser != "server" || e.KeyID != "" || e.Object != jobs[0].ID {
+				t.Errorf("the backfill's entry is %+v, want the server's, of job %s", e, jobs[0].ID)
+			}
+		}
+	}
+	if signed != 1 {
+		t.Errorf("%d entries of the server's backfill, want 1", signed)
+	}
+
+	// The rows building again in the same run (a backfill that failed
+	// leaves them so) are not queued again: a failed job is read, not
+	// repeated every pass.
+	if _, err := db.ExecContext(r.ctx, `UPDATE search_attributes SET state = 'building' WHERE field = ?`, search.InstanceRows); err != nil {
+		t.Fatal(err)
+	}
+	if busy, err := loop.once(r.ctx); err != nil || busy {
+		t.Fatalf("a second pass: busy %v, error %v; want nothing queued", busy, err)
+	}
+	if n := len(backfills()); n != 1 {
+		t.Errorf("%d backfills after a second pass, want still 1", n)
 	}
 }

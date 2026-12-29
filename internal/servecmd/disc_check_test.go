@@ -356,20 +356,35 @@ func TestUploadADiscWithOutsideTools(t *testing.T) {
 	if len(instB) != treeB.Files {
 		t.Fatalf("the media download holds %d instances, its tree %d files", len(instB), treeB.Files)
 	}
-	first := treeB.Patients[0].Studies[0]
+	// The study selected is the CT's, the one of two instances. The disc
+	// lists its patients by their labels, which are random, so "the first
+	// study" is another one each run; the RT plan's is held by the receiver
+	// that de-identifies below, rightly: its Institution Name, "Here", is
+	// also a word of its Manufacturer, "Manufacturer name here".
+	chosen := treeB.Patients[0].Studies[0]
+	for _, p := range treeB.Patients {
+		for _, st := range p.Studies {
+			if st.Images > chosen.Images {
+				chosen = st
+			}
+		}
+	}
+	if chosen.Images != 2 {
+		t.Fatalf("the largest study of nopacs' disc has %d instances, want the CT's 2", chosen.Images)
+	}
 	wantStudy := map[string]discInstance{}
 	for uid, in := range instB {
-		if in.Study == first.UID {
+		if in.Study == chosen.UID {
 			wantStudy[uid] = in
 		}
 	}
-	if len(wantStudy) != first.Images || len(wantStudy) == len(instB) {
-		t.Fatalf("the first study has %d instances of the disc's %d (the tree says %d): the selection would prove nothing", len(wantStudy), len(instB), first.Images)
+	if len(wantStudy) != chosen.Images || len(wantStudy) == len(instB) {
+		t.Fatalf("the selected study has %d instances of the disc's %d (the tree says %d): the selection would prove nothing", len(wantStudy), len(instB), chosen.Images)
 	}
 	s.addTenant("stow2", s.keyID, false)
-	code, out, errOut = s.cliAs(s.key, "upload", "stow2", discB, "--select", first.Ordinal, "--json")
+	code, out, errOut = s.cliAs(s.key, "upload", "stow2", discB, "--select", chosen.Ordinal, "--json")
 	if code != 0 {
-		t.Fatalf("the selection of %s: exit %d\n%s\n%s", first.Ordinal, code, out, errOut)
+		t.Fatalf("the selection of %s: exit %d\n%s\n%s", chosen.Ordinal, code, out, errOut)
 	}
 	if n := s.instancesIn("stow2"); n != len(wantStudy) {
 		t.Fatalf("stow2 holds %d instances after the selection, want %d", n, len(wantStudy))
@@ -412,7 +427,7 @@ func TestUploadADiscWithOutsideTools(t *testing.T) {
 			t.Errorf("the tree an assistant read tells %q", name)
 		}
 	}
-	args := `{"tenant":"stow3","path":"discB","select":["` + first.Ordinal + `"]}`
+	args := `{"tenant":"stow3","path":"discB","select":["` + chosen.Ordinal + `"]}`
 	preview, isErr := m.call("upload_selection", args)
 	var prev struct {
 		Token string `json:"confirmToken"`

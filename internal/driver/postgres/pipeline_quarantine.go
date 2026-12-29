@@ -370,6 +370,23 @@ func (t *Tenant) QuarantineTotals(ctx context.Context) (int64, int64, error) {
 	return v.files, v.bytes, err
 }
 
+// QuarantineReasons implements tenant.Pipeline. It reads the reception's
+// records through quarantine_by_reception.
+func (t *Tenant) QuarantineReasons(ctx context.Context, receptionID string) ([]tenant.ReasonCount, error) {
+	if err := master.ValidateID("reception id", receptionID); err != nil {
+		return nil, err
+	}
+	return readRows(ctx, t, "the reception's quarantine reasons cannot be counted",
+		`SELECT reason, count(*) FROM quarantine WHERE reception_id = $1 AND state = $2 GROUP BY reason ORDER BY reason`,
+		[]any{receptionID, string(tenant.QuarantineHeld)}, func(row scanner) (tenant.ReasonCount, error) {
+			var c tenant.ReasonCount
+			var reason string
+			err := row.Scan(&reason, &c.Files)
+			c.Reason = tenant.QuarantineReason(reason)
+			return c, err
+		})
+}
+
 // IncomingNamed implements tenant.Pipeline.
 func (t *Tenant) IncomingNamed(ctx context.Context, path string) (bool, error) {
 	return readOne(ctx, t, "the incoming path has no answer", "the incoming path cannot be looked up",

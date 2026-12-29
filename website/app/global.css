@@ -66,6 +66,46 @@ figure.shiki .fd-scroll-container { max-height: none; }
 .mermaid-diagram .node foreignObject > div { width: 100% !important; max-width: none !important; }
 .mermaid-scroll-hint { margin-top: .4rem; font-size: .8rem; color: var(--color-fd-muted-foreground); text-align: right; }
 .mermaidTooltip { display: none; }
+/* The diagram's buttons, on a row of their own above it: faint until the pointer or the focus is on the diagram, always clear on a touch screen. */
+.mermaid-tools { display: flex; gap: .125rem; align-items: center; padding: .125rem; border: 1px solid var(--color-fd-border); border-radius: .5rem; background: var(--color-fd-background); box-shadow: 0 1px 2px rgb(0 0 0 / .06); }
+.mermaid-figure > .mermaid-tools { width: fit-content; margin: 0 0 .4rem auto; opacity: .45; transition: opacity .15s; }
+.mermaid-figure:hover > .mermaid-tools, .mermaid-figure:focus-within > .mermaid-tools { opacity: 1; }
+@media (hover: none) { .mermaid-figure > .mermaid-tools { opacity: 1; } }
+.mermaid-tools button { display: inline-flex; align-items: center; justify-content: center; min-width: 2rem; height: 2rem; padding: 0 .375rem; border-radius: .375rem; color: var(--color-fd-muted-foreground); font-size: .78rem; font-variant-numeric: tabular-nums; }
+.mermaid-tools button:hover { background: var(--color-fd-muted); color: var(--color-fd-foreground); }
+.mermaid-tools button:focus-visible { outline: 2px solid var(--color-fd-primary); outline-offset: 1px; }
+.mermaid-tools svg { width: 1rem; height: 1rem; }
+.mermaid-zoom-label { min-width: 3.25rem !important; }
+.mermaid-full { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--color-fd-background); color: var(--color-fd-foreground); }
+.mermaid-full::backdrop { background: rgb(0 0 0 / .5); }
+.mermaid-full > .mermaid-tools { position: fixed; top: .75rem; right: .75rem; z-index: 3; }
+.mermaid-diagram.zoomed { overflow: auto; align-items: safe center; cursor: grab; outline: 1px solid var(--color-fd-border); outline-offset: -1px; border-radius: .5rem; overscroll-behavior: contain; }
+.mermaid-diagram.zoomed.dragging { cursor: grabbing; user-select: none; }
+.mermaid-diagram.zoomed svg { flex: none; }
+/* A box that opens a page lifts under the pointer with a shadow, and the
+   keyboard's focus draws its edge in the site's color. The shadow is on the
+   box's group: Mermaid's own sheet forbids a filter on the shape itself. */
+.mermaid-link { cursor: pointer; outline: none; transition: filter .2s; }
+.mermaid-link:hover, .mermaid-link:focus-visible { filter: drop-shadow(0 8px 14px rgb(34 57 41 / 22%)) drop-shadow(0 2px 3px rgb(34 57 41 / 12%)); }
+.dark .mermaid-link:hover, .dark .mermaid-link:focus-visible { filter: drop-shadow(0 8px 14px rgb(0 0 0 / 60%)); }
+.mermaid-link:focus-visible > :is(rect, path, polygon) { stroke: var(--color-fd-primary) !important; stroke-width: 3px !important; }
+/* The home page's overview is drawn at most a little over its own size
+   (720px), centered: wider, its text grew larger than the page's headings. */
+.docs-home .mermaid-diagram svg { max-width: min(100%, 52rem); }
+/* Arrows that flow: dashes run from an arrow's start to its head (Mermaid's
+   own sheet draws them solid, hence the !important); an arrow's label sits
+   on the page's background. */
+.mermaid-flow .edgePaths path { stroke-dasharray: 7 5 !important; animation: mermaid-flow .9s linear infinite; }
+.mermaid-flow .edgeLabel, .mermaid-flow .edgeLabel p { background: var(--color-fd-background) !important; color: var(--color-fd-muted-foreground); font-size: .8rem; }
+/* An arrow with a head at each end (marker-start) is an exchange: its dashes
+   go one way, then back. */
+.mermaid-flow .edgePaths path[marker-start] { animation: mermaid-exchange 2.4s ease-in-out infinite alternate; }
+@keyframes mermaid-flow { to { stroke-dashoffset: -12; } }
+@keyframes mermaid-exchange { from { stroke-dashoffset: 18; } to { stroke-dashoffset: -18; } }
+@media (prefers-reduced-motion: reduce) { .mermaid-flow .edgePaths path { animation: none; stroke-dasharray: none !important; } }
+.mermaid-full-pane { width: 100%; height: 100%; overflow: auto; display: grid; place-items: safe center; padding: 1.5rem; cursor: grab; touch-action: pan-x pan-y pinch-zoom; }
+.mermaid-full-pane.dragging { cursor: grabbing; user-select: none; }
+.mermaid-full-pane svg { height: auto; }
 
 .docs-home { width: min(100% - 3rem, 72rem); margin: 0 auto; padding-bottom: 3rem; }
 .docs-home h1, .docs-home h2, .docs-home h3 { font-weight: 610; }
@@ -78,30 +118,69 @@ figure.shiki .fd-scroll-container { max-height: none; }
 .docs-home a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .install-example { overflow: hidden; border: 1px solid var(--color-fd-border); border-radius: .85rem; min-width: 0; box-shadow: 0 10px 36px rgb(34 57 41 / 8%); }
 .example-title { display: flex; align-items: center; gap: .5rem; padding: .9rem 1.15rem; font-size: .88rem; font-weight: 620; }
-.install-example [role='tablist'] { padding-inline: .6rem; }
-.install-example [role='tabpanel'] { background: #181e1c; color: #e2ebe3; border-radius: 0; }
-.install-example pre { overflow-x: auto; min-height: 7.3rem; font: .82rem/1.75 var(--font-mono); }
-.install-example .shiki button { color: #e2ebe3; }
-.install-example .shiki button:hover { background: #34443a; }
+/* The tabs: a 3px bar slides under the selected one. */
+.install-tabs { position: relative; display: flex; gap: 1.25rem; padding: 0 1.15rem; border-block: 1px solid var(--color-fd-border); background: var(--color-fd-muted); }
+.install-tabs [role='tab'] { position: relative; padding: .7rem 0 .75rem; font-size: .875rem; font-weight: 560; color: var(--color-fd-muted-foreground); transition: color .2s; }
+.install-tabs [role='tab']:hover { color: var(--color-fd-foreground); }
+.install-tabs [role='tab'][aria-selected='true'] { color: var(--color-fd-primary); }
+.install-tabs [role='tab']:focus-visible { outline: 2px solid var(--color-fd-primary); outline-offset: 2px; border-radius: .25rem; }
+.install-tab-bar { position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--color-fd-primary); transition: transform .28s cubic-bezier(.4, 0, .2, 1), width .28s cubic-bezier(.4, 0, .2, 1); }
+/* The terminal: a window bar, then the commands with their prompts. */
+.install-terminal { background: #141a18; color: #e3ebe5; }
+.install-terminal-bar { display: flex; align-items: center; gap: .75rem; padding: .55rem .75rem .55rem 1rem; border-bottom: 1px solid #26302c; background: #1b2320; }
+.install-dots { display: inline-flex; gap: .4rem; }
+.install-dots i { width: .65rem; height: .65rem; border-radius: 50%; background: #3a4641; }
+.install-dots i:first-child { background: #e0705f; }
+.install-dots i:nth-child(2) { background: #e3b35a; }
+.install-dots i:last-child { background: #6fb07e; }
+.install-terminal-name { flex: 1; font: .74rem var(--font-mono); color: #8c9a93; letter-spacing: .01em; }
+.install-copy { display: inline-flex; align-items: center; gap: .35rem; padding: .25rem .55rem; border: 1px solid #2f3a35; border-radius: .4rem; font-size: .74rem; color: #c3cec7; transition: background .15s, color .15s, border-color .15s; }
+.install-copy:hover { background: #26312c; color: #ffffff; border-color: #3e4b45; }
+.install-copy:focus-visible { outline: 2px solid #8fc29d; outline-offset: 1px; }
+.install-lines { margin: 0; padding: 1rem 1.15rem 1.15rem; overflow-x: auto; min-height: 8.6rem; font: .82rem/1.8 var(--font-mono); animation: install-in .32s cubic-bezier(.4, 0, .2, 1); }
+.install-line { display: block; white-space: pre; }
+.install-prompt { display: inline-block; width: 1.25rem; color: #7fbf8f; user-select: none; }
+@keyframes install-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .install-tab-bar, .install-tabs [role='tab'] { transition: none; } .install-lines { animation: none; } .workflow-link:hover, .workflow-link:focus-visible, .reference-links a:hover svg { transform: none; } }
 .install-example > a { padding: .85rem 1.15rem; }
 .docs-home > section + section { margin-bottom: 3.5rem; }
 .docs-home h2 { font-size: 1.65rem; letter-spacing: -.045em; }
 .section-heading { justify-content: space-between; }
 .workflow-grid, .reference-links { margin-top: 1.2rem; display: grid; gap: .9rem; grid-template-columns: repeat(3,minmax(0,1fr)); }
-.workflow-link { padding: 1.35rem; border: 1px solid var(--color-fd-border); border-radius: .8rem; background: var(--color-fd-card); }
-.workflow-link:hover { border-color: var(--color-fd-primary); background: var(--color-fd-muted); text-decoration: none !important; }
+.workflow-link { padding: 1.35rem; border: 1px solid var(--color-fd-border); border-radius: .8rem; background: var(--color-fd-card); transition: transform .2s cubic-bezier(.4, 0, .2, 1), box-shadow .2s, border-color .2s, background-color .2s; }
+.workflow-link:hover, .workflow-link:focus-visible { border-color: color-mix(in srgb, var(--color-fd-foreground) 16%, transparent); text-decoration: none !important; transform: translateY(-2px); box-shadow: 0 12px 28px -8px rgb(34 57 41 / 22%), 0 2px 6px rgb(34 57 41 / 8%); }
+.workflow-link:focus-visible { outline: 2px solid var(--color-fd-primary); outline-offset: 2px; }
+/* A light that follows the pointer while it is over a set of cards
+   (components/spotlight.tsx places it). It is drawn over the whole window,
+   centered on the pointer, so it fades out smoothly past the cards into the
+   page instead of stopping at an edge, and is seen softly through them. */
+.workflow-grid { position: relative; isolation: isolate; }
+.workflow-grid::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .4s; background: radial-gradient(560px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgb(57 95 73 / 15%), transparent 65%); }
+.workflow-grid:hover::before { opacity: 1; }
+.dark .workflow-grid::before { background: radial-gradient(560px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgb(161 185 158 / 13%), transparent 65%); }
+.workflow-grid .workflow-link { background: color-mix(in srgb, var(--color-fd-card) 82%, transparent); }
+.dark .workflow-link:hover, .dark .workflow-link:focus-visible { box-shadow: 0 12px 28px -8px rgb(0 0 0 / 55%), 0 2px 6px rgb(0 0 0 / 30%); }
 .workflow-link > svg { color: var(--color-fd-primary); margin-bottom: .8rem; }
 .workflow-link h3 { font-size: 1.08rem; letter-spacing: -.022em; }
 .workflow-link p { margin-top: .4rem; font-size: .9rem; line-height: 1.55; color: var(--color-fd-muted-foreground); }
-.reference-links a { border-bottom: 1px solid var(--color-fd-border); padding: .5rem 0; justify-content: space-between; }
+.reference-links a { border-bottom: 1px solid var(--color-fd-border); padding: .5rem 0; justify-content: space-between; transition: border-color .2s; }
+.reference-links a:hover { border-color: var(--color-fd-primary); }
+.reference-links a svg { transition: transform .2s cubic-bezier(.4, 0, .2, 1); }
+.reference-links a:hover svg { transform: translateX(3px); }
 .assistant-panel { display: grid; grid-template-columns: 1fr 1.1fr; gap: clamp(1.5rem, 4vw, 3rem); padding: clamp(1.3rem, 3vw, 2.25rem); border: 1px solid var(--color-fd-border); border-radius: .85rem; background: var(--color-fd-muted); }
 .assistant-panel > * { min-width: 0; }
 .assistant-panel p, .section-lead { margin-top: .8rem; max-width: 62ch; color: var(--color-fd-muted-foreground); line-height: 1.65; }
 .assistant-panel .hero-links { margin-top: 1.3rem; }
-.assistant-panel .session { max-width: none; margin: 0; padding: 1.1rem 1.2rem; border-radius: .7rem; background: #181e1c; color: #e2ebe3; font: .79rem/1.7 var(--font-mono); }
+/* The assistant's session, in the same terminal window as the install
+   panel: a call in green, an answer muted, a refusal in red. */
+.session-window { overflow: hidden; border-radius: .7rem; background: #141a18; box-shadow: 0 10px 30px -10px rgb(20 30 25 / 45%); }
+.session-real { display: inline-flex; gap: .3rem; align-items: center; font-size: .74rem; color: #a9c9b1 !important; }
+.session-real:hover { color: #ffffff !important; }
+.assistant-panel .session { max-width: none; margin: 0; padding: 1rem 1.15rem 1.1rem; background: transparent; color: #e3ebe5; font: .79rem/1.75 var(--font-mono); }
 .session li { display: flex; gap: .6rem; }
-.session .answer { color: #a9b8ad; }
-.session .refused { color: #ffb0a3; }
+.session .call > span:first-child { color: #7fbf8f; }
+.session .answer { color: #9fb0a5; }
+.session .refused { color: #ffab9c; }
 .assistant-panel .limits-note { max-width: none; font-size: .86rem; }
 .limits-note a, .section-lead a, .docs-home .docs-home-footer span a { color: var(--color-fd-primary); text-decoration: underline; text-underline-offset: 3px; }
 .workflow-link .proof { margin-top: .8rem; font-size: .8rem; color: var(--color-fd-foreground); }

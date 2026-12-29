@@ -19,6 +19,7 @@ class Role(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     ROLE_WRITER: _ClassVar[Role]
     ROLE_OPERATOR: _ClassVar[Role]
     ROLE_ADMIN: _ClassVar[Role]
+    ROLE_UPLOADER: _ClassVar[Role]
 
 class KeyRequestState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -38,6 +39,7 @@ ROLE_READER: Role
 ROLE_WRITER: Role
 ROLE_OPERATOR: Role
 ROLE_ADMIN: Role
+ROLE_UPLOADER: Role
 KEY_REQUEST_STATE_UNSPECIFIED: KeyRequestState
 KEY_REQUEST_STATE_PENDING: KeyRequestState
 KEY_REQUEST_STATE_APPROVED: KeyRequestState

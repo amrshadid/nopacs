@@ -4,9 +4,9 @@ package upload
 
 import (
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
-	"syscall"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -21,35 +21,18 @@ type source struct {
 	info fs.FileInfo
 }
 
-// ModTime is the file's modification time as the scan saw it, the zero time
-// for a file found by its path. Binding a preview to it means a file of a
-// disc rewritten in place, even at its old size, asks for a new preview.
-func (f File) ModTime() time.Time {
-	if f.src == nil {
-		return time.Time{}
-	}
-	return f.src.info.ModTime()
-}
-
-// openRead opens the file to read its bytes: a file of a disc through the
-// disc's folder, checked to be the file the scan saw; a file found by its
-// path, by that path, checked to be a regular file. Either is opened with
-// O_NONBLOCK, so a pipe put in a file's place since it was looked at fails
-// the check instead of holding the upload (open(2)).
-func (f File) openRead() (*os.File, error) {
-	if f.src != nil {
-		return openSame(f.src.root, f.src.rel, f.src.info)
-	}
-	fh, err := os.OpenFile(f.Path, os.O_RDONLY|syscall.O_NONBLOCK, 0) // #nosec G304 -- a file the scan found under the paths the person named.
+// open opens the file through the disc's folder, checked to be the file the
+// scan saw.
+func (s *source) open() (io.ReadCloser, error) {
+	f, err := openSame(s.root, s.rel, s.info)
 	if err != nil {
 		return nil, err
 	}
-	if info, err := fh.Stat(); err != nil || !info.Mode().IsRegular() {
-		_ = fh.Close()
-		return nil, errChanged
-	}
-	return fh, nil
+	return f, nil
 }
+
+// modTime is the file's modification time as the scan saw it.
+func (s *source) modTime() time.Time { return s.info.ModTime() }
 
 // disc scans the whole folder of a disc, through the folder the disc holds
 // open, as path scans a folder: every file at any depth, links left out.

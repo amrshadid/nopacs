@@ -4,6 +4,7 @@ package tui
 
 import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/output"
 )
 
 // access is what the caller may do, read from the grants WhoAmI answers, so
@@ -43,9 +44,9 @@ func newAccess(p *v1.Principal) *access {
 	for _, g := range p.GetGrants() {
 		switch sc := g.GetScope().GetKind().(type) {
 		case *v1.Scope_Installation:
-			a.installation = max(a.installation, g.GetRole())
+			a.installation = max(a.installation, output.Ladder(g.GetRole()))
 		case *v1.Scope_Tenant:
-			a.tenants[sc.Tenant] = max(a.tenants[sc.Tenant], g.GetRole())
+			a.tenants[sc.Tenant] = max(a.tenants[sc.Tenant], output.Ladder(g.GetRole()))
 		}
 	}
 	return a

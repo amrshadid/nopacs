@@ -5,9 +5,9 @@
 | | |
 |---|---|
 | Product name | nopacs: the server `nopacs-server` |
-| Product version | 1.0.0; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
-| Date of this statement | 2026-12-24 |
-| Document version | 1.0 |
+| Product version | 1.1.0; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
+| Date of this statement | 2026-12-29 |
+| Document version | 1.1 |
 
 [Documentation index](docs/README.md) · [Query/Retrieve](docs/use/query-retrieve.md) · [Storage commitment](docs/use/commitment.md) · [Worklist and MPPS](docs/use/worklist.md) · [Pulling from other archives](docs/use/pulling.md) · [Sending data on](docs/use/sending.md) · [DICOMweb](docs/api/dicomweb.md)
 
@@ -51,7 +51,7 @@ is never negotiated.
 
 **Table 1-2. Media services:** none ([section 5](#5-media-interchange)).
 
-DICOMweb (QIDO-RS, WADO-RS and STOW-RS, PS3.18) is described in
+DICOMweb (QIDO-RS, WADO-RS, WADO-URI and STOW-RS, PS3.18) is described in
 [4.5](#45-dicomweb-services).
 
 ## 2 Table of contents
@@ -76,6 +76,7 @@ DICOMweb (QIDO-RS, WADO-RS and STOW-RS, PS3.18) is described in
 | Document version | Date | Product version | Description |
 |---|---|---|---|
 | 1.0 | 2026-12-24 | 1.0.0 | The statement of the first stable release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. A later release that changes what this statement says adds a row |
+| 1.1 | 2026-12-29 | 1.1.0 | WADO-URI (PS3.18 9); JPEG XL Lossless and JPEG XL checked end to end, with frames of an instance stored uncompressed encoded in a compressed type on request; a C-MOVE converts only into the uncompressed syntaxes |
 
 A test of the repository (`internal/receive/dimse/conformance_test.go`) reads
 the tables of Storage SOP classes, of transfer syntaxes and of DIMSE statuses
@@ -245,6 +246,7 @@ status. Either side releases the association when done, or aborts it.
 | TCP/IP | Transmission Control Protocol / Internet Protocol |
 | TLS | Transport Layer Security |
 | UID | Unique Identifier |
+| WADO-URI | Web Access to DICOM Objects by URI, the URI service (PS3.18 9) |
 
 ### 3.7 References
 
@@ -261,7 +263,7 @@ de-identification is built from row for row, in edition 2026d.
 - PS3.10 Media Storage and File Format (Part 10 files)
 - PS3.15 Security and System Management Profiles (Annex B, TLS; Annex E, de-identification)
 - PS3.16 Content Mapping Resource (CID 7050)
-- PS3.18 Web Services (QIDO-RS, WADO-RS, STOW-RS)
+- PS3.18 Web Services (QIDO-RS, WADO-RS, WADO-URI, STOW-RS)
 
 ## 4 Networking
 
@@ -1342,9 +1344,12 @@ the server's transcodes within 30 seconds is answered 503 with Retry-After
 before the answer begins, and left out after. A copy decoded from a lossy
 syntax carries Lossy Image Compression (0028,2110) 01 and, when absent, its
 method (PS3.3 C.7.6.1.1.5). Frames are
-answered as stored, or decoded to application/octet-stream in Explicit VR
-Little Endian when the request accepts only that; never encoded into
-another compressed syntax (406). A video instance (an MPEG-2, MPEG-4 AVC/H.264 or
+answered as stored, or, when the request accepts no stored form, decoded to
+application/octet-stream in Explicit VR Little Endian or encoded into the
+compressed type it names: without loss, unless it names a lossy syntax and
+the frames have not lost detail already. JPEG XL frames made this way, under
+1.2.840.10008.1.2.4.110 and under .112 alike, are coded without loss; an
+instance itself is converted into .110 and not into .112. A video instance (an MPEG-2, MPEG-4 AVC/H.264 or
 HEVC/H.265 transfer syntax) holds one stream, its frame 1 (another number is
 404): answered video/mp4 (H.264), video/H265 (H.265, an Annex B stream) or
 video/mpeg (MPEG-2), per PS3.18 Table 8.7.3-5, put into that type without
@@ -1355,7 +1360,11 @@ an instance or a frame list (PS3.18 10.4.1.1.3) and thumbnails (PS3.18
 10.4.1.1.4) are image/jpeg or image/png, with the query parameters window,
 viewport, quality, iccprofile and annotation of PS3.18 8.3.5.1 (annotation
 burned in; refused 403 to a masked key, as it draws the patient's
-identifiers and the study date); image/gif is 406. A request turns at most 256
+identifiers and the study date); image/gif is 406. A grayscale image of one
+frame with no window and no VOI LUT, asked for with no window, is drawn from
+its lowest to its highest modality value (a LINEAR_EXACT window, PS3.3
+C.11.2.1.3.2); one of several frames over the range of its stored bits (the
+identity VOI LUT, PS3.3 C.11.2.1.2.2). A request turns at most 256
 frames into pixels, at most 128 MiB decoded a frame and 1 GiB in all (413
 past them). A key made for an AI agent or another outside service (a masked key) is
 answered 403, with the reason and what an administrator can do, and the
@@ -1370,6 +1379,26 @@ CAPTURE, DOSE INFO, DOSE REPORT, REPORT) without Burned In Annotation NO.
 The resources, media types and limits are in
 [DICOMweb](docs/api/dicomweb.md).
 
+Each tenant also serves the URI service, WADO-URI (PS3.18 9), at
+`/tenants/<tenant>/wado`, answered by the code of the WADO-RS read that asks
+the same, with its keys, roles, masked-key rules, bounds and audit.
+requestType=WADO, studyUID, seriesUID and objectUID are required (400 when
+one is missing or not a UID; 404 for an instance the tenant does not hold).
+contentType=application/dicom (PS3.18 9.4) answers the instance in the
+syntax transferSyntax names, or in Explicit VR Little Endian when it names
+none, converted without loss as WADO-RS converts (406 when it cannot be),
+its media type without the transfer-syntax parameter (PS3.18 9.1.3).
+image/jpeg, the default rendered type (PS3.18 Table 8.7.4-1), and image/png
+(PS3.18 9.5) draw the frame frameNumber names, or the one frame of a
+single-frame image (406 for several frames without frameNumber), with rows
+and columns as the viewport (both or neither, 400 otherwise), region,
+windowCenter and windowWidth as a linear window, imageQuality and
+annotation. charset is ignored. anonymize=yes is 400 (an instance is
+archived as its receiver's profile made it, and no second de-identification
+is made at a read), as is a presentation state (presentationUID,
+presentationSeriesUID); every other media type, image/gif and the types of
+reports and documents among them, is 406.
+
 STOW-RS answers each part refused with a Failure Reason (0008,1197) in the
 Failed SOP Sequence (PS3.18 Annex I.2). PS3.18 I.2.2 allows codes beyond
 its own when the conformance statement defines them; 0111 is such a use.
@@ -1381,6 +1410,12 @@ its own when the conformance statement defines them; 0111 is such a use.
 | C000 | Cannot understand | The part is not a DICOM file, its media type is not `application/dicom`, or its four placing UIDs cannot be read or are not well formed |
 | 0110 | Processing failure | The part could not be kept for any other reason |
 | 0111 | Duplicate SOP Instance (PS3.7), used here as an implementation-specific STOW-RS code | The archive already holds the part's SOP Instance UID as another file or under another study or series. The part is held in quarantine for a person and is not archived. It is never sent by a receiver that de-identifies, so the archive's UIDs are not disclosed |
+
+A key that holds the uploader role (a key that can only upload) is answered
+without Retrieve URL (0008,1190), in the answer and in each Referenced SOP
+Sequence item: PS3.18 10.5.3 gives it for the resource stored, which that key
+may not read. Each stored part is still named by its SOP Class and SOP
+Instance UID, and the duplicate count and 0111 are answered as to any key.
 
 The answer for 0111 is best effort: it is made from a read before the part
 is claimed, so an undo or a delete in between can make it differ from what

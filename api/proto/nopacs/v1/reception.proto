@@ -33,7 +33,13 @@ service ReceptionService {
   // masked key (Key.masked) is refused the UID filter: whether a reception
   // has a UID as received is an original value.
   //
-  // Role: reader on the tenant; operator on the tenant to filter by Study
+  // An uploader (ROLE_UPLOADER) is answered only the receptions its own
+  // requests made: those whose key_ids hold its key or a key it was rotated
+  // from, whatever key_id asks (a key_id outside that line answers none),
+  // each with only what Reception says an uploader is told.
+  //
+  // Role: reader on the tenant, or uploader on the tenant for the receptions
+  // its key's requests made; operator on the tenant to filter by Study
   // Instance UID, since looking a study up by an identifier the caller
   // already holds is a search for a person's data.
   // Audit: one entry in the tenant's log, with the filters in details,
@@ -49,9 +55,13 @@ service ReceptionService {
   }
 
   // GetReception answers one reception, with the series it archived into and
-  // the other arrivals of its study.
+  // the other arrivals of its study. An uploader (ROLE_UPLOADER) is answered only
+  // a reception its own requests made, as ListReceptions says, without its
+  // series and arrivals; any other is not found, as an id the tenant does
+  // not have.
   //
-  // Role: reader on the tenant.
+  // Role: reader on the tenant, or uploader on the tenant for a reception its
+  // key's requests made.
   // Audit: one entry in the tenant's log, with the reception's id as its
   // object.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
@@ -228,6 +238,13 @@ message ReceptionCounts {
 
 // Reception is the files of one study arriving at one receiver, and what
 // became of them.
+//
+// An uploader (ROLE_UPLOADER) is told only id, receiver, study_instance_uid,
+// step, counts, failure, the four times, files_joined, and of key_ids those
+// of its own key and the keys it was rotated from; every other field is
+// empty. Its counts are the reception's: files another key listed by the
+// same receiver sent of the same study in the same quiet period are counted
+// in it too.
 message Reception {
   // The reception's id, made by the server, unique in the tenant. Opaque, at
   // most 64 bytes.
@@ -453,6 +470,23 @@ message GetReceptionResponse {
   // others are listed by ListReceptions with study_instance_uid, which
   // needs operator.
   repeated ReceptionArrival arrivals = 4;
+
+  // Why its files are held in quarantine: of its quarantine records still
+  // held, how many there are for each reason, ordered by reason. Empty when
+  // none is held. A count by reason only, never a record's UIDs or details,
+  // so a client that may not read the quarantine (an uploader) is told why its
+  // files were held all the same.
+  repeated ReceptionQuarantineReason quarantine_reasons = 5;
+}
+
+// ReceptionQuarantineReason is how many of a reception's files are held in
+// quarantine for one reason.
+message ReceptionQuarantineReason {
+  // The reason (QuarantinedFile.reason).
+  QuarantineReason reason = 1;
+
+  // How many of the reception's records still held give it.
+  int64 files = 2;
 }
 
 // IngestSeries is what one reception did to one series. It holds the series'
@@ -469,6 +503,11 @@ message IngestSeries {
 
   // The bytes the reception archived into the series.
   int64 bytes = 4;
+
+  // The series' stable id (ser_...), beside its label: kept by every
+  // relabel and move, so a platform follows the series by it. Empty in an
+  // event written before series carried it.
+  string id = 5;
 }
 
 // IngestQuarantine is the files a reception quarantined for one reason.

@@ -14,17 +14,28 @@ name: Release
 # and builds and publishes nothing (the documentation site workflow publishes
 # the pages). A run whose tag exists anyway says so.
 #
+# A patch of an older line (1.0.3 once 1.1.0 is out) is published from that
+# line's branch, release/1.0, when VERSION there moves: main never goes back
+# to older code, and such a release never takes the names that point at the
+# newest one (the image's major and latest tags, GitHub's latest release).
+# main refuses a version below the newest stable release.
+#
 # Started by hand (workflow_dispatch), or by a pull request that changes this
 # file, the Dockerfile or the Makefile, it builds the binaries and the image
 # and publishes nothing: that is how such a change is tried before main.
+#
+# Only a line's own branch, release/X.Y in numbers, starts a push run: any
+# other branch under release/ (one that gathers a coming release's work)
+# would start it too and be refused, a red run on its pull request.
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/[0-9]+.[0-9]+']
   pull_request:
     paths:
       - '.github/workflows/release.yml'
       - 'Dockerfile'
       - 'Makefile'
+      - 'scripts/lib/nopacs_scripts/release_line.py'
   workflow_dispatch:
 
 permissions:
@@ -48,9 +59,11 @@ env:
   DOCKERHUB_IMAGE: docker.io/shadidamr/nopacs
   # The Go release every published file is built with, written once: the
   # programs and the image are one build of one version, so they must not
-  # differ in a runtime or standard library fix. Both jobs take its newest
-  # patch, and the publish job refuses a run whose two jobs resolved
-  # different patches.
+  # differ in a runtime or standard library fix. The decide job resolves its
+  # newest patch once and both build jobs install exactly that patch, so a
+  # Go release made while the run is under way cannot split them; the
+  # publish job still refuses a run whose two jobs report different
+  # patches.
   GO_RELEASE: '1.27'
 
 # Actions are pinned to a commit, with the release in the comment: a tag can be
@@ -64,6 +77,8 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       publish: ${{ steps.v.outputs.publish }}
       prerelease: ${{ steps.v.outputs.prerelease }}
+      latest: ${{ steps.v.outputs.latest }}
+      go: ${{ steps.go.outputs.version }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,6 +86,17 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
+
+      # The newest patch of GO_RELEASE, resolved here once for both builds.
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: ${{ env.GO_RELEASE }}
+          cache: 'false'
+
+      - name: The Go patch release both builds use
+        id: go
+        run: echo "version=$(go env GOVERSION | sed 's/^go//')" >> "$GITHUB_OUTPUT"
 
       - name: Read VERSION
         id: v
@@ -83,19 +109,32 @@ jobs:
             echo "::error::VERSION holds '$v', which is not a version such as 1.2.3 or 1.2.3-rc.1."
             exit 1
           fi
-          publish=false
-          if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
-            if git rev-parse -q --verify "refs/tags/v$v" > /dev/null; then
-              echo "::notice::v$v is released already; this run publishes nothing."
-            else
-              publish=true
-            fi
-          else
-            echo "Started by hand on $REF: the builds run, nothing is published."
-          fi
           case "$v" in *-*) pre=true ;; *) pre=false ;; esac
-          { echo "version=$v"; echo "publish=$publish"; echo "prerelease=$pre"; } >> "$GITHUB_OUTPUT"
-          echo "Version $v, publish $publish, pre-release $pre."
+          # Whether v is at least every stable release already tagged.
+          newest=$(PYTHONPATH=scripts/lib python3 -c 'import sys; from nopacs_scripts import release_line as r; print("true" if r.is_newest(sys.argv[1], sys.stdin.read().split()) else "false")' "$v" < <(git tag -l 'v*'))
+          latest=false
+          [ "$pre" = false ] && [ "$newest" = true ] && latest=true
+          publish=false
+          if [ "$EVENT" != push ]; then
+            echo "Started by hand on $REF: the builds run, nothing is published."
+          elif git rev-parse -q --verify "refs/tags/v$v" > /dev/null; then
+            echo "::notice::v$v is released already; this run publishes nothing."
+          elif [ "$REF" = refs/heads/main ]; then
+            if [ "$pre" = false ] && [ "$newest" = false ]; then
+              echo "::error::VERSION $v is below the newest stable release; main never goes back. A patch of an older line is released from its branch, release/X.Y."
+              exit 1
+            fi
+            publish=true
+          else
+            line=$(PYTHONPATH=scripts/lib python3 -c 'import sys; from nopacs_scripts import release_line as r; print(r.branch_of(sys.argv[1]))' "$v" 2> /dev/null || true)
+            if [ "$pre" = true ] || [ "refs/heads/$line" != "$REF" ]; then
+              echo "::error::$REF publishes only a stable version of its own line; VERSION holds $v."
+              exit 1
+            fi
+            publish=true
+          fi
+          { echo "version=$v"; echo "publish=$publish"; echo "prerelease=$pre"; echo "latest=$latest"; } >> "$GITHUB_OUTPUT"
+          echo "Version $v, publish $publish, pre-release $pre, newest $latest."
 
   binaries:
     name: Build the programs
@@ -118,7 +157,7 @@ jobs:
       - name: Set up Go
         uses: ./.github/actions/setup-go
         with:
-          go-version: ${{ env.GO_RELEASE }}
+          go-version: ${{ needs.decide.outputs.go }}
           cache: 'false'
 
       - name: The Go patch release
@@ -240,12 +279,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # The newest patch of GO_RELEASE, as the programs' job resolves it; the
-      # image is built from the golang image of exactly that patch.
+      # The patch of GO_RELEASE the decide job resolved, as the programs' job
+      # takes it; the image is built from the golang image of exactly that
+      # patch.
       - name: Set up Go
         uses: ./.github/actions/setup-go
         with:
-          go-version: ${{ env.GO_RELEASE }}
+          go-version: ${{ needs.decide.outputs.go }}
           cache: 'false'
 
       - name: The Go patch release
@@ -268,6 +308,34 @@ jobs:
             printf 'images<<EOF\n%s\nEOF\n' "$IMAGE" >> "$GITHUB_OUTPUT"
           fi
 
+      # A login proves the account and token, not the right to push to this
+      # repository: a token for another account's namespace logs in and is
+      # refused only at the push, after ghcr.io already holds the image. So,
+      # before anything is built or pushed (in a run that publishes nothing,
+      # too), the registry's token service is asked for push on the
+      # repository, and the run stops unless the token it answers grants it.
+      - name: Docker Hub lets this token push to the repository
+        if: steps.registries.outputs.dockerhub == 'true'
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          repo=${DOCKERHUB_IMAGE#docker.io/}
+          answer=$(curl -fsS --retry 3 -u "$DOCKERHUB_USERNAME:$DOCKERHUB_TOKEN" \
+            "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$repo:pull,push") || {
+            echo "::error::Docker Hub refused the account and token for $repo"; exit 1; }
+          REPO="$repo" python3 -c '
+          import base64, json, os, sys
+          token = json.load(sys.stdin)["token"]
+          body = token.split(".")[1]
+          claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+          granted = {a for e in claims.get("access", []) if e.get("name") == os.environ["REPO"] for a in e.get("actions", [])}
+          if "push" not in granted:
+              print("::error::the Docker Hub token may not push to " + os.environ["REPO"] + " (granted: " + (", ".join(sorted(granted)) or "nothing") + "): check DOCKERHUB_USERNAME, the token and DOCKERHUB_IMAGE")
+              sys.exit(1)
+          print("Docker Hub grants push to " + os.environ["REPO"])
+          ' <<< "$answer"
+
       # Tags: the full version, its major.minor and major, and latest. A
       # pre-release (1.0.0-rc.1) gets its own version tag only: a person who
       # pulls latest, or a minor line, never lands on a candidate.
@@ -279,8 +347,8 @@ jobs:
           tags: |
             type=semver,pattern={{version}},value=v${{ needs.decide.outputs.version }}
             type=semver,pattern={{major}}.{{minor}},value=v${{ needs.decide.outputs.version }},enable=${{ needs.decide.outputs.prerelease == 'false' }}
-            type=semver,pattern={{major}},value=v${{ needs.decide.outputs.version }},enable=${{ needs.decide.outputs.prerelease == 'false' }}
-            type=raw,value=latest,enable=${{ needs.decide.outputs.prerelease == 'false' }}
+            type=semver,pattern={{major}},value=v${{ needs.decide.outputs.version }},enable=${{ needs.decide.outputs.latest == 'true' }}
+            type=raw,value=latest,enable=${{ needs.decide.outputs.latest == 'true' }}
           flavor: latest=false
 
       - name: Set up QEMU
@@ -430,6 +498,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.decide.outputs.version }}
           PRE: ${{ needs.decide.outputs.prerelease }}
+          LATEST: ${{ needs.decide.outputs.latest }}
           SHA: ${{ github.sha }}
         run: |
           awk 'n==1 && /^## /{exit} /^## /{n++} n==1' CHANGELOG.md > section.txt
@@ -473,5 +542,7 @@ jobs:
           fi
           flags=()
           [ "$PRE" = true ] && flags+=(--prerelease)
+          # A patch of an older line is never GitHub's latest release.
+          [ "$PRE" = false ] && [ "$LATEST" = false ] && flags+=(--latest=false)
           gh release create "v$VERSION" bin/nopacs-* bin/SHA256SUMS \
             --target "$SHA" --title "nopacs v$VERSION" --notes-file notes.txt "${flags[@]}"

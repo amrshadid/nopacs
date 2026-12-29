@@ -28,6 +28,10 @@ const MaxStudyArrivals = 50
 type SettledSeries struct {
 	// Label is the series' label.
 	Label string `json:"label"`
+	// ID is the series' stable id (ser_...), kept by every relabel and
+	// move, so a platform follows the series by it. Empty in an event
+	// written before series carried it.
+	ID string `json:"id,omitempty"`
 	// InstancesArchivedNow is how many instances the reception confirmed
 	// in the series.
 	InstancesArchivedNow int64 `json:"instances_archived_now"`
@@ -79,6 +83,9 @@ func (s IngestSummary) validate() error {
 	for _, sc := range s.Series {
 		if !label.Valid(sc.Label) {
 			return invalid("an event's labels are valid labels")
+		}
+		if err := validateEventIDs("", "", sc.ID); err != nil {
+			return err
 		}
 		if sc.InstancesArchivedNow < 0 || sc.InstancesInSeriesNow < 0 || sc.Bytes < 0 {
 			return invalid("a series' counts are not negative")

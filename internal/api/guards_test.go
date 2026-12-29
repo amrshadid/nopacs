@@ -223,6 +223,12 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 			return call(c.catalog.GetPatient, &v1.GetPatientRequest{Tenant: name, PatientLabel: "S1"})
 		},
 		"ListStudies": func(c clients) outcome { return call(c.catalog.ListStudies, &v1.ListStudiesRequest{Tenant: name}) },
+		"BatchGetPatients": func(c clients) outcome {
+			return call(c.catalog.BatchGetPatients, &v1.BatchGetPatientsRequest{Tenant: name})
+		},
+		"BatchGetStudies": func(c clients) outcome {
+			return call(c.catalog.BatchGetStudies, &v1.BatchGetStudiesRequest{Tenant: name})
+		},
 		"GetStudy": func(c clients) outcome {
 			return call(c.catalog.GetStudy, &v1.GetStudyRequest{Tenant: name, PatientLabel: "S1", StudyLabel: "E1"})
 		},

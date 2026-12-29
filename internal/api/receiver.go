@@ -257,6 +257,19 @@ func (s receiverService) GetReceiver(ctx context.Context, req *v1.GetReceiverReq
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	if d.Uploader() {
+		line, err := c.uploaderLine(ctx, d)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		if !listsLine(out, line) {
+			// As a name the tenant does not have: an uploader learns nothing
+			// of a receiver that does not list its key.
+			return nil, c.failIn(d, st, fault.New(fault.NotFound, messageNoReceiver))
+		}
+		c.done(d, st)
+		return &v1.GetReceiverResponse{Receiver: uploaderReceiver(s.message(d, req.GetTenant(), out), line)}, nil
+	}
 	c.done(d, st)
 	return &v1.GetReceiverResponse{Receiver: s.message(d, req.GetTenant(), out)}, nil
 }
@@ -276,6 +289,23 @@ func (s receiverService) ListReceivers(ctx context.Context, req *v1.ListReceiver
 	page, err := pageOf(req.GetPageSize(), req.GetPageToken())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
+	}
+	if d.Uploader() {
+		// The few receivers that list the uploader's key, in one page.
+		line, err := c.uploaderLine(ctx, d)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		items, err := uploaderReceivers(ctx, p, line)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		c.done(d, st)
+		out := &v1.ListReceiversResponse{Receivers: make([]*v1.Receiver, 0, len(items))}
+		for _, it := range items {
+			out.Receivers = append(out.Receivers, uploaderReceiver(s.message(d, req.GetTenant(), it), line))
+		}
+		return out, nil
 	}
 	items, next, err := p.ListReceivers(ctx, page)
 	if err != nil {

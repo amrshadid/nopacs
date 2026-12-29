@@ -19,6 +19,7 @@ import (
 func TestStudyLinksLeaveTheirKeyItsReads(t *testing.T) {
 	t.Parallel()
 	f := newLinkFixture(t)
+	api.SetReadWait(f.s.h, -1)
 	links := []*v1.CreateStudyLinkResponse{f.made(t, nil), f.made(t, nil)}
 	const each = api.MaxOpenReads / 2
 	held, release := make(chan struct{}, 2*each), make(chan struct{})

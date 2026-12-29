@@ -51,6 +51,14 @@ func collectFiles(paths []string) ([]*v1.TrialFile, error) {
 // names, links inside it not followed, at most maxWalkFiles looked at. add
 // is given each file's size from its information, before it is read.
 func walkFiles(paths []string, add func(path string, size int64) error) error {
+	return walkFilesSkipping(paths, add, nil)
+}
+
+// walkFilesSkipping is walkFiles that also calls skipped, when not nil, for
+// each entry under a directory it does not give to add: with regular false a
+// link or another kind of entry, never opened; with regular true a file that
+// does not begin as a DICOM file does.
+func walkFilesSkipping(paths []string, add func(path string, size int64) error, skipped func(regular bool)) error {
 	for _, p := range paths {
 		info, err := os.Stat(p)
 		if err != nil {
@@ -73,13 +81,22 @@ func walkFiles(paths []string, add func(path string, size int64) error) error {
 			if err != nil {
 				return err
 			}
+			if d.IsDir() {
+				return nil
+			}
 			if !d.Type().IsRegular() {
+				if skipped != nil {
+					skipped(false)
+				}
 				return nil
 			}
 			if looked++; looked > maxWalkFiles {
 				return fault.New(fault.Invalid, fmt.Sprintf("%s holds more than %d files; name a smaller directory", p, maxWalkFiles))
 			}
 			if !looksDICOM(path) {
+				if skipped != nil {
+					skipped(true)
+				}
 				return nil
 			}
 			fi, err := d.Info()

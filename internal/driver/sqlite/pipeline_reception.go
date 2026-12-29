@@ -202,8 +202,14 @@ func (t *Tenant) receptionBinding(f tenant.ReceptionFilter) string {
 	for i, s := range f.States {
 		states[i] = string(s)
 	}
-	return t.binding(f.Receiver, f.StudyUID, strings.Join(states, ","), strconv.FormatBool(f.InProgress),
-		sqlkit.MicrosText(f.Since), sqlkit.MicrosText(f.Until), f.KeyID)
+	parts := []string{f.Receiver, f.StudyUID, strings.Join(states, ","), strconv.FormatBool(f.InProgress),
+		sqlkit.MicrosText(f.Since), sqlkit.MicrosText(f.Until), f.KeyID}
+	if len(f.AnyKeyID) > 0 {
+		// Only when set, so a cursor of a filter without it is bound as it
+		// was before the field was.
+		parts = append(parts, strings.Join(f.AnyKeyID, ","))
+	}
+	return t.binding(parts...)
 }
 
 // ListReceptions implements tenant.Pipeline.
@@ -494,6 +500,15 @@ func receptionsQuery(filter tenant.ReceptionFilter, after []any, limit int) (str
 		// upload names its receiver and start time, so the rows read are
 		// that receiver's window, not the tenant's.
 		where, args = append(where, "instr(key_ids, ?) > 0"), append(args, sqlkit.KeyIDNeedle(filter.KeyID))
+	}
+	if len(filter.AnyKeyID) > 0 {
+		// The same test for each key of a line, any of which holds.
+		either := make([]string, len(filter.AnyKeyID))
+		for i, k := range filter.AnyKeyID {
+			either[i] = "instr(key_ids, ?) > 0"
+			args = append(args, sqlkit.KeyIDNeedle(k))
+		}
+		where = append(where, "("+strings.Join(either, " OR ")+")")
 	}
 	narrowed, none := filter.NarrowStates()
 	if none {

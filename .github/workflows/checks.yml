@@ -96,6 +96,13 @@ jobs:
       - name: No overclaiming phrase in README.md, docs/ or the site
         run: make check-doc-wording PYTHON=python3
 
+      # A pull request into main publishes a release: its changelog section
+      # must be the version's, since the release takes it as its notes.
+      - name: The public text names VERSION as the newest release
+        env:
+          RELEASE: ${{ github.base_ref == 'main' && '1' || '' }}
+        run: make check-versions PYTHON=python3 RELEASE="$RELEASE"
+
       - name: Code samples in the guides use names the clients have
         run: make check-doc-snippets PYTHON=python3
 
@@ -104,6 +111,9 @@ jobs:
 
       - name: Comments and pages cite nothing outside the repository
         run: make check-comments PYTHON=python3
+
+      - name: make fuzz runs every fuzz target the code declares
+        run: make check-fuzz-list
 
       # The alert rules a page ships are read by Prometheus' own checker: a
       # rule with a broken expression would load nowhere. promtool comes from
@@ -173,7 +183,7 @@ jobs:
         run: make vet
 
       - name: Install golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           # Keep in step with GOLANGCI_LINT_VERSION in the Makefile.
           version: v2.15.0

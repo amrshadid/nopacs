@@ -207,7 +207,9 @@ are in [the reception pipeline](../../internal/receive/doc.go) and
 A program that stores over HTTP rather than DICOM uses the tenant's STOW-RS
 service, `POST /tenants/lab/dicom-web/studies` (PS3.18 10.5). It is a
 receiver like any other, of type `stow`, and takes requests only from the
-keys it lists; each key must also hold writer or more on the tenant:
+keys it lists; each key must also hold writer or more on the tenant, or the
+uploader role, a key that can only upload
+([security](../concepts/security.md#a-key-that-can-only-upload)):
 
 ```
 POST /nopacs.v1.ReceiverService/CreateReceiver

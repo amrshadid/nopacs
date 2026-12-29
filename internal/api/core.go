@@ -162,6 +162,10 @@ type core struct {
 	before sync.Mutex
 	// seams are set by tests only (export_test.go).
 	seams struct {
+		// readWait, when not zero, stands for checkedread.ReadWait, the
+		// wait of a DICOMweb read past its bound; negative means none, so
+		// a test of the bound is refused at once.
+		readWait time.Duration
 		// exportPage, when positive, stands for the rows of a page of a
 		// bulk export, so a small tenant is read in several pages.
 		exportPage int

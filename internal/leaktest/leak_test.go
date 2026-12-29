@@ -43,7 +43,7 @@ func search(items []surface, needles []needle) []finding {
 	for _, it := range items {
 		low := strings.ToLower(it.text)
 		for _, n := range needles {
-			i := strings.Index(low, n.form)
+			i := indexOf(low, n.form)
 			if i < 0 {
 				continue
 			}
@@ -52,6 +52,27 @@ func search(items []surface, needles []needle) []finding {
 		}
 	}
 	return out
+}
+
+// indexOf returns where form first stands in low, or -1. A form of digits
+// alone does not count where a digit stands just before it: there it is
+// the inside of a longer number, a timestamp or a count, whose digits pass
+// through any date in time (an audit row's microseconds once held
+// 19370521, a seeded birth date). A digit after it still counts: a DICOM
+// date-time (PS3.5 6.2, DT) begins with its date.
+func indexOf(low, form string) int {
+	digits := form != "" && strings.Trim(form, "0123456789") == ""
+	for from := 0; ; {
+		i := strings.Index(low[from:], form)
+		if i < 0 {
+			return -1
+		}
+		i += from
+		if !digits || i == 0 || low[i-1] < '0' || low[i-1] > '9' {
+			return i
+		}
+		from = i + 1
+	}
 }
 
 // groupOf returns the label of a surface up to its method, route or command:
@@ -73,7 +94,7 @@ func groupOf(label string) string {
 
 // TestSearchFindsEveryVariant guards the search itself: a value is found in
 // its plain form and in each variant a surface might show it in, so a clean
-// run means something. It needs no server.
+// run means something, and not inside a longer number. It needs no server.
 func TestSearchFindsEveryVariant(t *testing.T) {
 	name, id, other, acc, staff, priv, birth, studyUID, uids := seedValues(1)
 	needles := needlesOf(seeds())
@@ -104,6 +125,17 @@ func TestSearchFindsEveryVariant(t *testing.T) {
 	if got := search([]surface{{label: "x", text: `{"patientLabel":"pat-a1b2c3","modality":"CT"}`}}, needles); len(got) != 0 {
 		t.Errorf("the search found %v in text with no original", got)
 	}
+	// The birth date at the start of a date-time is the value; inside a
+	// longer number, a time in microseconds, it is not.
+	if got := search([]surface{{label: "x", text: "dt " + birth + "120000"}}, needles); len(got) == 0 {
+		t.Errorf("the birth date at the start of a date-time was not found")
+	}
+	if got := search([]surface{{label: "x", text: "17985" + birth + "256 " + birth + "1"}}, needles); len(got) == 0 {
+		t.Errorf("the birth date after one inside a longer number was not found")
+	}
+	if got := search([]surface{{label: "x", text: "time 17985" + birth + "256"}}, needles); len(got) != 0 {
+		t.Errorf("the search found %v inside a longer number", got)
+	}
 }
 
 // TestCallsMatchTheContract guards the table of calls: every request is read
@@ -112,8 +144,8 @@ func TestSearchFindsEveryVariant(t *testing.T) {
 // server.
 func TestCallsMatchTheContract(t *testing.T) {
 	w := &world{tenant: "lab1", other: "lab2", quarantined: []string{"q1", "q2"}, receptions: []string{"r1"}, jobID: "j1", holdID: "h1", own: []byte("x"), profile: profileDocument()}
-	w.deid = seriesRef{"pat-a", "stu-a", "ser-a", "i1", "1.2.3", "1.2.4", "1.2.7", "CT"}
-	w.raw = seriesRef{"pat-b", "stu-b", "ser-b", "i2", "1.2.5", "1.2.6", "1.2.8", "CT"}
+	w.deid = seriesRef{"pat-a", "stu-a", "ser-a", "i1", "1.2.3", "1.2.4", "1.2.7", "CT", "pat_a", "stu_a"}
+	w.raw = seriesRef{"pat-b", "stu-b", "ser-b", "i2", "1.2.5", "1.2.6", "1.2.8", "CT", "pat_b", "stu_b"}
 	known := contract()
 	covered := map[string]bool{}
 	for _, c := range apiCalls(w) {

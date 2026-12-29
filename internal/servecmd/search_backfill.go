@@ -11,9 +11,15 @@ import (
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/randid"
+	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/searchfill"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
+
+// searchBackfillAutomaticMethod is the audit method of the backfill of the
+// instance rows the server queues by itself.
+const searchBackfillAutomaticMethod = "search.backfill_automatic"
 
 // searchFillInterval is how often a tenant's search backfill jobs not ended
 // are looked for and taken as far as they go: a job made starts within it,
@@ -33,6 +39,11 @@ type tenantSearchFills struct {
 	log *slog.Logger
 	// wake rings when a job is made or resumed (tenantWork.WakeJobs).
 	wake *bell
+	// instanceRowsAsked is set once the instance rows were found ready or
+	// their backfill was queued, so the server queues it at most once a
+	// run: a backfill that failed stays a failed job to read, never one
+	// queued again every pass.
+	instanceRowsAsked bool
 }
 
 // run works the search backfills every searchFillInterval while a job is
@@ -47,7 +58,10 @@ func (t *tenantSearchFills) run(ctx context.Context) {
 // reports whether there was one.
 func (t *tenantSearchFills) once(ctx context.Context) (bool, error) {
 	var errs []error
-	busy := false
+	busy, err := t.queueInstanceRows(ctx)
+	if err != nil {
+		errs = append(errs, err)
+	}
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
 		jobs, next, err := t.st.ListJobs(ctx, tenant.JobFilter{InProgress: true}, page)
@@ -66,6 +80,40 @@ func (t *tenantSearchFills) once(ctx context.Context) (bool, error) {
 		page.Cursor = next
 	}
 	return busy, errors.Join(errs...)
+}
+
+// queueInstanceRows queues the backfill of the instance rows while they are
+// still being built for the instances a tenant held before it kept them (a
+// tenant archived by an earlier version, upgraded): until it runs, a search
+// of instances is refused, and before, nothing but a person's "search
+// backfill" queued it. It reports whether it queued one. A refusal for a
+// reason that passes (a rebuild running, another backfill queued since) is
+// tried again at the next pass.
+func (t *tenantSearchFills) queueInstanceRows(ctx context.Context) (bool, error) {
+	if t.instanceRowsAsked {
+		return false, nil
+	}
+	s, err := t.st.SearchInstanceRows(ctx)
+	if err != nil {
+		return false, err
+	}
+	if s.Ready {
+		t.instanceRowsAsked = true
+		return false, nil
+	}
+	now := t.w.now().UTC().Truncate(time.Microsecond)
+	id := randid.ID()
+	_, err = t.st.QueueSearchBackfill(ctx, tenant.SearchBackfillQueue{ID: id, Field: search.InstanceRows, Now: now},
+		serverAudit(t.name, searchBackfillAutomaticMethod, id, now), nil)
+	switch {
+	case fault.KindOf(err) == fault.Precondition:
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	t.instanceRowsAsked = true
+	t.log.Info("search backfill: the instance rows are being built for the instances already archived; a backfill was queued", "job", id)
+	return true, nil
 }
 
 // work runs one pass of a search backfill job.

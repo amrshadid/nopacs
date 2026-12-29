@@ -12,9 +12,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// roleChoices are the four roles a grant can give, in the order of the
-// contract.
-var roleChoices = []string{"reader", "writer", "operator", "admin"}
+// roleChoices are the five roles a grant can give, in the order of the
+// contract; uploader is held on a tenant only.
+var roleChoices = []string{"reader", "writer", "operator", "admin", "uploader"}
 
 // roleFromChoice is the role a choice word stands for.
 func roleFromChoice(word string) v1.Role {
@@ -27,6 +27,8 @@ func roleFromChoice(word string) v1.Role {
 		return v1.Role_ROLE_OPERATOR
 	case "admin":
 		return v1.Role_ROLE_ADMIN
+	case "uploader":
+		return v1.Role_ROLE_UPLOADER
 	}
 	return v1.Role_ROLE_UNSPECIFIED
 }

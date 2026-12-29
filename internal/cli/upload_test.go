@@ -3,6 +3,8 @@
 package cli_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,6 +53,41 @@ func TestUploadDryRunShowsThePlanWithoutAKey(t *testing.T) {
 	}
 	if strings.Contains(res.stdout+res.stderr, "CompressedSamples") {
 		t.Errorf("the patient's name shows:\n%s", res.stdout)
+	}
+}
+
+// TestUploadDryRunReadsAnArchive guards the command on a zip: the plan of a
+// dry run holds its DICOM file, names the entry left out by the archive and
+// its name, and no file is made of an entry.
+func TestUploadDryRunReadsAnArchive(t *testing.T) {
+	r := newArchiveRig(t)
+	ct, err := os.ReadFile(filepath.Join("..", "receive", "testdata", "CT_small.dcm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	w := zip.NewWriter(&b)
+	for name, body := range map[string][]byte{"study/ct.dcm": ct, "notes.txt": []byte("not an image\n")} {
+		f, err := w.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Write(body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "scans.zip")
+	if err := os.WriteFile(p, b.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := r.run("upload", "lab1", p, "--dry-run")
+	for _, want := range []string{"1 file in 1 study", "scans.zip!notes.txt: not a DICOM file"} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("exit %d, the plan lacks %q:\n%s%s", res.code, want, res.stdout, res.stderr)
+		}
 	}
 }
 

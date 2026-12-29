@@ -123,6 +123,7 @@ func newModel(ctxt context.Context, o Options) model {
 	if c.now == nil {
 		c.now = time.Now
 	}
+	c.lastInput = c.now()
 	if c.loc == nil {
 		c.loc = time.Local
 	}

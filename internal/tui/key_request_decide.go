@@ -174,7 +174,7 @@ type approveDraft struct {
 func approveRoles(asked v1.Role) []string {
 	var out []string
 	for _, w := range roleChoices {
-		if r := roleFromChoice(w); r != v1.Role_ROLE_ADMIN && r <= asked {
+		if r := roleFromChoice(w); r != v1.Role_ROLE_ADMIN && r != v1.Role_ROLE_UPLOADER && r <= asked {
 			out = append(out, w)
 		}
 	}

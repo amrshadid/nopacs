@@ -26,9 +26,9 @@ import (
 )
 
 // serveWeb starts, over the installation e, the stand-ins of the server's
-// pattern routes for the download and for DICOMweb on one server, so a
-// URI one answers names a resource of the other, and stops it when the
-// test ends.
+// pattern routes for the download, for DICOMweb and for its URI service on
+// one server, so a URI one answers names a resource of the other, and stops
+// it when the test ends.
 func serveWeb(t testing.TB, e *env) *dataServer {
 	t.Helper()
 	return serveWebWith(t, e, nil)
@@ -46,6 +46,10 @@ func serveWebWith(t testing.TB, e *env, reads *checkedread.Slots) *dataServer {
 	s := &dataServer{e: e, h: h}
 	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		segs := strings.Split(r.URL.EscapedPath(), "/")
+		if segs[len(segs)-1] == "wado" {
+			s.wadoStandIn(h, w, r)
+			return
+		}
 		if len(segs) > 3 && (segs[3] == "dicom-web" || segs[1] == "study-links") {
 			s.webStandIn(h, w, r)
 			return

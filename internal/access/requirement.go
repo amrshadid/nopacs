@@ -44,7 +44,29 @@ type Requirement struct {
 	// person says the request is a decision only a person makes, which a
 	// masked key is refused.
 	person bool
+	// uploader says a key holding master.RoleUploader on the tenant meets the
+	// requirement too (OrUploader).
+	uploader bool
 }
+
+// OrUploader returns r, a requirement of a role on a tenant, met also by a key
+// that holds master.RoleUploader on that tenant: the few requests a key that
+// can only upload makes (a store through the STOW-RS receiver that lists
+// it, a read of that receiver, a read of the receptions its requests made).
+// The handler then answers an uploader only what is its own
+// (Decision.Uploader). An uploader stands outside the ladder of roles, so no
+// requirement without OrUploader is met by one, and a request added later is
+// refused to it until it is written so. On a requirement of another kind (the
+// role on the installation a malformed tenant name falls back to) it changes
+// nothing.
+func (r Requirement) OrUploader() Requirement {
+	r.uploader = r.kind == needTenant
+	return r
+}
+
+// AdmitsUploader reports whether r is met by a key that holds
+// master.RoleUploader on the tenant it names (OrUploader on a role on a tenant).
+func (r Requirement) AdmitsUploader() bool { return r.kind == needTenant && r.uploader }
 
 // KeepsIdentified returns r for a request that decides whether or how
 // identified data enters the archive: a receiver that keeps files as
@@ -165,7 +187,9 @@ func (r Requirement) valid() bool {
 	case needAuthenticated:
 		return true
 	case needInstallation, needTenant, needTenantRegistration, needTenantGrants:
-		return r.role.Valid()
+		// A requirement is a role of the ladder; an uploader is admitted only
+		// by OrUploader, never as "at least uploader", which nothing includes.
+		return r.role.Valid() && r.role != master.RoleUploader
 	}
 	return false
 }

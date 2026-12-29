@@ -4,6 +4,7 @@ package output
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -30,6 +31,18 @@ func Role(r v1.Role) string {
 		return "none"
 	}
 	return enumWord(r.String(), "ROLE_")
+}
+
+// Ladder is r as a step of the ladder reader < writer < operator < admin,
+// for a comparison of roles by number: ROLE_UPLOADER (5) stands outside the
+// ladder and includes none of its roles, so it counts as no role
+// (ROLE_UNSPECIFIED). Without it an uploader's key would compare above an
+// admin's and be offered every screen and command.
+func Ladder(r v1.Role) v1.Role {
+	if r == v1.Role_ROLE_UPLOADER {
+		return v1.Role_ROLE_UNSPECIFIED
+	}
+	return r
 }
 
 // Database is a database type as a word.
@@ -184,6 +197,15 @@ func MakerOr(keyID, system string) string {
 	return Maker(keyID)
 }
 
+// ForwardMaker names who made a send job that no key made: a receiver's
+// forward_to, when the job says which reception it sends; "" for any other.
+func ForwardMaker(s *v1.SendJob) string {
+	if s.GetReception() == "" {
+		return ""
+	}
+	return "receiver " + s.GetReceiver() + " (forwarding)"
+}
+
 // CheckKeyID refuses a value that is a whole key. A key id is public; a whole
 // key is a secret, and one typed as an argument would be in the process list
 // and in shell history, and one typed into a field would be drawn on the
@@ -332,6 +354,19 @@ func Human(n int64) string {
 		if v < 1024 || u == "PiB" {
 			return fmt.Sprintf("%.1f %s", v, u)
 		}
+	}
+	return ""
+}
+
+// passReason is the reason the daily retention pass writes, in its exact form.
+var passReason = regexp.MustCompile(`^retention rule [^,]+, due \d{4}-\d{2}-\d{2}$`)
+
+// PassMaker names who made a correction that no key made: the daily
+// retention pass, whose reason the server writes as "retention rule <rule>,
+// due <date>"; "" for any other reason.
+func PassMaker(reason string) string {
+	if passReason.MatchString(reason) {
+		return "retention pass (scheduled)"
 	}
 	return ""
 }

@@ -68,11 +68,14 @@ func (a *app) seriesDetails(s *v1.Series) []output.Pair {
 	pairs = append(pairs, a.verboseOnly("ID", s.GetId())...)
 	pairs = append(pairs, a.verboseOnly("Study id (archive)", s.GetStudyId())...)
 	pairs = append(pairs, a.verboseOnly("Patient id (archive)", s.GetPatientId())...)
-	return append(append(pairs, []output.Pair{
+	pairs = append(pairs, []output.Pair{
 		{Label: "Series UID", Value: output.Value(s.GetValuesWithheld(), s.GetSeriesInstanceUid())},
 		{Label: "Modality", Value: output.Value(s.GetValuesWithheld(), s.GetModality())},
 		{Label: "Series number", Value: seriesNumber(s)},
 		{Label: "Description", Value: output.Value(s.GetValuesWithheld(), s.GetSeriesDescription())},
+	}...)
+	pairs = append(pairs, acquisitionPairs(s)...)
+	return append(append(pairs, []output.Pair{
 		{Label: "Instances", Value: output.Count(s.GetInstanceCount(), s.GetCountsWithheld())},
 		{Label: "Size", Value: sizeOr(s.GetSizeBytes(), s.GetCountsWithheld())},
 		{Label: "Storage", Value: output.Dash(s.GetStorage())},
@@ -81,6 +84,32 @@ func (a *app) seriesDetails(s *v1.Series) []output.Pair {
 		{Label: "Archived", Value: a.when(s.GetArchiveTime())},
 		{Label: "Updated", Value: a.when(s.GetUpdateTime())},
 	}...), defacingPairs(s.GetDefacing())...)
+}
+
+// acquisitionPairs lists what the series' files say of how it was made, a
+// line only for each value the answer holds: a withheld value is said by the
+// lines above it.
+func acquisitionPairs(s *v1.Series) []output.Pair {
+	var out []output.Pair
+	text := func(label, v string) {
+		if v != "" {
+			out = append(out, output.Pair{Label: label, Value: output.Clean(v)})
+		}
+	}
+	number := func(label string, v *float64, unit string) {
+		if v != nil {
+			out = append(out, output.Pair{Label: label, Value: strconv.FormatFloat(*v, 'g', -1, 64) + " " + unit})
+		}
+	}
+	text("Protocol", s.GetProtocolName())
+	text("Body part", s.GetBodyPartExamined())
+	text("Manufacturer", s.GetManufacturer())
+	text("Image type", strings.Join(s.GetImageType(), `\`))
+	number("Field strength", s.MagneticFieldStrength, "T")
+	number("Slice thickness", s.SliceThickness, "mm")
+	number("Repetition time", s.RepetitionTime, "ms")
+	number("Echo time", s.EchoTime, "ms")
+	return out
 }
 
 // instanceJSON is one instance of "series show --metadata --json": its DICOM

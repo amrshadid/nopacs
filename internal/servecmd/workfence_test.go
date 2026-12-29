@@ -24,6 +24,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/receive/supervise"
 	"github.com/amrshadid/nopacs/internal/registry"
+	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
@@ -497,15 +498,20 @@ func (s *countingStore) Recall(context.Context, string, blob.RecallRequest) (blo
 
 // TestAFencedDatabaseRefusesEveryWorkWrite guards fencedDB: while the
 // fence refuses, the writes of the background work (a claim of the
-// replicator, a claim of a repair unit, a job made, retention's clock, and
-// each write of the hold-record worker) answer the fence's refusal and
-// reach nothing; reads pass.
+// replicator, a claim of a repair unit, a job made, a search backfill
+// queued, retention's clock, and each write of the hold-record worker)
+// answer the fence's refusal and reach nothing; reads pass.
 func TestAFencedDatabaseRefusesEveryWorkWrite(t *testing.T) {
 	r := newWorkRig(t)
 	f := &refusingFence{}
 	f.refuse.Store(true)
 	db := fenceDB(r.db, f.check)
 	now := time.Now()
+	// The instance rows building, so only the fence can refuse their
+	// backfill: with them ready the queue refuses it as nothing to fill.
+	if _, err := r.raw().ExecContext(r.ctx, `UPDATE search_attributes SET state = 'building' WHERE field = ?`, search.InstanceRows); err != nil {
+		t.Fatal(err)
+	}
 	found := tenant.HoldFound{ID: mustCorrectionID(t), Target: tenant.HoldTarget{Patient: "pat-07"}, Reason: "kept by the record", Placed: now,
 		Storage: "main", Now: now}
 	writes := map[string]func() error{
@@ -534,6 +540,11 @@ func TestAFencedDatabaseRefusesEveryWorkWrite(t *testing.T) {
 		"job": func() error {
 			_, err := db.CreateJob(r.ctx, tenant.NewJob{ID: "j-1", Kind: tenant.JobRepair, Created: now,
 				Repair: &tenant.RepairJob{Storage: "main", All: true}}, serverAudit("lab", "repair.automatic", "main", now), nil)
+			return err
+		},
+		"search backfill": func() error {
+			_, err := db.QueueSearchBackfill(r.ctx, tenant.SearchBackfillQueue{ID: "sb-1", Field: search.InstanceRows, Now: now},
+				serverAudit("lab", searchBackfillAutomaticMethod, "sb-1", now), nil)
 			return err
 		},
 		"retention clock": func() error {

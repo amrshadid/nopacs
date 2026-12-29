@@ -89,7 +89,8 @@ A repeated delete whose first answer was lost can come back "already deleted"
 ## Keys and what a key may do
 
 A key holds grants, and a grant is a role on one tenant or on the installation:
-reader, writer, operator or admin. The server checks it on every call. Ask the
+reader, writer, operator or admin, or on a tenant uploader, a key that can only
+upload. The server checks it on every call. Ask the
 server what yours holds:
 
 ```ts
@@ -248,6 +249,18 @@ const picture = await web.get(
 yield `rendered image/jpeg, ${picture.length} bytes`;
 ```
 
+A program that keeps only stable ids (from the catalog, or a `StudySettled`
+event) gets a study's or a series' thumbnail on Node with `thumbnail`: it asks
+the catalog for the UIDs and the tenant's DICOMweb for the picture, with the
+client's key and TLS options. The key needs the reader role; a masked key is
+refused with `Code.PermissionDenied`, as DICOMweb refuses it pictures.
+
+```ts
+import { thumbnail } from "nopacs/node";
+
+const { bytes, type } = await thumbnail(client, { tenant, id: "ser_...", type: "image/png", viewport: { width: 256, height: 256 } });
+```
+
 ## Store a result
 
 A program that produces a result as DICOM (a segmentation, a structured report)
@@ -282,6 +295,59 @@ events of its own receiver ([telling its own results apart](integration.md#telli
   `Code.PermissionDenied`.
 - A call that throws may have stored the files of its earlier requests. Calling
   again is safe: the archive answers a copy it holds as a duplicate.
+
+Give each sending system its own key and its own receiver: files of one study
+sent by two keys to one receiver can arrive in one reception, whose counts
+hold both keys' files.
+
+**What became of the files.** `store` ends when the server has taken the files;
+archiving follows, after the receiver's quiet period. `followStore` follows the
+receptions of those files until each is archived, quarantined or failed:
+
+```ts
+import { followStore, FollowTimeoutError, ReceptionStep } from "nopacs/node";
+
+try {
+  for (const r of await followStore(result, { client, timeoutMs: 10 * 60_000 })) {
+    console.log(r.id, ReceptionStep[r.step], r.received, r.archived, r.duplicate, r.quarantined, r.reason);
+  }
+} catch (err) {
+  if (!(err instanceof FollowTimeoutError)) throw err;
+  console.log("still being handled:", err.receptions.map((r) => r.id));
+}
+```
+
+- It reads only the receptions of the key that stored, so it needs no access to
+  the archive's studies. A `signal` cancels it.
+- For files held in quarantine, `quarantineReasons` gives each reason with how
+  many files have it, and `reason` sums them up in one line
+  (`2 files held: DIFFERENT_FILE 1, PROFILE_REFUSED 1`). It names no file; a
+  person with access to the quarantine sees which
+  ([quarantine](../use/receiving.md)). Branch on `quarantineReasons`, not on the
+  words. For a failed reception `reason` is the server's words.
+- The files stay stored when the time limit passes (15 minutes unless
+  `timeoutMs` says): call `followStore` again with the same result.
+- A receiver that de-identifies names no study in its answer, so every reception
+  the key's files arrived in since the store began is followed. Give
+  `studyInstanceUids`, as the files hold them, when another store may run with the
+  same key at the same time.
+
+**Follow later.** A result saved as JSON can be followed from another process,
+or after a restart:
+
+```ts
+import { readFileSync, writeFileSync } from "node:fs";
+
+writeFileSync("sent.json", JSON.stringify(result));
+// later, with a client made again from the same key
+const saved = JSON.parse(readFileSync("sent.json", "utf8"));
+await followStore(saved, { client });
+```
+
+A follow needs `tenant`, `keyId`, `since`, `studyInstanceUids`, `unlisted` and
+each stored instance's `sopInstanceUid`; none is a secret. `since` reads back as
+a string, which `followStore` accepts. The Python client reads the same JSON
+with `nopacs.StoreResult.from_dict`.
 
 A result can also be marked on the study it came from. A topic is a short name a
 search finds and an event announces, and adding one does not settle the study
@@ -682,9 +748,9 @@ The package has two entries, and the difference is what needs Node.
 | Client | `createNopacsClient({ baseUrl, key })`, Connect over `fetch` | the same, and `protocol: "grpc"` or `"grpc-web"`, `httpVersion`, `nodeOptions`; `clientFromEnv` |
 | Every call of every service | yes | yes |
 | `pages`, `followEvents`, `makeLinks`, `Reason`, `Code`, `NopacsError`, `EventsLostError` | yes | yes |
-| `store`, `exportRows`, `download`, `downloadSeries`, `fetchPackage`, `verifyWebhook` | no | yes |
+| `store`, `followStore`, `exportRows`, `download`, `downloadSeries`, `fetchPackage`, `thumbnail`, `verifyWebhook` | no | yes |
 
-The browser entry has no `store`, no `exportRows`, no `download`, no `downloadSeries`
+The browser entry has no `store`, no `followStore`, no `exportRows`, no `download`, no `downloadSeries`
 and no `fetchPackage`: they use `node:http`, `node:fs` and `node:crypto`, and a
 browser's `fetch` hides the trailers an export proves itself with. Do these on a
 server.

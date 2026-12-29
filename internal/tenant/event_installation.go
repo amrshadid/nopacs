@@ -306,7 +306,7 @@ func (p *GrantChanged) validate() error {
 		return invalid("a grant's change is set or removed")
 	}
 	if p.PreviousRole != "" && !p.PreviousRole.Valid() {
-		return invalid("a grant's previous role is reader, writer, operator or admin")
+		return invalid("a grant's previous role is reader, writer, operator, admin or uploader")
 	}
 	if p.AuditEntry == "" {
 		return invalid("a grant's change names the audit entry that records it")

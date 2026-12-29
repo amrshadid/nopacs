@@ -131,6 +131,49 @@ What the scan leaves out, and why:
 | a copy of another file here (sent once) | the same instance with the same bytes: sent once |
 | same instance as another file here, other bytes | two files claim one SOP Instance UID with different content: the first found is sent and this one is left out; check which is right, and send it alone if it is this one |
 
+## Uploading an archive
+
+A path that names a `.zip`, `.tar`, `.tar.gz` or `.tgz` file is uploaded as a
+folder of its entries, without unpacking it first:
+
+```sh
+nopacs upload lab1 study-export.zip --dry-run
+nopacs upload lab1 study-export.tar.gz ./more-scans
+```
+
+The plan, the receiver's rules and the report are those of any upload. An entry
+is shown as `study-export.zip!path/inside`. Nothing is written to your disk: each
+entry is read from the archive when it is needed, and its name is only a label,
+so a name with `..` or a leading `/` reaches nothing. A name ending is how an
+archive is told apart, and only for a path you name: an archive found while a
+folder is walked is left out as not a DICOM file.
+
+Left out, each with its reason: folder entries, symbolic and hard links, devices
+and pipes, an archive inside the archive (it is not opened), an entry compressed
+by a method this program cannot read, and everything a folder upload leaves out.
+A `DICOMDIR` in an archive is not read as an index: every DICOM entry is
+uploaded, and `--tree` and `--select` need the disc unpacked.
+
+An archive is refused whole, before anything is sent, with the archive and the
+entry named, when:
+
+- an entry is encrypted (decrypt the archive first);
+- an entry is longer or shorter than the size it states, or fails its checksum,
+  or the archive is damaged or cut short;
+- two entries of a zip share the same compressed data;
+- its entry names take more than 16 MiB together, or a zip's central directory
+  more than 64 MiB;
+- it holds more than 100,000 entries, an entry states more than 16 GiB, or its
+  entries decompress to more than 100 GiB in all. These bounds stop an archive
+  made to expand without end; split a larger export into several archives.
+
+A zip is read by its index, so its requests go two at once as a folder's do. A
+tar has no index: it is read from its start once to make the plan and once to
+send, and once more each time a request has to be sent again, so its requests go
+one at a time, in the order of the archive. A tar whose studies are mixed
+together takes more, smaller requests. A zip is the faster choice for a large
+export. An archive changed on disk after the plan is not sent.
+
 ## A disc and its DICOMDIR
 
 A folder that holds a DICOMDIR (a CD or DVD copied to disk, a USB stick, the

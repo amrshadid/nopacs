@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -42,7 +43,7 @@ func (e *eenv) settledEvents(start string) []*tenant.StudySettled {
 
 // testStudySettled guards the event that says an arrival ended: a
 // reception of two series that ends done writes one event with each series'
-// counts, the files quarantined by reason, and its arrival number; a second
+// stable id and counts, the files quarantined by reason, and its arrival number; a second
 // arrival of the study says it is not the first; an arrival whose files were
 // all quarantined still writes one; and no payload holds a UID.
 func testStudySettled(e *eenv) {
@@ -74,9 +75,17 @@ func testStudySettled(e *eenv) {
 	if c := p.Counts; c.FilesArchived != 5 || c.FilesQuarantined != 2 || c.FilesReceived != first.Counts.FilesReceived {
 		e.Errorf("the settled event's counts = %+v, want 5 archived and 2 quarantined", c)
 	}
+	seriesID := func(l string) string {
+		sc, err := e.p.CatalogSeries(e.ctx, label.Path{Patient: "pat-01", Study: "stu-01", Series: l})
+		e.ok("CatalogSeries", err)
+		return sc.ID
+	}
 	wantSeries := []tenant.SettledSeries{
-		{Label: "ser-a", InstancesArchivedNow: 3, InstancesInSeriesNow: 3, Bytes: p.Series[0].Bytes},
-		{Label: "ser-b", InstancesArchivedNow: 2, InstancesInSeriesNow: 2, Bytes: p.Series[1].Bytes},
+		{Label: "ser-a", ID: seriesID("ser-a"), InstancesArchivedNow: 3, InstancesInSeriesNow: 3, Bytes: p.Series[0].Bytes},
+		{Label: "ser-b", ID: seriesID("ser-b"), InstancesArchivedNow: 2, InstancesInSeriesNow: 2, Bytes: p.Series[1].Bytes},
+	}
+	if wantSeries[0].ID == "" || wantSeries[0].ID == wantSeries[1].ID {
+		e.Fatalf("the series' stable ids are %q and %q, want two of their own", wantSeries[0].ID, wantSeries[1].ID)
 	}
 	if len(p.Series) != 2 || p.Series[0] != wantSeries[0] || p.Series[1] != wantSeries[1] || p.Series[0].Bytes <= 0 || p.SeriesTruncated {
 		e.Errorf("the settled event's series = %+v, want ser-a with 3 and ser-b with 2 instances", p.Series)

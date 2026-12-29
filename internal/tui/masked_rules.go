@@ -61,7 +61,13 @@ func grantChangesOffered(c *ctx, f grantFilter) bool {
 // key.
 func grantRoles(c *ctx) []string {
 	if c.acc.maskedKey() {
-		return roleChoices[:len(roleChoices)-1]
+		out := make([]string, 0, len(roleChoices))
+		for _, w := range roleChoices {
+			if w != "admin" {
+				out = append(out, w)
+			}
+		}
+		return out
 	}
 	return roleChoices
 }

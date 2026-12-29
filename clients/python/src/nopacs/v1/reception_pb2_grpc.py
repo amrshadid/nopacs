@@ -104,7 +104,13 @@ class ReceptionServiceServicer:
         masked key (Key.masked) is refused the UID filter: whether a reception
         has a UID as received is an original value.
 
-        Role: reader on the tenant; operator on the tenant to filter by Study
+        An uploader (ROLE_UPLOADER) is answered only the receptions its own
+        requests made: those whose key_ids hold its key or a key it was rotated
+        from, whatever key_id asks (a key_id outside that line answers none),
+        each with only what Reception says an uploader is told.
+
+        Role: reader on the tenant, or uploader on the tenant for the receptions
+        its key's requests made; operator on the tenant to filter by Study
         Instance UID, since looking a study up by an identifier the caller
         already holds is a search for a person's data.
         Audit: one entry in the tenant's log, with the filters in details,
@@ -122,9 +128,13 @@ class ReceptionServiceServicer:
 
     def GetReception(self, request, context):
         """GetReception answers one reception, with the series it archived into and
-        the other arrivals of its study.
+        the other arrivals of its study. An uploader (ROLE_UPLOADER) is answered only
+        a reception its own requests made, as ListReceptions says, without its
+        series and arrivals; any other is not found, as an id the tenant does
+        not have.
 
-        Role: reader on the tenant.
+        Role: reader on the tenant, or uploader on the tenant for a reception its
+        key's requests made.
         Audit: one entry in the tenant's log, with the reception's id as its
         object.
         Errors: unauthenticated, permission denied (no grant; also a tenant that

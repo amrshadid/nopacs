@@ -10,7 +10,8 @@ A **key** is the secret that proves who you are to the server; an administrator 
 it for you and gave it to you in a file. A **grant** gives a key a **role** on one
 **tenant** (one archive inside the installation) or on the **installation** (the
 whole server). A key can hold different roles on different tenants. The four roles
-each include the ones before them:
+from reader to admin each include the ones before them; the uploader role stands
+apart and includes none of them:
 
 | Role | In one line |
 |---|---|
@@ -18,6 +19,7 @@ each include the ones before them:
 | **writer** | a reader that may also send files in through the API, and keeps the worklist |
 | **operator** | a writer that may also run jobs, decide on quarantined files, and retry receptions |
 | **admin** | an operator that may also change the tenant's configuration, grants, corrections and holds. On the installation: tenants, keys, installation settings, backups |
+| **uploader** | a key that can only upload: stores through the STOW receiver that lists it and follows what became of its own files, and reads nothing else ([a key that can only upload](../concepts/security.md#a-key-that-can-only-upload)) |
 
 ## I want to...
 
@@ -260,6 +262,20 @@ operator's task. Terminal program: the tenant's receptions screen follows the ev
 DICOM JSON) that a modality's worklist query is answered with; `worklist update` and
 `cancel` change it, `worklist list` is open to any reader, and `worklist show`, which
 prints the step's values, needs an operator ([worklist and MPPS](worklist.md)).
+
+## Uploader
+
+**May:** store files through the STOW receiver that lists the key, read that
+receiver (its health, quiet period, size limits and whether it de-identifies),
+and follow the receptions its own uploads made: their step, their counts and,
+for held files, how many by reason.
+
+**May not:** read the catalog, search, retrieve, read the quarantine's records,
+see other keys' receptions, or change anything. `nopacs upload lab1 ./scans`
+works with it and reports held files by reason; a reader of the tenant reads the
+records. Give each sending system its own key and its own receiver, so its
+receptions and counts are its own
+([why](../concepts/security.md#a-key-that-can-only-upload)).
 
 ## Operator
 

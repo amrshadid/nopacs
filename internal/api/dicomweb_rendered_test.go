@@ -439,3 +439,74 @@ func TestAJPEGExtendedFrameWithAPartialScanHeaderRenders(t *testing.T) {
 		t.Errorf("the frame as stored: %d parts, want 1", len(stored))
 	}
 }
+
+// spanCheck is the outside check of a frame drawn over its own values:
+// pydicom's Modality LUT of the file, put from its lowest value to its
+// highest onto 0 to 255 (dcmtk's dcmj2pnm --min-max-window), against the
+// picture decoded by Pillow.
+const spanCheck = `
+import json, sys
+import numpy as np
+import pydicom
+from PIL import Image
+from pydicom.pixels import apply_modality_lut
+
+dcm, picture = sys.argv[1], sys.argv[2]
+ds = pydicom.dcmread(dcm)
+values = apply_modality_lut(ds.pixel_array, ds).astype(np.float64)
+low, high = values.min(), values.max()
+want = np.round((values - low) / (high - low) * 255)
+got = np.asarray(Image.open(picture).convert("L"), dtype=np.float64)
+diff = np.abs(got - want)
+print(json.dumps({"max": float(diff.max()), "low": float(got.min()), "high": float(got.max()),
+                  "levels": int(len(np.unique(got)))}))
+`
+
+// TestDICOMwebRenderedFrameWithNoWindowSpansItsValues guards a grayscale
+// frame with no window and no VOI LUT, asked for with none (a CT stored in
+// 16 bits): it is drawn from its lowest value to its highest, as pydicom's
+// Modality LUT and dcmtk's --min-max-window put it, and not over the range
+// its stored bits can hold, which leaves it a flat gray square; a window
+// the request names is still the one drawn.
+func TestDICOMwebRenderedFrameWithNoWindowSpansItsValues(t *testing.T) {
+	t.Parallel()
+	py := pythonWithPillow(t)
+	f := newPlaceFixture(t)
+	file := corpusFile(t, "CT_small.dcm")
+	receiveArchive(t, f, [][]byte{file})
+	web := serveWeb(t, f.env)
+	u := uidsOfFile(t, file)
+	get := func(query string) httpAnswer {
+		return web.get(t, http.MethodGet, webPath(instancePath(u)+"/frames/1/rendered"+query), f.lab1Reader, "Accept", "image/png")
+	}
+	plain := get("")
+	decodedImage(t, plain, "image/png")
+	work := t.TempDir()
+	dcm, pic := filepath.Join(work, "ct.dcm"), filepath.Join(work, "frame.png")
+	if err := os.WriteFile(dcm, file, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pic, plain.body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(py, "-I", "-c", spanCheck, dcm, pic).CombinedOutput() // #nosec G204 -- the test's own script and files.
+	if err != nil {
+		t.Fatalf("the outside check: %v %s", err, out)
+	}
+	var got struct {
+		Max, Low, High float64
+		Levels         int
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("the outside check's output %q: %v", out, err)
+	}
+	t.Logf("against pydicom's range of the values: %s", strings.TrimSpace(string(out)))
+	// PNG is lossless: only the rounding of a level differs.
+	if got.Max > 1 || got.Low != 0 || got.High != 255 || got.Levels < 100 {
+		t.Errorf("the frame with no window: %.0f levels off at most, levels %.0f to %.0f, %d distinct; want within 1 of pydicom, 0 to 255, many",
+			got.Max, got.Low, got.High, got.Levels)
+	}
+	if named := get("?window=40,400,linear"); bytes.Equal(named.body, plain.body) {
+		t.Error("a window the request names drew the picture drawn without one")
+	}
+}

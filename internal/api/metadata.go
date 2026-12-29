@@ -84,7 +84,9 @@ func (s metadataService) GetSeriesMetadata(ctx context.Context, req *v1.GetSerie
 	if err != nil {
 		return nil, err
 	}
-	if req.GetId() != "" {
+	// Kept for the audit entry: the id is cleared once its labels are read.
+	id := req.GetId()
+	if id != "" {
 		req = proto.CloneOf(req)
 		if err := fillLabels(ctx, p, "id", &req.Id, &req.PatientLabel, &req.StudyLabel, &req.SeriesLabel, seriesLevel...); err != nil {
 			return nil, c.failIn(d, st, err)
@@ -94,21 +96,22 @@ func (s metadataService) GetSeriesMetadata(ctx context.Context, req *v1.GetSerie
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	named := namedByID(id, nil, path)
 	page, err := pageOf(req.GetPageSize(), req.GetPageToken())
 	if err != nil {
-		return nil, c.failIn(d, st, err)
+		return nil, c.failWith(d, st, named, err)
 	}
 	series, err := lookupSeries(ctx, p, path)
 	if err != nil {
-		return nil, c.failIn(d, st, err)
+		return nil, c.failWith(d, st, named, err)
 	}
 	held, next, err := p.ListHeldInstances(ctx, path, page)
 	if err != nil {
-		return nil, c.failIn(d, st, listError(err, page.Cursor))
+		return nil, c.failWith(d, st, named, listError(err, page.Cursor))
 	}
 	for _, in := range held {
 		if err := refuseAsReceived(d, in); err != nil {
-			return nil, c.failIn(d, st, err)
+			return nil, c.failWith(d, st, named, err)
 		}
 	}
 	out := &v1.GetSeriesMetadataResponse{ManifestSha256: series.ManifestSHA256.String()}
@@ -119,11 +122,11 @@ func (s metadataService) GetSeriesMetadata(ctx context.Context, req *v1.GetSerie
 	if len(held) > 0 {
 		src, _, err := c.metadataSource(ctx, p, req.GetTenant(), series, path, stores, d.Masked())
 		if err != nil {
-			return nil, c.failIn(d, st, err)
+			return nil, c.failWith(d, st, named, err)
 		}
 		out.Instances, err = src.page(ctx, held)
 		if err != nil {
-			return nil, c.failIn(d, st, err)
+			return nil, c.failWith(d, st, named, err)
 		}
 	}
 	if len(out.Instances) < len(held) {
@@ -133,11 +136,12 @@ func (s metadataService) GetSeriesMetadata(ctx context.Context, req *v1.GetSerie
 		// answered, which is the same rows.
 		next, err = resume(ctx, p, path, page.Cursor, held[:len(out.Instances)])
 		if err != nil {
-			return nil, c.failIn(d, st, err)
+			return nil, c.failWith(d, st, named, err)
 		}
 	}
 	out.NextPageToken = next
-	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: withDetails(map[string]string{detailInstances: strconv.Itoa(len(out.Instances))}, servedDetails(stores))})
+	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: withDetails(withDetails(named.Details, servedDetails(stores)),
+		map[string]string{detailInstances: strconv.Itoa(len(out.Instances))})})
 	return out, nil
 }
 
@@ -166,7 +170,9 @@ func (s metadataService) GetInstanceMetadata(ctx context.Context, req *v1.GetIns
 	if err != nil {
 		return nil, err
 	}
-	if req.GetId() != "" {
+	// Kept for the audit entry: the id is cleared once its labels are read.
+	id := req.GetId()
+	if id != "" {
 		req = proto.CloneOf(req)
 		if err := fillLabels(ctx, p, "id", &req.Id, &req.PatientLabel, &req.StudyLabel, &req.SeriesLabel, seriesLevel...); err != nil {
 			return nil, c.failIn(d, st, err)
@@ -176,25 +182,32 @@ func (s metadataService) GetInstanceMetadata(ctx context.Context, req *v1.GetIns
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	// The details an entry of this request has from the check: an instance
+	// named, never which.
+	details := map[string]string{}
+	if req.GetInstanceId() != "" {
+		details[detailInstance] = presentValue
+	}
+	named := namedByID(id, details, path)
 	if req.GetInstanceId() == "" {
-		return nil, c.failIn(d, st, invalid("instance_id", "is required"))
+		return nil, c.failWith(d, st, named, invalid("instance_id", "is required"))
 	}
 	if err := tenant.ValidateInstanceUID(req.GetInstanceId()); err != nil {
-		return nil, c.failIn(d, st, fieldOf("instance_id", err))
+		return nil, c.failWith(d, st, named, fieldOf("instance_id", err))
 	}
 	series, err := lookupSeries(ctx, p, path)
 	if err != nil {
-		return nil, c.failIn(d, st, err)
+		return nil, c.failWith(d, st, named, err)
 	}
 	held, err := p.HeldInstance(ctx, path, req.GetInstanceId())
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoInstance)
 	}
 	if err != nil {
-		return nil, c.failIn(d, st, err)
+		return nil, c.failWith(d, st, named, err)
 	}
 	if err := refuseAsReceived(d, held); err != nil {
-		return nil, c.failIn(d, st, err)
+		return nil, c.failWith(d, st, named, err)
 	}
 	// The storages are this method's, so its audit entry names those that
 	// served it, a replica among them when the primary could not.
@@ -202,18 +215,19 @@ func (s metadataService) GetInstanceMetadata(ctx context.Context, req *v1.GetIns
 	defer stores.Close()
 	src, _, err := c.metadataSource(ctx, p, req.GetTenant(), series, path, stores, d.Masked())
 	if err != nil {
-		return nil, c.failIn(d, st, err)
+		return nil, c.failWith(d, st, named, err)
 	}
 	if err := src.readable(ctx, held); err != nil {
-		return nil, c.failIn(d, st, instanceFailure(err, path))
+		return nil, c.failWith(d, st, named, instanceFailure(err, path))
 	}
 	got, err := src.page(ctx, []tenant.SeriesInstance{held})
 	if err != nil {
-		return nil, c.failIn(d, st, err)
+		return nil, c.failWith(d, st, named, err)
 	}
 	// The details given replace the request's, so its own (an instance
 	// named, never which) is given again beside the storages.
-	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: withDetails(map[string]string{detailInstance: presentValue}, servedDetails(stores))})
+	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: withDetails(withDetails(named.Details, servedDetails(stores)),
+		map[string]string{detailInstance: presentValue})})
 	return &v1.GetInstanceMetadataResponse{Instance: got[0]}, nil
 }
 

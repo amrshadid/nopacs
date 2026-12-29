@@ -14,11 +14,13 @@ from nopacs.client import Client
 from nopacs.download import Download, DownloadedFile
 from nopacs.errors import Error
 from nopacs.events import EventsLostError, FollowedEvent, follow_events
+from nopacs.follow_store import FollowedQuarantineReason, FollowedReception, FollowTimeoutError, follow_store
 from nopacs.links import Link
 from nopacs.package import fetch_package
 from nopacs.reasons import Reason
 from nopacs.retry import Retry
 from nopacs.store import RefusedInstance, StorageFullError, StoredInstance, StoreResult
+from nopacs.thumbnail import Thumbnail
 from nopacs.webhook import WebhookVerificationError, verify_webhook
 
 __all__ = [
@@ -27,7 +29,10 @@ __all__ = [
     "DownloadedFile",
     "Error",
     "EventsLostError",
+    "FollowTimeoutError",
     "FollowedEvent",
+    "FollowedQuarantineReason",
+    "FollowedReception",
     "Link",
     "Reason",
     "RefusedInstance",
@@ -35,9 +40,11 @@ __all__ = [
     "StorageFullError",
     "StoreResult",
     "StoredInstance",
+    "Thumbnail",
     "WebhookVerificationError",
     "fetch_package",
     "follow_events",
+    "follow_store",
     "v1",
     "verify_webhook",
 ]
