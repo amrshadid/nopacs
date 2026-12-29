@@ -256,12 +256,19 @@ esac
             self.shell = None
 
     def server_log(self):
-        """The last lines of the server's log, for a failure's message."""
-        path = os.path.join(self.root, "server.log")
-        if not os.path.exists(path):
-            return []
-        with open(path, errors="replace") as f:
-            return f.read().splitlines()[-4:]
+        """The last lines of the server's logs, for a failure's message.
+
+        A server the systemctl stand-in starts writes to the host's root; one
+        a page starts by hand (nohup ... > server.log) writes to the shell's
+        own folder, tmp. Both are read, each line named by its file, so a
+        block that waits for a server that never came up shows why."""
+        out = []
+        for name in ("server.log", os.path.join("tmp", "server.log")):
+            path = os.path.join(self.root, name)
+            if os.path.exists(path):
+                with open(path, errors="replace") as f:
+                    out += ["%s: %s" % (name, line) for line in f.read().splitlines()[-20:]]
+        return out
 
     def close(self):
         """Ends the shell and the server."""
