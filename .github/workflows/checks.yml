@@ -886,7 +886,8 @@ jobs:
   # one kind's pass when the other never got a machine
   # (scripts/lib/nopacs_scripts/release_gate.py), and only then.
   macos:
-    name: macOS ${{ matrix.chip }} - Go 1.27
+    # The last job reads the kind of Mac from the name's second word.
+    name: macOS ${{ matrix.chip }} ${{ matrix.part }}/${{ matrix.of }} - Go 1.27
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ${{ matrix.runner }}
@@ -896,9 +897,23 @@ jobs:
         include:
           - chip: Apple
             runner: macos-latest
+            part: 1
+            of: 1
           - chip: Intel
             runner: macos-15-intel
-    # The whole tree's tests: 12 minutes on a runner, over 20 on a slow one.
+            part: 1
+            of: 3
+          - chip: Intel
+            runner: macos-15-intel
+            part: 2
+            of: 3
+          - chip: Intel
+            runner: macos-15-intel
+            part: 3
+            of: 3
+    # The whole tree's tests: 12 minutes on an Apple runner, over 20 on a slow
+    # one. An Intel one takes three times as long and did not end in 50, so
+    # its tests are dealt to three.
     timeout-minutes: 50
     steps:
       - name: Check out
@@ -915,10 +930,15 @@ jobs:
       - name: Go version
         run: go version
 
-      # Go stops a package after 10 minutes unless told otherwise, and the
-      # face removal tests take that long on a slow runner.
+      # Go stops a package after 10 minutes unless told otherwise, and a part
+      # can take that long on a slow runner.
       - name: go test
-        run: go test -count=1 -timeout 40m -v ./...
+        env:
+          PART: ${{ matrix.part }}
+          OF: ${{ matrix.of }}
+        run: |
+          all=$(go list ./...)
+          python3 scripts/check/test-parts.py --machine "$PART" --of "$OF" --times macos --at-once 3 -- -timeout 40m -v <<< "$all"
 
   # The S3 storage driver against two real servers: Silo, the maintained fork
   # of MinIO, and RustFS, a separate implementation, since one server's

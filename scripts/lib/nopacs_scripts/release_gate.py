@@ -71,14 +71,17 @@ def refused(results, answers, release):
 
 def one_mac_answered(jobs):
     """Whether the macOS jobs amount to a pass though one was cancelled: one
-    kind of Mac passed, and every other passed too or was never given a
-    machine, which GitHub ends as cancelled with no runner and no step. One
-    that started and was stopped, for the time it took say, is not that.
-    jobs are the run's, as GitHub's API lists them."""
+    kind of Mac passed, every part of it, and every other job passed too or
+    was never given a machine, which GitHub ends as cancelled with no runner
+    and no step. One that started and was stopped, for the time it took say,
+    is not that. jobs are the run's, as GitHub's API lists them; the kind is
+    the second word of the name."""
     macs = [j for j in jobs if j["name"].startswith("macOS ")]
     never = [j for j in macs if j["conclusion"] == "cancelled" and not j.get("runner_name") and not j.get("steps")]
     passed = [j for j in macs if j["conclusion"] == "success"]
-    return bool(passed) and len(passed) + len(never) == len(macs)
+    lacking = {j["name"].split()[1] for j in macs if j not in passed}
+    whole = {j["name"].split()[1] for j in passed} - lacking
+    return bool(whole) and len(passed) + len(never) == len(macs)
 
 
 def not_waited_for(workflow):
@@ -187,6 +190,8 @@ def self_test():
         ("one Mac passed, the other was never given", [1] * one_mac_answered([mac, none]), 1),
         ("one Mac passed, the other was stopped", [1] * one_mac_answered([mac, dict(none, runner_name="r", steps=[{}])]), 0),
         ("one Mac passed, the other failed", [1] * one_mac_answered([mac, dict(mac, conclusion="failure")]), 0),
+        ("every part of one Mac passed", [1] * one_mac_answered([dict(none, name="macOS Apple"), dict(mac, name="macOS Intel 1/2"), dict(mac, name="macOS Intel 2/2")]), 1),
+        ("a part of the only Mac was never given", [1] * one_mac_answered([dict(none, name="macOS Apple"), dict(mac, name="macOS Intel 1/2"), dict(none, name="macOS Intel 2/2")]), 0),
         ("no Mac was given", [1] * one_mac_answered([none, none]), 0),
         ("no macOS job", [1] * one_mac_answered([dict(mac, name="Linux")]), 0),
         ("a job the last one does not wait for",

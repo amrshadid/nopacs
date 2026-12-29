@@ -31,7 +31,7 @@ def main():
     ap.add_argument("--go", default="go")
     ap.add_argument("--machine", type=int, default=1)
     ap.add_argument("--of", type=int, default=1)
-    ap.add_argument("--times", choices=("race", "windows"), default="race")
+    ap.add_argument("--times", choices=("race", "windows", "macos"), default="race")
     ap.add_argument("--at-once", type=int, default=2)
     ap.add_argument("--plan", action="store_true")
     ap.add_argument("--self-test", action="store_true")
@@ -74,7 +74,7 @@ def main():
                               text=True, encoding="utf-8", errors="replace")
         # A part that matches no test was cut from names the program does
         # not have: green, it would say nothing.
-        empty = bool(args) and "no tests to run" in done.stdout
+        empty = bool(args) and "testing: warning: no tests to run" in done.stdout
         with lock:
             print("== %s: %.0f s\n%s" % (label, time.time() - start, done.stdout.rstrip()), flush=True)
             if done.returncode or empty:

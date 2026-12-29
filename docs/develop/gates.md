@@ -143,7 +143,7 @@ servers (Silo and RustFS). The branches require the checks' last job, which pass
   and hold no release: they say how nopacs behaves at a size, not whether a
   version is right. A push to `develop` starts nothing.
 
-The race tests and the Windows tests are dealt to machines that run side by
+The race tests and the Windows and Intel Mac tests are dealt to machines that run side by
 side by `scripts/check/test-parts.py`. It cuts the longest packages by their
 tests, using the measured times in
 `scripts/lib/nopacs_scripts/test_times.json`. The times only decide which
