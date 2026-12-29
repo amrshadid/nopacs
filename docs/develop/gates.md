@@ -119,7 +119,7 @@ installed only if its SHA-256 matches the one in `scripts/tools/buf.sha256`.
 directly.
 
 The workflows in `.github/workflows` run the same gates on Linux with Go
-1.26 and 1.27, on Windows and on macOS, with Postgres 16 and 18 and two S3
+1.26 and 1.27, on Windows and on macOS (Apple and Intel; one is enough when GitHub has no machine of the other), with Postgres 16 and 18 and two S3
 servers (Silo and RustFS). The branches require the checks' last job, which passes only when every other job passed or was skipped because the change leaves its area untouched (`scripts/check/release-gate.py`). On a pull request into `develop` it is named `CI Passed`; on one that publishes, into `main` or a maintenance branch, `Release gate`, and there only the two proofs the release proof runs itself, the speed comparison, and for a change to documentation alone the Go suite, are left out. They run in two lanes
 ([how a change gets in](../../CONTRIBUTING.md#how-a-change-gets-in)):
 

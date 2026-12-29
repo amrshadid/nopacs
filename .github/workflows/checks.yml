@@ -900,13 +900,25 @@ jobs:
           echo "$pkgs"
           go test -count=1 -timeout 50m $pkgs
 
-  # macOS for every pull request that changes code: the repository is public,
-  # so its minutes cost nothing, and a timing fault once showed there first.
+  # macOS on both kinds of machine a program is published for: a timing fault
+  # once showed there first. GitHub is short of the Apple ones: over ten days
+  # in December 2026 about two jobs in five were given up after half an hour
+  # with no machine, which is no fault of the change. So the last job accepts
+  # one kind's pass when the other never got a machine
+  # (scripts/lib/nopacs_scripts/release_gate.py), and only then.
   macos:
-    name: macOS - Go 1.27
+    name: macOS ${{ matrix.chip }} - Go 1.27
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
-    runs-on: macos-latest
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - chip: Apple
+            runner: macos-latest
+          - chip: Intel
+            runner: macos-15-intel
     # The whole tree's tests: 12 minutes on a runner, over 20 on a slow one.
     timeout-minutes: 50
     steps:
@@ -1204,6 +1216,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always()
+    permissions:
+      # To ask whether a Mac was ever given.
+      actions: read
+      contents: read
     needs:
       - changes
       - docs
@@ -1235,6 +1251,7 @@ jobs:
       # untouched (scripts/lib/nopacs_scripts/release_gate.py).
       - name: Every job passed, or was skipped on purpose
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RESULTS: ${{ toJSON(needs) }}
           RELEASE: ${{ github.event_name == 'pull_request' && github.base_ref != 'develop' }}
         run: python3 scripts/check/release-gate.py jobs

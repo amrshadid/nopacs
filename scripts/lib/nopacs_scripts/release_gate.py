@@ -69,6 +69,18 @@ def refused(results, answers, release):
     return reasons
 
 
+def one_mac_answered(jobs):
+    """Whether the macOS jobs amount to a pass though one was cancelled: one
+    kind of Mac passed, and every other passed too or was never given a
+    machine, which GitHub ends as cancelled with no runner and no step. One
+    that started and was stopped, for the time it took say, is not that.
+    jobs are the run's, as GitHub's API lists them."""
+    macs = [j for j in jobs if j["name"].startswith("macOS ")]
+    never = [j for j in macs if j["conclusion"] == "cancelled" and not j.get("runner_name") and not j.get("steps")]
+    passed = [j for j in macs if j["conclusion"] == "success"]
+    return bool(passed) and len(passed) + len(never) == len(macs)
+
+
 def not_waited_for(workflow):
     """The jobs of checks.yml, given as text, that its last job does not wait
     for: one left out could fail and change nothing."""
@@ -139,6 +151,8 @@ def self_test():
     ok = [{"id": 5, "name": n, "status": "completed", "conclusion": "success", "app": "github-actions"} for n in REQUIRED]
     red = [dict(ok[0], conclusion="failure"), ok[1]]
     running = [ok[0], dict(ok[1], status="in_progress", conclusion=None)]
+    mac = {"name": "macOS Apple - Go 1.27", "conclusion": "success", "runner_name": "GitHub Actions 7", "steps": [{}]}
+    none = dict(mac, name="macOS Intel - Go 1.27", conclusion="cancelled", runner_name="", steps=[])
     same, other = {"": "t1", "b": "t1"}, {"": "t1", "b": "t2"}
     cases = (
         ("a full run, all green", refused(jobs, full, False), 0),
@@ -170,6 +184,11 @@ def self_test():
         ("no trees", other_files(("", "")), 1),
         ("the proof lacks a target", not_proven("\n            target: prove\n"), 1),
         ("a check of another app", untested(["a", "b"], same, [dict(c, app="other") for c in ok]), 2),
+        ("one Mac passed, the other was never given", [1] * one_mac_answered([mac, none]), 1),
+        ("one Mac passed, the other was stopped", [1] * one_mac_answered([mac, dict(none, runner_name="r", steps=[{}])]), 0),
+        ("one Mac passed, the other failed", [1] * one_mac_answered([mac, dict(mac, conclusion="failure")]), 0),
+        ("no Mac was given", [1] * one_mac_answered([none, none]), 0),
+        ("no macOS job", [1] * one_mac_answered([dict(mac, name="Linux")]), 0),
         ("a job the last one does not wait for",
          not_waited_for("\njobs:\n  a:\n  b:\n\n  ci-passed:\n    needs:\n      - a\n    steps:\n"), 1),
     )

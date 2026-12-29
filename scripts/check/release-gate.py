@@ -8,7 +8,7 @@
   release-gate.py jobs
       the last job of the checks: RESULTS is toJSON(needs), RELEASE is true
       on a pull request that would publish, whose merge must then hold the
-      files its head holds (needs the checkout's parents)
+      files its head holds (needs the checkout's parents, gh and GH_TOKEN)
   release-gate.py same-files
       that last rule alone, for the proof's last job
   release-gate.py tested COMMIT
@@ -83,6 +83,12 @@ def main(args):
         results = {job: v["result"] for job, v in needs.items()}
         for job, result in sorted(results.items()):
             print("%s: %s" % (job, result))
+        if results.get("macos") == "cancelled":
+            lines = out("gh", "api", "--paginate", "--jq", ".jobs[] | {name, conclusion, runner_name, steps}",
+                        "repos/%s/actions/runs/%s/jobs?per_page=100" % (os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"]))
+            if gate.one_mac_answered([json.loads(line) for line in lines.splitlines() if line.strip()]):
+                print("macos: GitHub gave no machine for one kind of Mac; the other passed")
+                results["macos"] = "success"
         release = os.environ.get("RELEASE") == "true"
         reasons = gate.refused(results, needs.get("changes", {}).get("outputs", {}), release)
         if release:
