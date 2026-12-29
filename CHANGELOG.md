@@ -87,6 +87,11 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A folded search on Cherokee text (case and accents ignored) matched by
+  the small or the capital letter, not both: the case folder folded a
+  small letter to its capital and a capital to its small letter. Both fold
+  to the capital, as Unicode's case folding says. A series written before
+  keeps the folded text it was written with until it is written again.
 - A read that names a study or series by its stable id (`GetStudy`,
   `GetSeries`, `GetSeriesMetadata`, `GetInstanceMetadata`, `ReadFiles`) now
   has its message in the DICOM audit export: its audit entry records the

@@ -60,7 +60,23 @@ func FoldPrefix(s string) string {
 		if unicode.Is(unicode.Mn, r) {
 			continue
 		}
-		b.WriteRune(r)
+		b.WriteRune(cherokeeFolded(r))
 	}
 	return norm.NFC.String(b.String())
+}
+
+// cherokeeFolded returns a Cherokee letter as CaseFolding.txt folds it, to
+// its capital: U+AB70 to U+ABBF fold to U+13A0 to U+13EF, and U+13F8 to
+// U+13FD to U+13F0 to U+13F5. The case folder of golang.org/x/text folds a
+// small letter to its capital but a capital to its small letter, so a text
+// folded twice came back changed ("ꮗ" to "Ꮗ" to "ꮗ"), and a condition's
+// folded value missed the folded text a search table keeps.
+func cherokeeFolded(r rune) rune {
+	switch {
+	case r >= 0xAB70 && r <= 0xABBF:
+		return r - 0xAB70 + 0x13A0
+	case r >= 0x13F8 && r <= 0x13FD:
+		return r - 8
+	}
+	return r
 }
