@@ -45,7 +45,7 @@ func TestWADOURIHoldsAMaskedKeyToTheRenderedRules(t *testing.T) {
 			t.Errorf("the ultrasound, %s, masked: %d %q, want 403 naming Burned In Annotation", kind, got.status, clipBody(got.body))
 		}
 		id := got.header.Get(api.RequestIDHeader)
-		if en := entriesOf(f.tenantLog("lab1"), id); len(en) != 1 || en[0].Outcome != master.OutcomeRefused || en[0].Method != api.WADOURIPattern {
+		if en := f.readEntries("lab1", id); len(en) != 1 || en[0].Outcome != master.OutcomeRefused || en[0].Method != api.WADOURIPattern {
 			t.Errorf("the ultrasound, %s, masked: audited as %+v, want one refused entry of the URI route", kind, en)
 		}
 		held := web.get(t, http.MethodGet, uriPath(asReceived, kind), masked)
@@ -96,7 +96,7 @@ func TestWADOURIIsClosedAndAudited(t *testing.T) {
 		if got.status != http.StatusOK {
 			t.Fatalf("%s: %d %q", kind, got.status, clipBody(got.body))
 		}
-		en := entriesOf(f.tenantLog("lab1"), got.header.Get(api.RequestIDHeader))
+		en := f.readEntries("lab1", got.header.Get(api.RequestIDHeader))
 		if len(en) != 1 || en[0].Method != api.WADOURIPattern || en[0].Outcome != master.OutcomeDone || en[0].Details["resource"] != shape || en[0].Object == "" {
 			t.Errorf("%s: audited as %+v, want one done entry of %s on the instance's series", kind, en, shape)
 		}
@@ -107,7 +107,7 @@ func TestWADOURIIsClosedAndAudited(t *testing.T) {
 	if byAccept.status != http.StatusOK || byAccept.header.Get("Content-Type") != "application/dicom" {
 		t.Fatalf("Accept application/dicom: %d %q", byAccept.status, byAccept.header.Get("Content-Type"))
 	}
-	if en := entriesOf(f.tenantLog("lab1"), byAccept.header.Get(api.RequestIDHeader)); len(en) != 1 || en[0].Details["resource"] != "studies/{study}/series/{series}/instances/{instance}" {
+	if en := f.readEntries("lab1", byAccept.header.Get(api.RequestIDHeader)); len(en) != 1 || en[0].Details["resource"] != "studies/{study}/series/{series}/instances/{instance}" {
 		t.Errorf("Accept application/dicom: audited as %+v, want the instance's resource", en)
 	}
 	for _, e := range append(f.tenantLog("lab1"), f.masterLog()...) {
