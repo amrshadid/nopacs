@@ -141,7 +141,16 @@ func TestDecisionsAreIncremental(t *testing.T) {
 		defer close(done)
 		_, _ = h.svc.Handle(context.Background(), request(listed(5*time.Second), "2.25.60"), nil)
 	}()
-	time.Sleep(60 * time.Millisecond)
+	// Two polls are waited for, not a length of time: a busy machine made
+	// one alone in 60 milliseconds. The request itself waits 5 seconds.
+	for deadline := time.Now().Add(4 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		h.store.mu.Lock()
+		polled := h.store.readies >= 2
+		h.store.mu.Unlock()
+		if polled {
+			break
+		}
+	}
 	h.store.mu.Lock()
 	readies, decides := h.store.readies, h.store.decides
 	h.store.held["9.1.2.3.4.100"], h.store.held["9.1.2.3.4.200"] = true, true
