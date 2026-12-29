@@ -314,21 +314,40 @@ func (r *rig) held(p label.Path) []tenant.SeriesInstance {
 // read from the directory itself.
 func (r *rig) objects() map[string][sha256.Size]byte {
 	r.t.Helper()
+	return filesUnder(r.t, r.root)
+}
+
+// filesUnder returns every file under root by its path there, with its
+// SHA-256. An engine may be writing while it reads: the storage writes a
+// file under a temporary name and renames it into place, so a file or a
+// directory that is gone between the listing and the reading is left out,
+// as one that is not there. root itself must be there.
+func filesUnder(t testing.TB, root string) map[string][sha256.Size]byte {
+	t.Helper()
 	out := map[string][sha256.Size]byte{}
-	err := filepath.WalkDir(r.root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			return nil
 		}
-		b, err := os.ReadFile(path) // #nosec G304 G122 -- a file under the test's own directory, which nothing else writes.
+		var b []byte
+		if err == nil {
+			b, err = os.ReadFile(path) // #nosec G304 G122 -- a file under the test's own directory, which only the test's engines write.
+		}
+		if path != root && errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
-		rel, _ := filepath.Rel(r.root, path)
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
 		out[filepath.ToSlash(rel)] = sha256.Sum256(b)
 		return nil
 	})
 	if err != nil {
-		r.t.Fatal(err)
+		t.Fatal(err)
 	}
 	return out
 }

@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -189,23 +188,7 @@ func (r *replicaRig) runReplicator() int {
 // copyObjects returns every file of the replica by key, with its SHA-256.
 func (r *replicaRig) copyObjects() map[string][sha256.Size]byte {
 	r.t.Helper()
-	out := map[string][sha256.Size]byte{}
-	err := filepath.WalkDir(r.copyRoot, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		b, err := os.ReadFile(path) // #nosec G304 G122 -- a file under the test's own directory, which nothing else writes.
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(r.copyRoot, path)
-		out[filepath.ToSlash(rel)] = sha256.Sum256(b)
-		return nil
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	return out
+	return filesUnder(r.t, r.copyRoot)
 }
 
 // seriesKeys returns the keys of objs under the series at p, its objects and
