@@ -7,7 +7,8 @@ whole, and all of them are dealt, the longest first, each to the machine with
 the least so far. The times are measured ones (test_times.json) and only
 decide who runs what: a package or a test they do not name is run all the
 same, since the last part of a package is told what to leave out, not what to
-run.
+run. A test's time counts that of its subtests: go gives a test whose subtests
+run side by side next to none of its own.
 """
 
 import json

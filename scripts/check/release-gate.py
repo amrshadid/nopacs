@@ -83,7 +83,10 @@ def main(args):
         results = {job: v["result"] for job, v in needs.items()}
         for job, result in sorted(results.items()):
             print("%s: %s" % (job, result))
-        if results.get("macos") == "cancelled":
+        # GitHub names what became of a job no machine took "abandoned" here,
+        # a word its documentation does not list, and "cancelled" in the
+        # list of jobs. So any end but these two is judged by that list.
+        if results.get("macos") not in ("success", "skipped"):
             lines = out("gh", "api", "--paginate", "--jq", ".jobs[] | {name, conclusion, runner_name, steps}",
                         "repos/%s/actions/runs/%s/jobs?per_page=100" % (os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"]))
             if gate.one_mac_answered([json.loads(line) for line in lines.splitlines() if line.strip()]):
