@@ -7,12 +7,20 @@
       waits for every other
   release-gate.py jobs
       the last job of the checks: RESULTS is toJSON(needs), RELEASE is true
-      on a pull request that would publish
+      on a pull request that would publish, whose merge must then hold the
+      files its head holds (needs the checkout's parents)
+  release-gate.py same-files
+      that last rule alone, for the proof's last job
   release-gate.py tested COMMIT
       before publishing: COMMIT is the merge of a pull request whose checks
       passed on the same files (needs git's history, gh and GH_TOKEN)
+  release-gate.py released VERSION COMMIT
+      prints "no" when VERSION has no published release, "this" when it was
+      made from COMMIT, "other" when from another
   git tag | release-gate.py before VERSION
       prints the tag of the newest stable release below VERSION
+  git tag | release-gate.py newest VERSION
+      prints whether VERSION is at least every stable release, true or false
 """
 
 import json
@@ -36,25 +44,59 @@ def tested(commit):
     checks = []
     if len(parents) == 2:
         trees[parents[1]] = out("git", "rev-parse", parents[1] + "^{tree}").strip()
-        # filter=latest: of a job run again on this commit, its last result.
-        lines = out("gh", "api", "--paginate", "--jq", ".check_runs[] | {name, status, conclusion, app: .app.slug}",
+        # filter=latest: of a job run again in one run, its last result.
+        lines = out("gh", "api", "--paginate", "--jq", ".check_runs[] | {id, name, status, conclusion, app: .app.slug}",
                     "repos/%s/commits/%s/check-runs?per_page=100&filter=latest" % (os.environ["GITHUB_REPOSITORY"], parents[1]))
         checks = [json.loads(line) for line in lines.splitlines() if line.strip()]
     return gate.untested(parents, trees, checks)
 
 
+def tree(ref):
+    done = subprocess.run(["git", "rev-parse", "-q", "--verify", ref + "^{tree}"], capture_output=True, text=True)
+    return done.stdout.strip()
+
+
+def released(version, commit):
+    """Whether the version's release is out, and of this commit. Only "not
+    found" says there is none: any other failure of the question stops the
+    run, since the answer decides whether to publish."""
+    asked = subprocess.run(["gh", "api", "--jq", ".draft", "repos/%s/releases/tags/v%s" % (os.environ["GITHUB_REPOSITORY"], version)],
+                           capture_output=True, text=True)
+    if asked.returncode != 0:
+        if "HTTP 404" in asked.stderr:
+            return "no"
+        raise SystemExit("release-gate: GitHub did not say whether v%s is released: %s" % (version, asked.stderr.strip()))
+    if asked.stdout.strip() != "false":
+        return "no"
+    made_from = out("gh", "api", "--jq", ".sha", "repos/%s/commits/v%s" % (os.environ["GITHUB_REPOSITORY"], version)).strip()
+    return "this" if made_from == out("git", "rev-parse", commit).strip() else "other"
+
+
 def main(args):
     if args == ["--self-test"]:
-        with open(os.path.join(ROOT, ".github", "workflows", "checks.yml"), encoding="utf-8") as f:
-            reasons = gate.self_test() + ["checks.yml: the last job does not wait for " + j for j in gate.not_waited_for(f.read())]
+        checks, proof = (open(os.path.join(ROOT, ".github", "workflows", n), encoding="utf-8").read() for n in ("checks.yml", "release-proof.yml"))
+        reasons = (gate.self_test() + ["release_line: case %r" % (c,) for c in release_line.self_test()]
+                   + ["checks.yml: the last job does not wait for " + j for j in gate.not_waited_for(checks)]
+                   + ["release-proof.yml: does not run what a release leaves to it: " + j for j in gate.not_proven(proof)])
     elif args == ["jobs"]:
         needs = json.loads(os.environ["RESULTS"])
         results = {job: v["result"] for job, v in needs.items()}
         for job, result in sorted(results.items()):
             print("%s: %s" % (job, result))
-        reasons = gate.refused(results, needs.get("changes", {}).get("outputs", {}), os.environ.get("RELEASE") == "true")
+        release = os.environ.get("RELEASE") == "true"
+        reasons = gate.refused(results, needs.get("changes", {}).get("outputs", {}), release)
+        if release:
+            reasons += gate.other_files((tree("HEAD"), tree("HEAD^2")))
+    elif args == ["same-files"]:
+        reasons = gate.other_files((tree("HEAD"), tree("HEAD^2")))
     elif len(args) == 2 and args[0] == "tested":
         reasons = tested(args[1])
+    elif len(args) == 3 and args[0] == "released":
+        print(released(args[1], args[2]))
+        return 0
+    elif len(args) == 2 and args[0] == "newest":
+        print("true" if release_line.is_newest(args[1], sys.stdin.read().split()) else "false")
+        return 0
     elif len(args) == 2 and args[0] == "before":
         tag = release_line.before(args[1], sys.stdin.read().split())
         if tag is None:

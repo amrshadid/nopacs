@@ -1,9 +1,11 @@
 name: Checks
 
-# Every pull request into develop or main, and every push to develop (each the
-# merge of a pull request: develop's own record, and the run that saves the Go
-# caches the pull requests restore, since a pull request's caches serve only
-# itself). A change of documentation only runs the documentation checks and
+# Every pull request into develop or main, and develop itself by night
+# (night.yml starts it by hand there), when it also runs the load tests, the
+# fuzzing and the speed, which hold no release, and saves the Go caches the
+# pull requests restore, since a pull request's caches serve only itself. A
+# push to develop starts nothing: with a pull request into main open, it
+# would test the same commit twice. A change of documentation only runs the documentation checks and
 # skips the Go suite (.github/actions/changes). A pull request into develop
 # runs the fast lane: the static checks, the race tests of the packages its
 # change can affect, and the jobs of the areas it touches; every other run
@@ -16,8 +18,6 @@ on:
   pull_request:
     branches: [develop, main, 'release/[0-9]+.[0-9]+']
     types: [opened, synchronize, reopened]
-  push:
-    branches: [develop]
   # By hand on any branch: the whole suite, whatever changed.
   workflow_dispatch:
 
@@ -25,8 +25,7 @@ permissions:
   contents: read
 
 # A new push to a pull request makes the run for the previous one worthless;
-# it is cancelled. A push to develop is never cancelled, so each merge saves
-# its caches and its record.
+# it is cancelled. A run by night or by hand never is.
 concurrency:
   group: checks-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -54,6 +53,7 @@ jobs:
     outputs:
       code: ${{ steps.kind.outputs.code }}
       full: ${{ steps.kind.outputs.full }}
+      release: ${{ steps.kind.outputs.release }}
       postgres: ${{ steps.kind.outputs.postgres }}
       s3: ${{ steps.kind.outputs.s3 }}
       contract: ${{ steps.kind.outputs.contract }}
@@ -208,14 +208,21 @@ jobs:
       # The race tests run in the race job, in shards: the whole tree takes
       # longer than this job's limit on one runner.
       #
-      # The steps below run on a full run only (a push to develop, a pull
+      # The steps below run on a full run only (develop by night, a pull
       # request into main): a pull request into develop gets the static
-      # checks above, and its merge runs the rest before any release.
+      # checks above, and the night runs the rest. They run on one Go: what
+      # an outside tool reads does not depend on the Go release.
 
-      # The registry at 1,000 tenants, once per run, without the race
-      # detector (the race and 32-bit steps skip it).
-      - name: The registry at 1,000 tenants
+      # The two that bound the server's memory while it receives a large file
+      # and many files: past it a server dies, so they hold a release, which
+      # the load tests below do not.
+      - name: Reception in bounded memory
         if: matrix.go == '1.27' && needs.changes.outputs.full == 'true'
+        run: make test-memory
+
+      # A thousand tenants, long lists, every seed of the pipeline's model.
+      - name: Load tests, by night
+        if: matrix.go == '1.27' && github.event_name == 'workflow_dispatch'
         run: make test-scale
 
       # The sealed-secret format checked against another implementation:
@@ -223,14 +230,14 @@ jobs:
       # with their hashes, so a changed file on the package index is refused
       # (.github/actions/python-tools).
       - name: Python tools
-        if: needs.changes.outputs.full == 'true'
+        if: matrix.go == '1.27' && needs.changes.outputs.full == 'true'
         id: python
         uses: ./.github/actions/python-tools
         with:
           requirements: scripts/requirements/check-seal.txt
 
       - name: Outside check, sealing against Python cryptography
-        if: needs.changes.outputs.full == 'true'
+        if: matrix.go == '1.27' && needs.changes.outputs.full == 'true'
         env:
           VENV_PYTHON: ${{ steps.python.outputs.python }}
         run: |
@@ -241,7 +248,7 @@ jobs:
       # tool: tables, rows, integrity and foreign key checks, and a dump
       # searched for the sample key's secret (absent) and hash (present).
       - name: Outside check, the SQLite master read by sqlite3
-        if: needs.changes.outputs.full == 'true'
+        if: matrix.go == '1.27' && needs.changes.outputs.full == 'true'
         run: |
           bash scripts/tools/apt-install.sh sqlite3
           make check-master-sqlite
@@ -250,18 +257,18 @@ jobs:
       # its bash completion script by bash -n. Neither needs more than the
       # runner has: the script uses only Python's standard library.
       - name: Outside check, command line JSON parsed by Python
-        if: needs.changes.outputs.full == 'true'
+        if: matrix.go == '1.27' && needs.changes.outputs.full == 'true'
         run: make check-json PYTHON=python3
 
       - name: Outside check, bash completion parsed by bash -n
-        if: needs.changes.outputs.full == 'true'
+        if: matrix.go == '1.27' && needs.changes.outputs.full == 'true'
         run: make check-completion
 
       # A tenant's SQLite database, created by the registry as the server
       # will, read back by the same tool: where its file is and its mode,
       # tables, rows, integrity, and the master's row and state change.
       - name: Outside check, a SQLite tenant read by sqlite3
-        if: needs.changes.outputs.full == 'true'
+        if: matrix.go == '1.27' && needs.changes.outputs.full == 'true'
         run: make check-tenant-sqlite
 
       # The interactive program, run as built under a pseudo-terminal by
@@ -270,13 +277,13 @@ jobs:
       # terminal checked to have been restored. Standard library only; Linux
       # and macOS, since Windows has no pty module.
       - name: Outside check, interactive program under a pseudo-terminal
-        if: needs.changes.outputs.full == 'true'
+        if: matrix.go == '1.27' && needs.changes.outputs.full == 'true'
         run: make check-tui PYTHON=python3
 
       # Each fuzz target for ten seconds, on one Go only: the inputs it finds
       # do not depend on the Go release, and the minutes are limited.
-      - name: Fuzzing, 10 seconds a target
-        if: matrix.go == '1.27' && needs.changes.outputs.full == 'true'
+      - name: Fuzzing, 10 seconds a target, by night
+        if: matrix.go == '1.27' && github.event_name == 'workflow_dispatch'
         run: make fuzz FUZZTIME=10s
 
   # The static builds, their sizes and the check that the Linux binary is
@@ -482,7 +489,8 @@ jobs:
       # million rows, read from the query plan. The test leaves itself out
       # under the race detector and on 32 bits, where it would measure them,
       # so it has a run of its own.
-      - name: Query plans at millions of rows
+      - name: Query plans at millions of rows, by night
+        if: github.event_name == 'workflow_dispatch'
         run: NOPACS_TEST_SCALE=1 go test -count=1 -v -run '^TestScalePipelinePlans$' ./internal/driver/postgres
 
       - name: Outside check, the Postgres master read by psql and pg_dump
@@ -621,14 +629,15 @@ jobs:
   # again to show that a tenant stops alone; the second operating system user
   # is made with sudo. NOPACS_PROVE_STRICT=1: nothing may be skipped here,
   # so a check that could not run fails the job instead of passing unseen.
-  # It runs on full runs only (a push to develop, a pull request into main):
+  # It runs on full runs only, a release's left out:
   # it takes about thirteen minutes and was the longest job of a pull
   # request's fast lane, while the reception proof and the race tests of the
   # changed packages still run there.
   proof:
     name: 'Proof: the installed binary, from outside'
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    # Not on a release, whose release proof runs the same target.
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true' && needs.changes.outputs.release != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -763,7 +772,8 @@ jobs:
   proof-reception:
     name: 'Proof: reception, from outside'
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reception == 'true'
+    # Not on a release, whose release proof runs the same target.
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reception == 'true' && needs.changes.outputs.release != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -824,7 +834,7 @@ jobs:
   bench:
     name: 'Speed: reception against the base'
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reception == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reception == 'true' && needs.changes.outputs.release != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -841,7 +851,9 @@ jobs:
 
       - name: Reception against the base
         env:
-          BASE: ${{ github.base_ref || 'develop' }}
+          # By night the base is the released code: develop against itself
+          # measures nothing.
+          BASE: ${{ github.base_ref || 'main' }}
         run: make bench-gate BENCH_BASE="origin/$BASE"
 
   # Windows for every pull request that changes code: paths, file locking and
@@ -1185,8 +1197,8 @@ jobs:
   #
   # On a pull request that publishes it has a name of its own: a check belongs
   # to a commit, and one commit can be the head of a pull request into develop
-  # (the fast lane) and of one into a maintenance branch, or be pushed to
-  # develop, and none of those may answer for the full run.
+  # (the fast lane) and of one into a maintenance branch, or of a night run,
+  # and none of those may answer for the full run.
   ci-passed:
     name: ${{ (github.event_name == 'pull_request' && github.base_ref != 'develop') && 'Release gate' || 'CI Passed' }}
     runs-on: ubuntu-latest
@@ -1216,6 +1228,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # On a release, the merge and its parents, to compare their files.
+          fetch-depth: 2
 
       # A skipped job passes only when the changes job said its area is
       # untouched (scripts/lib/nopacs_scripts/release_gate.py).

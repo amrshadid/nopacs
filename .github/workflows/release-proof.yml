@@ -179,6 +179,7 @@ jobs:
           requirements: ${{ steps.requirements.outputs.files }}
 
       - name: Tools
+        timeout-minutes: 15
         run: |
           bash scripts/tools/apt-install.sh dcmtk ffmpeg jq libopenjp2-tools rsync sqlite3
           /usr/bin/storescu --version | head -1
@@ -202,7 +203,7 @@ jobs:
           dir="$RUNNER_TEMP/dcm4che"
           mkdir -p "$dir"
           tarball="dcm4che-assembly-${DCM4CHE_VERSION}-bin.tar.gz"
-          curl -fsSL -o "$dir/$tarball" \
+          curl -fsSL --retry 5 --retry-all-errors --max-time 300 -o "$dir/$tarball" \
             "https://www.dcm4che.org/maven2/org/dcm4che/dcm4che-assembly/${DCM4CHE_VERSION}/${tarball}"
           echo "${DCM4CHE_SHA256}  $dir/$tarball" | sha256sum -c -
           tar -xzf "$dir/$tarball" -C "$dir"
@@ -278,8 +279,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The merge and its parents, to compare their files.
+          fetch-depth: 2
+
+      - name: What was proven is what the branch holds
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/check/release-gate.py same-files
 
       - name: The results
+        if: ${{ !cancelled() }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: proof-*
@@ -287,6 +295,7 @@ jobs:
           path: results
 
       - name: The report
+        if: ${{ !cancelled() }}
         env:
           COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           PROOFS: ${{ needs.proof.result }}

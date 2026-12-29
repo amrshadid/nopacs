@@ -1,0 +1,49 @@
+name: Night
+
+# develop, checked in full once a night when it moved since the last time: a
+# pull request into develop runs the fast lane, so a break on Windows, macOS or
+# 32 bits, and a test that fails now and then, shows here and not on the day of
+# a release. It starts the checks and the release proof on develop, as a person
+# would by hand, and so saves the Go caches the pull requests restore.
+#
+# GitHub reads a schedule only from the default branch, and gives it that
+# branch's commit, so the runs are started on develop by name.
+on:
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: night
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  start:
+    name: Start the full checks of develop
+    if: github.repository == 'amrshadid/nopacs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start what this commit has not had
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/develop" --jq .sha)
+          for workflow in checks.yml release-proof.yml; do
+            had=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=workflow_dispatch&head_sha=$sha" \
+              --jq '[.workflow_runs[] | select(.conclusion != "cancelled")] | length')
+            if [ "$had" != 0 ]; then
+              echo "$workflow has run on ${sha:0:12} already" | tee -a "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            gh workflow run "$workflow" --repo "$GITHUB_REPOSITORY" --ref develop
+            echo "$workflow started on ${sha:0:12}" | tee -a "$GITHUB_STEP_SUMMARY"
+          done

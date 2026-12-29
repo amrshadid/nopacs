@@ -103,7 +103,7 @@ VERSION ?=
 LDFLAGS := -s -w $(if $(VERSION),-X $(MODULE)/internal/version.Version=$(VERSION))
 
 .DEFAULT_GOAL := check
-.PHONY: check check-comments fmt vet lint vuln test test-scale bench-events build size check-seal fuzz check-fuzz-list
+.PHONY: check check-comments fmt vet lint vuln test test-memory test-scale bench-events build size check-seal fuzz check-fuzz-list
 
 check: check-comments fmt vet lint vuln test build size
 
@@ -271,6 +271,9 @@ test:
 # (NOPACS_TEST_ALL_SEEDS). Without the race detector, which these tests
 # skip: under it they measured the detector. -v so their numbers are in
 # the log.
+test-memory:
+	NOPACS_TEST_SCALE=1 $(GO) test -count=1 -v -timeout 10m -run '^(TestScaleLargeFileInBoundedMemory|TestScaleManyFilesKeepTheHeapFlat)$$' ./internal/receive
+
 test-scale:
 	NOPACS_TEST_SCALE=1 $(GO) test -count=1 -v -run '^TestScaleThousandTenants$$' ./internal/registry
 	NOPACS_TEST_SCALE=1 NOPACS_TEST_ALL_SEEDS=1 $(GO) test -count=1 -v -timeout 30m -run '^(TestScale|TestPipelineModelAllSeeds$$)' ./internal/driver/sqlite

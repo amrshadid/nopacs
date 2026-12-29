@@ -120,7 +120,7 @@ directly.
 
 The workflows in `.github/workflows` run the same gates on Linux with Go
 1.26 and 1.27, on Windows and on macOS, with Postgres 16 and 18 and two S3
-servers (Silo and RustFS). The branches require the checks' last job, which passes only when every other job passed or was skipped because the change leaves its area untouched (`scripts/check/release-gate.py`). On a pull request into `develop` it is named `CI Passed`; on one that publishes, into `main` or a maintenance branch, `Release gate`, and there no job may be skipped. They run in two lanes
+servers (Silo and RustFS). The branches require the checks' last job, which passes only when every other job passed or was skipped because the change leaves its area untouched (`scripts/check/release-gate.py`). On a pull request into `develop` it is named `CI Passed`; on one that publishes, into `main` or a maintenance branch, `Release gate`, and there only the two proofs the release proof runs itself, the speed comparison, and for a change to documentation alone the Go suite, are left out. They run in two lanes
 ([how a change gets in](../../CONTRIBUTING.md#how-a-change-gets-in)):
 
 - **A pull request into `develop`** runs the fast lane: the static checks and
@@ -135,13 +135,15 @@ servers (Silo and RustFS). The branches require the checks' last job, which pass
   waits for the full run. A change
   to documentation alone runs only `check-doc-links`, `check-docs` and
   `check-comments`.
-- **A push to `develop`** (each merged pull request), **a pull request into
+- **`develop` by night** (`night.yml`, when it moved), **a pull request into
   `main` or a maintenance branch** (`release/X.Y`), a run by hand, and a pull request that changes the module, the
   workflows, the Makefile or the shared test kit run everything: every
-  package, both Go releases, Windows, macOS, 32-bit, the proofs, fuzzing and
-  the scale test.
+  package, both Go releases, Windows, macOS, 32-bit and the proofs. The load
+  tests (`make test-scale`), fuzzing and the speed of reception run by night
+  and hold no release: they say how nopacs behaves at a size, not whether a
+  version is right. A push to `develop` starts nothing.
 
-A failure that only the full run finds lands on `develop`, where it is fixed
+A failure that only the full run finds shows on `develop` the next night, where it is fixed
 before other work. The release workflow publishes a merge only when `Release gate`
 and the release proof's last job, `The report`, passed on its pull request and
 the merge holds the same files, whatever the branch rules let through. `make test-postgres` and `make test-s3` run the
