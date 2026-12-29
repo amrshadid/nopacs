@@ -143,6 +143,15 @@ servers (Silo and RustFS). The branches require the checks' last job, which pass
   and hold no release: they say how nopacs behaves at a size, not whether a
   version is right. A push to `develop` starts nothing.
 
+The race tests and the Windows tests are dealt to machines that run side by
+side by `scripts/check/test-parts.py`. It cuts the longest packages by their
+tests, using the measured times in
+`scripts/lib/nopacs_scripts/test_times.json`. The times only decide which
+machine runs what: a new package or test runs without being listed. To see the
+split, run `go list ./... | python3 scripts/check/test-parts.py --of 12 --plan`.
+When one machine runs much longer than the others, put the seconds its log
+prints for each part into that file.
+
 A failure that only the full run finds shows on `develop` the next night, where it is fixed
 before other work. The release workflow publishes a merge only when `Release gate`
 and the release proof's last job, `The report`, passed on its pull request and

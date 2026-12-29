@@ -96,6 +96,10 @@ jobs:
       - name: The rules of the last job and of a release
         run: python3 scripts/check/release-gate.py --self-test
 
+      # A part of the tests no machine ran would say nothing.
+      - name: The tests are dealt whole
+        run: python3 scripts/check/test-parts.py --self-test
+
       - name: Links and anchors in README.md and docs/
         run: make check-doc-links PYTHON=python3
 
@@ -205,7 +209,7 @@ jobs:
       - name: Licenses of the linked modules
         run: make check-licenses PYTHON=python3
 
-      # The race tests run in the race job, in shards: the whole tree takes
+      # The race tests run in the race job, in parts: the whole tree takes
       # longer than this job's limit on one runner.
       #
       # The steps below run on a full run only (develop by night, a pull
@@ -291,29 +295,26 @@ jobs:
   # serve links the SQLite driver, each of the five targets compiles
   # modernc.org/sqlite's translation of SQLite, which took the Linux job past
   # its 15 minutes when the builds were its last steps.
-  # go test -race over the whole tree, split by package into eight shards that
-  # run side by side: on one runner it takes far longer than an hour. Each
-  # shard's packages are dealt by scripts/lib/sh/shard.sh, the longest ones
-  # apart, so a package added later lands in a shard without a change here.
+  # go test -race over the whole tree, dealt to twelve machines that run side
+  # by side: on one it takes over seven hours. scripts/check/test-parts.py
+  # deals the packages by their measured times and cuts the longest ones by
+  # their tests; a package or a test added later is run without a change here.
   # The newest Go only; the older Go builds and vets in the Linux job. A pull
-  # request into develop runs only the packages its change affects. A shard
+  # request into develop runs only the packages its change affects. A machine
   # tests two packages at a time, not one for each processor: defacing a head
   # takes every processor it finds, and beside three more packages it left
   # tests that wait for a reception, or for a tenant's database to open in its
-  # ten seconds, without the time to do it. The longest package, internal/api,
-  # took an hour on a slow machine and its own tests then waited past their
-  # databases' deadlines, so its tests are dealt by name to two machines that
-  # run nothing else (api-1, api-2).
+  # ten seconds, without the time to do it.
   race:
     name: Race tests ${{ matrix.shard }}
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, api-1, api-2]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -331,7 +332,7 @@ jobs:
       # affect (scripts/lib/sh/affected.sh: those with a changed file and
       # every package whose code or tests import one); a full run, every
       # package.
-      - name: go test -race, this shard's packages
+      - name: go test -race, this machine's part
         env:
           SHARD: ${{ matrix.shard }}
           FULL: ${{ needs.changes.outputs.full }}
@@ -342,28 +343,7 @@ jobs:
             all=$(scripts/lib/sh/affected.sh HEAD^1)
             [ "$all" = "./..." ] && all=$(go list ./...)
           fi
-          api=$(go list ./internal/api)
-          if [ "${SHARD#api-}" != "$SHARD" ]; then
-            if ! grep -qx "$api" <<< "$all"; then
-              echo "The change does not affect $api."
-              exit 0
-            fi
-            listed=$(go test -race -list . "$api")
-            names=$(grep -E '^(Test|Example|Fuzz)' <<< "$listed" | awk -v k="${SHARD#api-}" 'NR % 2 == k - 1' | paste -sd '|' -)
-            if [ -z "$names" ]; then
-              echo "No test of $api was listed, so none would run." >&2
-              exit 1
-            fi
-            go test -race -count=1 -timeout 80m -run "^($names)\$" "$api"
-            exit 0
-          fi
-          pkgs=$({ grep -vx "$api" <<< "$all" || true; } | scripts/lib/sh/shard.sh "$SHARD" 8)
-          if [ -z "$pkgs" ]; then
-            echo "No package of this shard is affected by the change."
-            exit 0
-          fi
-          echo "$pkgs"
-          go test -race -count=1 -p 2 -timeout 80m $pkgs
+          python3 scripts/check/test-parts.py --machine "$SHARD" --of 12 --times race -- -race -timeout 40m <<< "$all"
 
   builds:
     name: Builds - Go ${{ matrix.go }}
@@ -860,7 +840,7 @@ jobs:
   # timing differ there. The newest Go only; the older Go is tested on Linux.
   # The tests run about eleven times slower there than on a laptop (SQLite
   # syncs every commit to disk), so the tree is split by package into four
-  # shards that run side by side, dealt by scripts/lib/sh/shard.sh, as the
+  # parts that run side by side, dealt by scripts/check/test-parts.py, as the
   # race job does.
   windows:
     name: Windows - Go 1.27 ${{ matrix.shard }}/4
@@ -891,14 +871,13 @@ jobs:
         if: matrix.shard == 1
         run: go vet ./...
 
-      - name: go test, this shard's packages
+      - name: go test, this machine's part
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
         run: |
-          pkgs=$(go list ./... | scripts/lib/sh/shard.sh "$SHARD" 4)
-          echo "$pkgs"
-          go test -count=1 -timeout 50m $pkgs
+          all=$(go list ./...)
+          python scripts/check/test-parts.py --machine "$SHARD" --of 4 --times windows --at-once 4 -- -timeout 40m <<< "$all"
 
   # macOS on both kinds of machine a program is published for: a timing fault
   # once showed there first. GitHub is short of the Apple ones: over ten days
