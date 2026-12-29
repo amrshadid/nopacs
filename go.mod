@@ -10,7 +10,7 @@ require (
 	github.com/amrshadid/go-dicom v1.13.0
 	github.com/aws/aws-sdk-go-v2 v1.51.2
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.3
-	github.com/aws/smithy-go v1.32.0
+	github.com/aws/smithy-go v1.32.1
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/jackc/pgx/v5 v5.14.0
 	github.com/spf13/cobra v1.10.2
