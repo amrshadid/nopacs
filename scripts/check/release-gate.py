@@ -19,8 +19,8 @@
       made from COMMIT, "other" when from another
   git tag | release-gate.py before VERSION
       prints the tag of the newest stable release below VERSION
-  git tag | release-gate.py newest VERSION
-      prints whether VERSION is at least every stable release, true or false
+  git tag | release-gate.py names VERSION
+      prints the image's names that move to VERSION, one per line
 """
 
 import json
@@ -94,8 +94,9 @@ def main(args):
     elif len(args) == 3 and args[0] == "released":
         print(released(args[1], args[2]))
         return 0
-    elif len(args) == 2 and args[0] == "newest":
-        print("true" if release_line.is_newest(args[1], sys.stdin.read().split()) else "false")
+    elif len(args) == 2 and args[0] == "names":
+        for name in release_line.moving_names(args[1], sys.stdin.read().split()):
+            print(name)
         return 0
     elif len(args) == 2 and args[0] == "before":
         tag = release_line.before(args[1], sys.stdin.read().split())

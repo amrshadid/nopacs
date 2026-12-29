@@ -593,8 +593,8 @@ jobs:
   # major and latest too. A pre-release has none: a person who pulls latest, or
   # a minor line, never lands on a candidate. Each is set to the digest that
   # the version's own tag names, then read back. A run started again once the
-  # release is out builds nothing and still does this, and whether the version
-  # is the newest is asked here anew: by then a later one may be out.
+  # release is out builds nothing and still does this, and which names move is
+  # asked here anew: by then a later version may hold them.
   names:
     name: Point the image's short names at it
     needs: [decide, image, publish]
@@ -644,13 +644,11 @@ jobs:
             echo "::error::$IMAGE:$VERSION is $DIGEST, not the $BUILT this run built"
             exit 1
           fi
-          LATEST=$(git tag -l 'v*' | python3 scripts/check/release-gate.py newest "$VERSION")
-          names=("${VERSION%.*}")
-          [ "$LATEST" = true ] && names+=("${VERSION%%.*}" latest)
+          moving=$(git tag -l 'v*' | python3 scripts/check/release-gate.py names "$VERSION")
           images=("$IMAGE")
           [ -n "$DOCKERHUB_TOKEN" ] && images+=("$DOCKERHUB_IMAGE")
           for image in "${images[@]}"; do
-            for name in "${names[@]}"; do
+            for name in $moving; do
               docker buildx imagetools create --tag "$image:$name" "$image@$DIGEST"
               got=$(docker buildx imagetools inspect "$image:$name" --format '{{ .Manifest.Digest }}')
               if [ "$got" != "$DIGEST" ]; then
