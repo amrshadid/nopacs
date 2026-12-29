@@ -4,6 +4,7 @@ package receive
 
 import (
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -147,14 +148,23 @@ func TestPixelFillIsFrameByFrame(t *testing.T) {
 	en := pixelTestEngine(t, rule)
 	for _, rle := range []bool{false, true} {
 		path := cine(t, rows, cols, frames, rle)
-		runtime.GC()
-		var base runtime.MemStats
-		runtime.ReadMemStats(&base)
-		stop := testkit.HeapPeak()
-		dir := t.TempDir()
-		w := deidentifyFile(t, en, path, dir)
-		peak := stop()
-		grew := float64(peak) - float64(base.HeapAlloc)
+		// An object made while the collector marks counts as live, and on a
+		// loaded runner a mark lasts through many frames (16.6 MiB on
+		// Windows against 2 on a quiet machine). That only adds to what the
+		// fill holds, so the least of a few tries is the fill's own; an
+		// image held whole would show in each.
+		var dir string
+		var w *engine.PixelWork
+		grew := math.Inf(1)
+		for range 3 {
+			runtime.GC()
+			var base runtime.MemStats
+			runtime.ReadMemStats(&base)
+			dir = t.TempDir()
+			stop := testkit.HeapPeak()
+			w = deidentifyFile(t, en, path, dir)
+			grew = min(grew, float64(stop())-float64(base.HeapAlloc))
+		}
 		t.Logf("rle %v: %d frames, %d MiB decoded, decoded %v; the live heap grew by %.1f MiB", rle, w.Frames, w.DecodedBytes>>20, w.Decoded, grew/(1<<20))
 		if w.Frames != frames || w.Decoded {
 			t.Errorf("pixel work %+v", w)
