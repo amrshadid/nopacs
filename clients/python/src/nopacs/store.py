@@ -5,12 +5,13 @@ import http.client
 import json
 import logging
 import os
+import re
 import secrets
 import time
 import urllib.parse
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import Optional, Union
 
@@ -32,6 +33,12 @@ _MAX_WAIT = 120.0
 # The account of up to 500 instances is a few hundred KiB; a longer answer is not read further.
 _MAX_ANSWER = 4 << 20
 _BLOCK = 1 << 20
+# The Date header counts whole seconds, so the server's clock read from it may be this much early or late.
+_DATE_PRECISION = timedelta(seconds=2)
+# Taken off this machine's clock when no answer said the server's, for a clock that runs fast.
+_CLOCK_MARGIN = timedelta(seconds=60)
+# The instance's Retrieve URL (PS3.18 10.5.3) is where the answer names its study.
+_STUDY_URL = re.compile(r"/studies/([0-9.]{1,64})/series/")
 
 _log = logging.getLogger("nopacs")
 
@@ -124,6 +131,14 @@ class StoreResult:
     requests: int = 0
     #: Files sent that the server's account does not list, neither stored nor refused (an answer with no account lists none); check them before sending them again.
     unlisted: int = 0
+    #: The tenant stored into; set by the store.
+    tenant: str = ""
+    #: The id (not the secret) of the key that stored, by which follow_store finds its receptions.
+    key_id: str = ""
+    #: A moment, on the server's clock, no later than the first file's arrival.
+    since: Optional[datetime] = None
+    #: The Study Instance UIDs of the stored instances, as the answer's Retrieve URLs name them; none from a receiver that de-identifies, which gives no URL.
+    study_instance_uids: list = field(default_factory=list)
 
     @property
     def stored_count(self) -> int:
@@ -134,6 +149,80 @@ class StoreResult:
     def refused_count(self) -> int:
         """How many instances the server refused."""
         return len(self.refused)
+
+    def to_dict(self) -> dict:
+        """The result as plain data for ``json.dumps``, to follow later, from another process if need be.
+
+        The names are those the TypeScript client's result is written with by
+        ``JSON.stringify``, so either client can follow what the other saved.
+        ``since`` is an ISO 8601 time in UTC, cut to milliseconds (never later
+        than the moment held). It holds no secret: ``keyId`` is the key's id.
+        """
+        since = None
+        if self.since is not None:
+            since = self.since.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        return {
+            "stored": [
+                {
+                    "sopClassUid": s.sop_class_uid,
+                    "sopInstanceUid": s.sop_instance_uid,
+                    "warningReason": s.warning_reason,
+                    "warning": s.warning,
+                }
+                for s in self.stored
+            ],
+            "refused": [
+                {
+                    "sopClassUid": r.sop_class_uid,
+                    "sopInstanceUid": r.sop_instance_uid,
+                    "reason": r.reason,
+                    "reasonText": r.reason_text,
+                }
+                for r in self.refused
+            ],
+            "requests": self.requests,
+            "unlisted": self.unlisted,
+            "tenant": self.tenant,
+            "keyId": self.key_id,
+            "since": since,
+            "studyInstanceUids": list(self.study_instance_uids),
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping) -> "StoreResult":
+        """Read back a result saved by ``to_dict``, or by the TypeScript client with ``JSON.stringify``.
+
+        What a follow needs is ``tenant``, ``keyId``, ``since``,
+        ``studyInstanceUids``, ``unlisted`` and each stored instance's
+        ``sopInstanceUid``; anything else absent is left at its empty value.
+
+        Raises:
+            ValueError: the data is not of that shape.
+        """
+        try:
+            since = data.get("since")
+            if since is not None:
+                since = datetime.fromisoformat(since.replace("Z", "+00:00"))
+                if since.tzinfo is None:
+                    since = since.replace(tzinfo=timezone.utc)
+            return cls(
+                stored=[
+                    StoredInstance(s.get("sopClassUid", ""), s["sopInstanceUid"], s.get("warningReason", 0))
+                    for s in data.get("stored") or []
+                ],
+                refused=[
+                    RefusedInstance(r.get("sopClassUid", ""), r.get("sopInstanceUid", ""), r.get("reason", 0))
+                    for r in data.get("refused") or []
+                ],
+                requests=data.get("requests", 0),
+                unlisted=data.get("unlisted", 0),
+                tenant=data.get("tenant") or "",
+                key_id=data.get("keyId") or "",
+                since=since,
+                study_instance_uids=list(data.get("studyInstanceUids") or []),
+            )
+        except (AttributeError, KeyError, TypeError, ValueError) as err:
+            raise ValueError(f"not a saved store result: {type(err).__name__}: {err}") from None
 
 
 def _size(item) -> int:
@@ -201,13 +290,21 @@ def _retry_after(value: Optional[str]) -> Optional[float]:
     value = value.strip()
     if value.isdigit():
         return float(int(value))
+    when = _http_date(value)
+    if when is None:
+        return None
+    return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+
+
+def _http_date(value: Optional[str]) -> Optional[datetime]:
+    """Read an HTTP date (RFC 9110 5.6.7); None when it is none."""
+    if value is None:
+        return None
     try:
-        when = parsedate_to_datetime(value)
+        when = parsedate_to_datetime(value.strip())
     except (TypeError, ValueError):
         return None
-    if when.tzinfo is None:
-        when = when.replace(tzinfo=timezone.utc)
-    return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+    return when if when.tzinfo is not None else when.replace(tzinfo=timezone.utc)
 
 
 _CODES = {
@@ -280,19 +377,22 @@ def _number(item: dict, tag: str) -> int:
 
 
 def _account(body: bytes) -> Optional[tuple]:
-    """Read the server's application/dicom+json account: (stored, refused), or None when the body is not one."""
+    """Read the server's application/dicom+json account: (stored, refused, studies), or None when the body is not one."""
     try:
         answer = json.loads(body)
     except ValueError:
         return None
     if not isinstance(answer, dict) or not ({"00081199", "00081198"} & answer.keys()):
         return None
-    stored, refused = [], []
+    stored, refused, studies = [], [], []
     for item in (answer.get("00081199") or {}).get("Value") or []:
         stored.append(StoredInstance(_text(item, "00081150"), _text(item, "00081155"), _number(item, "00081196")))
+        study = _STUDY_URL.search(_text(item, "00081190"))
+        if study:
+            studies.append(study.group(1))
     for item in (answer.get("00081198") or {}).get("Value") or []:
         refused.append(RefusedInstance(_text(item, "00081150"), _text(item, "00081155"), _number(item, "00081197")))
-    return stored, refused
+    return stored, refused, studies
 
 
 def _post(target: HttpTarget, path: str, boundary: str, batch: list) -> tuple:
@@ -347,8 +447,12 @@ def store(
     if target.key is None:
         raise Error(grpc.StatusCode.UNAUTHENTICATED, "this client was made without a key: only health() can be called")
     path = "/tenants/" + urllib.parse.quote(tenant, safe="") + "/dicom-web/studies"
-    result = StoreResult()
+    key_id = re.match(r"nopacs_([^_]+)_", str(target.key))
+    result = StoreResult(tenant=tenant, key_id=key_id.group(1) if key_id else "")
     warned = False
+    began = datetime.now(timezone.utc)
+    # How far the server's clock is ahead of this one, from the first answer that carried a Date.
+    ahead: Optional[timedelta] = None
     for batch in _batches(files, max_parts, max_bytes):
         waits = 0
         while True:
@@ -358,6 +462,10 @@ def store(
             except OSError as err:
                 raise Error(grpc.StatusCode.UNAVAILABLE, f"the files could not be stored: {type(err).__name__}") from None
             request_id = response.getheader("Nopacs-Request-Id") or ""
+            if ahead is None:
+                date = _http_date(response.getheader("Date"))
+                ahead = None if date is None else date - datetime.now(timezone.utc)
+            result.since = began + (-_CLOCK_MARGIN if ahead is None else ahead - _DATE_PRECISION)
             if status == 503:
                 # A disk below its reserve stays so until someone frees space: waiting only hides the reason.
                 full = _full_reason(response.getheader(REFUSAL_REASON_HEADER), data)
@@ -392,6 +500,7 @@ def store(
                 continue
             raise _refusal(status, request_id, data)
         result.stored.extend(account[0])
+        result.study_instance_uids = list(dict.fromkeys(result.study_instance_uids + account[2]))
         result.refused.extend(account[1])
         result.unlisted += max(0, len(batch) - len(account[0]) - len(account[1]))
     return result

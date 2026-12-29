@@ -79,10 +79,14 @@ func (s statusScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return s, nil
 	case eventSeenMsg:
 		s.cursor = msg.cursor
-		follow := followEvents(c, s.id, s.tenant, s.cursor)
 		if c.paused {
-			return s, follow
+			// Paused, the screen asks nothing of the server, the stream
+			// included: its timer follows on from this cursor once the
+			// pause ends, and reads nothing before.
+			s.following = false
+			return s, tickAfter(c, s.id, followAgainAfter)
 		}
+		follow := followEvents(c, s.id, s.tenant, s.cursor)
 		var now bool
 		var wait tea.Cmd
 		s.gate, now, wait = s.gate.arrive(c, s.id, s.loading)
@@ -111,6 +115,9 @@ func (s statusScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	case tickMsg:
 		if s.following || s.cursor == "" {
 			return s, nil
+		}
+		if c.paused {
+			return s, tickAfter(c, s.id, followAgainAfter)
 		}
 		s.following = true
 		return s, followEvents(c, s.id, s.tenant, s.cursor)

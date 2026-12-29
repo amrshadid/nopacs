@@ -879,7 +879,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_grants`.
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--installation` | bool |  | the installation itself the role acts on, not a tenant |
-| `--role` | string |  | the role to give: reader, writer, operator or admin; what each allows is in nopacs help roles (required) |
+| `--role` | string |  | the role to give: reader, writer, operator, admin or uploader (on a tenant only); what each allows is in nopacs help roles (required) |
 | `--tenant` | string |  | the tenant the role acts on |
 
 #### `nopacs grant unset`
@@ -1236,7 +1236,7 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers a secret);
 | `--network` | stringArray |  | a network the key may be used from, such as 10.0.0.0/8 or 192.0.2.7; give it once per network (default: every network) |
 | `--no-expiry` | bool |  | make a key that never expires (admin on the installation only) |
 | `--out` | string |  | save the key in this new file, readable only by you, instead of printing it; a file already there is refused |
-| `--role` | stringArray |  | a role the key is made with: reader, writer, operator or admin (what each allows: nopacs help roles); repeat for more grants |
+| `--role` | stringArray |  | a role the key is made with: reader, writer, operator, admin or uploader (what each allows: nopacs help roles); repeat for more grants |
 | `--tenant` | stringArray |  | the tenant of the --role at the same place (default: the selected context's tenant for every role) |
 
 #### `nopacs key extend`
@@ -1615,9 +1615,13 @@ Usage: `nopacs patient`
 
 Show one patient with its studies, instances and size
 
-Usage: `nopacs patient show <tenant> <patient|id>`
+Usage: `nopacs patient show <tenant> <patient|id> | show <tenant> --ids ID,... [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): the tool `show_record`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--ids` | stringSlice |  | show the patients of these stable ids (pat_...), comma-separated, at most 100 |
 
 ### `nopacs profile`
 
@@ -1772,7 +1776,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `read_profiles`.
 
 Run a profile over sample files and show what it would do, storing nothing
 
-Usage: `nopacs profile try (<tenant> (--profile NAME[@VERSION] | --document FILE|-) [FILE|DIR ...] [--record ID ...] | --local --document FILE|- FILE|DIR ...) [--show-values] [flags]`
+Usage: `nopacs profile try (<tenant> (--profile NAME[@VERSION] | --document FILE|-) [FILE|DIR ...] [--record ID ...] | --local --document FILE|- [--lookup TABLE=FILE ...] [--template-file FILE] [--out DIR] FILE|DIR ...) [--show-values] [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
 
@@ -1784,6 +1788,8 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this comp
 | `--document` | string |  | an unsaved document to run, its file, or - to read it from standard input |
 | `--fail-on-held` | bool |  | exit 5 when any file would be held or is undecided, or no receiver could name the profile |
 | `--local` | bool |  | run the engine and the check in this command, with no server: every argument is a file or directory, the profile a --document or a version's export |
+| `--lookup` | stringArray |  | with --local, the codes of a lookup table, TABLE=FILE, a CSV of value and code as a lookup import reads; repeat for more tables |
+| `--out` | string |  | with --local, write each file that passes the check after, de-identified, into DIR as study/series/instance.dcm named by the new UIDs; a file not written exits 5 |
 | `--profile` | string |  | the stored version to run, NAME or NAME@VERSION (the latest without @) |
 | `--receiver` | string |  | one of the tenant's receivers: the sent files are tried as arriving at it, its receiving checks and labels included; without it the verdict is de-identification's alone |
 | `--record` | stringArray |  | the id of a quarantine record whose held file to try; repeat for more (refused to a masked key) |
@@ -3417,9 +3423,13 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_study_links`.
 
 Show one study with its UID, series, instances and size
 
-Usage: `nopacs study show <tenant> <patient>/<study>|<id>`
+Usage: `nopacs study show <tenant> <patient>/<study>|<id> | show <tenant> --ids ID,... [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): the tool `show_record`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--ids` | stringSlice |  | show the studies of these stable ids (stu_...), comma-separated, at most 100 |
 
 ### `nopacs tenant`
 

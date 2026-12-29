@@ -106,10 +106,12 @@ func errorInfoChecked(t testing.TB) func(connect.ClientFunc) connect.ClientFunc 
 		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
 			s, err := next(ctx, spec)
 			if err != nil {
-				checkErrorInfo(t, spec.Procedure, err)
+				if !ownEnd(ctx, err) {
+					checkErrorInfo(t, spec.Procedure, err)
+				}
 				return s, err
 			}
-			return checkedStream{ClientStream: s, t: t, procedure: spec.Procedure}, nil
+			return checkedStream{ClientStream: s, ctx: ctx, t: t, procedure: spec.Procedure}, nil
 		}
 	}
 }
@@ -117,6 +119,7 @@ func errorInfoChecked(t testing.TB) func(connect.ClientFunc) connect.ClientFunc 
 // checkedStream checks the error a stream's Receive returns.
 type checkedStream struct {
 	connect.ClientStream
+	ctx       context.Context
 	t         testing.TB
 	procedure string
 }
@@ -125,10 +128,24 @@ type checkedStream struct {
 // stream's clean end.
 func (s checkedStream) Receive(msg any) error {
 	err := s.ClientStream.Receive(msg)
-	if err != nil && !errors.Is(err, io.EOF) {
+	if err != nil && !errors.Is(err, io.EOF) && !ownEnd(s.ctx, err) {
 		checkErrorInfo(s.t, s.procedure, err)
 	}
 	return err
+}
+
+// ownEnd reports whether err is the client's own end of its call: its
+// context canceled or past its deadline, answered with that code. Connect
+// marks such an error remote too, as the outcome of the call, though no
+// server sent it, so the remote mark alone does not tell them apart.
+func ownEnd(ctx context.Context, err error) bool {
+	switch code := connect.CodeOf(err); {
+	case errors.Is(ctx.Err(), context.Canceled):
+		return code == connect.CodeCanceled
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return code == connect.CodeDeadlineExceeded
+	}
+	return false
 }
 
 // checkErrorInfo fails t unless err, when it is an answer of the server,

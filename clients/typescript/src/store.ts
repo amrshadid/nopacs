@@ -27,6 +27,10 @@ const MAX_WAIT_MS = 120_000;
 // The account of up to 500 instances is a few hundred KiB; a longer answer is not read further.
 const MAX_ANSWER = 4 * 1024 * 1024;
 const BLOCK = 1024 * 1024;
+// The Date header counts whole seconds, so the server's clock read from it may be this much early or late.
+const DATE_PRECISION_MS = 2_000;
+// Taken off this machine's clock when no answer said the server's, for a clock that runs fast.
+const CLOCK_MARGIN_MS = 60_000;
 
 /** A file to store: the path of a Part 10 file, or its bytes held in memory. */
 export type StoreFile = string | Uint8Array;
@@ -63,6 +67,17 @@ export interface StoreResult {
    * them again.
    */
   unlisted: number;
+  /** The tenant stored into; set by {@link store}. */
+  tenant?: string;
+  /** The id (not the secret) of the key that stored, by which {@link followStore} finds its receptions. */
+  keyId?: string;
+  /** A moment, on the server's clock, no later than the first file's arrival. */
+  since?: Date;
+  /**
+   * The Study Instance UIDs of the stored instances, as the answer's Retrieve
+   * URLs name them; none from a receiver that de-identifies, which gives no URL.
+   */
+  studyInstanceUids?: string[];
 }
 
 /**
@@ -365,7 +380,7 @@ const number = (item: Item, tag: string): number => {
 };
 
 /** Reads the server's application/dicom+json account; undefined when the body is not one. */
-function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInstance[] } | undefined {
+function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInstance[]; studies: string[] } | undefined {
   let answer: Record<string, { Value?: Item[] } | undefined>;
   try {
     answer = JSON.parse(body.toString("utf8")) as typeof answer;
@@ -373,7 +388,11 @@ function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInst
     return undefined;
   }
   if (answer === null || typeof answer !== "object" || !("00081199" in answer || "00081198" in answer)) return undefined;
+  const studies: string[] = [];
   const stored = (answer["00081199"]?.Value ?? []).map((item): StoredInstance => {
+    // The instance's Retrieve URL (PS3.18 10.5.3) is where the answer names its study.
+    const study = /\/studies\/([0-9.]{1,64})\/series\//.exec(text(item, "00081190"))?.[1];
+    if (study) studies.push(study);
     const warningReason = number(item, "00081196");
     return {
       sopClassUid: text(item, "00081150"),
@@ -386,7 +405,7 @@ function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInst
     const reason = number(item, "00081197");
     return { sopClassUid: text(item, "00081150"), sopInstanceUid: text(item, "00081155"), reason, reasonText: failureWords(reason) };
   });
-  return { stored, refused };
+  return { stored, refused, studies };
 }
 
 /**
@@ -440,7 +459,18 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
     signal: options.signal,
   };
   const url = new URL(`/tenants/${encodeURIComponent(options.tenant)}/dicom-web/studies`, conn.baseUrl);
-  const result: StoreResult = { stored: [], refused: [], requests: 0, unlisted: 0 };
+  const result: StoreResult = {
+    stored: [],
+    refused: [],
+    requests: 0,
+    unlisted: 0,
+    tenant: options.tenant,
+    keyId: /^nopacs_([^_]+)_/.exec(conn.key)?.[1],
+  };
+  const studies = new Set<string>();
+  const began = Date.now();
+  // How far the server's clock is ahead of this one, from the first answer that carried a Date.
+  let ahead: number | undefined;
   let warned = false;
   for await (const batch of batches(options.files, maxParts, maxBytes)) {
     let waits = 0;
@@ -454,6 +484,9 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
         if (options.signal?.aborted) throw NopacsError.wrap(err);
         throw new NopacsError(Code.Unavailable, `the files could not be stored: ${err instanceof Error ? err.name : "error"}`, "", { cause: err });
       }
+      const date = Date.parse(answer.headers.date ?? "");
+      if (ahead === undefined && !Number.isNaN(date)) ahead = date - Date.now();
+      result.since = new Date(began + (ahead === undefined ? -CLOCK_MARGIN_MS : ahead - DATE_PRECISION_MS));
       if (answer.status !== 429 && answer.status !== 503) break;
       const requestId = String(answer.headers[REQUEST_ID_HEADER] ?? "");
       if (answer.status === 503) {
@@ -505,6 +538,8 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
       throw refusal(answer.status, requestId, answer.body);
     }
     result.stored.push(...read.stored);
+    for (const uid of read.studies) studies.add(uid);
+    result.studyInstanceUids = [...studies];
     result.refused.push(...read.refused);
     result.unlisted += Math.max(0, batch.length - read.stored.length - read.refused.length);
   }

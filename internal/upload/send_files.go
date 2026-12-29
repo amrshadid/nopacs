@@ -37,10 +37,13 @@ func (s *sender) open(f File, study int) (io.Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	info, err := fh.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() != f.Size {
-		_ = fh.Close()
-		return nil, &changedError{path: f.Path}
+	// An archive's entry was checked against the scan's as it was opened.
+	if file, ok := fh.(*os.File); ok {
+		info, err := file.Stat()
+		if err != nil || !info.Mode().IsRegular() || info.Size() != f.Size {
+			_ = fh.Close()
+			return nil, &changedError{path: f.Path}
+		}
 	}
 	return &partFile{f: fh, path: f.Path, left: f.Size, s: s}, nil
 }
@@ -49,7 +52,7 @@ func (s *sender) open(f File, study int) (io.Reader, error) {
 // scan read, a file grown or cut since ending the request with a
 // changedError.
 type partFile struct {
-	f    *os.File
+	f    io.ReadCloser
 	path string
 	left int64
 	s    *sender
@@ -60,7 +63,7 @@ func (p *partFile) Read(b []byte) (int, error) {
 	if p.left <= 0 {
 		// The size the scan read is reached: one more byte means it grew.
 		var one [1]byte
-		if n, _ := p.f.Read(one[:]); n > 0 {
+		if n, err := p.f.Read(one[:]); n > 0 || errors.Is(err, errChanged) {
 			return 0, &changedError{path: p.path}
 		}
 		return 0, io.EOF
@@ -71,7 +74,7 @@ func (p *partFile) Read(b []byte) (int, error) {
 	n, err := p.f.Read(b)
 	p.left -= int64(n)
 	p.s.streamed.Add(int64(n))
-	if err == io.EOF && p.left > 0 {
+	if errors.Is(err, errChanged) || (err == io.EOF && p.left > 0) {
 		return n, &changedError{path: p.path}
 	}
 	if err == io.EOF {

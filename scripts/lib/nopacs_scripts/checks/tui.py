@@ -205,7 +205,7 @@ def choose(s, words, tab=False, timeout=5.0):
     nothing for that long means the selection is at an end of the menu, so
     the timeout is generous: a slow machine draws late, never in seconds.
     """
-    marker = "\u203a " + words
+    marker = "> " + words
 
     def pressed(key):
         before = s.screen.text()
@@ -277,11 +277,11 @@ def scenario_walk_by_arrows(binary, helper_path):
         s.press("\r")
         check(s.wait_for("t000"), "enter on home opens the selected place, the tenants")
         s.press("\r")
-        check(s.wait_for("Tenant t000") and s.wait_for("› catalog"), "enter opens the tenant, its catalog selected")
+        check(s.wait_for("Tenant t000") and s.wait_for("> catalog"), "enter opens the tenant, its catalog selected")
         s.press("\x1b[B")
-        check(s.wait_for("› nodes"), "down moves the selection to the next place")
+        check(s.wait_for("> nodes"), "down moves the selection to the next place")
         s.press("\x1b[A")
-        check(s.wait_for("› catalog"), "up moves it back")
+        check(s.wait_for("> catalog"), "up moves it back")
         s.press("\r")
         check(s.wait_for("Patients of t000") and s.wait_for("pat-a"), "enter opens the catalog")
         s.press("\r")

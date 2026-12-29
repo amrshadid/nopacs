@@ -39,6 +39,8 @@ func roleWord(n need) string {
 		return "operator"
 	case "ROLE_ADMIN":
 		return "admin"
+	case "ROLE_UPLOADER":
+		return "uploader"
 	}
 	return "a role"
 }

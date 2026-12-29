@@ -156,6 +156,57 @@ func testWatch(t *testing.T) {
 		f.waitAudit(t, "lab1", map[string]string{"stream": "ended", "events": "2"})
 	})
 
+	t.Run("a stream ended by its client's own deadline", func(t *testing.T) {
+		// A follower that sets a deadline on each stream and follows again
+		// from its cursor: the end of its deadline is the stream's normal end,
+		// answered so the client resumes and recorded done, never failed.
+		// The stream's ends in the tenant's log, and how many of them
+		// failed; the log's order does not matter.
+		endsOf := func() (all, failed int) {
+			for _, en := range f.tenantLog("lab1") {
+				if en.Details["stream"] == "ended" && en.Method == nopacsv1connect.MonitorServiceWatchProcedure {
+					all++
+					if en.Outcome != master.OutcomeDone {
+						failed++
+					}
+				}
+			}
+			return all, failed
+		}
+		allBefore, failedBefore := endsOf()
+		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		defer cancel()
+		s, err := f.as(f.lab1Reader).monitor.Watch(ctx, &v1.WatchRequest{Scope: tenantScope("lab1")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = s.Close() }()
+		if first, err := s.Receive(); err != nil || first.GetKeepAlive() == nil {
+			t.Fatalf("the first message: %v (%v), want a keep-alive", first, err)
+		}
+		for {
+			if _, err = s.Receive(); err != nil {
+				break
+			}
+		}
+		if connect.CodeOf(err) != connect.CodeUnavailable && connect.CodeOf(err) != connect.CodeDeadlineExceeded {
+			t.Fatalf("the stream's end: %v, want unavailable (resume) or the client's own deadline", err)
+		}
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			if all, failed := endsOf(); all > allBefore {
+				if failed != failedBefore {
+					t.Fatalf("a stream ended by its client's deadline is recorded failed (%d failed ends, %d before)", failed, failedBefore)
+				}
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("no entry for the stream's end")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
+
 	t.Run("the event that says an arrival ended", func(t *testing.T) {
 		s, cancel, err := open(f.as(f.lab1Reader), &v1.WatchRequest{Scope: tenantScope("lab1"), Types: []v1.EventType{v1.EventType_EVENT_TYPE_STUDY_SETTLED}})
 		if err != nil {

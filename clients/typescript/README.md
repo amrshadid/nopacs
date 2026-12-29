@@ -21,9 +21,9 @@ compiled code to import):
 ```sh
 cd clients/typescript
 npm ci --ignore-scripts
-npm pack                                  # writes nopacs-1.0.0.tgz here
+npm pack                                  # writes nopacs-1.1.0.tgz here
 cd /path/to/your/project
-npm install /path/to/clients/typescript/nopacs-1.0.0.tgz
+npm install /path/to/clients/typescript/nopacs-1.1.0.tgz
 ```
 
 It needs Node 22 or later (the Connect package for Node does), or a browser.
@@ -246,6 +246,46 @@ guide shows the same lines.
     console.log(result.stored.length, "stored,", result.refused.length, "refused");
     for (const r of result.refused) console.log(r.sopInstanceUid, r.reasonText);
     ```
+  - `followStore(result, { client, timeoutMs?, signal?, receiver?, studyInstanceUids? })`
+    says what became of the files a `store` call sent: it follows their
+    receptions until each is `DONE` (archived), `QUARANTINED` or `FAILED`, and
+    resolves to `{ id, receiver, studyInstanceUid, step, received, archived,
+    duplicate, quarantined, reason, quarantineReasons }` for each, oldest first.
+    It reads only the receptions of the key that stored. For held files
+    `quarantineReasons` is `[{ reason, files }]`, a `QuarantineReason` and how
+    many files give it, and `reason` sums them up in one line
+    (`2 files held: DIFFERENT_FILE 1, PROFILE_REFUSED 1`); for a failed
+    reception `reason` is the server's words. After `timeoutMs` (15 minutes;
+    0 for no limit) it throws a `FollowTimeoutError`, a `NopacsError` with
+    `Code.DeadlineExceeded` that names the receptions still open and holds them
+    in `receptions`. A receiver that de-identifies names no study in its answer,
+    so every reception the key's files arrived in since the store began is
+    followed: give `studyInstanceUids` (as the files hold them) when another
+    store may run with the same key at the same time.
+
+    To follow later, from another process or after a restart, save the result
+    with `JSON.stringify` and give `followStore` what `JSON.parse` reads back
+    (`since` is then a string, which it accepts). A follow needs `tenant`,
+    `keyId`, `since`, `studyInstanceUids`, `unlisted` and each stored
+    instance's `sopInstanceUid`; none is a secret. The Python client reads the
+    same JSON (`nopacs.StoreResult.from_dict`).
+
+    Give each sending system its own key and its own receiver: files of one
+    study sent by two keys to one receiver can arrive in one reception, whose
+    counts hold both keys' files.
+
+    ```ts
+    writeFileSync("sent.json", JSON.stringify(result));
+    // later, with a client made again from the same key
+    await followStore(JSON.parse(readFileSync("sent.json", "utf8")), { client });
+    ```
+
+    ```ts
+    for (const r of await followStore(result, { client })) {
+      console.log(r.id, ReceptionStep[r.step], r.archived, "archived", r.quarantined, "quarantined", r.reason);
+      for (const q of r.quarantineReasons) console.log(QuarantineReason[q.reason], q.files);
+    }
+    ```
   - `fetchPackage(link, dest, { nodeOptions?, timeoutMs?, signal?, maxBytes?, pieceBytes? })`
     downloads a package (a tar of a patient, a study or a series) from the link
     `downloads.createPackage` made, in ranges, extracts it into `dest/files`
@@ -273,6 +313,12 @@ guide shows the same lines.
     secret's base64 bytes) and its timestamp (five minutes either way); it
     returns when the delivery is good and throws `WebhookVerificationError`
     when it is not. Pass the body exactly as received.
+- `thumbnail(clients, { tenant, id, type?, viewport?, nodeOptions?, timeoutMs?, signal? })`
+  fetches the DICOMweb thumbnail of a study (`stu_...`) or a series (`ser_...`)
+  by its stable id, as `{ bytes, type }`: JPEG unless `type` is `"image/png"`,
+  fitted into `viewport` (128 pixels when absent). It asks the catalog for the
+  UIDs, so it needs the reader role; a masked key gets `Code.PermissionDenied`.
+  Node only.
 - `makeLinks(clients, { baseUrl, tenant, patientLabel, studyLabel, seriesLabel, instanceId?, lifetimeSeconds? })`
   makes download links for one instance, or for every instance of a series: URLs any
   HTTP client fetches without a key, for a short time ([links](../../docs/use/links.md)).
@@ -289,8 +335,8 @@ its address and key, or the older `baseUrl` and `key`; a value given in the call
 wins. A client made with your own `transport` has no address, so give `baseUrl`.
 
 The entry `nopacs` imports no Node module, so a bundler can use it for a
-browser; `nopacs/node` is for Node. The browser entry has no `store`,
-`exportRows`, `download`, `downloadSeries`, `fetchPackage` or `clientFromEnv`:
+browser; `nopacs/node` is for Node. The browser entry has no `store`, `followStore`,
+`exportRows`, `download`, `downloadSeries`, `fetchPackage`, `thumbnail` or `clientFromEnv`:
 they need `node:*` modules (files, sockets, trailers). It does have
 `followEvents`, `retry` and `makeLinks`.
 

@@ -310,7 +310,9 @@ the XML an IHE ATNA audit record repository takes: a read of instances, a
 search, a retrieve, a job's transfer, a reception that ended, an import or
 export, a deletion, a correction, a worklist step, a change of keys, grants,
 networks or settings, a refusal, a use of the audit log, and the server's
-start and stop. Without `--out` it writes one message per line; `--out FILE`
+start and stop. A read that named a study or a series by its stable id names
+the study in its message as a read by labels does, from the labels the entry
+records beside the id. Without `--out` it writes one message per line; `--out FILE`
 writes the same lines to a new file as above, and `--split DIR` writes a file
 for each message (`0000000001.xml`, in a new or empty directory, each file readable
 by its owner alone). Each message names the sealed

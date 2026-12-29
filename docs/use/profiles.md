@@ -474,13 +474,80 @@ to see what no rule named.
 `nopacs profile try --local --document draft.json ./samples/` runs the same
 trial as `profile try` inside the command, with no server and no tenant: the
 engine and the check after run in the process, under keys made for the run and
-thrown away, every lookup `UNASSIGNED`, nothing sent and nothing written. The
+thrown away, every lookup `UNASSIGNED` unless `--lookup` gives its table's
+codes, pixel template rules reading `--template-file`, nothing sent and, without
+`--out`, nothing written. The
 document may be a version's export (`profile export`, or its `--json` answer,
 which names the version; one whose checksum this build does not reach is
-refused). Files are read one at a time, each up to 64 MiB, so a directory of
-any size can be tried; the verdict is de-identification's alone, with
+refused). Files are read one at a time, each up to 64 MiB, at most 4096 files
+under one directory; the verdict is de-identification's alone, with
 `receiver.header-limit` and `deid.pixel-limit` at their defaults. The answer
 and `--json` are those of a server's trial with no receiver.
+
+## De-identify before sending
+
+A site can de-identify on its own machine, before anything leaves it:
+
+```
+nopacs profile export lab1 research@3 --json > research-3.json
+nopacs profile try --local --document research-3.json \
+  --lookup subject=codes.csv --template-file devices.json \
+  --out ./deidentified ./study/
+```
+
+No server is contacted by the second command. Each file is de-identified by the
+same engine a server runs, checked after by the same separate read, and written
+only if it passes.
+
+**What is written, and where.** `--out DIR` gets
+`DIR/<study UID>/<series UID>/<SOP instance UID>.dcm`, named by the new UIDs of
+the written file, never by anything of the input's name or path, which may name
+a person. Directories are created for the owner only (mode 0700) and files 0600
+(on Windows, a file is readable by the current user alone); a directory that
+already exists keeps its own mode. Each file is written to a temporary name and
+then given its own, and an existing file is never replaced: two inputs of one
+instance give one output, the second reported. `DIR` may not be, or lie inside,
+a directory given to read, and no file given to read may lie under `DIR`: a
+later run would read what an earlier one wrote and write it again under new
+UIDs. An empty `--out` is refused.
+
+**What is not written.** A file that would be held (`held: <reason>`, as a
+receiver's quarantine says it), that needs a lookup code you did not give, or
+that cannot be read is not written. The report lists every file as `written` or
+`NOT written` with the reason, and the command exits 5 when any was not written.
+A file under a directory that does not begin as a DICOM file does is not used,
+and a link or another entry that is not a regular file is not followed or read;
+the report counts each, and neither changes the exit status. A run that is
+interrupted lists what it had written. The report names input files as you gave them, so treat
+it as identifying. `--json` gives the same as `files`, `written`, `notWritten`,
+`notDicomSkipped` and `notRegularSkipped`.
+
+**Lookup tables.** `--lookup TABLE=FILE` gives a table's codes, in the CSV
+`profile lookup import` reads (value, code, and for a Patient ID optionally its
+issuer), at most 10,000 entries a table. A value with no code is never given
+one here, even by a rule that would assign the next code on a server. An entry
+with a namespace applies to no file, since a namespace is a receiver's.
+
+**Pixels.** Pixel rules apply as on a server. A rule that fills by template
+reads the templates of `--template-file` (the file `deid template import`
+reads); an image no template or rule covers is held.
+
+**The keys are not the server's.** A local run makes keys of its own and throws
+them away; the installation's secrets are never brought to your machine. So the
+UIDs, hashed values (a hashed Patient ID among them) and shifted dates it writes
+differ from the ones the server would make for the same files, and from another
+local run's. Within one run they agree: give all of a patient's and a study's
+files in one run, or they arrive as different studies and, with a hashed or
+shifted value, as different patients. Lookup codes are yours and stay the same
+from run to run.
+
+**What the server would do differently.** No tenant base profile is stacked
+over the document, no rule conditioned on a receiver applies, and there are no
+archive labels: a file a rule writes `{label:...}` or `{@visit}` into is not
+written. What a server receives is de-identified again by its receiver's
+profile, and its naming rule reads the de-identified file: give the profile a
+rule that leaves a Patient ID (a lookup or a hash), since the basic profile
+empties it.
 
 ## Find a patient from its identifier, and fill lookup tables
 

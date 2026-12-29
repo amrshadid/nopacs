@@ -392,3 +392,57 @@ func roleDetail(r master.Role) string {
 	}
 	return string(r)
 }
+
+// testUploaderGrant guards the uploader role in the store: a grant of it on
+// a tenant is stored and read back whole, by key, by scope and as the key's
+// role there (RolesFor), with the role in its audit entry; a tenant's admin
+// gives it, as it gives reader, writer and operator; and it is replaced by
+// another role and back like any grant.
+func testUploaderGrant(e *env) {
+	lab := e.mustTenant("lab")
+	scope := master.TenantScope(lab.ID)
+	k, admin := e.mustKey(), e.mustKey()
+	e.mustGrant(admin.ID, scope, master.RoleAdmin)
+	entry := e.audit()
+	prev, err := e.s.SetGrant(e.ctx, master.Grant{KeyID: k.ID, Scope: scope, Role: master.RoleUploader}, entry,
+		master.ActingKey(admin.ID, scope, master.RoleAdmin, at(T0)))
+	e.ok("SetGrant of an uploader by a tenant's admin", err)
+	if prev != "" {
+		e.Errorf("SetGrant on no grant returned %q", prev)
+	}
+	byKey, _, err := e.s.GrantsByKey(e.ctx, k.ID, master.Page{Limit: 10})
+	e.ok("GrantsByKey", err)
+	want := master.Grant{KeyID: k.ID, Scope: scope, Role: master.RoleUploader, TenantName: "lab"}
+	if len(byKey) != 1 || byKey[0] != want {
+		e.Errorf("grants by key = %+v, want %+v", byKey, want)
+	}
+	byScope, _, err := e.s.GrantsByScope(e.ctx, scope, master.Page{Limit: 10})
+	e.ok("GrantsByScope", err)
+	found := false
+	for _, g := range byScope {
+		found = found || g == want
+	}
+	if !found {
+		e.Errorf("grants by scope = %+v, want %+v among them", byScope, want)
+	}
+	r, err := e.s.RolesFor(e.ctx, k.ID, "lab")
+	e.ok("RolesFor", err)
+	if r.Tenant != master.RoleUploader || r.Installation != "" || r.TenantID != lab.ID {
+		e.Errorf("RolesFor = %+v, want uploader on lab", r)
+	}
+	for _, a := range e.allAudit(master.AuditFilter{}) {
+		if a.ID == entry.ID && (a.Details["old_role"] != "none" || a.Details["new_role"] != "uploader") {
+			e.Errorf("the grant's audit details = %v, want old none, new uploader", a.Details)
+		}
+	}
+	prev, err = e.s.SetGrant(e.ctx, master.Grant{KeyID: k.ID, Scope: scope, Role: master.RoleReader}, e.audit(), master.LocalOperator())
+	e.ok("SetGrant of reader over uploader", err)
+	if prev != master.RoleUploader {
+		e.Errorf("replacing the uploader grant returned %q", prev)
+	}
+	prev, err = e.s.SetGrant(e.ctx, master.Grant{KeyID: k.ID, Scope: scope, Role: master.RoleUploader}, e.audit(), master.LocalOperator())
+	e.ok("SetGrant of uploader over reader", err)
+	if prev != master.RoleReader {
+		e.Errorf("replacing the reader grant returned %q", prev)
+	}
+}

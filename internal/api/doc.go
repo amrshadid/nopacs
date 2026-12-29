@@ -87,8 +87,10 @@
 // it streams: a download, a ReadFiles stream, and a DICOMweb request that
 // reads the storage. A DICOMweb request holds its read from its first read to
 // its last byte (holdRead), so a request that does not stream cannot pass the
-// bound by asking for what does not stream. A read past the bound is refused,
-// never queued, with fault.Exhausted: the installation's read.per-caller (16
+// bound by asking for what does not stream. A read past the bound is refused
+// with fault.Exhausted (a DICOMweb read first waits up to
+// checkedread.ReadWait for one to end, as a viewer asks for many frames at
+// once): the installation's read.per-caller (16
 // by default, checkedread.MaxOpenReads) for one caller and read.per-server
 // (256 by default, checkedread.MaxServerReads) for the server
 // (checkedread.Slots). Both are read live: a change applies to the next

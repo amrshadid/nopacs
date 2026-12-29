@@ -3,7 +3,12 @@
 package servecmd_test
 
 import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/binary"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -71,11 +76,10 @@ func cancelAfter(t *testing.T, s *stowSite, d time.Duration) {
 }
 
 // TestJobWatchOutlastsTheStreamDeadline guards "job watch" and "job create
-// --wait" on the real server, which ends every stream of the feed as
-// unavailable when its deadline passes: each follows the job for several
-// times that deadline, across the streams the server ends, until the job
-// ends, and says how it ended (exit 1, canceled) rather than the stream's
-// end.
+// --wait" on the real server, whose other calls end at a short default
+// deadline: each follows the job for several times that deadline until the
+// job ends, and says how it ended (exit 1, canceled) rather than the
+// stream's end.
 func TestJobWatchOutlastsTheStreamDeadline(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs a server process; left out under -short")
@@ -110,5 +114,77 @@ func TestJobWatchOutlastsTheStreamDeadline(t *testing.T) {
 	if took := time.Since(start); code != 1 || !strings.HasSuffix(errOut, " ended canceled\n") || took < follow ||
 		!strings.Contains(out, "queued") {
 		t.Fatalf("job create --wait over %s: exit %d after %s\nstdout:\n%s\nstderr:\n%s", follow, code, took, out, errOut)
+	}
+}
+
+// TestWatchWithNoDeadlineOutlastsTheDefault guards a watch of the event
+// feed whose client sends no deadline, on the real server: it is not ended
+// at the default deadline of other calls, as the contract of Watch says, so
+// a follower is not cut and logged as failed every time that deadline
+// passes. The stream is read for three times that deadline and must still
+// be open.
+func TestWatchWithNoDeadlineOutlastsTheDefault(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs a server process; left out under -short")
+	}
+	s := newSTOWSite(t, 1<<20, "--default-deadline", streamDeadline.String())
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	payload := []byte(`{"scope":{"installation":{}},"resume":true}`)
+	frame := append([]byte{0, 0, 0, 0, 0}, payload...)
+	binary.BigEndian.PutUint32(frame[1:5], uint32(len(payload))) //nolint:gosec // G115: a short constant body.
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://local/nopacs.v1.MonitorService/Watch", bytes.NewReader(frame))
+	req.Header.Set("Content-Type", "application/connect+json")
+	req.Header.Set("Connect-Protocol-Version", "1")
+	// A client of its own, with no Connect-Timeout-Ms and no timeout: the
+	// site's client sends a deadline with every call.
+	hc := socketClient(s.dataDir)
+	hc.Timeout = 0
+	res, err := hc.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("Watch: %d", res.StatusCode)
+	}
+	ended := make(chan string, 1)
+	keptAlive := make(chan struct{})
+	go func() {
+		rd := bufio.NewReader(res.Body)
+		for first := true; ; first = false {
+			var head [5]byte
+			if _, err := io.ReadFull(rd, head[:]); err != nil {
+				ended <- "read: " + err.Error()
+				return
+			}
+			msg := make([]byte, binary.BigEndian.Uint32(head[1:]))
+			if _, err := io.ReadFull(rd, msg); err != nil {
+				ended <- "read: " + err.Error()
+				return
+			}
+			if head[0]&2 != 0 {
+				ended <- "end of stream: " + string(msg)
+				return
+			}
+			if first && bytes.Contains(msg, []byte(`"keepAlive"`)) {
+				close(keptAlive)
+			}
+		}
+	}()
+	// The stream opens with a keep-alive, so a stream that hangs after its
+	// headers is not taken for one kept open.
+	select {
+	case why := <-ended:
+		t.Fatalf("a watch with no deadline ended before its first message: %s", why)
+	case <-keptAlive:
+	case <-time.After(30 * time.Second):
+		t.Fatal("no keep-alive opened the watch")
+	}
+	open := 3 * streamDeadline
+	select {
+	case why := <-ended:
+		t.Fatalf("a watch with no deadline ended before %s: %s", open, why)
+	case <-time.After(open):
 	}
 }

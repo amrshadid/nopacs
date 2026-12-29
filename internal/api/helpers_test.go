@@ -680,8 +680,27 @@ func (e *env) standIn(next connect.ServerFunc) connect.ServerFunc {
 		if msg != nil {
 			stream = &replay{ServerStream: stream, msg: msg}
 		}
-		return next(ctx, spec, stream)
+		return answered(next(ctx, spec, stream))
 	}
+}
+
+// answered is what the caller is sent for a handler's error, as the server's
+// path answers it: an error of the RPC library, a deadline or a cancellation
+// keep their code, and any other error is mapped by its fault kind
+// (codes.ToConnect). Without it a handler's fault reached the client as a
+// bare unknown, which the server never sends: a Watch ended by its caller's
+// deadline answered so on a slow machine, where the server ended it first.
+func answered(err error) error {
+	var ce *connect.Error
+	switch {
+	case err == nil, errors.As(err, &ce):
+		return err
+	case errors.Is(err, context.DeadlineExceeded):
+		return connect.NewError(connect.CodeDeadlineExceeded, "the request's deadline passed")
+	case errors.Is(err, context.Canceled):
+		return connect.NewError(connect.CodeCanceled, "the request was canceled")
+	}
+	return codes.ToConnect(err)
 }
 
 // caller is who a test client calls as: a presented key, the local

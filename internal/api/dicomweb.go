@@ -110,6 +110,9 @@ type webRequest struct {
 	// link is the one study the request may read when it came by a study
 	// link, nil for a request by a key (bindLink).
 	link *linkedStudy
+	// uri is what a request of the URI service asked beyond the resource
+	// it was read as (wadoURI), nil for a request of the DICOMweb services.
+	uri *uriAsked
 }
 
 // holdRead takes one of the caller's open reads for the rest of the
@@ -120,16 +123,32 @@ type webRequest struct {
 // from the key's that made it, under smaller bounds (checkedread.LinkBounds):
 // its holder is another person, who must not be able to stop the key's own
 // reads.
+//
+// A read past its bound waits a short while for one to end
+// (checkedread.ReadWait), since a viewer asks for a series' frames all at
+// once; one still refused is answered 429 with Retry-After (RFC 6585 4,
+// RFC 9110 10.2.3), so a viewer that retries learns when.
 func (x *webRequest) holdRead() error {
 	if x.release != nil {
 		return nil
 	}
-	take := func() (func(), error) { return x.c.reads.Take(ownerOf(x.d)) }
+	ctx, wait := x.r.Context(), checkedread.ReadWait
+	if x.c.seams.readWait != 0 {
+		wait = x.c.seams.readWait
+	}
+	take := func() (func(), error) {
+		return x.c.reads.TakeWaiting(ctx, ownerOf(x.d), wait)
+	}
 	if l, linked := x.d.Principal().StudyLink(); linked {
-		take = func() (func(), error) { return x.c.reads.TakeLink(l.ID, x.d.Principal().KeyID()) }
+		take = func() (func(), error) {
+			return x.c.reads.TakeLinkWaiting(ctx, l.ID, x.d.Principal().KeyID(), wait)
+		}
 	}
 	release, err := take()
 	if err != nil {
+		if fault.KindOf(err) == fault.Exhausted {
+			x.w.Header().Set("Retry-After", "1")
+		}
 		return err
 	}
 	x.release = release
@@ -138,22 +157,56 @@ func (x *webRequest) holdRead() error {
 
 // dicomweb is DICOMweb.
 func (c *core) dicomweb(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
-	d, err := c.decision(ctx, DICOMwebPattern)
+	_, facts := DICOMwebNeed(r)
+	return c.serveWeb(ctx, w, r, DICOMwebPattern, facts.Details, func(x *webRequest) error {
+		res, perr := dicomweb.ParseResource(r.PathValue("rest"))
+		if perr != nil {
+			return x.refuse(perr)
+		}
+		x.res = res
+		if err := x.bindLink(ctx); err != nil {
+			return x.fail(err)
+		}
+		switch res.Kind {
+		case dicomweb.Search:
+			return x.search(ctx)
+		case dicomweb.Retrieve:
+			return x.retrieve(ctx)
+		case dicomweb.Metadata:
+			return x.metadata(ctx)
+		case dicomweb.Frames:
+			return x.frames(ctx)
+		case dicomweb.BulkData:
+			return x.bulkData(ctx)
+		case dicomweb.Rendered, dicomweb.Thumbnail:
+			return x.pictures(ctx)
+		}
+		return x.refuse(&dicomweb.Error{Status: http.StatusNotFound, Message: "there is no such DICOMweb resource"})
+	})
+}
+
+// serveWeb opens the tenant of a DICOMweb read the check allowed under
+// method, with the audit details of its check, and has serve answer it
+// over a webRequest whose storages and open read are given back when it
+// returns. The DICOMweb services and the URI service start every request
+// here, so a read by either is held to the same tenant states, link headers
+// and bounds.
+func (c *core) serveWeb(ctx context.Context, w http.ResponseWriter, r *http.Request, method string, details map[string]string, serve func(*webRequest) error) error {
+	d, err := c.decision(ctx, method)
 	if err != nil {
 		return err
 	}
 	if _, linked := d.Principal().StudyLink(); linked {
 		linkHeaders(w.Header())
 	}
-	_, facts := DICOMwebNeed(r)
 	name := r.PathValue("tenant")
 	// Searches and retrievals only read (a store is the STOW route's), so a
 	// moved or fenced tenant serves them.
-	p, st, err := c.inTenant(readingOnly(ctx), d, name, facts.Details)
+	p, st, err := c.inTenant(readingOnly(ctx), d, name, details)
 	if err != nil {
 		return err
 	}
-	x := &webRequest{c: c, d: d, st: st, p: p, w: w, r: r, tenant: name, details: facts.Details, stores: c.newReadStores(p, name)}
+	x := &webRequest{c: c, d: d, st: st, p: p, w: w, r: r, tenant: name, details: details, stores: c.newReadStores(p, name)}
 	defer func() {
 		x.stores.Close()
 		if x.release != nil {
@@ -163,29 +216,7 @@ func (c *core) dicomweb(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	// A response is data for a program; a browser that guessed its type
 	// could run what a stored value holds.
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	res, perr := dicomweb.ParseResource(r.PathValue("rest"))
-	if perr != nil {
-		return x.refuse(perr)
-	}
-	x.res = res
-	if err := x.bindLink(ctx); err != nil {
-		return x.fail(err)
-	}
-	switch res.Kind {
-	case dicomweb.Search:
-		return x.search(ctx)
-	case dicomweb.Retrieve:
-		return x.retrieve(ctx)
-	case dicomweb.Metadata:
-		return x.metadata(ctx)
-	case dicomweb.Frames:
-		return x.frames(ctx)
-	case dicomweb.BulkData:
-		return x.bulkData(ctx)
-	case dicomweb.Rendered, dicomweb.Thumbnail:
-		return x.pictures(ctx)
-	}
-	return x.refuse(&dicomweb.Error{Status: http.StatusNotFound, Message: "there is no such DICOMweb resource"})
+	return serve(x)
 }
 
 // facts returns the audit facts of the request with more details added,

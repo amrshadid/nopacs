@@ -56,8 +56,12 @@ const rolesText = `Roles:
   writer    also store files (STOW-RS) and keep the worklist
   operator  also send, release or reject quarantined files, try profiles, retry receptions
   admin     also change configuration: storages, receivers, profiles, grants, holds, corrections
-A role includes the roles above it in this list. A key holds a role on one
-tenant, or on the installation, through a grant. A key made with no role can do
+  uploader  only upload (STOW-RS) into the receivers that list the key, read those
+            receivers and follow the receptions the key's own uploads made
+A role from reader to admin includes the roles above it in this list. The
+uploader role stands apart: it includes none of them, none includes it, and
+it is held on a tenant only. A key holds a role on one tenant, or on the
+installation, through a grant. A key made with no role can do
 nothing until a grant gives it one.`
 
 // connectingText is the help topic on reaching a server.

@@ -122,6 +122,10 @@ var textVRs = map[string]bool{
 	"PN": true, "SH": true, "ST": true, "TM": true, "UC": true, "UI": true, "UR": true, "UT": true,
 }
 
+// ValueAt returns the text of the element at path in ds, as a trial answers
+// it, and whether ds holds the element there.
+func ValueAt(ds *dataset.Dataset, path string) (string, bool) { return valueAt(ds, path) }
+
 // valueAt returns the text of the element at path (a record's path, such
 // as "00081115[0]/0020000E") in ds, its padding removed, and whether ds
 // holds the element there. A value that is not text, or not in memory, is

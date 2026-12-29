@@ -5,10 +5,12 @@
 [Documentation index](../README.md) · [The API: an overview](overview.md) · [Reading the archive](../use/reading.md) · [A reception, end to end](../use/receiving.md)
 
 Each tenant serves a DICOMweb (PS3.18) service under
-`https://host:port/tenants/<tenant>/dicom-web`, for viewers and tools that speak it.
+`https://host:port/tenants/<tenant>/dicom-web`, for viewers and tools that speak it,
+and the URI service (WADO-URI) at `https://host:port/tenants/<tenant>/wado`.
 It uses the same keys, roles and audit as the rest of the API: a key needs the **reader** role on the
 tenant to search and retrieve, and a **STOW-RS** receiver that lists the key (and the
-key must hold writer or more) to store.
+key must hold writer or more, or the uploader role, a key that can only upload:
+[security](../concepts/security.md#a-key-that-can-only-upload)) to store.
 
 | What | Request | Standard |
 |---|---|---|
@@ -19,6 +21,7 @@ key must hold writer or more) to store.
 | Rendered pictures | `.../rendered` of a study, a series, an instance, and `.../frames/<list>/rendered` | WADO-RS, PS3.18 10.4.1.1.3 |
 | Thumbnails | `.../thumbnail` of a study, a series, an instance, and `.../frames/<n>/thumbnail` | WADO-RS, PS3.18 10.4.1.1.6 |
 | Store | `POST .../studies` into a STOW-RS receiver | STOW-RS, PS3.18 10.5 |
+| One instance, or a picture of it, named by query parameters | `GET /tenants/<tenant>/wado?requestType=WADO&...` ([below](#wado-uri)) | WADO-URI, PS3.18 9 |
 
 Search answers come from the catalog, and the metadata from files kept beside each
 series; retrieved instances are sent as they are stored and compared with their SHA-256
@@ -58,7 +61,9 @@ for (const study of await res.json()) console.log(study["0020000D"].Value[0]);
 ```
 
 The same header works for retrieving (`GET .../studies/<uid>`) and, with a
-writer key a STOW-RS receiver lists, for storing. A search that matches nothing
+writer's or an uploader's key a STOW-RS receiver lists, for storing. An
+uploader's store answer has no Retrieve URL (0008,1190): it names each file
+stored by its SOP Instance UID, and still marks one already there. A search that matches nothing
 answers `200` with `[]`, never `204` (PS3.18, CP-2473).
 
 ## When a store is turned away
@@ -133,15 +138,28 @@ window, then color converted to RGB):
   patient's name, identifier, birth date and sex; the modality, study date,
   series and image numbers, window and slice; a masked key is refused it with
   `403`). A value not well formed is `400`.
+- **With no window**: a picture is drawn with the window the request names, or
+  else the image's own window or VOI LUT. A grayscale image of one frame that
+  has neither is drawn from its lowest value to its highest (after its
+  rescale; padding values left out), as dcmtk's `--min-max-window` and most
+  viewers show it; checked within one gray level of dcmtk and equal to
+  pydicom's values. An image of several frames with neither is drawn over the
+  range its stored bits can hold, so every frame has one scale: a CT of
+  12 bits stored in 16 then looks nearly flat gray, and a `window` parameter
+  draws it as wanted.
 - **Decoded frames**: a compressed frame asked as
   `multipart/related; type="application/octet-stream"; transfer-syntax=1.2.840.10008.1.2.1`
   (or with no transfer syntax) is sent decoded, its samples pixel after pixel, little
   endian. A frame asked in a compressed type it is not stored in (`image/jls`,
-  `image/jp2`, `image/dicom-rle`, ...) is decoded and encoded without loss in that
+  `image/jp2`, `image/jxl`, `image/dicom-rle`, ...) is decoded, if it is stored
+  compressed, and encoded without loss in that
   type's lossless syntax; it is encoded into a lossy syntax only when the request
   names it with `transfer-syntax` and the frame has not lost detail already. A frame
   that has (a JPEG frame asked as `image/jls`) is `406`, as is one no coder writes,
-  and one larger than `transcode.max-bytes` decoded is `413`.
+  and one larger than `transcode.max-bytes` decoded is `413`. JPEG XL is asked as
+  `multipart/related; type="image/jxl"`, with `transfer-syntax` naming JPEG XL
+  Lossless (`1.2.840.10008.1.2.4.110`) or JPEG XL (`1.2.840.10008.1.2.4.112`);
+  frames the server codes under either are coded without loss.
 - An instance without pixel data is `501` for its own rendered or thumbnail
   resource, as is a study or series with none. Float pixel data is `501`. Frames
   that are not byte ranges of the file (a deflated data set, 1-bit pixels), frames in
@@ -207,13 +225,59 @@ window, then color converted to RGB):
   them is as before. A key that is not masked is given every instance its grant
   allows.
 
+## WADO-URI
+
+Older viewers and tools ask for one instance by query parameters, the URI
+service of PS3.18 chapter 9, at the tenant's own address:
+
+```
+GET https://host:port/tenants/<tenant>/wado?requestType=WADO&studyUID=<uid>&seriesUID=<uid>&objectUID=<uid>&contentType=application/dicom
+```
+
+A study link answers it too, under the link's root with `/wado` in place of
+`/dicom-web`, or with its token as the bearer token at the address above; it
+reads its own study alone. The key is sent in the `Authorization` header as
+for every DICOMweb read. A key in the query string is never read (RFC 6750
+2.3), and the request is refused `401`.
+
+A request is answered by the same code as the WADO-RS read that asks the
+same, so the reader role, a masked key's rules, the open-read bounds, the
+bounds on pictures and conversions, the checksums and the audit are those of
+WADO-RS. The audit entry names the route `GET /tenants/{tenant}/wado` and the
+resource as WADO-RS names it. The request log never holds the query.
+
+| Parameter | What it does |
+|---|---|
+| `requestType=WADO`, `studyUID`, `seriesUID`, `objectUID` | Required. A missing or invalid one is `400`; an instance the tenant does not hold is `404` |
+| `contentType=application/dicom` | The instance. With `transferSyntax`, in that syntax; with none, in Explicit VR Little Endian, the default. An instance held in another syntax is converted without loss, as WADO-RS converts (`406` when it cannot be, as for a lossy syntax named). The answer's type is `application/dicom` with no parameter (PS3.18 9.1.3) |
+| `contentType=image/jpeg` or `image/png` | A picture. `image/jpeg` is the default: a request with no `contentType` gets JPEG, unless its `Accept` header names `image/png` |
+| `frameNumber` | The frame drawn. Without it, an instance of several frames is `406`: a JPEG or PNG holds one picture |
+| `rows`, `columns` | The picture fitted inside rows by columns, its proportions kept. Both are given or neither (`400`) |
+| `region` | `xmin,ymin,xmax,ymax`, fractions of the image: that part drawn, fitted to `rows` and `columns` when they are given and at its own size otherwise |
+| `windowCenter`, `windowWidth` | A linear window. Both are given or neither (`400`) |
+| `imageQuality` | The JPEG quality, 1 to 100 |
+| `annotation` | `patient`, `technique`: as WADO-RS draws them, refused `403` to a masked key |
+| `charset` | Ignored: a picture and an instance hold no text to convert |
+
+Refused:
+
+- `anonymize=yes` is `400`. An instance is archived as its receiver's profile
+  made it (as received, where the receiver names none), and no second
+  de-identification is made at a read.
+- `presentationUID` and `presentationSeriesUID` are `400`: a picture is drawn
+  without a presentation state.
+- Every other type, `image/gif`, video, and the types of a report or a document
+  (`text/html`, `text/plain`, `application/pdf`) among them, is `406`, with a
+  body that names the three types served. Retrieve such an instance with
+  `contentType=application/dicom`.
+
 ## What it does not do
 
 - **No lossy transcoding of an instance.** An instance is answered as it is stored
   when the request accepts its transfer syntax. Otherwise, it is converted without
   loss into the first syntax the request names that a coder writes (Explicit VR
   Little Endian, Implicit VR Little Endian, RLE, JPEG-LS lossless, JPEG lossless, JPEG
-  2000 lossless): `transfer-syntax=1.2.840.10008.1.2.1` gets every instance decoded,
+  2000 lossless, JPEG XL Lossless; not JPEG XL `.112`, a syntax that may lose): `transfer-syntax=1.2.840.10008.1.2.1` gets every instance decoded,
   `*` gets the stored bytes, and a request that names only a lossy syntax is `406`
   (`206` when some instances were kept); an instance whose header marks it
   lossy, asked for in a compressed syntax, is left out the same way, and a
@@ -229,8 +293,11 @@ window, then color converted to RGB):
   was sent with and gives no Retrieve URL: the archive holds it under remapped UIDs,
   and a URL by them would hand the sender the mapping.
 
-A search that would be too large is refused (`413`); reads past the open-read bounds
-are refused with `429` and `Retry-After` (`read.per-caller`, `read.per-server`).
+A search that would be too large is refused (`413`). A read past the open-read bounds
+(`read.per-caller`, `read.per-server`) waits up to 10 seconds for one of the reads
+ahead of it to end, since a viewer asks for a series' frames all at once; one still
+waiting then, or past four waiting for each place, is refused with `429` and
+`Retry-After: 1`.
 An instance whose header is longer than 1 MiB is still answered whole by a search
 and by metadata, up to 64 MiB for one answer (the gRPC `MetadataService` keeps its
 1 MiB bound and sets `json_too_large`). An instance that cannot be answered whole, because its header is longer than

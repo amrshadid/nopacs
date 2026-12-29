@@ -99,8 +99,15 @@ var refused = outcome(v1.AuditOutcome_AUDIT_OUTCOME_REFUSED)
 // rows holds an entry for every row of the mapping.
 var rows = []row{
 	{"wado-read", entry(routeWeb, object("pat-1/st-1"), detail("resource", "studies/{study}")), "110103", "R", ""},
+	{"wado-uri", entry(routeURI, object("pat-1/st-1/se-1"), detail("resource", "studies/{study}/series/{series}/instances/{instance}/rendered")), "110103", "R", ""},
+	{"wado-uri-link", entry(routeLinkURI, object("pat-1/st-1/se-1"), detail("resource", "studies/{study}/series/{series}/instances/{instance}")), "110103", "R", ""},
 	{"wado-frames", entry(routeWeb, object("pat-1/st-1/se-1"), detail("resource", "studies/{study}/series/{series}/instances/{instance}/frames/{frames}")), "110103", "R", ""},
 	{"catalog-get-study", entry("/nopacs.v1.CatalogService/GetStudy", object("pat-1/st-1")), "110103", "R", ""},
+	{"catalog-batch-get-patients", entry("/nopacs.v1.CatalogService/BatchGetPatients", detail("ids", "pat_aaaaaaaaaaaaaaaa,pat_bbbbbbbbbbbbbbbb", "count", "2")), "110112", "E", ""},
+	{"catalog-batch-get-studies", entry("/nopacs.v1.CatalogService/BatchGetStudies", detail("ids", "stu_aaaaaaaaaaaaaaaa,invalid", "count", "2")), "110112", "E", ""},
+	{"catalog-get-study-by-id", entry("/nopacs.v1.CatalogService/GetStudy", object("stu_aaaaaaaaaaaaaaaa"), detail("patient_label", "pat-1", "study_label", "st-1")), "110103", "R", ""},
+	{"catalog-get-series-by-id", entry("/nopacs.v1.CatalogService/GetSeries", object("ser_aaaaaaaaaaaaaaaa"), detail("patient_label", "pat-1", "study_label", "st-1")), "110103", "R", ""},
+	{"series-metadata-by-id", entry("/nopacs.v1.MetadataService/GetSeriesMetadata", object("ser_aaaaaaaaaaaaaaaa"), detail("patient_label", "pat-1", "study_label", "st-1", "instances", "3")), "110103", "R", ""},
 	{"read-files", entry("/nopacs.v1.DataService/ReadFiles", object("pat-1/st-1/se-1")), "110103", "R", ""},
 	{"download", entry(routeDownload, object("pat-1/st-1/se-1")), "110103", "R", ""},
 	{"qido", entry(routeWeb, detail("resource", "studies", "keys", "PatientID,StudyDate")), "110112", "E", ""},

@@ -182,6 +182,8 @@ func roleOf(r master.Role) v1.Role {
 		return v1.Role_ROLE_OPERATOR
 	case master.RoleAdmin:
 		return v1.Role_ROLE_ADMIN
+	case master.RoleUploader:
+		return v1.Role_ROLE_UPLOADER
 	}
 	return v1.Role_ROLE_UNSPECIFIED
 }
@@ -198,6 +200,8 @@ func masterRole(r v1.Role) (master.Role, bool) {
 		return master.RoleOperator, true
 	case v1.Role_ROLE_ADMIN:
 		return master.RoleAdmin, true
+	case v1.Role_ROLE_UPLOADER:
+		return master.RoleUploader, true
 	}
 	return "", false
 }

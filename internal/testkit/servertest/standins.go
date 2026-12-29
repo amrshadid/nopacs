@@ -314,6 +314,8 @@ func roleOf(r nopacsv1.Role) master.Role {
 		return master.RoleOperator
 	case nopacsv1.Role_ROLE_ADMIN:
 		return master.RoleAdmin
+	case nopacsv1.Role_ROLE_UPLOADER:
+		return master.RoleUploader
 	}
 	return ""
 }
@@ -329,6 +331,8 @@ func roleToProto(r master.Role) nopacsv1.Role {
 		return nopacsv1.Role_ROLE_OPERATOR
 	case master.RoleAdmin:
 		return nopacsv1.Role_ROLE_ADMIN
+	case master.RoleUploader:
+		return nopacsv1.Role_ROLE_UPLOADER
 	}
 	return nopacsv1.Role_ROLE_UNSPECIFIED
 }

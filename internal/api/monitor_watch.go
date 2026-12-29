@@ -193,9 +193,13 @@ func (s monitorService) Watch(ctx context.Context, req *v1.WatchRequest, stream 
 		// it a failure, and the caller reads that it may come back.
 		c.record(d, st, master.OutcomeDone, "", end)
 		return err
-	case err == nil, errors.Is(err, context.Canceled):
-		// The client went away, or the server is stopping: the stream ends
-		// as the contract says a stream may end at any time.
+	case err == nil, errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded) && ctx.Err() != nil:
+		// The client went away, its own deadline passed, or the server is
+		// stopping: the stream ends as the contract says a stream may end at
+		// any time, recorded done and logged as a normal end, so an alert on
+		// errors never fires for a client that set a deadline and follows
+		// again from its cursor. A deadline counts only when it is the
+		// call's own: a timeout inside the feed is a failure.
 		c.record(d, st, master.OutcomeDone, "", end)
 		if ctx.Err() == nil || cause == nil {
 			return nil

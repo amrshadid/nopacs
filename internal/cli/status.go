@@ -26,6 +26,9 @@ each receiver with its health, each storage with its space, and each sender
 with its health and the associations it holds open. The counts come from one
 snapshot of the tenant's database; the receivers' and senders' health from the
 server's memory, so they are shown also when the database does not answer.
+Its Search line says whether a search can name every attribute now, or what is
+still being filled for the files archived before (after an upgrade, the
+instance rows; the server queues their backfill by itself).
 
 It needs the reader role on the tenant. With --json the answer is the status
 as the API gives it, the position of the tenant's event feed included, from
@@ -107,6 +110,9 @@ func (a *app) tenantStatusText(w io.Writer, st *v1.TenantStatus, rd *readiness) 
 		}
 		for _, warn := range identifyingWarnings(rd.receivers) {
 			pairs = append(pairs, output.Pair{Label: "Warning", Value: warn})
+		}
+		if rd.search != nil {
+			pairs = append(pairs, output.Pair{Label: "Search", Value: searchState(st.GetTenant(), rd.search)})
 		}
 	}
 	if err := output.Details(w, a.style(), pairs); err != nil {

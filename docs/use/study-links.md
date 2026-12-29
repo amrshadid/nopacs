@@ -130,10 +130,18 @@ window.config = {
 
 Then:
 
-1. List the address the viewer is served from, so a browser lets the page read
+1. Serve the archive's API with a certificate the viewer's browser trusts: one
+   from a public certificate authority, or from the site's own authority where
+   every computer that opens the viewer trusts it. A browser refuses a
+   certificate it cannot trace to an authority it knows, and the viewer then
+   shows nothing (the server logs `tls: unknown certificate`). Where the
+   archive's own certificate cannot change, put the site's reverse proxy, with
+   a trusted certificate, in front of it and set `server.public-url` to the
+   proxy's address.
+2. List the address the viewer is served from, so a browser lets the page read
    the archive: `nopacs setting set api.cors-origins https://viewer.example.org`
    (an admin on the installation; the setting is empty, closed, by default).
-2. Open `https://viewer.example.org/viewer?StudyInstanceUIDs=<studyUid>`, with
+3. Open `https://viewer.example.org/viewer?StudyInstanceUIDs=<studyUid>`, with
    the `studyUid` the answer gave.
 
 Whoever can fetch that `app-config.js` can read the link in it: serve it only to
@@ -248,8 +256,9 @@ conversation.
 - A link's open reads are counted apart from its key's, so a viewer takes none of
   what the platform's key reads with. One link holds at most half of
   `read.per-caller` (8 by default), the links of one key together at most a quarter
-  of `read.per-server` (64), and all links half of it (128). A read past a bound is
-  answered `429` with `Retry-After`, as for a key.
+  of `read.per-server` (64), and all links half of it (128). A read past a bound
+  waits up to 10 seconds for one to end, then is answered `429` with `Retry-After`,
+  as for a key.
 - After a restore, or in a tenant moved here, make again the links that are still
   needed: the earlier ones are revoked.
 - A viewer that uses its link while the tenant's database is down gets `401`, not

@@ -107,6 +107,8 @@ var methodTests = map[string]func(t *testing.T){
 	nopacsv1connect.MetadataServiceGetInstanceMetadataProcedure:      testGetInstanceMetadata,
 	nopacsv1connect.CatalogServiceListPatientsProcedure:              testListPatients,
 	nopacsv1connect.CatalogServiceGetPatientProcedure:                testGetPatient,
+	nopacsv1connect.CatalogServiceBatchGetPatientsProcedure:          testBatchGetPatients,
+	nopacsv1connect.CatalogServiceBatchGetStudiesProcedure:           testBatchGetStudies,
 	nopacsv1connect.CatalogServiceListStudiesProcedure:               testListStudies,
 	nopacsv1connect.CatalogServiceGetStudyProcedure:                  testGetStudy,
 	nopacsv1connect.CatalogServiceListSeriesProcedure:                testListSeries,
@@ -303,8 +305,8 @@ func contractMethods() map[string]protoreflect.MethodDescriptor {
 // here names a method the contract does not have.
 func TestEveryMethod(t *testing.T) {
 	methods := contractMethods()
-	if len(methods) != 209 {
-		t.Errorf("the contract has %d methods; this test was written for 209, so look at what changed", len(methods))
+	if len(methods) != 211 {
+		t.Errorf("the contract has %d methods; this test was written for 211, so look at what changed", len(methods))
 	}
 	var table api.Methods
 	for proc, md := range methods {
@@ -395,6 +397,8 @@ func TestRequirementTable(t *testing.T) {
 		{"RotateKey", nopacsv1connect.AccessServiceRotateKeyProcedure, nil, access.Authenticated()},
 		{"SetKeyRules", nopacsv1connect.AccessServiceSetKeyRulesProcedure, nil, admin},
 		{"ExtendKey", nopacsv1connect.AccessServiceExtendKeyProcedure, nil, admin},
+		{"BatchGetPatients", nopacsv1connect.CatalogServiceBatchGetPatientsProcedure, &v1.BatchGetPatientsRequest{Tenant: "lab1"}, access.OnTenant("lab1", master.RoleReader)},
+		{"BatchGetStudies", nopacsv1connect.CatalogServiceBatchGetStudiesProcedure, &v1.BatchGetStudiesRequest{Tenant: "lab1"}, access.OnTenant("lab1", master.RoleReader)},
 		{"CreateTenant", nopacsv1connect.TenantServiceCreateTenantProcedure, nil, admin},
 		{"ListTenants", nopacsv1connect.TenantServiceListTenantsProcedure, nil, access.Authenticated()},
 		{"DeleteTenant", nopacsv1connect.TenantServiceDeleteTenantProcedure, nil, admin.PersonsDecision()},

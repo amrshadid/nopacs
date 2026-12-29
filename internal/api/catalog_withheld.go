@@ -55,6 +55,8 @@ func omittedFor(d access.Decision) tenant.Originals {
 // patient's, which are withheld beside it.
 func withholdSeries(m *v1.Series) {
 	m.SeriesInstanceUid, m.Modality, m.SeriesDescription, m.SeriesNumber = "", "", "", nil
+	m.ProtocolName, m.BodyPartExamined, m.Manufacturer, m.ImageType = "", "", "", nil
+	m.MagneticFieldStrength, m.SliceThickness, m.RepetitionTime, m.EchoTime = nil, nil, nil, nil
 	m.InstanceCount, m.SizeBytes = 0, 0
 	m.ValuesWithheld, m.CountsWithheld = true, true
 }
@@ -62,7 +64,7 @@ func withholdSeries(m *v1.Series) {
 // withholdStudy removes from m the values read from the study's files,
 // and its counts, and says so, as withholdSeries does for a series.
 func withholdStudy(m *v1.Study) {
-	m.StudyInstanceUid, m.StudyDate, m.Modalities = "", "", nil
+	m.StudyInstanceUid, m.StudyDate, m.Modalities, m.StudyDescription = "", "", nil, ""
 	m.SeriesCount, m.InstanceCount, m.SizeBytes = 0, 0, 0
 	m.ValuesWithheld, m.CountsWithheld = true, true
 }
@@ -132,22 +134,29 @@ func listOriginals(d access.Decision, m *readMask, shown bool) tenant.Originals 
 // shows dates; for a masked key with the mask off, without its totals when
 // a study of it was archived as received (withholdPatientCounts).
 func patientMessageFor(ctx context.Context, p tenant.StudyReads, masked bool, m *readMask, s tenant.CatalogPatient) (*v1.Patient, error) {
+	held := false
+	if m == nil && masked {
+		var err error
+		if held, err = holdsAsReceived(ctx, p, s.Label); err != nil {
+			return nil, err
+		}
+	}
+	return patientMessageHeld(masked, m, s, held), nil
+}
+
+// patientMessageHeld is patientMessageFor for a caller that already knows
+// whether a study of the patient was archived as received (held, read only
+// for a masked key with the mask off).
+func patientMessageHeld(masked bool, m *readMask, s tenant.CatalogPatient, held bool) *v1.Patient {
 	if m != nil {
 		m.patient(&s, false)
-		return patientMessage(s), nil
+		return patientMessage(s)
 	}
 	out := patientMessage(s)
-	if !masked {
-		return out, nil
-	}
-	held, err := holdsAsReceived(ctx, p, s.Label)
-	if err != nil {
-		return nil, err
-	}
-	if held {
+	if masked && held {
 		withholdPatientCounts(out)
 	}
-	return out, nil
+	return out
 }
 
 // holdsAsReceived reports whether a study of the patient with this label

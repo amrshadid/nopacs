@@ -229,3 +229,36 @@ func TestWarningIsQuoted(t *testing.T) {
 		t.Error("the capped limit's text does not state the bound")
 	}
 }
+
+// TestAnUnquotedMultipartTypeIsReadAsQuoted guards a client that leaves the
+// quotes out of type=application/dicom (PS3.18 8.7.3.5 writes them, RFC
+// 9110 5.6.6 requires them for a "/"): its range is read as the quoted one,
+// not dropped into a 406, and AcceptRanges hands it on quoted, so a reader
+// it is passed to parses it too. A range that stays malformed once quoted
+// is still dropped.
+func TestAnUnquotedMultipartTypeIsReadAsQuoted(t *testing.T) {
+	const jpeg = "1.2.840.10008.1.2.4.50"
+	for _, a := range []string{
+		`multipart/related; type=application/dicom`,
+		`multipart/related;type=application/dicom; transfer-syntax=` + jpeg,
+	} {
+		w, err := AcceptInstances(request(a))
+		if err != nil {
+			t.Errorf("%q: %v, want it read as quoted", a, err)
+			continue
+		}
+		if !w.Accepts(ExplicitLittle) && !w.Accepts(jpeg) {
+			t.Errorf("%q accepts neither its syntax nor the default", a)
+		}
+	}
+	got := AcceptRanges(request(`multipart/related; type=application/dicom; transfer-syntax=` + jpeg))
+	if len(got) != 1 {
+		t.Fatalf("AcceptRanges of an unquoted type: %q, want one range", got)
+	}
+	if _, params, err := mime.ParseMediaType(got[0]); err != nil || params["type"] != "application/dicom" || params["transfer-syntax"] != jpeg {
+		t.Errorf("AcceptRanges handed on %q: %v %v, want it parseable with its type and syntax", got[0], params, err)
+	}
+	if got := AcceptRanges(request(`multipart/related; type=application/dicom; =broken`)); len(got) != 0 {
+		t.Errorf("a range malformed once quoted was kept: %q", got)
+	}
+}

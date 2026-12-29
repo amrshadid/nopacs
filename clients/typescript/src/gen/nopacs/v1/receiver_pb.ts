@@ -30,6 +30,13 @@ export const file_nopacs_v1_receiver: GenFile = /*@__PURE__*/
  * Receiver is a way for data to arrive at a tenant, and how what arrives is
  * handled.
  *
+ * An uploader (ROLE_UPLOADER) is told only name, the stow type with
+ * max_request_bytes and, of key_ids, those of its own key and the keys it
+ * was rotated from, enabled, health, quiet_period, max_file_bytes, and
+ * whether it de-identifies: the deidentification case, as_received or an
+ * empty profile, which profile it is being the tenant's own. Every other
+ * field is empty.
+ *
  * @generated from message nopacs.v1.Receiver
  */
 export type Receiver = Message<"nopacs.v1.Receiver"> & {
@@ -3451,9 +3458,13 @@ export const ReceiverService: GenService<{
     output: typeof CreateReceiverResponseSchema;
   },
   /**
-   * GetReceiver answers one receiver of a tenant, with its health now.
+   * GetReceiver answers one receiver of a tenant, with its health now. A
+   * uploader (ROLE_UPLOADER) is answered only a stow receiver that lists its key
+   * or a key it was rotated from, with only what Receiver says an uploader is
+   * told; any other is not found, as a name the tenant does not have.
    *
-   * Role: reader on the tenant.
+   * Role: reader on the tenant, or uploader on the tenant for a stow receiver
+   * that lists its key.
    * Audit: one entry in the tenant's log, with the receiver's name as its
    * object.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
@@ -3471,9 +3482,12 @@ export const ReceiverService: GenService<{
   },
   /**
    * ListReceivers answers the receivers of a tenant, ordered by name, each
-   * with its health now. A removed receiver is not listed.
+   * with its health now. A removed receiver is not listed. An uploader
+   * (ROLE_UPLOADER) is answered, in one page, only the stow receivers that
+   * list its key or a key it was rotated from, as GetReceiver answers them.
    *
-   * Role: reader on the tenant.
+   * Role: reader on the tenant, or uploader on the tenant for the stow
+   * receivers that list its key.
    * Audit: one entry in the tenant's log.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid,

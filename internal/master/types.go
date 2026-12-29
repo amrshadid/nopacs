@@ -236,8 +236,11 @@ func CheckStateChange(old, next TenantState, by Actor) error {
 	return fault.New(fault.Precondition, "the tenant is "+string(old)+": the server's own checks do not take it out of that state")
 }
 
-// Role is what a grant allows. Each role includes the ones before it, so a
-// requirement is one comparison.
+// Role is what a grant allows. Each role of the ladder (reader, writer,
+// operator, admin) includes the ones before it, so a requirement is one
+// comparison. RoleUploader stands outside the ladder: it includes no other
+// role and no role includes it, so no comparison of the ladder lets it
+// through; only a requirement that names it admits it.
 type Role string
 
 // The roles.
@@ -246,17 +249,27 @@ const (
 	RoleWriter   Role = "writer"
 	RoleOperator Role = "operator"
 	RoleAdmin    Role = "admin"
+	// RoleUploader, on a tenant only, stores through the STOW-RS receiver that
+	// lists the key and reads that receiver and the receptions its own
+	// requests made, nothing else: a system that can only upload holds a
+	// key that, if it leaks, opens nothing of the archive.
+	RoleUploader Role = "uploader"
 )
 
-// Valid reports whether r is one of the four roles. The empty role, which
+// Valid reports whether r is one of the five roles. The empty role, which
 // SetGrant returns when there was no grant before, is not valid in a grant.
 func (r Role) Valid() bool {
 	switch r {
-	case RoleReader, RoleWriter, RoleOperator, RoleAdmin:
+	case RoleReader, RoleWriter, RoleOperator, RoleAdmin, RoleUploader:
 		return true
 	}
 	return false
 }
+
+// TenantOnly reports whether r is a role given on a tenant only, never on
+// the installation: writer and uploader send data into a tenant, and the
+// installation holds none.
+func (r Role) TenantOnly() bool { return r == RoleWriter || r == RoleUploader }
 
 // detail returns the role as it is written in an audit entry's details.
 func (r Role) detail() string {
@@ -520,7 +533,7 @@ func (g Grant) Validate() error {
 		return err
 	}
 	if !g.Role.Valid() {
-		return invalid("a role is reader, writer, operator or admin")
+		return invalid("a role is reader, writer, operator, admin or uploader")
 	}
 	return nil
 }
@@ -532,8 +545,8 @@ const MaxKeyGrants = 64
 
 // ValidateKeyGrants returns an Invalid error unless grants are what the key
 // k may be made with: 1 to MaxKeyGrants, each valid and for k, at most one
-// per scope, and writer never on the installation (a role it does not
-// have there).
+// per scope, and writer or uploader never on the installation (roles it does
+// not have there, Role.TenantOnly).
 func ValidateKeyGrants(k Key, grants []Grant) error {
 	if len(grants) == 0 || len(grants) > MaxKeyGrants {
 		return invalid("a key is made with 1 to " + strconv.Itoa(MaxKeyGrants) + " grants")
@@ -548,8 +561,8 @@ func ValidateKeyGrants(k Key, grants []Grant) error {
 			return invalid("a grant a key is made with is for that key")
 		case seen[g.Scope.TenantID]:
 			return invalid("a key holds at most one grant per scope")
-		case g.Role == RoleWriter && g.Scope.IsInstallation():
-			return invalid("writer is not a role on the installation")
+		case g.Role.TenantOnly() && g.Scope.IsInstallation():
+			return invalid(string(g.Role) + " is not a role on the installation")
 		}
 		seen[g.Scope.TenantID] = true
 	}
@@ -569,7 +582,7 @@ var ErrGrantBound = errors.New("a tenant's admin may not make this change of a g
 // another change set meanwhile is judged too.
 //
 // A key acting by its admin grant on a tenant (a tenant's admin) changes
-// grants on that tenant only, at reader, writer or operator; never its own
+// grants on that tenant only, at reader, writer, operator or uploader; never its own
 // key's; never a key that is admin there, nor one that is admin on the
 // installation, which outranks it. Making or removing a tenant's admin
 // stays with the installation's admin, so a tenant's admin cannot multiply
@@ -588,7 +601,7 @@ func CheckGrantChange(by Actor, keyID string, scope Scope, old, next, onInstalla
 	case keyID == by.KeyID():
 		return deny("a tenant's admin does not change its own key's grant")
 	case next == RoleAdmin:
-		return deny("a tenant's admin gives reader, writer or operator; an admin of a tenant is made by the installation's admin")
+		return deny("a tenant's admin gives reader, writer, operator or uploader; an admin of a tenant is made by the installation's admin")
 	case old == RoleAdmin:
 		return deny("a tenant's admin does not change or remove the grant of a key that is admin on the tenant")
 	case onInstallation == RoleAdmin:

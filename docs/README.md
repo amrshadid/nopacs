@@ -35,7 +35,7 @@ Follow [the runbooks](#runbooks), one job a page, or go your own way: [install](
 [upgrading](operate/upgrading.md) at hand. The security side is [the security model](concepts/security.md), [where original data is kept](concepts/originals.md) and [the requirements map](reference/requirements.md).
 
 **You work with the data.**
-[The archive by role](use/by-role.md) (what a reader, writer, operator or admin does with a key), [the command line](use/command-line.md) (with contexts for many installations, and the
+[The archive by role](use/by-role.md) (what a reader, writer, operator, admin or uploader does with a key), [the command line](use/command-line.md) (with contexts for many installations, and the
 interactive program), [receiving](use/receiving.md), [uploading files from your computer](use/uploading.md), [knowing a study has arrived](use/study-complete.md), [webhooks](use/webhooks.md), [FHIR ImagingStudy](use/fhir.md), [reading](use/reading.md), [Query/Retrieve from viewers](use/query-retrieve.md), [storage commitment](use/commitment.md), [the worklist and MPPS](use/worklist.md), [pulling from other archives](use/pulling.md), [searching](use/searching.md), [exporting rows](use/export.md), [AI assistants over MCP](use/mcp.md) (and [what an assistant sees](use/ask-your-archive.md)),
 [sending on](use/sending.md), [pixel templates for burned-in text](use/pixel-templates.md), [defacing head scans](use/defacing.md), [importing](use/importing.md), [copying and moving between tenants](use/transferring.md), [correcting](use/correcting.md) and
 [retention rules and holds](use/retention.md). Recipes: [nopacs in front of XNAT](use/recipes/xnat-in-front.md), [a viewer behind a login](use/recipes/viewer-behind-a-login.md).

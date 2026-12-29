@@ -30,7 +30,7 @@ decides each case and says why when it refuses.
 }
 
 // grantRoles are the role names the completion offers.
-var grantRoles = []string{"reader", "writer", "operator", "admin"}
+var grantRoles = []string{"reader", "writer", "operator", "admin", "uploader"}
 
 // newGrantSet builds "grant set".
 func (a *app) newGrantSet() *cobra.Command {
@@ -75,7 +75,7 @@ a grant.`,
 			return nil
 		}),
 	}
-	cmd.Flags().StringVar(&role, "role", "", "the role to give: reader, writer, operator or admin; what each allows is in nopacs help roles (required)")
+	cmd.Flags().StringVar(&role, "role", "", "the role to give: reader, writer, operator, admin or uploader (on a tenant only); what each allows is in nopacs help roles (required)")
 	_ = cmd.MarkFlagRequired("role")
 	_ = cmd.RegisterFlagCompletionFunc("role", cobra.FixedCompletions(grantRoles, cobra.ShellCompDirectiveNoFileComp))
 	sc.add(cmd, "the role acts on")

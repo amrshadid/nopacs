@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -40,6 +41,9 @@ type readiness struct {
 	portsKnown bool
 	// asReceived is the tenant's setting receiver.allow-as-received, when read.
 	asReceived, asReceivedKnown bool
+	// search is what the tenant's search can answer now; nil when it could
+	// not be read.
+	search *v1.ListSearchAttributesResponse
 }
 
 // settingValue reads one setting where the command acts and returns its items;
@@ -102,7 +106,47 @@ func (a *app) readReadiness(ctx context.Context, c *client.Client, cmd *cobra.Co
 	if v, ok := settingValue(ctx, c, cmd, optionalScope(tenant), "receiver.allow-as-received"); ok {
 		rd.asReceived, rd.asReceivedKnown = v == "true", true
 	}
+	if res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListSearchAttributesResponse, error) {
+		return c.Search.ListSearchAttributes(ctx, &v1.ListSearchAttributesRequest{Tenant: tenant})
+	}); err == nil {
+		rd.search = res
+	}
 	return rd
+}
+
+// searchState words what a tenant's search answers now: ready, or what is
+// still being filled for the files archived before it was kept, and is
+// refused until the search backfill that fills it ends. After an upgrade
+// the server queues the backfill of the instance rows by itself; an
+// attribute added later is filled by the backfill its addition asks for.
+func searchState(tenant string, res *v1.ListSearchAttributesResponse) string {
+	// An attribute's state tells an extra one being filled from one being
+	// removed, which is not ready either; the instance rows say only ready.
+	building := func(at *v1.SearchAttribute) bool {
+		if at.GetState() != "" {
+			return at.GetState() == "building"
+		}
+		return !at.GetReady()
+	}
+	notReady := func(at *v1.SearchAttribute) bool { return !at.GetReady() }
+	var parts []string
+	if slices.ContainsFunc(res.GetInstanceAttributes(), notReady) {
+		parts = append(parts, "the instance rows are still being built for the instances already archived; a search of instances waits for the backfill")
+	}
+	var fields []string
+	for _, at := range res.GetAttributes() {
+		if building(at) {
+			fields = append(fields, output.Clean(at.GetField()))
+		}
+	}
+	if len(fields) > 0 {
+		parts = append(parts, nounCount(int64(len(fields)), "attribute", "attributes")+" still being filled ("+strings.Join(fields, ", ")+
+			"); a search that names one waits for the backfill")
+	}
+	if len(parts) == 0 {
+		return "ready"
+	}
+	return strings.Join(parts, "; ") + " (see nopacs job list " + output.Clean(tenant) + ")"
 }
 
 // upReceiver returns the first receiver that accepts data now, from the

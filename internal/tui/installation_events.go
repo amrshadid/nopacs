@@ -154,8 +154,12 @@ func instOnMsg(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {
 			if len(p.held) > maxInstEvents {
 				p.held = p.held[:maxInstEvents]
 			}
+			// The stream is not opened again while paused, so the screen
+			// asks nothing of the server: its timer follows on from this
+			// cursor once the pause ends.
+			p.following = false
 			l.params = p
-			return l, followInstallation(c, l.id, p.cursor), true
+			return l, tickAfter(c, l.id, followAgainAfter), true
 		}
 		sel, shown := l.selected()
 		p = p.withEvent(msg.ev)
@@ -188,6 +192,9 @@ func instOnMsg(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {
 	case tickMsg:
 		if p.following {
 			return l, nil, true
+		}
+		if c.paused {
+			return l, tickAfter(c, l.id, followAgainAfter), true
 		}
 		p.following = true
 		l.params = p

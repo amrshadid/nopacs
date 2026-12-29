@@ -82,7 +82,7 @@ class Scene(Proof):
         """
         if tab:
             s.press("\t")
-        marker = "\u203a " + place
+        marker = "> " + place
         for key in ["\x1b[B"] * 40 + ["\x1b[A"] * 40:
             if s.wait_for(marker, timeout):
                 s.press("\r")

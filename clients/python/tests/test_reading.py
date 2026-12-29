@@ -172,3 +172,29 @@ def test_a_series_that_does_not_exist_is_not_found(reader):
     with pytest.raises(nopacs.Error) as caught:
         reader.catalog.GetSeries(catalog_pb2.GetSeriesRequest(tenant=TENANT, patient_label="nope", study_label="nope", series_label="nope"))
     assert caught.value.code == grpc.StatusCode.NOT_FOUND
+
+
+def test_a_thumbnail_is_fetched_by_stable_id(reader):
+    """A study's and a series' thumbnail by stable id, as JPEG and as PNG fitted
+    into a viewport; an id of another level is a ValueError, and a series id no
+    series has is NOT_FOUND."""
+    import struct
+
+    import grpc
+
+    _, ses, series = series_of(reader)[0]
+    assert ses.id.startswith("stu_") and series.id.startswith("ser_")
+    jpeg = reader.thumbnail(TENANT, ses.id)
+    assert jpeg.media_type == "image/jpeg" and jpeg.data[:3] == b"\xff\xd8\xff"
+    png = reader.thumbnail(TENANT, series.id, media_type="image/png", viewport=(4, 4))
+    assert png.media_type == "image/png" and png.data[1:4] == b"PNG"
+    # The PNG header's width and height, after the IHDR tag: fitted within 4,
+    # which the stored images are larger than.
+    width, height = struct.unpack(">II", png.data[16:24])
+    assert max(width, height) <= 4
+    with pytest.raises(ValueError):
+        reader.thumbnail(TENANT, "pat_aaaaaaaaaaaaaaaa")
+    with pytest.raises(nopacs.Error) as caught:
+        # A series id no series has: a study's id under the series prefix.
+        reader.thumbnail(TENANT, "ser_" + ses.id[len("stu_"):])
+    assert caught.value.code == grpc.StatusCode.NOT_FOUND

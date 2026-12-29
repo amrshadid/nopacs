@@ -45,9 +45,11 @@ func (x *webRequest) sourceOf(ctx context.Context, ls *lines, it pictureItem) (*
 // (PS3.18 10.4.1.1.6, 9.6) of a study, a series, an instance or a list of
 // an instance's frames: each frame drawn by go-dicom's renderer
 // (gdweb.Render.Picture: the Modality LUT, the window the request names or
-// the image's own, color converted) from its stored bytes read by range
-// and checked as frames are, and written as image/jpeg or image/png, the
-// one picture alone or several in a multipart/related body.
+// the image's own, or for a grayscale frame alone with neither the range
+// of its own values (spannedRender), color converted) from its stored
+// bytes read by range and checked as frames are, and written as image/jpeg
+// or image/png, the one picture alone or several in a multipart/related
+// body.
 //
 // The instances are found as every retrieve finds them (locate, heldOf),
 // so what a retrieve refuses the caller, a masked key's instance archived
@@ -99,13 +101,25 @@ func (x *webRequest) pictures(ctx context.Context) error {
 	if err != nil {
 		return x.fail(err)
 	}
+	// A URI request's region is in fractions of the image, made pixels
+	// here, once the frame's size is read.
+	if want, err = x.uriRegion(want, items[0].src); err != nil {
+		if perr, ok := asWebError(err); ok {
+			return x.refuse(perr)
+		}
+		return x.fail(err)
+	}
 	total := 0
 	for _, it := range items {
 		total += len(it.numbers)
 	}
 	if total > 1 && !want.Multipart() {
+		ask := "frames/{n}/rendered"
+		if x.uri != nil {
+			ask = "frameNumber"
+		}
 		return x.refuse(&dicomweb.Error{Status: http.StatusNotAcceptable,
-			Message: strconv.Itoa(total) + ` frames are rendered as multipart/related; type="` + want.Media() + `", which the request does not accept; ask for one frame with frames/{n}/rendered`})
+			Message: strconv.Itoa(total) + ` frames are rendered as multipart/related; type="` + want.Media() + `", which the request does not accept; ask for one frame with ` + ask})
 	}
 	// The first picture is made before anything is written, so one that
 	// cannot be drawn is still answered with its status.
@@ -196,7 +210,11 @@ func (x *webRequest) picture(want *gdweb.Render, src *pixelSource, n int) ([]byt
 			profile = nil
 		}
 	}
-	out, err := want.Picture(src.attrs, src, n, profile)
+	draw, frames, err := x.spannedRender(want, src)
+	if err != nil {
+		return nil, pixelFailure(src, err)
+	}
+	out, err := draw.Picture(src.attrs, frames, n, profile)
 	if err != nil {
 		return nil, pixelFailure(src, err)
 	}

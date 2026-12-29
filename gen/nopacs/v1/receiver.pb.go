@@ -504,6 +504,13 @@ func (ReceiverCheckOutcome) EnumDescriptor() ([]byte, []int) {
 
 // Receiver is a way for data to arrive at a tenant, and how what arrives is
 // handled.
+//
+// An uploader (ROLE_UPLOADER) is told only name, the stow type with
+// max_request_bytes and, of key_ids, those of its own key and the keys it
+// was rotated from, enabled, health, quiet_period, max_file_bytes, and
+// whether it de-identifies: the deidentification case, as_received or an
+// empty profile, which profile it is being the tenant's own. Every other
+// field is empty.
 type Receiver struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The receiver's name, unique in its tenant, and its id in this API. It

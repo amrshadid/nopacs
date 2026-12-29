@@ -83,6 +83,13 @@ Releases are made by the maintainers:
   `main` may then keep `VERSION`, and merging it publishes the site alone.
 - After each merge into `main`, `develop` is moved forward to `main`, so the
   two branches start the next change level.
+- **A patch of an older line** (1.0.3 once 1.1.0 is out) is made on that
+  line's branch, `release/1.0`, cut from its newest tag: the fix comes in
+  by a pull request into it that raises `VERSION` there, and merging it
+  publishes that patch alone, under the older line's own names
+  ([support policy](docs/reference/support-policy.md#what-gets-fixes)). The
+  same fix reaches `develop` by its own pull request. `main` never goes
+  back to an older version.
 
 `main` takes pull requests from `develop` only, and neither branch is
 rewritten or force-pushed.

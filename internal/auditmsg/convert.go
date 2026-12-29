@@ -8,10 +8,11 @@
 //
 // What a message holds is the identifiers of the archive: the patient and
 // study labels (the archived Study Instance UID when the caller can resolve
-// it), a key's id and holder, a DICOM caller's AE titles (A.5.2, "AETITLES="),
-// the remote address. It never holds a value nopacs does not keep in the
-// audit: no original identifier, no secret, no path of the installation's
-// disks, no value of a query.
+// it) or, for a batched read, their stable ids; a key's id and holder, a
+// DICOM caller's AE titles (A.5.2, "AETITLES="), the remote address. It
+// never holds a value nopacs does not keep in the audit: no original
+// identifier, no secret, no path of the installation's disks, no value of a
+// query.
 package auditmsg
 
 import (
@@ -19,10 +20,12 @@ import (
 	"fmt"
 	"net/netip"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/reception"
 )
 
@@ -306,7 +309,9 @@ func (c *Converter) studyObject(tenant, patient, study string) participantObject
 }
 
 // pathOf returns the label path an entry names, at most its patient and study:
-// from the detail "target" for a correction or a job, else from its object.
+// from the detail "target" for a correction or a job; else, for a read that
+// named its row by a stable id, from the details of the labels the id stood
+// for; else from its object.
 func pathOf(e *v1.AuditEntry, fromTarget bool) []string {
 	s := ""
 	if fromTarget {
@@ -314,6 +319,11 @@ func pathOf(e *v1.AuditEntry, fromTarget bool) []string {
 	}
 	if s == "" && (!fromTarget || strings.Contains(e.GetObject(), "/")) {
 		s = e.GetObject()
+		// An id is no label, so an object that has the shape of one names
+		// nothing here by itself. An entry without the details keeps it.
+		if p := e.GetDetails()["patient_label"]; p != "" && label.IDShaped(s) {
+			s = p + "/" + e.GetDetails()["study_label"]
+		}
 	}
 	var out []string
 	for _, seg := range strings.Split(s, "/") {
@@ -411,7 +421,35 @@ func (c *Converter) query(method string, e *v1.AuditEntry, r rule) *auditMessage
 	m.Objects = []participantObject{{IDType: idKeys, ID: token(id), TypeCode: "2", TypeRole: "3",
 		Query:   ptr(b64(keys)),
 		Details: keep(e, "level", "model", "matches")}}
+	if r.reads != "" {
+		m.Objects = append(m.Objects, readObjects(e, r.reads)...)
+	}
 	return m
+}
+
+// readObjects returns a participant object for each row a batched read
+// named, so the message says which patients or studies were read (PS3.15
+// A.5.3.10). The entry holds the ids under "ids", comma-separated, or over
+// "ids_1", "ids_2" and so on when they are too long for one detail; a value
+// recorded as "invalid" named no row.
+func readObjects(e *v1.AuditEntry, level string) []participantObject {
+	d := e.GetDetails()
+	ids := strings.Split(d["ids"], ",")
+	for i := 1; d["ids_"+strconv.Itoa(i)] != ""; i++ {
+		ids = append(ids, strings.Split(d["ids_"+strconv.Itoa(i)], ",")...)
+	}
+	var out []participantObject
+	for _, id := range ids {
+		if id == "" || id == "invalid" {
+			continue
+		}
+		o := participantObject{IDType: idPatientRef, Name: token(id), ID: token(id), TypeCode: "1", TypeRole: "1"}
+		if level == "study" {
+			o.IDType, o.TypeCode, o.TypeRole = idStudyRef, "2", "3"
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
 // transferEnd builds DICOM Instances Transferred for a retrieve (C-MOVE,

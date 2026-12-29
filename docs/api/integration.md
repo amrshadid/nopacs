@@ -6,7 +6,7 @@
 
 A platform built on nopacs, such as a company that runs AI on medical images,
 reaches it with a **key**. How much the platform can do is decided by the
-**grants** that key holds: a role (reader, writer, operator or admin) on one
+**grants** that key holds: a role (reader, writer, operator or admin, or uploader for a key that can only upload) on one
 tenant, or on the whole installation ([roles](../concepts/security.md#grants-and-roles)).
 There are three common shapes, from the least access to the most, and a fourth
 for an AI assistant that works with a person ([4. An assistant over MCP](#4-an-assistant-over-mcp)). Pick the
@@ -62,9 +62,19 @@ nopacs grant set <key-id> --role reader --tenant lab1
   service (a hosted model, an AI assistant): the server then never answers that
   key a value outside its de-identified form, whatever the client asks
   ([masked keys](../concepts/security.md#keys-for-ai-agents-masked-keys)).
+  A masked key is for an assistant, not for a viewer or a pipeline that reads
+  pixels: it is refused the pixels of a series that may show a face or
+  burned-in text whole, so such a platform takes a plain reader key.
 - Give **writer** instead of reader when the platform sends its results back as
   DICOM (a segmentation, a structured report) through the tenant's STOW-RS
   receiver, so they are archived and cataloged beside the images.
+- Give an **uploader** key, apart from the reader key, to the part of the
+  platform that only sends files in: it stores through the STOW-RS receiver
+  that lists it and follows what became of its own files (the step, the
+  counts and the held files by reason), and opens nothing else of the archive
+  if it leaks ([a key that can only upload](../concepts/security.md#a-key-that-can-only-upload)).
+  Give each sending system its own key and its own receiver, so its counts
+  are its own.
 
 On the platform's side:
 
@@ -93,6 +103,31 @@ On the platform's side:
 
 The platform never sees a scanner, a DICOM association or a de-identification
 rule.
+
+### Which id to keep
+
+Key the platform's own records on the archive's **stable ids**, `pat_…`,
+`stu_…` and `ser_…`: `Patient.id`, `Study.id` and `Series.id` in the catalog,
+`patient_id` and `study_id` in an event such as `study_settled`. A relabel, a
+move to another patient and an edit keep them; a label (`label`,
+`patient_label`, `study_label`) is for showing and may change. A merge leaves the merged patient's id answering not found with the
+reason `MERGED` and the id that holds its data now. What each id does through
+a correction: [stable ids](../concepts/archive.md#stable-ids). A study also
+carries `visit_number`, its place among its patient's studies (1 for the
+first to arrive), which never changes.
+
+A platform reads the rows of the ids it kept, up to 100 a call, with
+`CatalogService.BatchGetStudies` and `BatchGetPatients`
+([naming a patient, study or series](overview.md#naming-a-patient-study-or-series)),
+and finds each series' protocol, body part, image type and acquisition numbers
+on the series the catalog answers
+([what the files say](overview.md#what-the-files-say-of-a-study-and-a-series)).
+
+The tenant's exact totals (patients, studies, series, instances, files in
+quarantine) are one call with the reader key: `MonitorService.GetStatus`
+answers them as `TenantCounts`, with the cursor of the event feed in the same
+snapshot, so a platform that keeps its own index fills it once and follows
+`MonitorService.Watch` from that cursor without missing or counting twice.
 
 ### Telling its own results apart
 
@@ -131,7 +166,7 @@ configures that tenant itself, through the API:
 - jobs, the quarantine, retention and corrections.
 
 It also lets its own users and services in: a tenant's admin sets grants on its
-tenant at reader, writer or operator for keys the installation's admin made
+tenant at reader, writer, operator or uploader for keys the installation's admin made
 ([what a tenant admin may grant](../concepts/security.md#what-a-tenant-admin-may-grant)).
 It cannot make or revoke keys, grant admin, or touch another tenant. Where a
 webhook may deliver stays the installation's choice (`webhook.destinations`).
@@ -231,7 +266,7 @@ Its limits are the point of the model:
 - **The tools are not covered by the stability promise.** A tool's name, its
   arguments and its answer may change in any release, as the command line's
   text does; the API's methods, fields and event types are what a program may
-  rely on ([what 1.0.0 promises](../reference/support-policy.md#what-a-platform-may-rely-on)).
+  rely on ([what a stable release promises](../reference/support-policy.md#what-a-platform-may-rely-on)).
   A platform that needs a call to keep working calls the API, with a client.
 
 ## Keeping the keys safe

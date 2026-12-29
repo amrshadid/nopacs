@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowRight, AudioLines, BadgeCheck, Bot, Braces, Database, Monitor, Package, Radio, RefreshCw, ScanFace, ShieldCheck, Workflow } from 'lucide-react';
 import { InstallTabs } from '@/components/install-tabs';
 import { Mermaid } from '@/components/mdx/mermaid';
+import { Spotlight } from '@/components/spotlight';
 import { siteDescription, siteUrl } from '@/lib/shared';
 
 // Structured data: what search engines read to describe nopacs as software.
@@ -91,8 +92,10 @@ const session = [
   { dir: '←', line: 'a preview and a confirm token: nothing changes until a second call' },
 ];
 
-// The same chart as the README's. "wide" is the site's own class: see
-// components/mdx/mermaid.tsx.
+// The same chart as the README's, each arrow named by what goes along it:
+// images come in one way; queries, questions, records and files are
+// exchanged, so those arrows have a head at each end.
+// "wide" is the site's own class: see components/mdx/mermaid.tsx.
 const pad = '&nbsp;'.repeat(30);
 const architecture = `flowchart TB
   scan("<b>Modalities & archives</b><br><small>C-STORE or STOW-RS</small>"):::outside
@@ -102,10 +105,12 @@ const architecture = `flowchart TB
   db("<b>Tenant catalog</b><br><small>SQLite or PostgreSQL</small>"):::store
   gap(( )):::hidden
   objects("<b>DICOM objects</b><br><small>Directory or S3 storage</small>"):::store
-  scan & apps & agent --> server
-  server --> db
+  scan -->|images in| server
+  apps <-->|queries · answers| server
+  agent <-->|questions · answers| server
+  server <-->|records| db
   server ~~~ gap
-  server --> objects
+  server <-->|files| objects
   classDef outside fill:#e5f2e9,stroke:#86af94,color:#29533b
   classDef core fill:#395f49,stroke:#395f49,color:#ffffff
   classDef store fill:#eff4f0,stroke:#a5b7aa,color:#263e30
@@ -113,9 +118,20 @@ const architecture = `flowchart TB
   linkStyle 0,1,2,3,5 stroke:#577863,stroke-width:2px
   class server wide`;
 
+// The page each box of the chart opens.
+const architectureLinks = {
+  scan: '/docs/use/receiving',
+  apps: '/docs/api/overview',
+  agent: '/docs/use/ask-your-archive',
+  server: '/docs/develop/architecture',
+  db: '/docs/operate/database',
+  objects: '/docs/concepts/archive',
+};
+
 export default function HomePage() {
   return (
     <main className="docs-home">
+      <Spotlight selector=".workflow-grid" />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <section className="docs-hero">
         <div>
@@ -143,11 +159,18 @@ export default function HomePage() {
           </div>
         </div>
         <div>
-          <ul className="session" aria-label="Calls of an assistant and the archive's answers">
-            {session.map(({ dir, line, refused }) => (
-              <li key={line} className={refused ? 'refused' : dir === '←' ? 'answer' : undefined}><span>{dir}</span><span>{line}</span></li>
-            ))}
-          </ul>
+          <div className="session-window">
+            <div className="install-terminal-bar">
+              <span className="install-dots" aria-hidden><i /><i /><i /></span>
+              <span className="install-terminal-name">nopacs mcp · masked key</span>
+              <Link className="session-real" href="/docs/use/ask-your-archive#a-recorded-session">the real session <ArrowRight size={13} /></Link>
+            </div>
+            <ul className="session" aria-label="Calls of an assistant and the archive's answers">
+              {session.map(({ dir, line, refused }) => (
+                <li key={line} className={refused ? 'refused' : dir === '←' ? 'answer' : 'call'}><span>{dir}</span><span>{line}</span></li>
+              ))}
+            </ul>
+          </div>
           <p className="limits-note">
             What it does not protect: what the assistant reads goes to its model&apos;s vendor, and de-identified data can
             still point to a person. <Link href="/docs/use/mcp#what-masking-protects-and-what-it-does-not">The whole account</Link>
@@ -195,7 +218,7 @@ export default function HomePage() {
           A sender is told success only once its file is safe on the server&apos;s disk. What cannot be archived is held in
           quarantine with its reason until a person decides.
         </p>
-        <Mermaid chart={architecture} />
+        <Mermaid chart={architecture} tools={false} flow links={architectureLinks} />
       </section>
 
       <section aria-labelledby="reference-heading">

@@ -140,6 +140,12 @@ guide shows the same lines.
   makes download links for one instance, or for every instance of a series: URLs any
   HTTP client fetches without a key, for a short time ([links](../../docs/use/links.md)).
   It returns a list of `nopacs.Link`, each with its URL, length, SHA-256 and end.
+- `client.thumbnail(tenant, id, media_type="image/jpeg", viewport=None)` fetches
+  the DICOMweb thumbnail of a study (`stu_...`) or a series (`ser_...`) by its
+  stable id, as a `nopacs.Thumbnail` (`data`, `media_type`): JPEG or PNG,
+  fitted into `viewport` (`(width, height)`, 128 pixels when None). It asks the
+  catalog for the UIDs, so it needs the reader role; a masked key gets
+  `PERMISSION_DENIED`.
 - `client.store(tenant, files, max_parts=500, max_bytes=256 MiB, max_waits=30, on_wait=None)`
   stores DICOM Part 10 files through the tenant's STOW-RS service
   (`POST /tenants/<tenant>/dicom-web/studies`, PS3.18 10.5), as
@@ -171,6 +177,48 @@ guide shows the same lines.
   print(result.stored_count, "stored,", result.refused_count, "refused")
   for r in result.refused:
       print(r.sop_instance_uid, r.reason_text)
+  ```
+- `client.follow_store(result, timeout=900, receiver="", study_instance_uids=None)`
+  says what became of the files a `store` call sent: it follows their receptions
+  until each is done (archived), quarantined or failed, and returns a
+  `nopacs.FollowedReception` for each, oldest first: `id`, `receiver`,
+  `study_instance_uid`, `step` (a `reception_pb2.ReceptionStep`), `received`,
+  `archived`, `duplicate`, `quarantined`, `reason` and `quarantine_reasons`. It
+  reads only the receptions of the key that stored. For held files
+  `quarantine_reasons` holds a `nopacs.FollowedQuarantineReason` (`reason`, a
+  `quarantine_pb2.QuarantineReason`, and `files`) for each reason, and `reason`
+  sums them up in one line (`2 files held: DIFFERENT_FILE 1, PROFILE_REFUSED 1`);
+  for a failed reception `reason` is the server's words. After `timeout` seconds
+  (None for no limit) it raises `nopacs.FollowTimeoutError`, a `nopacs.Error` with code
+  `DEADLINE_EXCEEDED` that names the receptions still open and holds them in
+  `receptions`. A receiver that de-identifies names no study in its answer, so
+  every reception the key's files arrived in since the store began is followed:
+  give `study_instance_uids` (as the files hold them) when another store may run
+  with the same key at the same time.
+
+  To follow later, from another process or after a restart, save
+  `result.to_dict()` as JSON and read it back with
+  `nopacs.StoreResult.from_dict`. A follow needs `tenant`, `keyId`, `since`,
+  `studyInstanceUids`, `unlisted` and each stored instance's `sopInstanceUid`;
+  none is a secret. The names are those the TypeScript client's result is
+  written with by `JSON.stringify`, so either client can follow what the other
+  saved.
+
+  Give each sending system its own key and its own receiver: files of one
+  study sent by two keys to one receiver can arrive in one reception, whose
+  counts hold both keys' files.
+
+  ```python
+  pathlib.Path("sent.json").write_text(json.dumps(result.to_dict()))
+  # later, with a client made again from the same key
+  client.follow_store(nopacs.StoreResult.from_dict(json.loads(pathlib.Path("sent.json").read_text())))
+  ```
+
+  ```python
+  for r in client.follow_store(result):
+      print(r.id, r.step, r.archived, "archived", r.quarantined, "quarantined", r.reason)
+      for q in r.quarantine_reasons:
+          print(quarantine_pb2.QuarantineReason.Name(q.reason), q.files)
   ```
 - `client.follow_events(tenant, types=(), cursor="", ...)` yields each event of
   a tenant's feed as a `nopacs.FollowedEvent` (`event`, and `cursor`, the position

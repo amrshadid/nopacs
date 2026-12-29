@@ -167,9 +167,13 @@ type ReceiverServiceClient interface {
 	// receiver's details as the add records them, and validate_only "true"
 	// and whether every check passed.
 	CreateReceiver(context.Context, *v1.CreateReceiverRequest) (*v1.CreateReceiverResponse, error)
-	// GetReceiver answers one receiver of a tenant, with its health now.
+	// GetReceiver answers one receiver of a tenant, with its health now. A
+	// uploader (ROLE_UPLOADER) is answered only a stow receiver that lists its key
+	// or a key it was rotated from, with only what Receiver says an uploader is
+	// told; any other is not found, as a name the tenant does not have.
 	//
-	// Role: reader on the tenant.
+	// Role: reader on the tenant, or uploader on the tenant for a stow receiver
+	// that lists its key.
 	// Audit: one entry in the tenant's log, with the receiver's name as its
 	// object.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
@@ -179,9 +183,12 @@ type ReceiverServiceClient interface {
 	// tenant's database does not answer, or the tenant is not ready).
 	GetReceiver(context.Context, *v1.GetReceiverRequest) (*v1.GetReceiverResponse, error)
 	// ListReceivers answers the receivers of a tenant, ordered by name, each
-	// with its health now. A removed receiver is not listed.
+	// with its health now. A removed receiver is not listed. An uploader
+	// (ROLE_UPLOADER) is answered, in one page, only the stow receivers that
+	// list its key or a key it was rotated from, as GetReceiver answers them.
 	//
-	// Role: reader on the tenant.
+	// Role: reader on the tenant, or uploader on the tenant for the stow
+	// receivers that list its key.
 	// Audit: one entry in the tenant's log.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
@@ -361,9 +368,13 @@ type ReceiverServiceHandler interface {
 	// receiver's details as the add records them, and validate_only "true"
 	// and whether every check passed.
 	CreateReceiver(context.Context, *v1.CreateReceiverRequest) (*v1.CreateReceiverResponse, error)
-	// GetReceiver answers one receiver of a tenant, with its health now.
+	// GetReceiver answers one receiver of a tenant, with its health now. A
+	// uploader (ROLE_UPLOADER) is answered only a stow receiver that lists its key
+	// or a key it was rotated from, with only what Receiver says an uploader is
+	// told; any other is not found, as a name the tenant does not have.
 	//
-	// Role: reader on the tenant.
+	// Role: reader on the tenant, or uploader on the tenant for a stow receiver
+	// that lists its key.
 	// Audit: one entry in the tenant's log, with the receiver's name as its
 	// object.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
@@ -373,9 +384,12 @@ type ReceiverServiceHandler interface {
 	// tenant's database does not answer, or the tenant is not ready).
 	GetReceiver(context.Context, *v1.GetReceiverRequest) (*v1.GetReceiverResponse, error)
 	// ListReceivers answers the receivers of a tenant, ordered by name, each
-	// with its health now. A removed receiver is not listed.
+	// with its health now. A removed receiver is not listed. An uploader
+	// (ROLE_UPLOADER) is answered, in one page, only the stow receivers that
+	// list its key or a key it was rotated from, as GetReceiver answers them.
 	//
-	// Role: reader on the tenant.
+	// Role: reader on the tenant, or uploader on the tenant for the stow
+	// receivers that list its key.
 	// Audit: one entry in the tenant's log.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,

@@ -212,7 +212,8 @@ func readingGroup(label string) bool {
 	}
 	switch g {
 	case "api/GetPatient", "api/GetStudy", "api/GetSeries", "api/GetSeriesMetadata", "api/GetInstanceMetadata", "api/ListPatients",
-		"api/ListStudies", "api/ListSeries", "api/Search", "api/ResolveInstances":
+		"api/ListStudies", "api/ListSeries", "api/Search", "api/ResolveInstances", "api/BatchGetPatients",
+		"api/BatchGetStudies":
 		return true
 	}
 	return false

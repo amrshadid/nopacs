@@ -181,6 +181,15 @@ func (d fencedDB) CreateJob(ctx context.Context, j tenant.NewJob, audit master.A
 	return d.tenantDB.CreateJob(ctx, j, audit, guard)
 }
 
+// QueueSearchBackfill asks the fence, then queues the backfill the server
+// queues by itself (the instance rows after an upgrade).
+func (d fencedDB) QueueSearchBackfill(ctx context.Context, q tenant.SearchBackfillQueue, audit master.AuditEntry, guard tenant.Guard) (tenant.Job, error) {
+	if err := d.fence(); err != nil {
+		return tenant.Job{}, err
+	}
+	return d.tenantDB.QueueSearchBackfill(ctx, q, audit, guard)
+}
+
 // ApplySearchBackfill asks the fence, then writes the page.
 func (d fencedDB) ApplySearchBackfill(ctx context.Context, a tenant.SearchBackfillApply) (tenant.SearchBackfillJob, error) {
 	if err := d.fence(); err != nil {

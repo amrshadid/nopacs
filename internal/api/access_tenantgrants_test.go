@@ -53,7 +53,7 @@ func TestTenantAdminGrants(t *testing.T) {
 			}
 		}},
 		{name: "made an admin", as: admin, call: setGrantCall(personID, lab1, v1.Role_ROLE_ADMIN), code: connect.CodePermissionDenied,
-			msg: "reader, writer or operator", audit: &wantAudit{outcome: master.OutcomeRefused, object: personID}},
+			msg: "reader, writer, operator or uploader", audit: &wantAudit{outcome: master.OutcomeRefused, object: personID}},
 		{name: "its own key", as: admin, call: setGrantCall(adminID, lab1, v1.Role_ROLE_READER), code: connect.CodePermissionDenied, msg: "its own key"},
 		{name: "another admin lowered", as: admin, call: setGrantCall(otherAdminID, lab1, v1.Role_ROLE_READER), code: connect.CodePermissionDenied,
 			msg: "admin on the tenant"},

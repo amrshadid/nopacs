@@ -382,12 +382,15 @@ func TestGlob(t *testing.T) {
 // TestFold guards folding: case folded in full and accents ignored, the
 // ends trimmed, decomposed text folded as composed text is. A final sigma
 // folds as a sigma, as FTS5's own folding takes it, so a search's trigram
-// table and routing agree on Greek text; "ß" folds to "ss".
+// table and routing agree on Greek text; "ß" folds to "ss". Cherokee folds
+// to its capitals, as CaseFolding.txt says.
 func TestFold(t *testing.T) {
 	for in, want := range map[string]string{
 		"Müller": "muller", "MÜLLER ": "muller", "Müller": "muller", "  T1 MPRAGE": "t1 mprage",
 		"Ångström": "angstrom", "ß": "ss", "Straße": "strasse", "ΟΔΟΣ": "οδοσ", "οδος": "οδοσ",
 		"İstanbul": "istanbul", "́ x": "x", "山田^太郎": "山田^太郎",
+		// Cherokee folds to its capitals, small or capital alike.
+		"ꮗ": "Ꮗ", "Ꮗ": "Ꮗ", "ᏸ": "Ᏸ", "Ᏼᏸ": "ᏴᏰ",
 	} {
 		if got := Fold(in); got != want {
 			t.Errorf("Fold(%q) = %q, want %q", in, got, want)
@@ -399,7 +402,7 @@ func TestFold(t *testing.T) {
 // table keeps folded text and a condition's value is folded again when
 // compared, so a second fold that changed the text would lose rows.
 func FuzzFold(f *testing.F) {
-	for _, s := range []string{"Müller", "ΟΔΟΣ", "ß", "İ", "́ x", "ǰ", "ͅ", "Ⅻ", "ﬃ"} {
+	for _, s := range []string{"Müller", "ΟΔΟΣ", "ß", "İ", "́ x", "ǰ", "ͅ", "Ⅻ", "ﬃ", "ꮗ", "Ꮗ", "ᏸ", "Ᏸ"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {

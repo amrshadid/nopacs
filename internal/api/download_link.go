@@ -231,7 +231,7 @@ func (c *core) packageLink(ctx context.Context, w http.ResponseWriter, r *http.R
 			c.record(d, st, master.OutcomeFailed, ended.reason, sent())
 		}
 		if cw.n > 0 || cw.status != 0 {
-			abortAnswer(refusal, fault.Message(refusal))
+			abortAnswer(r, refusal, fault.Message(refusal))
 		}
 		return refusal
 	}
@@ -240,7 +240,7 @@ func (c *core) packageLink(ctx context.Context, w http.ResponseWriter, r *http.R
 	if rerr := src.failure(); rerr != nil {
 		c.record(d, st, master.OutcomeFailed, fault.Message(rerr), sent())
 		if cw.n > 0 || cw.status != 0 {
-			abortAnswer(rerr, fault.Message(rerr))
+			abortAnswer(r, rerr, fault.Message(rerr))
 		}
 		return rerr
 	}

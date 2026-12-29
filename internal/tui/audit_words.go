@@ -67,6 +67,8 @@ var auditMethods = map[string]methodWords{
 	"CatalogService/GetPatient":           {"read a patient", true},
 	"CatalogService/ListStudies":          {"listed studies", true},
 	"CatalogService/GetStudy":             {"read a study", true},
+	"CatalogService/BatchGetPatients":     {"read patients by id", true},
+	"CatalogService/BatchGetStudies":      {"read studies by id", true},
 	"CatalogService/ListSeries":           {"listed series", true},
 	"CatalogService/GetSeries":            {"read a series", true},
 	"DataService/ReadFiles":               {"read files", true},
@@ -280,6 +282,8 @@ var auditMethods = map[string]methodWords{
 	"GET /tenants/{tenant}/export":                                          {"exported files", true},
 	"GET /tenants/{tenant}/dicom-web/{rest...}":                             {"read by DICOMweb", true},
 	"GET /study-links/{tenant}/{token}/dicom-web/{rest...}":                 {"read by a study link", true},
+	"GET /tenants/{tenant}/wado":                                            {"read by WADO-URI", true},
+	"GET /study-links/{tenant}/{token}/wado":                                {"read by a study link (WADO-URI)", true},
 	"POST /tenants/{tenant}/dicom-web/{rest...}":                            {"stored by DICOMweb (STOW-RS)", false},
 
 	// What a DICOM peer asked of a receiver: a query (Query/Retrieve or the
@@ -315,6 +319,7 @@ var auditMethods = map[string]methodWords{
 	"storage.switch":                         {"switched a storage", false},
 	"repair.object":                          {"repaired an object", false},
 	"repair.automatic":                       {"started a repair on its own", false},
+	"search.backfill_automatic":              {"started a search backfill on its own, after an upgrade", false},
 	"AuditRetention":                         {"pruned the audit log (retention)", false},
 	"access.AuditWriter":                     {"dropped audit entries under load", false},
 	"nopacs init":                            {"set the installation up", false},

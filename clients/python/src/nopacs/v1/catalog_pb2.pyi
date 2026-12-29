@@ -48,7 +48,7 @@ class Patient(_message.Message):
     def __init__(self, label: _Optional[str] = ..., study_count: _Optional[int] = ..., instance_count: _Optional[int] = ..., size_bytes: _Optional[int] = ..., archive_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., id: _Optional[str] = ..., topics: _Optional[_Iterable[str]] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class Study(_message.Message):
-    __slots__ = ("patient_label", "label", "study_instance_uid", "study_date", "modalities", "series_count", "instance_count", "size_bytes", "storage", "receiver", "archive_time", "update_time", "values_withheld", "id", "patient_id", "visit_number", "visit_index", "topics", "counts_withheld")
+    __slots__ = ("patient_label", "label", "study_instance_uid", "study_date", "modalities", "series_count", "instance_count", "size_bytes", "storage", "receiver", "archive_time", "update_time", "values_withheld", "id", "patient_id", "visit_number", "visit_index", "topics", "counts_withheld", "study_description")
     PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
     LABEL_FIELD_NUMBER: _ClassVar[int]
     STUDY_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
@@ -68,6 +68,7 @@ class Study(_message.Message):
     VISIT_INDEX_FIELD_NUMBER: _ClassVar[int]
     TOPICS_FIELD_NUMBER: _ClassVar[int]
     COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
+    STUDY_DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     patient_label: str
     label: str
     study_instance_uid: str
@@ -87,7 +88,8 @@ class Study(_message.Message):
     visit_index: int
     topics: _containers.RepeatedScalarFieldContainer[str]
     counts_withheld: bool
-    def __init__(self, patient_label: _Optional[str] = ..., label: _Optional[str] = ..., study_instance_uid: _Optional[str] = ..., study_date: _Optional[str] = ..., modalities: _Optional[_Iterable[str]] = ..., series_count: _Optional[int] = ..., instance_count: _Optional[int] = ..., size_bytes: _Optional[int] = ..., storage: _Optional[str] = ..., receiver: _Optional[str] = ..., archive_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., values_withheld: _Optional[bool] = ..., id: _Optional[str] = ..., patient_id: _Optional[str] = ..., visit_number: _Optional[int] = ..., visit_index: _Optional[int] = ..., topics: _Optional[_Iterable[str]] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
+    study_description: str
+    def __init__(self, patient_label: _Optional[str] = ..., label: _Optional[str] = ..., study_instance_uid: _Optional[str] = ..., study_date: _Optional[str] = ..., modalities: _Optional[_Iterable[str]] = ..., series_count: _Optional[int] = ..., instance_count: _Optional[int] = ..., size_bytes: _Optional[int] = ..., storage: _Optional[str] = ..., receiver: _Optional[str] = ..., archive_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., values_withheld: _Optional[bool] = ..., id: _Optional[str] = ..., patient_id: _Optional[str] = ..., visit_number: _Optional[int] = ..., visit_index: _Optional[int] = ..., topics: _Optional[_Iterable[str]] = ..., counts_withheld: _Optional[bool] = ..., study_description: _Optional[str] = ...) -> None: ...
 
 class Defacing(_message.Message):
     __slots__ = ("defaced", "reason", "method", "head_overlap", "mask_in_view", "voxels_changed")
@@ -106,7 +108,7 @@ class Defacing(_message.Message):
     def __init__(self, defaced: _Optional[bool] = ..., reason: _Optional[str] = ..., method: _Optional[str] = ..., head_overlap: _Optional[float] = ..., mask_in_view: _Optional[float] = ..., voxels_changed: _Optional[int] = ...) -> None: ...
 
 class Series(_message.Message):
-    __slots__ = ("patient_label", "study_label", "label", "series_instance_uid", "modality", "series_description", "series_number", "instance_count", "size_bytes", "storage", "manifest_sha256", "receiver", "archive_time", "update_time", "values_withheld", "id", "study_id", "patient_id", "run_number", "topics", "defacing", "counts_withheld")
+    __slots__ = ("patient_label", "study_label", "label", "series_instance_uid", "modality", "series_description", "series_number", "instance_count", "size_bytes", "storage", "manifest_sha256", "receiver", "archive_time", "update_time", "values_withheld", "id", "study_id", "patient_id", "run_number", "topics", "defacing", "counts_withheld", "protocol_name", "body_part_examined", "manufacturer", "image_type", "magnetic_field_strength", "slice_thickness", "repetition_time", "echo_time")
     PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
     STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
     LABEL_FIELD_NUMBER: _ClassVar[int]
@@ -129,6 +131,14 @@ class Series(_message.Message):
     TOPICS_FIELD_NUMBER: _ClassVar[int]
     DEFACING_FIELD_NUMBER: _ClassVar[int]
     COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
+    PROTOCOL_NAME_FIELD_NUMBER: _ClassVar[int]
+    BODY_PART_EXAMINED_FIELD_NUMBER: _ClassVar[int]
+    MANUFACTURER_FIELD_NUMBER: _ClassVar[int]
+    IMAGE_TYPE_FIELD_NUMBER: _ClassVar[int]
+    MAGNETIC_FIELD_STRENGTH_FIELD_NUMBER: _ClassVar[int]
+    SLICE_THICKNESS_FIELD_NUMBER: _ClassVar[int]
+    REPETITION_TIME_FIELD_NUMBER: _ClassVar[int]
+    ECHO_TIME_FIELD_NUMBER: _ClassVar[int]
     patient_label: str
     study_label: str
     label: str
@@ -151,7 +161,15 @@ class Series(_message.Message):
     topics: _containers.RepeatedScalarFieldContainer[str]
     defacing: Defacing
     counts_withheld: bool
-    def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., label: _Optional[str] = ..., series_instance_uid: _Optional[str] = ..., modality: _Optional[str] = ..., series_description: _Optional[str] = ..., series_number: _Optional[int] = ..., instance_count: _Optional[int] = ..., size_bytes: _Optional[int] = ..., storage: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., receiver: _Optional[str] = ..., archive_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., values_withheld: _Optional[bool] = ..., id: _Optional[str] = ..., study_id: _Optional[str] = ..., patient_id: _Optional[str] = ..., run_number: _Optional[int] = ..., topics: _Optional[_Iterable[str]] = ..., defacing: _Optional[_Union[Defacing, _Mapping]] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
+    protocol_name: str
+    body_part_examined: str
+    manufacturer: str
+    image_type: _containers.RepeatedScalarFieldContainer[str]
+    magnetic_field_strength: float
+    slice_thickness: float
+    repetition_time: float
+    echo_time: float
+    def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., label: _Optional[str] = ..., series_instance_uid: _Optional[str] = ..., modality: _Optional[str] = ..., series_description: _Optional[str] = ..., series_number: _Optional[int] = ..., instance_count: _Optional[int] = ..., size_bytes: _Optional[int] = ..., storage: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., receiver: _Optional[str] = ..., archive_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., values_withheld: _Optional[bool] = ..., id: _Optional[str] = ..., study_id: _Optional[str] = ..., patient_id: _Optional[str] = ..., run_number: _Optional[int] = ..., topics: _Optional[_Iterable[str]] = ..., defacing: _Optional[_Union[Defacing, _Mapping]] = ..., counts_withheld: _Optional[bool] = ..., protocol_name: _Optional[str] = ..., body_part_examined: _Optional[str] = ..., manufacturer: _Optional[str] = ..., image_type: _Optional[_Iterable[str]] = ..., magnetic_field_strength: _Optional[float] = ..., slice_thickness: _Optional[float] = ..., repetition_time: _Optional[float] = ..., echo_time: _Optional[float] = ...) -> None: ...
 
 class MaskNotice(_message.Message):
     __slots__ = ("changes", "kept", "text")
@@ -241,6 +259,22 @@ class GetPatientResponse(_message.Message):
     mask_notice: MaskNotice
     def __init__(self, patient: _Optional[_Union[Patient, _Mapping]] = ..., mask_notice: _Optional[_Union[MaskNotice, _Mapping]] = ...) -> None: ...
 
+class BatchGetPatientsRequest(_message.Message):
+    __slots__ = ("tenant", "ids")
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    IDS_FIELD_NUMBER: _ClassVar[int]
+    tenant: str
+    ids: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, tenant: _Optional[str] = ..., ids: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class BatchGetPatientsResponse(_message.Message):
+    __slots__ = ("patients", "mask_notice")
+    PATIENTS_FIELD_NUMBER: _ClassVar[int]
+    MASK_NOTICE_FIELD_NUMBER: _ClassVar[int]
+    patients: _containers.RepeatedCompositeFieldContainer[Patient]
+    mask_notice: MaskNotice
+    def __init__(self, patients: _Optional[_Iterable[_Union[Patient, _Mapping]]] = ..., mask_notice: _Optional[_Union[MaskNotice, _Mapping]] = ...) -> None: ...
+
 class ListStudiesRequest(_message.Message):
     __slots__ = ("tenant", "patient_label", "patient_id", "label_prefix", "study_date_start", "study_date_end", "modality", "receiver", "start_time", "end_time", "order", "page_size", "page_token", "changed_since")
     TENANT_FIELD_NUMBER: _ClassVar[int]
@@ -304,6 +338,22 @@ class GetStudyResponse(_message.Message):
     study: Study
     mask_notice: MaskNotice
     def __init__(self, study: _Optional[_Union[Study, _Mapping]] = ..., mask_notice: _Optional[_Union[MaskNotice, _Mapping]] = ...) -> None: ...
+
+class BatchGetStudiesRequest(_message.Message):
+    __slots__ = ("tenant", "ids")
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    IDS_FIELD_NUMBER: _ClassVar[int]
+    tenant: str
+    ids: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, tenant: _Optional[str] = ..., ids: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class BatchGetStudiesResponse(_message.Message):
+    __slots__ = ("studies", "mask_notice")
+    STUDIES_FIELD_NUMBER: _ClassVar[int]
+    MASK_NOTICE_FIELD_NUMBER: _ClassVar[int]
+    studies: _containers.RepeatedCompositeFieldContainer[Study]
+    mask_notice: MaskNotice
+    def __init__(self, studies: _Optional[_Iterable[_Union[Study, _Mapping]]] = ..., mask_notice: _Optional[_Union[MaskNotice, _Mapping]] = ...) -> None: ...
 
 class ListSeriesRequest(_message.Message):
     __slots__ = ("tenant", "patient_label", "study_label", "patient_id", "study_id", "label_prefix", "modality", "series_description_prefix", "receiver", "start_time", "end_time", "order", "page_size", "page_token")

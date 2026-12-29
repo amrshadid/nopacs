@@ -29,7 +29,7 @@ func pagesGeneral() map[topic]helpPage {
 			name: "this program",
 			what: []string{
 				"This is the interactive program of nopacs, a medical imaging archive. Every screen is a task: pick a tenant (one independent archive), then open what it holds or what you may do to it.",
-				"Press ? on any screen for its help page, esc to go back, q to quit. A screen that shows things changing on their own says \"live\" in the top line; ctrl+p pauses it.",
+				"Press ? on any screen for its help page, esc to go back, q to quit. A screen that shows things changing on their own says \"live\" in the top line; ctrl+p pauses it, and it pauses by itself after 15 minutes with no key, until the next key.",
 				"Under most screens a dim line shows the command of the command line that does the same, so what you learn here works in scripts.",
 			},
 			keys: []keyHelp{{"esc", "go back one screen; stops a request that is waiting"}, {"q", "quit the program from any screen where no text is being typed"}},

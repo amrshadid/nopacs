@@ -132,7 +132,8 @@ type TenantServiceClient interface {
 	// the master, states from the server's current view), ordered by name: every tenant for a reader or more on the installation
 	// and for the local operator, otherwise only the tenants on which the
 	// caller's key holds a grant. A key with no grant gets an empty list, not
-	// an error.
+	// an error. A tenant on which the key is an uploader (ROLE_UPLOADER) is listed
+	// with its name and state only.
 	//
 	// Role: none beyond an authenticated caller; the caller's grants decide
 	// what is listed.
@@ -297,7 +298,8 @@ type TenantServiceHandler interface {
 	// the master, states from the server's current view), ordered by name: every tenant for a reader or more on the installation
 	// and for the local operator, otherwise only the tenants on which the
 	// caller's key holds a grant. A key with no grant gets an empty list, not
-	// an error.
+	// an error. A tenant on which the key is an uploader (ROLE_UPLOADER) is listed
+	// with its name and state only.
 	//
 	// Role: none beyond an authenticated caller; the caller's grants decide
 	// what is listed.

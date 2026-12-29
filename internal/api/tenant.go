@@ -164,11 +164,12 @@ func (s tenantService) ListTenants(ctx context.Context, req *v1.ListTenantsReque
 	}
 	var rows []master.Tenant
 	var next string
+	var uploaders map[string]bool
 	if d.Principal().CanListTenants() {
 		rows, next, err = c.master.ListTenants(ctx, page)
 		err = listError(err, page.Cursor)
 	} else {
-		rows, next, err = c.grantedTenants(ctx, d.Principal().KeyID(), page)
+		rows, next, uploaders, err = c.grantedTenants(ctx, d.Principal().KeyID(), page)
 	}
 	if err != nil {
 		return nil, c.fail(d, err)
@@ -176,9 +177,20 @@ func (s tenantService) ListTenants(ctx context.Context, req *v1.ListTenantsReque
 	c.done(d, nil)
 	out := &v1.ListTenantsResponse{Tenants: make([]*v1.Tenant, 0, len(rows)), NextPageToken: next}
 	for _, t := range rows {
-		out.Tenants = append(out.Tenants, c.tenantView(t))
+		m := c.tenantView(t)
+		if uploaders[t.Name] {
+			m = uploaderTenantView(m)
+		}
+		out.Tenants = append(out.Tenants, m)
 	}
 	return out, nil
+}
+
+// uploaderTenantView is a tenant as a key that is an uploader on it is told: its
+// name and state, which say whether it takes files now, and nothing of its
+// size, its database or why its state is what it is.
+func uploaderTenantView(m *v1.Tenant) *v1.Tenant {
+	return &v1.Tenant{Name: m.GetName(), State: m.GetState()}
 }
 
 // grantedTenants returns a page of the tenants the key holds a grant on,
@@ -188,35 +200,40 @@ func (s tenantService) ListTenants(ctx context.Context, req *v1.ListTenantsReque
 // the installation may have thousands. The token is the last name answered,
 // bound to the key, so it is refused with another key's list, and a tenant
 // granted or removed between two pages neither repeats nor shifts the rest.
-func (c *core) grantedTenants(ctx context.Context, keyID string, page master.Page) ([]master.Tenant, string, error) {
+// uploaders names the tenants of the page on which the key is an uploader, which
+// are answered with their name and state only.
+func (c *core) grantedTenants(ctx context.Context, keyID string, page master.Page) (rows []master.Tenant, next string, uploaders map[string]bool, err error) {
 	after := ""
 	if page.Cursor != "" {
-		var err error
 		if after, err = readAfterToken(page.Cursor, tokenGrantedTenants, keyID); err != nil {
-			return nil, "", err
+			return nil, "", nil, err
 		}
 		if master.ValidateTenantName(after) != nil {
-			return nil, "", invalid("page_token", "is not one this list returned for these arguments")
+			return nil, "", nil, invalid("page_token", "is not one this list returned for these arguments")
 		}
 	}
 	if keyID == "" {
 		// Only a key holds grants; a caller who is not a key and may not list
 		// every tenant sees none.
-		return nil, "", nil
+		return nil, "", nil, nil
 	}
 	ids := map[string]string{}
+	uploaders = map[string]bool{}
 	cursor := ""
 	for i := 0; ; i++ {
 		if i == maxGrantPages {
-			return nil, "", fault.New(fault.Internal, "api: a key's grants did not end after "+strconv.Itoa(maxGrantPages)+" pages")
+			return nil, "", nil, fault.New(fault.Internal, "api: a key's grants did not end after "+strconv.Itoa(maxGrantPages)+" pages")
 		}
 		grants, nextCursor, err := c.master.GrantsByKey(ctx, keyID, master.Page{Cursor: cursor, Limit: master.MaxPageLimit})
 		if err != nil {
-			return nil, "", err
+			return nil, "", nil, err
 		}
 		for _, g := range grants {
 			if !g.Scope.IsInstallation() && g.TenantName > after {
 				ids[g.TenantName] = g.Scope.TenantID
+				if g.Role == master.RoleUploader {
+					uploaders[g.TenantName] = true
+				}
 			}
 		}
 		if nextCursor == "" {
@@ -230,23 +247,22 @@ func (c *core) grantedTenants(ctx context.Context, keyID string, page master.Pag
 	}
 	// Names are ASCII, so byte order is the master's order of names.
 	slices.Sort(names)
-	next := ""
 	if len(names) > page.Limit {
 		names = names[:page.Limit]
 		next = afterToken(tokenGrantedTenants, keyID, names[len(names)-1])
 	}
-	rows := make([]master.Tenant, 0, len(names))
+	rows = make([]master.Tenant, 0, len(names))
 	for _, name := range names {
 		t, err := c.master.Tenant(ctx, ids[name])
 		if fault.KindOf(err) == fault.NotFound {
 			continue // Removed since its grant was read; its grants went with it.
 		}
 		if err != nil {
-			return nil, "", err
+			return nil, "", nil, err
 		}
 		rows = append(rows, t)
 	}
-	return rows, next, nil
+	return rows, next, uploaders, nil
 }
 
 // DeleteTenant unregisters a tenant and says where its data was left. The

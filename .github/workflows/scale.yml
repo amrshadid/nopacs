@@ -58,9 +58,12 @@ jobs:
           df -h /
       - name: The catalog at scale
         env:
+          NOPACS_TEST_SCALE: '1'
           NOPACS_SCALE_INSTANCES: ${{ inputs.instances || '10000000' }}
         run: |
           NOPACS_SCALE_SUMMARY="$GITHUB_STEP_SUMMARY" go test -count=1 -v -timeout 330m -run '^TestScaleCatalog$' ./internal/driver/sqlite | tee "$RUNNER_TEMP/scale.log"
+      - name: Nothing skipped
+        run: bash scripts/check/no-skip.sh "$RUNNER_TEMP/scale.log"
 
   postgres:
     name: Catalog at scale, Postgres
@@ -96,11 +99,14 @@ jobs:
           df -h /
       - name: The catalog at scale
         env:
+          NOPACS_TEST_SCALE: '1'
           NOPACS_SCALE_INSTANCES: ${{ inputs.instances || '10000000' }}
           NOPACS_TEST_POSTGRES: postgres://postgres:ci-throwaway-password@127.0.0.1:5432/postgres?sslmode=disable
           NOPACS_REQUIRE_POSTGRES: '1'
         run: |
           NOPACS_SCALE_SUMMARY="$GITHUB_STEP_SUMMARY" go test -count=1 -v -timeout 330m -run '^TestScaleCatalog$' ./internal/driver/postgres | tee "$RUNNER_TEMP/scale.log"
+      - name: Nothing skipped
+        run: bash scripts/check/no-skip.sh "$RUNNER_TEMP/scale.log"
 
   storage:
     name: Packed scans against one object per instance
@@ -152,6 +158,7 @@ jobs:
           - name: reception memory and the listener
             run: '^TestScale'
             packages: ./internal/receive ./internal/receive/dimse
+            dcmtk: true
           - name: a patient's delete
             run: '^TestScale'
             packages: ./internal/correct
@@ -176,6 +183,10 @@ jobs:
         uses: ./.github/actions/setup-go
         with:
           go-version: '1.27'
+      # dcmtk's storescu sends the 512 MiB file of the listener's test.
+      - name: dcmtk
+        if: matrix.dcmtk
+        run: bash scripts/tools/apt-install.sh dcmtk
       - name: The measurement
         env:
           NOPACS_TEST_SCALE: '1'
@@ -188,6 +199,8 @@ jobs:
         run: |
           # shellcheck disable=SC2086 # PACKAGES is a list of packages.
           NOPACS_SCALE_SUMMARY="$GITHUB_STEP_SUMMARY" go test -count=1 -v -timeout 170m -run "$RUN" ${SKIP:+-skip "$SKIP"} $PACKAGES | tee "$RUNNER_TEMP/scale.log"
+      - name: Nothing skipped
+        run: bash scripts/check/no-skip.sh "$RUNNER_TEMP/scale.log"
       - name: Summary
         if: always()
         env:

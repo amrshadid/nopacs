@@ -174,6 +174,23 @@ func FindRotatedFrom(ctx context.Context, r RotationReader, id string, match fun
 	return "", nil
 }
 
+// RotationLine returns the key id and the ids of the keys it was rotated
+// from, nearest first, at most MaxRotations back (FindRotatedFrom's
+// bound): the ids under which one holder's requests were made, so what a
+// key's requests made stays the successor's after a rotation. A failure to
+// read the master is returned.
+func RotationLine(ctx context.Context, r RotationReader, id string) ([]string, error) {
+	line := []string{id}
+	_, err := FindRotatedFrom(ctx, r, id, func(prev string) bool {
+		line = append(line, prev)
+		return false
+	})
+	if err != nil {
+		return nil, err
+	}
+	return line, nil
+}
+
 // RotationConflict returns the precondition failure a rotation of old meets
 // at now, or nil: a key revoked, expired at now, or already rotated cannot
 // be rotated, so a lost or ended key makes no successor, and a key makes at

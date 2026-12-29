@@ -56,6 +56,11 @@ func requestRole(s string) (v1.Role, error) {
 	if r == v1.Role_ROLE_ADMIN {
 		return 0, fault.New(fault.Invalid, "--role admin cannot be asked for: an admin is made by an admin, on purpose; ask for reader, writer or operator")
 	}
+	if r == v1.Role_ROLE_UPLOADER {
+		// The server refuses it too: an uploader's key is made by an admin
+		// for a system, with the receivers that list it.
+		return 0, fault.New(fault.Invalid, "--role uploader cannot be asked for: an admin makes an uploader's key and lists it on its receivers; ask for reader, writer or operator")
+	}
 	return r, nil
 }
 

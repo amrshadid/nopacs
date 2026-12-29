@@ -363,6 +363,13 @@ def killed(p):
 BLOCKS = {
     "master": {
         2: ("0002_key_requests.sql", "CREATE TABLE key_requests (in_the_way integer)", "DROP TABLE key_requests"),
+        # SQLite makes the table again under a new name; Postgres replaces
+        # the role's check, which is not there to drop once it is taken.
+        3: ("0003_uploader_role.sql",
+            {"sqlite": "CREATE TABLE grants_new (in_the_way integer)",
+             "postgres": "ALTER TABLE grants DROP CONSTRAINT grants_role_check"},
+            {"sqlite": "DROP TABLE grants_new",
+             "postgres": "ALTER TABLE grants ADD CONSTRAINT grants_role_check CHECK (role IN ('reader', 'writer', 'operator', 'admin'))"}),
     },
     "tenant": {
         17: ("0017_datasets.sql", "CREATE TABLE datasets (in_the_way integer)", "DROP TABLE datasets"),
@@ -380,7 +387,11 @@ def block_of(p, which, index):
     known = [v for v in BLOCKS[which] if old < v <= new]
     if not known:
         raise Failure("no way to make a migration of the %s between %d and %d fail: add one to BLOCKS" % (which, old, new))
-    return BLOCKS[which][max(known)]
+    name, put, take = BLOCKS[which][max(known)]
+    # A block written per database kind, where the two drivers' files differ.
+    if isinstance(put, dict):
+        put, take = put[p.db.kind], take[p.db.kind]
+    return name, put, take
 
 
 def tenant_newer(p, name):

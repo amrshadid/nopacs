@@ -112,8 +112,8 @@ func TestSearchFindsEveryVariant(t *testing.T) {
 // server.
 func TestCallsMatchTheContract(t *testing.T) {
 	w := &world{tenant: "lab1", other: "lab2", quarantined: []string{"q1", "q2"}, receptions: []string{"r1"}, jobID: "j1", holdID: "h1", own: []byte("x"), profile: profileDocument()}
-	w.deid = seriesRef{"pat-a", "stu-a", "ser-a", "i1", "1.2.3", "1.2.4", "1.2.7", "CT"}
-	w.raw = seriesRef{"pat-b", "stu-b", "ser-b", "i2", "1.2.5", "1.2.6", "1.2.8", "CT"}
+	w.deid = seriesRef{"pat-a", "stu-a", "ser-a", "i1", "1.2.3", "1.2.4", "1.2.7", "CT", "pat_a", "stu_a"}
+	w.raw = seriesRef{"pat-b", "stu-b", "ser-b", "i2", "1.2.5", "1.2.6", "1.2.8", "CT", "pat_b", "stu_b"}
 	known := contract()
 	covered := map[string]bool{}
 	for _, c := range apiCalls(w) {

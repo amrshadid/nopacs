@@ -471,7 +471,7 @@ func (c *core) export(ctx context.Context, w http.ResponseWriter, r *http.Reques
 		} else {
 			c.record(d, st, master.OutcomeFailed, reason, access.Facts{Details: withDetails(details, map[string]string{detailResults: strconv.Itoa(rows)})})
 		}
-		abortAnswer(err, reason)
+		abortAnswer(r, err, reason)
 		return nil
 	}
 	if err := out.Begin(); err != nil {

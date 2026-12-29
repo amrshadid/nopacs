@@ -50,8 +50,12 @@ var (
 	idEntry     = local("audit-entry", "NoPACs audit entry")
 	idKeys      = local("query-keys", "Key tags of a query, never their values")
 	idObject    = local("object", "Object a NoPACs request acted on")
-	idKey       = local("key-id", "NoPACs key id")
-	idStep      = local("worklist-step", "Worklist step")
+	// The stable ids a batched read names its rows by: not the labels, so
+	// not Patient Number or Study label.
+	idPatientRef = local("patient-id", "Patient's stable id in the archive")
+	idStudyRef   = local("study-id", "Study's stable id in the archive")
+	idKey        = local("key-id", "NoPACs key id")
+	idStep       = local("worklist-step", "Worklist step")
 )
 
 // Event action codes (PS3.15 A.5.1.1).

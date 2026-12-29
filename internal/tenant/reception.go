@@ -214,7 +214,16 @@ type ReceptionFilter struct {
 	// KeyID keeps the receptions whose files a request made with the key
 	// of this id brought (Reception.KeyIDs).
 	KeyID string
+	// AnyKeyID, when not empty, keeps the receptions whose files a request
+	// made with the key of any of these ids brought: a key and the keys it
+	// was rotated from (master.RotationLine), so what a key's requests made
+	// stays the successor's. At most MaxAnyKeyIDs.
+	AnyKeyID []string
 }
+
+// MaxAnyKeyIDs bounds ReceptionFilter.AnyKeyID: a key and the keys it was
+// rotated from, as far back as master.RotationLine follows.
+const MaxAnyKeyIDs = master.MaxRotations + 1
 
 // Validate returns an Invalid error when f cannot be applied.
 func (f ReceptionFilter) Validate() error {
@@ -230,6 +239,14 @@ func (f ReceptionFilter) Validate() error {
 	}
 	if f.KeyID != "" && !validKeyID(f.KeyID) {
 		return invalid("a filter's key id holds only A-Z, a-z, 0-9, _ and -")
+	}
+	if len(f.AnyKeyID) > MaxAnyKeyIDs {
+		return invalid("a filter names at most " + strconv.Itoa(MaxAnyKeyIDs) + " key ids")
+	}
+	for _, k := range f.AnyKeyID {
+		if !validKeyID(k) {
+			return invalid("a filter's key id holds only A-Z, a-z, 0-9, _ and -")
+		}
 	}
 	if len(f.States) > MaxStepFilter {
 		return invalid("a filter names at most " + strconv.Itoa(MaxStepFilter) + " steps")

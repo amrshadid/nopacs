@@ -116,6 +116,16 @@ class CatalogServiceStub:
                 request_serializer=nopacs_dot_v1_dot_catalog__pb2.GetSeriesRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_catalog__pb2.GetSeriesResponse.FromString,
                 _registered_method=True)
+        self.BatchGetPatients = channel.unary_unary(
+                '/nopacs.v1.CatalogService/BatchGetPatients',
+                request_serializer=nopacs_dot_v1_dot_catalog__pb2.BatchGetPatientsRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_catalog__pb2.BatchGetPatientsResponse.FromString,
+                _registered_method=True)
+        self.BatchGetStudies = channel.unary_unary(
+                '/nopacs.v1.CatalogService/BatchGetStudies',
+                request_serializer=nopacs_dot_v1_dot_catalog__pb2.BatchGetStudiesRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_catalog__pb2.BatchGetStudiesResponse.FromString,
+                _registered_method=True)
 
 
 class CatalogServiceServicer:
@@ -286,6 +296,54 @@ class CatalogServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def BatchGetPatients(self, request, context):
+        """BatchGetPatients answers the patients of many stable ids in one call,
+        for a platform that keeps the ids: each as GetPatient answers it, in
+        the order of the ids given, a repeated id once. An id the tenant holds
+        no patient of (deleted, or absorbed by a merge, which GetPatient
+        answers not found with the reason MERGED and the surviving id) is left
+        out, not an error: ask GetPatient for an id that is missing to learn
+        why.
+
+        Role: reader on the tenant.
+        Audit: one entry in the tenant's log, with no object. Its details hold
+        the ids asked, each once in their order and comma-separated, under
+        "ids", and their number under "count"; a value that is not a patient's id
+        is recorded as "invalid". Ids too long for one detail are written over
+        "ids_1", "ids_2" and so on, with the SHA-256 of the whole list under
+        "ids_sha256". A request naming more than 100 ids records the count only.
+        Errors: unauthenticated, permission denied (no grant; also a tenant that
+        does not exist, for a caller who may not list every tenant), invalid
+        (more than 100 ids, or one that is not a patient's id), not found (a
+        tenant that does not exist, for a caller who may list every tenant),
+        unavailable (the tenant's database does not answer, or the tenant is
+        not ready).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def BatchGetStudies(self, request, context):
+        """BatchGetStudies answers the studies of many stable ids in one call, as
+        BatchGetPatients does for patients: each as GetStudy answers it, in the
+        order of the ids given, a repeated id once, an id the tenant holds no
+        study of left out.
+
+        Role: reader on the tenant.
+        Audit: one entry in the tenant's log, with the ids asked and their number
+        in details, as BatchGetPatients records them, a value that is not a
+        study's id as "invalid".
+        Errors: unauthenticated, permission denied (no grant; also a tenant that
+        does not exist, for a caller who may not list every tenant), invalid
+        (more than 100 ids, or one that is not a study's id), not found (a
+        tenant that does not exist, for a caller who may list every tenant),
+        unavailable (the tenant's database does not answer, or the tenant is
+        not ready).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_CatalogServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -318,6 +376,16 @@ def add_CatalogServiceServicer_to_server(servicer, server):
                     servicer.GetSeries,
                     request_deserializer=nopacs_dot_v1_dot_catalog__pb2.GetSeriesRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_catalog__pb2.GetSeriesResponse.SerializeToString,
+            ),
+            'BatchGetPatients': grpc.unary_unary_rpc_method_handler(
+                    servicer.BatchGetPatients,
+                    request_deserializer=nopacs_dot_v1_dot_catalog__pb2.BatchGetPatientsRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_catalog__pb2.BatchGetPatientsResponse.SerializeToString,
+            ),
+            'BatchGetStudies': grpc.unary_unary_rpc_method_handler(
+                    servicer.BatchGetStudies,
+                    request_deserializer=nopacs_dot_v1_dot_catalog__pb2.BatchGetStudiesRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_catalog__pb2.BatchGetStudiesResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -534,6 +602,60 @@ class CatalogService:
             '/nopacs.v1.CatalogService/GetSeries',
             nopacs_dot_v1_dot_catalog__pb2.GetSeriesRequest.SerializeToString,
             nopacs_dot_v1_dot_catalog__pb2.GetSeriesResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def BatchGetPatients(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.CatalogService/BatchGetPatients',
+            nopacs_dot_v1_dot_catalog__pb2.BatchGetPatientsRequest.SerializeToString,
+            nopacs_dot_v1_dot_catalog__pb2.BatchGetPatientsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def BatchGetStudies(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.CatalogService/BatchGetStudies',
+            nopacs_dot_v1_dot_catalog__pb2.BatchGetStudiesRequest.SerializeToString,
+            nopacs_dot_v1_dot_catalog__pb2.BatchGetStudiesResponse.FromString,
             options,
             channel_credentials,
             insecure,

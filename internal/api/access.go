@@ -162,10 +162,10 @@ func newKeyGrants(in []*v1.Grant) ([]access.Grant, error) {
 		}
 		role, ok := masterRole(g.GetRole())
 		if !ok {
-			return nil, invalid(field+".role", "is required: reader, writer, operator or admin")
+			return nil, invalid(field+".role", "is required: reader, writer, operator, admin or uploader")
 		}
-		if role == master.RoleWriter && scope.IsInstallation() {
-			return nil, invalid(field+".role", "writer is not a role on the installation")
+		if role.TenantOnly() && scope.IsInstallation() {
+			return nil, invalid(field+".role", string(role)+" is not a role on the installation")
 		}
 		if seen[scope] {
 			return nil, invalid(field+".scope", "names a scope another grant names: a key holds one grant per scope")
@@ -315,10 +315,10 @@ func (s accessService) SetGrant(ctx context.Context, req *v1.SetGrantRequest) (*
 	}
 	role, ok := masterRole(req.GetRole())
 	if !ok {
-		return nil, c.failWith(d, nil, facts, invalid("role", "is required: reader, writer, operator or admin"))
+		return nil, c.failWith(d, nil, facts, invalid("role", "is required: reader, writer, operator, admin or uploader"))
 	}
-	if role == master.RoleWriter && scope.IsInstallation() {
-		return nil, c.failWith(d, nil, facts, invalid("role", "writer is not a role on the installation"))
+	if role.TenantOnly() && scope.IsInstallation() {
+		return nil, c.failWith(d, nil, facts, invalid("role", string(role)+" is not a role on the installation"))
 	}
 	g, previous, err := c.access.SetGrant(ctx, d, req.GetKeyId(), scope, role)
 	if err != nil {

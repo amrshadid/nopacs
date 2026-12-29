@@ -39,6 +39,7 @@ type caller struct {
 // seriesRef names a series and one of its instances as the catalog does.
 type seriesRef struct {
 	patient, study, series, instanceID, sopUID, seriesUID, studyUID, modality string
+	patientID, studyID                                                        string
 }
 
 // world is what the setup made: the names and ids the calls need.
@@ -263,6 +264,7 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 	var seriesList struct {
 		Series []struct {
 			PatientLabel, StudyLabel, Label, SeriesInstanceUid, Receiver, Modality string
+			PatientID, StudyID                                                     string
 		} `json:"series"`
 	}
 	s.waitFor("the files to be archived and held", 90*time.Second, func() bool {
@@ -274,7 +276,8 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 		return len(seriesList.Series) == 3 && len(held.Files) == 2
 	})
 	for _, sc := range seriesList.Series {
-		ref := seriesRef{patient: sc.PatientLabel, study: sc.StudyLabel, series: sc.Label, seriesUID: sc.SeriesInstanceUid}
+		ref := seriesRef{patient: sc.PatientLabel, study: sc.StudyLabel, series: sc.Label, seriesUID: sc.SeriesInstanceUid,
+			patientID: sc.PatientID, studyID: sc.StudyID}
 		var md struct {
 			Instances []struct{ InstanceId, SopInstanceUid string } `json:"instances"`
 		}

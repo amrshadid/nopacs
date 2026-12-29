@@ -4,9 +4,18 @@
 // Renders a ```mermaid code block of the docs as a diagram, in the site's
 // light or dark theme. From the renderer Fumadocs documents
 // (https://fumadocs.dev/docs/next/markdown/mermaid).
-import { use, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { type KeyboardEvent, use, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { Maximize2, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 
-export function Mermaid({ chart }: { chart: string }) {
+// Options of a diagram: tools false draws it without the zoom and full
+// screen buttons (a page's own overview, sized for every screen); links maps
+// a flowchart node's id in the chart to the page its box opens; flow moves
+// dashes along each arrow from its start to its head, so its way shows, and
+// back and forth along an arrow with a head at each end, an exchange.
+type Options = { tools?: boolean; flow?: boolean; links?: Record<string, string> };
+
+export function Mermaid({ chart, tools = true, flow = false, links }: { chart: string } & Options) {
   // false on the server and during hydration: the diagram is drawn in the browser.
   const isClient = useSyncExternalStore(
     () => () => {},
@@ -14,7 +23,7 @@ export function Mermaid({ chart }: { chart: string }) {
     () => false,
   );
   if (!isClient) return null;
-  return <MermaidContent chart={chart} />;
+  return <MermaidContent chart={chart} tools={tools} flow={flow} links={links} />;
 }
 
 const cache = new Map<string, Promise<unknown>>();
@@ -310,7 +319,7 @@ function forTheme(svg: string, theme: 'dark' | 'default') {
     .replace(/color:\s*(?:#141414|rgb\(20, 20, 20\))/gi, `color: ${colors.textColor}`);
 }
 
-function MermaidContent({ chart }: { chart: string }) {
+function MermaidContent({ chart, tools, flow, links }: { chart: string } & Options) {
   const id = useId();
   const theme = useSyncExternalStore<'dark' | 'default'>(
     subscribeTheme,
@@ -344,14 +353,122 @@ function MermaidContent({ chart }: { chart: string }) {
       </pre>
     );
   }
-  return <Drawn svg={forTheme(rendered.svg, theme)} bindFunctions={rendered.bindFunctions} />;
+  return <Drawn svg={forTheme(rendered.svg, theme)} bindFunctions={rendered.bindFunctions} tools={tools} flow={flow} links={links} />;
 }
 
-// Drawn shows a drawn diagram, and under it a line saying it scrolls when it
-// is wider than the column: on a phone nothing else shows it goes on.
-function Drawn({ svg, bindFunctions }: { svg: string; bindFunctions?: (element: Element) => void }) {
+// The steps of the zoom buttons, as fractions of the diagram's own size.
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+const naturalSize = (svg: string) => {
+  const m = svg.match(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/);
+  return m ? { width: Number(m[1]), height: Number(m[2]) } : { width: 0, height: 0 };
+};
+const zoomIn = (z: number) => ZOOMS.find((s) => s > z + 0.001) ?? z;
+const zoomOut = (z: number) => [...ZOOMS].reverse().find((s) => s < z - 0.001) ?? z;
+
+// linked makes the boxes of the listed nodes open their pages: a link to
+// the keyboard and a screen reader too (role, a name from the box's text,
+// Enter), not only to a pointer. Mermaid's own click directive needs its
+// loose security level, which would let a chart run script; the site keeps
+// strict and adds the links itself. It returns the function that removes them.
+function linked(box: HTMLElement, links: Record<string, string>, go: (href: string) => void): () => void {
+  const undo: (() => void)[] = [];
+  for (const g of box.querySelectorAll<SVGGElement>('g.node')) {
+    const node = g.id.match(/-flowchart-(.+)-\d+$/)?.[1];
+    const href = node ? links[node] : undefined;
+    if (!href) continue;
+    // The box's title (its bold line) names the link; the whole text runs
+    // its lines together, a <br> having no text.
+    const name = (g.querySelector('b')?.textContent ?? g.textContent ?? '').replace(/\s+/g, ' ').trim();
+    g.setAttribute('role', 'link');
+    g.setAttribute('tabindex', '0');
+    g.setAttribute('aria-label', `${name}: open its documentation`);
+    g.classList.add('mermaid-link');
+    const click = () => go(href);
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Enter') go(href);
+    };
+    g.addEventListener('click', click);
+    g.addEventListener('keydown', key);
+    undo.push(() => {
+      g.removeEventListener('click', click);
+      g.removeEventListener('keydown', key);
+    });
+  }
+  return () => undo.forEach((f) => f());
+}
+
+// pannable lets a scrolling frame be moved by dragging it, as a map is (a
+// mouse or a pen; a finger scrolls it natively), and zoomed by Ctrl or Cmd
+// and the wheel, a plain wheel still scrolling the page. It returns the
+// function that removes it.
+function pannable(frame: HTMLElement, onWheelZoom: (bigger: boolean) => void): () => void {
+  let from: { x: number; y: number; left: number; top: number } | null = null;
+  const wheel = (e: WheelEvent) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    onWheelZoom(e.deltaY < 0);
+  };
+  const down = (e: PointerEvent) => {
+    if (e.button !== 0 || e.pointerType === 'touch') return;
+    from = { x: e.clientX, y: e.clientY, left: frame.scrollLeft, top: frame.scrollTop };
+    frame.setPointerCapture(e.pointerId);
+    frame.classList.add('dragging');
+  };
+  const move = (e: PointerEvent) => {
+    if (!from) return;
+    frame.scrollLeft = from.left - (e.clientX - from.x);
+    frame.scrollTop = from.top - (e.clientY - from.y);
+  };
+  const up = () => {
+    from = null;
+    frame.classList.remove('dragging');
+  };
+  frame.addEventListener('wheel', wheel, { passive: false });
+  frame.addEventListener('pointerdown', down);
+  frame.addEventListener('pointermove', move);
+  frame.addEventListener('pointerup', up);
+  frame.addEventListener('pointercancel', up);
+  return () => {
+    frame.removeEventListener('wheel', wheel);
+    frame.removeEventListener('pointerdown', down);
+    frame.removeEventListener('pointermove', move);
+    frame.removeEventListener('pointerup', up);
+    frame.removeEventListener('pointercancel', up);
+  };
+}
+
+// drawAt draws a frame's diagram at a zoom, keeping the point at the frame's
+// middle where it was, so a step in or out does not jump to a corner.
+function drawAt(frame: HTMLElement, width: number) {
+  const drawn = frame.querySelector('svg');
+  if (!drawn) return;
+  const before = drawn.getBoundingClientRect().width || 1;
+  const cx = (frame.scrollLeft + frame.clientWidth / 2) / before;
+  const cy = (frame.scrollTop + frame.clientHeight / 2) / before;
+  drawn.style.width = `${Math.round(width)}px`;
+  drawn.style.maxWidth = 'none';
+  drawn.style.minWidth = '0';
+  frame.scrollLeft = cx * width - frame.clientWidth / 2;
+  frame.scrollTop = cy * width - frame.clientHeight / 2;
+}
+
+// Drawn shows a drawn diagram with buttons to zoom it and to open it on the
+// whole screen, and under it a line saying it scrolls when it is wider than
+// the column: on a phone nothing else shows it goes on. zoom null is the
+// page's own fit; a number draws it at that fraction of its own size, inside
+// a frame that keeps the size of the fit, so the page around it never moves:
+// the diagram is scrolled or dragged within it.
+function Drawn({ svg, bindFunctions, tools = true, flow = false, links }: { svg: string; bindFunctions?: (element: Element) => void } & Options) {
   const ref = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  useEffect(() => {
+    const box = ref.current;
+    if (box && links) return linked(box, links, (href) => router.push(href));
+  }, [svg, links, router]);
   const [scrolls, setScrolls] = useState(false);
+  const [zoom, setZoom] = useState<number | null>(null);
+  const [full, setFull] = useState(false);
+  const size = naturalSize(svg);
   useEffect(() => {
     const box = ref.current;
     if (!box) return;
@@ -366,10 +483,108 @@ function Drawn({ svg, bindFunctions }: { svg: string; bindFunctions?: (element: 
     observer.observe(box);
     return () => observer.disconnect();
   }, [svg, bindFunctions]);
+  useEffect(() => {
+    const box = ref.current;
+    const drawn = box?.querySelector('svg');
+    if (!box || !drawn) return;
+    if (zoom === null) {
+      box.classList.remove('zoomed');
+      box.style.height = '';
+      drawn.style.width = drawn.style.maxWidth = drawn.style.minWidth = '';
+      return;
+    }
+    if (!box.classList.contains('zoomed')) {
+      // The frame is fixed at the size the fit is drawn at, before it changes.
+      box.style.height = `${box.getBoundingClientRect().height}px`;
+      box.classList.add('zoomed');
+    }
+    drawAt(box, size.width * zoom);
+  }, [zoom, svg, size.width]);
+  // The zoom a step starts from when the page's fit is shown: the size it is drawn at now.
+  const current = () => {
+    const drawn = ref.current?.querySelector('svg');
+    return zoom ?? (drawn && size.width ? drawn.getBoundingClientRect().width / size.width : 1);
+  };
+  const zoomRef = useRef(current);
+  zoomRef.current = current;
+  useEffect(() => {
+    const box = ref.current;
+    if (!box || !tools) return;
+    return pannable(box, (bigger) => setZoom(Math.min(4, Math.max(0.25, zoomRef.current() * (bigger ? 1.1 : 1 / 1.1)))));
+  }, [tools]);
   return (
-    <div className="my-6">
-      <div ref={ref} className="mermaid-diagram flex justify-center-safe overflow-x-auto" dangerouslySetInnerHTML={{ __html: svg }} />
-      {scrolls && <p className="mermaid-scroll-hint">Scroll for the whole diagram →</p>}
+    <div className="mermaid-figure my-6">
+      {tools && (
+        <DiagramTools
+          label={zoom === null ? 'Fit' : `${Math.round(zoom * 100)}%`}
+          onOut={() => setZoom(zoomOut(current()))}
+          onIn={() => setZoom(zoomIn(current()))}
+          onFit={() => setZoom(null)}
+          onFull={() => setFull(true)}
+        />
+      )}
+      <div ref={ref} className={`mermaid-diagram flex justify-center-safe overflow-x-auto${flow ? ' mermaid-flow' : ''}`} dangerouslySetInnerHTML={{ __html: svg }} />
+      {scrolls && zoom === null && <p className="mermaid-scroll-hint">Scroll for the whole diagram →</p>}
+      {full && <FullScreen svg={svg} size={size} onClose={() => setFull(false)} />}
     </div>
+  );
+}
+
+function DiagramTools(props: { label: string; onOut: () => void; onIn: () => void; onFit: () => void; onFull?: () => void; onClose?: () => void }) {
+  return (
+    <div className="mermaid-tools" role="toolbar" aria-label="Diagram">
+      <button type="button" onClick={props.onOut} aria-label="Zoom out" title="Zoom out (−)"><ZoomOut aria-hidden /></button>
+      <button type="button" onClick={props.onFit} aria-label="Fit to the view" title="Fit to the view (0)" className="mermaid-zoom-label">{props.label}</button>
+      <button type="button" onClick={props.onIn} aria-label="Zoom in" title="Zoom in (+)"><ZoomIn aria-hidden /></button>
+      {props.onFull && <button type="button" onClick={props.onFull} aria-label="Open on the whole screen" title="Full screen"><Maximize2 aria-hidden /></button>}
+      {props.onClose && <button type="button" onClick={props.onClose} aria-label="Close" title="Close (Esc)"><X aria-hidden /></button>}
+    </div>
+  );
+}
+
+// FullScreen shows the diagram on the whole window, in a modal dialog (it
+// works where the Fullscreen API does not, on an iPhone among them): it opens
+// fitted to the window, zooms with the buttons, + and −, or Ctrl/⌘ and the
+// wheel, pans by dragging or scrolling, and closes with Esc or the button.
+function FullScreen({ svg, size, onClose }: { svg: string; size: { width: number; height: number }; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
+  const [fit, setFit] = useState(1);
+  useEffect(() => {
+    const d = dialog.current;
+    const p = pane.current;
+    if (!d || !p) return;
+    d.showModal();
+    const fitted = size.width && size.height ? Math.min((p.clientWidth - 48) / size.width, (p.clientHeight - 48) / size.height, 4) : 1;
+    setFit(fitted);
+    setZoom(fitted);
+  }, [size.width, size.height]);
+  useEffect(() => {
+    if (pane.current) drawAt(pane.current, size.width * zoom);
+  }, [zoom, size.width]);
+  useEffect(() => {
+    const p = pane.current;
+    if (!p) return;
+    return pannable(p, (bigger) => setZoom((z) => Math.min(4, Math.max(0.1, z * (bigger ? 1.1 : 1 / 1.1)))));
+  }, []);
+  const keys = (e: KeyboardEvent) => {
+    if (e.key === '+' || e.key === '=') setZoom((z) => zoomIn(z));
+    else if (e.key === '-' || e.key === '_') setZoom((z) => zoomOut(z));
+    else if (e.key === '0') setZoom(fit);
+    else return;
+    e.preventDefault();
+  };
+  return (
+    <dialog ref={dialog} className="mermaid-full" aria-label="Diagram" onClose={onClose} onCancel={onClose} onKeyDown={keys}>
+      <DiagramTools
+        label={`${Math.round(zoom * 100)}%`}
+        onOut={() => setZoom((z) => zoomOut(z))}
+        onIn={() => setZoom((z) => zoomIn(z))}
+        onFit={() => setZoom(fit)}
+        onClose={() => dialog.current?.close()}
+      />
+      <div ref={pane} className="mermaid-full-pane mermaid-diagram" dangerouslySetInnerHTML={{ __html: svg }} />
+    </dialog>
   );
 }

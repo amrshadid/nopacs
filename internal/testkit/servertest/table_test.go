@@ -565,6 +565,12 @@ func checkRole(t *testing.T, proc, role string, md protoreflect.MethodDescriptor
 		expectTenant(t, proc, md, master.RoleAdmin, nil)
 	case "reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data.":
 		expectTenant(t, proc, md, master.RoleReader, []string{"study_instance_uid"})
+	case "reader on the tenant, or uploader on the tenant for a stow receiver that lists its key.",
+		"reader on the tenant, or uploader on the tenant for the stow receivers that list its key.",
+		"reader on the tenant, or uploader on the tenant for a reception its key's requests made.":
+		expectTenantOrUploader(t, proc, md, master.RoleReader, nil)
+	case "reader on the tenant, or uploader on the tenant for the receptions its key's requests made; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data.":
+		expectTenantOrUploader(t, proc, md, master.RoleReader, []string{"study_instance_uid"})
 	case "reader on the tenant; operator on the tenant to filter by a UID, since looking a file up by an identifier the caller already holds is a search for a person's data.":
 		expectTenant(t, proc, md, master.RoleReader, []string{"study_instance_uid", "sop_instance_uid"})
 	case "reader on the tenant; operator on the tenant with include_header, since the header holds what the sender sent, identifying data included.":
@@ -624,6 +630,30 @@ func expectTenant(t *testing.T, proc string, md protoreflect.MethodDescriptor, r
 		}
 		if _, got, _ := ruleFor(proc, m); got != access.OnTenant("lab", master.RoleOperator) {
 			t.Errorf("%s with %s: the requirement is not operator on the tenant", proc, f)
+		}
+	}
+}
+
+// expectTenantOrUploader checks a method an uploader is let through to:
+// role on the tenant the request names, met also by the uploader role
+// there; role on the installation with no tenant, which no uploader meets;
+// and operator on the tenant, with no uploader, when a field of operatorIf
+// is set, so no filter that searches by an identifier is open to it.
+func expectTenantOrUploader(t *testing.T, proc string, md protoreflect.MethodDescriptor, role master.Role, operatorIf []string) {
+	t.Helper()
+	named := newRequest(md)
+	setString(named, "tenant", "lab")
+	if _, got, _ := ruleFor(proc, named); got != access.OnTenant("lab", role).OrUploader() {
+		t.Errorf("%s: the requirement on a tenant is not %s there or uploader", proc, role)
+	}
+	if _, got, _ := ruleFor(proc, newRequest(md)); got != access.OnInstallation(role) || got.AdmitsUploader() {
+		t.Errorf("%s: the requirement with no tenant is not %s on the installation alone", proc, role)
+	}
+	for _, f := range operatorIf {
+		m := proto.Clone(named)
+		setString(m, f, "2.25.1")
+		if _, got, _ := ruleFor(proc, m); got != access.OnTenant("lab", master.RoleOperator) || got.AdmitsUploader() {
+			t.Errorf("%s with %s: the requirement is not operator on the tenant alone", proc, f)
 		}
 	}
 }

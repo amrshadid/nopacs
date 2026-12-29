@@ -334,7 +334,10 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Role is what a grant allows. Each role includes every role listed before it.
+// Role is what a grant allows. Each of reader, writer, operator and admin
+// includes every one of them listed before it; ROLE_UPLOADER includes none of
+// them and none of them includes it, so a number compared with another says
+// nothing about an uploader.
 // On a tenant, a role acts on that tenant only; on the installation, it acts
 // on the installation's own objects, not on what is inside a tenant. The local
 // operator holds no grant and is admin on the installation and on every
@@ -361,6 +364,18 @@ const (
 	// also create and remove tenants, make and revoke keys, set and remove
 	// grants, change the installation's settings and read its audit log.
 	Role_ROLE_ADMIN Role = 4
+	// On a tenant only: store through the STOW-RS receiver that lists the
+	// key (or a key it was rotated from); read that receiver
+	// (ReceiverService.GetReceiver, ListReceivers: those that list the key,
+	// and only their name, limits, quiet period, health and whether they
+	// de-identify); and list and read the receptions its own requests made
+	// (ReceptionService.ListReceptions, GetReception: those whose key_ids
+	// hold the key or a key it was rotated from). Nothing else of the tenant:
+	// every other method and route answers it permission denied. A key that
+	// can only upload holds it, so that a key that leaks opens nothing of
+	// the archive. Not given on the installation: SetGrant refuses it there
+	// as invalid. A key request never asks for it.
+	Role_ROLE_UPLOADER Role = 5
 )
 
 // Enum value maps for Role.
@@ -371,6 +386,7 @@ var (
 		2: "ROLE_WRITER",
 		3: "ROLE_OPERATOR",
 		4: "ROLE_ADMIN",
+		5: "ROLE_UPLOADER",
 	}
 	Role_value = map[string]int32{
 		"ROLE_UNSPECIFIED": 0,
@@ -378,6 +394,7 @@ var (
 		"ROLE_WRITER":      2,
 		"ROLE_OPERATOR":    3,
 		"ROLE_ADMIN":       4,
+		"ROLE_UPLOADER":    5,
 	}
 )
 
@@ -1492,7 +1509,8 @@ type SetGrantRequest struct {
 	KeyId string `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
 	// The scope the role acts on. Required.
 	Scope *Scope `protobuf:"bytes,2,opt,name=scope,proto3" json:"scope,omitempty"`
-	// The role to set. Required; ROLE_WRITER is refused on the installation.
+	// The role to set. Required; ROLE_WRITER and ROLE_UPLOADER are refused on
+	// the installation.
 	Role          Role `protobuf:"varint,3,opt,name=role,proto3,enum=nopacs.v1.Role" json:"role,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3832,14 +3850,15 @@ const file_nopacs_v1_access_proto_rawDesc = "" +
 	"\aaddress\x18\x01 \x01(\tR\aaddress\x12\x15\n" +
 	"\x06key_id\x18\x02 \x01(\tR\x05keyId\";\n" +
 	"\x11LiftBlockResponse\x12&\n" +
-	"\x05block\x18\x01 \x01(\v2\x10.nopacs.v1.BlockR\x05block*a\n" +
+	"\x05block\x18\x01 \x01(\v2\x10.nopacs.v1.BlockR\x05block*t\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vROLE_READER\x10\x01\x12\x0f\n" +
 	"\vROLE_WRITER\x10\x02\x12\x11\n" +
 	"\rROLE_OPERATOR\x10\x03\x12\x0e\n" +
 	"\n" +
-	"ROLE_ADMIN\x10\x04*\xb1\x01\n" +
+	"ROLE_ADMIN\x10\x04\x12\x11\n" +
+	"\rROLE_UPLOADER\x10\x05*\xb1\x01\n" +
 	"\x0fKeyRequestState\x12!\n" +
 	"\x1dKEY_REQUEST_STATE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19KEY_REQUEST_STATE_PENDING\x10\x01\x12\x1e\n" +

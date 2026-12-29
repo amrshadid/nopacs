@@ -131,8 +131,20 @@ func (l listScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		// An event of the tenant: follow on from it, and fetch the rows again
 		// when this list is the one in front and not paused or busy.
 		l.evCursor = msg.cursor
+		if c.paused {
+			// Paused, the list asks nothing of the server, the stream
+			// included: it follows on from this event's cursor when it
+			// reads again, its timer brought back for that (a timer reads
+			// nothing while paused).
+			l.following = false
+			if l.live && !l.ticking {
+				l.ticking = true
+				return l, tick(c, l.id)
+			}
+			return l, nil
+		}
 		follow := followEvents(c, l.id, l.watch, l.evCursor, l.watchTypes...)
-		if c.topID != l.id || c.paused {
+		if c.topID != l.id {
 			return l, follow
 		}
 		var now bool

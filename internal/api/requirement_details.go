@@ -105,6 +105,31 @@ const (
 	detailWindow            = "window"
 )
 
+// The labels a stable id stood for when the request was answered, in the
+// entry of a read that named its row by id. The object stays the id, which
+// names no patient or study by itself, and the DICOM export of the entry
+// names both (PS3.15 A.5.3.6). Two details rather than one path: a label is
+// as long as 128, and two joined would pass a detail's bound.
+const (
+	detailPatientLabel = "patient_label"
+	detailStudyLabel   = "study_label"
+)
+
+// namedByID returns the facts of an entry of a request that named its row by
+// id: the request's details and the labels of path, the patient's and, when
+// the path has one, the study's. For a request that named labels it is zero,
+// which leaves the entry as the check made it, its object the labels.
+func namedByID(id string, details map[string]string, path label.Path) access.Facts {
+	if id == "" {
+		return access.Facts{}
+	}
+	named := map[string]string{detailPatientLabel: path.Patient}
+	if path.Study != "" {
+		named[detailStudyLabel] = path.Study
+	}
+	return access.Facts{Details: withDetails(details, named)}
+}
+
 // invalidValue is what an audit entry records in place of a value the
 // request gave that does not pass its rule: the entry still says the
 // field was given, and nothing malformed, of any length or content,
