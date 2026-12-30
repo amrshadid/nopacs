@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/receive/header"
 )
@@ -54,7 +55,12 @@ func TestCorpusThroughADeidentifyingReceiver(t *testing.T) {
 	if dir == "" || py == "" {
 		t.Skip("the outside check over pydicom's corpus; set " + deidCorpusEnv + " and " + deidPythonEnv)
 	}
-	e := newEnv(t, envOptions{deid: &deidOptions{}, workers: 4})
+	// The images that may hold burned-in text are taken as they are: this
+	// check reads elements, not pixels, and held they would leave it too few
+	// files to read.
+	doc := basicProfile()
+	doc.PixelRules = []*v1.PixelRule{{Name: "taken", Reason: "this check reads elements", Action: &v1.PixelRule_Accept{Accept: &v1.AcceptPixels{}}}}
+	e := newEnv(t, envOptions{deid: &deidOptions{doc: doc}, workers: 4})
 	originals := map[string]string{} // remapped SOP Instance UID: original's path
 	sent := 0
 	for _, p := range corpusPaths(t, dir) {

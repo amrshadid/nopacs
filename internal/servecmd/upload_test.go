@@ -17,6 +17,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/cli"
 	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // newUploadSite starts serve on a new installation listening on loopback,
@@ -372,7 +373,7 @@ func (s *stowSite) checkArchivedWithPydicom(want int) {
 	s.t.Helper()
 	py := os.Getenv(headerPython)
 	if py == "" {
-		s.t.Log("NOPACS_PYTHON is unset: the archived files are not checked with pydicom")
+		testkit.PartLeftOut(s.t, "NOPACS_PYTHON is unset: the archived files are not checked with pydicom")
 		return
 	}
 	dest := filepath.Join(shortDir(s.t), "back")

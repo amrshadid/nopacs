@@ -244,7 +244,7 @@ func pydicomCheck(t *testing.T, archived, revised []byte, r *v1.PixelRectangle) 
 	t.Helper()
 	py := os.Getenv(pixelPython)
 	if py == "" {
-		t.Logf("%s is unset: pydicom's reading of the revision is left out", pixelPython)
+		testkit.PartLeftOut(t, pixelPython+" is unset: pydicom's reading of the revision is left out")
 		return
 	}
 	dir := t.TempDir()

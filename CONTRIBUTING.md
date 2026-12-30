@@ -82,6 +82,9 @@ Releases are made by the maintainers:
 - **A documentation fix** goes live without a release when `develop` holds
   nothing unreleased but documentation: the pull request from `develop` into
   `main` may then keep `VERSION`, and merging it publishes the site alone.
+- **A release that turns out broken** is never deleted: the names that move go
+  back to the version before, and a patch replaces it
+  ([when a release is bad](docs/develop/bad-release.md)).
 - After each merge into `main`, `develop` is moved forward to `main`, so the
   two branches start the next change level.
 - **A patch of an older line** (1.0.3 once 1.1.0 is out) is made on that

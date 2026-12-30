@@ -73,8 +73,8 @@ func TestAuditExportChecksOutside(t *testing.T) {
 	if err := os.WriteFile(key, []byte(s.ok(s.local, "audit", "public-key")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s.want("audit verify", s.ok(s.local, "audit", "verify"), "Intact:          yes")
-	s.want("audit verify of lab1", s.ok(s.local, "audit", "verify", "--tenant", "lab1"), "Intact:          yes")
+	s.want("audit verify", s.ok(s.local, "audit", "verify"), "Status:          verified: ")
+	s.want("audit verify of lab1", s.ok(s.local, "audit", "verify", "--tenant", "lab1"), "Status:          verified: ")
 	s.want("audit checkpoints", s.ok(s.local, "audit", "checkpoints"), "FROM", "DIGEST")
 	exports := map[string]string{"installation": filepath.Join(work, "master.jsonl"), "lab1": filepath.Join(work, "lab1.jsonl")}
 	digests := map[string]string{}

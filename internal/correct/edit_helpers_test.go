@@ -19,6 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/receive"
 	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // editPythonEnv names the Python, with pydicom, that runs
@@ -106,14 +107,15 @@ func seriesTarget(s tenant.CatalogSeries) tenant.CorrectionTarget {
 // setDescription is the change the tests make most.
 func setDescription(v string) EditChange { return EditChange{Tag: 0x0008103E, Value: v} }
 
-// editPython returns the Python editPythonEnv names, and false (logged)
+// editPython returns the Python editPythonEnv names, and false (a skipped
+// subtest)
 // when the variable is not set: the rest of a test runs without pydicom's
 // reading, which an outside check asks for by setting it.
 func editPython(t *testing.T) (string, bool) {
 	t.Helper()
 	python, asked := os.LookupEnv(editPythonEnv)
 	if !asked {
-		t.Log(editPythonEnv + " is not set; pydicom's reading of the edited revisions is skipped")
+		testkit.PartLeftOut(t, editPythonEnv+" is not set; pydicom's reading of the edited revisions is skipped")
 		return "", false
 	}
 	if python == "" {

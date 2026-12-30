@@ -132,7 +132,7 @@ func pydicomReadsTheDefacedCopy(t *testing.T, got, want map[string]archivedFile)
 	t.Helper()
 	python, asked := os.LookupEnv(defacePythonEnv)
 	if !asked {
-		t.Log(defacePythonEnv + " is not set; pydicom does not read the defaced copies")
+		testkit.PartLeftOut(t, defacePythonEnv+" is not set; pydicom does not read the defaced copies")
 		return
 	}
 	if python == "" {

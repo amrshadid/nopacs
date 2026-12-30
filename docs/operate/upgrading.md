@@ -7,11 +7,13 @@ the new version does to the databases, and how to go back.
 
 **An installation made by v1.0.0, or by a pre-release from v0.1.0-rc.1 on,
 is upgraded by this version when its server starts.** Nothing is exported,
-sent again or made again. Two checks build an older version from its tag,
+sent again or made again. Three checks build an older version from its tag,
 make an installation with it and upgrade it, with the databases on SQLite and
-on Postgres: from v1.0.0, the newest stable release (`make check-upgrade`),
-and from v0.1.0-rc.1, the first one published, which takes the most
-migrations (`make check-upgrade-first`; [the gates](../develop/gates.md)).
+on Postgres: from the stable release just before this one
+(`make check-upgrade`), from v1.0.0, the first stable release
+(`make check-upgrade-stable`), and from v0.1.0-rc.1, the first one published,
+which takes the most migrations (`make check-upgrade-first`;
+[the gates](../develop/gates.md)).
 This page says what they showed.
 
 ## Upgrade

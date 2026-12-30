@@ -173,7 +173,7 @@ func TestGenerateTenant(t *testing.T) {
 
 	address, ok := testkit.PostgresSchema(t)
 	if !ok {
-		t.Log("Postgres is not set: the same tenant on both databases is not compared")
+		testkit.PartLeftOut(t, "Postgres is not set: the same tenant on both databases is not compared")
 		return
 	}
 	pg := migrated(t, driver.PostgresTenants{}, address)

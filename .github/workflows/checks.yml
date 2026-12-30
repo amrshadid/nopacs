@@ -343,7 +343,71 @@ jobs:
             all=$(scripts/lib/sh/affected.sh HEAD^1)
             [ "$all" = "./..." ] && all=$(go list ./...)
           fi
-          python3 scripts/check/test-parts.py --machine "$SHARD" --of 12 --times race -- -race -timeout 40m <<< "$all"
+          python3 scripts/check/test-parts.py --machine "$SHARD" --of 12 --times race --skips -- -race -timeout 40m <<< "$all"
+
+  # What the race tests leave out because they need a tool, the public test
+  # files or a run without the race detector: test_skips.json names each, and
+  # one that skips here too fails the job. Always whole: a change can reach
+  # them through any package, and all of them take a few minutes.
+  left-out:
+    name: The tests the race tests leave out
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # pydicom's whole test_files: its wheel leaves some out. In a directory
+      # whose name begins with a dot, which the go command does not read.
+      - name: The public test files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: pydicom/pydicom
+          ref: 20aa4b73aef76bffb6fbc46a8827588dfa9bb89d # v3.0.2
+          path: .pydicom
+          persist-credentials: false
+
+      # A cache of its own: the race tests' holds packages built for the race
+      # detector.
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+          cache-dependency-path: |
+            go.sum
+            scripts/lib/nopacs_scripts/test_skips.json
+
+      # Not the runner's own Python: a package of prove-kinds.txt has no build
+      # for 3.14.
+      - name: Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Python tools
+        id: python
+        uses: ./.github/actions/python-tools
+        with:
+          requirements: scripts/requirements/prove-kinds.txt scripts/requirements/prove-downloads.txt scripts/requirements/check-seal.txt
+
+      - name: Tools
+        run: bash scripts/tools/apt-install.sh dcmtk ffmpeg libjxl-tools
+
+      - name: A volume a test can fill
+        run: |
+          mkdir "$RUNNER_TEMP/small"
+          sudo mount -t tmpfs -o size=4m,mode=1777 tmpfs "$RUNNER_TEMP/small"
+
+      - name: go test, what the race tests leave out
+        env:
+          VENV_PYTHON: ${{ steps.python.outputs.python }}
+        run: |
+          make test-left-out PYTHON="$VENV_PYTHON" DCMTK=/usr/bin SMALL_VOLUME="$RUNNER_TEMP/small" \
+            PYDICOM_CORPUS="$GITHUB_WORKSPACE/.pydicom/src/pydicom/data/test_files"
 
   builds:
     name: Builds - Go ${{ matrix.go }}
@@ -466,12 +530,12 @@ jobs:
         run: GOOS=linux GOARCH=386 CGO_ENABLED=0 go test -count=1 ./internal/driver/postgres
 
       # Every list, claim and lookup of the reception pipeline against a few
-      # million rows, read from the query plan. The test leaves itself out
-      # under the race detector and on 32 bits, where it would measure them,
-      # so it has a run of its own.
+      # million rows, and every read of the catalog, read from the query plan. The tests leave themselves
+      # out under the race detector and on 32 bits, where they would measure
+      # them, so they have a run of their own.
       - name: Query plans at millions of rows, by night
         if: github.event_name == 'workflow_dispatch'
-        run: NOPACS_TEST_SCALE=1 go test -count=1 -v -run '^TestScalePipelinePlans$' ./internal/driver/postgres
+        run: NOPACS_TEST_SCALE=1 go test -count=1 -v -run '^(TestScalePipelinePlans|TestCatalogPlans)$' ./internal/driver/postgres
 
       - name: Outside check, the Postgres master read by psql and pg_dump
         run: |
@@ -533,7 +597,11 @@ jobs:
         run: |
           bash scripts/tools/apt-install.sh dcmtk
 
+      # catalog_dump.py reads a rebuilt catalog through the server's own psql.
       - name: go test on Postgres, the packages beyond the drivers
+        env:
+          NOPACS_CHECK_REBUILD_PYTHON: python3
+          NOPACS_CHECK_REBUILD_PSQL: docker exec -i ${{ job.services.postgres.id }} psql -U postgres
         run: make test-postgres-packages DCMTK=/usr/bin
 
       # The leak proof once more with the tenant on SQLite: the step above
@@ -1226,6 +1294,7 @@ jobs:
       - linux
       - bits32
       - race
+      - left-out
       - builds
       - postgres
       - postgres-packages

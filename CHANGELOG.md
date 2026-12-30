@@ -4,7 +4,7 @@ All notable changes to nopacs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.1] - 2026-12-30
 
 ### Added
 
@@ -33,6 +33,12 @@ All notable changes to nopacs are written here. The form is
   whose form is refused. Only the audit log named it before. A key the server
   did not accept (unknown, a wrong secret, revoked, expired) is still named in
   the audit log alone.
+
+### Changed
+
+- The container image's base images are pinned by digest, so one version's
+  image is always built from the same ones, and by the Go version the
+  programs are built with.
 
 ## [1.1.0] - 2026-12-29
 

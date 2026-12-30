@@ -6,13 +6,12 @@
 # every command, and run administration with "docker exec CONTAINER nopacs ...".
 #
 #   docker buildx build --build-arg VERSION=v1.0.0 --build-arg COMMIT=$(git rev-parse --short=12 HEAD) .
-#   (add --build-arg GO_VERSION=1.27.5 to pin a Go patch release)
 
-# GO_VERSION is the Go patch release the release workflow builds the
-# programs with, so the image and the downloadable programs are one build;
-# a build by hand takes the newest patch of the same release.
-ARG GO_VERSION=1.27
-FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS build
+# Both images are named by digest: a tag can be moved to other content, a digest
+# cannot, so the same commit always builds on what was tested. Dependabot moves
+# each tag and digest together. The release workflow reads the Go patch release
+# from this line and builds the downloadable programs with it too.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -36,7 +35,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
       -o /out/ ./cmd/nopacs ./cmd/nopacs-server \
   && mkdir /out/data /out/archive
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 
 ARG VERSION=
 ARG COMMIT=
