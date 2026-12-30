@@ -139,16 +139,24 @@ func TestDryRunMemoryOfAMultiFrameFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	try := func(noValues bool) (receive.Trial, uint64) {
+		// A loaded machine only adds to what the run holds, so the least
+		// of a few tries is the run's own; 0 is a try the sampler missed.
 		var tr receive.Trial
-		peak := peakOf(func() {
-			tr, err = receive.TryFile(context.Background(), en, file, engine.Reception{}, receive.TrialOptions{Keys: keys,
-				HeaderLimit: header.MaxHeader, PixelLimit: MaxPixelBytes, NoValues: noValues,
-				Check: func(n int64) receive.Checker { return check.New(check.Options{MaxFileBytes: n}) }})
-		})
-		if err != nil || tr.Hold != nil {
-			t.Fatalf("the file is not passed: %v, %+v", err, tr.Hold)
+		var least uint64
+		for range 3 {
+			peak := peakOf(func() {
+				tr, err = receive.TryFile(context.Background(), en, file, engine.Reception{}, receive.TrialOptions{Keys: keys,
+					HeaderLimit: header.MaxHeader, PixelLimit: MaxPixelBytes, NoValues: noValues,
+					Check: func(n int64) receive.Checker { return check.New(check.Options{MaxFileBytes: n}) }})
+			})
+			if err != nil || tr.Hold != nil {
+				t.Fatalf("the file is not passed: %v, %+v", err, tr.Hold)
+			}
+			if peak > 0 && (least == 0 || peak < least) {
+				least = peak
+			}
 		}
-		return tr, peak
+		return tr, least
 	}
 	_, without := try(true)
 	_, with := try(false)

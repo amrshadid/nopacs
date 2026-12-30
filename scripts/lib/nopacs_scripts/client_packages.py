@@ -185,11 +185,13 @@ class Server:
 
     def __init__(self, programs, work):
         self.programs = pathlib.Path(programs).resolve()
+        # Windows does not promise to find a program named by its path alone.
+        self.end = ".exe" if os.name == "nt" else ""
         self.env = dict(os.environ, NOPACS_DATA_DIR=str(work / "d"))
         self.command("nopacs-server", "init")
         self.log = work / "serve.log"
         with open(self.log, "wb") as log:
-            self.process = subprocess.Popen([str(self.programs / "nopacs-server"), "serve", "--listen", "127.0.0.1:0"], env=self.env, stdout=log, stderr=log)
+            self.process = subprocess.Popen([str(self.programs / ("nopacs-server" + self.end)), "serve", "--listen", "127.0.0.1:0"], env=self.env, stdout=log, stderr=log)
         try:
             self.address = self.wait()
             self.command("nopacs", "tenant", "create", "lab1")
@@ -200,7 +202,7 @@ class Server:
             raise
 
     def command(self, program, *args):
-        return run([self.programs / program, *args], env=self.env, timeout=60)
+        return run([self.programs / (program + self.end), *args], env=self.env, timeout=60)
 
     def wait(self):
         """Wait until the server listens, and answer its address."""

@@ -275,8 +275,10 @@ func TestUploadFollowsOnlyItsOwnReceptions(t *testing.T) {
 		t.Fatalf("the first file: exit %d\n%s\n%s", code, out, errOut)
 	}
 	// Within the receiver's quiet period of 5 seconds, so the second file
-	// joins the reception the first opened.
-	time.Sleep(3 * time.Second)
+	// joins the reception the first opened. A second later is enough for it
+	// to be an earlier run's, and leaves a loaded machine the rest of the
+	// period to start the program and send the file.
+	time.Sleep(1100 * time.Millisecond)
 	began := time.Now()
 	code, out, errOut = s.uploadCLI(filepath.Join(work, "b"), "--json")
 	if code != 0 {

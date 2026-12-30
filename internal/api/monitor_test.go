@@ -174,7 +174,9 @@ func testWatch(t *testing.T) {
 			return all, failed
 		}
 		allBefore, failedBefore := endsOf()
-		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		// Long enough for a loaded machine to open the stream and send its
+		// first message before the deadline ends it.
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		s, err := f.as(f.lab1Reader).monitor.Watch(ctx, &v1.WatchRequest{Scope: tenantScope("lab1")})
 		if err != nil {

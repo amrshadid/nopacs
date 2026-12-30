@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -123,7 +124,11 @@ func TestAnOversizedAnswerIsAborted(t *testing.T) {
 
 // heapPeak samples the heap in use while it runs, until the returned stop
 // is called, and stop returns the highest it saw above where it began.
+// While it samples, the collector runs once the heap has grown by 5% (not
+// the default 100%), so what it sees is the memory held, not garbage a
+// loaded machine has not collected yet.
 func heapPeak() (stop func() uint64) {
+	gcPercent := debug.SetGCPercent(5)
 	runtime.GC()
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
@@ -148,6 +153,7 @@ func heapPeak() (stop func() uint64) {
 	return func() uint64 {
 		close(done)
 		<-finished
+		debug.SetGCPercent(gcPercent)
 		return peak.Load()
 	}
 }

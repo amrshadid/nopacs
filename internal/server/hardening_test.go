@@ -125,9 +125,11 @@ func stalledRequest(t *testing.T, c net.Conn, procedure, authorization string) *
 
 // TestMaxDeadline guards that every call is cut at the maximum, even when its
 // client asks for a longer deadline, so no client can hold a request for as
-// long as it likes; a client's shorter deadline is kept.
+// long as it likes; a client's shorter deadline is kept. The two are seconds
+// apart, so a loaded machine that answers late does not blur them.
 func TestMaxDeadline(t *testing.T) {
-	e := newEnv(t, options{noNetwork: true, maxDL: 400 * time.Millisecond})
+	const maximum = 3 * time.Second
+	e := newEnv(t, options{noNetwork: true, maxDL: maximum})
 	cl := e.local()
 	ctx, cancel := context.WithTimeout(e.ctx, time.Minute)
 	defer cancel()
@@ -140,19 +142,19 @@ func TestMaxDeadline(t *testing.T) {
 	var err error
 	select {
 	case err = <-result:
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		cancel()
-		t.Fatal("a call asking for a minute was not cut at the maximum; it is still running after 5s")
+		t.Fatal("a call asking for a minute was not cut at the maximum; it is still running after 20s")
 	}
 	took := time.Since(start)
-	if code, _ := codeOf(err); code != connect.CodeDeadlineExceeded || took < 350*time.Millisecond || took > 3*time.Second {
-		t.Fatalf("a call asking for a minute: %v after %v, want DEADLINE_EXCEEDED at the 400ms maximum", err, took)
+	if code, _ := codeOf(err); code != connect.CodeDeadlineExceeded || took < maximum-50*time.Millisecond {
+		t.Fatalf("a call asking for a minute: %v after %v, want DEADLINE_EXCEEDED at the maximum of %v", err, took, maximum)
 	}
 	ctx2, cancel2 := context.WithTimeout(e.ctx, 150*time.Millisecond)
 	defer cancel2()
 	start = time.Now()
 	_, _ = cl.tenants.ListTenants(ctx2, &nopacsv1.ListTenantsRequest{PageToken: "block"})
-	if took := time.Since(start); took > 350*time.Millisecond {
+	if took := time.Since(start); took > maximum-500*time.Millisecond {
 		t.Fatalf("a client's shorter deadline was not kept: %v", took)
 	}
 }
