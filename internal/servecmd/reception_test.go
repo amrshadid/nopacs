@@ -122,13 +122,16 @@ func freePort(t *testing.T) int {
 // A tenant's creation answered 503 is sent again for up to a minute, as a
 // client does: making its database can outlast the server's open deadline
 // on a loaded machine, and the same creation sent again finds the tenant
-// and goes on.
+// and goes on. So is any call refused because its tenant is upgrading, the
+// state of a tenant whose database a server started again is still opening:
+// the call was refused before it did anything.
 func post(t *testing.T, hc *http.Client, procedure, body string) []byte {
 	t.Helper()
 	deadline := time.Now().Add(time.Minute)
 	for {
 		status, out := postOnce(t, hc, procedure, body)
-		if status == http.StatusServiceUnavailable && procedure == "/nopacs.v1.TenantService/CreateTenant" && time.Now().Before(deadline) {
+		again := procedure == "/nopacs.v1.TenantService/CreateTenant" || bytes.Contains(out, []byte(" is upgrading"))
+		if status == http.StatusServiceUnavailable && again && time.Now().Before(deadline) {
 			time.Sleep(time.Second)
 			continue
 		}
