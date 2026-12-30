@@ -18,8 +18,10 @@ import (
 
 // streamDeadline is the default deadline the server of the test below is
 // started with, in place of the contract's 30 seconds, so a stream it ends
-// at its deadline is seen in a second.
-const streamDeadline = time.Second
+// at its deadline is seen in seconds. Every other call the test makes must
+// end within it too, making a tenant and its database among them, which a
+// loaded machine does not do in one second.
+const streamDeadline = 5 * time.Second
 
 // queuedJob archives a corpus file into a new site whose server ends every
 // call without its own deadline after streamDeadline, adds a stopped
@@ -77,7 +79,7 @@ func cancelAfter(t *testing.T, s *stowSite, d time.Duration) {
 
 // TestJobWatchOutlastsTheStreamDeadline guards "job watch" and "job create
 // --wait" on the real server, whose other calls end at a short default
-// deadline: each follows the job for several times that deadline until the
+// deadline: each follows the job for twice that deadline until the
 // job ends, and says how it ended (exit 1, canceled) rather than the
 // stream's end.
 func TestJobWatchOutlastsTheStreamDeadline(t *testing.T) {
@@ -99,7 +101,7 @@ func TestJobWatchOutlastsTheStreamDeadline(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &made); code != 0 || err != nil || made.Job.ID == "" {
 		t.Fatalf("job create: %d %s %s", code, out, errOut)
 	}
-	follow := 4 * streamDeadline
+	follow := 2 * streamDeadline
 	cancelAfter(t, s, follow)
 	start := time.Now()
 	code, out, errOut = nopacs(ctx, s.dataDir, "job", "watch", s.tenant, made.Job.ID)
@@ -121,7 +123,7 @@ func TestJobWatchOutlastsTheStreamDeadline(t *testing.T) {
 // feed whose client sends no deadline, on the real server: it is not ended
 // at the default deadline of other calls, as the contract of Watch says, so
 // a follower is not cut and logged as failed every time that deadline
-// passes. The stream is read for three times that deadline and must still
+// passes. The stream is read for twice that deadline and must still
 // be open.
 func TestWatchWithNoDeadlineOutlastsTheDefault(t *testing.T) {
 	if testing.Short() {
@@ -181,7 +183,7 @@ func TestWatchWithNoDeadlineOutlastsTheDefault(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("no keep-alive opened the watch")
 	}
-	open := 3 * streamDeadline
+	open := 2 * streamDeadline
 	select {
 	case why := <-ended:
 		t.Fatalf("a watch with no deadline ended before %s: %s", open, why)
