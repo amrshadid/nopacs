@@ -214,10 +214,10 @@ func (r *rig) key(names ...string) {
 }
 
 // enter presses enter, and once more on a detail screen whose selected action
-// was past the foot of the terminal: the first press brings it into view.
+// was past an edge of the terminal: the first press brings it into view.
 func (r *rig) enter() {
 	r.t.Helper()
-	if top, ok := r.m.top().(interface{ detail() detailScreen }); ok && !r.m.bar.open && top.detail().actionBelow(r.m.c) {
+	if top, ok := r.m.top().(interface{ detail() detailScreen }); ok && !r.m.bar.open && (top.detail().actionBelow(r.m.c) || top.detail().actionAbove(r.m.c)) {
 		r.send(keyMsg("enter"))
 	}
 	r.send(keyMsg("enter"))

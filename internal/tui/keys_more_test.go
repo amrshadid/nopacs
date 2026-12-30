@@ -241,3 +241,32 @@ func TestHelpGivesEachLetterOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestTheChoiceSelectedStaysInView guards a short, narrow terminal: whichever
+// expiry is selected, the form draws it marked. The lines above it once pushed
+// it off the screen.
+func TestTheChoiceSelectedStaysInView(t *testing.T) {
+	for h := 12; h <= 24; h++ {
+		r := newRig(t, 60, h, func(f *fakeserver.Server) { addKeys(f, 1) })
+		r.key("2", "a")
+		r.focus(lblKeyExpires)
+		for range 6 {
+			f := r.formOnTop()
+			sel := f.fields[f.focus].choices[f.fields[f.focus].sel]
+			if want := "[" + strings.Fields(sel)[0]; !strings.Contains(r.screen(), want) {
+				t.Errorf("at %d lines the selected %q is not on the screen:\n%s", h, sel, r.screen())
+			}
+			r.send(keyMsg("right"))
+		}
+	}
+}
+
+// TestAKeyStillBeingReadIsNotChanged guards the moment before a key's screen,
+// opened from a grant or an audit entry, holds more than its id: extend does not
+// call it a key that never expires.
+func TestAKeyStillBeingReadIsNotChanged(t *testing.T) {
+	r := newRig(t, 100, 30, addLab)
+	r.exec(openExtendKey(r.m.c, &v1.Key{Id: "k1"}))
+	r.expect("still being read")
+	r.refuse("never expires")
+}

@@ -255,11 +255,17 @@ func newKeyDetail(c *ctx, k *v1.Key, fetch bool) (screen, tea.Cmd) {
 		}},
 		{key: "r", help: "revoke", group: "Change", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			k, _ := ref.(*v1.Key)
+			if keyUnread(k) {
+				return say(keyUnreadWords) // whether others were made from it is not known yet
+			}
 			s, cmd := newRevokeKey(c, k, 1)
 			return push(s, cmd)
 		}},
 		{key: "l", help: "networks and certificate", group: "Change", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			k, _ := ref.(*v1.Key)
+			if keyUnread(k) {
+				return say(keyUnreadWords) // a form with no rules in it would lift those it has
+			}
 			return push(newKeyRules(c, k), nil)
 		}},
 	}
@@ -513,9 +519,18 @@ func newExtendKey(c *ctx, k *v1.Key) screen {
 	return f
 }
 
+// keyUnread says whether only the id of a key is held yet: its screen, opened
+// from a grant or an audit entry, shows before the server has answered.
+func keyUnread(k *v1.Key) bool { return k.GetCreateTime() == nil }
+
+const keyUnreadWords = "the key is still being read: try again in a moment"
+
 // openExtendKey opens the form that extends a key, or says why the key has
 // nothing to extend.
 func openExtendKey(c *ctx, k *v1.Key) tea.Cmd {
+	if keyUnread(k) {
+		return say(keyUnreadWords)
+	}
 	if k.GetExpireTime() == nil {
 		return say("key " + clean(k.GetId()) + " never expires, so it has no end to extend")
 	}

@@ -174,7 +174,7 @@ func (s tenantSetup) items() []setupItem {
 	return []setupItem{
 		{"Add a storage", done(s.storages, "where archived files are kept: a directory on the server or an S3 bucket"), storageCommand(s.tenant, "NAME", storageDir, nil, false)},
 		{"Add a receiver", done(s.receivers, "lets a scanner or a PACS send studies in, to the storage and profile you pick"), "nopacs receiver create " + t + " NAME --storage S --aet T"},
-		{"Give access", "let a key's holder read or write this tenant: pick the key and its role", "nopacs grant set KEY ROLE --tenant " + t},
+		{"Give access", "let a key's holder read or write this tenant: pick the key and its role", "nopacs grant set KEY --role ROLE --tenant " + t},
 		{"Open the tenant", "its own screen, with everything it holds", "nopacs tenant show " + t},
 	}
 }

@@ -61,7 +61,7 @@ func storagePlaces() []Place {
 			Methods: []string{"ReplicaService.AttachReplica", "StorageService.UpdateStorage"},
 			open:    flowOf(func(c *ctx, tenant string) tea.Cmd { return newAttachReplicaFlow(c, tenant, "") })},
 		{ID: "tenant/replica/detach", Parent: "tenant/replicas", Words: "detach replica", Title: "Detach replica {name}", Command: "nopacs replica detach {tenant} {name}",
-			Topic: string(topicReplicas), need: adminNeed, Undo: "nopacs replica attach TENANT PRIMARY REPLICA, then a backfill copies it again",
+			Topic: string(topicReplicas), need: adminNeed, Undo: "nopacs replica attach TENANT REPLICA --primary PRIMARY, then a backfill copies it again",
 			Methods: []string{"ReplicaService.DetachReplica"},
 			open:    formByName(newDetachReplica)},
 		{ID: "tenant/replica/backfill", Parent: "tenant/replicas", Words: "backfill replica", Title: "Backfill replica {name}", Command: "nopacs replica backfill {tenant} {name}",

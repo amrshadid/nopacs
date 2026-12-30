@@ -36,13 +36,13 @@ func tenantPlaces() []Place {
 				return newGrantList(c, grantFilter{scope: tenantScope(a.tenant)})
 			}},
 		{ID: "tenant/grants/set", Parent: "tenant/grants", Words: "set a role", also: "add grant", Title: "Set a role on tenant {tenant}", Command: "nopacs grant set",
-			Topic: string(topicGrants), need: adminNeed, jump: true, Undo: "nopacs grant set KEY ROLE --tenant TENANT with the role it had, or nopacs grant unset KEY --tenant TENANT",
+			Topic: string(topicGrants), need: adminNeed, jump: true, Undo: "nopacs grant set KEY --role ROLE --tenant TENANT with the role it had, or nopacs grant unset KEY --tenant TENANT",
 			Methods: []string{"AccessService.SetGrant", "AccessService.ListKeys"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
 				return nil, newSetGrant(c, grantFilter{scope: tenantScope(a.tenant)})
 			}},
 		{ID: "tenant/grants/unset", Parent: "tenant/grants", Words: "remove a grant", Title: "Remove a grant", Command: "nopacs grant unset {name}",
-			Topic: string(topicGrants), need: adminNeed, Undo: "nopacs grant set KEY ROLE --tenant TENANT with the role it had",
+			Topic: string(topicGrants), need: adminNeed, Undo: "nopacs grant set KEY --role ROLE --tenant TENANT with the role it had",
 			Methods: []string{"AccessService.UnsetGrant"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
 				return newUnsetGrant(c, &v1.Grant{KeyId: a.name, Scope: tenantScope(a.tenant), Role: v1.Role_ROLE_READER})

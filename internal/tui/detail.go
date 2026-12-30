@@ -125,8 +125,8 @@ func (d detailScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 			d.scroll, d.sel, d.follow = d.shownFrom(c), acrossGroups(acts, d.sel, name == "right"), true
 			return d, nil
 		case "enter":
-			if d.actionBelow(c) {
-				// The selected action is past the foot of a small screen: it is
+			if d.actionAbove(c) || d.actionBelow(c) {
+				// The selected action is past an edge of a small screen: it is
 				// brought into view first, so enter never does what is not seen.
 				d.scroll, d.follow = d.shownFrom(c), true
 				return d, nil
@@ -210,6 +210,12 @@ func (d detailScreen) actionBelow(c *ctx) bool {
 	return selectedAt(lines) >= d.shownFrom(c)+c.bodyHeight()
 }
 
+// actionAbove says whether the selected action was scrolled off the top.
+func (d detailScreen) actionAbove(c *ctx) bool {
+	at := selectedAt(d.lines(c))
+	return len(d.actions) > 0 && at >= 0 && at < d.shownFrom(c)
+}
+
 // maxScroll is how far the lines can scroll.
 func (d detailScreen) maxScroll(c *ctx) int {
 	return max(len(d.lines(c))-c.bodyHeight(), 0)
@@ -277,11 +283,13 @@ func (d detailScreen) placeHelp() []placeEntry {
 
 // barActions are the screen's actions as the bar offers them: their words, and
 // those of what the screen shows, so "extend key" finds extend on a key's
-// screen. Choosing one does what choosing it in the action list does.
+// screen. One word typed has to be the action's own: the word "key" alone goes
+// to the keys, not to the first action of the key shown. Choosing one does what
+// choosing it in the action list does.
 func (d detailScreen) barActions(c *ctx) []candidate {
 	var out []candidate
 	for _, a := range orderActions(d.actions) {
-		out = append(out, candidate{label: a.help + ": " + d.heading, words: wordsOf(a.help, d.heading), kind: candAction, here: true,
+		out = append(out, candidate{label: a.help + ": " + d.heading, words: wordsOf(a.help, d.heading), own: wordsOf(a.help), kind: candAction, here: true,
 			run: func() tea.Cmd { return a.do(c, d, d.ref) }})
 	}
 	return out

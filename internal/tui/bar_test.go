@@ -151,6 +151,7 @@ func TestBarFindsAPlaceByTheWordsPeopleUse(t *testing.T) {
 	for typed, want := range map[string]string{
 		"create tenant": "new tenant", "new key": "make key", "create storage": "add storage to lab1",
 		"switch server": "Contexts", "add grant": "set a role: lab1", "tenant settings": "settings",
+		"held files": "Quarantine of lab1", "export audit": "Export the audit log", "back up": "backup", "extend key": "Keys",
 	} {
 		r.send(keyMsg("/"))
 		r.typeText(typed)
@@ -162,4 +163,18 @@ func TestBarFindsAPlaceByTheWordsPeopleUse(t *testing.T) {
 	r.typeText("make package")
 	r.refuse("make package: lab1")
 	r.send(keyMsg("esc"))
+}
+
+// TestBarKeepsThePlaceOfAWordInTheHeading guards a word that is only in the
+// heading of the screen open: "key" on a key's screen goes to the keys, and does
+// not offer every action of that key first.
+func TestBarKeepsThePlaceOfAWordInTheHeading(t *testing.T) {
+	r := newRig(t, 110, 40, func(f *fakeserver.Server) { addKeys(f, 1) })
+	r.key("2", "enter")
+	r.send(keyMsg("/"))
+	r.typeText("key")
+	if cands := r.m.candidates("key"); len(cands) == 0 || cands[0].kind != candPlace {
+		t.Errorf("the first offer for key is not a place: %+v", cands)
+	}
+	r.expect("Keys")
 }

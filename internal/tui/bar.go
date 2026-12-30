@@ -45,6 +45,8 @@ type candidate struct {
 	// here says it is in the tenant open now, which comes first.
 	here bool
 	ref  placeRef
+	// own are the words of which one at least must be typed; empty: any will do.
+	own []string
 	// run does an action of the screen on top, in place of going to ref.
 	run func() tea.Cmd
 }
@@ -157,7 +159,7 @@ func (m model) candidates(text string) []candidate {
 		pool = append(a.barActions(c), pool...)
 	}
 	for _, cand := range pool {
-		if matchWords(typed, cand.words) {
+		if matchWords(typed, cand.words) && (len(cand.own) == 0 || slices.ContainsFunc(typed, func(w string) bool { return matchWords([]string{w}, cand.own) })) {
 			out = append(out, cand)
 		}
 	}

@@ -262,10 +262,10 @@ const maxChoiceLines = 6
 // choiceRows lays every choice out over as many lines of at most avail cells
 // as they need, so a person choosing sees all there is to choose from. It falls
 // back to the one line of choiceLine when they need more than maxChoiceLines.
-func choiceRows(parts []string, sel, avail int) []string {
-	var rows []string
+// at is the line of the selected one, which a short screen keeps in view.
+func choiceRows(parts []string, sel, avail int) (rows []string, at int) {
 	line := ""
-	for _, p := range parts {
+	for i, p := range parts {
 		p = trunc(p, avail)
 		switch {
 		case line == "":
@@ -276,10 +276,13 @@ func choiceRows(parts []string, sel, avail int) []string {
 			rows = append(rows, line)
 			line = p
 		}
+		if i == sel {
+			at = len(rows)
+		}
 	}
 	rows = append(rows, line)
 	if len(rows) > maxChoiceLines {
-		return []string{choiceLine(parts, sel, avail)}
+		return []string{choiceLine(parts, sel, avail)}, 0
 	}
-	return rows
+	return rows, at
 }

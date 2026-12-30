@@ -516,8 +516,7 @@ func (s templatePreviewScreen) save(c *ctx) (screen, tea.Cmd) {
 // there are some, else the template's own screen.
 func (s templatePreviewScreen) saved(c *ctx, m templateSavedMsg) (screen, tea.Cmd) {
 	d := s.d
-	note := "template of " + clean(d.t.GetManufacturer()) + " " + clean(d.t.GetModel()) + " saved; undo: nopacs deid template delete " + clean(d.tenant) + " --manufacturer " +
-		argText(d.t.GetManufacturer()) + " --model " + argText(d.t.GetModel()) + " --rows " + strconv.Itoa(int(d.t.GetRows())) + " --columns " + strconv.Itoa(int(d.t.GetColumns()))
+	note := "template of " + clean(d.t.GetManufacturer()) + " " + clean(d.t.GetModel()) + " saved; undo: nopacs deid template delete " + templateArgs(d.tenant, d.t)
 	if d.change {
 		note = "template of " + clean(d.t.GetManufacturer()) + " " + clean(d.t.GetModel()) + " changed; undo: change it back from the template's screen"
 	}

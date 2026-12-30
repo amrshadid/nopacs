@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 // literalText is the text an expression of string constants and values joined
@@ -57,9 +59,40 @@ var shownFlag = regexp.MustCompile(`--([a-z][a-z0-9-]*)`)
 // commandWord is a word a command is named by.
 var commandWord = regexp.MustCompile(`^[a-z][a-z-]+$`)
 
+// placeholder is an argument written for a value a person fills in.
+var placeholder = regexp.MustCompile(`^[A-Z][A-Z@-]+$`)
+
+// plainArguments are the arguments of a command written with nothing but
+// placeholders and flags with a value, such as "KEY --role ROLE"; ok is false
+// for a text that goes on as a sentence or holds a value put in by the program,
+// whose arguments cannot be told.
+func plainArguments(cmd *cobra.Command, words []string) (args []string, ok bool) {
+	flags := false
+	for i := 0; i < len(words); i++ {
+		w := words[i]
+		if name, isFlag := strings.CutPrefix(w, "--"); isFlag {
+			flags = true
+			f := cmd.Flags().Lookup(name)
+			if f == nil {
+				return nil, false
+			}
+			if f.NoOptDefVal == "" {
+				i++ // the flag's value
+			}
+			continue
+		}
+		if !placeholder.MatchString(w) {
+			return nil, false
+		}
+		args = append(args, w)
+	}
+	return args, flags && len(args) > 0
+}
+
 // TestScreensShowRealCommands guards every command line the interactive program
 // writes on a screen, in a help page or as the way to undo a change: the
-// command exists and takes each flag shown with it. A person copies these, and
+// command exists, takes each flag shown with it and, where they can be told
+// from the text around them, that many arguments. A person copies these, and
 // several once named a command or a flag that never existed.
 func TestScreensShowRealCommands(t *testing.T) {
 	root := Command(Env{})
@@ -86,6 +119,11 @@ func TestScreensShowRealCommands(t *testing.T) {
 				next := words[strings.Count(cmd.CommandPath(), " ")]
 				if commandWord.MatchString(next) && strings.Contains(m[1], "--") {
 					t.Errorf("%s: %q: %q has no command %q", where, m[0], cmd.CommandPath(), next)
+				}
+			}
+			if args, ok := plainArguments(cmd, words[strings.Count(cmd.CommandPath(), " "):]); ok && cmd.Runnable() {
+				if err := cmd.ValidateArgs(args); err != nil {
+					t.Errorf("%s: %q: %v", where, m[0], err)
 				}
 			}
 			for _, f := range shownFlag.FindAllStringSubmatch(m[1], -1) {

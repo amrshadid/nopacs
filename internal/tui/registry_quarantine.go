@@ -13,7 +13,7 @@ import (
 func quarantinePlaces() []Place {
 	operatorPlain := need{role: v1.Role_ROLE_OPERATOR, plain: true}
 	return append(templatePlaces(), []Place{
-		{ID: "tenant/quarantine", Parent: "tenant", Words: "quarantine", Title: "Quarantine of {tenant}", Group: "Data in", Key: "h", Command: "nopacs quarantine list {tenant}",
+		{ID: "tenant/quarantine", Parent: "tenant", Words: "quarantine", also: "held files", Title: "Quarantine of {tenant}", Group: "Data in", Key: "h", Command: "nopacs quarantine list {tenant}",
 			Topic: string(topicQuarantine), need: readerNeed, jump: true, rows: "held", Methods: []string{"QuarantineService.ListQuarantinedFiles"},
 			open: byTenant(newQuarantineList)},
 		{ID: "tenant/held", Parent: "tenant/quarantine", Words: "held file", Title: "Quarantined file {name}", Command: "nopacs quarantine show {tenant} {name}",

@@ -494,11 +494,11 @@ func (f formScreen) keys() []keyHelp {
 // says why a submit was refused always kept at the bottom.
 func (f formScreen) layoutLines(c *ctx) (lines []string, cx, cy int) {
 	room := c.bodyHeight()
-	lines, cx, cy, _ = f.layoutWith(c, true)
+	lines, cx, cy, _, _ = f.layoutWith(c, true)
 	if len(lines) <= room {
 		return lines, cx, cy
 	}
-	lines, cx, cy, at := f.layoutWith(c, false)
+	lines, cx, cy, at, end := f.layoutWith(c, false)
 	if len(lines) <= room || room < 3 {
 		return lines, cx, cy
 	}
@@ -506,7 +506,7 @@ func (f formScreen) layoutLines(c *ctx) (lines []string, cx, cy int) {
 	status, lines := lines[len(lines)-n:], lines[:len(lines)-n]
 	shown := room - len(status)
 	from := min(max(at-shown/2, 0), max(len(lines)-shown, 0))
-	if at+1+maxHintLines <= shown {
+	if end+maxHintLines <= shown {
 		// The field being filled and its hint fit under the introduction: the
 		// form starts at its top, so it says what it is for before it scrolls.
 		from = 0
@@ -516,8 +516,9 @@ func (f formScreen) layoutLines(c *ctx) (lines []string, cx, cy int) {
 }
 
 // layoutWith draws the whole form, every field's hint or only the focused
-// one's, and says where the cursor goes and on which line the focused field is.
-func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, at int) {
+// one's, and says where the cursor goes, on which line the focused field is (of a
+// choice, the one selected) and the line after its choices.
+func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, at, end int) {
 	for _, l := range f.intro {
 		lines = append(lines, wrap(clean(l), c.w)...)
 	}
@@ -535,10 +536,11 @@ func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, a
 		avail := c.w - 2 - labelW - 2
 		var text string
 		var more []string // the lines under the field's own: the rest of its choices
+		row := 0          // which of them holds the choice selected
 		if fld.lines > 0 {
 			rows, x, y := fld.in.renderLines(avail, fld.lines)
 			if i == f.focus {
-				cx, cy, at = 2+labelW+2+x, len(lines)+y, len(lines)
+				cx, cy, at, end = 2+labelW+2+x, len(lines)+y, len(lines), len(lines)+1
 			}
 			lines = append(lines, prefix+label+"  "+rows[0])
 			for _, r := range rows[1:] {
@@ -552,7 +554,8 @@ func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, a
 		} else if fld.multi {
 			text = trunc(clean(fld.chosenText()), max(avail, 1))
 			if i == f.focus {
-				more = f.multiOptions(fld, avail)
+				more, row = f.multiOptions(fld, avail)
+				row++ // under the line of what is marked
 			}
 		} else if len(fld.choices) > 0 {
 			parts := make([]string, len(fld.choices))
@@ -567,8 +570,8 @@ func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, a
 				}
 			}
 			if i == f.focus {
-				rows := choiceRows(parts, fld.sel, avail)
-				text, more = rows[0], rows[1:]
+				rows, at := choiceRows(parts, fld.sel, avail)
+				text, more, row = rows[0], rows[1:], at
 			} else {
 				text = choiceLine(parts, fld.sel, avail)
 			}
@@ -590,7 +593,7 @@ func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, a
 			}
 		}
 		if i == f.focus {
-			at = len(lines)
+			at, end = len(lines)+row, len(lines)+1+len(more)
 		}
 		lines = append(lines, prefix+label+"  "+text)
 		for _, l := range more {
@@ -600,7 +603,7 @@ func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, a
 	}
 	lines = append(lines, "")
 	lines = append(lines, f.statusLines(c)...)
-	return lines, cx, cy, at
+	return lines, cx, cy, at, end
 }
 
 // maxHintLines bounds the lines the focused field's hint takes.
@@ -656,7 +659,7 @@ func (f formScreen) statusLines(c *ctx) []string {
 // multiOptions draws the choices of a multi-select field that has the focus:
 // each with its mark and an arrow at the one under the cursor, over as many
 // lines as they need (choiceRows).
-func (f formScreen) multiOptions(fld formField, avail int) []string {
+func (f formScreen) multiOptions(fld formField, avail int) ([]string, int) {
 	parts := make([]string, len(fld.choices))
 	for j, ch := range fld.choices {
 		if j < len(fld.labels) && fld.labels[j] != "" {
