@@ -34,6 +34,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/send"
 	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
+	"github.com/amrshadid/nopacs/internal/snapshot"
 )
 
 // The tenant registry's settings in serve. They are constants, not flags:
@@ -312,11 +313,22 @@ func APIServices(d Deps) (Built, error) {
 		closeRegistry(reg)
 		return Built{}, err
 	}
+	// The backups the server makes by itself, which share the one place for
+	// a backup or an export with the API's.
+	masterDB, _ := d.Master.(snapshot.Database)
+	slot := &backup.Slot{}
+	scheduled := &backupSchedule{master: d.Master, values: settingvalue.Reader{Master: d.Master}, guarded: importGuarded(d.DataDir),
+		log: d.Log, now: clock.Now, newID: randid.ID,
+		maker: backup.Maker{Installation: installationID, Keys: d.Keys, Master: masterDB,
+			Tenants: func(ctx context.Context) ([]backup.Database, error) {
+				return backup.RunningTenants(ctx, d.Master, reg.Reader)
+			},
+			MaxDuration: settingvalue.Reader{Master: d.Master}.BackupMaxDuration, SealPause: sealer.Pause, Slot: slot, Now: clock.Now}}
 	h, err := api.New(api.Config{Access: d.Access, Registry: reg, Master: d.Master, NewID: randid.ID, Log: d.Log, Keys: d.Keys, Now: clock.Now,
 		Receivers: receiverHealth{sup}, Live: receiverHealth{sup}, Feeds: feeds, Incoming: pipelineDecisions{sup}, Headers: heldHeaders{sup}, HeldFiles: heldHeaders{sup}, STOW: stowReceivers,
 		Reads: reads, ReadCounts: readCounts, SenderHealths: senderHealths{s: senders, deid: deids, scrub: scrubs, imports: imports, rebuilds: rebuilds, work: work}, SenderTests: senderTests{senders}, DeidMemory: deidMemory,
 		Installation: installationID, ImportGuarded: importGuarded(d.DataDir), Corrections: engines, ReplaceSources: pipes,
-		Handoffs: handoffs{sup: sup, engines: engines, owners: ownerCheck, locks: owners, work: work, sealer: sealer}, StorageCleanups: cleanups, SealPause: sealer.Pause,
+		Handoffs: handoffs{sup: sup, engines: engines, owners: ownerCheck, locks: owners, work: work, sealer: sealer}, StorageCleanups: cleanups, SealPause: sealer.Pause, BackupSlot: slot,
 		Holds:    work.HoldWriter,
 		Webhooks: webhookDeliveries{hooks},
 		Nodes:    nodeClients{s: senders, keys: d.Keys, log: d.Log},
@@ -394,12 +406,13 @@ func APIServices(d Deps) (Built, error) {
 		// finishing the file it hands in), the scrubs, the deid jobs and the senders
 		// (each giving its unit back), then the receivers and pipelines,
 		// then each tenant's background work and switches (a switch before
-		// its swap refused, once no pipeline writes), then the sealing
+		// its swap refused, once no pipeline writes), then the backup being
+		// made by the server itself (recorded interrupted), then the sealing
 		// pass's timer, then the renewal of the storages' liveness records
 		// (kept to the last, since the server writes until then), then the
 		// feeds. The corrections'
 		// engines start with them but stop after the drain (AfterDrain).
-		Reception: noteStop{failed: unclean, r: runners{closer{feeds}, alive.Renewer(servedTenant(reg)), sealer, backups, work, sup, startOnly{engines}, senders, deids, scrubs, rebuilds, imports, hooks, events.NewKeeper(events.KeeperConfig{
+		Reception: noteStop{failed: unclean, r: runners{closer{feeds}, alive.Renewer(servedTenant(reg)), sealer, backups, scheduled, work, sup, startOnly{engines}, senders, deids, scrubs, rebuilds, imports, hooks, events.NewKeeper(events.KeeperConfig{
 			Tenants: keptFeeds{tenants: registryTenants{master: d.Master, registry: reg}, registry: reg, values: settingvalue.Reader{Master: d.Master}},
 			Logger:  d.Log,
 		}),
@@ -430,7 +443,8 @@ func APIServices(d Deps) (Built, error) {
 			return errors.Join(alive.Stop(ctx, !unclean.Load()), readCounts.Stop(ctx), sealer.Last(ctx))
 		}),
 		Counters: func() []obs.Counter {
-			return append(append(sealCounters(sealer.Stats()), readCounters(readCounts)...), operationsCounters(pipes, &work.ops, d.Master)...)
+			return append(append(append(sealCounters(sealer.Stats()), readCounters(readCounts)...), operationsCounters(pipes, &work.ops, d.Master)...),
+				scheduled.counters()...)
 		},
 		Gauges: func() []obs.Gauge {
 			return append(append(sealGauges(sealer.Stats(), time.Now()), copyGauges(work, scrubs)...),

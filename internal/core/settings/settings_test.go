@@ -91,6 +91,11 @@ func TestBuiltin(t *testing.T) {
 		DeleteGrace: {Ordinary, "7d", false},
 
 		BackupMaxDuration: {InstallationOnly, "6h", false},
+		BackupInterval:    {InstallationOnly, "0", false},
+		BackupTime:        {InstallationOnly, "02:00", false},
+		BackupZone:        {InstallationOnly, "UTC", false},
+		BackupDirectory:   {InstallationOnly, "", false},
+		BackupKeep:        {InstallationOnly, "7", false},
 
 		ImportRoots:          {InstallationOnly, "", false},
 		ImportAllowedRoots:   {SetByInstallation, "", true},

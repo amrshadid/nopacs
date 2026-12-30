@@ -348,3 +348,27 @@ func TestABackupRefusesATenantNotReady(t *testing.T) {
 		t.Fatalf("a backup with a tenant down: %v, %d bytes, summary %v", x.err, len(x.data), x.summary != nil)
 	}
 }
+
+// TestBackupMeetsTheServersOwn guards the one place for a backup or an
+// export, shared with the backups the server makes by itself: while it holds
+// it, a backup and an export asked over the API are refused as beside each
+// other, and answered once it is given back.
+func TestBackupMeetsTheServersOwn(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	if err := f.backupSlot.TakeBackup(); err != nil {
+		t.Fatal(err)
+	}
+	for what, err := range map[string]error{"a backup": createBackup(f.as(f.instAdmin)).err, "an export": export(f.as(f.instAdmin), "lab1").err} {
+		if connect.CodeOf(err) != connect.CodeResourceExhausted || !strings.Contains(err.Error(), "one runs at a time") {
+			t.Errorf("%s beside the server's own: %v", what, err)
+		}
+	}
+	f.backupSlot.EndBackup()
+	if x := createBackup(f.as(f.instAdmin)); x.err != nil || x.summary == nil {
+		t.Errorf("a backup once it has ended: %v", x.err)
+	}
+	if err := f.backupSlot.TakeBackup(); err != nil {
+		t.Errorf("the place after the API's backup: %v", err)
+	}
+}

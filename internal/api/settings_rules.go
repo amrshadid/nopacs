@@ -29,6 +29,8 @@ var placeSettings = map[string]bool{
 	settings.ImportAllowedRoots:    true,
 	settings.WebhookDestinations:   true,
 	settings.WebhookAllowPlainHTTP: true,
+	settings.BackupDirectory:       true,
+	settings.BackupInterval:        true,
 }
 
 // checkSettingValue applies the rules of a setting's value that need more

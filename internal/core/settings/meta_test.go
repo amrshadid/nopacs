@@ -43,7 +43,7 @@ func TestSecretSettings(t *testing.T) {
 		}
 	}
 	slices.Sort(secret)
-	if want := []string{ImportRoots, StorageDirectoryRoots}; !slices.Equal(secret, want) {
+	if want := []string{BackupDirectory, ImportRoots, StorageDirectoryRoots}; !slices.Equal(secret, want) {
 		t.Errorf("secret settings %v, want %v", secret, want)
 	}
 }

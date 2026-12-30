@@ -248,6 +248,38 @@ func (r Reader) BackupMaxDuration(ctx context.Context) (time.Duration, error) {
 	return typed(settings.BackupMaxDuration, v, err, settings.ParseBackupMaxDuration)
 }
 
+// BackupInterval returns the installation's backup.interval, in days; 0
+// schedules no backup.
+func (r Reader) BackupInterval(ctx context.Context) (int, error) {
+	v, err := r.Installation(ctx, settings.BackupInterval)
+	return typed(settings.BackupInterval, v, err, settings.ParseBackupInterval)
+}
+
+// BackupTime returns the installation's backup.time.
+func (r Reader) BackupTime(ctx context.Context) (settings.ClockTime, error) {
+	v, err := r.Installation(ctx, settings.BackupTime)
+	return typed(settings.BackupTime, v, err, settings.ParseBackupTime)
+}
+
+// BackupZone returns the installation's backup.zone.
+func (r Reader) BackupZone(ctx context.Context) (*time.Location, error) {
+	v, err := r.Installation(ctx, settings.BackupZone)
+	return typed(settings.BackupZone, v, err, settings.ParseBackupZone)
+}
+
+// BackupDirectory returns the installation's backup.directory; "" when it
+// has none.
+func (r Reader) BackupDirectory(ctx context.Context) (string, error) {
+	v, err := r.Installation(ctx, settings.BackupDirectory)
+	return typed(settings.BackupDirectory, v, err, func(v string) (string, error) { return v, settings.ParseBackupDirectory(v) })
+}
+
+// BackupKeep returns the installation's backup.keep.
+func (r Reader) BackupKeep(ctx context.Context) (int, error) {
+	v, err := r.Installation(ctx, settings.BackupKeep)
+	return typed(settings.BackupKeep, v, err, settings.ParseBackupKeep)
+}
+
 // AuditRetention returns the installation's audit.retention; 0 keeps every
 // entry.
 func (r Reader) AuditRetention(ctx context.Context) (time.Duration, error) {

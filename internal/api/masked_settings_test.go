@@ -85,6 +85,11 @@ func TestMaskedInstallationAdminChangesNoTrustOrTransportSetting(t *testing.T) {
 		{"scrub.archive-sample", "0%", safeguard},
 		{"replica.repair", "manual", safeguard},
 		{"storage.reserve", "0", safeguard},
+		{"backup.interval", "0", safeguard},
+		{"backup.time", "03:00", safeguard},
+		{"backup.zone", "UTC", safeguard},
+		{"backup.keep", "1", safeguard},
+		{"backup.directory", "", access.MessageMaskedDestination},
 	}
 	var tcs []tcase
 	for _, s := range cases {

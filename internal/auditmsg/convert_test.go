@@ -127,6 +127,7 @@ var rows = []row{
 	{"node-retrieve", entry("/nopacs.v1.NodeService/Retrieve", object("j4")), "110107", "C", ""},
 	{"export-tenant", entry("/nopacs.v1.BackupService/ExportTenant", object("lab1")), "110106", "R", ""},
 	{"backup", entry("/nopacs.v1.BackupService/CreateBackup", object("backup")), "110106", "R", ""},
+	{"scheduled-backup", entry("backup.schedule", object("backup-20260101T020000Z")), "110106", "R", ""},
 	{"delete-study", entry("/nopacs.v1.CorrectionService/Delete", object("c1"), detail("target", "pat-1/st-1", "reason", "wrong study")), "110105", "D", ""},
 	{"delete-series", entry("/nopacs.v1.CorrectionService/Delete", object("c2"), detail("target", "pat-1/st-1/se-1")), "110105", "D", ""},
 	{"delete-patient", entry("/nopacs.v1.CorrectionService/Delete", object("c3"), detail("target", "pat-1")), "110110", "D", ""},
@@ -175,6 +176,7 @@ var unmappedEntries = []*v1.AuditEntry{
 	entry("/nopacs.v1.WebhookService/TestWebhook"),
 	entry("/nopacs.v1.MonitorService/Watch"),
 	entry("scrub.request"),
+	entry("backup.remove"),
 	entry("/nopacs.v1.TenantService/ReclaimTenant"),
 }
 
@@ -297,7 +299,7 @@ func TestUnmappedEntriesAreCountedByMethod(t *testing.T) {
 	got := append([]string(nil), Methods(sum.Unmapped)...)
 	want := []string{
 		"CatalogService/GetPatient (names no study)", "CommitmentService/Request", "JobService/CreateJob", "MonitorService/Watch",
-		"RetentionService/PlaceHold", "TenantService/ReclaimTenant", "WebhookService/TestWebhook", "scrub.request",
+		"RetentionService/PlaceHold", "TenantService/ReclaimTenant", "WebhookService/TestWebhook", "backup.remove", "scrub.request",
 	}
 	sort.Strings(want)
 	if strings.Join(got, "|") != strings.Join(want, "|") {

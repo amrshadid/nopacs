@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
@@ -74,117 +73,6 @@ const (
 	detailGivenBackBy = "given_back_by"
 )
 
-// handoffSlot orders the hand-offs of one server: one export at a time
-// (one backup or export, as the contract says), and no reclaim of a tenant
-// beside an export of it, which would make it writable while the export
-// still hands out its transfer key. Its zero value is ready to use.
-type handoffSlot struct {
-	mu sync.Mutex
-	// exporting is the tenant an export runs for; "" for none.
-	exporting string
-	// backingUp is set while a backup runs.
-	backingUp bool
-	// reclaiming are the tenants a reclaim is taking back.
-	reclaiming map[string]bool
-	// restoring are the removed tenants a restore is bringing back.
-	restoring map[string]bool
-}
-
-// errOneAtATime is the refusal of a backup or an export asked while another
-// runs.
-var errOneAtATime = fault.New(fault.Exhausted, "a backup or an export is running on this server; one runs at a time")
-
-// takeBackup holds the slot for a backup. One backup or export runs at a
-// time, as the contract says: each holds a read transaction open on the
-// databases it reads for as long as its client takes, and two would only
-// double that cost for no gain, the second holding what the first holds.
-// A reclaim may run beside a backup: the backup reads whatever state the
-// tenant is in.
-func (s *handoffSlot) takeBackup() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.exporting != "" || s.backingUp {
-		return errOneAtATime
-	}
-	s.backingUp = true
-	return nil
-}
-
-// endBackup lets the slot go after a backup.
-func (s *handoffSlot) endBackup() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.backingUp = false
-}
-
-// takeExport holds the slot for an export of the tenant named name.
-func (s *handoffSlot) takeExport(name string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	switch {
-	case s.exporting != "" || s.backingUp:
-		return errOneAtATime
-	case s.reclaiming[name]:
-		return fault.New(fault.Precondition, "a reclaim of the tenant "+name+" is running; export it once the reclaim has ended")
-	}
-	s.exporting = name
-	return nil
-}
-
-// endExport lets the slot go after an export.
-func (s *handoffSlot) endExport() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.exporting = ""
-}
-
-// takeReclaim holds the tenant named name for a reclaim.
-func (s *handoffSlot) takeReclaim(name string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	switch {
-	case s.exporting == name:
-		return fault.New(fault.Precondition, "an export of the tenant "+name+" is running; take it back once the export has ended, "+
-			"and only if no import followed")
-	case s.reclaiming[name]:
-		return fault.New(fault.Precondition, "a reclaim of the tenant "+name+" is running already")
-	}
-	if s.reclaiming == nil {
-		s.reclaiming = map[string]bool{}
-	}
-	s.reclaiming[name] = true
-	return nil
-}
-
-// takeRestore holds the removed tenant named name for a restore, so two
-// restores of one name do not check and advance its owner records at once.
-func (s *handoffSlot) takeRestore(name string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.restoring[name] {
-		return fault.New(fault.Conflict, "a restore of the tenant "+name+" is running already")
-	}
-	if s.restoring == nil {
-		s.restoring = map[string]bool{}
-	}
-	s.restoring[name] = true
-	return nil
-}
-
-// endRestore lets the tenant named name go after its restore.
-func (s *handoffSlot) endRestore(name string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.restoring, name)
-}
-
-// endReclaim lets the tenant named name go after its reclaim.
-func (s *handoffSlot) endReclaim(name string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.reclaiming, name)
-}
-
 // exportChunk is the most bytes of the file one message of an export
 // carries: 1 MiB, as the contract says.
 const exportChunk = 1 << 20
@@ -213,10 +101,10 @@ func (s backupService) ExportTenant(ctx context.Context, req *v1.ExportTenantReq
 	if c.handoffs == nil {
 		return c.failWith(d, nil, facts, fault.New(fault.Unavailable, "this server hands off no tenant"))
 	}
-	if err := c.exports.takeExport(name); err != nil {
+	if err := c.exports.TakeExport(name); err != nil {
 		return c.failWith(d, nil, facts, err)
 	}
-	defer c.exports.endExport()
+	defer c.exports.EndExport()
 	row, err := c.master.TenantByName(ctx, name)
 	if fault.KindOf(err) == fault.NotFound {
 		err = noTenant(d)
@@ -469,10 +357,10 @@ func (s tenantService) ReclaimTenant(ctx context.Context, req *v1.ReclaimTenantR
 	if c.handoffs == nil {
 		return nil, c.failWith(d, nil, facts, fault.New(fault.Unavailable, "this server takes no tenant back"))
 	}
-	if err := c.exports.takeReclaim(name); err != nil {
+	if err := c.exports.TakeReclaim(name); err != nil {
 		return nil, c.failWith(d, nil, facts, err)
 	}
-	defer c.exports.endReclaim(name)
+	defer c.exports.EndReclaim(name)
 	row, err := c.master.TenantByName(ctx, name)
 	if fault.KindOf(err) == fault.NotFound {
 		err = noTenant(d)

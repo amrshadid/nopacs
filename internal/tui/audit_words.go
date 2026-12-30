@@ -303,6 +303,8 @@ var auditMethods = map[string]methodWords{
 
 	// Steps the server takes by itself.
 	"scrub.schedule":                         {"scheduled a scrub", false},
+	"backup.schedule":                        {"made a scheduled backup", false},
+	"backup.remove":                          {"removed an old scheduled backup", false},
 	"reception.ended":                        {"finished receiving a study", false},
 	"server/started":                         {"started serving", false},
 	"server/stopped":                         {"began to stop serving", false},
