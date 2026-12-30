@@ -144,3 +144,13 @@ func (c Credential) KeyID() string {
 	}
 	return c.accepted.key.ID
 }
+
+// LocalUser returns the operating system user id of the local operator
+// Authenticate accepted in c, and whether c is one. Like KeyID it only names
+// who asked: what the caller may do is Check's to say.
+func (c Credential) LocalUser() (string, bool) {
+	if c.accepted == nil || !c.accepted.isLoc {
+		return "", false
+	}
+	return c.accepted.local, true
+}

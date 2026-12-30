@@ -4,6 +4,17 @@ All notable changes to nopacs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The server's log names the caller of a request it refused, as it does for one
+  it served: `caller` is on the `request` line of a key without the grant, of a
+  key blocked for its refused calls, of a method nothing serves and of a call
+  whose form is refused. Only the audit log named it before. A key the server
+  did not accept (unknown, a wrong secret, revoked, expired) is still named in
+  the audit log alone.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added
