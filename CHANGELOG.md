@@ -15,7 +15,8 @@ All notable changes to nopacs are written here. The form is
   not be removed, keeping the face, with a reason. Each was possible on the
   command line only.
 - The `/` bar on the screens finds the actions of the thing shown, such as
-  extend on a key's screen, and places by other words for them, such as `create tenant` or `new key`.
+  extend on a key's screen, and places by other words for them, such as
+  `create tenant` or `new key`.
 
 ### Fixed
 
@@ -26,6 +27,12 @@ All notable changes to nopacs are written here. The form is
   brings it into view. It did an action that could not be seen.
 - The commands the screens and their help show are commands `nopacs` takes.
   Some named a flag or a command that does not exist.
+- The server's log names the caller of a request it refused, as it does for one
+  it served: `caller` is on the `request` line of a key without the grant, of a
+  key blocked for its refused calls, of a method nothing serves and of a call
+  whose form is refused. Only the audit log named it before. A key the server
+  did not accept (unknown, a wrong secret, revoked, expired) is still named in
+  the audit log alone.
 
 ## [1.1.0] - 2026-12-29
 

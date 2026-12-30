@@ -148,6 +148,9 @@ func (s *Server) front(next http.Handler) http.Handler {
 		method, metric := s.nameOf(r)
 		x := exchange{method: method, metric: metric}
 		m, matched := s.matchPattern(r)
+		// who is the caller once its credential is accepted, for the log line
+		// of a refusal that follows; nobody until then.
+		var who access.Credential
 		refuse := func(err error) {
 			ce := s.answer(err)
 			writeWireError(w, wireOf(r), ce.Code(), ce.Message())
@@ -159,7 +162,7 @@ func (s *Server) front(next http.Handler) http.Handler {
 				// ends would stretch it to.
 				lingerAfterRefusal(ctx, w)
 			}
-			s.finish(ctx, x, &Call{RequestID: id, Method: method}, start, err)
+			s.finish(ctx, x, &Call{RequestID: id, Method: method, Credential: who}, start, err)
 		}
 		// The local socket is judged by no network rule nor limit, so its
 		// requests do not read the rules: the operator on the machine is
@@ -283,6 +286,7 @@ func (s *Server) front(next http.Handler) http.Handler {
 			refuse(err)
 			return
 		}
+		who = accepted
 		if keyID := accepted.KeyID(); keyID != "" && !o.local {
 			if blocked, _ := s.guard.keys.blocked(keyID, s.guard.now()); blocked {
 				refuse(s.access.RecordRefusal(facts, keyID, access.RuleKeyBlocked, false, time.Time{}))
@@ -290,6 +294,9 @@ func (s *Server) front(next http.Handler) http.Handler {
 			}
 		}
 		ctx = context.WithValue(ctx, identityKey{}, accepted)
+		if m, ok := ctx.Value(pathMarkKey{}).(*pathMark); ok {
+			m.caller.Store(&accepted)
+		}
 		defer func() {
 			if m, ok := ctx.Value(pathMarkKey{}).(*pathMark); ok && m.audited.Load() {
 				return
@@ -585,7 +592,8 @@ func (s *Server) notServed(w http.ResponseWriter, r *http.Request) {
 	if !p.rpc() {
 		ce = connect.NewError(connect.CodeNotFound, noSuchRoute)
 	}
-	if cred, ok := identityFrom(ctx); ok {
+	cred, ok := identityFrom(ctx)
+	if ok {
 		s.access.RecordUnchecked(cred, access.Request{
 			Method: method, RemoteAddress: x.remote, RequestID: id,
 			Details: map[string]string{notServedDetail: "false"},
@@ -596,7 +604,7 @@ func (s *Server) notServed(w http.ResponseWriter, r *http.Request) {
 	}
 	markAudited(ctx)
 	writeWireError(w, p, ce.Code(), ce.Message())
-	s.finish(ctx, x, &Call{RequestID: id, Method: method}, start, ce)
+	s.finish(ctx, x, &Call{RequestID: id, Method: method, Credential: cred}, start, ce)
 }
 
 // plainPattern checks a plain route's pattern and returns its path: an
