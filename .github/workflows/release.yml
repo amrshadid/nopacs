@@ -70,13 +70,11 @@ env:
   # repository) beside DOCKERHUB_USERNAME; without them the release goes to
   # ghcr.io alone, so a release never fails for a registry not set up yet.
   DOCKERHUB_IMAGE: docker.io/shadidamr/nopacs
-  # The Go release every published file is built with, written once: the
-  # programs and the image are one build of one version, so they must not
-  # differ in a runtime or standard library fix. The decide job resolves its
-  # newest patch once and both build jobs install exactly that patch, so a
-  # Go release made while the run is under way cannot split them; the
-  # publish job still refuses a run whose two jobs report different
-  # patches.
+  # The Go line every published file is built with. The programs and the image
+  # are one build of one version, so they must not differ in a runtime or
+  # standard library fix: the patch is written once, in the Dockerfile, beside
+  # the digest of its image, and the decide job hands it to both builds. The
+  # publish job still refuses a run whose two jobs report different patches.
   GO_RELEASE: '1.27'
 
 # Actions are pinned to a commit, with the release in the comment: a tag can be
@@ -105,16 +103,33 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      # The newest patch of GO_RELEASE, resolved here once for both builds.
+      # The newest patch of GO_RELEASE, to compare with the Dockerfile's.
       - name: Set up Go
         uses: ./.github/actions/setup-go
         with:
           go-version: ${{ env.GO_RELEASE }}
           cache: 'false'
 
+      # A trial stops on an older patch, which may lack a security fix, while
+      # there is time to move it. A release does not: its files were tested with
+      # the patch they name, and a Go release of the last hour must not stop it.
       - name: The Go patch release both builds use
         id: go
-        run: echo "version=$(go env GOVERSION | sed 's/^go//')" >> "$GITHUB_OUTPUT"
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          pinned=$(sed -n 's/^FROM .*golang:\([0-9.]*\)-alpine@sha256:[0-9a-f]\{64\} AS build$/\1/p' Dockerfile)
+          newest=$(go env GOVERSION | sed 's/^go//')
+          case "$pinned" in
+            "$GO_RELEASE".*) ;;
+            *) echo "::error::the Dockerfile names no golang:$GO_RELEASE.N-alpine image by digest"; exit 1 ;;
+          esac
+          if [ "$pinned" != "$newest" ]; then
+            level=error; [ "$EVENT" = push ] && level=warning
+            echo "::$level::the Dockerfile builds with Go $pinned and $newest is out: move its tag and digest"
+            [ "$EVENT" = push ] || exit 1
+          fi
+          echo "version=$pinned" >> "$GITHUB_OUTPUT"
 
       - name: Read VERSION
         id: v
@@ -316,9 +331,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # The patch of GO_RELEASE the decide job resolved, as the programs' job
-      # takes it; the image is built from the golang image of exactly that
-      # patch.
+      # The patch the decide job read in the Dockerfile, as the programs' job
+      # takes it.
       - name: Set up Go
         uses: ./.github/actions/setup-go
         with:
@@ -433,7 +447,6 @@ jobs:
           build-args: |
             VERSION=v${{ needs.decide.outputs.version }}
             COMMIT=${{ steps.commit.outputs.short }}
-            GO_VERSION=${{ steps.go.outputs.version }}
 
       - name: Scan the image for known vulnerabilities
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
@@ -458,7 +471,6 @@ jobs:
           build-args: |
             VERSION=v${{ needs.decide.outputs.version }}
             COMMIT=${{ steps.commit.outputs.short }}
-            GO_VERSION=${{ steps.go.outputs.version }}
           # The SBOM and the build's provenance are stored beside the image in
           # the registry, one per architecture.
           sbom: ${{ needs.decide.outputs.publish == 'true' }}
