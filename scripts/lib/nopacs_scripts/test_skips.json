@@ -1,0 +1,567 @@
+[
+ {
+  "why": "needs a Postgres server",
+  "where": "make test-postgres",
+  "packages": [
+   "internal/driver/postgres"
+  ],
+  "said": "Postgres|POSTGRES"
+ },
+ {
+  "why": "needs a Postgres server",
+  "where": "make test-postgres-packages",
+  "packages": [
+   "internal/auditseal",
+   "internal/backup",
+   "internal/correct",
+   "internal/dirimport",
+   "internal/keyrotate",
+   "internal/leaktest",
+   "internal/query",
+   "internal/rebuild",
+   "internal/search"
+  ],
+  "said": "Postgres|POSTGRES"
+ },
+ {
+  "why": "needs an S3 server",
+  "where": "make test-s3",
+  "packages": [
+   "internal/blob/s3"
+  ],
+  "said": "NOPACS_TEST_S3"
+ },
+ {
+  "why": "a measurement, not a check",
+  "where": "by hand, with NOPACS_MEASURE=1",
+  "tests": [
+   "internal/access TestMeasureDeniedGap"
+  ]
+ },
+ {
+  "why": "writes objects for a reader a person names",
+  "where": "by hand, with NOPACS_S3_OUTSIDE_MANIFEST",
+  "tests": [
+   "internal/blob/s3 TestWriteForOutsideCheck"
+  ]
+ },
+ {
+  "why": "needs Java's jing and the standard's own page from dicom.nema.org",
+  "where": "by hand: make check-audit-dicom",
+  "tests": [
+   "internal/auditmsg TestMessagesValidateAgainstTheStandard"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-auditchain",
+  "tests": [
+   "internal/auditseal TestSealChecksOutside",
+   "internal/core/auditchain TestChainChecksInPython"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-backup-cipher",
+  "tests": [
+   "internal/secret TestBackupOpensInPython"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-catalog",
+  "tests": [
+   "internal/api TestCatalogEqualsPydicom"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-commitment",
+  "tests": [
+   "internal/servecmd TestStorageCommitmentWithPynetdicom"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-deid",
+  "tests": [
+   "internal/deid/check TestAgreesWithPydicom",
+   "internal/deid/engine TestListCleanAgainstPydicom",
+   "internal/deid/engine TestValuePatternsAgreeWithPydicom"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-dicomweb",
+  "tests": [
+   "internal/api TestDICOMwebPicturesWithDicomwebClient",
+   "internal/api TestDICOMwebWithDicomwebClient"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-disc-upload",
+  "tests": [
+   "internal/servecmd TestUploadADiscWithOutsideTools"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-download-package",
+  "tests": [
+   "internal/servecmd TestDatasetSnapshotsWithOutsideTools",
+   "internal/servecmd TestDownloadPackagesWithOutsideTools",
+   "internal/servecmd TestDownloadPreparedPackagesWithOutsideTools"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-e2e",
+  "tests": [
+   "cmd/nopacs-server TestRealServerEndToEnd"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-edit",
+  "tests": [
+   "internal/correct TestEditMakesNewRevisionsOnEveryCopy",
+   "internal/correct TestEditPurgeRemovesTheSupersededRevisionEverywhere"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-fhir",
+  "tests": [
+   "internal/servecmd TestFHIRWithHAPI"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-frames",
+  "tests": [
+   "internal/receive/frames TestTableEqualsPydicom"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-j2k",
+  "tests": [
+   "internal/deid/engine TestJ2KFreeWordsDecodeAlikeWithOpenJPEG",
+   "internal/deid/engine TestJ2KRewriteDecodesAlikeWithOpenJPEG"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-json",
+  "tests": [
+   "internal/cli TestWriteJSONOutputs"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-leaks",
+  "tests": [
+   "internal/leaktest TestSeededIdentifiersReachNoSurface"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-links",
+  "tests": [
+   "internal/servecmd TestDownloadLinksThroughServe"
+  ]
+ },
+ {
+  "why": "writes a database for psql to read",
+  "where": "make check-master-postgres",
+  "tests": [
+   "internal/driver/postgres TestWriteSample"
+  ]
+ },
+ {
+  "why": "writes a database for sqlite3 to read",
+  "where": "make check-master-sqlite",
+  "tests": [
+   "internal/driver/sqlite TestWriteSample"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-media",
+  "tests": [
+   "internal/cli/download TestExplicitMediaSetIsAcceptedByTheGeneralPurposeProfile",
+   "internal/cli/download TestMediaSetsWithOutsideTools",
+   "internal/dirimport TestFileSetsMadeByOutsideToolsImport"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-metadata",
+  "tests": [
+   "internal/api TestMetadataEqualsPydicom"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-qr",
+  "tests": [
+   "internal/servecmd TestQueryRetrieveWithDcmtk"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-record-mac",
+  "tests": [
+   "internal/core/record TestHoldRecordMACInPython",
+   "internal/core/record TestManifestMACInPython",
+   "internal/core/record TestRecordMACInPython"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-rejections",
+  "tests": [
+   "internal/servecmd TestRejectionNotesWithHighdicom"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-retrieve",
+  "tests": [
+   "internal/servecmd TestRetrieveFromOrthanc"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-seal",
+  "tests": [
+   "internal/keyrotate TestResealedValueOpensInPython",
+   "internal/secret TestSealOpensInPython"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-search",
+  "tests": [
+   "internal/api TestSearchEqualsPydicom"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-search-dicomweb",
+  "tests": [
+   "internal/servecmd TestSearchWithDicomwebClient"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-send",
+  "tests": [
+   "internal/send TestOutsidePynetdicom",
+   "internal/send TestOutsideStorescp",
+   "internal/send TestOutsideStorescpGetsOnlyDeidentified",
+   "internal/send TestOutsideStorescpSeesOwnIdentity"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-stow",
+  "tests": [
+   "internal/servecmd TestSTOWWithDicomwebClient"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-study-link",
+  "tests": [
+   "internal/servecmd TestStudyLinksWithOutsideTools"
+  ]
+ },
+ {
+  "why": "writes a database for psql to read",
+  "where": "make check-tenant-postgres",
+  "tests": [
+   "internal/driver/postgres TestWriteTenantSample"
+  ]
+ },
+ {
+  "why": "writes a database for sqlite3 to read",
+  "where": "make check-tenant-sqlite",
+  "tests": [
+   "internal/registry TestWriteTenantSample"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-transcode",
+  "tests": [
+   "internal/api TestTranscodedReadsWithDicomwebClient",
+   "internal/servecmd TestTranscodingWithOutsideTools"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-webhook-signature",
+  "tests": [
+   "internal/secret TestWebhookSignatureInPython"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-worklist",
+  "tests": [
+   "internal/servecmd TestWorklistWithPynetdicom"
+  ]
+ },
+ {
+  "why": "needs a tool, or the public test files, this job does not install",
+  "where": "make test-left-out",
+  "tests": [
+   "cmd/nopacs-server TestAuditExportChecksOutside",
+   "internal/api TestAJPEGExtendedFrameWithAPartialScanHeaderRenders",
+   "internal/api TestAJPEGXLLosslessImageIsServedDecodedAndDrawn",
+   "internal/api TestANativeImageIsGivenInJPEGXL",
+   "internal/api TestDICOMwebRenderedCTFrameMatchesPydicom",
+   "internal/api TestDICOMwebRenderedFrameWithNoWindowSpansItsValues",
+   "internal/api TestDICOMwebServesAVideoInItsOwnMediaType",
+   "internal/api TestWADOURIAnswersReadByDcmtk",
+   "internal/api TestWADOURIRetrievesTheInstance",
+   "internal/backup TestBackupOpensOutside",
+   "internal/blob/dir TestFullVolumeKeepsOldObject",
+   "internal/cli TestDeidentifyAtTheSource",
+   "internal/correct TestMoveRewritesIdentity",
+   "internal/correct TestRejectionCallerNamedByCertificateOverMutualTLS",
+   "internal/deid/engine TestBlankStoredHTJ2KReadBackByPydicom",
+   "internal/deid/engine TestTemplateRuleOnCorpusFiles",
+   "internal/deidjob TestPixelRerunBlanksWhatANewTemplateCovers",
+   "internal/dirimport TestOutsidePydicomReadsTheImport",
+   "internal/pack TestOutsideReadersBag",
+   "internal/packaging TestComputedDICOMDIRIndexesAnInstanceWhoseHeaderIsPastItsLine",
+   "internal/query TestEvalImplicitNestedSequences",
+   "internal/query TestEvalPrivateCreatorAndAnyItem",
+   "internal/rebuild TestRebuildChecksOutside",
+   "internal/receive TestCorpusThroughADeidentifyingReceiver",
+   "internal/receive TestDefaceKeepsALosslessSeriesInItsSyntax",
+   "internal/receive TestDeidentifyingReceiverWritesTheCatalogLabels",
+   "internal/receive TestRerunAfterARelabelWritesTheNewLabelIntoPatientID",
+   "internal/receive TestResultJoinsItsArchivedStudy",
+   "internal/receive/dimse TestABrokenProtocolIsReportedAsAProtocolError",
+   "internal/receive/dimse TestACGetForJPEGXLLosslessIsSentInIt",
+   "internal/receive/dimse TestACallerThatOnlyQueriesStoresNoUnknownClass",
+   "internal/receive/dimse TestADroppedCallerEndsItsQuery",
+   "internal/receive/dimse TestAKilledSenderLeavesNothingCounted",
+   "internal/receive/dimse TestARefusedProposalIsNamed",
+   "internal/receive/dimse TestARetiredClassIsStoredByDefault",
+   "internal/receive/dimse TestASenderThatSendsAgainGetsSuccessAndOneCopy",
+   "internal/receive/dimse TestASilentCallerEndsItsQueryAtTheStallBound",
+   "internal/receive/dimse TestAStoreTheIncomingAreaCannotKeepIsNotAnsweredSuccess",
+   "internal/receive/dimse TestAStudyArrivesArchivedAsSent",
+   "internal/receive/dimse TestAStudySentByStorescuIsArchivedDeidentified",
+   "internal/receive/dimse TestAStudyStoredOverSTOWIsArchivedDeidentified",
+   "internal/receive/dimse TestAllowedCallerStoresAStudyAsSent",
+   "internal/receive/dimse TestAnInstanceDecodedFromALossySyntaxArrivesMarkedLossy",
+   "internal/receive/dimse TestCallersNotListedAreRefusedWithTheirReason",
+   "internal/receive/dimse TestDcmtkStoresARetiredClass",
+   "internal/receive/dimse TestEchoscuIsAnsweredForAnAdmittedCallerOnly",
+   "internal/receive/dimse TestNearlyFullRefusesAndRecovers",
+   "internal/receive/dimse TestOnlyAcceptedSyntaxesAreNegotiated",
+   "internal/receive/dimse TestOverSizeIsRefusedAndKeepsNothing",
+   "internal/receive/dimse TestOverSizeLeavesNothingInTheIncomingArea",
+   "internal/receive/dimse TestOwnImplementationIdentityWithEchoscu",
+   "internal/receive/dimse TestPanicInAStoreDoesNotStopTheListener",
+   "internal/receive/dimse TestRefusedCallerIsAudited",
+   "internal/receive/dimse TestRefusedOrFailedFilesAreAnsweredOutOfResources",
+   "internal/receive/dimse TestStopFinishesTheStoreInFlight",
+   "internal/receive/dimse TestStoreTellsAJoinRefusedOrUnavailable",
+   "internal/receive/dimse TestStorescuStoresAsSent",
+   "internal/receive/dimse TestTLSReceiverAnswersOverTLSOnly",
+   "internal/receive/dimse TestTheAccessPolicyClosesWhatTheListenerMisses",
+   "internal/receive/dimse TestTheSupervisorRunsRealListeners",
+   "internal/receive/dimse TestUnknownClassesAreTakenOnlyWhereAsked",
+   "internal/receive/dimse TestUnknownSyntaxesAreTakenOnlyWhereAsked",
+   "internal/remote TestFindOneStudyAgainstDcmqrscp",
+   "internal/send TestStowSendsJPEGXLLosslessToAPeerThatTakesOnlyIt",
+   "internal/servecmd TestAMovedTenantReleasesItsPort",
+   "internal/servecmd TestAReceiverRefusesAssociationsWhileItsStorageSwitches",
+   "internal/servecmd TestAReplicaIsFilledThroughServe",
+   "internal/servecmd TestAnOnlineBackupRestoresLikeAnOfflineOne",
+   "internal/servecmd TestCorrectionsThroughServe",
+   "internal/servecmd TestHandoffThroughServe",
+   "internal/servecmd TestQueryRetrieveLeavesOutWhatIsArchivedAsReceived",
+   "internal/servecmd TestSwitchAndStatusThroughTheAPI",
+   "internal/servecmd TestUploadReportsWhatBecameOfEachFile",
+   "internal/transcode TestJPEGXLLosslessKeepsA16BitImageAndSaysWhatItCosts"
+  ]
+ },
+ {
+  "why": "too slow, or measuring the heap, under the race detector",
+  "where": "make test-left-out",
+  "tests": [
+   "internal/deid/check TestReservationCoversDecodedText",
+   "internal/deid/engine TestPatternWorkIsBoundedPerFile",
+   "internal/deidjob TestDryRunMemoryOfAMultiFrameFile",
+   "internal/driver/sqlite TestCatalogPlans",
+   "internal/driver/sqlite TestEventFeedUnderAdversaries",
+   "internal/driver/sqlite TestSearchExtraPlans",
+   "internal/driver/sqlite TestSearchHasPlans",
+   "internal/driver/sqlite TestSearchOrderPlans",
+   "internal/driver/sqlite TestSearchStudyScopePlans",
+   "internal/driver/sqlite TestSearchTopicPlans",
+   "internal/receive TestATrialsPeakIsWithinWhatItTakes",
+   "internal/receive TestPixelFillIsFrameByFrame"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make test-memory",
+  "tests": [
+   "internal/receive TestScaleLargeFileInBoundedMemory",
+   "internal/receive TestScaleManyFilesKeepTheHeapFlat"
+  ]
+ },
+ {
+  "why": "needs a Postgres server",
+  "where": "make test-postgres",
+  "tests": [
+   "internal/receive TestStudyIsArchivedOnPostgres"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make test-postgres",
+  "tests": [
+   "internal/servecmd TestAStudyIsArchivedThroughServe"
+  ]
+ },
+ {
+  "why": "needs a Postgres server",
+  "where": "make test-postgres-packages",
+  "tests": [
+   "internal/receive TestACopyArchivedInTheOtherFormIsHeld",
+   "internal/receive TestACopyOfAnArchivedFileIsRemovedAtStart",
+   "internal/receive TestADiscardAfterAReleaseWithTheClockSetBackLetsTheFileGo",
+   "internal/receive TestADiscardLeavesALaterReleaseStanding",
+   "internal/receive TestADiscardedFileIsNotTakenInAtStart",
+   "internal/receive TestADuplicateByContentLeavesNoCopy",
+   "internal/receive TestAFileAJobHandsInAgainServesARowWhoseFileIsGone",
+   "internal/receive TestAFileWhoseRenameMayHaveBeenUndoneIsHeldAtStart",
+   "internal/receive TestAHeldFileOutlivesItsLostRecord",
+   "internal/receive TestARejectedFileIsNotTakenInAtStart",
+   "internal/receive TestAReleaseOfAFileHeldLaterIsFoundAtStart",
+   "internal/receive TestAReleasedFileOfAJobIsNotLetGoAtStart",
+   "internal/receive TestASecondCopyServesARowWhoseFileIsGone",
+   "internal/receive TestAStartReadsFilesWithNoRowAFewAtATime",
+   "internal/receive TestATransferFileOutlivesItsLostRowAsReceived",
+   "internal/receive TestATransferFileWhoseMarkCannotBeReadIsHeld",
+   "internal/receive TestAnAcknowledgedFileOutlivesItsLostRow",
+   "internal/receive TestAnOlderReleaseLeavesALaterOneStanding",
+   "internal/receive TestDefaceRuleModeWinsOverTheTenantsAndTheEventCountsIt",
+   "internal/receive TestRestartLeavesALiveSendUnitOnPostgres",
+   "internal/servecmd TestServeRefusesAnEarlierBuildMaster",
+   "internal/testkit TestGenerateTenant"
+  ]
+ },
+ {
+  "why": "needs a Postgres server and psql",
+  "where": "make test-postgres-packages",
+  "tests": [
+   "internal/rebuild TestRebuildChecksOutside/postgres"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make test-s3",
+  "tests": [
+   "internal/backup TestALiveServerOnS3IsSeenByARestore",
+   "internal/receive TestStudyIsArchivedOnS3"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
+  "where": "make test-scale",
+  "tests": [
+   "internal/driver/sqlite TestPipelineModelAllSeeds"
+  ]
+ },
+ {
+  "why": "Expand-Archive is on Windows only",
+  "where": "the Windows tests",
+  "tests": [
+   "internal/pack TestOutsideReadersZipSevenZip/Expand-Archive"
+  ]
+ },
+ {
+  "why": "needs a second operating system user",
+  "where": "the job of the server's outside checks",
+  "tests": [
+   "internal/server TestSocketRefusesOtherUser"
+  ]
+ },
+ {
+  "why": "needs a file system that takes two spellings of a name for one",
+  "where": "the macOS tests",
+  "tests": [
+   "internal/place TestRootsSpelling"
+  ]
+ },
+ {
+  "why": "asked only of a driver that declares it",
+  "where": "the same suite on the other drivers",
+  "tests": [
+   "internal/blob/dir TestSuite/ConditionalRefused",
+   "internal/blob/suitecheck TestSuiteOnMemory/ConditionalPut",
+   "internal/blob/suitecheck TestSuiteOnMemory/ConditionalRace",
+   "internal/blob/suitecheck TestSuiteOnMemory/ConditionalRefusals",
+   "internal/blob/suitecheck TestSuiteOnMemory/ConditionalRefused"
+  ]
+ },
+ {
+  "why": "needs a driver with several writers at a time",
+  "where": "the same suite on the other drivers",
+  "tests": [
+   "internal/driver/sqlite TestSearchBackfillContract/InstanceRowsBackfillHidesOnlyItsOwnRows",
+   "internal/driver/sqlite TestSearchBackfillContract/InstanceRowsBackfillKeepsAWritersRow",
+   "internal/driver/sqlite TestSearchBackfillContract/InstanceRowsBackfillWaitsForTheSeries"
+  ]
+ },
+ {
+  "why": "a measurement at scale",
+  "where": "the scale workflow",
+  "tests": [
+   "internal/correct TestScalePatientDelete",
+   "internal/driver/postgres TestScaleCatalog",
+   "internal/driver/postgres TestScalePipelinePlans",
+   "internal/driver/postgres TestScaleSearch",
+   "internal/driver/sqlite TestScaleCatalog",
+   "internal/driver/sqlite TestScaleEventFeed",
+   "internal/driver/sqlite TestScaleImageValues",
+   "internal/driver/sqlite TestScaleListFilters",
+   "internal/driver/sqlite TestScaleSearch",
+   "internal/driver/sqlite TestScaleWriterBesideIdleWatches",
+   "internal/receive/dimse TestScaleLargeFileThroughTheListenerInBoundedMemory",
+   "internal/registry TestScaleThousandTenants"
+  ]
+ },
+ {
+  "why": "needs a catalog of hundreds of thousands of rows",
+  "where": "the scale workflow, and the night run of the Postgres jobs",
+  "tests": [
+   "internal/driver/postgres TestCatalogPlans"
+  ]
+ },
+ {
+  "why": "the process another test starts",
+  "where": "the test that starts it",
+  "tests": [
+   "internal/blob/suitecheck TestFlawedDriverChild",
+   "internal/driver/postgres TestMigrateHelperProcess",
+   "internal/driver/sqlite TestMigrateHelperProcess",
+   "internal/receive TestDeidReleaseCrashChild",
+   "internal/receive TestReceiveCrashChild",
+   "internal/receive TestRouteCrashChild",
+   "internal/receive/header TestQuietChild",
+   "internal/receive/incoming TestCrashChild"
+  ]
+ }
+]

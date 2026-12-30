@@ -152,7 +152,7 @@ jobs:
             skip: '^TestScaleCatalog$'
             packages: ./internal/driver/sqlite
           - name: Postgres plans and search
-            run: '^(TestScalePipelinePlans|TestScaleSearch)$'
+            run: '^(TestScalePipelinePlans|TestScaleSearch|TestCatalogPlans)$'
             packages: ./internal/driver/postgres
             postgres: true
           - name: reception memory and the listener

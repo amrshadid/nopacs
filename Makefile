@@ -265,6 +265,24 @@ vuln: $(filter $(TOOLS)/%,$(GOVULNCHECK))
 test:
 	$(GO) test -race -count=1 -timeout 30m ./...
 
+# The tests the race tests leave out because they need a tool no Go test
+# brings (dcmtk, a Python with pydicom and pynetdicom, djxl, ffmpeg, 7-Zip,
+# openssl), pydicom's public test files, or a run without the race detector:
+# the ones scripts/lib/nopacs_scripts/test_skips.json gives to this target.
+# One that skips fails it, so a tool that is missing is seen. PYTHON needs
+# scripts/requirements/prove-kinds.txt, prove-downloads.txt and
+# check-seal.txt; SMALL_VOLUME is a directory on a volume of a few megabytes,
+# which a test fills.
+SMALL_VOLUME ?=
+.PHONY: test-left-out
+test-left-out:
+	@test -n "$(PYDICOM_CORPUS)" || { echo "test-left-out: PYDICOM_CORPUS names pydicom's test files" >&2; exit 1; }
+	@test -n "$(SMALL_VOLUME)" || { echo "test-left-out: SMALL_VOLUME names a directory on a volume of a few megabytes" >&2; exit 1; }
+	NOPACS_PYTHON="$(PYTHON)" NOPACS_DCMTK="$(DCMTK)" NOPACS_REQUIRE_DCMTK=1 NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" \
+		NOPACS_CHECK_DEID_PYTHON="$(PYTHON)" NOPACS_CHECK_DEFACE_PYTHON="$(PYTHON)" NOPACS_CHECK_EDIT_PYTHON="$(PYTHON)" NOPACS_CHECK_BACKUP_PYTHON="$(PYTHON)" NOPACS_CHECK_REBUILD_PYTHON="$(PYTHON)" \
+		NOPACS_CHECK_AUDIT_EXPORT_PYTHON="$(PYTHON)" NOPACS_PACK_BAGIT_PYTHON="$(PYTHON)" NOPACS_BLOB_SMALL_VOLUME="$(SMALL_VOLUME)" \
+		python3 scripts/check/test-parts.py --go "$(GO)" --left-out --at-once 3 -- -timeout 20m
+
 # The scale tests, which the everyday run skips unless NOPACS_TEST_SCALE is
 # set: the registry at 1,000 tenants (TestScaleThousandTenants), the
 # drivers' tests at scale, and the pipeline model under every seed
@@ -1647,7 +1665,7 @@ test-postgres:
 POSTGRES_PACKAGES = ./internal/auditseal ./internal/backup ./internal/correct \
 	./internal/dirimport ./internal/keyrotate ./internal/leaktest \
 	./internal/query ./internal/rebuild ./internal/search
-POSTGRES_NAMED = TestDefaceRuleModeWinsOverTheTenantsAndTheEventCountsIt|TestRestartLeavesALiveSendUnitOnPostgres|TestServeRefusesAnEarlierBuildMaster|$(shell sed -n 's/^func \(Test[A-Za-z0-9_]*\)(t \*testing\.T).*/\1/p' internal/receive/recover_decisions_test.go internal/receive/recover_lost_test.go | paste -sd'|' -)
+POSTGRES_NAMED = TestGenerateTenant|TestDefaceRuleModeWinsOverTheTenantsAndTheEventCountsIt|TestRestartLeavesALiveSendUnitOnPostgres|TestServeRefusesAnEarlierBuildMaster|$(shell sed -n 's/^func \(Test[A-Za-z0-9_]*\)(t \*testing\.T).*/\1/p' internal/receive/recover_*_test.go | paste -sd'|' -)
 test-postgres-packages:
 	@set -e; url="$${NOPACS_TEST_POSTGRES:-}"; \
 	if [ -z "$$url" ]; then \
@@ -1660,7 +1678,7 @@ test-postgres-packages:
 		$(GO) test -count=1 -timeout 45m -v $(POSTGRES_PACKAGES); \
 	echo "the named Postgres tests of the reception and of serve"; \
 	NOPACS_TEST_POSTGRES="$$url" NOPACS_REQUIRE_POSTGRES=1 NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" \
-		$(GO) test -count=1 -timeout 30m -v -run '^($(POSTGRES_NAMED))$$' ./internal/receive ./internal/servecmd
+		$(GO) test -count=1 -timeout 30m -v -run '^($(POSTGRES_NAMED))$$' ./internal/receive ./internal/servecmd ./internal/testkit
 
 # The two outside checks of Postgres against the same database. With pg-up's
 # container, psql and pg_dump are the ones inside it, so their version is the
@@ -1861,6 +1879,7 @@ ci:
 	step vuln; \
 	step test; \
 	step test-scale; \
+	skip "make test-left-out: needs dcmtk, djxl, ffmpeg, a Python with DICOM packages and a small volume"; \
 	if [ "$$os/$$arch" = Linux/x86_64 ]; then \
 		step test-386; \
 	else \
