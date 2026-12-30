@@ -194,7 +194,7 @@ const groups = [
       'develop/architecture',
       'develop/database',
       'develop/testing',
-      'develop/gates',
+      'develop/gates', 'develop/bad-release',
       'develop/guides/api-method',
       'develop/guides/database-driver',
       'develop/guides/storage-driver',
