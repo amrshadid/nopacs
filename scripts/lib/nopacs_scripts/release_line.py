@@ -29,6 +29,27 @@ def is_newest(version, tags):
     return all(own >= t for t in (parse(tag) for tag in tags) if t is not None)
 
 
+def moving_names(version, tags):
+    """The image's names that move to a version: its major.minor when it is
+    the newest of that line, its major and latest when it is the newest of
+    all; none for a pre-release."""
+    own = parse(version)
+    if own is None:
+        return []
+    line = [t for t in tags if (parse(t) or ())[:2] == own[:2]]
+    names = ["%d.%d" % own[:2]] if is_newest(version, line) else []
+    return names + (["%d" % own[0], "latest"] if is_newest(version, tags) else [])
+
+
+def before(version, tags):
+    """The tag of the newest stable release below version, the one most sites
+    upgrade from: v1.1.0 for 1.1.1, and for 1.2.0-rc.1 v1.1.1. A pre-release
+    counts as the version it leads to. None when there is none."""
+    own = parse(version.strip().split("-", 1)[0])
+    older = [t for t in (parse(tag) for tag in tags) if t is not None and own is not None and t < own]
+    return "v%d.%d.%d" % max(older) if older else None
+
+
 def branch_of(version):
     """The maintenance branch of a stable version's line: release/X.Y."""
     own = parse(version)
@@ -57,6 +78,14 @@ def self_test():
         (is_newest("1.0.2", tags), False),
         (is_newest("1.2.0-rc.1", tags), False),
         (is_newest("2.0.0", []), True),
+        (moving_names("1.1.1", tags), ["1.1", "1", "latest"]),
+        (moving_names("1.0.2", tags), ["1.0"]),
+        (moving_names("1.0.0", tags), []),
+        (moving_names("1.2.0-rc.1", tags), []),
+        (before("1.1.1", tags), "v1.1.0"),
+        (before("1.1.0", tags), "v1.0.1"),
+        (before("1.2.0-rc.1", tags), "v1.1.0"),
+        (before("1.0.0", tags), None),
         (branch_of("1.0.2"), "release/1.0"),
         (npm_tag("1.0.2", tags), "release-1.0"),
         (npm_tag("1.1.1", tags), "latest"),

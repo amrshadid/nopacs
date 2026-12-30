@@ -16,6 +16,7 @@ the repository reads, the programs' as well, is listed in [the generated referen
 | `make test` | `go test -race -count=1 ./...`: every package under the race detector. A test that needs a service (Postgres, S3, a tool such as dcmtk or sqlite3) skips, saying why, when the service is not there. |
 | `make test-scale` | The tests that measure at scale, without the race detector (see below). Takes minutes. |
 | `make test-postgres` | The database drivers' tests against a Postgres, failing if there is none (`NOPACS_TEST_POSTGRES`, or the container `make pg-up` starts). |
+| `make test-left-out PYTHON=... DCMTK=dir PYDICOM_CORPUS=dir SMALL_VOLUME=dir` | The tests the race tests leave out because they need dcmtk, a Python with pydicom and pynetdicom, `djxl`, `ffmpeg`, pydicom's public files, a small volume to fill, or a run without the race detector. A test that skips fails it. |
 | `make test-postgres-packages` | The tests beyond the drivers that also run on Postgres (backups, rebuilds, corrections, key rotation, imports, search, the audit seal, the leak tests, and the named Postgres tests of the reception and of serve), without the race detector, failing if there is no Postgres or no dcmtk. |
 | `make test-s3` | The S3 driver's tests against each S3 server `make s3-up` starts, and the S3 tests of the reception, of serve, of the API and of backups, failing if one is not up. |
 | `make test-386` | The tests as 32-bit binaries, on a Linux x86-64 host. |
@@ -49,6 +50,31 @@ says how each is run and what it needs:
 | `make prove` | The proof script: checks made from outside the binary |
 | `make outside` | Every outside check that needs a tool that is not Go |
 | `make ci` | Every job of the CI workflow on one machine |
+
+### A test skipped is a test written down
+
+On GitHub the race tests fail when a test was skipped that
+`scripts/lib/nopacs_scripts/test_skips.json` does not account for. Each entry
+says why its tests are skipped there and where they run instead, so a test
+that runs nowhere is seen.
+
+When you add a test that skips without a service, a tool or a variable:
+
+- A test in a package that a Postgres or S3 job runs whole needs nothing: the
+  entry names the package and the words the test skips with.
+- A test that needs dcmtk, a Python package, `djxl`, `ffmpeg` or pydicom's
+  public files, or a run without the race detector, is named under `make
+  test-left-out`. That target runs the tests listed under it and fails when
+  one of them skips.
+- Any other test is named with the target or the job that runs it.
+
+A part of a test that needs a tool, inside a test that runs without it, is left
+out with `testkit.PartLeftOut`, which reports it as a skipped subtest. A part
+that is only logged as left out is not seen by any of this.
+
+`python3 scripts/check/test-parts.py --self-test` checks the list against the
+Makefile: a target it names must be there and must run the tests named under
+it. Whether a workflow runs that target is not checked.
 
 ## Head scans for the defacing check
 

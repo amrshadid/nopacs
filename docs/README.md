@@ -46,7 +46,8 @@ interactive program), [receiving](use/receiving.md), [uploading files from your 
 generated clients are in `clients/python` and `clients/typescript`.
 
 **You change the code.**
-[Architecture](develop/architecture.md), [the databases](develop/database.md), [testing](develop/testing.md), [gates and outside checks](develop/gates.md)
+[Architecture](develop/architecture.md), [the databases](develop/database.md), [testing](develop/testing.md), [gates and outside checks](develop/gates.md),
+[when a release is bad](develop/bad-release.md)
 and the guides: [a database driver](develop/guides/database-driver.md), [a storage driver](develop/guides/storage-driver.md),
 [an API method](develop/guides/api-method.md), [a migration](develop/guides/migration.md) and
 [an event type](develop/guides/event-type.md).

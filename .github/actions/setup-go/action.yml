@@ -12,7 +12,7 @@
 # The action is pinned to a commit, with the release in the comment: a tag
 # can be moved to other code, a commit cannot.
 name: Set up Go
-description: Go at the newest patch release of a version, with the module and build caches.
+description: Go at the newest patch release of a version, with the module and build caches and the modules downloaded.
 inputs:
   go-version:
     description: The Go release, such as '1.27'.
@@ -34,3 +34,19 @@ runs:
         check-latest: true
         cache: ${{ inputs.cache }}
         cache-dependency-path: ${{ inputs.cache-dependency-path }}
+
+    # The modules before the job needs them, tried again when the network
+    # fails: go gives up a job at the first download that stops, and one
+    # connection that went quiet for a minute once failed a whole run. With
+    # the cache restored there is nothing to fetch. Go checks each module
+    # against go.sum, so a wrong one is refused on every try.
+    - name: Download the modules
+      shell: bash
+      run: |
+        for try in 1 2 3 4; do
+          if go mod download; then exit 0; fi
+          echo "go mod download: try $try failed" >&2
+          sleep $((try * 5))
+        done
+        echo "::error::The Go modules could not be downloaded in four tries."
+        exit 1

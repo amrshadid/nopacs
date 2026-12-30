@@ -276,6 +276,11 @@ func newUploadPlan(c *ctx, m uploadPlanMsg) screen {
 		}
 		return push(newUploadConfirm(c, m), nil)
 	}}}
+	if m.who.KeyID == "" {
+		// No receiver takes the local socket's requests, as the panel says:
+		// offering the upload would only refuse it.
+		d.actions = nil
+	}
 	d.actions = allowed(c, m.tenant, d.actions)
 	return d
 }

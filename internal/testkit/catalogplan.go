@@ -163,6 +163,8 @@ func CatalogPlanCases(c sqlkit.CatalogSQL, v CatalogSample, ix CatalogIndexes, l
 	column = ""
 
 	add("a patient by its label", ix.PatientsFolded, true, c.PatientByLabel(v.Patient))
+	// Found by its folded label, or by the label itself: one row either way.
+	out[len(out)-1].Also = "patients_by_exact_label"
 	add("a study by its labels", "studies_by_label", true, c.StudyByLabels(v.Study[0], v.Study[1]))
 	add("a series by its labels", "series_by_label", true, c.SeriesByLabels(v.Series))
 	add("an instance of a series", ix.InstancesKey, true, c.HeldInstance(v.SeriesID, v.UID))

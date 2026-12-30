@@ -103,7 +103,7 @@ VERSION ?=
 LDFLAGS := -s -w $(if $(VERSION),-X $(MODULE)/internal/version.Version=$(VERSION))
 
 .DEFAULT_GOAL := check
-.PHONY: check check-comments fmt vet lint vuln test test-scale bench-events build size check-seal fuzz check-fuzz-list
+.PHONY: check check-comments fmt vet lint vuln test test-memory test-scale bench-events build size check-seal fuzz check-fuzz-list
 
 check: check-comments fmt vet lint vuln test build size
 
@@ -265,12 +265,33 @@ vuln: $(filter $(TOOLS)/%,$(GOVULNCHECK))
 test:
 	$(GO) test -race -count=1 -timeout 30m ./...
 
+# The tests the race tests leave out because they need a tool no Go test
+# brings (dcmtk, a Python with pydicom and pynetdicom, djxl, ffmpeg, 7-Zip,
+# openssl), pydicom's public test files, or a run without the race detector:
+# the ones scripts/lib/nopacs_scripts/test_skips.json gives to this target.
+# One that skips fails it, so a tool that is missing is seen. PYTHON needs
+# scripts/requirements/prove-kinds.txt, prove-downloads.txt and
+# check-seal.txt; SMALL_VOLUME is a directory on a volume of a few megabytes,
+# which a test fills.
+SMALL_VOLUME ?=
+.PHONY: test-left-out
+test-left-out:
+	@test -n "$(PYDICOM_CORPUS)" || { echo "test-left-out: PYDICOM_CORPUS names pydicom's test files" >&2; exit 1; }
+	@test -n "$(SMALL_VOLUME)" || { echo "test-left-out: SMALL_VOLUME names a directory on a volume of a few megabytes" >&2; exit 1; }
+	NOPACS_PYTHON="$(PYTHON)" NOPACS_DCMTK="$(DCMTK)" NOPACS_REQUIRE_DCMTK=1 NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" \
+		NOPACS_CHECK_DEID_PYTHON="$(PYTHON)" NOPACS_CHECK_DEFACE_PYTHON="$(PYTHON)" NOPACS_CHECK_EDIT_PYTHON="$(PYTHON)" NOPACS_CHECK_BACKUP_PYTHON="$(PYTHON)" NOPACS_CHECK_REBUILD_PYTHON="$(PYTHON)" \
+		NOPACS_CHECK_AUDIT_EXPORT_PYTHON="$(PYTHON)" NOPACS_PACK_BAGIT_PYTHON="$(PYTHON)" NOPACS_BLOB_SMALL_VOLUME="$(SMALL_VOLUME)" \
+		python3 scripts/check/test-parts.py --go "$(GO)" --left-out --at-once 3 -- -timeout 20m
+
 # The scale tests, which the everyday run skips unless NOPACS_TEST_SCALE is
 # set: the registry at 1,000 tenants (TestScaleThousandTenants), the
 # drivers' tests at scale, and the pipeline model under every seed
 # (NOPACS_TEST_ALL_SEEDS). Without the race detector, which these tests
 # skip: under it they measured the detector. -v so their numbers are in
 # the log.
+test-memory:
+	NOPACS_TEST_SCALE=1 $(GO) test -count=1 -v -timeout 10m -run '^(TestScaleLargeFileInBoundedMemory|TestScaleManyFilesKeepTheHeapFlat)$$' ./internal/receive
+
 test-scale:
 	NOPACS_TEST_SCALE=1 $(GO) test -count=1 -v -run '^TestScaleThousandTenants$$' ./internal/registry
 	NOPACS_TEST_SCALE=1 NOPACS_TEST_ALL_SEEDS=1 $(GO) test -count=1 -v -timeout 30m -run '^(TestScale|TestPipelineModelAllSeeds$$)' ./internal/driver/sqlite
@@ -573,14 +594,21 @@ check-install-systemd:
 # (http://KEY:SECRET@HOST:PORT/BUCKET, such as a test server of s3-up) adds
 # an S3 storage. Needs dcmtk, curl, shasum and the tag in this
 # clone.
-# The newest stable release before this one, the version most sites run.
-UPGRADE_FROM ?= v1.0.0
-.PHONY: check-upgrade check-upgrade-first
+# UPGRADE_FROM is the newest stable release below VERSION, the version most
+# sites run, read from this clone's tags: written here by hand, it stayed at
+# v1.0.0 when v1.1.0 was out.
+UPGRADE_FROM ?= $(shell git tag -l 'v*' | $(PYTHON) scripts/check/release-gate.py before "$$(cat VERSION)")
+.PHONY: check-upgrade check-upgrade-stable check-upgrade-first
 check-upgrade:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-upgrade: no interpreter $(PYTHON)" >&2; exit 1; }
 	"$(PYTHON)" scripts/check/upgrade.py --go "$(GO)" --dcmtk "$(DCMTK)" --tag "$(UPGRADE_FROM)" \
 		$(if $(PROVE_POSTGRES),--postgres "$(PROVE_POSTGRES)" --psql "$(PROVE_PSQL)") \
 		$(if $(UPGRADE_S3),--s3 "$(UPGRADE_S3)")
+
+# The same upgrade from the first stable release, skipping those between.
+UPGRADE_STABLE ?= v1.0.0
+check-upgrade-stable:
+	@$(MAKE) --no-print-directory check-upgrade UPGRADE_FROM="$(UPGRADE_STABLE)"
 
 # The same upgrade from the first published version, which a site may still
 # run: its schema is older than the latest one's, so it takes more migrations.
@@ -1637,7 +1665,7 @@ test-postgres:
 POSTGRES_PACKAGES = ./internal/auditseal ./internal/backup ./internal/correct \
 	./internal/dirimport ./internal/keyrotate ./internal/leaktest \
 	./internal/query ./internal/rebuild ./internal/search
-POSTGRES_NAMED = TestDefaceRuleModeWinsOverTheTenantsAndTheEventCountsIt|TestRestartLeavesALiveSendUnitOnPostgres|TestServeRefusesAnEarlierBuildMaster|$(shell sed -n 's/^func \(Test[A-Za-z0-9_]*\)(t \*testing\.T).*/\1/p' internal/receive/recover_decisions_test.go internal/receive/recover_lost_test.go | paste -sd'|' -)
+POSTGRES_NAMED = TestGenerateTenant|TestDefaceRuleModeWinsOverTheTenantsAndTheEventCountsIt|TestRestartLeavesALiveSendUnitOnPostgres|TestServeRefusesAnEarlierBuildMaster|$(shell sed -n 's/^func \(Test[A-Za-z0-9_]*\)(t \*testing\.T).*/\1/p' internal/receive/recover_*_test.go | paste -sd'|' -)
 test-postgres-packages:
 	@set -e; url="$${NOPACS_TEST_POSTGRES:-}"; \
 	if [ -z "$$url" ]; then \
@@ -1650,7 +1678,7 @@ test-postgres-packages:
 		$(GO) test -count=1 -timeout 45m -v $(POSTGRES_PACKAGES); \
 	echo "the named Postgres tests of the reception and of serve"; \
 	NOPACS_TEST_POSTGRES="$$url" NOPACS_REQUIRE_POSTGRES=1 NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" \
-		$(GO) test -count=1 -timeout 30m -v -run '^($(POSTGRES_NAMED))$$' ./internal/receive ./internal/servecmd
+		$(GO) test -count=1 -timeout 30m -v -run '^($(POSTGRES_NAMED))$$' ./internal/receive ./internal/servecmd ./internal/testkit
 
 # The two outside checks of Postgres against the same database. With pg-up's
 # container, psql and pg_dump are the ones inside it, so their version is the
@@ -1851,6 +1879,7 @@ ci:
 	step vuln; \
 	step test; \
 	step test-scale; \
+	skip "make test-left-out: needs dcmtk, djxl, ffmpeg, a Python with DICOM packages and a small volume"; \
 	if [ "$$os/$$arch" = Linux/x86_64 ]; then \
 		step test-386; \
 	else \

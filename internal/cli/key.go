@@ -219,6 +219,8 @@ installation itself is --installation-role.`,
 			switch {
 			case noExpiry:
 				req.Expiry = &v1.CreateKeyRequest_NeverExpire{NeverExpire: true}
+			case expires == "never" || expires == "none":
+				return fault.New(fault.Invalid, "--expires takes a length of time; for a key that never expires give --no-expiry instead")
 			case expires != "":
 				d, err := spanFlag("expires", expires, false)
 				if err != nil {

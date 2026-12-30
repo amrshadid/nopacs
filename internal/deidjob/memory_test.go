@@ -139,16 +139,26 @@ func TestDryRunMemoryOfAMultiFrameFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	try := func(noValues bool) (receive.Trial, uint64) {
+		// A loaded machine only adds to what the run holds, so the least
+		// of a few tries is the run's own. Every run holds the copy it
+		// writes, as large as the file, so a peak under half the file is a
+		// try the sampler missed, whole or but for its first moment.
 		var tr receive.Trial
-		peak := peakOf(func() {
-			tr, err = receive.TryFile(context.Background(), en, file, engine.Reception{}, receive.TrialOptions{Keys: keys,
-				HeaderLimit: header.MaxHeader, PixelLimit: MaxPixelBytes, NoValues: noValues,
-				Check: func(n int64) receive.Checker { return check.New(check.Options{MaxFileBytes: n}) }})
-		})
-		if err != nil || tr.Hold != nil {
-			t.Fatalf("the file is not passed: %v, %+v", err, tr.Hold)
+		var least uint64
+		for range 3 {
+			peak := peakOf(func() {
+				tr, err = receive.TryFile(context.Background(), en, file, engine.Reception{}, receive.TrialOptions{Keys: keys,
+					HeaderLimit: header.MaxHeader, PixelLimit: MaxPixelBytes, NoValues: noValues,
+					Check: func(n int64) receive.Checker { return check.New(check.Options{MaxFileBytes: n}) }})
+			})
+			if err != nil || tr.Hold != nil {
+				t.Fatalf("the file is not passed: %v, %+v", err, tr.Hold)
+			}
+			if peak > uint64(len(file))/2 && (least == 0 || peak < least) {
+				least = peak
+			}
 		}
-		return tr, peak
+		return tr, least
 	}
 	_, without := try(true)
 	_, with := try(false)
@@ -160,7 +170,7 @@ func TestDryRunMemoryOfAMultiFrameFile(t *testing.T) {
 	// apart. On 32-bit the sampled peak of that run swings from 1.4 to 1.6
 	// times the file from one run to the next, too far for the comparison,
 	// so there only the bound of 2.5 times holds. A peak of zero means the
-	// sampler saw none of the run (on Windows a sleep lasts a millisecond or
+	// sampler missed every try (on Windows a sleep lasts a millisecond or
 	// more, and the second run can end between two samples), so there is
 	// nothing to compare against.
 	compare := strconv.IntSize == 64 && with > 0

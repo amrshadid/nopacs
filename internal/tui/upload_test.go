@@ -149,8 +149,8 @@ func TestUploadFromTheMenuToTheHeldFile(t *testing.T) {
 }
 
 // TestUploadAsTheLocalOperatorSaysWhy guards the plan for a caller with no
-// key: the scan still shows what would go, and the upload is refused with
-// how to connect by a key, before anything is sent.
+// key: the scan still shows what would go and how to connect by a key, and the
+// upload, which no receiver would take, is not offered.
 func TestUploadAsTheLocalOperatorSaysWhy(t *testing.T) {
 	store := &tuiSTOW{}
 	r := uploadRig(t, store, upload.Caller{})
@@ -160,9 +160,10 @@ func TestUploadAsTheLocalOperatorSaysWhy(t *testing.T) {
 	r.key("ctrl+u")
 	r.typeText(dir)
 	r.key("enter")
-	r.expect("Upload plan for lab1", "local socket")
-	r.chooseAction("U")
-	r.expect("an upload goes through a STOW-RS receiver")
+	r.expect("Upload plan for lab1", "local socket", "connect with a key")
+	if acts := r.m.top().(detailScreen).actions; len(acts) != 0 {
+		t.Errorf("the plan still offers %q", acts[0].help)
+	}
 	if len(store.took) != 0 {
 		t.Fatalf("the service took %v before a key was used", store.took)
 	}

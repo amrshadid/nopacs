@@ -71,6 +71,14 @@ func fillCatalog(tb testing.TB, conn *pgx.Conn, patients int) {
 		 SELECT DISTINCT c.study_id, c.modality, s.created FROM series AS c JOIN studies AS s ON s.id = c.study_id`,
 		fmt.Sprintf(`INSERT INTO instances SELECT '2.25.3.' || i, (i - 1) / 2 + 1, 'rc', sha256(i::text::bytea), NULL, '', 0, 1000, 1000, now()
 		   FROM generate_series(1::bigint, %d) i`, seriesList*2),
+		// What a read looks up beside each row: a table with no rows is read
+		// whole, which says nothing of its key.
+		`INSERT INTO series_sidecars (series_uid, manifest_sha256, sha256)
+		 SELECT series_uid, sha256(series_uid::bytea), sha256(series_uid::bytea) FROM series`,
+		fmt.Sprintf(`INSERT INTO profile_versions (name, version, checksum, note, created_by_key, created, source, expanded)
+		 SELECT 'profile-' || i, 1, repeat('0', 64), '', '', now(), '\x01', '\x01' FROM generate_series(1, %d) i`, max(patients/5, 1)),
+		fmt.Sprintf(`INSERT INTO instance_damage (sop_instance_uid, finding_id, marked_at)
+		 SELECT '2.25.3.' || i, 'finding', now() FROM generate_series(1::bigint, %d) i`, patients),
 		`ANALYZE`)
 }
 
@@ -115,6 +123,10 @@ func sampleCatalog(tb testing.TB, conn *pgx.Conn) testkit.CatalogSample {
 // Index Cond on it, which walks rows the value does not hold: a value few
 // rows hold, or none, then reads the whole index.
 //
+// A subquery's plan (SubPlan) is a lookup run for each row, on a table or an
+// index of its own: it must find its rows by an Index Cond, whichever index
+// it reads.
+//
 // One sort is allowed: a list that keeps one value of a column (the series of
 // one patient or one study) may find the value's rows by any index on that
 // column and sort them, when the sort takes fewer rows than a page (pageRows,
@@ -134,8 +146,16 @@ func pgPlanFault(plan string, c testkit.CatalogPlanCase, pageRows int) string {
 		return "it does not read " + c.Index
 	}
 	lines := strings.Split(plan, "\n")
+	lookup := -1 // the indent of the SubPlan the line is in
 	for i, line := range lines {
 		l := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "->"))
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		if indent <= lookup {
+			lookup = -1
+		}
+		if lookup < 0 && strings.HasPrefix(l, "SubPlan ") {
+			lookup = indent
+		}
 		switch {
 		case strings.HasPrefix(l, "Seq Scan"):
 			return "it reads a table whole: " + l
@@ -143,7 +163,7 @@ func pgPlanFault(plan string, c testkit.CatalogPlanCase, pageRows int) string {
 		case strings.HasPrefix(l, "Sort") || strings.HasPrefix(l, "Incremental Sort"):
 			return "it sorts rows instead of reading them in order: " + l
 		case strings.HasPrefix(l, "Index Scan") || strings.HasPrefix(l, "Index Only Scan") || strings.HasPrefix(l, "Bitmap"):
-			if !small && !usesIndex(l, index) && !strings.HasPrefix(l, "Bitmap Heap") {
+			if lookup < 0 && !small && !usesIndex(l, index) && !strings.HasPrefix(l, "Bitmap Heap") {
 				return "it reads another index than " + index + ": " + l
 			}
 			var cond, filter string
@@ -158,6 +178,12 @@ func pgPlanFault(plan string, c testkit.CatalogPlanCase, pageRows int) string {
 				case strings.HasPrefix(n, "Filter:"):
 					filter = n
 				}
+			}
+			if lookup >= 0 {
+				if cond == "" && !strings.HasPrefix(l, "Bitmap Heap") {
+					return "a lookup beside each row walks its index from one end, with no Index Cond: " + l
+				}
+				continue
 			}
 			if paged && cond == "" && !strings.HasPrefix(l, "Bitmap Heap") {
 				return "a page after a cursor walks its index from one end, with no Index Cond: " + l
@@ -301,6 +327,32 @@ func checkCatalogPlans(t *testing.T, conn *pgx.Conn, v testkit.CatalogSample, st
 					t.Errorf("%s: %s", what, why)
 				}
 			}
+		}
+	}
+}
+
+// TestPlanFaultOfALookup guards how the plan check reads a subquery run for
+// each row: by a key of its own index it passes; read whole, or walked with
+// no condition, it is a fault, and so is a second index outside of it.
+func TestPlanFaultOfALookup(t *testing.T) {
+	plan := func(lookup string) string {
+		return "Limit (actual rows=101.00 loops=1)\n  ->  Index Scan using studies_by_created on studies (actual rows=101.00 loops=1)\n" +
+			"        SubPlan 1\n          ->  Aggregate (actual rows=1.00 loops=101)\n                ->  " + lookup
+	}
+	list := testkit.CatalogPlanCase{Index: "studies_by_created"}
+	const key = "Index Only Scan using studies_by_patient_visit on studies v (actual rows=2.00 loops=101)\n                      Index Cond: (patient_id = studies.patient_id)"
+	for _, c := range []struct {
+		name  string
+		plan  string
+		fault bool
+	}{
+		{"a lookup by its key", plan(key), false},
+		{"a lookup that reads a table whole", plan("Seq Scan on studies v (actual rows=2.00 loops=101)"), true},
+		{"a lookup that walks its index", plan("Index Only Scan using studies_by_patient_visit on studies v (actual rows=2.00 loops=101)"), true},
+		{"another index after the lookup", plan(key) + "\n  ->  Index Scan using studies_by_label on studies (actual rows=1.00 loops=1)\n        Index Cond: (label = 'a'::text)", true},
+	} {
+		if got := pgPlanFault(c.plan, list, 101); (got != "") != c.fault {
+			t.Errorf("%s: fault %q, want a fault: %v", c.name, got, c.fault)
 		}
 	}
 }

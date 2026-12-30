@@ -12,6 +12,8 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
+	tea "charm.land/bubbletea/v2"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
@@ -337,5 +339,54 @@ func TestSpanWordsSaysLengthsPlainly(t *testing.T) {
 		if got := spanWords(d); got != want {
 			t.Errorf("spanWords(%v) = %q, want %q", d, got, want)
 		}
+	}
+}
+
+// TestEnterDoesNothingUnseen guards a detail screen on a terminal too short for
+// its actions: the screen says there is more below, and the first enter brings
+// the selected action into view and does nothing else. It once did an action
+// nobody could see.
+func TestEnterDoesNothingUnseen(t *testing.T) {
+	r := newRig(t, 100, 14, func(f *fakeserver.Server) { addKeys(f, 1) })
+	r.key("2", "enter")
+	r.expect("Key k00000000100", "more below")
+	r.refuse("> grants")
+	before := len(r.m.stack)
+	r.send(keyMsg("enter"))
+	if len(r.m.stack) != before {
+		t.Fatalf("enter opened a screen by an action that was out of sight:\n%s", r.screen())
+	}
+	r.expect("> grants")
+	r.send(keyMsg("enter"))
+	r.expect("Grants of key k00000000100")
+}
+
+// TestEnterOnAnActionScrolledAwayShowsItFirst guards the two other ways an
+// action is out of sight: a value above the actions that holds the characters of
+// the selection mark, which once passed for the action, and actions scrolled off
+// the top.
+func TestEnterOnAnActionScrolledAwayShowsItFirst(t *testing.T) {
+	d := detailScreen{heading: "Key k1", body: func(*ctx, any) []string {
+		return []string{"Holder  bridge -> pacs", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m"}
+	}, actions: []action{{key: "g", help: "grants", do: func(*ctx, screen, any) tea.Cmd { return say("done") }}}}
+	c := newRig(t, 100, 14, addLab).m.c
+	enter := keyMsg("enter")
+	next, cmd := d.key(c, enter)
+	if cmd != nil {
+		t.Fatal("enter did an action below the foot of the screen")
+	}
+	if _, cmd = next.(detailScreen).key(c, enter); cmd == nil {
+		t.Fatal("enter did nothing once the action was in view")
+	}
+	d.actions = append([]action{}, d.actions...)
+	for _, k := range strings.Split("abcdefghijklmnopqrs", "") {
+		d.actions = append(d.actions, action{key: k, help: "act " + k, group: "Group " + k, do: d.actions[0].do})
+	}
+	end, _ := d.key(c, keyMsg("end"))
+	if next, cmd = end.(detailScreen).key(c, enter); cmd != nil {
+		t.Fatal("enter did an action scrolled off the top")
+	}
+	if _, cmd = next.(detailScreen).key(c, enter); cmd == nil {
+		t.Fatal("enter did nothing once the action was in view again")
 	}
 }

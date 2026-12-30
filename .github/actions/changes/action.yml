@@ -9,10 +9,11 @@
 # tests compare with the archive.
 #
 # The change is read from a merge commit: the checkout of a pull request is
-# its merge with the base, and a push to develop is the merge of a pull
-# request, so the difference from the commit's first parent is exactly what
-# the merge brought. A commit that is not a merge (a run started by hand, a
-# direct push) counts as code. The checkout needs fetch-depth 2 at least.
+# its merge with the base, so the difference from the commit's first parent
+# is exactly what the merge brings. A run that is not a pull request's (the
+# night run, one started by hand) counts as code: its newest merge may be
+# documentation while those before it were not. The checkout needs the
+# history and the tags (fetch-depth 0).
 name: Changes
 description: Whether a change holds documentation only.
 outputs:
@@ -20,8 +21,11 @@ outputs:
     description: "'true' when the change touches anything but documentation."
     value: ${{ steps.kind.outputs.code }}
   full:
-    description: "'true' when every check runs: a push to develop, a pull request into main, a run by hand, or a change to the module, the workflows, the Makefile or the shared test kit."
+    description: "'true' when every check runs: a pull request into main or a maintenance branch, a run by hand, or a change to the module, the workflows, the Makefile or the shared test kit."
     value: ${{ steps.areas.outputs.full }}
+  release:
+    description: "'true' on a pull request whose merge may publish: into main or a maintenance branch."
+    value: ${{ steps.areas.outputs.release }}
   postgres:
     description: "'true' when the change touches the database port or its drivers."
     value: ${{ steps.areas.outputs.postgres }}
@@ -40,9 +44,12 @@ runs:
     - name: Compare the merge with its first parent
       id: kind
       shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        BASE: ${{ github.base_ref }}
       run: |
-        if ! git rev-parse -q --verify HEAD^2 > /dev/null; then
-          echo "Not a merge: everything is checked."
+        if [ "$EVENT" != pull_request ] || ! git rev-parse -q --verify HEAD^2 > /dev/null; then
+          echo "Not a pull request's merge: everything is checked."
           echo "code=true" >> "$GITHUB_OUTPUT"
           exit 0
         fi
@@ -55,6 +62,14 @@ runs:
         # under pipefail the writer it leaves behind could fail the test and
         # call a change to code documentation only.
         if [ -n "$files" ] && ! grep -Evq "$docs" <<< "$files"; then
+          # Into a branch that publishes, a version with no tag is a release
+          # that merge would make, of code no earlier run is known to have
+          # passed: a version raised past red checks, say.
+          if [ "$BASE" != develop ] && ! git rev-parse -q --verify "refs/tags/v$(tr -d '[:space:]' < VERSION)" > /dev/null; then
+            echo "Documentation only, but its merge publishes: everything is checked."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "Documentation only: the Go suite is skipped."
           echo "code=false" >> "$GITHUB_OUTPUT"
         else
@@ -71,7 +86,8 @@ runs:
         EVENT: ${{ github.event_name }}
         BASE: ${{ github.base_ref }}
       run: |
-        full=false
+        full=false release=false
+        [ "$EVENT" = pull_request ] && [ "$BASE" != develop ] && release=true
         if [ "$EVENT" != pull_request ] || [ "$BASE" != develop ] || ! git rev-parse -q --verify HEAD^2 > /dev/null; then
           full=true
           files=""
@@ -84,6 +100,7 @@ runs:
         area() { [ "$full" = true ] || grep -Eq "$1" <<< "$files" && echo true || echo false; }
         {
           echo "full=$full"
+          echo "release=$release"
           echo "postgres=$(area '^internal/(driver|tenant|master|registry)/')"
           echo "s3=$(area '^internal/blob/')"
           echo "contract=$(area '^(api/|gen/|clients/|internal/api/)')"

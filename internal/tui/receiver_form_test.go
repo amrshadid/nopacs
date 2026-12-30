@@ -5,6 +5,7 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -409,5 +410,33 @@ func TestReceiverDeidPickerReachesOlderProfileVersions(t *testing.T) {
 	r.key("enter")
 	if got := r.formOnTop().valueOf(lblDeid); got != "research@2" {
 		t.Fatalf("the de-identification is %q, want research@2", got)
+	}
+}
+
+// TestReceiverLimitsAreChangedOnItsForm guards the bounds of a receiver: how
+// long a study stays open and the largest file are changed on its form, and
+// only what changed is sent. They were changed by the command line alone.
+func TestReceiverLimitsAreChangedOnItsForm(t *testing.T) {
+	r := newRig(t, 120, 50, func(f *fakeserver.Server) { addTenants(f, 1); f.CreateStorage("t000", &v1.Storage{Name: "main"}) })
+	addResearch(t, r)
+	rc, err := r.m.c.client.Receivers.GetReceiver(t.Context(), &v1.GetReceiverRequest{Tenant: "t000", Name: "scanner1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.exec(newEditReceiverFlow(r.m.c, "t000", rc.GetReceiver()))
+	r.replace(lblQuiet, "soon")
+	r.submit()
+	r.expect("such as 30s")
+	r.replace(lblQuiet, "2m")
+	r.replace(lblFileMost, "8GiB")
+	r.submit()
+	r.expect("--quiet-period 2m --max-file-size 8GiB")
+	var req v1.UpdateReceiverRequest
+	lastRequest(t, r, "UpdateReceiver", &req)
+	if got := req.GetUpdateMask().GetPaths(); !slices.Equal(got, []string{"quiet_period", "max_file_bytes"}) {
+		t.Errorf("the change names %v", got)
+	}
+	if req.GetReceiver().GetQuietPeriod().AsDuration() != 2*time.Minute || req.GetReceiver().GetMaxFileBytes() != 8<<30 {
+		t.Errorf("the change sent is not what was typed: %v", req.GetReceiver())
 	}
 }

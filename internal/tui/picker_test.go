@@ -27,7 +27,7 @@ func TestPickerOpensNarrowsAndPicks(t *testing.T) {
 		r.expect("Set a role on tenant t000", "none picked: enter opens the list of 3", "$ nopacs grant set KEY --role reader --tenant t000")
 
 		r.key("enter")
-		r.expect("Pick a key for key", "k00000000100", "holder 0", "k00000000102", "3 of 3 shown")
+		r.expect("Pick a key", "k00000000100", "holder 0", "k00000000102", "3 of 3 shown")
 		r.typeText("HOLDER 2")
 		r.expect("k00000000102", "1 of 3 shown", "$ nopacs grant set k00000000102 --role reader --tenant t000")
 		r.refuse("k00000000100")
@@ -373,7 +373,7 @@ func TestAPickerHeadingTakesTheArticleOfItsNoun(t *testing.T) {
 		}
 	}
 	p := pickerScreen{opts: pickerOpts{what: "element"}, form: formScreen{fields: []formField{{label: "Element"}}}}
-	if got := p.title(nil); got != "Pick an element for element" {
+	if got := p.title(nil); got != "Pick an element" {
 		t.Errorf("the heading of an element picker is %q", got)
 	}
 }

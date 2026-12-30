@@ -20,9 +20,14 @@ name: Release
 # newest one (the image's major and latest tags, GitHub's latest release).
 # main refuses a version below the newest stable release.
 #
+# Nothing is published but a merge whose files passed the full checks and the
+# release proof on their pull request: the decide job asks for both, so a push
+# to main, or a merge past red checks, publishes nothing.
+#
 # Started by hand (workflow_dispatch), or by a pull request that changes this
-# file, the Dockerfile or the Makefile, it builds the binaries and the image
-# and publishes nothing: that is how such a change is tried before main.
+# file, what it builds with, or VERSION (as every release does), it builds the
+# binaries and the image and publishes nothing: that is how a release is tried
+# before its merge.
 #
 # Only a line's own branch, release/X.Y in numbers, starts a push run: any
 # other branch under release/ (one that gathers a coming release's work)
@@ -35,16 +40,24 @@ on:
       - '.github/workflows/release.yml'
       - 'Dockerfile'
       - 'Makefile'
+      - 'VERSION'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/actions/setup-go/**'
+      - 'scripts/check/release-gate.py'
+      - 'scripts/lib/nopacs_scripts/release_gate.py'
       - 'scripts/lib/nopacs_scripts/release_line.py'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# One release at a time; a second merge waits for the first to finish.
+# One release of a branch at a time; a second merge waits for the first to
+# finish. A trial has a group of its own: only one run waits in a group, so a
+# trial queued in the release's would cancel a release that waits.
 concurrency:
-  group: release
-  cancel-in-progress: false
+  group: release-${{ github.event_name == 'push' && github.ref || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -57,13 +70,11 @@ env:
   # repository) beside DOCKERHUB_USERNAME; without them the release goes to
   # ghcr.io alone, so a release never fails for a registry not set up yet.
   DOCKERHUB_IMAGE: docker.io/shadidamr/nopacs
-  # The Go release every published file is built with, written once: the
-  # programs and the image are one build of one version, so they must not
-  # differ in a runtime or standard library fix. The decide job resolves its
-  # newest patch once and both build jobs install exactly that patch, so a
-  # Go release made while the run is under way cannot split them; the
-  # publish job still refuses a run whose two jobs report different
-  # patches.
+  # The Go line every published file is built with. The programs and the image
+  # are one build of one version, so they must not differ in a runtime or
+  # standard library fix: the patch is written once, in the Dockerfile, beside
+  # the digest of its image, and the decide job hands it to both builds. The
+  # publish job still refuses a run whose two jobs report different patches.
   GO_RELEASE: '1.27'
 
 # Actions are pinned to a commit, with the release in the comment: a tag can be
@@ -73,12 +84,17 @@ jobs:
     name: Decide whether this is a release
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      checks: read
+      contents: read
     outputs:
       version: ${{ steps.v.outputs.version }}
       publish: ${{ steps.v.outputs.publish }}
       prerelease: ${{ steps.v.outputs.prerelease }}
       latest: ${{ steps.v.outputs.latest }}
+      released: ${{ steps.v.outputs.released }}
       go: ${{ steps.go.outputs.version }}
+      dockerhub: ${{ secrets.DOCKERHUB_TOKEN != '' && secrets.DOCKERHUB_USERNAME != '' }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -87,22 +103,41 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      # The newest patch of GO_RELEASE, resolved here once for both builds.
+      # The newest patch of GO_RELEASE, to compare with the Dockerfile's.
       - name: Set up Go
         uses: ./.github/actions/setup-go
         with:
           go-version: ${{ env.GO_RELEASE }}
           cache: 'false'
 
+      # A trial stops on an older patch, which may lack a security fix, while
+      # there is time to move it. A release does not: its files were tested with
+      # the patch they name, and a Go release of the last hour must not stop it.
       - name: The Go patch release both builds use
         id: go
-        run: echo "version=$(go env GOVERSION | sed 's/^go//')" >> "$GITHUB_OUTPUT"
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          pinned=$(sed -n 's/^FROM .*golang:\([0-9.]*\)-alpine@sha256:[0-9a-f]\{64\} AS build$/\1/p' Dockerfile)
+          newest=$(go env GOVERSION | sed 's/^go//')
+          case "$pinned" in
+            "$GO_RELEASE".*) ;;
+            *) echo "::error::the Dockerfile names no golang:$GO_RELEASE.N-alpine image by digest"; exit 1 ;;
+          esac
+          if [ "$pinned" != "$newest" ]; then
+            level=error; [ "$EVENT" = push ] && level=warning
+            echo "::$level::the Dockerfile builds with Go $pinned and $newest is out: move its tag and digest"
+            [ "$EVENT" = push ] || exit 1
+          fi
+          echo "version=$pinned" >> "$GITHUB_OUTPUT"
 
       - name: Read VERSION
         id: v
         env:
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
         run: |
           v=$(tr -d '[:space:]' < VERSION)
           if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
@@ -114,11 +149,20 @@ jobs:
           newest=$(PYTHONPATH=scripts/lib python3 -c 'import sys; from nopacs_scripts import release_line as r; print("true" if r.is_newest(sys.argv[1], sys.stdin.read().split()) else "false")' "$v" < <(git tag -l 'v*'))
           latest=false
           [ "$pre" = false ] && [ "$newest" = true ] && latest=true
-          publish=false
+          publish=false released=no
           if [ "$EVENT" != push ]; then
             echo "Started by hand on $REF: the builds run, nothing is published."
           elif git rev-parse -q --verify "refs/tags/v$v" > /dev/null; then
-            echo "::notice::v$v is released already; this run publishes nothing."
+            # A tag alone, made by hand or left by a release that broke off,
+            # would end this run green with nothing published.
+            released=$(python3 scripts/check/release-gate.py released "$v" "$SHA")
+            if [ "$released" = no ]; then
+              echo "::error::the tag v$v exists and its release does not; remove the tag, or raise VERSION."
+              exit 1
+            fi
+            # Made by this commit: a run started again after its release was
+            # made, which still sets the image's short names.
+            echo "::notice::v$v is released already (by $released commit); this run builds and publishes nothing."
           elif [ "$REF" = refs/heads/main ]; then
             if [ "$pre" = false ] && [ "$newest" = false ]; then
               echo "::error::VERSION $v is below the newest stable release; main never goes back. A patch of an older line is released from its branch, release/X.Y."
@@ -133,8 +177,15 @@ jobs:
             fi
             publish=true
           fi
-          { echo "version=$v"; echo "publish=$publish"; echo "prerelease=$pre"; echo "latest=$latest"; } >> "$GITHUB_OUTPUT"
+          { echo "version=$v"; echo "publish=$publish"; echo "prerelease=$pre"; echo "latest=$latest"; echo "released=$released"; } >> "$GITHUB_OUTPUT"
           echo "Version $v, publish $publish, pre-release $pre, newest $latest."
+
+      - name: The files to publish passed their checks
+        if: steps.v.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: python3 scripts/check/release-gate.py tested "$SHA"
 
   binaries:
     name: Build the programs
@@ -268,6 +319,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       go: ${{ steps.go.outputs.version }}
+      digest: ${{ steps.build.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -279,9 +331,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # The patch of GO_RELEASE the decide job resolved, as the programs' job
-      # takes it; the image is built from the golang image of exactly that
-      # patch.
+      # The patch the decide job read in the Dockerfile, as the programs' job
+      # takes it.
       - name: Set up Go
         uses: ./.github/actions/setup-go
         with:
@@ -336,9 +387,10 @@ jobs:
           print("Docker Hub grants push to " + os.environ["REPO"])
           ' <<< "$answer"
 
-      # Tags: the full version, its major.minor and major, and latest. A
-      # pre-release (1.0.0-rc.1) gets its own version tag only: a person who
-      # pulls latest, or a minor line, never lands on a candidate.
+      # The full version only. The names that move (latest, the major and the
+      # minor) are set by the last job, once the release is out: set here, a
+      # release that broke off later would leave them on an image that has
+      # none.
       - name: Work out the image's tags and labels
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -346,9 +398,6 @@ jobs:
           images: ${{ steps.registries.outputs.images }}
           tags: |
             type=semver,pattern={{version}},value=v${{ needs.decide.outputs.version }}
-            type=semver,pattern={{major}}.{{minor}},value=v${{ needs.decide.outputs.version }},enable=${{ needs.decide.outputs.prerelease == 'false' }}
-            type=semver,pattern={{major}},value=v${{ needs.decide.outputs.version }},enable=${{ needs.decide.outputs.latest == 'true' }}
-            type=raw,value=latest,enable=${{ needs.decide.outputs.latest == 'true' }}
           flavor: latest=false
 
       - name: Set up QEMU
@@ -398,7 +447,6 @@ jobs:
           build-args: |
             VERSION=v${{ needs.decide.outputs.version }}
             COMMIT=${{ steps.commit.outputs.short }}
-            GO_VERSION=${{ steps.go.outputs.version }}
 
       - name: Scan the image for known vulnerabilities
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
@@ -423,7 +471,6 @@ jobs:
           build-args: |
             VERSION=v${{ needs.decide.outputs.version }}
             COMMIT=${{ steps.commit.outputs.short }}
-            GO_VERSION=${{ steps.go.outputs.version }}
           # The SBOM and the build's provenance are stored beside the image in
           # the registry, one per architecture.
           sbom: ${{ needs.decide.outputs.publish == 'true' }}
@@ -488,6 +535,9 @@ jobs:
           merge-multiple: true
           path: bin
 
+      - name: The programs are the ones that were built
+        run: cd bin && sha256sum -c SHA256SUMS
+
       # The notes are the changelog's first section up to its list of what
       # the product does (the version's words and its known issues), the
       # headings of that list with a link to the whole of it, then how to
@@ -535,6 +585,11 @@ jobs:
             echo "docker buildx imagetools inspect ghcr.io/${GITHUB_REPOSITORY}:${VERSION} --format '{{ json .SBOM }}'"
             echo '```'
           } >> notes.txt
+          # Out already: this step ran before, and failed after making it.
+          if [ "$(python3 scripts/check/release-gate.py released "$VERSION" "$SHA")" = this ]; then
+            echo "v$VERSION is released from this commit already."
+            exit 0
+          fi
           size=$(wc -c < notes.txt)
           if [ "$size" -gt 120000 ]; then
             echo "the release notes hold $size characters; a release body holds at most 125,000" >&2
@@ -546,3 +601,108 @@ jobs:
           [ "$PRE" = false ] && [ "$LATEST" = false ] && flags+=(--latest=false)
           gh release create "v$VERSION" bin/nopacs-* bin/SHA256SUMS \
             --target "$SHA" --title "nopacs v$VERSION" --notes-file notes.txt "${flags[@]}"
+
+  # The names that move: major.minor, and for the newest stable release the
+  # major and latest too. A pre-release has none: a person who pulls latest, or
+  # a minor line, never lands on a candidate. Each is set to the digest that
+  # the version's own tag names, then read back. A run started again once the
+  # release is out builds nothing and still does this, and which names move is
+  # asked here anew: by then a later version may hold them.
+  names:
+    name: Point the image's short names at it
+    needs: [decide, image, publish]
+    if: >-
+      !cancelled() && needs.decide.result == 'success' && needs.decide.outputs.prerelease == 'false' &&
+      (needs.publish.result == 'success' || needs.decide.outputs.released == 'this')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to Docker Hub
+        if: env.DOCKERHUB_TOKEN != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Set the names and read them back
+        env:
+          VERSION: ${{ needs.decide.outputs.version }}
+          BUILT: ${{ needs.image.outputs.digest }}
+        run: |
+          DIGEST=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{ .Manifest.Digest }}')
+          if [ -n "$BUILT" ] && [ "$BUILT" != "$DIGEST" ]; then
+            echo "::error::$IMAGE:$VERSION is $DIGEST, not the $BUILT this run built"
+            exit 1
+          fi
+          moving=$(git tag -l 'v*' | python3 scripts/check/release-gate.py names "$VERSION")
+          images=("$IMAGE")
+          [ -n "$DOCKERHUB_TOKEN" ] && images+=("$DOCKERHUB_IMAGE")
+          for image in "${images[@]}"; do
+            for name in $moving; do
+              docker buildx imagetools create --tag "$image:$name" "$image@$DIGEST"
+              got=$(docker buildx imagetools inspect "$image:$name" --format '{{ .Manifest.Digest }}')
+              if [ "$got" != "$DIGEST" ]; then
+                echo "::error::$image:$name is $got, not $DIGEST"
+                exit 1
+              fi
+              echo "$image:$name is $DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+            done
+          done
+
+  # What was published, downloaded and used as a person would. A run started
+  # again once the release is out builds nothing and still does this and what
+  # follows: skipped, it would be green with the packages never started.
+  check:
+    name: Check what was published
+    needs: [decide, publish]
+    if: >-
+      !cancelled() && needs.decide.result == 'success' &&
+      (needs.publish.result == 'success' || needs.decide.outputs.released == 'this')
+    uses: ./.github/workflows/release-check.yml
+    with:
+      version: ${{ needs.decide.outputs.version }}
+      dockerhub: ${{ needs.decide.outputs.dockerhub == 'true' }}
+
+  # The Python and npm packages, a workflow of their own because PyPI and npm
+  # know it by its file's name. It runs on the release's tag and publishes only
+  # once its environments "pypi" and "npm" are approved. Not started when the
+  # check above failed: a published version cannot be taken back.
+  packages:
+    name: Start the client packages
+    needs: [decide, check]
+    if: ${{ !cancelled() && needs.check.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start them on the release's tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.decide.outputs.version }}
+        run: |
+          gh workflow run clients-release.yml --repo "$GITHUB_REPOSITORY" --ref "v$VERSION"
+          echo "The client packages are started; approve them under Actions, \"Client packages\"." | tee -a "$GITHUB_STEP_SUMMARY"

@@ -8,7 +8,7 @@ import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState
 
 const examples = {
   Source: 'git clone https://github.com/amrshadid/nopacs\ncd nopacs\nCGO_ENABLED=0 go build -o bin/ \\\n  ./cmd/nopacs ./cmd/nopacs-server\nbin/nopacs-server version',
-  Container: 'docker volume create nopacs-data\ndocker run --rm \\\n  -v nopacs-data:/var/lib/nopacs \\\n  ghcr.io/amrshadid/nopacs:1.1.0 init',
+  Container: 'docker volume create nopacs-data\ndocker run --rm \\\n  -v nopacs-data:/var/lib/nopacs \\\n  ghcr.io/amrshadid/nopacs:1.1.1 init',
 };
 type Name = keyof typeof examples;
 const names = Object.keys(examples) as Name[];

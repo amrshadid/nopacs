@@ -132,6 +132,10 @@ func TestDICOMwebSearchHoldsAnOpenRead(t *testing.T) {
 func TestDICOMwebReadsPastTheBoundWaitForOneToEnd(t *testing.T) {
 	t.Parallel()
 	w := newWebFixture(t)
+	// Longer than the whole burst takes to arrive on a loaded machine: with
+	// the server's own ten seconds, the first reads were refused there, and
+	// rightly, before the last had come.
+	api.SetReadWait(w.s.h, 5*time.Minute)
 	release := api.HoldServerReads(w.s.h)
 	const burst = 40
 	answers := make(chan httpAnswer, burst)
@@ -141,7 +145,7 @@ func TestDICOMwebReadsPastTheBoundWaitForOneToEnd(t *testing.T) {
 	}
 	// Every read past the caller's bound must be seen waiting before the
 	// reads ahead end, or the burst would pass without any wait.
-	for deadline := time.Now().Add(30 * time.Second); api.ReadsWaiting(w.s.h) < burst; time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(2 * time.Minute); api.ReadsWaiting(w.s.h) < burst; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("%d of the burst's reads wait, want %d", api.ReadsWaiting(w.s.h), burst)
 		}

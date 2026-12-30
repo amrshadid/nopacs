@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Product name | nopacs: the server `nopacs-server` |
-| Product version | 1.1.0; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
+| Product version | 1.1.1; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
 | Date of this statement | 2026-12-29 |
 | Document version | 1.1 |
 

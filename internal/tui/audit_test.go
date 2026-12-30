@@ -233,11 +233,11 @@ func TestAuditDetailPanels(t *testing.T) {
 			r.key("enter")
 			r.expect("Audit entry r1", "What happened", "revoked a key", "AccessService/RevokeKey", "a refusal of a change",
 				"Who", "holder 0", "k00000000100", "Where", "Scope", "installation", "Outcome", "● refused", "Reason",
-				"Details", "alpha", "first", "zeta", "last")
+				"Details", "alpha", "first")
 			// The actions stand under the panels, reached by the arrows,
 			// which scroll them into view on a short terminal.
 			r.key("down")
-			r.expect("this request's entries")
+			r.expect("zeta", "last", "this request's entries")
 			// The reason is wrapped at spaces: every word of it is on the
 			// screen whole.
 			for _, word := range strings.Fields("the key lacks the admin role on the installation, which revoking another key needs, so nothing was changed") {

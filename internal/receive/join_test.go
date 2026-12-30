@@ -19,6 +19,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // The tags a result of the join tests sets.
@@ -239,7 +240,7 @@ func pydicomSeesTheJoin(t *testing.T, source, result []byte, label string) {
 	t.Helper()
 	py, asked := os.LookupEnv(deidPythonEnv)
 	if !asked {
-		t.Log("the outside check is skipped; set " + deidPythonEnv)
+		testkit.PartLeftOut(t, "the outside check is skipped; set "+deidPythonEnv)
 		return
 	}
 	dir := t.TempDir()

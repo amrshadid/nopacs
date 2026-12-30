@@ -21,9 +21,9 @@ compiled code to import):
 ```sh
 cd clients/typescript
 npm ci --ignore-scripts
-npm pack                                  # writes nopacs-1.1.0.tgz here
+npm pack                                  # writes nopacs-1.1.1.tgz here
 cd /path/to/your/project
-npm install /path/to/clients/typescript/nopacs-1.1.0.tgz
+npm install /path/to/clients/typescript/nopacs-1.1.1.tgz
 ```
 
 It needs Node 22 or later (the Connect package for Node does), or a browser.

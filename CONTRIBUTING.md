@@ -67,11 +67,12 @@ One path for every change, from anyone:
 4. When `CI Passed` is green and the change is reviewed, it is merged into
    `develop`.
 
-**Every merge into `develop`** runs the full suite: every package, Linux,
-macOS and Windows, both Go releases, 32-bit, the proofs, fuzzing and the
-scale test. A red run there is fixed before other work. **A pull request
-into `main`** runs the full suite again, so nothing is released that did
-not pass all of it.
+**`develop` runs the full suite by night**, when it moved: every package,
+Linux, macOS and Windows, both Go releases, 32-bit, the proofs, fuzzing and
+the load tests. A red run there is fixed before other work. **A pull request
+into `main`** runs it on the release itself, without the fuzzing and the load
+tests, and the release workflow publishes only what passed: a merge past red
+checks publishes nothing.
 
 Releases are made by the maintainers:
 
@@ -81,6 +82,9 @@ Releases are made by the maintainers:
 - **A documentation fix** goes live without a release when `develop` holds
   nothing unreleased but documentation: the pull request from `develop` into
   `main` may then keep `VERSION`, and merging it publishes the site alone.
+- **A release that turns out broken** is never deleted: the names that move go
+  back to the version before, and a patch replaces it
+  ([when a release is bad](docs/develop/bad-release.md)).
 - After each merge into `main`, `develop` is moved forward to `main`, so the
   two branches start the next change level.
 - **A patch of an older line** (1.0.3 once 1.1.0 is out) is made on that
@@ -89,7 +93,10 @@ Releases are made by the maintainers:
   publishes that patch alone, under the older line's own names
   ([support policy](docs/reference/support-policy.md#what-gets-fixes)). The
   same fix reaches `develop` by its own pull request. `main` never goes
-  back to an older version.
+  back to an older version. A branch runs the workflows it holds: cut from a
+  tag before v1.1.1, its first pull request also brings `.github`,
+  `scripts/check/release-gate.py`, `scripts/lib/nopacs_scripts/release_gate.py`
+  and `release_line.py` from `develop`, or nothing checks its patches.
 
 `main` takes pull requests from `develop` only, and neither branch is
 rewritten or force-pushed.

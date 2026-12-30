@@ -358,7 +358,11 @@ func testClaimsShared(e *penv, other tenant.Pipeline) {
 		wg.Go(func() {
 			<-start
 			for {
-				w, err := stores[k%2].ClaimWork(e.ctx, "reception", fmt.Sprintf("worker-%d", k), at(1), time.Minute)
+				var w tenant.Work
+				err := whileBusy(func() (err error) {
+					w, err = stores[k%2].ClaimWork(e.ctx, "reception", fmt.Sprintf("worker-%d", k), at(1), time.Minute)
+					return err
+				})
 				if fault.KindOf(err) == fault.NotFound {
 					return
 				}

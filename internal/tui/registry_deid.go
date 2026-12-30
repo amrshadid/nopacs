@@ -26,7 +26,7 @@ func placeVersion(a placeArgs) int32 {
 // pixel templates, the coverage and the re-run are in registry_templates.go.
 func deidPlaces() []Place {
 	return []Place{
-		{ID: "tenant/profiles", Parent: "tenant", Words: "profiles", Title: "Profiles of {tenant}", Group: "De-identify", Key: "p", Command: "nopacs profile list {tenant}",
+		{ID: "tenant/profiles", Parent: "tenant", Words: "profiles", also: "anonymize de-identification", Title: "Profiles of {tenant}", Group: "De-identify", Key: "p", Command: "nopacs profile list {tenant}",
 			Topic: string(topicProfiles), need: operatorNeed, jump: true, rows: "profile", Methods: []string{"ProfileService.ListProfiles"},
 			open: byTenant(newProfileList)},
 		{ID: "tenant/profile", Parent: "tenant/profiles", Words: "profile versions", Title: "Profile {name} of {tenant}", Command: "nopacs profile versions {tenant} {name}",

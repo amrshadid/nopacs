@@ -209,7 +209,7 @@ func trialCommand(tenant string, f formScreen) string {
 	case sampleHeld:
 		cmd += " --record " + orWords(clean(f.valueOf(lblTrialHeld)), "ID")
 	case sampleArchived:
-		cmd += " FILE   (download the instance first: nopacs data download " + clean(tenant) + ")"
+		cmd += " FILE   (download the instance first: nopacs dataset download " + clean(tenant) + " PATIENT --out DIR)"
 	default:
 		cmd += " " + orWords(clean(f.valueOf(lblSampleFile)), "FILE")
 	}

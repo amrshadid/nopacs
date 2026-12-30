@@ -49,6 +49,16 @@ func NoDcmtk(tb testing.TB, why string) {
 	tb.Skip(why)
 }
 
+// PartLeftOut reports a part of a test that was not run, a reading by an
+// outside tool say, as a skipped subtest named outside. Logged only, it
+// would pass unseen where no run ever gives the test its tool; the race
+// tests fail on a skip that scripts/lib/nopacs_scripts/test_skips.json does
+// not account for.
+func PartLeftOut(t *testing.T, why string) {
+	t.Helper()
+	t.Run("outside", func(t *testing.T) { t.Skip(why) })
+}
+
 // PostgresExtensions is the statement that makes, in public, the
 // extensions a tenant's tables use, before any test schema exists. pg_trgm
 // belongs to the whole database, and a tenant's baseline creates it, when
