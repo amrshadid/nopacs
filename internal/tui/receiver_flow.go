@@ -13,6 +13,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
@@ -199,7 +200,14 @@ func (rf *receiverFlow) editFields(c *ctx) []formField {
 	case rc.GetStow() != nil:
 		fields = append(fields, stowKeysField(set, rc.GetStow().GetKeyIds(), "key ids separated by commas; empty: nobody may store"))
 	}
-	return fields
+	size := ""
+	if n := rc.GetMaxFileBytes(); n > 0 {
+		size = settings.FormatSize(n)
+	}
+	return append(fields,
+		withKind(kindDuration, filled(lblQuiet, "how long with no new file before a study counts as arrived, 5s to 1h", spanText(rc.GetQuietPeriod()))),
+		withKind(kindDuration, filled(lblOpenMost, "the longest a study stays open while files keep coming, 1m to 24h, not under the quiet period", spanText(rc.GetMaxOpenTime()))),
+		withKind(kindSize, filled(lblFileMost, "the largest file it takes, 1KiB to 256GiB; a larger one is refused", size)))
 }
 
 // blockFields are the fields of one block of the receiver (Query/Retrieve,
@@ -421,6 +429,12 @@ func changeFlags(paths []string, next *v1.Receiver) []string {
 			}
 		case "deface":
 			w = append(w, "--deface", defaceChoices[next.GetDeface()])
+		case "quiet_period":
+			w = append(w, "--quiet-period", spanText(next.GetQuietPeriod()))
+		case "max_open_time":
+			w = append(w, "--max-open-time", spanText(next.GetMaxOpenTime()))
+		case "max_file_bytes":
+			w = append(w, "--max-file-size", settings.FormatSize(next.GetMaxFileBytes()))
 		case "dimse.ae_title":
 			w = append(w, "--aet", shellArg(dm.GetAeTitle()))
 		case "dimse.port":

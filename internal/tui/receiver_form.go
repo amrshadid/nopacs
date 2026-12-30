@@ -46,6 +46,9 @@ const (
 	lblForceWhy = "Force reason"
 	lblSample   = "Sample file"
 	lblNaming   = "Naming"
+	lblQuiet    = "Quiet period"
+	lblOpenMost = "Max open time"
+	lblFileMost = "Max file size"
 )
 
 // whoChoices are who may send to a DICOM receiver: only the callers listed, or
@@ -404,6 +407,25 @@ func receiverChanges(f, start formScreen, rc *v1.Receiver) (*v1.Receiver, []stri
 	}
 	if changed(lblDeface) {
 		next.Deface, paths = defaceModeOf(f.valueOf(lblDeface)), append(paths, "deface")
+	}
+	var err error
+	if changed(lblQuiet) {
+		if next.QuietPeriod, err = parseSpanField(lblQuiet, f.valueOf(lblQuiet)); err != nil {
+			return nil, nil, err
+		}
+		paths = append(paths, "quiet_period")
+	}
+	if changed(lblOpenMost) {
+		if next.MaxOpenTime, err = parseSpanField(lblOpenMost, f.valueOf(lblOpenMost)); err != nil {
+			return nil, nil, err
+		}
+		paths = append(paths, "max_open_time")
+	}
+	if changed(lblFileMost) {
+		if next.MaxFileBytes, err = sizeField(lblFileMost, f.valueOf(lblFileMost)); err != nil {
+			return nil, nil, err
+		}
+		paths = append(paths, "max_file_bytes")
 	}
 	switch {
 	case rc.GetDimse() != nil:

@@ -223,8 +223,7 @@ func newRemoveTemplate(c *ctx, tenant string, t *v1.PixelTemplate, used []*v1.Pi
 		pop:      pop,
 		topic:    topicTemplates,
 		refusal:  true,
-		cmd: "nopacs deid template delete " + clean(tenant) + " --manufacturer " + argText(t.GetManufacturer()) + " --model " + argText(t.GetModel()) +
-			" --rows " + strconv.Itoa(int(t.GetRows())) + " --columns " + strconv.Itoa(int(t.GetColumns())),
+		cmd:      "nopacs deid template delete " + templateArgs(tenant, t),
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) { return removeTemplate(c, f.id, tenant, t), nil }
 	return f

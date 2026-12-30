@@ -205,8 +205,22 @@ func (r *rig) key(names ...string) {
 			r.chooseAction(n)
 			continue
 		}
+		if n == "enter" {
+			r.enter()
+			continue
+		}
 		r.send(keyMsg(n))
 	}
+}
+
+// enter presses enter, and once more on a detail screen whose selected action
+// was past an edge of the terminal: the first press brings it into view.
+func (r *rig) enter() {
+	r.t.Helper()
+	if top, ok := r.m.top().(interface{ detail() detailScreen }); ok && !r.m.bar.open && (top.detail().actionBelow(r.m.c) || top.detail().actionAbove(r.m.c)) {
+		r.send(keyMsg("enter"))
+	}
+	r.send(keyMsg("enter"))
 }
 
 // chooseAction does the action of the list or detail screen on top whose
@@ -253,7 +267,7 @@ func (r *rig) chooseAction(n string) {
 			for ; d.sel > i; d.sel-- {
 				r.send(keyMsg("up"))
 			}
-			r.send(keyMsg("enter"))
+			r.enter()
 			return
 		}
 	}

@@ -28,7 +28,7 @@ func TestKeyListShowsRolesAndExtendsInPlace(t *testing.T) {
 		}
 		r.key("x")
 		r.expect("Extend key k00000000100", "Add", "30 days")
-		r.key("enter")
+		r.submit()
 		r.expect("Keys  [2 rows]", "now stops")
 		if r.calls("ExtendKey") != 1 {
 			t.Errorf("ExtendKey was called %d times, want once", r.calls("ExtendKey"))
@@ -62,7 +62,7 @@ func TestKeyScreenExtendsAsTheListDoes(t *testing.T) {
 	r.expect("extend")
 	r.key("esc", "x")
 	r.expect("Extend key k00000000100", "30 days")
-	r.key("enter")
+	r.submit()
 	if got := r.calls("ExtendKey"); got != 1 {
 		t.Errorf("ExtendKey was called %d times, want once", got)
 	}

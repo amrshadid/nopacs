@@ -3,6 +3,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -157,8 +158,10 @@ func moveSel(sel, delta, n int) int {
 }
 
 // selectedAt is the index of the line that holds the selected action, or -1.
+// The actions are drawn last, so it is read from the end: a value above them,
+// such as a holder named "bridge -> pacs", can hold the marker's characters.
 func selectedAt(lines []string) int {
-	for i, l := range lines {
+	for i, l := range slices.Backward(lines) {
 		if strings.Contains(l, selMarker) {
 			return i
 		}

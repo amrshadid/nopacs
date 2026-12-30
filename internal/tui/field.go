@@ -3,6 +3,7 @@
 package tui
 
 import (
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -206,8 +207,9 @@ func (f field) render(avail int) (text string, cursorCol int) {
 
 // choiceLine joins the words of a choice into at most avail cells. When they
 // do not fit, it shows the run of them that holds the one picked, with an arrow
-// at the end where more are out of sight, so the line never runs past the
-// screen and the pick is always in view.
+// and how many are out of sight at the end where more are, so the line never
+// runs past the screen, the pick is always in view and nobody takes the choices
+// in sight for all there are.
 func choiceLine(parts []string, sel, avail int) string {
 	all := strings.Join(parts, " ")
 	if width(all) <= avail {
@@ -223,10 +225,10 @@ func choiceLine(parts []string, sel, avail int) string {
 			}
 			arrows := 0
 			if start > 0 {
-				arrows += 2
+				arrows += width(moreBefore(start))
 			}
 			if end+1 < len(parts) {
-				arrows += 2
+				arrows += width(moreAfter(len(parts) - end - 1))
 			}
 			if width(b.String())+width(next)+arrows > avail {
 				break
@@ -237,13 +239,50 @@ func choiceLine(parts []string, sel, avail int) string {
 		if end > sel {
 			out := b.String()
 			if start > 0 {
-				out = "‹ " + out
+				out = moreBefore(start) + out
 			}
 			if end < len(parts) {
-				out += " ›"
+				out += moreAfter(len(parts) - end)
 			}
 			return out
 		}
 	}
 	return trunc(parts[sel], avail)
+}
+
+// moreBefore and moreAfter say how many choices are out of sight on each side
+// of a line of them.
+func moreBefore(n int) string { return "‹ " + strconv.Itoa(n) + " more " }
+func moreAfter(n int) string  { return " " + strconv.Itoa(n) + " more ›" }
+
+// maxChoiceLines bounds the lines the choices of the focused field take, so a
+// field with very many leaves room for the rest of the form.
+const maxChoiceLines = 6
+
+// choiceRows lays every choice out over as many lines of at most avail cells
+// as they need, so a person choosing sees all there is to choose from. It falls
+// back to the one line of choiceLine when they need more than maxChoiceLines.
+// at is the line of the selected one, which a short screen keeps in view.
+func choiceRows(parts []string, sel, avail int) (rows []string, at int) {
+	line := ""
+	for i, p := range parts {
+		p = trunc(p, avail)
+		switch {
+		case line == "":
+			line = p
+		case width(line)+1+width(p) <= avail:
+			line += " " + p
+		default:
+			rows = append(rows, line)
+			line = p
+		}
+		if i == sel {
+			at = len(rows)
+		}
+	}
+	rows = append(rows, line)
+	if len(rows) > maxChoiceLines {
+		return []string{choiceLine(parts, sel, avail)}, 0
+	}
+	return rows, at
 }

@@ -146,7 +146,7 @@ func pagesData() map[topic]helpPage {
 				{"r", "retry: makes a new job for what failed, after asking"},
 				{"p", "on a job that can pause: pauses it, and resumes it while it is paused (a batch delete resumes for an admin)"},
 				{"v", "on the list: starts a check of archived data against the profile version each instance records, or a dry run of a profile version you pick; a summary of what it reads comes first (an operator)"},
-				{"n", "on the list: starts an import job, choosing an import receiver and the folder under its root; the job opens live (an operator)"},
+				{"new import", "starts an import job, choosing an import receiver and the folder under its root; the job opens live (an operator)"},
 				{"i", "on an import job: lists the files that did not reach the archive, with why, and the record of each (an operator; paths can name a person)"},
 				{"n", "on an import job: lists its units, each folder with what became of its files; enter lists one unit's files"},
 				{"R", "on a retrieve job: its report, study by study: what the node said it sent, what arrived, what differs and why; enter on a study shows its quarantine reasons and missing archived UIDs"},

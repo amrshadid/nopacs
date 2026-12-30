@@ -6,8 +6,27 @@ All notable changes to nopacs are written here. The form is
 
 ## [Unreleased]
 
+### Added
+
+- On the screens (`nopacs` typed alone), a key is extended until a date;
+  revoking a key can also revoke the keys renewed from it; a receiver's quiet
+  period, longest open time and largest file are changed on its form; and an
+  administrator of the installation releases a file held because its face could
+  not be removed, keeping the face, with a reason. Each was possible on the
+  command line only.
+- The `/` bar on the screens finds the actions of the thing shown, such as
+  extend on a key's screen, and places by other words for them, such as
+  `create tenant` or `new key`.
+
 ### Fixed
 
+- On the screens, a choice shows every option while it is selected. On a
+  narrow terminal the last ones, such as "never" for a new key's expiry, were
+  cut off with nothing to say they were there.
+- On the screens, enter on an action past the edge of a short terminal first
+  brings it into view. It did an action that could not be seen.
+- The commands the screens and their help show are commands `nopacs` takes.
+  Some named a flag or a command that does not exist.
 - The server's log names the caller of a request it refused, as it does for one
   it served: `caller` is on the `request` line of a key without the grant, of a
   key blocked for its refused calls, of a method nothing serves and of a call

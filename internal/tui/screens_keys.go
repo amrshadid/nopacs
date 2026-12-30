@@ -157,7 +157,7 @@ func newKeyList(c *ctx) (screen, tea.Cmd) {
 			if !c.acc.mayChangeKey(k) {
 				return say(maskedKeyRefusal)
 			}
-			return push(newExtendKey(c, k), nil)
+			return openExtendKey(c, k)
 		}},
 		{key: "r", help: "revoke", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			k, _ := ref.(*v1.Key)
@@ -251,15 +251,21 @@ func newKeyDetail(c *ctx, k *v1.Key, fetch bool) (screen, tea.Cmd) {
 		}},
 		{key: "x", help: "extend", group: "Change", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			k, _ := ref.(*v1.Key)
-			return push(newExtendKey(c, k), nil)
+			return openExtendKey(c, k)
 		}},
 		{key: "r", help: "revoke", group: "Change", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			k, _ := ref.(*v1.Key)
+			if keyUnread(k) {
+				return say(keyUnreadWords) // whether others were made from it is not known yet
+			}
 			s, cmd := newRevokeKey(c, k, 1)
 			return push(s, cmd)
 		}},
 		{key: "l", help: "networks and certificate", group: "Change", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			k, _ := ref.(*v1.Key)
+			if keyUnread(k) {
+				return say(keyUnreadWords) // a form with no rules in it would lift those it has
+			}
 			return push(newKeyRules(c, k), nil)
 		}},
 	}
@@ -297,11 +303,12 @@ func expiryWords(k *v1.Key, now time.Time) string {
 var overlapChoices = []struct {
 	words string
 	span  time.Duration
+	flag  string // the length as the command's --overlap takes it
 }{
-	{"1 day", 24 * time.Hour},
-	{"7 days", 7 * 24 * time.Hour},
-	{"30 days", 30 * 24 * time.Hour},
-	{"none", 0},
+	{"1 day", 24 * time.Hour, "24h"},
+	{"7 days", 7 * 24 * time.Hour, "7d"},
+	{"30 days", 30 * 24 * time.Hour, "30d"},
+	{"none", 0, "0s"},
 }
 
 // newRenewKey asks how long the old key keeps working and renews it: a
@@ -316,7 +323,6 @@ func newRenewKey(c *ctx, k *v1.Key) (screen, tea.Cmd) {
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Renew key " + clean(id),
-		cmd:     "nopacs key rotate " + clean(id) + " --overlap 24h",
 		intro: []string{
 			"Renewing key " + output.KeyLabel(k) + " makes a new key with the same holder and the same roles.",
 			"The new key is shown once, here. This key keeps working for the overlap below, so its holder can switch, and then stops.",
@@ -324,6 +330,9 @@ func newRenewKey(c *ctx, k *v1.Key) (screen, tea.Cmd) {
 		},
 		fields: []formField{{label: "Overlap", choices: words}},
 		verb:   "renew the key",
+	}
+	f.cmdOf = func(f formScreen) string {
+		return "nopacs key rotate " + clean(id) + " --overlap " + overlapChoices[f.fields[0].sel].flag
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		return rotateKey(c, f.id, id, overlapChoices[f.fields[0].sel].span), nil
@@ -339,13 +348,15 @@ func newRenewKey(c *ctx, k *v1.Key) (screen, tea.Cmd) {
 	return f, nil
 }
 
+// lblSuccessors is the revoke form's choice of what else is revoked.
+const lblSuccessors = "Revoke"
+
 // newRevokeKey asks for the key's id to be typed before it is revoked.
 func newRevokeKey(c *ctx, k *v1.Key, pop int) (screen, tea.Cmd) {
 	id := k.GetId()
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Revoke key " + clean(id),
-		cmd:     "nopacs key revoke " + clean(id),
 		intro: []string{
 			"Revoke key " + output.KeyLabel(k) + ".",
 			"From this moment a request with it is refused, and whoever uses it (last used: " + lastUseText(k, c.now(), c.loc) + ") loses access. There is no way to undo it; make a new key instead.",
@@ -357,7 +368,21 @@ func newRevokeKey(c *ctx, k *v1.Key, pop int) (screen, tea.Cmd) {
 		verb:     "revoke",
 		pop:      pop,
 	}
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) { return revokeKey(c, f.id, id), nil }
+	if k.GetSuccessorId() != "" {
+		// Ending the old key early, once its holder has switched, is the common
+		// case, so the keys made from it are kept unless they are asked for.
+		f.intro = append(f.intro, "Key "+clean(k.GetSuccessorId())+" was made from it by renewing and still works on its own. If this key leaked, revoke the ones made from it too.")
+		f.fields = append(f.fields, formField{label: lblSuccessors, choices: []string{"only this key", "and every key made from it"}})
+	}
+	chain := func(f formScreen) bool { i := f.index(lblSuccessors); return i >= 0 && f.fields[i].sel == 1 }
+	f.cmdOf = func(f formScreen) string {
+		cmd := "nopacs key revoke " + clean(id)
+		if chain(f) {
+			cmd += " --with-successors"
+		}
+		return cmd
+	}
+	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) { return revokeKey(c, f.id, id, chain(f)), nil }
 	return f, nil
 }
 
@@ -428,11 +453,24 @@ func sizeText(n int64) string {
 }
 
 // extendChoices are the lengths of time a key may be given more, by the words
-// the form shows.
+// the form shows and the length as the command writes it; the last is a date
+// of the person's own.
 var extendChoices = []struct {
 	words string
+	by    string
 	span  time.Duration
-}{{"30 days", 30 * 24 * time.Hour}, {"90 days", 90 * 24 * time.Hour}, {"1 year", 365 * 24 * time.Hour}}
+}{
+	{"30 days", "30d", 30 * 24 * time.Hour},
+	{"90 days", "90d", 90 * 24 * time.Hour},
+	{"1 year", "365d", 365 * 24 * time.Hour},
+	{words: "until a date"},
+}
+
+// The labels of the extend form's fields.
+const (
+	lblExtendBy   = "Add"
+	lblExtendDate = "Date"
+)
 
 // newExtendKey asks how long to add to a key's end and does it in place: the key
 // keeps its id and secret, so its holder changes nothing.
@@ -445,24 +483,58 @@ func newExtendKey(c *ctx, k *v1.Key) screen {
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Extend key " + clean(id),
-		cmd:     "nopacs key extend " + clean(id) + " --by 30d",
 		intro: []string{
 			"Key " + output.KeyLabel(k) + " stops " + expiryText(k, c.now(), c.loc) + ".",
 			"Extending moves its end later, in place: its secret, roles and rules stay, so its holder does nothing. To hand the holder a new secret, renew it (esc, then choose renew).",
-			"The server refuses a key that never expires, has expired or is revoked, and an end past its longest key lifetime.",
+			"The server refuses an end past its longest key lifetime. A key that has an end cannot be made to never expire: for that, make a new key and choose never.",
 		},
-		fields:  []formField{{label: "Add", choices: words}},
+		fields: []formField{
+			{label: lblExtendBy, choices: words},
+			{label: lblExtendDate, hint: "only for \"until a date\": the day it stops, such as 2027-01-31"},
+		},
 		verb:    "extend the key",
 		refusal: true,
 	}
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		if k.GetExpireTime() == nil {
-			return nil, fault.New(fault.Invalid, "this key never expires, so it has no end to extend")
+	f.cmdOf = func(f formScreen) string {
+		cmd := "nopacs key extend " + clean(id)
+		if e := extendChoices[f.fields[0].sel]; e.span > 0 {
+			return cmd + " --by " + e.by
 		}
-		ends := k.GetExpireTime().AsTime().Add(extendChoices[f.fields[0].sel].span)
+		return cmd + " --until " + orWords(clean(f.valueOf(lblExtendDate)), "DATE")
+	}
+	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
+		if e := extendChoices[f.fields[0].sel]; e.span > 0 {
+			return extendKey(c, f.id, id, k.GetExpireTime().AsTime().Add(e.span)), nil
+		}
+		// Midnight as the day begins, as --until reads a date.
+		ends, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(f.valueOf(lblExtendDate)), c.loc)
+		if err != nil {
+			return nil, fault.New(fault.Invalid, "the date is not a date: write it like 2027-01-31, or choose a length")
+		}
+		if !ends.After(k.GetExpireTime().AsTime()) {
+			return nil, fault.New(fault.Invalid, "the key already works until "+output.Time(k.GetExpireTime(), c.loc)+": choose a later day")
+		}
 		return extendKey(c, f.id, id, ends), nil
 	}
 	return f
+}
+
+// keyUnread says whether only the id of a key is held yet: its screen, opened
+// from a grant or an audit entry, shows before the server has answered.
+func keyUnread(k *v1.Key) bool { return k.GetCreateTime() == nil }
+
+const keyUnreadWords = "the key is still being read: try again in a moment"
+
+// openExtendKey opens the form that extends a key, or says why the key has
+// nothing to extend.
+func openExtendKey(c *ctx, k *v1.Key) tea.Cmd {
+	if keyUnread(k) {
+		return say(keyUnreadWords)
+	}
+	if k.GetExpireTime() == nil {
+		return say("key " + clean(k.GetId()) + " never expires, so it has no end to extend")
+	}
+	return push(newExtendKey(c, k), nil)
 }
 
 // keyPanels are the panels of a key: who holds it and what it may do, its

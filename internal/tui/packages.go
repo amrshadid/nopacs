@@ -35,6 +35,9 @@ func newPackageList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l := newList(c, topicPackages, "Download packages of "+clean(tenant),
 		[]column{{"ID", 8, 26}, {"STATUS", 6, 10}, {"FILES", 5, 9}, {"SIZE", 6, 10}, {"PARTS", 5, 5}, {"ENDS", 8, 10}, {"MADE BY", 8, 22}, {"DESCRIPTION", 8, 50}},
 		"no download package; a: make one")
+	if !packagesOffered(c) {
+		l.empty = "no download package; a package belongs to the key that makes it, so connect with a key to make one (Home, Contexts)"
+	}
 	l.crumbText = "packages"
 	l.cmd = "nopacs dataset package list " + clean(tenant)
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return packagesPage(c, l.id, l.gen, token, tenant) }

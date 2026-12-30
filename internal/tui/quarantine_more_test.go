@@ -65,6 +65,46 @@ func TestReleaseOffersNoProfileToAnOperator(t *testing.T) {
 	r.refuse(lblReleaseProf + " ")
 }
 
+// TestReleaseKeepsAFaceOnlyWithAReason guards a file held because its face
+// could not be removed: an admin of the installation may archive it as it
+// came, saying why; an admin of the tenant is not offered it, nor is anyone
+// for a file held for another reason.
+func TestReleaseKeepsAFaceOnlyWithAReason(t *testing.T) {
+	held := func(f *fakeserver.Server) {
+		heldSetup(f)
+		f.AddQuarantined("lab1", &v1.QuarantinedFile{Id: "q-0009", Reason: v1.QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED,
+			State: v1.QuarantineState_QUARANTINE_STATE_HELD, Receiver: "scanner1", SizeBytes: 2048, ContentKept: true, QuarantineTime: timestamp(-2)}, "")
+	}
+	r := newRig(t, 120, 40, held)
+	openHeld(r, "q-0002")
+	r.key("r")
+	r.expect("Release q-0002")
+	r.refuse(lblReleaseFace + " ")
+	r = newRig(t, 120, 40, held)
+	openHeld(r, "q-0009")
+	r.key("r")
+	r.pick(lblReleaseFace, releaseFaceWords[1])
+	r.submit()
+	r.expect("say why the file is archived with its face")
+	if r.calls("ReleaseQuarantinedFile") != 0 {
+		t.Fatal("a face was released with no reason")
+	}
+	r.put(lblReason, "a phantom")
+	r.submit()
+	var req v1.ReleaseQuarantinedFileRequest
+	lastRequest(t, r, "ReleaseQuarantinedFile", &req)
+	if !req.GetReleaseUndefaced() || req.GetReason() != "a phantom" {
+		t.Errorf("the release sent is not what was chosen: %v", &req)
+	}
+
+	k := newKeyRig(t, 120, 40, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, held)
+	k.key("enter", "enter", "h", "/")
+	k.typeText("q-0009")
+	k.key("enter", "enter", "r")
+	k.expect("Release q-0009")
+	k.refuse(lblReleaseFace + " ")
+}
+
 // TestHeldFileHeaderTryAndReplace guards the other keys on a held file: H
 // shows its header as received by tag, T tries a profile over it by its id,
 // and R replaces only for a file that differs from the archived one, after

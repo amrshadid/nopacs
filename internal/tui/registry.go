@@ -30,6 +30,9 @@ type Place struct {
 	Parent string
 	// Words are what the bar matches and what a menu calls it: "storages".
 	Words string
+	// also are more words the bar finds the place by, which it does not show:
+	// what else a person calls it.
+	also string
 	// Title is the screen's title: "Storages of {tenant}".
 	Title string
 	// Group is the heading it stands under on its parent's screen: "Data in".
@@ -96,6 +99,9 @@ type need struct {
 	// local offers the place to the local operator alone, the one caller the
 	// server lets do it.
 	local bool
+	// byKey leaves the place out for the local operator, which holds no key:
+	// what it makes belongs to a key.
+	byKey bool
 }
 
 // The needs most places have.
@@ -120,6 +126,8 @@ func (n need) allows(a *access, tenant string) bool {
 	case n.holder:
 		return a == nil || a.keyID != ""
 	case n.plain && a.maskedKey():
+		return false
+	case n.byKey && a != nil && a.operator:
 		return false
 	case n.installation:
 		return a.onInstallation(v1.Role_ROLE_ADMIN)
