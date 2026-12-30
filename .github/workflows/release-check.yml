@@ -27,6 +27,10 @@ on:
       - 'scripts/check/released-programs.py'
       - 'scripts/check/install-container.sh'
       - 'scripts/check/install-readback.py'
+      - 'scripts/lib/nopacs_scripts/client_packages.py'
+      - 'scripts/requirements/prove-reception.txt'
+      - 'scripts/tools/apt-install.sh'
+      - '.github/actions/python-tools/**'
 
 permissions:
   contents: read
@@ -63,8 +67,9 @@ jobs:
           { echo "version=$version"; echo "commit=$commit"; } >> "$GITHUB_OUTPUT"
           echo "Checked: v$version, commit $commit" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # One Mac, the kind GitHub has always had a machine of: a release that is
-  # out must not wait for one, or turn red, over a machine that never comes.
+  # One Mac, the Intel kind: GitHub is short of the Apple ones, and the
+  # packages wait for this. Should none come, the job ends cancelled and is
+  # run again (Re-run failed jobs).
   programs:
     name: The programs on ${{ matrix.runner }}
     needs: which
