@@ -140,7 +140,9 @@ func TestDryRunMemoryOfAMultiFrameFile(t *testing.T) {
 	}
 	try := func(noValues bool) (receive.Trial, uint64) {
 		// A loaded machine only adds to what the run holds, so the least
-		// of a few tries is the run's own; 0 is a try the sampler missed.
+		// of a few tries is the run's own. Every run holds the copy it
+		// writes, as large as the file, so a peak under half the file is a
+		// try the sampler missed, whole or but for its first moment.
 		var tr receive.Trial
 		var least uint64
 		for range 3 {
@@ -152,7 +154,7 @@ func TestDryRunMemoryOfAMultiFrameFile(t *testing.T) {
 			if err != nil || tr.Hold != nil {
 				t.Fatalf("the file is not passed: %v, %+v", err, tr.Hold)
 			}
-			if peak > 0 && (least == 0 || peak < least) {
+			if peak > uint64(len(file))/2 && (least == 0 || peak < least) {
 				least = peak
 			}
 		}
@@ -168,7 +170,7 @@ func TestDryRunMemoryOfAMultiFrameFile(t *testing.T) {
 	// apart. On 32-bit the sampled peak of that run swings from 1.4 to 1.6
 	// times the file from one run to the next, too far for the comparison,
 	// so there only the bound of 2.5 times holds. A peak of zero means the
-	// sampler saw none of the run (on Windows a sleep lasts a millisecond or
+	// sampler missed every try (on Windows a sleep lasts a millisecond or
 	// more, and the second run can end between two samples), so there is
 	// nothing to compare against.
 	compare := strconv.IntSize == 64 && with > 0
