@@ -14,9 +14,9 @@ names that move go back to the version before, and the fix is a new version.
 In the commands, `BAD` is the broken version and `GOOD` the one before it:
 
 ```sh
-BAD=1.1.1
-GOOD=1.1.0
-NAMES="latest 1 1.1"
+BAD=1.2.3
+GOOD=1.2.2
+NAMES="latest 1 1.2"
 ```
 
 `NAMES` holds the short names of the image that `BAD` took and that go back to `GOOD`. They depend on
@@ -24,10 +24,10 @@ what `BAD` was:
 
 | `BAD` | `NAMES` | npm's name |
 |---|---|---|
-| A patch of the newest line: 1.1.1 after 1.1.0 | `latest 1 1.1` | `latest` |
-| The first of a new line: 1.2.0 after 1.1.4 | `latest 1` | `latest` |
-| The first of a new major version: 2.0.0 after 1.4.2 | `latest` | `latest` |
-| **A patch of an older line**: 1.0.4 after 1.0.3, when 1.1 is out | `1.0` | `release-1.0` |
+| A patch of the newest line: 1.2.3 after 1.2.2 | `latest 1 1.2` | `latest` |
+| The first of a new line: 1.3.0 after 1.2.4 | `latest 1` | `latest` |
+| The first of a new major version: 2.0.0 after 1.2.4 | `latest` | `latest` |
+| **A patch of an older line**: 1.1.6 after 1.1.5, when 1.2 is out | `1.1` | `release-1.1` |
 
 A patch of an older line never held `latest`. Moving `latest` to its `GOOD` would send everybody back
 a line.
@@ -59,7 +59,7 @@ for image in ghcr.io/amrshadid/nopacs docker.io/shadidamr/nopacs; do
 done
 ```
 
-When `BAD` opened a new line, its own short names (`1.2`, or `2` and `2.0`) have no good version to
+When `BAD` opened a new line, its own short names (`1.3`, or `2` and `2.0`) have no good version to
 go back to: they stay, and step 4 warns about them.
 
 **GitHub's latest release**, unless `BAD` is a patch of an older line, which was never the latest:
@@ -92,7 +92,7 @@ python3 -m pip index versions nopacs
 ```
 
 The first two lines are the same digest, and the others answer `GOOD`. For a patch of an older line,
-ask for its own names instead (`nopacs:1.0`, `npm view nopacs dist-tags`): the last three answer the
+ask for its own names instead (`nopacs:1.1`, `npm view nopacs dist-tags`): the last three answer the
 newest version, which is not `GOOD`.
 
 ## 4. Warn those who have it
@@ -112,7 +112,7 @@ broken version holds no new migration, the old programs can be put back on the s
 
 ## 5. Publish the patch
 
-The fix comes in as any change does and is published as the next patch, 1.1.2 here
+The fix comes in as any change does and is published as the next patch, 1.2.4 here
 ([how a change gets in](../../CONTRIBUTING.md#how-a-change-gets-in)), with a test that fails without it.
 Its release moves the same names forward by itself.
 `develop` and `main` are never moved back.
