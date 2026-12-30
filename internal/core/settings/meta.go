@@ -138,6 +138,8 @@ var metas = map[string]meta{
 	"mask.searches-per-hour":         {form: FormCount, min: "1", max: "100000", meaning: "the most searches with a condition one masked key makes through the mask in an hour"},
 	"mask.send-to":                   {form: FormList, meaning: "the senders of this tenant a masked key may make a send job to; empty lets it send nowhere"},
 	"mpps.keep":                      {form: FormDuration, min: "1d", max: "365d", meaning: "how long the record of a performed procedure step is kept"},
+	"prepared.expire":                {form: FormDuration, min: "1d", max: "3650d", meaning: "how long a prepared patient or study waits for its first files before it is removed"},
+	"prepared.max-waiting":           {form: FormCount, min: "1", max: "1000000", meaning: "the most prepared studies, and the most prepared patients, waiting for their files at once"},
 	"qr.caller-associations":         {form: FormCount, min: "1", max: "64", meaning: "the most Query/Retrieve associations one caller holds open"},
 	"qr.caller-finds-per-minute":     {form: FormCount, min: "1", max: "10000", meaning: "the most C-FINDs one caller makes in a minute"},
 	"qr.max-matches":                 {form: FormCount, min: "100", max: "1000000", meaning: "the most matches a C-FIND answers, and instances a retrieve plans"},

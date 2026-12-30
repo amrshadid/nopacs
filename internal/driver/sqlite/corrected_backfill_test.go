@@ -16,7 +16,8 @@ import (
 func TestCorrectedBackfill(t *testing.T) {
 	tenanttest.RunCorrectedBackfill(t, func(tb testing.TB, id string) tenanttest.EventStore { return openTenantTest(tb, id).(*Tenant) },
 		func(tb testing.TB, p tenant.Pipeline) {
-			for _, q := range []string{`DROP TABLE corrected_instances`, `DELETE FROM schema_migrations WHERE version >= 25`} {
+			for _, q := range []string{`DROP TABLE prepared_studies`, `DROP TABLE prepared_patients`, `DROP TABLE corrected_instances`,
+				`DELETE FROM schema_migrations WHERE version >= 25`} {
 				if _, err := p.(*Tenant).p.write.ExecContext(context.Background(), q); err != nil {
 					tb.Fatalf("%s: %v", q, err)
 				}

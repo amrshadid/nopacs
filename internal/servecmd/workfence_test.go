@@ -547,6 +547,18 @@ func TestAFencedDatabaseRefusesEveryWorkWrite(t *testing.T) {
 				serverAudit("lab", searchBackfillAutomaticMethod, "sb-1", now), nil)
 			return err
 		},
+		"prepared studies ended": func() error {
+			_, err := db.EndPreparedStudies(r.ctx, []tenant.ArchivedElsewhere{{ID: "s-1", StudyUID: "2.25.7"}}, now, endPreparedAudit("lab", now))
+			return err
+		},
+		"prepared records brought in step": func() error {
+			_, err := db.ReconcilePrepared(r.ctx, now, 1, endPreparedAudit("lab", now))
+			return err
+		},
+		"expired prepared records removed": func() error {
+			_, err := db.RemoveExpiredPrepared(r.ctx, now, 1, endPreparedAudit("lab", now))
+			return err
+		},
 		"retention clock": func() error {
 			_, err := db.CheckRetentionClock(r.ctx, tenant.RetentionClockCheck{Now: now, MaxStep: time.Hour, Notice: time.Hour})
 			return err

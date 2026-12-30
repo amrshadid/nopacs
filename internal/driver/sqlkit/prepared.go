@@ -1,0 +1,352 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package sqlkit
+
+import (
+	"context"
+	"strconv"
+	"time"
+
+	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
+)
+
+// lockPrepared serializes the tenant's changes of its prepared records but a
+// commit's: what holds a label, a digest or a place under the bound is then
+// read after every such change before this one ended. A commit does not take
+// it: it changes only the records it fills, by their ids, after the catalog's
+// rows, and nothing here locks a row of the catalog.
+func lockPrepared(ctx context.Context, tx SendingTx) error {
+	return tx.LockOwner(ctx, "prepared", "tenant")
+}
+
+// CreatePreparedPatient implements tenant.Prepared.
+func (k Sending) CreatePreparedPatient(ctx context.Context, p tenant.NewPreparedPatient, audit master.AuditEntry, guard tenant.Guard) (tenant.PreparedPatient, error) {
+	if err := p.Validate(); err != nil {
+		return tenant.PreparedPatient{}, err
+	}
+	audit = audit.WithDetails(tenant.DetailPreparedSource, string(p.Source))
+	if err := audit.Validate(); err != nil {
+		return tenant.PreparedPatient{}, err
+	}
+	var out tenant.PreparedPatient
+	err := k.Host.Write(ctx, "the prepared patient cannot be stored", func(tx SendingTx) error {
+		if err := lockPrepared(ctx, tx); err != nil {
+			return err
+		}
+		var facts tenant.PreparedFacts
+		var err error
+		if _, facts, err = preparedPatientFacts(ctx, tx, p.Label); err != nil {
+			return err
+		}
+		if facts.Hold, err = correctionHold(ctx, tx, label.Path{Patient: p.Label}, "", "", nil); err != nil {
+			return err
+		}
+		if err := tenant.JudgePreparedPatient(p, facts); err != nil {
+			return err
+		}
+		if err := preparedIDFree(ctx, tx, p.ID, ""); err != nil {
+			return err
+		}
+		if out, err = k.insertPreparedPatient(ctx, tx, p); err != nil {
+			return err
+		}
+		return tx.Audited(ctx, audit, guard)
+	})
+	if err != nil {
+		return tenant.PreparedPatient{}, err
+	}
+	return out, nil
+}
+
+// insertPreparedPatient writes p as a waiting patient and returns it.
+func (k Sending) insertPreparedPatient(ctx context.Context, tx SendingTx, p tenant.NewPreparedPatient) (tenant.PreparedPatient, error) {
+	out := tenant.PreparedPatient{ID: p.ID, Label: p.Label, Source: p.Source, KeyID: p.KeyID, Expires: p.Expires.UTC(), State: tenant.PreparedWaiting,
+		Created: p.Now.UTC(), Updated: p.Now.UTC()}
+	_, err := tx.Exec(ctx, `INSERT INTO prepared_patients (`+preparedPatientColumns+`, folded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+		out.ID, out.Label, string(out.State), string(out.Cause), string(out.Source), out.KeyID, k.D.Time(out.Created), k.D.Time(out.Updated),
+		k.D.Time(out.Expires), label.Fold(out.Label))
+	return out, err
+}
+
+// CreatePreparedStudy implements tenant.Prepared.
+func (k Sending) CreatePreparedStudy(ctx context.Context, s tenant.NewPreparedStudy, audit master.AuditEntry, guard tenant.Guard) (tenant.PreparedStudy, error) {
+	if err := s.Validate(); err != nil {
+		return tenant.PreparedStudy{}, err
+	}
+	audit = audit.WithDetails(tenant.DetailPreparedSource, string(s.Source), tenant.DetailPreparedUIDGiven, strconv.FormatBool(s.UIDGiven))
+	if err := audit.Validate(); err != nil {
+		return tenant.PreparedStudy{}, err
+	}
+	out := tenant.PreparedStudy{ID: s.ID, PatientLabel: s.PatientLabel, Label: s.Label, UIDGiven: s.UIDGiven, Source: s.Source, KeyID: s.KeyID,
+		Expires: s.Expires.UTC(), State: tenant.PreparedWaiting, Created: s.Now.UTC(), Updated: s.Now.UTC()}
+	err := k.Host.Write(ctx, "the prepared study cannot be stored", func(tx SendingTx) error {
+		if err := lockPrepared(ctx, tx); err != nil {
+			return err
+		}
+		patient, facts, err := k.preparedStudyFacts(ctx, tx, s)
+		if err != nil {
+			return err
+		}
+		if err := tenant.JudgePreparedStudy(s, facts); err != nil {
+			return err
+		}
+		if err := preparedIDFree(ctx, tx, s.ID, s.NewPatientID); err != nil {
+			return err
+		}
+		if out.PatientID = patient; patient == "" {
+			made, err := k.insertPreparedPatient(ctx, tx, tenant.NewPreparedPatient{ID: s.NewPatientID, Label: s.PatientLabel, Source: s.Source,
+				KeyID: s.KeyID, Expires: s.Expires, Now: s.Now})
+			if err != nil {
+				return err
+			}
+			out.PatientID = made.ID
+		} else if _, err := tx.Exec(ctx, `UPDATE prepared_patients SET expires = ?, updated = ? WHERE id = ? AND state = 'waiting' AND expires < ?`,
+			k.D.Time(out.Expires), k.D.Time(out.Updated), patient, k.D.Time(out.Expires)); err != nil {
+			// A patient waits at least as long as the last study under it.
+			return err
+		}
+		remapped, asReceived := s.UID.JoinKeys()
+		if _, err := tx.Exec(ctx, `INSERT INTO prepared_studies (`+preparedStudyColumns+`, patient_folded, folded, join_key, join_key_as_received)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`,
+			out.ID, out.PatientID, out.PatientLabel, out.Label, k.D.Bool(out.UIDGiven), string(out.State), string(out.Cause), string(out.Source), out.KeyID,
+			k.D.Time(out.Created), k.D.Time(out.Updated), k.D.Time(out.Expires), label.Fold(out.PatientLabel), label.Fold(out.Label), remapped,
+			asReceived); err != nil {
+			return err
+		}
+		return tx.Audited(ctx, audit, guard)
+	})
+	if err != nil {
+		return tenant.PreparedStudy{}, err
+	}
+	return out, nil
+}
+
+// preparedPatientFacts reads what holds a patient's label, archived or
+// waiting, and how many patients wait; it returns too the id of the patient a
+// study of the label joins, the archived one's before a prepared one's.
+func preparedPatientFacts(ctx context.Context, tx SendingTx, patientLabel string) (string, tenant.PreparedFacts, error) {
+	var f tenant.PreparedFacts
+	var archived, prepared string
+	folded := label.Fold(patientLabel)
+	if _, err := tx.QueryRow(ctx, `SELECT label, ref FROM patients WHERE folded = ?`, []any{folded}, &f.ArchivedPatient, &archived); err != nil {
+		return "", f, err
+	}
+	if _, err := tx.QueryRow(ctx, `SELECT label, id FROM prepared_patients WHERE folded = ? AND state = 'waiting'`, []any{folded},
+		&f.PreparedPatient, &prepared); err != nil {
+		return "", f, err
+	}
+	if _, err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM prepared_patients WHERE state = 'waiting'`, nil, &f.WaitingPatients); err != nil {
+		return "", f, err
+	}
+	if archived != "" {
+		return archived, f, nil
+	}
+	return prepared, f, nil
+}
+
+// preparedStudyFacts reads what a new prepared study could clash with, and
+// the id of the patient it joins, empty when the tenant has none.
+func (k Sending) preparedStudyFacts(ctx context.Context, tx SendingTx, s tenant.NewPreparedStudy) (string, tenant.PreparedFacts, error) {
+	patient, f, err := preparedPatientFacts(ctx, tx, s.PatientLabel)
+	if err != nil {
+		return "", f, err
+	}
+	fp, fs := label.Fold(s.PatientLabel), label.Fold(s.Label)
+	if fs != "" {
+		if _, err := tx.QueryRow(ctx, `SELECT label FROM studies WHERE patient_folded = ? AND folded = ?`, []any{fp, fs}, &f.ArchivedStudy); err != nil {
+			return "", f, err
+		}
+		if _, err := tx.QueryRow(ctx, `SELECT label FROM prepared_studies WHERE patient_folded = ? AND folded = ? AND state = 'waiting' AND folded <> ''`,
+			[]any{fp, fs}, &f.PreparedStudy); err != nil {
+			return "", f, err
+		}
+	}
+	if _, err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM prepared_studies WHERE state = 'waiting'`, nil, &f.WaitingStudies); err != nil {
+		return "", f, err
+	}
+	err = k.preparedUIDFacts(ctx, tx, &f, s.UID, label.Path{Patient: s.PatientLabel, Study: s.Label}, "")
+	return patient, f, err
+}
+
+// preparedUIDFacts reads into f what has the UID, but the prepared study
+// except: a waiting record by its digests, and the catalog, a reception not
+// ended and a correction by the two UIDs it could be archived under, which
+// are parameters of these reads and are written nowhere. A given UID is
+// looked for as remapped at every receiver and as received at every receiver,
+// since which one its files come to is not known yet.
+func (k Sending) preparedUIDFacts(ctx context.Context, tx SendingTx, f *tenant.PreparedFacts, uid tenant.PreparedUID, p label.Path, except string) error {
+	remappedKey, asReceivedKey := uid.JoinKeys()
+	remapped, asReceived := uid.ArchivedForms()
+	var err error
+	// One digest column to a statement, so each is a search of its own index.
+	for _, q := range []struct{ query, key string }{
+		{`SELECT 1 FROM prepared_studies WHERE state = 'waiting' AND join_key = ? AND id <> ?`, remappedKey},
+		{`SELECT 1 FROM prepared_studies WHERE state = 'waiting' AND join_key_as_received = ? AND id <> ?`, asReceivedKey},
+	} {
+		if !f.UIDPrepared {
+			if f.UIDPrepared, err = exists(ctx, tx, q.query, q.key, except); err != nil {
+				return err
+			}
+		}
+	}
+	if f.UIDArchived, err = exists(ctx, tx, `SELECT 1 FROM studies WHERE study_uid IN (?, ?) LIMIT 1`, remapped, asReceived); err != nil {
+		return err
+	}
+	if f.UIDArriving, err = exists(ctx, tx, `SELECT 1 FROM receptions WHERE study_uid IN (?, ?) AND ended = ? LIMIT 1`, remapped, asReceived,
+		k.D.Bool(false)); err != nil {
+		return err
+	}
+	for _, u := range []string{remapped, asReceived} {
+		if f.Hold.Correction == "" {
+			if f.Hold, err = correctionHold(ctx, tx, p, u, "", nil); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// preparedIDFree refuses an id the tenant holds already, prepared or in the
+// catalog: a stable id names one row for good. An empty id is not looked for.
+func preparedIDFree(ctx context.Context, tx SendingTx, ids ...string) error {
+	for _, id := range ids {
+		for _, q := range []string{`SELECT 1 FROM prepared_patients WHERE id = ?`, `SELECT 1 FROM prepared_studies WHERE id = ?`,
+			`SELECT 1 FROM patients WHERE ref = ?`, `SELECT 1 FROM studies WHERE ref = ?`} {
+			if id == "" {
+				continue
+			}
+			taken, err := exists(ctx, tx, q, id)
+			if err != nil {
+				return err
+			}
+			if taken {
+				return tenant.PreparedIDTaken()
+			}
+		}
+	}
+	return nil
+}
+
+// BindPreparedStudy implements tenant.Prepared.
+func (k Sending) BindPreparedStudy(ctx context.Context, id string, uid tenant.PreparedUID, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.PreparedStudy, error) {
+	if err := tenant.ValidateCatalogID("study", id); err != nil {
+		return tenant.PreparedStudy{}, err
+	}
+	if err := uid.Validate(); err != nil {
+		return tenant.PreparedStudy{}, err
+	}
+	if err := master.ValidateTime("time a prepared study is bound", now); err != nil {
+		return tenant.PreparedStudy{}, err
+	}
+	if err := audit.ValidateWith(tenant.DetailPreparedSource, tenant.DetailPreparedUIDGiven); err != nil {
+		return tenant.PreparedStudy{}, err
+	}
+	var out tenant.PreparedStudy
+	err := k.Host.Write(ctx, "the prepared study cannot be given its Study Instance UID", func(tx SendingTx) error {
+		if err := lockPrepared(ctx, tx); err != nil {
+			return err
+		}
+		var err error
+		if out, err = preparedStudyInTx(ctx, tx, id, k.D.Lock); err != nil {
+			return err
+		}
+		remapped, asReceived := uid.JoinKeys()
+		same, err := exists(ctx, tx, `SELECT 1 FROM prepared_studies WHERE id = ? AND join_key = ? AND join_key_as_received = ?`, id, remapped, asReceived)
+		if err != nil {
+			return err
+		}
+		takes, err := tenant.JudgePreparedBind(out, same, now)
+		if err != nil || !takes {
+			return err
+		}
+		var f tenant.PreparedFacts
+		if err := k.preparedUIDFacts(ctx, tx, &f, uid, label.Path{Patient: out.PatientLabel, Study: out.Label}, id); err != nil {
+			return err
+		}
+		if err := tenant.JudgePreparedUID(f); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE prepared_studies SET join_key = ?, join_key_as_received = ?, uid_given = ?, updated = ? WHERE id = ?`,
+			remapped, asReceived, k.D.Bool(true), k.D.Time(now.UTC()), id); err != nil {
+			return err
+		}
+		out.UIDGiven, out.Updated = true, now.UTC()
+		return tx.Audited(ctx, audit.WithDetails(tenant.DetailPreparedSource, string(out.Source), tenant.DetailPreparedUIDGiven, "true"), guard)
+	})
+	if err != nil {
+		return tenant.PreparedStudy{}, err
+	}
+	return out, nil
+}
+
+// RemovePreparedPatient implements tenant.Prepared.
+func (k Sending) RemovePreparedPatient(ctx context.Context, id string, audit master.AuditEntry, guard tenant.Guard) (tenant.PreparedPatient, error) {
+	if err := tenant.ValidateCatalogID("patient", id); err != nil {
+		return tenant.PreparedPatient{}, err
+	}
+	if err := audit.ValidateWith(tenant.DetailPreparedSource); err != nil {
+		return tenant.PreparedPatient{}, err
+	}
+	var out tenant.PreparedPatient
+	err := k.Host.Write(ctx, "the prepared patient cannot be removed", func(tx SendingTx) error {
+		if err := lockPrepared(ctx, tx); err != nil {
+			return err
+		}
+		var err error
+		if out, err = preparedPatientInTx(ctx, tx, id, k.D.LockDelete); err != nil {
+			return err
+		}
+		if out.State != tenant.PreparedWaiting {
+			return tenant.PreparedNotWaiting("patient", out.State)
+		}
+		used, err := exists(ctx, tx, `SELECT 1 FROM prepared_studies WHERE patient_id = ? AND state = 'waiting' LIMIT 1`, id)
+		if err != nil {
+			return err
+		}
+		if used {
+			return tenant.PreparedPatientInUse()
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM prepared_patients WHERE id = ?`, id); err != nil {
+			return err
+		}
+		return tx.Audited(ctx, audit.WithDetails(tenant.DetailPreparedSource, string(out.Source)), guard)
+	})
+	if err != nil {
+		return tenant.PreparedPatient{}, err
+	}
+	return out, nil
+}
+
+// RemovePreparedStudy implements tenant.Prepared.
+func (k Sending) RemovePreparedStudy(ctx context.Context, id string, audit master.AuditEntry, guard tenant.Guard) (tenant.PreparedStudy, error) {
+	if err := tenant.ValidateCatalogID("study", id); err != nil {
+		return tenant.PreparedStudy{}, err
+	}
+	if err := audit.ValidateWith(tenant.DetailPreparedSource, tenant.DetailPreparedUIDGiven); err != nil {
+		return tenant.PreparedStudy{}, err
+	}
+	var out tenant.PreparedStudy
+	err := k.Host.Write(ctx, "the prepared study cannot be removed", func(tx SendingTx) error {
+		if err := lockPrepared(ctx, tx); err != nil {
+			return err
+		}
+		var err error
+		if out, err = preparedStudyInTx(ctx, tx, id, k.D.LockDelete); err != nil {
+			return err
+		}
+		if out.State != tenant.PreparedWaiting {
+			return tenant.PreparedNotWaiting("study", out.State)
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM prepared_studies WHERE id = ?`, id); err != nil {
+			return err
+		}
+		return tx.Audited(ctx, audit.WithDetails(tenant.DetailPreparedSource, string(out.Source), tenant.DetailPreparedUIDGiven,
+			strconv.FormatBool(out.UIDGiven)), guard)
+	})
+	if err != nil {
+		return tenant.PreparedStudy{}, err
+	}
+	return out, nil
+}

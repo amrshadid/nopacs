@@ -320,6 +320,7 @@ var auditMethods = map[string]methodWords{
 	"repair.object":                          {"repaired an object", false},
 	"repair.automatic":                       {"started a repair on its own", false},
 	"search.backfill_automatic":              {"started a search backfill on its own, after an upgrade", false},
+	"prepared.end":                           {"ended a prepared patient or study that was not filled", false},
 	"AuditRetention":                         {"pruned the audit log (retention)", false},
 	"access.AuditWriter":                     {"dropped audit entries under load", false},
 	"nopacs init":                            {"set the installation up", false},

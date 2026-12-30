@@ -125,6 +125,18 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"CatalogBatch", testCatalogBatch},
 		{"CatalogIDsGiven", testCatalogIDsGiven},
 		{"CommitIDs", testCommitIDs},
+		{"PreparedStored", testPreparedStored},
+		{"PreparedUnique", testPreparedUnique},
+		{"PreparedRefusals", testPreparedRefusals},
+		{"PreparedLists", testPreparedLists},
+		{"PreparedMatched", testPreparedMatched},
+		{"PreparedRemoved", testPreparedRemoved},
+		{"PreparedBound", testPreparedBound},
+		{"PreparedBind", testPreparedBind},
+		{"PreparedRepeats", testPreparedRepeats},
+		{"PreparedFilled", testPreparedFilled},
+		{"PreparedArchivedElsewhere", testPreparedArchivedElsewhere},
+		{"PreparedExpires", testPreparedExpires},
 		{"CatalogLists", testCatalogLists},
 		{"CatalogListTopics", testCatalogListTopics},
 		{"CatalogRefusals", testCatalogRefusals},
@@ -188,6 +200,8 @@ func runPipelineShared(t *testing.T, open OpenPipelinePair) {
 		{"OpenAcrossInstances", testOpenShared},
 		{"BatchRepeatedAcrossInstances", testBatchShared},
 		{"InstanceClaimsAcrossInstances", testInstanceClaimsShared},
+		{"PreparedAtOnce", testPreparedAtOnce},
+		{"PreparedMeetsCommit", testPreparedMeetsCommit},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

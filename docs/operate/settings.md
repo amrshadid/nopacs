@@ -316,6 +316,7 @@ when it starts do not change until it is started again.
 | `study-link.enabled` | At the next link made and the next request with one; an answer in progress is cut within 15 seconds |
 | `study-link.lifetime`, `study-link.per-key` | At the next link made; links already made keep their end |
 | `dataset.members`, `dataset.snapshots` | At the next snapshot made; those already made stay |
+| `prepared.expire`, `prepared.max-waiting` | At the next patient or study prepared; those already prepared keep their expiry |
 | `key.default-lifetime` | At the next key made without an expiry; keys already made keep theirs |
 | `key.max-lifetime` | At the next key made or rotated; keys already made keep theirs |
 | `key.expiry-warning` | At the next status, and within an hour for the report in the log |

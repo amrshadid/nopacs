@@ -211,6 +211,7 @@ The tenant's tables are drawn in twenty-two areas. Every table is in exactly one
 | [Topics](#topics) | 7 |
 | [Download packages](#download-packages) | 3 |
 | [Study links](#study-links) | 1 |
+| [Prepared patients and studies](#prepared-patients-and-studies) | 2 |
 | [Dataset snapshots](#dataset-snapshots) | 2 |
 
 ### Identity, settings and audit
@@ -2119,6 +2120,64 @@ anew, and a link whose id has come to name another study opens nothing. No forei
 it again. `expiry_noted` makes the event of an expiry be written once. A link is made and revoked
 in one transaction with its audit entry and its event, and a day after its end it is deleted. It is
 in no storage, so a rebuild neither makes nor removes one.
+
+## Prepared patients and studies
+
+```mermaid
+erDiagram
+    prepared_patients {
+        text id PK "the id the patient's row takes"
+        text label
+        text folded "unique among those waiting"
+        text state "waiting, filled or expired"
+        text cause "why it expired, else empty"
+        text source "api, upload or retrieve"
+        text key_id "a key of the master, empty for the local operator"
+        int created
+        int updated
+        int expires
+        int filled "null until its files are archived"
+    }
+    prepared_studies {
+        text id PK "the id the study's row takes"
+        text patient_id "a prepared patient's or an archived one's"
+        text patient_label
+        text patient_folded "with folded, unique among those waiting"
+        text label "empty: the naming rule makes it"
+        text folded
+        text join_key "a keyed digest, unique among those waiting"
+        text join_key_as_received "the same, of the UID as received"
+        int uid_given
+        text state
+        text cause
+        text source
+        text key_id
+        int created
+        int updated
+        int expires
+        int filled
+    }
+    patients
+    studies
+    prepared_patients ||..o{ prepared_studies : "patient_id"
+    patients |o..o| prepared_patients : "ref = id"
+    studies |o..o| prepared_studies : "ref = id"
+```
+
+A patient or a study prepared before its files arrive is a record beside the catalog, never a row
+of it: `patients` and `studies` hold only what files are archived for. The commit that archives a
+prepared study's first files makes the catalog's rows with the prepared ids and sets both records
+to `filled`, in one transaction. No Study Instance UID is in these tables: a study is found by two
+digests of it under the tenant's own key, one of the UID a receiver that de-identifies archives it
+under and one of the UID as received, and both are emptied once the study no longer waits. Unique
+indexes over the waiting records hold a label and a digest once, whatever writes at the same time.
+
+A record waits until `expires`. From then on it is matched to no file, and within minutes it is
+removed with an audit entry. A record whose study or label was archived with another id becomes
+`expired`, with its `cause`, and is removed at its expiry. The records are in the tenant database,
+so in its backups. A rebuild leaves them as they are; a restore of a backup older than the files
+finds a record still waiting beside the catalog's row of its id, and the server sets it to
+`filled`. They are in no storage, so an archive rebuilt without a database has none.
 
 ## Dataset snapshots
 

@@ -18,6 +18,7 @@ func TestCorrectedBackfill(t *testing.T) {
 		address = newSchema(tb)
 		return openTenantAt(tb, address, id)
 	}, func(tb testing.TB, _ tenant.Pipeline) {
-		mustExec(tb, admin(tb, address), `DROP TABLE corrected_instances`, `DELETE FROM schema_migrations WHERE version >= 25`)
+		mustExec(tb, admin(tb, address), `DROP TABLE prepared_studies`, `DROP TABLE prepared_patients`, `DROP TABLE corrected_instances`,
+			`DELETE FROM schema_migrations WHERE version >= 25`)
 	})
 }

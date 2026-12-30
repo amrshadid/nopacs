@@ -136,6 +136,8 @@ func TestBuiltin(t *testing.T) {
 		WorklistMaxMatches:      {Ordinary, "500", false},
 		WorklistCharset:         {Ordinary, "ISO_IR 192", false},
 		MPPSKeep:                {Ordinary, "30d", false},
+		PreparedExpire:          {Ordinary, "180d", false},
+		PreparedMaxWaiting:      {Ordinary, "10000", false},
 		RejectionMaxTargets:     {Ordinary, "10000", false},
 		Deface:                  {SetByInstallation, "off", false},
 		DefaceMaskedPictures:    {SetByInstallation, "false", false},

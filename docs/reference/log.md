@@ -239,7 +239,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 625 events.
+Every line the server can write, by message, with its level and the package that writes it. 626 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -786,6 +786,7 @@ Every line the server can write, by message, with its level and the package that
 | `tenant work: a tenant's background work could not start; tried again shortly` | warn | `internal/servecmd` |
 | `tenant work: the quarantine watch could not be made` | warn | `internal/servecmd` |
 | `tenant work: the quota watch could not be made` | warn | `internal/servecmd` |
+| `tenant work: the sweep of prepared patients and studies failed` | warn | `internal/servecmd` |
 | `tenant work: the tenant's database keeps no events or no counts; its quota is not watched` | warn | `internal/servecmd` |
 | `tenant work: the tenant's database keeps no events; its quarantine is not watched` | warn | `internal/servecmd` |
 | `tenant work: the tenant's database keeps no events; the replicas' lag is not watched` | warn | `internal/servecmd` |

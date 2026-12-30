@@ -10,13 +10,13 @@ import (
 )
 
 // undoTraceOrder takes away what the schemas from the one that keeps the
-// order of the traces' writes on added: the record of the instances ever
-// corrected, a reception's counts of the files
+// order of the traces' writes on added: the prepared patients and studies,
+// the record of the instances ever corrected, a reception's counts of the files
 // joined to their archived study, the time a transfer began to wait,
 // the indexes of the rows archived as received, the columns of a rejection
 // caller's certificate, then the trigger and its function, then the order's
 // columns, whose defaults name the sequence, then the sequence.
-var undoTraceOrder = []string{`DROP TABLE corrected_instances`,
+var undoTraceOrder = []string{`DROP TABLE prepared_studies`, `DROP TABLE prepared_patients`, `DROP TABLE corrected_instances`,
 	`ALTER TABLE receptions DROP COLUMN files_joined, DROP COLUMN uids_kept`,
 	`ALTER TABLE transfer_jobs DROP COLUMN waiting_since`,
 	`DROP INDEX series_by_as_received`, `DROP INDEX studies_by_as_received`,
