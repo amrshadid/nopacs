@@ -4,6 +4,29 @@ All notable changes to nopacs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- On the screens (`nopacs` typed alone), a key is extended until a date;
+  revoking a key can also revoke the keys renewed from it; a receiver's quiet
+  period, longest open time and largest file are changed on its form; and an
+  administrator of the installation releases a file held because its face could
+  not be removed, keeping the face, with a reason. Each was possible on the
+  command line only.
+- The `/` bar on the screens finds the actions of the screen it is opened on,
+  and places by other words for them, such as `create tenant` or `new key`.
+
+### Fixed
+
+- On the screens, a choice shows every option while it is selected. On a
+  narrow terminal the last ones, such as "never" for a new key's expiry, were
+  cut off with nothing to say they were there.
+- On the screens, enter on an action below the end of a short terminal first
+  brings it into view. It did an action that could not be seen.
+- The commands the screens and their help show are commands `nopacs` takes.
+  Some named a flag or a command that does not exist.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added

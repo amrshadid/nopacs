@@ -533,7 +533,8 @@ func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, a
 			prefix = "> "
 		}
 		avail := c.w - 2 - labelW - 2
-		var text, options string
+		var text string
+		var more []string // the lines under the field's own: the rest of its choices
 		if fld.lines > 0 {
 			rows, x, y := fld.in.renderLines(avail, fld.lines)
 			if i == f.focus {
@@ -551,7 +552,7 @@ func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, a
 		} else if fld.multi {
 			text = trunc(clean(fld.chosenText()), max(avail, 1))
 			if i == f.focus {
-				options = f.multiOptions(fld, avail)
+				more = f.multiOptions(fld, avail)
 			}
 		} else if len(fld.choices) > 0 {
 			parts := make([]string, len(fld.choices))
@@ -565,7 +566,12 @@ func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, a
 					parts[j] = " " + ch + " "
 				}
 			}
-			text = choiceLine(parts, fld.sel, avail)
+			if i == f.focus {
+				rows := choiceRows(parts, fld.sel, avail)
+				text, more = rows[0], rows[1:]
+			} else {
+				text = choiceLine(parts, fld.sel, avail)
+			}
 		} else {
 			shown := fld.in
 			if fld.hidden || (fld.keyID && strings.HasPrefix(strings.TrimSpace(shown.value()), "nopacs_")) {
@@ -587,8 +593,8 @@ func (f formScreen) layoutWith(c *ctx, allHints bool) (lines []string, cx, cy, a
 			at = len(lines)
 		}
 		lines = append(lines, prefix+label+"  "+text)
-		if options != "" {
-			lines = append(lines, "  "+padRight("", labelW)+"  "+options)
+		for _, l := range more {
+			lines = append(lines, "  "+padRight("", labelW)+"  "+l)
 		}
 		lines = append(lines, f.hintLines(c, fld, i == f.focus, allHints, labelW, avail)...)
 	}
@@ -648,9 +654,9 @@ func (f formScreen) statusLines(c *ctx) []string {
 }
 
 // multiOptions draws the choices of a multi-select field that has the focus:
-// each with its mark, the one under the cursor between arrows, cut to the
-// width so the cursor is always in sight.
-func (f formScreen) multiOptions(fld formField, avail int) string {
+// each with its mark and an arrow at the one under the cursor, over as many
+// lines as they need (choiceRows).
+func (f formScreen) multiOptions(fld formField, avail int) []string {
 	parts := make([]string, len(fld.choices))
 	for j, ch := range fld.choices {
 		if j < len(fld.labels) && fld.labels[j] != "" {
@@ -666,7 +672,7 @@ func (f formScreen) multiOptions(fld formField, avail int) string {
 			parts[j] = " " + mark + clean(ch)
 		}
 	}
-	return choiceLine(parts, fld.sel, avail)
+	return choiceRows(parts, fld.sel, avail)
 }
 
 // view draws the form.

@@ -175,6 +175,8 @@ func TestMoveWalksWholeFlowFromAttachToTheConfirmedSwitch(t *testing.T) {
 		r.expect("2 series being copied", "Wait until the replica is in step")
 		r.fake.SetReplicaLag("t000", &v1.ReplicaStatus{Replica: "spare", SeriesInStep: 7})
 		r.key("n")
+		// On a short terminal the next step was scrolled to: its words are above.
+		r.key("home")
 		r.expect("Preview the switch", "every series of main in step")
 
 		// Step 4: the preview changes nothing.

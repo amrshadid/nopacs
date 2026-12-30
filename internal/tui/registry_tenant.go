@@ -35,7 +35,7 @@ func tenantPlaces() []Place {
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
 				return newGrantList(c, grantFilter{scope: tenantScope(a.tenant)})
 			}},
-		{ID: "tenant/grants/set", Parent: "tenant/grants", Words: "set a role", Title: "Set a role on tenant {tenant}", Command: "nopacs grant set",
+		{ID: "tenant/grants/set", Parent: "tenant/grants", Words: "set a role", also: "add grant", Title: "Set a role on tenant {tenant}", Command: "nopacs grant set",
 			Topic: string(topicGrants), need: adminNeed, jump: true, Undo: "nopacs grant set KEY ROLE --tenant TENANT with the role it had, or nopacs grant unset KEY --tenant TENANT",
 			Methods: []string{"AccessService.SetGrant", "AccessService.ListKeys"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {

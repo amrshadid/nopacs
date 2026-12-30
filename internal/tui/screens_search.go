@@ -47,7 +47,7 @@ func newSearchForm(c *ctx, tenant string, cur searchParams, facet string) screen
 		intro: []string{
 			"A condition on the header values of archived files, as a receiver's rules are written, such as Modality in (\"MR\", \"CT\") and SeriesDescription contains \"t1\".",
 			"Empty lists every row of the level. A condition no index serves is refused, naming the attribute to index.",
-			"Instance lists single files, each with its own number, SOP class and image type; it needs the instance rows built (tab, then backfill, on the attributes list), and a condition at that level may reach the file's series, study and patient with has.",
+			"Instance lists single files, each with its own number, SOP class and image type; it needs the instance rows built (tab, then backfill, on the attributes list), and a condition at that level may ask about the file's series, study and patient with has, such as has series (Modality == \"MR\").",
 			orderIntro(cur.order),
 		},
 		fields: []formField{
@@ -87,7 +87,7 @@ func newSearchForm(c *ctx, tenant string, cur searchParams, facet string) screen
 // takes the order set on the search screen and sends it unchanged.
 func orderIntro(order []*v1.SearchOrder) string {
 	if len(order) == 0 {
-		return "Rows come in the order they were archived; the search screen's a key picks fields to sort by."
+		return "Rows come in the order they were archived; to sort them, press a on the results or the search screen and pick fields."
 	}
 	return "Sorted by " + clean(orderWords(order)) + "; the search screen's a and d keys change it."
 }

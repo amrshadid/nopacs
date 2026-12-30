@@ -33,6 +33,9 @@ func newStudyLinkList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l := newList(c, topicStudyLinks, "Study links of "+clean(tenant),
 		[]column{{"ID", 8, 26}, {"STATUS", 6, 8}, {"STUDY", 8, 40}, {"ENDS", 8, 10}, {"MADE BY", 8, 22}, {"DESCRIPTION", 8, 50}},
 		"no study link; a: make one, once study-link.enabled is true in the tenant's settings")
+	if !studyLinksOffered(c) {
+		l.empty = "no study link; a link belongs to the key that makes it, so connect with a key to make one (Home, Contexts)"
+	}
 	l.crumbText = "study links"
 	l.cmd = "nopacs study link list " + clean(tenant) + " --ended"
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return studyLinksPage(c, l.id, l.gen, token, tenant) }

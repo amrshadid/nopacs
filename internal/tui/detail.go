@@ -125,6 +125,12 @@ func (d detailScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 			d.scroll, d.sel, d.follow = d.shownFrom(c), acrossGroups(acts, d.sel, name == "right"), true
 			return d, nil
 		case "enter":
+			if d.actionBelow(c) {
+				// The selected action is past the foot of a small screen: it is
+				// brought into view first, so enter never does what is not seen.
+				d.scroll, d.follow = d.shownFrom(c), true
+				return d, nil
+			}
 			return d, acts[min(d.sel, len(acts)-1)].do(c, d, d.ref)
 		}
 	}
@@ -194,6 +200,16 @@ func (d detailScreen) shownFrom(c *ctx) int {
 	return max(from, 0)
 }
 
+// actionBelow says whether the selected action is out of sight under the foot
+// of the screen.
+func (d detailScreen) actionBelow(c *ctx) bool {
+	if len(d.actions) == 0 {
+		return false
+	}
+	lines := d.lines(c)
+	return selectedAt(lines) >= d.shownFrom(c)+c.bodyHeight()
+}
+
 // maxScroll is how far the lines can scroll.
 func (d detailScreen) maxScroll(c *ctx) int {
 	return max(len(d.lines(c))-c.bodyHeight(), 0)
@@ -208,7 +224,11 @@ func (d detailScreen) view(c *ctx) []string {
 		lines = append([]string{c.st.faint("refreshing")}, lines...)
 	}
 	from := min(d.shownFrom(c), max(len(lines)-1, 0))
-	return lines[from:]
+	lines = lines[from:]
+	if h := c.bodyHeight(); h > 1 && len(lines) > h && d.actionBelow(c) {
+		lines = append(append([]string{}, lines[:h-1]...), c.st.faint(trunc("more below: enter, down or pgdown shows what you can do here", c.w)))
+	}
+	return lines
 }
 
 // title is the heading.
@@ -251,6 +271,18 @@ func (d detailScreen) placeHelp() []placeEntry {
 			g = defaultKeyGroup
 		}
 		out = append(out, placeEntry{a.key, a.help, "enter", g + ": choose it with the arrows"})
+	}
+	return out
+}
+
+// barActions are the screen's actions as the bar offers them: their words, and
+// those of what the screen shows, so "extend key" finds extend on a key's
+// screen. Choosing one does what choosing it in the action list does.
+func (d detailScreen) barActions(c *ctx) []candidate {
+	var out []candidate
+	for _, a := range orderActions(d.actions) {
+		out = append(out, candidate{label: a.help + ": " + d.heading, words: wordsOf(a.help, d.heading), kind: candAction, here: true,
+			run: func() tea.Cmd { return a.do(c, d, d.ref) }})
 	}
 	return out
 }

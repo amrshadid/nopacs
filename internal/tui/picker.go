@@ -179,7 +179,13 @@ type pickNarrowMsg struct {
 
 // title names what is being picked and for which field.
 func (p pickerScreen) title(*ctx) string {
-	return "Pick " + withArticle(p.opts.what) + " for " + strings.ToLower(clean(p.form.fields[p.field].label))
+	label := strings.ToLower(clean(p.form.fields[p.field].label))
+	if strings.HasPrefix(label, strings.ToLower(p.opts.what)) {
+		// The field is named for the thing itself: "station for station" says
+		// nothing more.
+		return "Pick " + withArticle(p.opts.what)
+	}
+	return "Pick " + withArticle(p.opts.what) + " for " + label
 }
 
 // helpTopic is the form's help page.
@@ -451,6 +457,12 @@ func (p pickerScreen) view(c *ctx) []string {
 // countText says how many choices match and, for a list that was cut, that
 // typing narrows it.
 func (p pickerScreen) countText() string {
+	if len(p.items) == 0 && !p.opts.cut && p.opts.narrow == nil {
+		if p.opts.typed != nil {
+			return "nothing to pick from yet: type a value and press enter"
+		}
+		return "nothing to pick from yet; esc goes back"
+	}
 	t := num(int64(len(p.shown))) + " of " + num(int64(len(p.items))) + " shown"
 	switch {
 	case p.opts.always && p.opts.narrow != nil:

@@ -45,6 +45,14 @@ type candidate struct {
 	// here says it is in the tenant open now, which comes first.
 	here bool
 	ref  placeRef
+	// run does an action of the screen on top, in place of going to ref.
+	run func() tea.Cmd
+}
+
+// actor is a screen whose own actions the bar offers by their words, so what
+// stands in its action list is also found by typing it.
+type actor interface {
+	barActions(c *ctx) []candidate
 }
 
 // barState is the bar while it is open: the text typed, the candidates it
@@ -144,7 +152,11 @@ func (m model) candidates(text string) []candidate {
 		return out
 	}
 	here := m.tenantHere()
-	for _, cand := range m.pool(here) {
+	pool := m.pool(here)
+	if a, ok := m.top().(actor); ok {
+		pool = append(a.barActions(c), pool...)
+	}
+	for _, cand := range pool {
 		if matchWords(typed, cand.words) {
 			out = append(out, cand)
 		}
@@ -194,7 +206,7 @@ func (m model) pool(here string) []candidate {
 			if kind == candAction {
 				label = p.Words
 			}
-			out = append(out, candidate{label: label, words: wordsOf(label, p.Words), kind: kind, ref: placeRef{id: p.ID}})
+			out = append(out, candidate{label: label, words: wordsOf(label, p.Words, p.also), kind: kind, ref: placeRef{id: p.ID}})
 			continue
 		}
 		for _, t := range tenants {
@@ -206,15 +218,18 @@ func (m model) pool(here string) []candidate {
 				for _, name := range c.names.of(p.thing, t) {
 					a.name = name
 					label := p.thing + " " + name + " of " + t
-					out = append(out, candidate{label: label, words: wordsOf(label, p.Words), kind: candThing, here: t == here, ref: placeRef{id: p.ID, args: a}})
+					out = append(out, candidate{label: label, words: wordsOf(label, p.Words, p.also), kind: candThing, here: t == here, ref: placeRef{id: p.ID, args: a}})
 				}
 				continue
 			}
 			label := fill(p.Title, a)
 			if kind == candAction {
-				label = p.Words + " to " + t
+				label = p.Words + ": " + t
+				if strings.HasPrefix(p.Words, "add ") {
+					label = p.Words + " to " + t
+				}
 			}
-			out = append(out, candidate{label: label, words: wordsOf(label, p.Words), kind: kind, here: t == here, ref: placeRef{id: p.ID, args: a}})
+			out = append(out, candidate{label: label, words: wordsOf(label, p.Words, p.also), kind: kind, here: t == here, ref: placeRef{id: p.ID, args: a}})
 		}
 	}
 	return out
@@ -227,7 +242,24 @@ func wordsOf(texts ...string) []string {
 	for _, t := range texts {
 		out = append(out, strings.Fields(strings.ToLower(t))...)
 	}
+	for _, same := range sameWords {
+		if slices.ContainsFunc(out, func(w string) bool { return slices.Contains(same, w) }) {
+			for _, w := range same {
+				if !slices.Contains(out, w) {
+					out = append(out, w)
+				}
+			}
+		}
+	}
 	return out
+}
+
+// sameWords are words a person uses for one another: a place whose words hold
+// one is found by each of the others, so "create tenant" finds "new tenant".
+var sameWords = [][]string{
+	{"add", "new", "make", "create"},
+	{"change", "edit", "update"},
+	{"delete", "remove"},
 }
 
 // matchWords says whether each typed word begins a word of the candidate,
@@ -322,6 +354,9 @@ func (m model) barKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m, cmd := m.filterTop(m.bar.oldFilter)
+		if cand.run != nil {
+			return m, tea.Batch(cmd, cand.run())
+		}
 		m, jump := m.jump(cand.ref)
 		return m, tea.Batch(cmd, jump)
 	}
@@ -360,6 +395,11 @@ func (m model) jump(ref placeRef) (model, tea.Cmd) {
 	c.visited(ref)
 	var cmds []tea.Cmd
 	for _, q := range chain(p) {
+		if q.thing != "" && ref.args.name == "" && q.ID != p.ID {
+			// A place under a thing, opened with none named (a query of a node):
+			// its own form asks which.
+			continue
+		}
 		if q.thing != "" {
 			// One thing of a list: the list just opened finds its row and
 			// opens it.
@@ -396,7 +436,7 @@ func (m model) barView() []string {
 		}
 	}
 	if len(m.bar.cands) == 0 {
-		lines = append(lines, c.st.faint(trunc("  nothing matches: type the start of a place or a name", c.w)))
+		lines = append(lines, c.st.faint(trunc("  nothing matches: type the start of a place or a name; to change or delete a thing, open it first", c.w)))
 	}
 	text, _ := m.bar.input.render(c.w - 2)
 	return append(lines, "/ "+text)

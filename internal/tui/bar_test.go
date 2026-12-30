@@ -143,3 +143,23 @@ func TestMatchWordsAndComplete(t *testing.T) {
 		t.Errorf("complete = %q, want the common prefix \"lab1 storage\"", got)
 	}
 }
+
+// TestBarFindsAPlaceByTheWordsPeopleUse guards the other words for a place and
+// a place under a thing opened with none named: its form opens and asks which.
+func TestBarFindsAPlaceByTheWordsPeopleUse(t *testing.T) {
+	r := newRig(t, 110, 40, addLab)
+	for typed, want := range map[string]string{
+		"create tenant": "new tenant", "new key": "make key", "create storage": "add storage to lab1",
+		"switch server": "Contexts", "add grant": "set a role: lab1", "tenant settings": "settings",
+	} {
+		r.send(keyMsg("/"))
+		r.typeText(typed)
+		r.expect(want)
+		r.send(keyMsg("esc"))
+	}
+	// The local operator holds no key a package could belong to.
+	r.send(keyMsg("/"))
+	r.typeText("make package")
+	r.refuse("make package: lab1")
+	r.send(keyMsg("esc"))
+}

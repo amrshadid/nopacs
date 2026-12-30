@@ -101,6 +101,7 @@ var kindPhrases = map[string]string{
 // shrinks.
 var notKindLabels = map[string]string{
 	"keyFlow.details/Date":         "read, and refused when wrong, only while the expiry choice is \"a date\": checking it in place would refuse a stale text under another choice",
+	"newExtendKey/Date":            "read only for \"until a date\", by its own words",
 	"optionFields/Date shift days": "a whole number of days a date is shifted by, a count and not a date",
 }
 

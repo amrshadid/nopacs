@@ -121,3 +121,123 @@ func TestMaskedAdminIsOfferedOnlyWhatTheServerAllows(t *testing.T) {
 		t.Errorf("a masked caller asked for a plain key: %v", &req)
 	}
 }
+
+// TestEveryLengthOfANewKeyIsSeen guards the New key form: with its expiry in
+// focus every length is on the screen, "never" among them, on a wide terminal
+// and on one of 80 columns. The line once showed two of the five and an arrow,
+// so a person could not find how to make a key that never expires.
+func TestEveryLengthOfANewKeyIsSeen(t *testing.T) {
+	for _, w := range []int{80, 110} {
+		r := newRig(t, w, 40, nil)
+		r.key("2", "a")
+		r.expect("3 more ›")
+		r.focus(lblKeyExpires)
+		r.expect("30 days", "90 days", "a year", "a date", "never: it works until it is revoked")
+		r.refuse("more ›")
+		r.pick(lblKeyExpires, "never: it works until it is revoked")
+		r.expect("--no-expiry")
+	}
+}
+
+// TestExtendKeyUntilADate guards the extend form: the command shown follows the
+// choice, a date that is none or is before the present end is refused before
+// any call, and a good one is sent as the day begins.
+func TestExtendKeyUntilADate(t *testing.T) {
+	r := newRig(t, 110, 40, func(f *fakeserver.Server) {
+		f.AddKey(&v1.Key{Id: "k00000000100", Holder: "lab robot", CreateTime: timestamp(-1), ExpireTime: timestamp(24)})
+	})
+	r.key("2", "enter")
+	r.key("x")
+	r.expect("Extend key k00000000100", "$ nopacs key extend k00000000100 --by 30d")
+	r.pick(lblExtendBy, "1 year")
+	r.expect("--by 365d")
+	r.pick(lblExtendBy, "until a date")
+	r.put(lblExtendDate, "soon")
+	r.submit()
+	r.expect("the date is not a date")
+	r.replace(lblExtendDate, "2001-01-01")
+	r.submit()
+	r.expect("choose a later day")
+	if got := r.calls("ExtendKey"); got != 0 {
+		t.Fatalf("%d ExtendKey calls for dates refused", got)
+	}
+	r.replace(lblExtendDate, "2099-01-31")
+	r.expect("$ nopacs key extend k00000000100 --until 2099-01-31")
+	r.submit()
+	var req v1.ExtendKeyRequest
+	lastRequest(t, r, "ExtendKey", &req)
+	if got := req.GetExpireTime().AsTime().In(r.m.c.loc).Format("2006-01-02 15:04"); got != "2099-01-31 00:00" {
+		t.Errorf("the new end sent is %s", got)
+	}
+}
+
+// TestAKeyThatNeverExpiresIsNotExtended guards that the form does not open for
+// a key with no end: the screen says why at once.
+func TestAKeyThatNeverExpiresIsNotExtended(t *testing.T) {
+	r := newRig(t, 110, 40, func(f *fakeserver.Server) {
+		f.AddKey(&v1.Key{Id: "k00000000100", Holder: "lab robot", CreateTime: timestamp(-1)})
+	})
+	r.key("2", "enter")
+	r.key("x")
+	r.expect("never expires, so it has no end to extend")
+	r.refuse("Extend key k00000000100")
+}
+
+// TestBarFindsAScreensActions guards that the bar finds what stands in the
+// action list of the screen on top by its words, and does it; and that making
+// a key is found by the other words a person has for it.
+func TestBarFindsAScreensActions(t *testing.T) {
+	r := newRig(t, 110, 40, func(f *fakeserver.Server) {
+		f.AddKey(&v1.Key{Id: "k00000000100", Holder: "lab robot", CreateTime: timestamp(-1), ExpireTime: timestamp(24)})
+	})
+	r.key("2", "enter")
+	r.key("/")
+	r.typeText("extend key")
+	r.refuse("nothing matches")
+	r.key("enter")
+	r.expect("Extend key k00000000100", "--by 30d")
+	r.key("esc", "/")
+	r.typeText("new token")
+	r.expect("make key")
+}
+
+// TestRevokeAlsoEndsTheKeysMadeFromIt guards the choice a leaked key needs: a
+// key that was renewed offers to revoke its successors, and choosing it
+// revokes each.
+func TestRevokeAlsoEndsTheKeysMadeFromIt(t *testing.T) {
+	r := newRig(t, 110, 40, func(f *fakeserver.Server) {
+		f.AddKey(&v1.Key{Id: "k00000000200", Holder: "lab robot", CreateTime: timestamp(-1)})
+		f.AddKey(&v1.Key{Id: "k00000000100", Holder: "lab robot", CreateTime: timestamp(-2), SuccessorId: "k00000000200"})
+	})
+	r.key("/")
+	r.typeText("keys")
+	r.key("enter")
+	for !strings.Contains(r.screen(), "> k00000000100") {
+		r.key("down")
+	}
+	r.key("enter", "r")
+	r.expect("Revoke key k00000000100", "k00000000200 was made from it")
+	r.pick(lblSuccessors, "and every key made from it")
+	r.expect("--with-successors")
+	r.put("Type the key id", "k00000000100")
+	r.submit()
+	if got := r.calls("RevokeKey"); got != 2 {
+		t.Errorf("%d RevokeKey calls, want one for each key", got)
+	}
+	r.expect("2 keys revoked")
+}
+
+// TestHelpGivesEachLetterOnce guards the notes a help page keeps by letter: a
+// letter written twice gives one action the words of another, as the networks
+// of a key once carried the words of lifting a block.
+func TestHelpGivesEachLetterOnce(t *testing.T) {
+	for topic, page := range helpPages {
+		seen := map[string]bool{}
+		for _, k := range page.keys {
+			if seen[k.key] {
+				t.Errorf("the help of %s explains %q twice", topic, k.key)
+			}
+			seen[k.key] = true
+		}
+	}
+}

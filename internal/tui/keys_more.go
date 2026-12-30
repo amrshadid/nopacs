@@ -53,7 +53,16 @@ func newKeyRules(c *ctx, k *v1.Key) screen {
 		verb:    "save",
 		pop:     1,
 		refusal: true,
-		cmd:     "nopacs key set " + clean(id) + " [--network CIDR]... [--client-cert-sha256 HEX]",
+	}
+	f.cmdOf = func(f formScreen) string {
+		cmd := "nopacs key set " + clean(id)
+		for _, n := range commaList(f.value(0)) {
+			cmd += " --network " + clean(n)
+		}
+		if cert := strings.TrimSpace(f.value(1)); cert != "" {
+			cmd += " --client-cert-sha256 " + clean(cert)
+		}
+		return cmd
 	}
 	cl := c.client
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
@@ -110,7 +119,12 @@ func newReinstateKeys(c *ctx, k *v1.Key) screen {
 		verb:     "reinstate",
 		pop:      1,
 		refusal:  true,
-		cmd:      "nopacs key reinstate " + clean(id) + "   (every suspended key: nopacs key reinstate --all)",
+	}
+	f.cmdOf = func(f formScreen) string {
+		if f.fields[1].sel == 1 {
+			return "nopacs key reinstate --all"
+		}
+		return "nopacs key reinstate " + clean(id)
 	}
 	cl := c.client
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {

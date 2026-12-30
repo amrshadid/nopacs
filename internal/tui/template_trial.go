@@ -47,7 +47,7 @@ type previewData struct {
 func newPreviewFlow(c *ctx, d *templateDraft) tea.Cmd {
 	masked := c.acc.maskedKey()
 	want := choiceWant{profiles: true, acc: c.acc, loc: c.loc}
-	return readThen(c, "Preview on samples", "nopacs profile try "+clean(d.tenant)+" --profile P@N FILE --pixel-template ...", topicTemplates,
+	return readThen(c, "Preview on samples", "nopacs profile try "+clean(d.tenant)+" --profile NAME@VERSION --template-file TEMPLATE FILE", topicTemplates,
 		func(ctx context.Context, cl *client.Client) (any, error) {
 			set, err := readChoices(ctx, cl, d.tenant, want)
 			if err != nil {
@@ -407,8 +407,7 @@ func (s templatePreviewScreen) command(*ctx) string {
 	if s.d.change {
 		verb = "update"
 	}
-	return "nopacs deid template " + verb + " " + clean(s.d.tenant) + " --manufacturer " + argText(s.d.t.GetManufacturer()) + " --model " + argText(s.d.t.GetModel()) +
-		" --rows " + strconv.Itoa(int(s.d.t.GetRows())) + " --columns " + strconv.Itoa(int(s.d.t.GetColumns())) + " " + rectFlags(s.d)
+	return "nopacs deid template " + verb + " " + templateArgs(s.d.tenant, s.d.t) + " " + rectFlags(s.d)
 }
 
 // update applies a message.
@@ -574,7 +573,7 @@ func newHeldWaiting(c *ctx, d *templateDraft, m templateSavedMsg, note string) s
 		more = " or more"
 	}
 	det := detailScreen{base: base{c.newID()}, heading: "Held files of this device", topic: topicQuarantine, crumbText: "held files",
-		cmd: "nopacs quarantine release " + clean(d.tenant) + " --all --cause " + causeNoTemplate + " --device-manufacturer " + argText(d.t.GetManufacturer()) + " --device-model " + argText(d.t.GetModel()),
+		cmd: "nopacs quarantine release " + clean(d.tenant) + " --all --cause " + causeNoTemplate + " --manufacturer " + argText(d.t.GetManufacturer()) + " --model " + argText(d.t.GetModel()),
 		ref: m,
 		panels: func(c *ctx, _ any) []panelSpec {
 			return []panelSpec{rowsPanel(c, "Waiting", []pair{

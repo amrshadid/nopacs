@@ -4,6 +4,7 @@ package tui
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -243,16 +244,39 @@ func createKey(c *ctx, owner int, req *v1.CreateKeyRequest) tea.Cmd {
 	})
 }
 
-// revokeKey ends a key.
-func revokeKey(c *ctx, owner int, id string) tea.Cmd {
+// maxSuccessorChain bounds how many keys made from one another by renewing a
+// revoke follows, far more than a key's life makes.
+const maxSuccessorChain = 1000
+
+// revokeKey ends a key and, with chain, every key made from it by renewing,
+// in turn. A failure further along says how many were revoked before it, so it
+// does not read as if nothing had happened.
+func revokeKey(c *ctx, owner int, id string, chain bool) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "key revoke", func(ctx context.Context) (*v1.RevokeKeyResponse, error) {
-			return cl.Access.RevokeKey(ctx, &v1.RevokeKeyRequest{Id: id})
-		})
-		return answer(res, err, func(r *v1.RevokeKeyResponse) tea.Msg {
-			return actionDoneMsg{note: "key " + output.KeyLabel(r.GetKey()) + " revoked"}
-		})
+		var labels []string
+		seen := map[string]bool{}
+		for next := id; next != "" && !seen[next] && len(seen) < maxSuccessorChain; {
+			seen[next] = true
+			res, err := client.Call(ctx, cl, "key revoke", func(ctx context.Context) (*v1.RevokeKeyResponse, error) {
+				return cl.Access.RevokeKey(ctx, &v1.RevokeKeyRequest{Id: next})
+			})
+			if err != nil && len(labels) > 0 {
+				return actionDoneMsg{note: "revoked " + strings.Join(labels, ", ") + ", but not key " + clean(next) + ": " + refusalLine(err)}
+			}
+			if err != nil {
+				return failMsg{err}
+			}
+			labels = append(labels, output.KeyLabel(res.GetKey()))
+			if !chain {
+				break
+			}
+			next = res.GetKey().GetSuccessorId()
+		}
+		if len(labels) == 1 {
+			return actionDoneMsg{note: "key " + labels[0] + " revoked"}
+		}
+		return actionDoneMsg{note: plural(len(labels), "key") + " revoked: " + strings.Join(labels, ", ")}
 	})
 }
 

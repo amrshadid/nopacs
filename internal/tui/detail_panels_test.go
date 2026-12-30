@@ -339,3 +339,22 @@ func TestSpanWordsSaysLengthsPlainly(t *testing.T) {
 		}
 	}
 }
+
+// TestEnterDoesNothingUnseen guards a detail screen on a terminal too short for
+// its actions: the screen says there is more below, and the first enter brings
+// the selected action into view and does nothing else. It once did an action
+// nobody could see.
+func TestEnterDoesNothingUnseen(t *testing.T) {
+	r := newRig(t, 100, 14, func(f *fakeserver.Server) { addKeys(f, 1) })
+	r.key("2", "enter")
+	r.expect("Key k00000000100", "more below")
+	r.refuse("> grants")
+	before := len(r.m.stack)
+	r.send(keyMsg("enter"))
+	if len(r.m.stack) != before {
+		t.Fatalf("enter opened a screen by an action that was out of sight:\n%s", r.screen())
+	}
+	r.expect("> grants")
+	r.send(keyMsg("enter"))
+	r.expect("Grants of key k00000000100")
+}

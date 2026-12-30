@@ -122,7 +122,13 @@ func newHelp(c *ctx, stack []screen) helpScreen {
 			// words about it, keyed by the letter it has in the code, in place
 			// of the screen's, never joined to them.
 			what := pe.via + ": " + pe.how
-			if note, ok := notes[pe.letter]; ok && !below.editing() {
+			// Two actions of one feature may have the same letter on two of its
+			// screens: the page then names one of them by its words.
+			note, ok := notes[pe.words]
+			if !ok {
+				note, ok = notes[pe.letter]
+			}
+			if ok && !below.editing() {
 				what = note
 			}
 			entries = append(entries, keyHelp{pe.words, what})

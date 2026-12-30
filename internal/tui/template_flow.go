@@ -363,6 +363,21 @@ func newDeviceForm(c *ctx, d *templateDraft) formScreen {
 	return f
 }
 
+// templateArgs are the arguments that name one template on the command line. A
+// template of one station or one SOP class is another template than the one for
+// any, so both are written when they are set.
+func templateArgs(tenant string, t *v1.PixelTemplate) string {
+	out := clean(tenant) + " --manufacturer " + argText(t.GetManufacturer()) + " --model " + argText(t.GetModel()) +
+		" --rows " + strconv.Itoa(int(t.GetRows())) + " --columns " + strconv.Itoa(int(t.GetColumns()))
+	if t.GetStation() != "" {
+		out += " --station " + argText(t.GetStation())
+	}
+	if t.GetSopClass() != "" {
+		out += " --sop-class " + clean(t.GetSopClass())
+	}
+	return out
+}
+
 // argText writes a value as a command line argument.
 func argText(s string) string {
 	if s == "" {

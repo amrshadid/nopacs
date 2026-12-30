@@ -786,7 +786,7 @@ Help: `?` on any screen opens a page about it, with its keys and the commands th
 - **Keys and their expiry.** The key list shows when each key stops as a date and
   as how far off ("in 12 days", "expired 3 days ago"), when it was last used and
   the roles each key holds (the server sends them with the list; `nopacs key list`
-  shows them too); choosing extend gives a key more time as it is (30 days, 90 days or a year, by
+  shows them too); choosing extend gives a key more time as it is (30 days, 90 days, a year or until a date, by
   `nopacs key extend`: its secret does not change); the sort action on the patient
   and study lists steps through the orders the server answers (newest first, by name, and for
   studies by study date); the instance level shows each file's size; renew makes
@@ -803,8 +803,9 @@ Help: `?` on any screen opens a page about it, with its keys and the commands th
   the count first, for every tenant or for one. Each ends on a summary before anything
   is sent, and then on its result.
 - **Making a key** (choose new on the key list) is one guided flow: the holder, the
-  expiry (30 days, 90 days, a year or a date, bounded by the installation's
-  longest key lifetime; a typed date lasts whole days, rounded up), masked or
+  expiry (30 days, 90 days, a year, a date or never, bounded by the installation's
+  longest key lifetime; a typed date lasts whole days, rounded up; never is offered
+  to an administrator of the installation while `key.max-lifetime` is not lowered), masked or
   not, and the roles. A summary shows what will be made before anything is; one
   request makes the key with its grants. The secret is shown once, alone, and
   leaving that screen asks once more.
@@ -821,10 +822,13 @@ Help: `?` on any screen opens a page about it, with its keys and the commands th
 - **The `/` bar and the places.** Every screen is a place with its path, its
   title and its command line. `/` opens a bar on any screen: it filters a list as
   you type, or goes to a place, to a thing already shown, or to an action named
-  by the start of its words; tab completes, and the last places are offered
+  by the start of its words (`create tenant` and `new key` find what is called
+  otherwise on the screens); tab completes, and the last places are offered
   first. Arrows and enter reach everything: on the home screen and a tenant's
   screen the places are an arrow list (up and down choose, left and right move
-  between groups, enter opens), a detail screen lists its actions the same way,
+  between groups, enter opens), a detail screen lists its actions the same way
+  (when they are below the end of a short terminal, a line says so and the first
+  enter shows them),
   and tab opens the menu of a list's actions. Only a few letters work as
   shortcuts, because they mean the same everywhere: `a` add, `e` change, `d`
   remove, `t` test and `u` undo, and space marks. No other letter opens a

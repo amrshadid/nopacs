@@ -29,7 +29,12 @@ const (
 	lblReleaseProf  = "Profile"
 	lblReleaseVers  = "Version"
 	lblReleaseRecv  = "Receiver"
+	lblReleaseFace  = "Face"
 )
+
+// releaseFaceWords are the choices for a file held because its face could not
+// be removed: checked again like any release, or archived with its face.
+var releaseFaceWords = []string{"try to remove it again", "keep it: archive as it came"}
 
 // newReleaseFlow reads the tenant's storages, profile versions and receivers,
 // then opens the release form of a held file.
@@ -75,8 +80,15 @@ func newReleaseForm(c *ctx, tenant string, file *v1.QuarantinedFile, set choiceS
 		pf.hint = "empty: the one its route or receiver names"
 		fields = append(fields, pf, vf)
 	}
-	fields = append(fields, unpicked(pickerField(lblReleaseRecv, "empty: the one it came to ("+orWords(clean(file.GetReceiver()), "removed")+")", "receiver", recvs, ""), ""),
-		formField{label: lblReason, hint: "optional: why it is released, kept with its record"})
+	fields = append(fields, unpicked(pickerField(lblReleaseRecv, "empty: the one it came to ("+orWords(clean(file.GetReceiver()), "removed")+")", "receiver", recvs, ""), ""))
+	why, more := "optional: why it is released, kept with its record", ""
+	// Archiving a face is the choice of who may turn defacing off, an admin of
+	// the installation whose key is not masked; the server refuses any other.
+	if file.GetReason() == v1.QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED && mayMark(c) {
+		fields = append(fields, formField{label: lblReleaseFace, choices: releaseFaceWords, hint: "keeping it archives a person's face; audited, and it needs a reason"})
+		why, more = "why it is released, kept with its record; required to keep the face", " [--undefaced]"
+	}
+	fields = append(fields, formField{label: lblReason, hint: why})
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Release " + clean(id),
@@ -88,11 +100,15 @@ func newReleaseForm(c *ctx, tenant string, file *v1.QuarantinedFile, set choiceS
 		verb:    "release",
 		pop:     2,
 		refusal: true,
-		cmd:     "nopacs quarantine release " + clean(tenant) + " " + clean(id) + " [--storage S] [--profile P@N] [--receiver R] [--reason TEXT]",
+		cmd:     "nopacs quarantine release " + clean(tenant) + " " + clean(id) + " [--storage S] [--profile P@N] [--receiver R]" + more + " [--reason TEXT]",
 		topic:   topicQuarantine,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		req := &v1.ReleaseQuarantinedFileRequest{Tenant: tenant, Id: id, Reason: f.valueOf(lblReason), Storage: f.valueOf(lblReleaseStore)}
+		req := &v1.ReleaseQuarantinedFileRequest{Tenant: tenant, Id: id, Reason: f.valueOf(lblReason), Storage: f.valueOf(lblReleaseStore),
+			ReleaseUndefaced: f.index(lblReleaseFace) >= 0 && f.valueOf(lblReleaseFace) == releaseFaceWords[1]}
+		if req.GetReleaseUndefaced() && req.GetReason() == "" {
+			return nil, fault.New(fault.Invalid, "say why the file is archived with its face")
+		}
 		if f.valueOf(lblReleaseProf) != "" {
 			ref, err := versionOf(f, lblReleaseProf, lblReleaseVers)
 			if err != nil {
