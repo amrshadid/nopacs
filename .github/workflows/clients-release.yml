@@ -3,8 +3,9 @@ name: Client packages
 # The Python client on PyPI and the TypeScript client on npm, both named
 # nopacs, at the version of a release that is already out.
 #
-# Started by hand on the release's tag (gh workflow run clients-release.yml
-# --ref v<VERSION>), after the release: the packages are built from the tag's
+# Started by the release once what it published was checked (release.yml), or
+# by hand on the release's tag (gh workflow run clients-release.yml --ref
+# v<VERSION>): the packages are built from the tag's
 # commit, tried on a clean machine against that commit's server, then
 # published once the environment "pypi" or "npm" is approved. The registries
 # know this workflow by its name and environment (trusted publishing), so no
@@ -194,7 +195,7 @@ jobs:
     name: Install the published packages and use them
     needs: [build, pypi, npm]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -218,7 +219,27 @@ jobs:
           done
           chmod +x programs/*
 
-      # A registry may take some minutes to serve a new version everywhere.
+      # npm once took longer than five minutes to serve a version it had
+      # accepted, and this job was red with nothing wrong. So each registry is
+      # asked for the version first, for half an hour at most.
+      - name: Wait until the registries serve them
+        env:
+          PYTHON_VERSION: ${{ needs.build.outputs.python }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          served() { curl -fsS --max-time 20 -o /dev/null "$1" 2> /dev/null; }
+          for url in "https://pypi.org/pypi/nopacs/$PYTHON_VERSION/json" "https://registry.npmjs.org/nopacs/$VERSION"; do
+            until served "$url"; do
+              if [ "$SECONDS" -gt 1800 ]; then
+                echo "::error::$url is not served half an hour after the upload"
+                exit 1
+              fi
+              sleep 20
+            done
+            echo "$url is served after $SECONDS s"
+          done
+
+      # Every mirror of a registry may still not have it.
       - name: Install and use them
         run: |
           for try in 1 2 3 4 5; do

@@ -1,0 +1,160 @@
+name: Published release
+
+# What a person gets, not what a run built: the programs of a release that is
+# out, downloaded, held against their checksums and used on each system, and
+# its image pulled from each registry and taken through the container recipe,
+# from nothing to one study sent by a DICOM sender and read back.
+#
+# The release calls it once it has published (release.yml), and starts the
+# client packages only when it passed: a version on PyPI or npm cannot be
+# taken back. On a pull request that changes this check, or what it runs, it
+# checks the newest stable release, so the check itself is tried before a
+# release depends on it.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The release's version, without the v.
+        type: string
+        required: true
+      dockerhub:
+        description: Whether the image went to Docker Hub too.
+        type: boolean
+        required: true
+  pull_request:
+    paths:
+      - '.github/workflows/release-check.yml'
+      - 'scripts/check/released-programs.py'
+      - 'scripts/check/install-container.sh'
+      - 'scripts/check/install-readback.py'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  which:
+    name: Which release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      commit: ${{ steps.v.outputs.commit }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Its version and commit
+        id: v
+        env:
+          GIVEN: ${{ inputs.version }}
+        run: |
+          # Made by this run, a release's tag may be newer than the checkout.
+          git fetch --quiet --tags origin
+          version=${GIVEN:-$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 | cut -c2-)}
+          commit=$(git rev-parse "v$version^{commit}")
+          { echo "version=$version"; echo "commit=$commit"; } >> "$GITHUB_OUTPUT"
+          echo "Checked: v$version, commit $commit" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # One Mac, the kind GitHub has always had a machine of: a release that is
+  # out must not wait for one, or turn red, over a machine that never comes.
+  programs:
+    name: The programs on ${{ matrix.runner }}
+    needs: which
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-15-intel]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Download, compare and use them
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.which.outputs.version }}
+          COMMIT: ${{ needs.which.outputs.commit }}
+        run: python scripts/check/released-programs.py "$VERSION" "$COMMIT"
+
+  image:
+    name: The image from ${{ matrix.registry }}
+    needs: which
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - registry: ghcr.io
+            image: ghcr.io/amrshadid/nopacs
+          - registry: docker.io
+            image: docker.io/shadidamr/nopacs
+    env:
+      # A pull request gives no answer; the releases it checks are on both.
+      WANTED: ${{ matrix.registry == 'ghcr.io' || github.event_name == 'pull_request' || inputs.dockerhub }}
+    steps:
+      - name: Check out
+        if: env.WANTED == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The public test files
+        if: env.WANTED == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: pydicom/pydicom
+          ref: 20aa4b73aef76bffb6fbc46a8827588dfa9bb89d # v3.0.2
+          path: .pydicom
+          persist-credentials: false
+
+      - name: Python tools
+        if: env.WANTED == 'true'
+        id: python
+        uses: ./.github/actions/python-tools
+        with:
+          requirements: scripts/requirements/prove-reception.txt
+
+      - name: Tools
+        if: env.WANTED == 'true'
+        run: bash scripts/tools/apt-install.sh dcmtk jq
+
+      - name: Pull it
+        if: env.WANTED == 'true'
+        env:
+          IMAGE: ${{ matrix.image }}:${{ needs.which.outputs.version }}
+          VERSION: ${{ needs.which.outputs.version }}
+          COMMIT: ${{ needs.which.outputs.commit }}
+        run: |
+          for try in 1 2 3; do docker pull --quiet "$IMAGE" && break; [ "$try" = 3 ] && exit 1; sleep 20; done
+          said=$(docker run --rm "$IMAGE" version)
+          echo "$said"
+          case "$said" in
+            *" v$VERSION "*"${COMMIT:0:12}"*) ;;
+            *) echo "::error::$IMAGE is not v$VERSION of ${COMMIT:0:12}"; exit 1 ;;
+          esac
+
+      - name: From nothing to one study sent and read back
+        if: env.WANTED == 'true'
+        env:
+          IMAGE: ${{ matrix.image }}:${{ needs.which.outputs.version }}
+          CORPUS: ${{ github.workspace }}/.pydicom/src/pydicom/data/test_files
+          PYTHON: ${{ steps.python.outputs.python }}
+          STORESCU: /usr/bin/storescu
+        run: bash scripts/check/install-container.sh

@@ -304,6 +304,7 @@ jobs:
     outputs:
       go: ${{ steps.go.outputs.version }}
       digest: ${{ steps.build.outputs.digest }}
+      dockerhub: ${{ steps.registries.outputs.dockerhub }}
     permissions:
       contents: read
       packages: write
@@ -658,3 +659,32 @@ jobs:
               echo "$image:$name is $DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
             done
           done
+
+  # What was published, downloaded and used as a person would.
+  check:
+    name: Check what was published
+    needs: [decide, image, publish]
+    uses: ./.github/workflows/release-check.yml
+    with:
+      version: ${{ needs.decide.outputs.version }}
+      dockerhub: ${{ needs.image.outputs.dockerhub == 'true' }}
+
+  # The Python and npm packages, a workflow of their own because PyPI and npm
+  # know it by its file's name. It runs on the release's tag and publishes only
+  # once its environments "pypi" and "npm" are approved. Not started when the
+  # check above failed: a published version cannot be taken back.
+  packages:
+    name: Start the client packages
+    needs: [decide, publish, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start them on the release's tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.decide.outputs.version }}
+        run: |
+          gh workflow run clients-release.yml --repo "$GITHUB_REPOSITORY" --ref "v$VERSION"
+          echo "The client packages are started; approve them under Actions, \"Client packages\"." | tee -a "$GITHUB_STEP_SUMMARY"

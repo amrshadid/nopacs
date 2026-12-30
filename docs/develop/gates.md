@@ -155,7 +155,7 @@ prints for each part into that file.
 A failure that only the full run finds shows on `develop` the next night, where it is fixed
 before other work. The release workflow publishes a merge only when `Release gate`
 and the release proof's last job, `The report`, passed on its pull request and
-the merge holds the same files, whatever the branch rules let through. `make test-postgres` and `make test-s3` run the
+the merge holds the same files, whatever the branch rules let through. Once a release is out, `release-check.yml` downloads its programs on each system and pulls its image from each registry, compares and uses them, and only then are the client packages started, which wait for an approval. `make test-postgres` and `make test-s3` run the
 database drivers, the S3 driver and the reception end to end against those
 services, and fail if the service they need is missing. Without one, the
 tests that need it skip and say so in the log.
