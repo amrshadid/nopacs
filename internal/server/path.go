@@ -442,6 +442,10 @@ func (s *Server) finish(ctx context.Context, x exchange, call *Call, start time.
 		attrs = append(attrs, slog.String("caller", "local:"+p.LocalUser()))
 	case p.KeyID() != "":
 		attrs = append(attrs, slog.String("caller", "key:"+p.KeyID()))
+	default:
+		if who := acceptedCaller(call.Credential); who != "" {
+			attrs = append(attrs, slog.String("caller", who))
+		}
 	}
 	level := slog.LevelInfo
 	if err != nil {
@@ -462,6 +466,22 @@ func (s *Server) finish(ctx context.Context, x exchange, call *Call, start time.
 		}
 	}
 	s.log.LogAttrs(ctx, level, "request", attrs...)
+}
+
+// acceptedCaller names, for a log line, the caller of a request that has no
+// Decision, a refused one: the caller whose credential the front step
+// accepted, so a key that is refused again and again is found in the log. A
+// request by a link names the key that made the link, as a served one does.
+// It is empty for a credential that was not accepted: a wrong secret beside a
+// real key's id must not blame that key's holder.
+func acceptedCaller(c access.Credential) string {
+	if user, ok := c.LocalUser(); ok {
+		return "local:" + user
+	}
+	if id := c.KeyID(); id != "" {
+		return "key:" + id
+	}
+	return ""
 }
 
 // kindOf names an error's kind for the log line: the fault kind, or the API

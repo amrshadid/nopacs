@@ -242,6 +242,9 @@ type pathMark struct {
 	// that the request is one deliberately not audited, so the front step
 	// writes none of its own.
 	audited atomic.Bool
+	// caller is the credential the front step accepted, for the log line of
+	// an answer given before the request path ran; nil until then.
+	caller atomic.Pointer[access.Credential]
 }
 
 // markAudited records, for the front step, that the request's audit entry
@@ -304,6 +307,11 @@ func (s *Server) logTransport(r *http.Request, sw *statusWriter, mark *pathMark,
 	}
 	if _, local := localFrom(r.Context()); !local {
 		attrs = append(attrs, slog.String("remote", r.RemoteAddr))
+	}
+	if c := mark.caller.Load(); c != nil {
+		if who := acceptedCaller(*c); who != "" {
+			attrs = append(attrs, slog.String("caller", who))
+		}
 	}
 	s.log.LogAttrs(r.Context(), slog.LevelInfo, "request", attrs...)
 }
