@@ -530,12 +530,16 @@ func testImportUnitsShared(e *ienv, other EventStore) {
 			defer wg.Done()
 			for k := range n {
 				f := importFile(r, 100+i, 1000*(i+1)+k, ws[folder], folder+"/f"+string(rune('a'+k)))
-				if _, err := stores[i].AddReceivedFiles(e.ctx, []tenant.ReceivedFile{f}, at(12), nil); err != nil {
+				if err := whileBusy(func() error {
+					_, err := stores[i].AddReceivedFiles(e.ctx, []tenant.ReceivedFile{f}, at(12), nil)
+					return err
+				}); err != nil {
 					errs[i] = err
 					return
 				}
-				if _, err := stores[i].RecordImportSkip(e.ctx, tenant.ImportSkip{Fence: ws[folder].Fence(),
-					Path: folder + "/f" + string(rune('a'+k)) + "x", Code: tenant.SkipNotPart10, Now: at(12)}); err != nil {
+				skip := tenant.ImportSkip{Fence: ws[folder].Fence(),
+					Path: folder + "/f" + string(rune('a'+k)) + "x", Code: tenant.SkipNotPart10, Now: at(12)}
+				if err := whileBusy(func() error { _, err := stores[i].RecordImportSkip(e.ctx, skip); return err }); err != nil {
 					errs[i] = err
 					return
 				}

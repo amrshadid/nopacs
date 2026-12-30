@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -163,5 +164,24 @@ func testTenantsApart(e *env) {
 	e.wantKind("another tenant's ListAudit with this tenant's cursor", err, fault.Invalid)
 	if _, _, err := e.s.ListAudit(e.ctx, master.AuditFilter{}, master.Page{Limit: 1, Cursor: auditCursor}); err != nil {
 		e.Errorf("the tenant refuses its own cursor: %v", err)
+	}
+}
+
+// busyBound is how long whileBusy goes on asking.
+const busyBound = 2 * time.Minute
+
+// whileBusy calls write until it answers anything but Unavailable, for the
+// cases in which two instances on one database write without a pause. On
+// SQLite one of them may wait for as long as the other keeps writing and then
+// be told the database is busy, with nothing written: an answer the contract
+// allows and a worker tries again, which a slow disk brings out. What these
+// cases guard, that nothing is counted twice or lost, holds across the tries:
+// a write that had happened after all would show in the counts.
+func whileBusy(write func() error) error {
+	for deadline := time.Now().Add(busyBound); ; time.Sleep(10 * time.Millisecond) {
+		err := write()
+		if fault.KindOf(err) != fault.Unavailable || time.Now().After(deadline) {
+			return err
+		}
 	}
 }

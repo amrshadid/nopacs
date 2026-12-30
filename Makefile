@@ -103,7 +103,7 @@ VERSION ?=
 LDFLAGS := -s -w $(if $(VERSION),-X $(MODULE)/internal/version.Version=$(VERSION))
 
 .DEFAULT_GOAL := check
-.PHONY: check check-comments fmt vet lint vuln test test-scale bench-events build size check-seal fuzz check-fuzz-list
+.PHONY: check check-comments fmt vet lint vuln test test-memory test-scale bench-events build size check-seal fuzz check-fuzz-list
 
 check: check-comments fmt vet lint vuln test build size
 
@@ -271,6 +271,9 @@ test:
 # (NOPACS_TEST_ALL_SEEDS). Without the race detector, which these tests
 # skip: under it they measured the detector. -v so their numbers are in
 # the log.
+test-memory:
+	NOPACS_TEST_SCALE=1 $(GO) test -count=1 -v -timeout 10m -run '^(TestScaleLargeFileInBoundedMemory|TestScaleManyFilesKeepTheHeapFlat)$$' ./internal/receive
+
 test-scale:
 	NOPACS_TEST_SCALE=1 $(GO) test -count=1 -v -run '^TestScaleThousandTenants$$' ./internal/registry
 	NOPACS_TEST_SCALE=1 NOPACS_TEST_ALL_SEEDS=1 $(GO) test -count=1 -v -timeout 30m -run '^(TestScale|TestPipelineModelAllSeeds$$)' ./internal/driver/sqlite
@@ -573,14 +576,21 @@ check-install-systemd:
 # (http://KEY:SECRET@HOST:PORT/BUCKET, such as a test server of s3-up) adds
 # an S3 storage. Needs dcmtk, curl, shasum and the tag in this
 # clone.
-# The newest stable release before this one, the version most sites run.
-UPGRADE_FROM ?= v1.0.0
-.PHONY: check-upgrade check-upgrade-first
+# UPGRADE_FROM is the newest stable release below VERSION, the version most
+# sites run, read from this clone's tags: written here by hand, it stayed at
+# v1.0.0 when v1.1.0 was out.
+UPGRADE_FROM ?= $(shell git tag -l 'v*' | $(PYTHON) scripts/check/release-gate.py before "$$(cat VERSION)")
+.PHONY: check-upgrade check-upgrade-stable check-upgrade-first
 check-upgrade:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-upgrade: no interpreter $(PYTHON)" >&2; exit 1; }
 	"$(PYTHON)" scripts/check/upgrade.py --go "$(GO)" --dcmtk "$(DCMTK)" --tag "$(UPGRADE_FROM)" \
 		$(if $(PROVE_POSTGRES),--postgres "$(PROVE_POSTGRES)" --psql "$(PROVE_PSQL)") \
 		$(if $(UPGRADE_S3),--s3 "$(UPGRADE_S3)")
+
+# The same upgrade from the first stable release, skipping those between.
+UPGRADE_STABLE ?= v1.0.0
+check-upgrade-stable:
+	@$(MAKE) --no-print-directory check-upgrade UPGRADE_FROM="$(UPGRADE_STABLE)"
 
 # The same upgrade from the first published version, which a site may still
 # run: its schema is older than the latest one's, so it takes more migrations.

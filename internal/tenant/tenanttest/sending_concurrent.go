@@ -14,7 +14,8 @@ import (
 // writers (Postgres); on SQLite's one writer they pass by serialization.
 
 // workAtOnce works each unit on its own goroutine, each through its store,
-// recording every instance in a write of its own, and returns the errors.
+// recording every instance in a write of its own, and returns the errors. A
+// store that is busy with another instance's writes is asked again.
 func (e *senv) workAtOnce(units []tenant.Work, stores []tenant.Pipeline, now time.Time) []error {
 	errs := make([]error, len(units))
 	var wg sync.WaitGroup
@@ -25,7 +26,7 @@ func (e *senv) workAtOnce(units []tenant.Work, stores []tenant.Pipeline, now tim
 			defer wg.Done()
 			<-begin
 			s := stores[i%len(stores)]
-			if _, err := s.StartJobUnit(e.ctx, w.Fence(), now); err != nil {
+			if err := whileBusy(func() error { _, err := s.StartJobUnit(e.ctx, w.Fence(), now); return err }); err != nil {
 				errs[i] = err
 				return
 			}
@@ -37,14 +38,17 @@ func (e *senv) workAtOnce(units []tenant.Work, stores []tenant.Pipeline, now tim
 			cursor := ""
 			for k := range ins {
 				p := progress(w, cursor, ins[k:k+1], k, allSent, now)
-				if _, err := s.RecordJobProgress(e.ctx, p); err != nil {
+				if err := whileBusy(func() error { _, err := s.RecordJobProgress(e.ctx, p); return err }); err != nil {
 					errs[i] = err
 					return
 				}
 				cursor = p.To
 			}
-			_, errs[i] = s.EndJobSeries(e.ctx, tenant.JobProgress{Fence: w.Fence(), From: cursor, To: cursor,
-				FailuresKept: tenant.DefaultFailuresKept, Now: now})
+			errs[i] = whileBusy(func() error {
+				_, err := s.EndJobSeries(e.ctx, tenant.JobProgress{Fence: w.Fence(), From: cursor, To: cursor,
+					FailuresKept: tenant.DefaultFailuresKept, Now: now})
+				return err
+			})
 		}()
 	}
 	close(begin)
