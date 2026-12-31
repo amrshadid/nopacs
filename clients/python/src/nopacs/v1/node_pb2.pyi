@@ -340,7 +340,7 @@ class QueryResponse(_message.Message):
     def __init__(self, matches: _Optional[_Iterable[_Union[QueryMatch, _Mapping]]] = ..., last: _Optional[bool] = ..., total: _Optional[int] = ..., truncated: _Optional[bool] = ..., keys_not_supported: _Optional[bool] = ...) -> None: ...
 
 class RetrieveRequest(_message.Message):
-    __slots__ = ("tenant", "node", "study_instance_uids", "condition", "verify_instances", "reason", "idempotency_key")
+    __slots__ = ("tenant", "node", "study_instance_uids", "condition", "verify_instances", "reason", "idempotency_key", "labels")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     NODE_FIELD_NUMBER: _ClassVar[int]
     STUDY_INSTANCE_UIDS_FIELD_NUMBER: _ClassVar[int]
@@ -348,6 +348,7 @@ class RetrieveRequest(_message.Message):
     VERIFY_INSTANCES_FIELD_NUMBER: _ClassVar[int]
     REASON_FIELD_NUMBER: _ClassVar[int]
     IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
+    LABELS_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     node: str
     study_instance_uids: _containers.RepeatedScalarFieldContainer[str]
@@ -355,12 +356,25 @@ class RetrieveRequest(_message.Message):
     verify_instances: bool
     reason: str
     idempotency_key: str
-    def __init__(self, tenant: _Optional[str] = ..., node: _Optional[str] = ..., study_instance_uids: _Optional[_Iterable[str]] = ..., condition: _Optional[str] = ..., verify_instances: _Optional[bool] = ..., reason: _Optional[str] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
+    labels: _containers.RepeatedCompositeFieldContainer[StudyLabels]
+    def __init__(self, tenant: _Optional[str] = ..., node: _Optional[str] = ..., study_instance_uids: _Optional[_Iterable[str]] = ..., condition: _Optional[str] = ..., verify_instances: _Optional[bool] = ..., reason: _Optional[str] = ..., idempotency_key: _Optional[str] = ..., labels: _Optional[_Iterable[_Union[StudyLabels, _Mapping]]] = ...) -> None: ...
+
+class StudyLabels(_message.Message):
+    __slots__ = ("study_instance_uid", "patient_label", "study_label")
+    STUDY_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    study_instance_uid: str
+    patient_label: str
+    study_label: str
+    def __init__(self, study_instance_uid: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ...) -> None: ...
 
 class RetrieveResponse(_message.Message):
-    __slots__ = ("job", "studies")
+    __slots__ = ("job", "studies", "labeled")
     JOB_FIELD_NUMBER: _ClassVar[int]
     STUDIES_FIELD_NUMBER: _ClassVar[int]
+    LABELED_FIELD_NUMBER: _ClassVar[int]
     job: _job_pb2.Job
     studies: int
-    def __init__(self, job: _Optional[_Union[_job_pb2.Job, _Mapping]] = ..., studies: _Optional[int] = ...) -> None: ...
+    labeled: int
+    def __init__(self, job: _Optional[_Union[_job_pb2.Job, _Mapping]] = ..., studies: _Optional[int] = ..., labeled: _Optional[int] = ...) -> None: ...

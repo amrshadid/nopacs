@@ -300,17 +300,33 @@ type NodeServiceClient interface {
 	// that ends the job, a cancel included; a retrieve job is therefore
 	// never retried (JobService.RetryJob refuses it): a new one asks again.
 	//
+	// The request may say the patient and study label of any of its studies
+	// (labels), for a receiver whose accept_given_labels is on. Each is kept as
+	// a prepared study (PreparedService) made with the job, found by a keyed
+	// digest of the study's UID; no list of originals and labels is kept. All of
+	// them are taken, or none is and no job is made. The labels a study already
+	// has, prepared or archived, are taken again and change nothing; others are
+	// refused, since a pull relabels nothing. The prepared study of a study that
+	// does not arrive, because the node lacks it or the job failed or was
+	// canceled, waits until it expires (prepared.expire) or is removed.
+	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log, with the job's id as its object
-	// and the node, the count of studies, verify_instances and the reason in
-	// details; never a UID.
+	// and the node, the count of studies, how many were given labels when any
+	// was, verify_instances and the reason in details; never a UID or a label.
+	// One more for each prepared study the labels made or changed, with its id
+	// as its object.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant; also a masked
 	// key, since the selection is made of original identifiers), invalid
 	// (neither or both of study_instance_uids and condition, a UID that is not
 	// one, more than 1000 studies, a missing or too long reason, a condition
-	// Query refuses), not found (the tenant has no node with that name), failed
-	// precondition (the node's receiver is gone, disabled or of the wrong type;
+	// Query refuses, labels that are not valid, given twice or for a study not
+	// asked for), not found (the tenant has no node with that name), conflict
+	// (labels another study has, or for a study that has others), failed
+	// precondition (the node's receiver is gone, disabled or of the wrong type,
+	// or takes no given labels; labels the tenant has no room for, or that a
+	// delete still names;
 	// the query matched no study; the node refused the query; a tenant moved or
 	// fenced, with ErrorInfo reason TENANT_MOVED or TENANT_FENCED),
 	// precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given
@@ -534,17 +550,33 @@ type NodeServiceHandler interface {
 	// that ends the job, a cancel included; a retrieve job is therefore
 	// never retried (JobService.RetryJob refuses it): a new one asks again.
 	//
+	// The request may say the patient and study label of any of its studies
+	// (labels), for a receiver whose accept_given_labels is on. Each is kept as
+	// a prepared study (PreparedService) made with the job, found by a keyed
+	// digest of the study's UID; no list of originals and labels is kept. All of
+	// them are taken, or none is and no job is made. The labels a study already
+	// has, prepared or archived, are taken again and change nothing; others are
+	// refused, since a pull relabels nothing. The prepared study of a study that
+	// does not arrive, because the node lacks it or the job failed or was
+	// canceled, waits until it expires (prepared.expire) or is removed.
+	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log, with the job's id as its object
-	// and the node, the count of studies, verify_instances and the reason in
-	// details; never a UID.
+	// and the node, the count of studies, how many were given labels when any
+	// was, verify_instances and the reason in details; never a UID or a label.
+	// One more for each prepared study the labels made or changed, with its id
+	// as its object.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant; also a masked
 	// key, since the selection is made of original identifiers), invalid
 	// (neither or both of study_instance_uids and condition, a UID that is not
 	// one, more than 1000 studies, a missing or too long reason, a condition
-	// Query refuses), not found (the tenant has no node with that name), failed
-	// precondition (the node's receiver is gone, disabled or of the wrong type;
+	// Query refuses, labels that are not valid, given twice or for a study not
+	// asked for), not found (the tenant has no node with that name), conflict
+	// (labels another study has, or for a study that has others), failed
+	// precondition (the node's receiver is gone, disabled or of the wrong type,
+	// or takes no given labels; labels the tenant has no room for, or that a
+	// delete still names;
 	// the query matched no study; the node refused the query; a tenant moved or
 	// fenced, with ErrorInfo reason TENANT_MOVED or TENANT_FENCED),
 	// precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given

@@ -260,15 +260,19 @@ func labelsArriving() error {
 	return Precondition("files of another study are being archived under these labels now")
 }
 
-// JudgeGivenLabels returns the Conflict of labels an upload gives a study that
-// has others, nil when it has them: patient and study are the labels it has,
+// JudgeGivenLabels returns the Conflict of labels an upload or a retrieve gives
+// a study that has others, nil when it has them: patient and study are the labels it has,
 // and where says where it stands. A study whose own label was not given is
 // compared by its patient's alone. The text names no label.
 func JudgeGivenLabels(s NewPreparedStudy, patient, study, where string) error {
 	if s.PatientLabel == patient && (s.Label == "" || s.Label == study) {
 		return nil
 	}
-	return fault.New(fault.Conflict, "the study is "+where+" with other labels than those given, and an upload does not relabel a study")
+	giver := "an upload"
+	if s.Source == PreparedByRetrieve {
+		giver = "a retrieve"
+	}
+	return fault.New(fault.Conflict, "the study is "+where+" with other labels than those given, and "+giver+" does not relabel a study")
 }
 
 // JudgePreparedBind returns whether the waiting study s takes the UID of a

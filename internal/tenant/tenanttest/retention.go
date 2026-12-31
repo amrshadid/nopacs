@@ -72,6 +72,7 @@ func runRetention(t *testing.T, open OpenEvents) {
 		{"TransferCarriesTopics", testTransferCarriesTopics},
 		{"Nodes", testNodes},
 		{"RetrieveLifecycle", testRetrieveLifecycle},
+		{"RetrieveLabels", testRetrieveLabels},
 		{"RetrieveDeferred", testRetrieveDeferred},
 		{"RetrieveCancel", testRetrieveCancel},
 		{"NodePullSettings", testNodePullSettings},

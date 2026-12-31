@@ -68,6 +68,16 @@ All notable changes to nopacs are written here. The form is
   study does not have are refused with 409 and no file is kept: an upload
   relabels nothing.
 - A key that can only upload is told whether its receiver accepts given labels.
+- A pull from a node can say which patient and study label each study gets.
+  `nopacs node retrieve` takes `--labels` with a CSV file
+  (`study_instance_uid,patient_label,study_label`), `--patient-label` and
+  `--study-label` for one study, and `--dry-run`, which shows the labels by line;
+  the program's form takes one study's; the API takes `labels` in
+  `RetrieveRequest` and answers how many studies are `labeled`. The labels are
+  kept as prepared studies in the step that makes the job, or none is and there
+  is no job; a refusal names the line, never its values. No list of the node's
+  Study Instance UIDs beside labels is kept. The node's receiver must accept
+  given labels.
 - A node can have pull windows, the days and hours studies may be pulled from
   it, in a time zone of its own (`nopacs node create` and `node update`:
   `--pull-window`, `--pull-time-zone`, `--no-pull-windows`). Outside them a

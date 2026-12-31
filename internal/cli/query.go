@@ -159,9 +159,10 @@ func queryTable(w io.Writer, a *app, out *v1.QueryResponse) error {
 func (a *app) newRetrieve() *cobra.Command {
 	var studyUIDs []string
 	var fromQuery, reason, idempotencyKey string
-	var verify, wait bool
+	var verify, wait, dryRun bool
+	var labels labelFlags
 	cmd := &cobra.Command{
-		Use:   "retrieve <tenant> <node> (--study UID ... | --from-query '<condition>') --reason TEXT [--verify-instances] [--wait] [--idempotency-key KEY]",
+		Use:   "retrieve <tenant> <node> (--study UID ... | --from-query '<condition>' | --labels FILE) --reason TEXT [--patient-label LABEL [--study-label LABEL]] [--verify-instances] [--dry-run] [--wait] [--idempotency-key KEY]",
 		Short: "Pull whole studies in from a node, as a job",
 		Long: `Pull whole studies in from one of the tenant's nodes, as a job (kind
 retrieve) of one unit per study, at most the node's max associations at once.
@@ -177,20 +178,47 @@ lists, by archived UID, those the catalog does not hold. "job report" shows
 it study by study; "job watch" follows the job, and --wait follows it here,
 with the exit codes of "job watch".
 
+The receiver's naming rule makes the labels the studies are archived under,
+unless they are given: --patient-label and --study-label for one study, or
+--labels with a CSV file whose first line is
+study_instance_uid,patient_label,study_label and whose study label may be empty,
+for the naming rule to make it. The node's receiver must accept given labels
+(--accept-given-labels). One label refused, such as one another study has,
+refuses the whole pull, and names the line of the file. The file is read here;
+the server keeps no list of the node's UIDs beside the labels. A label whose
+study does not arrive waits, as a prepared study, until it expires or is
+removed with "nopacs prepared study remove". --dry-run shows the labels by line
+and sends nothing. Pulled again with the same labels, a study keeps them; with
+others it is refused.
+
 The originals the job asks for are kept sealed and deleted when it ends, so a
 retrieve job is never retried: a new one asks again. Run again with the same
 --idempotency-key after a lost answer, the command answers the job the first
 run made instead of asking the node twice. Needs the operator role, never a
 masked key.`,
 		Example: `  nopacs node retrieve lab1 pacs --study 1.2.840.113619.2.55.3.4 --reason "second reading"
-  nopacs node retrieve lab1 pacs --from-query 'PatientID == "P-0042"' --verify-instances --reason "trial intake" --wait`,
+  nopacs node retrieve lab1 pacs --from-query 'PatientID == "P-0042"' --verify-instances --reason "trial intake" --wait
+  nopacs node retrieve lab1 pacs --study 1.2.840.113619.2.55.3.4 --patient-label P-001 --study-label V1 --reason "trial intake"
+  nopacs node retrieve lab1 pacs --labels labels.csv --reason "trial intake" --dry-run`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := checkReason(reason); err != nil {
 				return err
 			}
+			given, err := labels.read(cmd, studyUIDs)
+			if err != nil {
+				return err
+			}
+			if labels.file != "" && len(studyUIDs) == 0 && fromQuery == "" {
+				for _, l := range given.labels {
+					studyUIDs = append(studyUIDs, l.StudyUID)
+				}
+			}
 			if (len(studyUIDs) == 0) == (fromQuery == "") {
-				return fault.New(fault.Invalid, "name the studies with --study, or a query with --from-query; one of the two")
+				return fault.New(fault.Invalid, "name the studies with --study, a query with --from-query, or a file with --labels")
+			}
+			if dryRun {
+				return a.retrievePlan(args[1], len(studyUIDs), given)
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -207,10 +235,11 @@ masked key.`,
 			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.RetrieveResponse, error) {
 				return c.Nodes.Retrieve(ctx, &v1.RetrieveRequest{Tenant: args[0], Node: args[1], StudyInstanceUids: studyUIDs, Condition: fromQuery,
-					VerifyInstances: verify, Reason: reason, IdempotencyKey: idempotencyKey})
+					VerifyInstances: verify, Reason: reason, IdempotencyKey: idempotencyKey,
+					Labels: given.messages()})
 			})
 			if err != nil {
-				return err
+				return given.placed(err)
 			}
 			if wait {
 				return a.followJob(ctx, c, cmd, args[0], res.GetJob().GetId(), cursor)
@@ -222,6 +251,12 @@ masked key.`,
 						until = ", until " + a.when(u)
 					}
 					if _, err := fmt.Fprintf(w, "the studies are %s%s\n", output.Clean(why), until); err != nil {
+						return err
+					}
+				}
+				if n := res.GetLabeled(); n > 0 {
+					if _, err := fmt.Fprintf(w, "%d of them will be archived under the labels given; a label whose study does not arrive waits until it expires: nopacs prepared study list %s\n",
+						n, output.Clean(args[0])); err != nil {
 						return err
 					}
 				}
@@ -237,8 +272,11 @@ masked key.`,
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the job (required)")
 	cmd.Flags().BoolVar(&verify, "verify-instances", false, "ask the node for each study's instances and list those the catalog lacks")
 	cmd.Flags().BoolVar(&wait, "wait", false, `follow the job until it ends, as "job watch" does, with its exit codes`)
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show how many studies would be pulled and the labels each line gives; nothing is sent and the node is not asked")
+	labels.add(cmd)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	cmd.MarkFlagsMutuallyExclusive("study", "from-query")
+	cmd.MarkFlagsMutuallyExclusive("dry-run", "wait")
 	return cmd
 }
 

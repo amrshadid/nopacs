@@ -403,6 +403,7 @@
    "internal/servecmd TestAnOnlineBackupRestoresLikeAnOfflineOne",
    "internal/servecmd TestCorrectionsThroughServe",
    "internal/servecmd TestHandoffThroughServe",
+   "internal/servecmd TestPullUnderGivenLabels",
    "internal/servecmd TestQueryRetrieveLeavesOutWhatIsArchivedAsReceived",
    "internal/servecmd TestSwitchAndStatusThroughTheAPI",
    "internal/servecmd TestUploadReportsWhatBecameOfEachFile",

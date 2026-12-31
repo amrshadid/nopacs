@@ -40,6 +40,10 @@ func newUploadSite(t *testing.T) *stowSite {
 	s.storage = filepath.Join(roots, s.tenant, "main")
 	post(t, s.hc, "/nopacs.v1.SettingsService/SetSetting",
 		`{"setting":{"name":"storage.directory-roots","scope":{"installation":{}},"value":`+quoted("fast="+roots)+`}}`)
+	// The built-in reserve is measured on the host disk; a nearly full one
+	// would hold the receiver down for a reason that is not the code's.
+	post(t, s.hc, "/nopacs.v1.SettingsService/SetSetting",
+		`{"setting":{"name":"storage.reserve","scope":{"installation":{}},"value":`+quoted(testkit.Headroom)+`}}`)
 	post(t, s.hc, "/nopacs.v1.TenantService/CreateTenant", `{"name":"`+s.tenant+`","databaseType":"DATABASE_TYPE_SQLITE"}`)
 	post(t, s.hc, "/nopacs.v1.StorageService/CreateStorage", `{"tenant":"`+s.tenant+`","storage":{"name":"main","directory":{"root":"fast","path":"main"}}}`)
 	post(t, s.hc, "/nopacs.v1.ProfileService/CreateProfileVersion", `{"tenant":"`+s.tenant+`","name":"research","document":{"bases":["annex-e/basic:2026d"]}}`)

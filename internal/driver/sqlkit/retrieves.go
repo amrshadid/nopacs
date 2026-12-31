@@ -68,6 +68,12 @@ func (k Sending) QueueRetrieve(ctx context.Context, q tenant.RetrieveQueue, audi
 		if err := k.checkNoRebuild(ctx, tx); err != nil {
 			return err
 		}
+		if len(q.Labels) > 0 {
+			// Before any row is locked, as SendingTx.LockOwner asks.
+			if err := lockPrepared(ctx, tx); err != nil {
+				return err
+			}
+		}
 		if _, err := nodeInTx(ctx, tx, q.Node, k.D.Share); err != nil {
 			return err
 		}
@@ -85,6 +91,10 @@ func (k Sending) QueueRetrieve(ctx context.Context, q tenant.RetrieveQueue, audi
 			if busy {
 				return tenant.Precondition("a retrieve of the tenant that has not ended asks for one of these studies; two at once would count each other's files")
 			}
+		}
+		events, err := k.giveRetrieveLabels(ctx, tx, q)
+		if err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, patient_label, study_label, series_label, reception_id,
 			receiver, unique_key, state, ended, reason, created_by_key, created, started, state_at, ended_at, bound_at, retry_of,
@@ -120,7 +130,7 @@ func (k Sending) QueueRetrieve(ctx context.Context, q tenant.RetrieveQueue, audi
 			return err
 		}
 		out = r.job
-		if err := tx.WriteEvents(ctx, e); err != nil {
+		if err := tx.WriteEvents(ctx, append(events, e)...); err != nil {
 			return err
 		}
 		return tx.Audited(ctx, audit, guard)

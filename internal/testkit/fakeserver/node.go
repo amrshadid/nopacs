@@ -482,7 +482,7 @@ func (h nodeHandler) Retrieve(_ context.Context, req *v1.RetrieveRequest) (*v1.R
 		j.Reason, j.GetRetrieve().WaitsUntil = s.nds.waitReason, timestamppb.New(s.nds.waitUntil)
 	}
 	s.arch.jobs[key(req.GetTenant(), j.GetId())] = j
-	return &v1.RetrieveResponse{Job: j, Studies: studyUIDs}, nil
+	return &v1.RetrieveResponse{Job: j, Studies: studyUIDs, Labeled: int64(len(req.GetLabels()))}, nil
 }
 
 // GetJobReport answers the report SetRetrieveReport set for a retrieve job,

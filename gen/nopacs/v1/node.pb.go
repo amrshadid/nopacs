@@ -2117,8 +2117,12 @@ type RetrieveRequest struct {
 	// IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
 	// answered what the first made.
 	IdempotencyKey string `protobuf:"bytes,7,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The labels studies of the request are archived under, at most one entry
+	// for each study asked for; the naming rule labels the others. A refusal
+	// names an entry by its place, from 0 ("labels[2]"), never by its values.
+	Labels        []*StudyLabels `protobuf:"bytes,8,rep,name=labels,proto3" json:"labels,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RetrieveRequest) Reset() {
@@ -2200,20 +2204,97 @@ func (x *RetrieveRequest) GetIdempotencyKey() string {
 	return ""
 }
 
+func (x *RetrieveRequest) GetLabels() []*StudyLabels {
+	if x != nil {
+		return x.Labels
+	}
+	return nil
+}
+
+// StudyLabels are the labels one study is archived under.
+type StudyLabels struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The study, by its Study Instance UID as the node holds it: one of
+	// study_instance_uids, or one the condition matches. Required.
+	StudyInstanceUid string `protobuf:"bytes,1,opt,name=study_instance_uid,json=studyInstanceUid,proto3" json:"study_instance_uid,omitempty"`
+	// Its patient's label, as CreatePreparedStudyRequest.patient_label. It is
+	// archived and shown as it is, so never a value the patient could be known
+	// by. Required.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// Its own label; empty for the receiver's naming rule to make it when the
+	// files arrive.
+	StudyLabel    string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StudyLabels) Reset() {
+	*x = StudyLabels{}
+	mi := &file_nopacs_v1_node_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StudyLabels) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StudyLabels) ProtoMessage() {}
+
+func (x *StudyLabels) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_node_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StudyLabels.ProtoReflect.Descriptor instead.
+func (*StudyLabels) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *StudyLabels) GetStudyInstanceUid() string {
+	if x != nil {
+		return x.StudyInstanceUid
+	}
+	return ""
+}
+
+func (x *StudyLabels) GetPatientLabel() string {
+	if x != nil {
+		return x.PatientLabel
+	}
+	return ""
+}
+
+func (x *StudyLabels) GetStudyLabel() string {
+	if x != nil {
+		return x.StudyLabel
+	}
+	return ""
+}
+
 // RetrieveResponse answers the job made.
 type RetrieveResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The retrieve's job, queued.
 	Job *Job `protobuf:"bytes,1,opt,name=job,proto3" json:"job,omitempty"`
 	// The studies it pulls in.
-	Studies       int64 `protobuf:"varint,2,opt,name=studies,proto3" json:"studies,omitempty"`
+	Studies int64 `protobuf:"varint,2,opt,name=studies,proto3" json:"studies,omitempty"`
+	// How many of them the request gave labels.
+	Labeled       int64 `protobuf:"varint,3,opt,name=labeled,proto3" json:"labeled,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RetrieveResponse) Reset() {
 	*x = RetrieveResponse{}
-	mi := &file_nopacs_v1_node_proto_msgTypes[23]
+	mi := &file_nopacs_v1_node_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2225,7 +2306,7 @@ func (x *RetrieveResponse) String() string {
 func (*RetrieveResponse) ProtoMessage() {}
 
 func (x *RetrieveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_node_proto_msgTypes[23]
+	mi := &file_nopacs_v1_node_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2238,7 +2319,7 @@ func (x *RetrieveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetrieveResponse.ProtoReflect.Descriptor instead.
 func (*RetrieveResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{23}
+	return file_nopacs_v1_node_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *RetrieveResponse) GetJob() *Job {
@@ -2251,6 +2332,13 @@ func (x *RetrieveResponse) GetJob() *Job {
 func (x *RetrieveResponse) GetStudies() int64 {
 	if x != nil {
 		return x.Studies
+	}
+	return 0
+}
+
+func (x *RetrieveResponse) GetLabeled() int64 {
+	if x != nil {
+		return x.Labeled
 	}
 	return 0
 }
@@ -2383,7 +2471,7 @@ const file_nopacs_v1_node_proto_rawDesc = "" +
 	"\x04last\x18\x02 \x01(\bR\x04last\x12\x14\n" +
 	"\x05total\x18\x03 \x01(\x03R\x05total\x12\x1c\n" +
 	"\ttruncated\x18\x04 \x01(\bR\ttruncated\x12,\n" +
-	"\x12keys_not_supported\x18\x05 \x01(\bR\x10keysNotSupported\"\x81\x02\n" +
+	"\x12keys_not_supported\x18\x05 \x01(\bR\x10keysNotSupported\"\xb1\x02\n" +
 	"\x0fRetrieveRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04node\x18\x02 \x01(\tR\x04node\x123\n" +
@@ -2391,10 +2479,17 @@ const file_nopacs_v1_node_proto_rawDesc = "" +
 	"\tcondition\x18\x04 \x01(\tB\x03\x80\x01\x01R\tcondition\x12)\n" +
 	"\x10verify_instances\x18\x05 \x01(\bR\x0fverifyInstances\x12\x16\n" +
 	"\x06reason\x18\x06 \x01(\tR\x06reason\x12'\n" +
-	"\x0fidempotency_key\x18\a \x01(\tR\x0eidempotencyKey\"N\n" +
+	"\x0fidempotency_key\x18\a \x01(\tR\x0eidempotencyKey\x12.\n" +
+	"\x06labels\x18\b \x03(\v2\x16.nopacs.v1.StudyLabelsR\x06labels\"\x86\x01\n" +
+	"\vStudyLabels\x121\n" +
+	"\x12study_instance_uid\x18\x01 \x01(\tB\x03\x80\x01\x01R\x10studyInstanceUid\x12#\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\"h\n" +
 	"\x10RetrieveResponse\x12 \n" +
 	"\x03job\x18\x01 \x01(\v2\x0e.nopacs.v1.JobR\x03job\x12\x18\n" +
-	"\astudies\x18\x02 \x01(\x03R\astudies*_\n" +
+	"\astudies\x18\x02 \x01(\x03R\astudies\x12\x18\n" +
+	"\alabeled\x18\x03 \x01(\x03R\alabeled*_\n" +
 	"\tNodeModel\x12\x1a\n" +
 	"\x16NODE_MODEL_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15NODE_MODEL_STUDY_ROOT\x10\x01\x12\x1b\n" +
@@ -2451,7 +2546,7 @@ func file_nopacs_v1_node_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_node_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_nopacs_v1_node_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_nopacs_v1_node_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_nopacs_v1_node_proto_goTypes = []any{
 	(NodeModel)(0),                // 0: nopacs.v1.NodeModel
 	(Weekday)(0),                  // 1: nopacs.v1.Weekday
@@ -2481,69 +2576,71 @@ var file_nopacs_v1_node_proto_goTypes = []any{
 	(*QueryMatch)(nil),            // 25: nopacs.v1.QueryMatch
 	(*QueryResponse)(nil),         // 26: nopacs.v1.QueryResponse
 	(*RetrieveRequest)(nil),       // 27: nopacs.v1.RetrieveRequest
-	(*RetrieveResponse)(nil),      // 28: nopacs.v1.RetrieveResponse
-	(*durationpb.Duration)(nil),   // 29: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil), // 30: google.protobuf.Timestamp
-	(*SenderTls)(nil),             // 31: nopacs.v1.SenderTls
-	(NodeRetrieveMethod)(0),       // 32: nopacs.v1.NodeRetrieveMethod
-	(StowAuthentication)(0),       // 33: nopacs.v1.StowAuthentication
-	(*fieldmaskpb.FieldMask)(nil), // 34: google.protobuf.FieldMask
-	(*Job)(nil),                   // 35: nopacs.v1.Job
+	(*StudyLabels)(nil),           // 28: nopacs.v1.StudyLabels
+	(*RetrieveResponse)(nil),      // 29: nopacs.v1.RetrieveResponse
+	(*durationpb.Duration)(nil),   // 30: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil), // 31: google.protobuf.Timestamp
+	(*SenderTls)(nil),             // 32: nopacs.v1.SenderTls
+	(NodeRetrieveMethod)(0),       // 33: nopacs.v1.NodeRetrieveMethod
+	(StowAuthentication)(0),       // 34: nopacs.v1.StowAuthentication
+	(*fieldmaskpb.FieldMask)(nil), // 35: google.protobuf.FieldMask
+	(*Job)(nil),                   // 36: nopacs.v1.Job
 }
 var file_nopacs_v1_node_proto_depIdxs = []int32{
 	7,  // 0: nopacs.v1.Node.dimse:type_name -> nopacs.v1.DimseNode
 	8,  // 1: nopacs.v1.Node.dicomweb:type_name -> nopacs.v1.DicomwebNode
-	29, // 2: nopacs.v1.Node.connect_timeout:type_name -> google.protobuf.Duration
-	29, // 3: nopacs.v1.Node.response_timeout:type_name -> google.protobuf.Duration
-	30, // 4: nopacs.v1.Node.create_time:type_name -> google.protobuf.Timestamp
-	30, // 5: nopacs.v1.Node.update_time:type_name -> google.protobuf.Timestamp
+	30, // 2: nopacs.v1.Node.connect_timeout:type_name -> google.protobuf.Duration
+	30, // 3: nopacs.v1.Node.response_timeout:type_name -> google.protobuf.Duration
+	31, // 4: nopacs.v1.Node.create_time:type_name -> google.protobuf.Timestamp
+	31, // 5: nopacs.v1.Node.update_time:type_name -> google.protobuf.Timestamp
 	6,  // 6: nopacs.v1.Node.pull_windows:type_name -> nopacs.v1.PullWindow
 	1,  // 7: nopacs.v1.PullWindow.days:type_name -> nopacs.v1.Weekday
-	31, // 8: nopacs.v1.DimseNode.tls:type_name -> nopacs.v1.SenderTls
+	32, // 8: nopacs.v1.DimseNode.tls:type_name -> nopacs.v1.SenderTls
 	0,  // 9: nopacs.v1.DimseNode.model:type_name -> nopacs.v1.NodeModel
-	32, // 10: nopacs.v1.DimseNode.method:type_name -> nopacs.v1.NodeRetrieveMethod
-	33, // 11: nopacs.v1.DicomwebNode.authentication:type_name -> nopacs.v1.StowAuthentication
-	31, // 12: nopacs.v1.DicomwebNode.tls:type_name -> nopacs.v1.SenderTls
+	33, // 10: nopacs.v1.DimseNode.method:type_name -> nopacs.v1.NodeRetrieveMethod
+	34, // 11: nopacs.v1.DicomwebNode.authentication:type_name -> nopacs.v1.StowAuthentication
+	32, // 12: nopacs.v1.DicomwebNode.tls:type_name -> nopacs.v1.SenderTls
 	5,  // 13: nopacs.v1.CreateNodeRequest.node:type_name -> nopacs.v1.Node
 	5,  // 14: nopacs.v1.CreateNodeResponse.node:type_name -> nopacs.v1.Node
 	12, // 15: nopacs.v1.CreateNodeResponse.test:type_name -> nopacs.v1.NodeTest
 	2,  // 16: nopacs.v1.NodeTestResult.step:type_name -> nopacs.v1.NodeTestStep
 	3,  // 17: nopacs.v1.NodeTestResult.outcome:type_name -> nopacs.v1.NodeTestOutcome
-	29, // 18: nopacs.v1.NodeTestResult.elapsed:type_name -> google.protobuf.Duration
+	30, // 18: nopacs.v1.NodeTestResult.elapsed:type_name -> google.protobuf.Duration
 	11, // 19: nopacs.v1.NodeTest.results:type_name -> nopacs.v1.NodeTestResult
 	5,  // 20: nopacs.v1.GetNodeResponse.node:type_name -> nopacs.v1.Node
 	5,  // 21: nopacs.v1.ListNodesResponse.nodes:type_name -> nopacs.v1.Node
 	5,  // 22: nopacs.v1.UpdateNodeRequest.node:type_name -> nopacs.v1.Node
-	34, // 23: nopacs.v1.UpdateNodeRequest.update_mask:type_name -> google.protobuf.FieldMask
+	35, // 23: nopacs.v1.UpdateNodeRequest.update_mask:type_name -> google.protobuf.FieldMask
 	5,  // 24: nopacs.v1.UpdateNodeResponse.node:type_name -> nopacs.v1.Node
 	12, // 25: nopacs.v1.UpdateNodeResponse.test:type_name -> nopacs.v1.NodeTest
 	5,  // 26: nopacs.v1.DeleteNodeResponse.node:type_name -> nopacs.v1.Node
-	29, // 27: nopacs.v1.EchoNodeResponse.elapsed:type_name -> google.protobuf.Duration
+	30, // 27: nopacs.v1.EchoNodeResponse.elapsed:type_name -> google.protobuf.Duration
 	4,  // 28: nopacs.v1.QueryRequest.level:type_name -> nopacs.v1.QueryLevel
 	24, // 29: nopacs.v1.QueryMatch.attributes:type_name -> nopacs.v1.QueryAttribute
 	25, // 30: nopacs.v1.QueryResponse.matches:type_name -> nopacs.v1.QueryMatch
-	35, // 31: nopacs.v1.RetrieveResponse.job:type_name -> nopacs.v1.Job
-	9,  // 32: nopacs.v1.NodeService.CreateNode:input_type -> nopacs.v1.CreateNodeRequest
-	13, // 33: nopacs.v1.NodeService.GetNode:input_type -> nopacs.v1.GetNodeRequest
-	15, // 34: nopacs.v1.NodeService.ListNodes:input_type -> nopacs.v1.ListNodesRequest
-	17, // 35: nopacs.v1.NodeService.UpdateNode:input_type -> nopacs.v1.UpdateNodeRequest
-	19, // 36: nopacs.v1.NodeService.DeleteNode:input_type -> nopacs.v1.DeleteNodeRequest
-	21, // 37: nopacs.v1.NodeService.EchoNode:input_type -> nopacs.v1.EchoNodeRequest
-	23, // 38: nopacs.v1.NodeService.Query:input_type -> nopacs.v1.QueryRequest
-	27, // 39: nopacs.v1.NodeService.Retrieve:input_type -> nopacs.v1.RetrieveRequest
-	10, // 40: nopacs.v1.NodeService.CreateNode:output_type -> nopacs.v1.CreateNodeResponse
-	14, // 41: nopacs.v1.NodeService.GetNode:output_type -> nopacs.v1.GetNodeResponse
-	16, // 42: nopacs.v1.NodeService.ListNodes:output_type -> nopacs.v1.ListNodesResponse
-	18, // 43: nopacs.v1.NodeService.UpdateNode:output_type -> nopacs.v1.UpdateNodeResponse
-	20, // 44: nopacs.v1.NodeService.DeleteNode:output_type -> nopacs.v1.DeleteNodeResponse
-	22, // 45: nopacs.v1.NodeService.EchoNode:output_type -> nopacs.v1.EchoNodeResponse
-	26, // 46: nopacs.v1.NodeService.Query:output_type -> nopacs.v1.QueryResponse
-	28, // 47: nopacs.v1.NodeService.Retrieve:output_type -> nopacs.v1.RetrieveResponse
-	40, // [40:48] is the sub-list for method output_type
-	32, // [32:40] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	28, // 31: nopacs.v1.RetrieveRequest.labels:type_name -> nopacs.v1.StudyLabels
+	36, // 32: nopacs.v1.RetrieveResponse.job:type_name -> nopacs.v1.Job
+	9,  // 33: nopacs.v1.NodeService.CreateNode:input_type -> nopacs.v1.CreateNodeRequest
+	13, // 34: nopacs.v1.NodeService.GetNode:input_type -> nopacs.v1.GetNodeRequest
+	15, // 35: nopacs.v1.NodeService.ListNodes:input_type -> nopacs.v1.ListNodesRequest
+	17, // 36: nopacs.v1.NodeService.UpdateNode:input_type -> nopacs.v1.UpdateNodeRequest
+	19, // 37: nopacs.v1.NodeService.DeleteNode:input_type -> nopacs.v1.DeleteNodeRequest
+	21, // 38: nopacs.v1.NodeService.EchoNode:input_type -> nopacs.v1.EchoNodeRequest
+	23, // 39: nopacs.v1.NodeService.Query:input_type -> nopacs.v1.QueryRequest
+	27, // 40: nopacs.v1.NodeService.Retrieve:input_type -> nopacs.v1.RetrieveRequest
+	10, // 41: nopacs.v1.NodeService.CreateNode:output_type -> nopacs.v1.CreateNodeResponse
+	14, // 42: nopacs.v1.NodeService.GetNode:output_type -> nopacs.v1.GetNodeResponse
+	16, // 43: nopacs.v1.NodeService.ListNodes:output_type -> nopacs.v1.ListNodesResponse
+	18, // 44: nopacs.v1.NodeService.UpdateNode:output_type -> nopacs.v1.UpdateNodeResponse
+	20, // 45: nopacs.v1.NodeService.DeleteNode:output_type -> nopacs.v1.DeleteNodeResponse
+	22, // 46: nopacs.v1.NodeService.EchoNode:output_type -> nopacs.v1.EchoNodeResponse
+	26, // 47: nopacs.v1.NodeService.Query:output_type -> nopacs.v1.QueryResponse
+	29, // 48: nopacs.v1.NodeService.Retrieve:output_type -> nopacs.v1.RetrieveResponse
+	41, // [41:49] is the sub-list for method output_type
+	33, // [33:41] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_node_proto_init() }
@@ -2563,7 +2660,7 @@ func file_nopacs_v1_node_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_node_proto_rawDesc), len(file_nopacs_v1_node_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   24,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

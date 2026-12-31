@@ -172,6 +172,63 @@ The original Study Instance UIDs a job asks for are kept sealed with the
 installation key until the job ends, and deleted in the same step, a cancel
 included. A retrieve job is therefore never retried: make a new one.
 
+## Say which labels the studies get
+
+The receiver's naming rule makes the patient and study labels, unless the pull
+gives them. The node's receiver must accept given labels
+(`nopacs receiver update lab1 pulled --accept-given-labels`). For one study:
+
+```sh
+nopacs node retrieve lab1 pacs --study 1.2.840.113619.2.55.3.4 \
+    --patient-label S-001 --study-label S-001-MR1 --reason "trial intake"
+```
+
+For many, write a CSV file (RFC 4180, UTF-8) whose first line is exactly the one
+below. The study label may be empty: the naming rule makes it.
+
+```csv
+study_instance_uid,patient_label,study_label
+1.2.840.113619.2.55.3.4,S-001,S-001-MR1
+1.2.840.113619.2.55.3.9,S-002,
+```
+
+```sh
+nopacs node retrieve lab1 pacs --labels labels.csv --reason "trial intake" --dry-run
+nopacs node retrieve lab1 pacs --labels labels.csv --reason "trial intake"
+```
+
+The studies pulled are the file's. With `--study` or `--from-query` as well, those
+name the studies: one the file does not name gets the naming rule's labels, and a
+line for a study not among them is refused. A file holds at most 1000 studies and
+1 MiB. `--dry-run` shows the labels by line and asks neither the server nor the node.
+
+- **It is all or nothing.** One wrong line refuses the whole pull: no job is made
+  and no label is kept. The message names the line and the column, never the
+  value. A study twice in the file, a study label given to two studies, and one
+  another study has are refused.
+- **The file is yours to protect.** It ties the node's Study Instance UIDs to your
+  labels. The command reads it on your machine, and the server keeps no such
+  list: a UID beside its label is kept only as keyed digests, as for every
+  [prepared study](prepared-studies.md).
+- **A label never holds a patient's name, identifier or birth date.** A receiver
+  that de-identifies searches each label for its patient's own values and holds
+  the files of one that repeats any.
+- **A pull relabels nothing.** The same labels again are accepted, so a pull can be
+  repeated; other labels for a study that waits or is archived are refused.
+- **A label can be left over.** When a study does not arrive, because the node does
+  not have it or the job was canceled or failed, its label waits as a prepared
+  study: see `nopacs prepared study list lab1`. It expires as any other, or is
+  removed with `nopacs prepared study remove`, which is also how to give that
+  study other labels.
+- **A long wait can outlast a label.** A pull held by its window or its rate for
+  longer than the tenant's `prepared.expire` (180 days unless changed) finds the
+  label expired, and the naming rule makes the labels instead.
+
+In the interactive program the retrieve form takes the labels of one study. Over
+the API they are the field `labels` of `NodeService.Retrieve`, and a refusal names
+an entry by its place from 0 (`labels[2]`). A masked key cannot pull, with labels
+or without.
+
 ## Limits
 
 - A retrieve always asks in the Study Root model, which a study-level retrieve

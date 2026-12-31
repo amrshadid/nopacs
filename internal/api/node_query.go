@@ -266,7 +266,7 @@ func (s nodeService) serveRetrieve(ctx context.Context, req *v1.RetrieveRequest)
 		}
 		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
 		m := c.newJobViews(d, p, req.GetTenant()).message(ctx, out)
-		return &v1.RetrieveResponse{Job: m, Studies: m.GetRetrieve().GetStudies()}, nil
+		return &v1.RetrieveResponse{Job: m, Studies: m.GetRetrieve().GetStudies(), Labeled: int64(len(req.GetLabels()))}, nil
 	}
 	db, err := nodesOf(st)
 	if err != nil {
@@ -292,6 +292,9 @@ func (s nodeService) serveRetrieve(ctx context.Context, req *v1.RetrieveRequest)
 	if why := tenant.NodeReceiverRefusal(n, rcv); why != "" {
 		return nil, c.failIn(d, st, precondition(why))
 	}
+	if err := checkRetrieveLabels(d, rcv, req.GetLabels()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	release, err := c.takeNodeQuery(req.GetTenant())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -303,6 +306,17 @@ func (s nodeService) serveRetrieve(ctx context.Context, req *v1.RetrieveRequest)
 		if errors.As(err, &ne) {
 			err = remote.AsFault(err)
 		}
+		return nil, c.failIn(d, st, err)
+	}
+	var uidKey []byte
+	if len(req.GetLabels()) > 0 {
+		if uidKey, err = c.reg.UIDKey(ctx, req.GetTenant()); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		defer clear(uidKey)
+	}
+	labels, err := c.retrieveLabels(ctx, d, p, uidKey, req.GetLabels(), studyUIDs)
+	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	id := c.newID()
@@ -320,9 +334,13 @@ func (s nodeService) serveRetrieve(ctx context.Context, req *v1.RetrieveRequest)
 	}
 	facts := access.Facts{Object: id, Details: map[string]string{detailNode: n.Name, detailStudies: strconv.Itoa(len(studyUIDs)),
 		detailVerify: strconv.FormatBool(req.GetVerifyInstances()), detailReason: req.GetReason()}}
+	if len(labels) > 0 {
+		facts.Details[detailLabeled] = strconv.Itoa(len(labels))
+	}
 	job, err := rdb.QueueRetrieve(ctx, tenant.RetrieveQueue{ID: id, Node: n.Name, Receiver: n.Receiver, Method: n.Method(),
 		Verify: req.GetVerifyInstances(), Reason: req.GetReason(), KeyID: callerKeyID(d), Selection: sealed, Expected: expected,
-		StudyKeys: keys, AsReceived: !rcv.Deidentifies(), Now: c.now()}, changeEntry(d, facts), c.roleGuard(d, master.RoleOperator))
+		StudyKeys: keys, AsReceived: !rcv.Deidentifies(), Labels: labels,
+		Minted: mintedUID(uidKey), Now: c.now()}, changeEntry(d, facts), c.roleGuard(d, master.RoleOperator))
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
@@ -331,7 +349,7 @@ func (s nodeService) serveRetrieve(ctx context.Context, req *v1.RetrieveRequest)
 	m.Kind = &v1.Job_Retrieve{Retrieve: &v1.RetrieveJob{Node: n.Name, Receiver: n.Receiver, Method: methodMessage(n.Method()),
 		Studies: int64(len(studyUIDs)), VerifyInstances: req.GetVerifyInstances(), Reason: req.GetReason(), AsReceived: !rcv.Deidentifies()}}
 	retrieveHeld(ctx, rdb, job, m, c.now())
-	return &v1.RetrieveResponse{Job: m, Studies: int64(len(studyUIDs))}, nil
+	return &v1.RetrieveResponse{Job: m, Studies: int64(len(studyUIDs)), Labeled: int64(len(labels))}, nil
 }
 
 // retrieveStudyKeys returns, for each original Study Instance UID, its key:

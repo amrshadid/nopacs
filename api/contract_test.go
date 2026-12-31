@@ -134,6 +134,9 @@ var patientDataFields = []string{
 	"nopacs.v1.QueryAttribute.value",
 	"nopacs.v1.RetrieveRequest.study_instance_uids",
 	"nopacs.v1.RetrieveRequest.condition",
+	// Beside the labels a retrieve gives, it would tie an original study to
+	// the archive's: kept as digests alone.
+	"nopacs.v1.StudyLabels.study_instance_uid",
 	// A worklist step is an order's values as its system holds them,
 	// never de-identified: written by a writer, answered to an operator
 	// only, never logged or recorded.
@@ -1974,6 +1977,9 @@ var textFields = []string{
 	"nopacs.v1.RetrieveRequest.condition",
 	"nopacs.v1.RetrieveRequest.reason",
 	"nopacs.v1.RetrieveRequest.idempotency_key",
+	"nopacs.v1.StudyLabels.study_instance_uid",
+	"nopacs.v1.StudyLabels.patient_label",
+	"nopacs.v1.StudyLabels.study_label",
 
 	// worklist.proto, the receiver's worklist block in receiver.proto and
 	// the worklist's events in monitor.proto. A step's values are

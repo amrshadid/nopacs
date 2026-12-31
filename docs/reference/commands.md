@@ -1632,16 +1632,20 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers or writes 
 
 Pull whole studies in from a node, as a job
 
-Usage: `nopacs node retrieve <tenant> <node> (--study UID ... | --from-query '<condition>') --reason TEXT [--verify-instances] [--wait] [--idempotency-key KEY] [flags]`
+Usage: `nopacs node retrieve <tenant> <node> (--study UID ... | --from-query '<condition>' | --labels FILE) --reason TEXT [--patient-label LABEL [--study-label LABEL]] [--verify-instances] [--dry-run] [--wait] [--idempotency-key KEY] [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers or writes values); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--dry-run` | bool |  | show how many studies would be pulled and the labels each line gives; nothing is sent and the node is not asked |
 | `--from-query` | string |  | a STUDY-level condition, as "node query" takes; the studies it matches now |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
+| `--labels` | string |  | a CSV of the labels each study is archived under, its first line study_instance_uid,patient_label,study_label; without --study or --from-query the studies are the file's |
+| `--patient-label` | string |  | archive the one study of --study under this patient label instead of the naming rule's; never a name, an id or a date of the patient |
 | `--reason` | string |  | why, in your own words, kept with the job (required) |
 | `--study` | stringSlice |  | a Study Instance UID as the node holds it; repeat, or separate by commas |
+| `--study-label` | string |  | the one study's label; with --patient-label |
 | `--verify-instances` | bool |  | ask the node for each study's instances and list those the catalog lacks |
 | `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
 

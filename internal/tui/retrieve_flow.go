@@ -13,6 +13,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // This file is pulling studies in from a node: a form for the node, the
@@ -28,6 +29,8 @@ const (
 	lblRTyped  = "More study UIDs"
 	lblRVerify = "Verify instances"
 	lblRReason = "Reason"
+	lblRPatLbl = "Patient label"
+	lblRStuLbl = "Study label"
 )
 
 // maxRetrieveStudies is the most studies one retrieve names.
@@ -35,7 +38,7 @@ const maxRetrieveStudies = 1000
 
 // retrieveCommand is the command that pulls the same.
 func retrieveCommand(tenant, node string) string {
-	return "nopacs node retrieve " + clean(tenant) + " " + orWords(clean(node), "NODE") + " --study UID --reason TEXT [--verify-instances]"
+	return "nopacs node retrieve " + clean(tenant) + " " + orWords(clean(node), "NODE") + " --study UID --reason TEXT [--patient-label LABEL [--study-label LABEL]] [--verify-instances]"
 }
 
 // newRetrieveFlow reads the tenant's nodes, then opens the form that pulls
@@ -66,6 +69,28 @@ func typedUIDs(text string) ([]string, error) {
 type retrieveStartedMsg struct {
 	job, node string
 	studyUIDs int64
+	labeled   bool
+}
+
+// retrieveLabels returns the labels the form gives its one study, none when
+// both fields are empty.
+func retrieveLabels(f formScreen, studyUIDs []string) ([]*v1.StudyLabels, error) {
+	patient, study := f.valueOf(lblRPatLbl), f.valueOf(lblRStuLbl)
+	switch {
+	case patient == "" && study == "":
+		return nil, nil
+	case patient == "":
+		return nil, fault.New(fault.Invalid, "a study's label is one of its patient's: give the patient label with it")
+	case len(studyUIDs) != 1:
+		return nil, fault.New(fault.Invalid, "the labels are of one study: pull it by itself, or give each study its labels in a file with nopacs node retrieve --labels")
+	}
+	if err := tenant.CheckGivenLabels([]tenant.GivenLabels{{StudyUID: studyUIDs[0], Patient: patient, Study: study}},
+		func(_ int, field string) string {
+			return map[string]string{tenant.GivenLabelsPatient: lblRPatLbl, tenant.GivenLabelsStudy: lblRStuLbl}[field]
+		}); err != nil {
+		return nil, err
+	}
+	return []*v1.StudyLabels{{StudyInstanceUid: studyUIDs[0], PatientLabel: patient, StudyLabel: study}}, nil
 }
 
 // newRetrieveForm asks which node, which studies (the marked ones and any
@@ -81,6 +106,8 @@ func newRetrieveForm(c *ctx, tenant, first string, uids []string, set choiceSet)
 	fields = append(fields,
 		formField{label: lblRTyped, hint: "optional: Study Instance UIDs as the node holds them, separated by commas or spaces", kind: kindUIDs},
 		formField{label: lblRVerify, choices: []string{"no", "yes"}, hint: "yes: ask the node for each study's instances and list those the catalog lacks, by archived UID"},
+		formField{label: lblRPatLbl, hint: "optional, for one study: archive it under this patient label instead of the naming rule's; never a name, an id or a date of the patient"},
+		formField{label: lblRStuLbl, hint: "optional: the study's label, with the patient's; a file of labels for many studies is given with nopacs node retrieve --labels"},
 		formField{label: lblRReason, hint: "why, in your own words: kept with the job and in the audit log"})
 	f := formScreen{
 		base:    base{c.newID()},
@@ -119,18 +146,22 @@ func newRetrieveForm(c *ctx, tenant, first string, uids []string, set choiceSet)
 		case f.valueOf(lblRReason) == "":
 			return nil, fault.New(fault.Invalid, "say why, in words for whoever reads the record later")
 		}
+		labels, err := retrieveLabels(f, studyUIDs)
+		if err != nil {
+			return nil, err
+		}
 		node, err := pickedNode(f, lblRNode)
 		if err != nil {
 			return nil, err
 		}
 		req := &v1.RetrieveRequest{Tenant: tenant, Node: node, StudyInstanceUids: studyUIDs,
-			VerifyInstances: f.valueOf(lblRVerify) == "yes", Reason: f.valueOf(lblRReason)}
+			VerifyInstances: f.valueOf(lblRVerify) == "yes", Reason: f.valueOf(lblRReason), Labels: labels}
 		return c.call(f.id, func(ctx context.Context) tea.Msg {
 			res, err := client.Call(ctx, cl, "retrieve", func(ctx context.Context) (*v1.RetrieveResponse, error) {
 				return cl.Nodes.Retrieve(ctx, req)
 			})
 			return answer(res, err, func(r *v1.RetrieveResponse) tea.Msg {
-				return retrieveStartedMsg{job: r.GetJob().GetId(), node: req.GetNode(), studyUIDs: r.GetStudies()}
+				return retrieveStartedMsg{job: r.GetJob().GetId(), node: req.GetNode(), studyUIDs: r.GetStudies(), labeled: r.GetLabeled() > 0}
 			})
 		}), nil
 	}
@@ -141,6 +172,9 @@ func newRetrieveForm(c *ctx, tenant, first string, uids []string, set choiceSet)
 		}
 		js, cmd := newJobDetail(c, tenant, m.job)
 		note := "job " + m.job + " pulls " + studiesWords(int(m.studyUIDs)) + " from node " + clean(m.node) + "; choose report to see it"
+		if m.labeled {
+			note += "; its label waits, if the study does not arrive, until it expires"
+		}
 		return f, tea.Batch(func() tea.Msg { return replaceMsg{s: js, cmd: cmd} }, say(note)), true
 	}
 	return f

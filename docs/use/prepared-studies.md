@@ -106,6 +106,13 @@ the naming rule made: send it again without a study label, or with that one.
 A masked key cannot give labels with its files, since they go with the original
 Study Instance UID; it prepares the study without one instead.
 
+## Let a pull give the labels
+
+A pull from another archive can say which labels each study gets, for one study or
+from a CSV file: [Say which labels the studies get](pulling.md#say-which-labels-the-studies-get).
+The records are made with the job, in one step, and what this page says holds for
+them too.
+
 ## See what waits, change it, remove it
 
 ```sh

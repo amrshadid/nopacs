@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 )
 
@@ -95,8 +96,53 @@ type RetrieveQueue struct {
 	// AsReceived says the receiver archives as received when the job is
 	// made, so its studies' archived UIDs are originals.
 	AsReceived bool
+	// Labels are the labels it gives its studies, at most one for each; they
+	// are stored as prepared studies and not with the job.
+	Labels []RetrieveLabels
+	// Minted returns the UID the server made for the prepared study of an id,
+	// needed with Labels: a study waiting for that UID may take one of theirs
+	// instead. It is made with the tenant's key and kept nowhere, so the caller
+	// that has the key supplies it, and it is called while the job is made.
+	Minted func(id string) (PreparedUID, error)
 	// Now is when.
 	Now time.Time
+}
+
+// RetrieveLabels are the labels a retrieve gives one of its studies.
+type RetrieveLabels struct {
+	// Study is the labels as a prepared study, of source PreparedByRetrieve.
+	Study NewPreparedStudy
+	// Audit is the entry of the record they make or change, with the record's
+	// id as its object. It claims no request: the job's entry does.
+	Audit master.AuditEntry
+}
+
+// RetrieveLabelsRefused returns the refusal err of the labels at place i of a
+// retrieve, with the place named and nothing else said of them. Another
+// failure is returned as it is.
+func RetrieveLabelsRefused(i int, err error) error {
+	switch kind := fault.KindOf(err); kind {
+	case fault.Invalid, fault.Conflict, fault.Precondition:
+		return fault.Wrap(kind, err, "labels["+strconv.Itoa(i)+"]: "+fault.Message(err))
+	}
+	return err
+}
+
+// validateRetrieveLabels returns an Invalid error unless labels can be given
+// to a retrieve of n studies.
+func validateRetrieveLabels(labels []RetrieveLabels, n int) error {
+	if len(labels) > n {
+		return invalid("a retrieve gives labels to at most each of its studies")
+	}
+	for i, l := range labels {
+		if l.Study.Source != PreparedByRetrieve || !l.Study.UIDGiven {
+			return invalid("the labels a retrieve gives are of its source and of a given Study Instance UID")
+		}
+		if err := l.Study.Validate(); err != nil {
+			return RetrieveLabelsRefused(i, err)
+		}
+	}
+	return nil
 }
 
 // Validate returns an Invalid error unless q is well formed.
@@ -144,6 +190,12 @@ func (q RetrieveQueue) Validate() error {
 				return invalid("a retrieve names each study once")
 			}
 		}
+	}
+	if err := validateRetrieveLabels(q.Labels, len(q.Expected)); err != nil {
+		return err
+	}
+	if len(q.Labels) > 0 && q.Minted == nil {
+		return invalid("a retrieve that gives labels says how a prepared study's own UID is made")
 	}
 	return master.ValidateTime("time", q.Now)
 }
@@ -343,7 +395,10 @@ type Retrieves interface {
 	// have is NotFound; a rebuild running, and a study (by its key) that a
 	// retrieve of the tenant not ended asks for, are precondition failures:
 	// two retrieves of one study at once would each count the other's
-	// arrivals, which are told apart by study only.
+	// arrivals, which are told apart by study only. In the same transaction
+	// each of q.Labels is taken as Prepared.GiveStudyLabels takes an upload's,
+	// with its entry and event; one refused refuses the retrieve, by its place
+	// (RetrieveLabelsRefused), and nothing is stored.
 	QueueRetrieve(ctx context.Context, q RetrieveQueue, audit master.AuditEntry, guard Guard) (Job, error)
 	// RetrieveJob answers the retrieve job of that id with the count of its
 	// studies in each state; NotFound for none, or a job of another kind.
