@@ -43,6 +43,9 @@ const (
 	// kindName is the name of a storage, receiver or other thing of a tenant,
 	// which appears in paths, URLs and keys.
 	kindName
+	// kindHiddenUID is one UID in a field drawn as stars: what is wrong with
+	// it is said without the text.
+	kindHiddenUID
 )
 
 // withKind marks a field made elsewhere as holding a value of a kind.
@@ -161,6 +164,10 @@ func (k valueKind) check(text string) error {
 		return checkFilter(text)
 	case kindName:
 		return checkName(text)
+	case kindHiddenUID:
+		if uid.Check(text) != nil {
+			return fault.New(fault.Invalid, "what was typed is not a UID: a UID is digits and dots, up to 64 characters, with no empty part and no leading zero in a part (PS3.5 9.1)")
+		}
 	case kindText:
 	}
 	return nil

@@ -78,11 +78,6 @@ func preparedExpiresAt(c *ctx, life string) (*timestamppb.Timestamp, error) {
 	return timestamppb.New(c.now().Add(d).Truncate(time.Microsecond)), nil
 }
 
-// preparedExpiresField is the field of a record's expiry.
-func preparedExpiresField(hint string) formField {
-	return withKind(kindDuration, formField{label: lblPrepExpires, hint: hint})
-}
-
 // newPreparedStudyFlow reads the patients that wait, then opens the form that
 // prepares a study, so one of them is picked and not typed again.
 func newPreparedStudyFlow(c *ctx, tenant string) tea.Cmd {
@@ -109,13 +104,13 @@ func newPreparedStudyForm(c *ctx, tenant string, patients []*v1.PreparedPatient)
 	}
 	fields := []formField{patient, {label: lblPrepStudy, hint: "optional: empty lets the naming rule make it when files arrive"}}
 	if !c.acc.maskedKey() {
-		fields = append(fields, formField{label: lblPrepUID, hidden: true, hint: "optional: the UID the files will carry, drawn as stars; empty: the server makes one and shows it once"})
+		fields = append(fields, formField{label: lblPrepUID, kind: kindHiddenUID, hidden: true, hint: "optional: the UID the files will carry, drawn as stars; empty: the server makes one and shows it once"})
 	}
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Prepare a study in " + clean(tenant),
 		intro:   []string{preparedIntro, preparedLabelWarning},
-		fields:  append(fields, preparedExpiresField(preparedExpiresHint)),
+		fields:  append(fields, withKind(kindDuration, formField{label: lblPrepExpires, hint: preparedExpiresHint})),
 		verb:    "prepare", refusal: true, topic: topicPrepared, askLeave: true,
 	}
 	f.cmdOf = func(f formScreen) string {
@@ -238,7 +233,7 @@ func newPreparedPatientForm(c *ctx, tenant string) screen {
 		heading: "Prepare a patient in " + clean(tenant),
 		intro: []string{"Preparing a study makes its patient too: prepare a patient alone only to have its id before a study is known.",
 			preparedLabelWarning},
-		fields: []formField{{label: lblPrepPatient, hint: "the label the patient will have"}, preparedExpiresField(preparedExpiresHint)},
+		fields: []formField{{label: lblPrepPatient, hint: "the label the patient will have"}, withKind(kindDuration, formField{label: lblPrepExpires, hint: preparedExpiresHint})},
 		verb:   "prepare", refusal: true, topic: topicPrepared,
 	}
 	f.cmdOf = func(f formScreen) string {
@@ -347,7 +342,7 @@ func newChangePreparedStudy(c *ctx, tenant string, s *v1.PreparedStudy) screen {
 		heading: "Change prepared study " + clean(id),
 		intro:   []string{"Its id, Study Instance UID and patient stay: remove it and prepare another for those.", preparedLabelWarning},
 		fields: []formField{{label: lblPrepStudy, hint: "the study's label", in: field{}.set(was)},
-			preparedExpiresField(preparedChangeHint)},
+			withKind(kindDuration, formField{label: lblPrepExpires, hint: preparedChangeHint})},
 		verb: "change", refusal: true, topic: topicPrepared, pop: 1,
 		cmdOf: preparedChangeCommand("study", tenant, id, lblPrepStudy, was),
 	}
@@ -379,7 +374,7 @@ func newChangePreparedPatient(c *ctx, tenant string, p *v1.PreparedPatient) scre
 		heading: "Change prepared patient " + clean(id),
 		intro:   []string{"Its id stays, and a new label is that of every study waiting under it.", preparedLabelWarning},
 		fields: []formField{{label: lblPrepPatient, hint: "the patient's label", in: field{}.set(was)},
-			preparedExpiresField(preparedChangeHint)},
+			withKind(kindDuration, formField{label: lblPrepExpires, hint: preparedChangeHint})},
 		verb: "change", refusal: true, topic: topicPrepared, pop: 1,
 		cmdOf: preparedChangeCommand("patient", tenant, id, lblPrepPatient, was),
 	}

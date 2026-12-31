@@ -60,12 +60,20 @@ func TestPreparedStudyShowsItsUIDOnce(t *testing.T) {
 
 // TestPreparedStudyTypedUIDIsNeverDrawn guards a UID a person types: it
 // reaches the request and no frame holds it, the command beside the form
-// naming a placeholder.
+// naming a placeholder; nor does the refusal of one that is no UID, which is
+// made before any call.
 func TestPreparedStudyTypedUIDIsNeverDrawn(t *testing.T) {
 	const uid = "2.25.99887766554433"
 	r := openPrepared(t, 120, 40)
 	r.chooseAction("a")
-	r.put("Study Instance UID", uid)
+	r.put("Study Instance UID", uid+".x")
+	r.submit()
+	r.expect("what was typed is not a UID")
+	if n := r.calls("CreatePreparedStudy"); n != 0 {
+		t.Fatalf("a text that is no UID made %d calls", n)
+	}
+	r.drawn("99887766")
+	r.key("backspace", "backspace")
 	r.expect("--study-uid UID")
 	r.submit()
 	if req, _ := r.fake.LastRequest("/nopacs.v1.PreparedService/CreatePreparedStudy").(*v1.CreatePreparedStudyRequest); req.GetStudyInstanceUid() != uid {
