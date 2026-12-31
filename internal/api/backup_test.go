@@ -286,7 +286,9 @@ func assertStoppedAtBound(t *testing.T, f *fixture, x backedUp) {
 func TestABackupStoppedBeforeItsStreamNamesTheBound(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	api.SetBackupLimit(f.handlers, time.Microsecond)
+	// Past from the start: a bound of a microsecond is kept by a timer, which
+	// a loaded machine has run only after so small a backup was whole.
+	api.SetBackupLimit(f.handlers, -time.Second)
 	x := createBackup(f.as(f.instAdmin))
 	if x.summary != nil || connect.CodeOf(x.err) != connect.CodeResourceExhausted || !strings.Contains(x.err.Error(), "backup.max-duration") {
 		t.Fatalf("a backup past its bound before its stream: %v, summary %v", x.err, x.summary != nil)
