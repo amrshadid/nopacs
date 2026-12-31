@@ -438,7 +438,7 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		}
 		// The rejection notes archived by this commit, with it, so a note
 		// archived is never one the runner does not know of.
-		notes, refused, err := importSending().RecordRejectionNotes(ctx, sendingTx{tx: tx}, c, receiver)
+		notes, refused, err := importSending().RecordRejectionNotes(ctx, sendingTx{tx: tx}, c, receiver, confirmed)
 		if err != nil {
 			return err
 		}

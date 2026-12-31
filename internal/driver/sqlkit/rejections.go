@@ -4,6 +4,7 @@ package sqlkit
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
@@ -100,10 +101,19 @@ func fillRejection(ctx context.Context, tx SendingTx, r *tenant.Rejection) error
 // the audit entries of the notes it ignored to write after them: a note
 // recorded already (the step run again) is left as it is, with neither. A
 // note applied waits as applying for the runner; one ignored is recorded so.
-func (k Sending) RecordRejectionNotes(ctx context.Context, tx SendingTx, c tenant.SeriesCommit, receiver string) ([]tenant.EventRecord, []master.AuditEntry, error) {
+// A document whose title cannot be read has no rejection to record, only its
+// audit entry, written when confirmed, the files this commit archived first,
+// holds it.
+func (k Sending) RecordRejectionNotes(ctx context.Context, tx SendingTx, c tenant.SeriesCommit, receiver string, confirmed []ArchivedFile) ([]tenant.EventRecord, []master.AuditEntry, error) {
 	var events []tenant.EventRecord
 	var audits []master.AuditEntry
 	for _, n := range c.Notes {
+		if n.Title == "" {
+			if slices.ContainsFunc(confirmed, func(f ArchivedFile) bool { return f.UID == n.SOPInstanceUID }) {
+				audits = append(audits, *n.Audit)
+			}
+			continue
+		}
 		r := tenant.Rejection{ID: n.ID, Title: n.Title, Modifiers: n.Modifiers, NoteInstanceUID: n.SOPInstanceUID,
 			NoteSeriesUID: c.SeriesUID, NoteStudyUID: c.StudyUID, Receiver: receiver, ReceptionID: c.ReceptionID, Caller: n.Caller,
 			Scope: n.Scope, PendingUntil: c.At.Add(n.BeforeStorage), State: tenant.RejectionApplying, IgnoredReason: n.Ignored,
@@ -254,17 +264,44 @@ func (k Sending) RejectionTargets(ctx context.Context, id string, after, limit i
 	return out, err
 }
 
+// The rejections the runner works. Each names the condition of the index
+// rejections_to_apply as the index has it beside the one state it reads:
+// SQLite uses a partial index only for a query that holds its condition.
+const (
+	// RejectionsApplyingSQL reads the rejections applying; its parameter is
+	// the limit.
+	RejectionsApplyingSQL = `SELECT ` + rejectionColumns + ` FROM rejections WHERE state IN ('applying', 'applied') AND state = 'applying'
+		ORDER BY id LIMIT ?`
+	// RejectionsWaitingSQL reads those applied with a target waiting; its
+	// parameters are the id to go on after and the limit.
+	RejectionsWaitingSQL = `SELECT ` + rejectionColumns + ` FROM rejections WHERE state IN ('applying', 'applied') AND state = 'applied'
+		AND id > ? AND EXISTS (SELECT 1 FROM rejection_targets AS t WHERE t.rejection_id = rejections.id AND t.outcome IN ('', 'pending'))
+		ORDER BY id LIMIT ?`
+)
+
 // RejectionsToApply implements tenant.Rejections.
 func (k Sending) RejectionsToApply(ctx context.Context, limit int) ([]tenant.Rejection, error) {
+	return k.rejectionsToWork(ctx, limit, RejectionsApplyingSQL, limit)
+}
+
+// RejectionsWaiting implements tenant.Rejections.
+func (k Sending) RejectionsWaiting(ctx context.Context, after string, limit int) ([]tenant.Rejection, error) {
+	if after != "" && tenant.ValidateCorrectionID(after) != nil {
+		return nil, fault.New(fault.Invalid, "the rejections waiting are read after a rejection's id")
+	}
+	return k.rejectionsToWork(ctx, limit, RejectionsWaitingSQL, after, limit)
+}
+
+// rejectionsToWork reads one page, of at most limit, of the rejections query
+// answers with args, each with its counts.
+func (k Sending) rejectionsToWork(ctx context.Context, limit int, query string, args ...any) ([]tenant.Rejection, error) {
 	if limit < 1 || limit > master.MaxPageLimit {
 		return nil, fault.New(fault.Invalid, "a page of rejections to apply holds 1 to the page size")
 	}
 	var out []tenant.Rejection
 	err := k.Host.Read(ctx, "the rejections to apply cannot be read", func(tx SendingTx) error {
 		out = nil
-		if err := tx.Query(ctx, `SELECT `+rejectionColumns+` FROM rejections WHERE state = 'applying' OR (state = 'applied' AND EXISTS
-			(SELECT 1 FROM rejection_targets AS t WHERE t.rejection_id = rejections.id AND t.outcome IN ('', 'pending')))
-			ORDER BY id LIMIT ?`, []any{limit}, func(r Row) error {
+		if err := tx.Query(ctx, query, args, func(r Row) error {
 			x, err := scanRejection(r)
 			out = append(out, x)
 			return err

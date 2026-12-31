@@ -23,7 +23,8 @@ const (
 	// reception ends (a delete waits for every reception of its study to
 	// end).
 	rejectionInterval = 5 * time.Second
-	// rejectionPage is the most rejections one pass reads.
+	// rejectionPage is the most rejections one pass reads of those not yet
+	// applied, and again of those applied with a target waiting.
 	rejectionPage = 100
 	// rejectionDeleteMethod is the method of the audit entry of each delete
 	// a rejection makes, written as the server's.
@@ -53,6 +54,10 @@ type tenantRejections struct {
 	// wake rings when a note is archived, or an instance while a target
 	// waits (tenantWork.WakeRejections).
 	wake *bell
+	// waited is the id of the last rejection with a target waiting a pass
+	// read: the next goes on after it (waiting). Memory only: a restart
+	// begins again at the oldest.
+	waited string
 }
 
 // run works the rejections until ctx ends (idleLoop).
@@ -77,7 +82,7 @@ func (b *tenantRejections) once(ctx context.Context) (bool, error) {
 	for _, r := range expired {
 		b.log.Info("rejections: pending targets not found in time", "rejection", r.ID)
 	}
-	list, err := b.st.RejectionsToApply(ctx, rejectionPage)
+	list, err := b.next(ctx)
 	if err != nil {
 		return true, err
 	}
@@ -94,6 +99,46 @@ func (b *tenantRejections) once(ctx context.Context) (bool, error) {
 		}
 	}
 	return len(list) > 0 || pending > 0, errors.Join(errs...)
+}
+
+// next returns the rejections this pass works: those not yet applied, then
+// those applied with a target waiting (waiting), so a new note never waits
+// behind the ones whose images have not come.
+func (b *tenantRejections) next(ctx context.Context) ([]tenant.Rejection, error) {
+	list, err := b.st.RejectionsToApply(ctx, rejectionPage)
+	if err != nil {
+		return nil, err
+	}
+	waiting, err := b.waiting(ctx)
+	return append(list, waiting...), err
+}
+
+// waiting returns the rejections applied with a target waiting that this pass
+// works, at most rejectionPage: from the one after the last a pass read, and
+// round to the oldest, each once. All of them when they fit in a page, else
+// the next page of them, so each is reached however many wait.
+func (b *tenantRejections) waiting(ctx context.Context) ([]tenant.Rejection, error) {
+	list, err := b.st.RejectionsWaiting(ctx, b.waited, rejectionPage)
+	if err != nil {
+		return nil, err
+	}
+	if left := rejectionPage - len(list); left > 0 && b.waited != "" {
+		older, err := b.st.RejectionsWaiting(ctx, "", left)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range older {
+			if r.ID > b.waited {
+				break
+			}
+			list = append(list, r)
+		}
+	}
+	b.waited = ""
+	if len(list) > 0 {
+		b.waited = list[len(list)-1].ID
+	}
+	return list, nil
 }
 
 // work runs one pass over each rejection on the tenant's engine.
@@ -131,20 +176,32 @@ func (b *tenantRejections) work(ctx context.Context, es *correct.Engines, list [
 			a.Details = map[string]string{"rejection": r.ID, "correction": correction}
 			return a
 		}}
-	var errs []error
-	for _, r := range list {
+	return eachRejection(list, func(r tenant.Rejection) (bool, error) {
 		res, err := e.RunRejection(ctx, run, r)
+		if err == nil && res.Rejection.State != r.State {
+			b.log.Info("rejections: a rejection moved", "rejection", r.ID, "state", string(res.Rejection.State))
+		}
+		return res.Busy, err
+	})
+}
+
+// eachRejection works each of list with one, which answers whether another
+// rejection's job runs. The others with no job yet then wait their turn too;
+// the one that holds the job is worked wherever it is in the list, and those
+// applied already need no job.
+func eachRejection(list []tenant.Rejection, one func(r tenant.Rejection) (busy bool, err error)) error {
+	var errs []error
+	busy := false
+	for _, r := range list {
+		if busy && r.State == tenant.RejectionApplying && r.JobID == "" {
+			continue
+		}
+		b, err := one(r)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		if res.Busy {
-			// Another rejection's job runs: the rest wait their turn too.
-			break
-		}
-		if res.Rejection.State != r.State {
-			b.log.Info("rejections: a rejection moved", "rejection", r.ID, "state", string(res.Rejection.State))
-		}
+		busy = busy || b
 	}
 	return errors.Join(errs...)
 }
