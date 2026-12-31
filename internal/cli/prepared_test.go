@@ -87,6 +87,30 @@ func TestPreparedStudyGivenUIDIsNeverPrinted(t *testing.T) {
 	}
 }
 
+// TestPreparedStudyUIDFlag guards --study-uid: an empty value, a script's unset
+// variable, is refused and sends nothing, and "-" reads the UID from standard
+// input, which no output then holds.
+func TestPreparedStudyUIDFlag(t *testing.T) {
+	const uid = "2.25.556677889900"
+	r := preparedRig(t)
+	for _, res := range []result{
+		r.run("prepared", "study", "create", "lab1", "S-001", "--study-uid", ""),
+		typed(r.env, "\n", "prepared", "study", "create", "lab1", "S-001", "--study-uid", "-"),
+	} {
+		if res.code != 2 || !strings.Contains(res.stderr, "--study-uid") {
+			t.Errorf("an empty UID: %+v", res)
+		}
+	}
+	if got := r.fake.LastRequest(callCreatePreparedStudy); got != nil {
+		t.Fatalf("sent with an empty UID: %v", got)
+	}
+	res := typed(r.env, uid+"\n", "prepared", "study", "create", "lab1", "S-001", "--study-uid", "-", "--verbose")
+	req, _ := r.fake.LastRequest(callCreatePreparedStudy).(*v1.CreatePreparedStudyRequest)
+	if res.code != 0 || req.GetStudyInstanceUid() != uid || strings.Contains(res.stdout+res.stderr, uid) {
+		t.Errorf("from standard input: %+v, sent %v", res, req.GetStudyInstanceUid() == uid)
+	}
+}
+
 // TestPreparedUpdateAndRemove guards the changes: an update sends the mask of
 // what was given and the etag of the record as read, --if-match sends its own,
 // and a removal asks, sends nothing on --dry-run and carries the reason.
@@ -119,11 +143,18 @@ func TestPreparedUpdateAndRemove(t *testing.T) {
 }
 
 // TestPreparedPatientCommands guards the patient's commands: create, list
-// with its state filter, and show.
+// with its state filter, and an update, which sends the label's mask path.
 func TestPreparedPatientCommands(t *testing.T) {
 	r := preparedRig(t)
 	made := r.must("prepared", "patient", "create", "lab1", "S-009")
 	list := r.must("prepared", "patient", "list", "lab1", "--state", "waiting")
+	items, _ := document(t, r.must("prepared", "patient", "list", "lab1", "--json"))["patients"].([]any)
+	id, _ := items[0].(map[string]any)["id"].(string)
+	r.must("prepared", "patient", "update", "lab1", id, "--label", "S-010")
+	up, _ := r.fake.LastRequest("/nopacs.v1.PreparedService/UpdatePreparedPatient").(*v1.UpdatePreparedPatientRequest)
+	if up.GetLabel() != "S-010" || up.GetEtag() == "" || strings.Join(up.GetUpdateMask().GetPaths(), ",") != "label" {
+		t.Errorf("patient update: %v", up)
+	}
 	if !strings.Contains(made.stdout, "prepared patient pat_") || !strings.Contains(list.stdout, "S-009") || !strings.Contains(list.stdout, "waiting") {
 		t.Errorf("patient: %s%s", made.stdout, list.stdout)
 	}

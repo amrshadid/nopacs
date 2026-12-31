@@ -205,27 +205,30 @@ func (s preparedUIDScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	return next, cmd
 }
 
-// preparedUIDBody draws the UID, whole and on lines of its own so a person can
-// select it, with what to do with it.
+// preparedUIDBody draws the UID first, whole and on lines of its own so a
+// person can select it and the smallest terminal shows all of it, then what to
+// do with it.
 func preparedUIDBody(c *ctx, ref any) []string {
 	m, _ := ref.(*preparedMadeMsg)
 	if m == nil {
 		return nil
 	}
-	s := m.res.GetStudy()
-	filed := clean(s.GetPatientLabel()) + "/" + output.PreparedStudyLabel(clean(s.GetStudyLabel()))
-	lines := hangLines("Filed    ", filed, c.w)
-	lines = append(lines, hangLines("Ends     ", whenText(c, s.GetExpireTime())+", if nothing arrived", c.w)...)
-	lines = append(lines, c.st.bad("This is the only time the UID is shown. It will not be shown again."))
-	lines = append(lines, hangLines("Next     ", "use it at the modality or in the software that writes the files", c.w)...)
-	lines = append(lines, hangLines("Copied   ", "the UID, to the terminal's clipboard where it allows it (OSC 52); otherwise copy it from below", c.w)...)
-	lines = append(lines, "", c.st.bold("Study Instance UID"))
+	lines := []string{c.st.bold("Study Instance UID")}
 	for text := clean(m.res.GetStudyInstanceUid()); text != ""; {
 		head := cutAt(text, c.w)
 		lines = append(lines, head)
 		text = text[len(head):]
 	}
-	return lines
+	for _, l := range fold("This is the only time the UID is shown. It will not be shown again.", c.w) {
+		lines = append(lines, c.st.bad(l))
+	}
+	s := m.res.GetStudy()
+	filed := clean(s.GetPatientLabel()) + "/" + output.PreparedStudyLabel(clean(s.GetStudyLabel()))
+	lines = append(lines, "")
+	lines = append(lines, hangLines("Filed    ", filed, c.w)...)
+	lines = append(lines, hangLines("Ends     ", whenText(c, s.GetExpireTime())+", if nothing arrived", c.w)...)
+	lines = append(lines, hangLines("Next     ", "use it at the modality or in the software that writes the files", c.w)...)
+	return append(lines, hangLines("Copied   ", "the UID, to the terminal's clipboard where it allows it (OSC 52); otherwise copy it from above", c.w)...)
 }
 
 // newPreparedPatientForm makes the form that prepares a patient.

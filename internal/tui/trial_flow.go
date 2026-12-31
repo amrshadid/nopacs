@@ -59,6 +59,8 @@ type trialSpec struct {
 	// values typed so far, by label) kept in the fields that have the same
 	// label, so a change of type keeps what still applies.
 	fieldsFor func(c *ctx, typ string, prev map[string]string) []formField
+	// changed, when set, fits the other fields to a picker's new value.
+	changed func(f formScreen) formScreen
 	// cmdOf is the command that does the same, with --test-only while
 	// testing; never a secret's value.
 	cmdOf func(v trialValues, testOnly bool) string
@@ -136,6 +138,9 @@ func (fl trialFlow) bind(f formScreen) formScreen {
 	f.cmdOf = func(f formScreen) string { return fl.spec.cmdOf(fl.values(f), true) }
 	f.changed = func(c *ctx, f formScreen, i int) (formScreen, tea.Cmd) {
 		if f.fields[i].label != lblTrialType {
+			if fl.spec.changed != nil {
+				f = fl.spec.changed(f)
+			}
 			return f, nil
 		}
 		prev := formValues(f)

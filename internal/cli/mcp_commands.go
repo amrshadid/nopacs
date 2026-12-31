@@ -379,7 +379,7 @@ var contextPathMembers = []string{"keyFile", "caFile", "tlsClientCert", "tlsClie
 
 // Notes repeated by more than one entry.
 const (
-	preparedStudyMaskedNote = "a masked key is answered one refusal for every label or UID it cannot have, and is told no patient id"
+	preparedStudyMaskedNote = "a masked key is answered one refusal for every label or UID it cannot have, and is not told the id of a study's patient"
 	receiverMaskedNote      = "forwarding (--forward-to), a Query/Retrieve, worklist or storage commitment block and a client CA file choose who receives or reads data; --as-received, a receiver without --profile, and --force past a profile's trial let identified data in: all are refused to masked keys, which may point a receiver only at a profile version a person's trial passed; --any-caller opens the receiver to every caller that reaches its port; turning --accept-given-labels on is a person's decision, refused to masked keys"
 	maskedKeysNote          = "a masked key changes only other masked keys"
 	topicMaskedNote         = "a masked key may change the topics of the rows it may see; a row archived as received is answered not found to it. A topic grants nothing and no rule reads it"

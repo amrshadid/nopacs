@@ -12,6 +12,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // preparedHelp is what a prepared record is, on the pages of its commands.
@@ -174,14 +175,17 @@ command runs, so with it a second run is another request and is refused: leave
 it out of a command you may need to repeat.
 
 With --study-uid give the UID the files will carry, as they are sent, before any
-de-identification. It is kept as keyed digests and never shown again.
+de-identification. It is kept as keyed digests and never shown again. A UID
+typed on a command line stays in the shell's history and in the list of
+processes: give --study-uid - to read it from standard input instead.
 
 A receiver of the tenant must have --accept-given-labels, or the study is
 refused: turn it on with "receiver update". Needs the writer role on the tenant;
 a masked key gives no UID of its own.`,
 		Example: `  nopacs prepared study create lab1 S-001/S-001-MR1
   nopacs prepared study create lab1 S-002 --expires 30d
-  nopacs prepared study create lab1 S-003/S-003-CT1 --study-uid 2.25.1234567890`,
+  nopacs prepared study create lab1 S-003/S-003-CT1 --study-uid 2.25.1234567890
+  nopacs prepared study create lab1 S-004 --study-uid -`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			parts, err := splitRef(args[1], 1, 2, "a study to prepare: use <patient> or <patient>/<study>")
@@ -190,6 +194,9 @@ a masked key gives no UID of its own.`,
 			}
 			end, err := a.expiry(cmd, expires)
 			if err != nil {
+				return err
+			}
+			if uid, err = a.studyUIDFlag(cmd, uid); err != nil {
 				return err
 			}
 			req := &v1.CreatePreparedStudyRequest{Tenant: args[0], PatientLabel: parts[0], StudyInstanceUid: uid, ExpireTime: end, IdempotencyKey: key}
@@ -211,10 +218,29 @@ a masked key gives no UID of its own.`,
 		}),
 	}
 	setFieldFlags(cmd, "", fieldFlags{"study_instance_uid": {"study-uid"}, "expire_time": {"expires"}})
-	cmd.Flags().StringVar(&uid, "study-uid", "", "the Study Instance UID the files will carry (default: the server makes one and it is printed)")
+	cmd.Flags().StringVar(&uid, "study-uid", "", "the Study Instance UID the files will carry, or - to read it from standard input (default: the server makes one and it is printed)")
 	cmd.Flags().StringVar(&expires, "expires", "", expiresHelp)
 	addIdempotencyKeyFlag(cmd, &key)
 	return cmd
+}
+
+// studyUIDFlag is the UID --study-uid gives: empty only when the flag was not
+// given, so a script's unset variable never has the server make another, and
+// read from standard input for "-". No refusal holds the value.
+func (a *app) studyUIDFlag(cmd *cobra.Command, value string) (string, error) {
+	switch {
+	case !cmd.Flags().Changed("study-uid"):
+		return "", nil
+	case value == "":
+		return "", fault.New(fault.Invalid, "--study-uid is empty: give the UID, or leave the flag out to have the server make one")
+	case value == "-":
+		v, err := a.readValue()
+		if err != nil {
+			return "", fault.New(fault.Invalid, "--study-uid -: "+fault.Message(err))
+		}
+		return v, nil
+	}
+	return value, nil
 }
 
 // writePreparedStudy writes a study just prepared, with the UID the server

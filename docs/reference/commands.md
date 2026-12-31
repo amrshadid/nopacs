@@ -1743,7 +1743,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
 |---|---|---|---|
 | `--expires` | string |  | remove it if nothing arrived within this long from now, such as 30d, from 1d to 3650d (default: the tenant's setting prepared.expire) |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
-| `--study-uid` | string |  | the Study Instance UID the files will carry (default: the server makes one and it is printed) |
+| `--study-uid` | string |  | the Study Instance UID the files will carry, or - to read it from standard input (default: the server makes one and it is printed) |
 
 ##### `nopacs prepared study list`
 

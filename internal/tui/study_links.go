@@ -248,7 +248,9 @@ func studyLinkBody(c *ctx, ref any) []string {
 	l := m.res.GetLink()
 	lines := hangLines("Opens    ", clean(l.GetStudy())+", "+clean(l.GetStudyUid()), c.w)
 	lines = append(lines, hangLines("Ends     ", whenText(c, l.GetExpireTime()), c.w)...)
-	lines = append(lines, c.st.bad("This is the only time the link is shown. It will not be shown again."))
+	for _, warn := range fold("This is the only time the link is shown. It will not be shown again.", c.w) {
+		lines = append(lines, c.st.bad(warn))
+	}
 	lines = append(lines, hangLines("Copied   ", "the link, to the terminal's clipboard where it allows it (OSC 52); otherwise copy it from below", c.w)...)
 	lines = append(lines, hangLines("Holding  ", "whoever holds it reads the study without a key until it ends or is revoked: hand it only to whom the study is meant for", c.w)...)
 	for _, part := range []pair{{"the link: the viewer's DICOMweb root, with no header", m.base + m.res.GetLinkPath()},

@@ -159,7 +159,32 @@ func givenField(accepts bool) formField {
 		sel = 1
 	}
 	return formField{label: lblGiven, choices: givenWords, sel: sel,
-		hint: "files of a prepared study: accepted archives them under its labels; a receiver that de-identifies searches those labels for the patient's names, numbers and dates and holds a file whose label has one. Moving from as received to a profile turns it off: save, then set it again"}
+		hint: "accepted: a prepared study's files take its labels"}
+}
+
+// givenOffHint says why the switch shows held after a move from as received.
+const givenOffHint = "moving to a profile turns it off; pick accepted to keep it"
+
+// givenOnDeid shows what saving will do to given labels when De-identify
+// changes: a move from as received to a profile turns them off on the server
+// unless the same change names them, so the switch shows held until the person
+// picks accepted again. Moving back shows what the receiver holds.
+func (rf *receiverFlow) givenOnDeid(f formScreen) formScreen {
+	i := f.index(lblGiven)
+	if i < 0 || rf.rc == nil || !rf.rc.GetAcceptGivenLabels() || rf.rc.GetAsReceived() == nil {
+		return f
+	}
+	word := f.valueOf(lblDeid)
+	moved := word != "" && word != asReceivedChoice
+	if moved == (f.fields[i].hint == givenOffHint) {
+		return f
+	}
+	f.fields = slices.Clone(f.fields)
+	f.fields[i] = givenField(!moved)
+	if moved {
+		f.fields[i].hint = givenOffHint
+	}
+	return f
 }
 
 // sampleField is the optional file the profile version is tried on in the
@@ -244,7 +269,7 @@ func (rf *receiverFlow) spec(askType bool) trialSpec {
 	s := trialSpec{
 		heading: "Add a receiver to " + clean(rf.tenant), noun: "receiver", topic: topicReceivers,
 		purpose:   "A receiver is how data comes in: a DICOM listener, an upload endpoint or an import. It takes data only from the senders you list.",
-		fieldsFor: rf.fieldsFor, cmdOf: rf.command, test: rf.test, save: rf.save, land: rf.land, after: rf.after,
+		fieldsFor: rf.fieldsFor, changed: rf.givenOnDeid, cmdOf: rf.command, test: rf.test, save: rf.save, land: rf.land, after: rf.after,
 	}
 	switch {
 	case rf.block != nil:

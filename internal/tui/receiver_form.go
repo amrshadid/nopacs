@@ -410,7 +410,11 @@ func receiverChanges(f, start formScreen, rc *v1.Receiver) (*v1.Receiver, []stri
 	if changed(lblDeface) {
 		next.Deface, paths = defaceModeOf(f.valueOf(lblDeface)), append(paths, "deface")
 	}
-	if changed(lblGiven) {
+	// A move from as received to a profile turns given labels off unless the
+	// change names them, so keeping them on is said even when the switch is
+	// where it started.
+	kept := rc.GetAsReceived() != nil && next.GetProfile() != nil && f.valueOf(lblGiven) == givenWords[1]
+	if changed(lblGiven) || kept {
 		next.AcceptGivenLabels, paths = f.valueOf(lblGiven) == givenWords[1], append(paths, "accept_given_labels")
 	}
 	var err error

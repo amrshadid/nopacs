@@ -55,6 +55,16 @@ If your system already has the UID, give it instead:
 nopacs prepared study create lab1 S-002/S-002-CT1 --study-uid 2.25.1234567890
 ```
 
+A UID typed on a command line stays in your shell's history and shows in the
+list of processes while the command runs. Give `--study-uid -` to read it from
+standard input instead:
+
+```sh
+nopacs prepared study create lab1 S-002/S-002-CT1 --study-uid - < study-uid.txt
+```
+
+An empty `--study-uid`, such as a script's unset variable, is refused.
+
 Give it as the files carry it when they are sent, before any de-identification.
 It is kept only as keyed digests (a fingerprint that cannot be turned back into
 the UID), so it is never shown, logged or put in an error. A masked key cannot
