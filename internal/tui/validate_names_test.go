@@ -26,6 +26,7 @@ func TestKindsAcceptWhatTheServerTakesAndRefuseTheRest(t *testing.T) {
 		{kindDuration, []string{"", "30s", "15m", "2h", "90d", "2w"}, []string{"0s", "30", "1.5h", "-5m", "5 m", "05m", "10x"}},
 		{kindDurationOrZero, []string{"", "0s", "10s"}, []string{"ten", "1.5s"}},
 		{kindSize, []string{"", "0", "1048576", "256MiB", "200GiB"}, []string{"256MB", "1.5GiB", "-1", "256 MiB", "0256MiB"}},
+		{kindHiddenUID, []string{"", "1.2.3"}, []string{"1.2,3.4", "1.02", "x"}},
 		{kindPeriod, []string{"", "7y", "90d", "2y90d", "2y 90d", "none"}, []string{"seven", "7", "2y2y", "7x"}},
 		{kindFilter, []string{"", "modality=MR", "archived-since=2024-01-01 archived-until=2025-01-01"}, []string{"color=red", "modality=MR modality=CT", "archived-since=yesterday"}},
 	}

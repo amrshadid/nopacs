@@ -484,6 +484,11 @@ func TestNodeKeysFollowTheRoleAndTheMask(t *testing.T) {
 	helpOf(r, "DICOM nodes of lab1")
 	requirePlaces(t, r, true, "query", "retrieve")
 	r.expect("change", "remove")
+	// The actions under a node, as they are drawn: what the masked key's
+	// screen is then asked not to hold.
+	offered := []string{"Pull  ", "query  ", "e change", "d remove"}
+	r.key("esc", "down", "down", "down", "enter")
+	r.expectWhole(offered...)
 
 	r = openNodes(t, []keyGrant{{role: v1.Role_ROLE_ADMIN}}, maskedKeySetup(addPullNodes))
 	helpOf(r, "DICOM nodes of lab1")
@@ -498,7 +503,7 @@ func TestNodeKeysFollowTheRoleAndTheMask(t *testing.T) {
 	r.refuse("Remove node")
 	r.key("enter")
 	r.expect("Node cloud")
-	r.refuseWhole("Pull", "Q query", "R retrieve", "c change", "d remove")
+	r.refuseWhole(offered...)
 	for _, m := range []string{"Query", "Retrieve", "CreateNode", "UpdateNode", "DeleteNode"} {
 		if got := r.calls(m); got != 0 {
 			t.Errorf("a masked key's keys made %d %s calls", got, m)
