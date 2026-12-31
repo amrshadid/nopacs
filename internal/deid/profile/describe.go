@@ -119,6 +119,11 @@ func DescribeNotes(e *v1.ExpandedProfile) []string {
 		"Every file is searched after de-identification for each identifying value removed from it (names, " +
 			"identifiers, dates, UIDs); a file where one is found again is held, never archived.",
 	}
+	// First, since it says the profile does less than its option's name
+	// suggests. A profile that does not compile is refused elsewhere.
+	if p, err := CompileOneOff(e); err == nil && keepsReportText(e, p) {
+		out = append([]string{"Warning: " + reportTextMessage + "."}, out...)
+	}
 	if usesAction(e, "shift") {
 		out = append(out, "A shifted date is moved back by one offset per patient, 1 to "+strconv.Itoa(int(e.GetDateShiftDays()))+
 			" days, kept with the tenant's key and never written in a file; times of day are kept, so ages and intervals survive.")

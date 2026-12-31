@@ -27,6 +27,13 @@ All notable changes to nopacs are written here. The form is
   uploaded, and read back whole from the bucket before it is recorded whole.
   The bucket's secret is sealed and never shown, and the bucket must lie apart
   from every tenant's storages.
+- A de-identification profile that takes the Clean Structured Content option
+  without the basic profile says, when it is checked, stored or described,
+  that text typed into a structured report stays (warning
+  `keeps_report_text`). Nothing is refused.
+- The report of a restore, and of a reconcile, lists for each tenant the
+  receivers whose naming rule puts identifying values into labels, with the
+  commands that show and change it. Nothing is changed.
 
 ## [1.1.1] - 2026-12-30
 

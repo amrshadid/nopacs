@@ -4809,7 +4809,11 @@ type ValidateProfileResponse struct {
 	// ("shadowed_by_base"), and a rule that keeps what a base changes or
 	// removes ("keeps_base_change"), each named by the rule's position and
 	// name, the elements and the base's rule; at most 100, the last saying
-	// how many more there are ("more_warnings").
+	// how many more there are ("more_warnings"). Before them, and not counted
+	// in the 100: a version that takes the Clean Structured Content Option
+	// without the basic profile and keeps the text typed into a structured
+	// report ("keeps_report_text"), which DescribeProfile says among its
+	// notes too.
 	Warnings      []*ProfileProblem `protobuf:"bytes,4,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

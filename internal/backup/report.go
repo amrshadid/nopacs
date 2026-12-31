@@ -107,6 +107,10 @@ type TenantResult struct {
 	// Credentials are the TLS files its receivers and senders name that the
 	// data directory restored into lacks: a backup holds none of them.
 	Credentials []Credential
+	// IdentifyingRules are the naming rules that put a value identifying a
+	// person into labels (identifyingRules). A restore brings a rule back
+	// without judging it again.
+	IdentifyingRules []IdentifyingRule
 	// Objects is what the check of every object the rebuilt catalog names
 	// found on the storages (checkObjects).
 	Objects ObjectCheck
@@ -265,6 +269,7 @@ func (r Report) Print(w io.Writer) error {
 			b.WriteString("\n")
 		}
 		b.WriteString(t.LinksText())
+		b.WriteString(identifyingText(t.Tenant, t.IdentifyingRules))
 		b.WriteString(objectsText(t.Tenant, t.Objects))
 		b.WriteString("  lost:\n")
 		b.WriteString("    configuration changed after its recovery point (the storages show only what corrections did)\n")
