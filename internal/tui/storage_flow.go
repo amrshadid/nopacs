@@ -262,9 +262,9 @@ func s3Fields(set choiceSet, s3 *v1.S3Storage) []formField {
 	}
 	return []formField{endpoint, text(lblRegion, "optional, such as us-east-1", s3.GetRegion()), text(lblBucket, "its name", s3.GetBucket()),
 		text(lblPrefix, "optional, such as lab1/", s3.GetPrefix()),
-		formField{label: lblPathStyle, choices: []string{"no", "yes"}, sel: style, hint: "yes for a store that needs the bucket in the path"},
+		{label: lblPathStyle, choices: []string{"no", "yes"}, sel: style, hint: "yes for a store that needs the bucket in the path"},
 		text(lblAccessKey, "the access key id", s3.GetAccessKeyId()),
-		formField{label: lblSecretKey, hidden: true, hint: "drawn as stars, kept sealed on the server; the command line reads it from a file"}}
+		{label: lblSecretKey, hidden: true, hint: "drawn as stars, kept sealed on the server; the command line reads it from a file"}}
 }
 
 // storageFromValues is the storage a form's values describe and, for a change,
