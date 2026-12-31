@@ -311,6 +311,22 @@ func (p *Program) Decide(loc Location, f Facts) Decision {
 	return cur
 }
 
+// DecideLayers returns what each layer of the profile, lowest first, does to
+// the element at loc alone, for a caller that weighs the layers' decisions
+// with something each layer adds of its own (the engine's content items of a
+// structured report, which each layer's bases decide). A profile that stacks
+// no layers is one layer.
+func (p *Program) DecideLayers(loc Location, f Facts) []Decision {
+	if len(p.layers) == 0 {
+		return []Decision{p.Decide(loc, f)}
+	}
+	out := make([]Decision, len(p.layers))
+	for k, l := range p.layers {
+		out[k] = p.decideIn(loc, f, l.from, l.to, l.unnamed)
+	}
+	return out
+}
+
 // decideIn is Decide over the rules from to to alone, with unnamed for an
 // element none names.
 func (p *Program) decideIn(loc Location, f Facts, from, to int, unnamed v1.UnnamedElements) Decision {

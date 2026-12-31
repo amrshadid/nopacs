@@ -231,8 +231,12 @@ type Engine struct {
 	temporal string
 	// content is PS3.15 Table E.3.4-1 in the columns of the version's
 	// bases, which decides a structured report's content items
-	// (content.go); nil for a version not built on the basic profile.
-	content *contentTable
+	// (content.go), for each layer of a stacked profile (content_layers.go);
+	// nil for a version no layer of which is built on the basic profile.
+	content *contentLayers
+	// layers says what each layer of a stacked profile decides alone; nil
+	// for a profile of one layer.
+	layers layeredDecider
 	// received are the top-level elements templates read, as received.
 	received []uint32
 	// readsLabels is set when a template writes a label or a visit number
@@ -294,7 +298,10 @@ func New(e *v1.ExpandedProfile, keys Keys, opts Options) (*Engine, error) {
 	if !weakened {
 		en.codes = profile.MethodCodes(bases)
 	}
-	en.content = newContentTable(bases)
+	en.content = newContentLayers(e, dec)
+	if len(e.GetLayers()) > 1 {
+		en.layers = dec
+	}
 	en.safeVRs = slices.Contains(bases, profile.AnnexE("retain-safe-private")) && profile.HoldsAnnexERows(anonymize.SafePrivateEdition)
 	// PS3.15 E.3.6: under the Retain Longitudinal Temporal Information
 	// with Full Dates option, Longitudinal Temporal Information Modified

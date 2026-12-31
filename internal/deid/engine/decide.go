@@ -97,6 +97,9 @@ type Action struct {
 	// Lists are the bits of the text lists (profile.TextLists.Mask)
 	// ActClean and ActRedact also remove the terms of; zero for none.
 	Lists uint32
+	// Redact, of an ActClean, is a redact another layer makes of the same
+	// value, whose cuts are made before the clean (cutBoth); nil for none.
+	Redact *Action
 }
 
 // Decision is what a profile does to one element.
@@ -127,6 +130,10 @@ type Decision struct {
 	// the engine could not give it (profile.Location.ValueUnread); the
 	// file is refused.
 	PatternUnread bool
+	// lang is the action as the profile language writes it, by which the
+	// decisions of two layers are compared for strictness
+	// (profile.CompareActions).
+	lang *v1.ProfileAction
 }
 
 // SetRule is a set rule: it makes the element Tag, of VR VR, at the top
@@ -215,8 +222,23 @@ func newProgramDecider(e *v1.ExpandedProfile, oneOff bool) (*programDecider, err
 // rule, never the data dictionary's of this build, so a stored version
 // acts on the same elements whatever library it runs with.
 func (d *programDecider) Decide(loc profile.Location, f profile.Facts) Decision {
-	pd := d.prog.Decide(loc, f)
-	out := Decision{Rule: pd.Index, Tier: pd.Tier, Action: toAction(pd.Action), VRs: pd.VRs, PatternMatches: pd.PatternMatches, PatternOver: pd.PatternOver, PatternUnread: pd.PatternUnread}
+	return d.decision(d.prog.Decide(loc, f), loc)
+}
+
+// DecideLayers implements layeredDecider.
+func (d *programDecider) DecideLayers(loc profile.Location, f profile.Facts) []Decision {
+	pds := d.prog.DecideLayers(loc, f)
+	out := make([]Decision, len(pds))
+	for k, pd := range pds {
+		out[k] = d.decision(pd, loc)
+	}
+	return out
+}
+
+// decision is the engine's form of the program's decision for the element
+// at loc.
+func (d *programDecider) decision(pd profile.Decision, loc profile.Location) Decision {
+	out := Decision{lang: pd.Action, Rule: pd.Index, Tier: pd.Tier, Action: toAction(pd.Action), VRs: pd.VRs, PatternMatches: pd.PatternMatches, PatternOver: pd.PatternOver, PatternUnread: pd.PatternUnread}
 	if out.Action.Kind == ActRedact {
 		if pd.Redact == nil && pd.Lists == 0 {
 			// A redact whose pattern did not compile, and that names no

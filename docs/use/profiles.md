@@ -367,7 +367,9 @@ and the items inside it, follow the profile's rules.
   a value is kept there, a copy of it in a description is kept too. A
   comment, a finding, a conclusion or a Device Description is removed with no
   search, so an ordinary
-  word ("Normal") the report's codes repeat does not hold it.
+  word ("Normal") the report's codes repeat does not hold it. An organization,
+  a device or a place in an item nested under a removed one (a comment, a coded
+  item) goes with it and is searched for the same way.
 - The meaning of an unlisted container's concept, a text its template's author
   wrote, is given a dummy.
 - With the basic profile alone, Table E.1-1 gives Content Sequence (0040,A730) a
@@ -383,13 +385,44 @@ and the items inside it, follow the profile's rules.
   value pattern does not keep an item the table removes: it was not written for
   that item. A version that removes every element no rule
   names (`nopacs/strict:1`) keeps removing a text the table would only clean.
+- A rule of your own that names the value and keeps, cleans or redacts what the
+  table removes or replaces, or keeps or redacts what it cleans, is warned of
+  when the version is checked, stored or described (`keeps_base_change`, each
+  concept named), and the files record no code of PS3.16 CID 7050: neither
+  113100 nor 113104 is true of them. A rule by VR, group or value pattern counts
+  where it leaves more of a value the table replaces or cleans, and so does one
+  that keeps the meaning of the concept of a container the table does not list
+  (Code Meaning (0008,0104)). Two more count: a clean of Content Sequence
+  (0040,A730) or Acquisition Context Sequence (0040,0555) where your bases
+  remove it or give it a dummy, as the basic profile alone does, since the
+  items of concepts the table does not list then stay; and a `generalize` of a date the table removes
+  or replaces, whose true year stays. A rule that removes or empties the value,
+  or writes one that holds nothing of it (a dummy, a constant, a hash, a shifted
+  date), leaves the codes.
+- Where profiles stack (the tenant's base profile, a receiver's, a route's, a
+  destination's), each layer's table and own rules decide an item as that
+  profile alone would, and the strictest decision stands. A receiver's clean of
+  every Text Value (0040,A160) keeps no item the tenant's profile removes, and
+  an item the tenant's own rule keeps stays under a receiver not built on the
+  basic profile, but not under one that is. A keep in any profile above the
+  tenant's says nothing: it never keeps an item a table removes. What a
+  profile's redact or value pattern finds in a value another one replaces is
+  still searched for in what the file keeps, and so are the names and
+  identifiers of a report one profile keeps item by item and another removes or
+  empties whole.
 - The table's codes are matched by Code Value and Coding Scheme Designator as
-  the edition the DICOM library holds writes them. The value is read from Code
+  the edition the DICOM library holds writes them. The concepts it writes
+  "NCDR [2.0b]" are matched by the designator `NCDR` with the Coding Scheme
+  Version (0008,0103) `2.0b`, or with none; another version is not listed. The value is read from Code
   Value, or from Long Code Value or URN Code Value when the item codes its
   concept that way. A retired SNOMED-RT style code (designators SRT, SNM3 or
   99SDM) is read as its SNOMED CT concept where PS3.16 Annex O gives the
-  equivalence, for the concepts the table lists; a retired code with no
-  equivalence in the standard (a retired DCM code, say) counts as not listed.
+  equivalence, and a retired DCM code as the one PS3.16 Annex D, Table D-1, says
+  replaced it (121060 History as 11329-0 of LOINC), for the concepts the table
+  lists. Any other retired code counts as not listed. An item known only by such
+  a DCM code, or by NCDR's version, takes the stricter of its row and of what an
+  unlisted item is given, so an option never keeps it whole where an unlisted
+  one would go.
 
 **Without the basic profile, the option cleans no text.** A version that takes
 `annex-e/clean-structured-content:2026d` but is not built on

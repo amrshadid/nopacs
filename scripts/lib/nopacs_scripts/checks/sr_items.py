@@ -13,7 +13,8 @@ file with pydicom alone, nothing of nopacs', and prints one line per item:
 
 where the path is the item's indexes from the top ("0.2.1"), the value is
 the item's text, name, date, time, UID, numbers or code meaning, and "-"
-for a container or an item of no value. Run as
+for a container or an item of no value. A concept written with a Coding
+Scheme Version (0008,0103) shows it as PS3.16 does, "53^NCDR [2.0b]". Run as
 
     sr-items.py <file>... [--absent TEXT]...
 
@@ -40,12 +41,14 @@ VALUE_KEYWORDS = {
 
 
 def concept(item):
-    """The item's concept name as "<code value>^<coding scheme>", "-" for none."""
+    """The item's concept name as "<code value>^<coding scheme>", its Coding
+    Scheme Version after it in brackets where it has one, "-" for none."""
     seq = item.get("ConceptNameCodeSequence")
     if not seq:
         return "-"
     code = seq[0]
-    return "%s^%s" % (code.get("CodeValue", ""), code.get("CodingSchemeDesignator", ""))
+    version = code.get("CodingSchemeVersion", "")
+    return "%s^%s%s" % (code.get("CodeValue", ""), code.get("CodingSchemeDesignator", ""), " [%s]" % version if version else "")
 
 
 def value(item, vt):

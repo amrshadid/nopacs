@@ -182,18 +182,22 @@ func (r *run) actSequence(c *target, a Action) (bool, error) {
 	case ActRemove:
 		r.record.Entries[c.entry].Changed = true
 		r.ops = append(r.ops, op{kind: opRemove, ds: c.ds, tag: c.tag})
+		r.goneReportNeedles(c)
 		return true, r.subtreeNeedlesAt(c)
 	case ActDummy:
 		if r.en.content != nil && uint32(c.tag) == tagContentSequence {
 			// A report as a dummy of itself: each item by the basic column
 			// of PS3.15 Table E.3.4-1 (content.go).
-			r.record.Entries[c.entry].Reason += "; each content item a dummy of itself by PS3.15 Table E.3.4-1, an item it does not list removed but a container"
-			return false, r.walkSequence(c, true)
+			if dummies := r.dummiedReport(c); dummies != nil {
+				r.record.Entries[c.entry].Reason += "; each content item a dummy of itself by PS3.15 Table E.3.4-1, an item it does not list removed but a container"
+				return false, r.walkSequence(c, dummies)
+			}
 		}
 		fallthrough
 	case ActEmpty:
 		r.record.Entries[c.entry].Changed = c.seq.Length() > 0
 		r.ops = append(r.ops, op{kind: opNoItems, ds: c.ds, tag: c.tag, vr: c.seqVR})
+		r.goneReportNeedles(c)
 		return false, r.subtreeNeedlesAt(c)
 	case ActRemoveUnlessRequired:
 		switch r.required(c) {
@@ -214,16 +218,17 @@ func (r *run) actSequence(c *target, a Action) (bool, error) {
 
 // keepSequence keeps a sequence and plans the changes inside its items. A
 // sequence that was held as UN bytes takes its parsed items, and VR SQ.
-func (r *run) keepSequence(c *target) error { return r.walkSequence(c, false) }
+func (r *run) keepSequence(c *target) error { return r.walkSequence(c, nil) }
 
-// walkSequence is keepSequence, dummy set for a Content Sequence the basic
-// profile gives a dummy. The content items PS3.15 Table E.3.4-1 removes
-// leave the sequence, which then holds the others in their order.
-func (r *run) walkSequence(c *target, dummy bool) error {
+// walkSequence is keepSequence, dummies saying which layers of the profile
+// give a Content Sequence a dummy (dummiedReport), nil for none. The
+// content items PS3.15 Table E.3.4-1 removes leave the sequence, which then
+// holds the others in their order.
+func (r *run) walkSequence(c *target, dummies []bool) error {
 	if c.seqVR != "" {
 		r.ops = append(r.ops, op{kind: opSequence, ds: c.ds, tag: c.tag, seq: c.seq, vr: c.seqVR})
 	}
-	removed, err := r.items(c.seq, c.seqs, c.tag, c.path, c.sc, dummy)
+	removed, err := r.items(c.seq, c.seqs, c.tag, c.path, c.sc, dummies)
 	if err != nil || len(removed) == 0 {
 		return err
 	}
@@ -535,7 +540,8 @@ func (r *run) actLookup(c *target, a Action) error {
 
 // actClean plans the removal of the file's identifying values, and of the
 // terms of the rule's text lists (a.Lists), from free text, worked out
-// once every needle of the file is known.
+// once every needle of the file is known. The matches of another layer's
+// redact (a.Redact) are cut first.
 func (r *run) actClean(c *target, a Action) error {
 	if !slices.Contains(freeTextVRs, c.vr) {
 		return c.fail(CauseBadValue)
@@ -544,7 +550,17 @@ func (r *run) actClean(c *target, a Action) error {
 	if err != nil || len(v) > maxCleanValue || strings.IndexByte(v, esc) >= 0 {
 		return c.fail(CauseBadValue)
 	}
-	r.ops = append(r.ops, op{kind: opClean, ds: c.ds, tag: c.tag, text: v, entry: c.entry, path: c.path, rule: c.rule, vr: vrIfUN(c.elem, c.vr), charset: c.sc.charset, lists: a.Lists})
+	redacted := false
+	if a.Redact != nil {
+		out, count, err := r.redacted(c, *a.Redact)
+		if err != nil {
+			return err
+		}
+		if count > 0 {
+			v, redacted = out, true
+		}
+	}
+	r.ops = append(r.ops, op{kind: opClean, ds: c.ds, tag: c.tag, text: v, redacted: redacted, entry: c.entry, path: c.path, rule: c.rule, vr: vrIfUN(c.elem, c.vr), charset: c.sc.charset, lists: a.Lists})
 	return nil
 }
 

@@ -131,6 +131,10 @@ type op struct {
 	charset charsetKind
 	// lists are a clean's text lists (Action.Lists).
 	lists uint32
+	// redacted is set for a clean whose text is no longer the element's
+	// value, another layer's redact having cut it (Action.Redact): it is
+	// written though the clean takes nothing more out.
+	redacted bool
 }
 
 // charsetKind is what character set governs a data set's text (PS3.5
@@ -161,13 +165,17 @@ type scope struct {
 	// valueType is the content item's Value Type (0040,A040) without its
 	// padding; empty when the data set is not a content item.
 	valueType string
-	// item is what PS3.15 Table E.3.4-1 decides for the content item this
-	// data set is (content.go); nil when the table says nothing of it.
-	item *itemDecision
-	// meaning is set for an item of the Concept Name Code Sequence of a
-	// container whose concept's meaning the table gives a dummy
-	// (itemDecision.meaning).
-	meaning bool
+	// version is the Coding Scheme Version (0008,0103) the concept is
+	// written with, empty for none.
+	version string
+	// items are what PS3.15 Table E.3.4-1 decides for the content item this
+	// data set is (content.go), by each layer of the profile; nil for any
+	// other data set.
+	items []itemDecision
+	// meanings are set for an item of the Concept Name Code Sequence of a
+	// container, by each layer whose table gives the concept's meaning a
+	// dummy (itemDecision.meaning); nil when none does.
+	meanings []bool
 	// source is what the bytes of a value the library did not decode (a
 	// sequence or a private value held as UN) are written in, in this
 	// data set.
@@ -182,6 +190,7 @@ const (
 	tagConceptNameCode      = 0x0040A043
 	tagCodeValue            = 0x00080100
 	tagCodingScheme         = 0x00080102
+	tagCodingSchemeVersion  = 0x00080103
 	tagIdentityRemoved      = 0x00120062
 	tagDeidMethod           = 0x00120063
 	tagDeidMethodCodes      = 0x00120064
@@ -331,14 +340,9 @@ func (r *run) element(ds *dataset.Dataset, t tag.Tag, elem *dataelem.DataElement
 	}
 	// The value element of a content item the table decides takes the
 	// table's action (content.go).
-	tabled := sc.item != nil && sc.item.value != nil && creator == "" && profile.IsContentValue(sc.valueType, uint32(t)) && tableDecides(dec, *sc.item.value)
-	meaning := sc.meaning && uint32(t) == tagCodeMeaning && tableDecides(dec, Action{Kind: ActDummy})
-	switch {
-	case tabled:
-		dec = Decision{Rule: -1, Action: *sc.item.value, Reason: sc.item.reason}
-	case meaning:
-		dec = Decision{Rule: -1, Action: Action{Kind: ActDummy}, Reason: "the meaning of the concept of a container kept as the frame of a report the basic profile gives a dummy, a text its template's author wrote (PS3.15 E.3.4)"}
-		tabled = true
+	dec, tabled := r.contentDecision(loc, sc, dec)
+	if err := patternFailure(dec, unread, path, ruleLabel(dec)); err != nil {
+		return false, err
 	}
 	if dec.Rule < 0 && !tabled {
 		r.noteUnnamed(uint32(t), creator, vr)
@@ -388,6 +392,11 @@ func (r *run) element(ds *dataset.Dataset, t tag.Tag, elem *dataelem.DataElement
 	}
 	r.record.Entries = append(r.record.Entries, e)
 	r.patternNeedles(dec, act, vr, loc.Value, path)
+	if _, meaning := contentElement(loc, sc); meaning || creator == "" && profile.IsContentValue(sc.valueType, uint32(t)) {
+		if err := r.layerNeedles(loc, sc, dec.Rule, nvr, naming.TrimValue(vr, raw), path, sc.source); err != nil {
+			return false, err
+		}
+	}
 	return r.act(c, act, dec.VRs)
 }
 
@@ -418,9 +427,9 @@ func checkText(elem *dataelem.DataElement, vr string, cs charsetKind) error {
 }
 
 // items plans the changes inside a sequence's items, and returns the items
-// PS3.15 Table E.3.4-1 removes, by index (content.go); dummy is set for a
-// Content Sequence the basic profile gives a dummy.
-func (r *run) items(seq *sequence.Sequence, seqs []uint32, t tag.Tag, path string, sc scope, dummy bool) ([]int, error) {
+// PS3.15 Table E.3.4-1 removes, by index (content.go); dummies says which
+// layers of the profile give a Content Sequence a dummy, nil for none.
+func (r *run) items(seq *sequence.Sequence, seqs []uint32, t tag.Tag, path string, sc scope, dummies []bool) ([]int, error) {
 	if seq.Length() == 0 {
 		return nil, nil
 	}
@@ -439,24 +448,21 @@ func (r *run) items(seq *sequence.Sequence, seqs []uint32, t tag.Tag, path strin
 			isc.source = src
 		}
 		isc.concept, isc.valueType = contentItemOf(item)
-		isc.meaning = uint32(t) == tagConceptNameCode && sc.item != nil && sc.item.meaning
+		if uint32(t) == tagConceptNameCode {
+			isc.meanings = meaningsOf(sc.items)
+		}
 		at := path + "[" + strconv.Itoa(i) + "]"
-		if r.en.content != nil && contentItemSequences[uint32(t)] && (isc.valueType != "" || dummy) {
-			if d, ok := r.en.content.decide(isc.concept, isc.valueType, dummy); ok {
-				if d.remove && r.siteDecides(item, inner, isc) {
-					// The site's own rule decides the item's value, as it
-					// would any element: the item is walked by the rules.
-					d = itemDecision{}
+		if r.en.content != nil && profile.IsContentItemSequence(uint32(t)) && (isc.valueType != "" || dummies != nil) {
+			isc.version = conceptVersionOf(item)
+			decided, gone := r.decideItem(item, inner, isc, dummies)
+			if gone != nil {
+				if err := r.removeItem(item, inner, at, *gone, isc.valueType); err != nil {
+					return nil, err
 				}
-				if d.remove {
-					if err := r.removeItem(item, inner, at, d, isc.valueType); err != nil {
-						return nil, err
-					}
-					removed = append(removed, i)
-					continue
-				}
-				isc.item = &d
+				removed = append(removed, i)
+				continue
 			}
+			isc.items = decided
 		}
 		if err := r.walk(item, inner, at+"/", isc); err != nil {
 			return nil, err
