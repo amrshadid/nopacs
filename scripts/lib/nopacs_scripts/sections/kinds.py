@@ -42,7 +42,8 @@ from nopacs_scripts import corpus, kindsfiles
 from nopacs_scripts.report import Failure
 from nopacs_scripts.sections import kinds_common as common
 from nopacs_scripts.sections import kinds_delete, kinds_send
-from nopacs_scripts.sections.kinds_host import Host, RECEIVERS, WEB
+from nopacs_scripts.sections.kinds_host import Host, RECEIVERS, SHIFTING, WEB
+from nopacs_scripts.sections.kinds_own import shift_can_meet_a_date
 from nopacs_scripts.sections.kinds_stow import store_all
 
 GROUPS = ("images", "multiframe", "documents", "rt", "video", "wsi")
@@ -147,6 +148,36 @@ def send_all(p, kinds):
     outcomes(p, kinds, "stow", WEB, web_recs, False)
 
 
+def send_collided_again(p, kinds, tries=3):
+    """Sends again, as another patient, each kind of which a file was held
+    for a date at a receiver that shifts dates, when a shift can move that
+    date onto another date the file was sent with. The shift is a random one
+    for each patient, made new for each run, and the check after rightly
+    holds a file in which it finds a date as sent, wherever it came from.
+    Another patient has another shift. A date left as it was is held every
+    time, so it still fails; so does a file no shift explains, which is not
+    sent again."""
+    for n in range(1, tries + 1):
+        for tag in SHIFTING:
+            again = [k for k in kinds if tag in k.out and not k.keep_names and any(
+                o["state"] == "held" and o["hold"]["reason"] == "residual_value" and shift_can_meet_a_date(e["path"], o["hold"]["details"])
+                for e, o in zip(k.var[tag], k.out[tag]))]
+            if not again:
+                continue
+            for k in again:
+                print("     %s: a date of a file at %s can have been shifted onto another it was sent with; sent again as another patient (%d of %d)"
+                      % (k.name, tag, n, tries), flush=True)
+                old = k.var[tag]
+                name = "%s-again%d" % (k.name, n)
+                k.var[tag] = kindsfiles.variant([e["source"] for e in old], "%s|%s" % (tag, name), os.path.join(p.files, tag, name),
+                                                old[0]["number"], label=name)
+                for e, o in zip(k.var[tag], old):
+                    e["support"] = o["support"]
+            before = p.receptions(tag)
+            p.storescu_files(p.ports[tag], [e for k in again for e in k.var[tag]])
+            outcomes(p, again, tag, "lab", p.settle(tag, before), True)
+
+
 def resend_all(p, kinds):
     """Sends the raw copies again after the delete and reads what became of
     each: {kind name: [outcome per copy]}."""
@@ -168,6 +199,7 @@ def run_kinds(p, kinds):
     then the delete of all."""
     plan(p, kinds)
     send_all(p, kinds)
+    send_collided_again(p, kinds)
     raw_sops = [e["sop"] for k in kinds for e, o in zip(k.var["raw"], k.out["raw"]) if o["state"] == "archived"]
     full, narrow = p.peers
     late = full.wait_for(raw_sops, 240)

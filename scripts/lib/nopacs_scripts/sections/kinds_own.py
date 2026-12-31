@@ -54,6 +54,19 @@ def date_shifts(sent, archived):
     return top, nested, same
 
 
+def shift_can_meet_a_date(path, details, most=365):
+    """Whether a file held for the date at the path its record's details
+    name can hold there, once shifted back by 1 to most days (365 when a
+    profile gives no other), another date the file was sent with."""
+    at = json.loads(details or "{}")
+    if at.get("kind") != "date":
+        return False
+    dates = {where.upper(): {d for d in map(_day, kf.values_of(e)) if d}
+             for where, e in kf.walk_paths(dcmread(path, stop_before_pixels=True, force=True)).items() if e.VR in ("DA", "DT")}
+    every = set().union(*dates.values()) if dates else set()
+    return any(1 <= (d - other).days <= most for d in dates.get(str(at.get("path", "")).upper(), ()) for other in every)
+
+
 def uid_pairs(sent, archived):
     """{old UID: {new UIDs}} over every UID outside the public registry that
     the archived file holds in place of one of the sent file's, and the

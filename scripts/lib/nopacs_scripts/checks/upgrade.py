@@ -405,6 +405,9 @@ BLOCKS = {
     "tenant": {
         17: ("0017_datasets.sql", "CREATE TABLE datasets (in_the_way integer)", "DROP TABLE datasets"),
         18: ("0018_owner_tried.sql", "ALTER TABLE storage_owners ADD COLUMN tried integer", "ALTER TABLE storage_owners DROP COLUMN tried"),
+        26: ("0026_prepared_studies.sql", "CREATE TABLE prepared_patients (in_the_way integer)", "DROP TABLE prepared_patients"),
+        27: ("0027_node_pulls.sql", "CREATE TABLE node_pulls (in_the_way integer)", "DROP TABLE node_pulls"),
+        28: ("0028_discards.sql", "CREATE TABLE discard_counts (in_the_way integer)", "DROP TABLE discard_counts"),
     },
 }
 
