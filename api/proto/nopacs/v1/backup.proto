@@ -7,6 +7,7 @@ syntax = "proto3";
 package nopacs.v1;
 
 import "google/protobuf/timestamp.proto";
+import "nopacs/v1/storage.proto";
 
 // BackupService copies out what the archive cannot make again from its
 // storages, and hands a tenant to another installation.
@@ -130,6 +131,98 @@ service BackupService {
   // backup or export runs at a time on a server; another is answered
   // resource exhausted.
   rpc ExportTenant(ExportTenantRequest) returns (stream ExportTenantResponse);
+
+  // ListBackupRuns answers the backups the server made, or tried to make,
+  // into its backup directory (the setting backup.directory) or its backup
+  // bucket (SetBackupBucket), the one begun last first: those of the
+  // schedule and those asked for by RunBackup. A backup streamed by
+  // CreateBackup is not among them: it is in the client's file, and in the
+  // installation's audit log.
+  //
+  // Role: admin on the installation.
+  // Audit: one entry in the installation's log.
+  // Errors: unauthenticated, permission denied, invalid (also a page_token
+  // made with another state filter), unavailable (the master database does
+  // not answer).
+  rpc ListBackupRuns(ListBackupRunsRequest) returns (ListBackupRunsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // RunBackup begins a backup into the installation's backup directory or
+  // backup bucket now, without waiting for the schedule, and answers once the
+  // run is on record as running; the backup goes on whatever becomes of the call. Follow it
+  // with ListBackupRuns, or by the event EVENT_TYPE_BACKUP_ENDED of the
+  // installation's feed. It is written, read back, named and recorded as a
+  // scheduled backup is, and the older ones past backup.keep are removed
+  // once it is whole, each of the two kinds apart. It takes no time of the
+  // schedule: the next scheduled backup is made at its time all the same,
+  // and one that fails is not tried again. It needs backup.directory or a
+  // backup bucket, and no backup.interval: it works while nothing is
+  // scheduled.
+  //
+  // Role: admin on the installation.
+  // Audit: one entry in the installation's log when the run begins, naming
+  // the run, its file and the tenants it holds, written with the run's
+  // record; one by the server when it ends.
+  // Errors: unauthenticated, permission denied, precondition (neither
+  // backup.directory nor a backup bucket is set; it cannot be used; a backup
+  // a stop left is not settled yet), resource exhausted (a backup or an
+  // export is running on this server; the disk a backup is written on, the
+  // directory's or for a bucket the server's data directory's, has not the
+  // room), conflict (a backup was made in this same second; try again),
+  // unavailable (a database, the directory or the bucket does not answer, or
+  // the server is stopping or makes no backups).
+  rpc RunBackup(RunBackupRequest) returns (RunBackupResponse);
+
+  // GetBackupBucket answers the bucket the installation's backups go to,
+  // without its secret, or no bucket when none is set.
+  //
+  // Role: admin on the installation.
+  // Audit: one entry in the installation's log.
+  // Errors: unauthenticated, permission denied, unavailable (the master
+  // database does not answer).
+  rpc GetBackupBucket(GetBackupBucketRequest) returns (GetBackupBucketResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // SetBackupBucket sets the bucket of an S3 object store the installation's
+  // backups go to, scheduled or asked for, in place of the one set before. An
+  // installation has one place for its backups: a bucket or
+  // backup.directory, never both. The backups are the same, with the same
+  // names, record, checks and removal past backup.keep. Each is made and
+  // proven in the server's data directory, uploaded under its final name in
+  // one step, and read back whole from the bucket before it is recorded
+  // whole. A backup made in the place of before stays there, and is not
+  // counted nor removed any more.
+  //
+  // With validate_only the server checks the bucket and tests it (write,
+  // read, compare, remove an object of its own) and saves nothing.
+  //
+  // The bucket and prefix must lie apart from every tenant's S3 storage;
+  // CreateStorage and UpdateStorage refuse a place inside them from then on.
+  // The same bucket reached by another endpoint name is not known to be the
+  // same.
+  //
+  // Role: admin on the installation.
+  // Audit: one entry in the installation's log, with the endpoint, bucket and
+  // prefix, never a credential.
+  // Errors: unauthenticated, permission denied, invalid, precondition
+  // (backup.directory is set; the endpoint is not in storage.s3-endpoints, or
+  // its entry does not allow what is asked; a tenant's storage shares the
+  // bucket and prefix; no secret is given and none is held for this endpoint
+  // and access key id), unavailable (the master database does not answer; a
+  // tenant is not ready, so whether its storages lie apart cannot be known).
+  rpc SetBackupBucket(SetBackupBucketRequest) returns (SetBackupBucketResponse);
+
+  // DeleteBackupBucket removes the bucket from the installation's
+  // configuration, with its credentials. Nothing in the bucket is touched.
+  //
+  // Role: admin on the installation.
+  // Audit: one entry in the installation's log.
+  // Errors: unauthenticated, permission denied, not found (none is set),
+  // precondition (backup.interval schedules backups into it: set it to 0
+  // first), unavailable (the master database does not answer).
+  rpc DeleteBackupBucket(DeleteBackupBucketRequest) returns (DeleteBackupBucketResponse);
 }
 
 // StorageOwner is the owner generation a database held for one storage at
@@ -267,3 +360,203 @@ message ExportTenantResponse {
     TenantExportSummary summary = 2;
   }
 }
+
+// BackupRunState is where a backup the server makes stands. A value
+// added in a later version is a new value.
+enum BackupRunState {
+  // Never answered by the server; in a filter, every state.
+  BACKUP_RUN_STATE_UNSPECIFIED = 0;
+
+  // Being written or read back.
+  BACKUP_RUN_STATE_RUNNING = 1;
+
+  // Its file was read back and proven whole.
+  BACKUP_RUN_STATE_WHOLE = 2;
+
+  // It could not be made, or was not whole when it was read back.
+  BACKUP_RUN_STATE_FAILED = 3;
+
+  // The server stopped in the middle of it.
+  BACKUP_RUN_STATE_INTERRUPTED = 4;
+}
+
+// BackupTargetType is what kind of place a backup the server makes goes to. A
+// value added in a later version is a new value.
+enum BackupTargetType {
+  // Never answered by the server.
+  BACKUP_TARGET_TYPE_UNSPECIFIED = 0;
+
+  // The backup directory, on the server's disks (backup.directory).
+  BACKUP_TARGET_TYPE_DIRECTORY = 1;
+
+  // The backup bucket (SetBackupBucket).
+  BACKUP_TARGET_TYPE_BUCKET = 2;
+}
+
+// BackupRun is one backup the server made, or tried to make, into its backup
+// directory or backup bucket.
+message BackupRun {
+  // The run's id.
+  string id = 1;
+
+  // Where it stands.
+  BackupRunState state = 2;
+
+  // The time the schedule had it due at; absent for one asked for by
+  // RunBackup.
+  google.protobuf.Timestamp slot_time = 3;
+
+  // When it began.
+  google.protobuf.Timestamp start_time = 4;
+
+  // When it ended; absent while it runs.
+  google.protobuf.Timestamp end_time = 5;
+
+  // Where its file is, as it was set when it began: the directory on the
+  // server's disks that backup.directory named, or, for a bucket, its place
+  // as a URL, the endpoint, the bucket and the prefix
+  // ("https://s3.example.org/copies/nopacs/"). target_type says which.
+  string directory = 6;
+
+  // The file's name in that directory, or its key under that prefix. A run
+  // that is not whole left no file under it, but one a stop left that was not proven whole since.
+  string file = 7;
+
+  // The file's size in bytes, for a whole run; 0 otherwise.
+  int64 size_bytes = 8;
+
+  // The file's SHA-256, 32 bytes, for a whole run; empty otherwise.
+  bytes sha256 = 9;
+
+  // Why the run did not end whole; empty for one that did, and while it
+  // runs.
+  string reason = 10;
+
+  // When the file of a whole run was removed to keep backup.keep, or found
+  // gone; absent while it is there.
+  google.protobuf.Timestamp removed_time = 11;
+
+  // Whether the file was found gone rather than removed by the server: it
+  // counts again if it comes back.
+  bool missing = 12;
+
+  // Whether directory is a directory or a bucket.
+  BackupTargetType target_type = 13;
+}
+
+// ListBackupRunsRequest asks for a page of backup runs.
+message ListBackupRunsRequest {
+  // Only runs in this state; unspecified for every state.
+  BackupRunState state = 1;
+
+  // The most runs to answer: zero means 100; at most 1000. A larger or
+  // negative value is invalid.
+  int32 page_size = 2;
+
+  // The next_page_token of the previous page, or empty for the first page.
+  // Opaque; at most 1 KiB; refused as invalid with another state filter
+  // than the one it was made with.
+  string page_token = 3;
+}
+
+// ListBackupRunsResponse is a page of backup runs.
+message ListBackupRunsResponse {
+  // The runs of this page, the one begun last first.
+  repeated BackupRun runs = 1;
+
+  // The page_token that asks for the next page. Empty on the last page.
+  string next_page_token = 2;
+}
+
+// RunBackupRequest asks for a backup into the backup directory or bucket now.
+// It has no fields.
+message RunBackupRequest {}
+
+// RunBackupResponse answers the run that began.
+message RunBackupResponse {
+  // The run, running.
+  BackupRun run = 1;
+}
+
+// BackupBucket is the bucket of an S3 object store the installation's backups
+// go to. Its fields follow the rules of a tenant's S3 storage (S3Storage).
+message BackupBucket {
+  // The store's base URL, one of the endpoints the installation's setting
+  // storage.s3-endpoints lists, as S3Storage.endpoint. Required.
+  string endpoint = 1;
+
+  // The region the bucket is in, as S3Storage.region. Required.
+  string region = 2;
+
+  // The bucket's name. Required. It exists before it is set: the server never
+  // makes or removes a bucket.
+  string bucket = 3;
+
+  // The prefix every backup's key begins with, as S3Storage.prefix: empty for
+  // the whole bucket, or ending with "/". Give the server credentials for
+  // this prefix alone.
+  string prefix = 4;
+
+  // Whether the bucket is addressed in the URL's path, as
+  // S3Storage.path_style.
+  bool path_style = 5;
+
+  // The access key id of the credentials the server uses. Required; answered,
+  // as it is no secret.
+  string access_key_id = 6;
+
+  // SECRET. The secret access key that goes with access_key_id; at most 128
+  // bytes of printable ASCII. It only comes in: the server seals it with the
+  // installation key, and no answer, log or audit entry ever holds it; it is
+  // always empty in an answer. Left empty in a request, the secret held is
+  // kept, and only when endpoint and access_key_id are those it was given
+  // with; otherwise that is a precondition failure.
+  string secret_access_key = 7 [debug_redact = true];
+
+  // Whether the server holds a secret access key for it. Answered by the
+  // server; ignored in a request.
+  bool secret_access_key_set = 8;
+
+  // When a bucket was first set. Answered by the server; ignored in a
+  // request.
+  google.protobuf.Timestamp create_time = 9;
+
+  // When it was last changed. Answered by the server; ignored in a request.
+  google.protobuf.Timestamp update_time = 10;
+}
+
+// GetBackupBucketRequest asks for the backup bucket. It has no fields.
+message GetBackupBucketRequest {}
+
+// GetBackupBucketResponse answers the backup bucket.
+message GetBackupBucketResponse {
+  // The bucket, without its secret; absent when none is set.
+  BackupBucket bucket = 1;
+}
+
+// SetBackupBucketRequest gives the backup bucket.
+message SetBackupBucketRequest {
+  // The bucket, whole: every field is replaced by what is given here, but
+  // for the secret, which is kept when it is left empty.
+  BackupBucket bucket = 1;
+
+  // Check and test the bucket, and save nothing (AIP-163).
+  bool validate_only = 2;
+}
+
+// SetBackupBucketResponse answers the bucket set.
+message SetBackupBucketResponse {
+  // The bucket, as stored, without its secret; with validate_only, as it
+  // would be stored, without create_time and update_time.
+  BackupBucket bucket = 1;
+
+  // With validate_only, the steps of the test run on the bucket given; absent
+  // otherwise.
+  TestStorageResponse test = 2;
+}
+
+// DeleteBackupBucketRequest removes the backup bucket. It has no fields.
+message DeleteBackupBucketRequest {}
+
+// DeleteBackupBucketResponse has no fields.
+message DeleteBackupBucketResponse {}

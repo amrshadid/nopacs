@@ -22,7 +22,7 @@ func newCreateRuleSetForm(c *ctx, tenant, receiver string) screen {
 		base:    base{c.newID()},
 		heading: "Make a rule set version for " + clean(receiver) + " from a file",
 		intro: []string{
-			"The file is the API's RuleSet as JSON: archiveRules, quarantineUnmatched, forwardRules and comment, as \"nopacs route export\" writes one. It is read when you say go.",
+			"The file is the API's RuleSet as JSON: discardRules, archiveRules, quarantineUnmatched, forwardRules and comment, as \"nopacs route export\" writes one. It is read when you say go.",
 			"The version is the receiver's next and is not running: the receiver keeps the rules it runs now. The next screen offers to try it on the latest studies, and running it is chosen from that result.",
 		},
 		fields: []formField{

@@ -124,6 +124,13 @@ type Config struct {
 	// probe object nor aborts old uploads, so a read costs no write and
 	// needs no right to write; Put and Delete are refused.
 	ForReading bool
+	// NoProbe opens the storage for writing without putting the probe object
+	// Open tests the server with, and without aborting old uploads: for a
+	// caller that opens the storage often, writes little, and reads back whole
+	// everything it writes. Every upload's checksum must still be echoed;
+	// nothing is Confirmed (Notes.ChecksumUnchecked). A bucket that keeps
+	// versions, or locks its objects, then gathers no probes.
+	NoProbe bool
 	// KeepVersions leaves the older versions of an object a purge removes
 	// on a versioned bucket, so the purge only hides it (the storage's
 	// purge_versions off). By default a purge on a versioned bucket
@@ -161,6 +168,7 @@ type settings struct {
 	concurrency int
 	staleAge    time.Duration
 	forReading  bool
+	noProbe     bool
 	keepOlder   bool // Config.KeepVersions
 	memory      int64
 	// The timeouts, which are the constants above except in tests that need
@@ -179,7 +187,7 @@ func (c Config) check() (settings, error) {
 		region: c.Region, bucket: c.Bucket, pathStyle: c.PathStyle,
 		accessKey: c.AccessKeyID, secretKey: c.SecretAccessKey,
 		allow: c.AllowAddress, resolver: c.Resolver,
-		partSize: c.PartSize, concurrency: c.Concurrency, staleAge: c.StaleUploadAge, forReading: c.ForReading, keepOlder: c.KeepVersions,
+		partSize: c.PartSize, concurrency: c.Concurrency, staleAge: c.StaleUploadAge, forReading: c.ForReading, noProbe: c.NoProbe, keepOlder: c.KeepVersions,
 		callTimeout: callTimeout, dataTimeout: dataTimeout, idleTimeout: idleTimeout, maxParts: maxParts,
 	}
 	if c.Endpoint != "" {

@@ -482,13 +482,16 @@ func TestGrammar(t *testing.T) {
 		"dataset snapshot create": true, "dataset snapshot show": true, "dataset snapshot list": true, "dataset snapshot members": true,
 		"dataset snapshot resolve": true, "dataset snapshot delete": true,
 		"study link create": true, "study link show": true, "study link list": true, "study link revoke": true,
-		"tenant watch": true, "backup create": true,
+		"tenant watch": true, "backup create": true, "backup run": true, "backup runs": true,
+		"backup bucket show": true, "backup bucket set": true, "backup bucket test": true, "backup bucket delete": true,
 		"storage status": true,
 		"replica list":   true, "replica attach": true, "replica detach": true, "replica backfill": true, "replica verify": true,
 		"replica repair": true, "replica recall": true, "replica switch": true,
 		"retention rule create": true, "retention rule update": true, "retention rule delete": true, "retention rule list": true, "retention rule show": true,
 		"retention due": true, "retention dispose": true, "retention clock": true,
 		"hold list": true, "hold show": true, "hold place": true, "hold release": true,
+		"prepared patient create": true, "prepared patient show": true, "prepared patient list": true, "prepared patient update": true, "prepared patient remove": true,
+		"prepared study create": true, "prepared study show": true, "prepared study list": true, "prepared study update": true, "prepared study remove": true,
 	}
 	got := map[string]bool{}
 	for _, c := range cli.Command(cli.Env{}).Commands() {

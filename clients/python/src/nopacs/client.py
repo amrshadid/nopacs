@@ -27,6 +27,7 @@ from nopacs.v1 import (
     metadata_pb2_grpc,
     monitor_pb2_grpc,
     node_pb2_grpc,
+    prepared_pb2_grpc,
     profile_pb2_grpc,
     quarantine_pb2_grpc,
     receiver_pb2_grpc,
@@ -373,6 +374,7 @@ class Client:
         self.metadata = stub(metadata_pb2_grpc, "MetadataServiceStub")
         self.monitor = stub(monitor_pb2_grpc, "MonitorServiceStub")
         self.nodes = stub(node_pb2_grpc, "NodeServiceStub")
+        self.prepared = stub(prepared_pb2_grpc, "PreparedServiceStub")
         self.profiles = stub(profile_pb2_grpc, "ProfileServiceStub")
         self.quarantine = stub(quarantine_pb2_grpc, "QuarantineServiceStub")
         self.receivers = stub(receiver_pb2_grpc, "ReceiverServiceStub")
@@ -624,6 +626,9 @@ class Client:
         max_bytes: int = DEFAULT_MAX_BYTES,
         max_waits: int = DEFAULT_MAX_WAITS,
         on_wait=None,
+        study_instance_uid: Optional[str] = None,
+        patient_label: Optional[str] = None,
+        study_label: Optional[str] = None,
     ) -> StoreResult:
         """Store DICOM Part 10 files in a tenant through its STOW-RS service (PS3.18 10.5).
 
@@ -652,12 +657,21 @@ class Client:
                 reserve is not waited out: it raises StorageFullError. An exception
                 raised by the callback ends the call: the requests before it
                 stay stored, and the one being waited for is not sent again.
+            study_instance_uid: the Study Instance UID every file has, to store
+                into that one study; the server refuses a file of another.
+            patient_label: the patient label the study is archived under,
+                instead of the one the receiver's naming rule makes. It needs
+                ``study_instance_uid`` and a receiver that accepts given
+                labels. Never a name, an id or a date of the patient.
+            study_label: the study's label, with ``patient_label``; without it
+                the naming rule makes the study's.
 
         Returns:
             a StoreResult: for each instance the server listed, its SOP
-            Instance UID and whether it was kept (``stored``) or refused
-            (``refused``, with the Failure Reason and its words), and the
-            counts. A refused instance is an answer, not an exception.
+            Instance UID and whether it was kept (``stored``), refused
+            (``refused``, with the Failure Reason and its words) or dropped by
+            a rule of the receiver (``dropped``: not stored, and not to be
+            sent again), and the counts. A refused instance is an answer, not an exception.
 
         A request that was answered is not sent again, so a call that raises
         may have stored the files of its earlier requests; calling again with
@@ -668,11 +682,16 @@ class Client:
             nopacs.Error: the server refused a request whole (``code`` says
                 why: UNAUTHENTICATED or PERMISSION_DENIED for a key the
                 receiver does not list, NOT_FOUND for a tenant with no
-                STOW-RS service), stayed busy past ``max_waits``, or the
+                STOW-RS service, ABORTED or ALREADY_EXISTS for labels the
+                receiver does not take or that the study does not have, with
+                no file of the request kept, FAILED_PRECONDITION when the
+                server did not say it took the labels, whose files may then be
+                under the naming rule's), stayed busy past ``max_waits``, or the
                 connection broke (UNAVAILABLE); a file that is empty or
                 cannot be read.
-            ValueError: a bound is below its minimum, or the client's address
-                is a Unix socket.
+            ValueError: a bound is below its minimum, a label is empty or
+                given without what it needs, or the client's address is a Unix
+                socket.
         """
         return store(
             HttpTarget.of(*self._http_args),
@@ -682,6 +701,9 @@ class Client:
             max_bytes=max_bytes,
             max_waits=max_waits,
             on_wait=on_wait,
+            study_instance_uid=study_instance_uid,
+            patient_label=patient_label,
+            study_label=study_label,
         )
 
     def follow_store(

@@ -56,6 +56,16 @@ func leafSHA256(chains [][]*x509.Certificate) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// certOf returns the certificate a caller proved, as leafSHA256 writes it:
+// from the verified chains the library shows, or, on a connection a shared
+// port made the handshake of, from its address (provenAddr).
+func certOf(chains [][]*x509.Certificate, remote net.Addr) string {
+	if a, ok := remote.(provenAddr); ok {
+		return a.cert
+	}
+	return leafSHA256(chains)
+}
+
 // track keeps the caller of the connection from remote, admitted to
 // Query/Retrieve with cert, and counts its association open.
 func (l *Listener) track(remote net.Addr, addr netip.Addr, cert string) {

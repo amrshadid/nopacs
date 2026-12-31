@@ -286,7 +286,9 @@ func assertStoppedAtBound(t *testing.T, f *fixture, x backedUp) {
 func TestABackupStoppedBeforeItsStreamNamesTheBound(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	api.SetBackupLimit(f.handlers, time.Microsecond)
+	// Past from the start: a bound of a microsecond is kept by a timer, which
+	// a loaded machine has run only after so small a backup was whole.
+	api.SetBackupLimit(f.handlers, -time.Second)
 	x := createBackup(f.as(f.instAdmin))
 	if x.summary != nil || connect.CodeOf(x.err) != connect.CodeResourceExhausted || !strings.Contains(x.err.Error(), "backup.max-duration") {
 		t.Fatalf("a backup past its bound before its stream: %v, summary %v", x.err, x.summary != nil)
@@ -346,5 +348,29 @@ func TestABackupRefusesATenantNotReady(t *testing.T) {
 	x := createBackup(f.as(f.instAdmin))
 	if x.summary != nil || len(x.data) != 0 || connect.CodeOf(x.err) != connect.CodeUnavailable || !strings.Contains(x.err.Error(), "lab9") {
 		t.Fatalf("a backup with a tenant down: %v, %d bytes, summary %v", x.err, len(x.data), x.summary != nil)
+	}
+}
+
+// TestBackupMeetsTheServersOwn guards the one place for a backup or an
+// export, shared with the backups the server makes by itself: while it holds
+// it, a backup and an export asked over the API are refused as beside each
+// other, and answered once it is given back.
+func TestBackupMeetsTheServersOwn(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	if err := f.backupSlot.TakeBackup(); err != nil {
+		t.Fatal(err)
+	}
+	for what, err := range map[string]error{"a backup": createBackup(f.as(f.instAdmin)).err, "an export": export(f.as(f.instAdmin), "lab1").err} {
+		if connect.CodeOf(err) != connect.CodeResourceExhausted || !strings.Contains(err.Error(), "one runs at a time") {
+			t.Errorf("%s beside the server's own: %v", what, err)
+		}
+	}
+	f.backupSlot.EndBackup()
+	if x := createBackup(f.as(f.instAdmin)); x.err != nil || x.summary == nil {
+		t.Errorf("a backup once it has ended: %v", x.err)
+	}
+	if err := f.backupSlot.TakeBackup(); err != nil {
+		t.Errorf("the place after the API's backup: %v", err)
 	}
 }

@@ -28,6 +28,8 @@ export const Reason = {
   RELABELED: "RELABELED",
   /** The stable id of a patient a merge absorbed; metadata `into_id` (the surviving patient's id) and `correction`. */
   MERGED: "MERGED",
+  /** The stable id of a patient or a study prepared before its files arrive, none of which is archived yet. */
+  PREPARED: "PREPARED",
   /** The storage holds the object in a tier it cannot read at once; metadata `recall_state`. */
   NOT_ONLINE: "NOT_ONLINE",
   /** A write waits for a storage to be switched to its replica; a retry delay comes with it. */

@@ -8,11 +8,25 @@ import "slices"
 // writes it, in order: what a log records of a search without its values.
 func Fields(n Node) []string {
 	seen := map[string]bool{}
+	for _, l := range Leaves(n) {
+		seen[FieldString(l.Field)] = true
+	}
+	out := make([]string, 0, len(seen))
+	for k := range seen {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Leaves returns the comparisons of a condition, in the order it writes them.
+func Leaves(n Node) []*Leaf {
+	var out []*Leaf
 	var walk func(Node)
 	walk = func(n Node) {
 		switch n := n.(type) {
 		case *Leaf:
-			seen[FieldString(n.Field)] = true
+			out = append(out, n)
 		case *And:
 			for _, c := range n.Children {
 				walk(c)
@@ -30,10 +44,5 @@ func Fields(n Node) []string {
 	if n != nil {
 		walk(n)
 	}
-	out := make([]string, 0, len(seen))
-	for k := range seen {
-		out = append(out, k)
-	}
-	slices.Sort(out)
 	return out
 }

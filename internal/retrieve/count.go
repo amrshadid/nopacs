@@ -77,7 +77,10 @@ func (u *unitRun) finishOne(ctx context.Context, s tenant.RetrieveStudy) error {
 	case err != nil:
 		return err
 	}
-	if a.Receptions == 0 && s.NodeCompleted+s.NodeWarning > 0 && u.r.now().Sub(s.Answered) < cfg.ArrivalWait {
+	if a.Dropped, err = u.dropped(ctx, s, archived); err != nil {
+		return err
+	}
+	if a.Receptions == 0 && s.NodeCompleted+s.NodeWarning > a.Dropped && u.r.now().Sub(s.Answered) < cfg.ArrivalWait {
 		return nil
 	}
 	if a.Receptions > 0 {
@@ -97,7 +100,7 @@ func (u *unitRun) finishOne(ctx context.Context, s tenant.RetrieveStudy) error {
 			a.Detail = tenant.RetrieveDetailVerifyFailed
 			a.Differs = true
 		}
-		a.Missing, a.MissingNotListed = missing, notListed
+		a.Missing, a.MissingNotListed = missingBut(missing, notListed, a.Dropped)
 	}
 	if stillOpen && a.Detail == "" {
 		a.Detail = tenant.RetrieveDetailWaitedTooLong
@@ -112,7 +115,8 @@ func (u *unitRun) finishOne(ctx context.Context, s tenant.RetrieveStudy) error {
 
 // judge says whether a study differs from what was expected, and why: the
 // first of nothing arrived though the node sent files, fewer archived or
-// found held than the node said the study holds, failures the node
+// found held than the node said the study holds, those a discard rule of the
+// receiver dropped not missed among them, failures the node
 // reported, files quarantined, and instances missing from the catalog.
 func judge(s tenant.RetrieveStudy, a *tenant.RetrieveArrival) {
 	reasons := []struct {
@@ -120,8 +124,8 @@ func judge(s tenant.RetrieveStudy, a *tenant.RetrieveArrival) {
 		detail string
 	}{
 		{s.Detail != "", s.Detail},
-		{a.Receptions == 0 && s.NodeCompleted+s.NodeWarning > 0, tenant.RetrieveDetailNothing},
-		{s.Expected >= 0 && a.Archived+a.Duplicate < s.Expected, tenant.RetrieveDetailFewer},
+		{a.Receptions == 0 && s.NodeCompleted+s.NodeWarning > a.Dropped, tenant.RetrieveDetailNothing},
+		{s.Expected >= 0 && a.Archived+a.Duplicate+a.Dropped < s.Expected, tenant.RetrieveDetailFewer},
 		{s.NodeFailed > 0 || s.NodeFailedUIDs > 0, tenant.RetrieveDetailNodeFailed},
 		{a.Quarantined > 0, tenant.RetrieveDetailQuarantined},
 		{len(a.Missing) > 0 || a.MissingNotListed > 0, tenant.RetrieveDetailMissing},
@@ -135,6 +139,34 @@ func judge(s tenant.RetrieveStudy, a *tenant.RetrieveArrival) {
 			}
 		}
 	}
+}
+
+// missingBut returns the instances missing of a study of which a discard rule
+// dropped that many files. Which instances were dropped is not kept, only how
+// many: as many missing as were dropped, or fewer, are taken for those, and
+// with more, all are listed, since nothing says which were lost.
+func missingBut(missing []string, notListed, dropped int64) ([]string, int64) {
+	if int64(len(missing))+notListed <= dropped {
+		return nil, 0
+	}
+	return missing, notListed
+}
+
+// dropped returns how many files the receiver's discard rules dropped of the
+// study since the node was last asked for it.
+func (u *unitRun) dropped(ctx context.Context, s tenant.RetrieveStudy, archived string) (int64, error) {
+	if archived == "" || s.Started.IsZero() {
+		return 0, nil
+	}
+	hits, err := u.r.cfg.Store.StudyDiscards(ctx, u.job.Receiver, archived)
+	if err != nil {
+		return 0, err
+	}
+	n := -s.DroppedBefore
+	for _, h := range hits {
+		n += h.Files
+	}
+	return max(n, 0), nil
 }
 
 // receptions calls fn with each reception of the study at the job's

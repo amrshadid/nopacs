@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
-import { Code, createNopacsClient, download, failureWords, NopacsError, pages, StorageFullError, store } from "../src/node.js";
+import { Code, createNopacsClient, download, failureWords, followStore, NopacsError, pages, StorageFullError, store } from "../src/node.js";
 import type { StoreResult } from "../src/node.js";
 import { sha256 } from "./archive.js";
 import { Server } from "./server.js";
@@ -152,6 +152,49 @@ describe.skipIf(!present)("store against a STOW-RS receiver", () => {
     expect(result.requests).toBe(2);
   });
 
+  it("stores a study under the labels given, and never relabels it", async () => {
+    const tenant = "labeled";
+    const file = FILES[0]!;
+    const studyInstanceUid = "1.3.6.1.4.1.5962.1.2.1.20040119072730.12322";
+    const id = writer.split("_")[1]!;
+    server.cli("tenant", "create", tenant);
+    server.cli("storage", "add", tenant, "main", "--type", "dir", "--root", "fast");
+    server.cli("grant", "set", id, "--role", "writer", "--tenant", tenant);
+    server.cli("receiver", "create", tenant, "web", "--type", "stow", "--storage", "main", "--as-received", "--allow-key", id, "--quiet-period", "5s", "--enabled");
+    const client = createNopacsClient({ baseUrl, key: writer });
+    const send = (labels: { patientLabel: string; studyLabel?: string }) => store({ client, tenant, files: [file], studyInstanceUid, ...labels });
+    // A receiver made or changed takes requests a moment later: until then the key is refused, or the receiver is as it was.
+    const settled = async <T>(attempt: () => Promise<T>): Promise<T> => {
+      for (let i = 0; ; i++) {
+        try {
+          return await attempt();
+        } catch (err) {
+          if (i === 100) throw err;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      }
+    };
+
+    // A receiver that takes no labels keeps no file.
+    await settled(async () => {
+      const err = await failure(() => send({ patientLabel: "P-001", studyLabel: "V1" }));
+      expect(err.code).toBe(Code.Aborted);
+      expect(err.rawMessage).toContain("accept_given_labels");
+    });
+    server.cli("receiver", "update", tenant, "web", "--accept-given-labels");
+    const result = await settled(() => send({ patientLabel: "P-001", studyLabel: "V1" }));
+    expect(result.stored).toHaveLength(1);
+    const filed = await followStore(result, { client, timeoutMs: 60_000 });
+    expect(filed.map((r) => r.archived)).toEqual([1]);
+    const { studies } = await client.catalog.listStudies({ tenant, patientLabel: "P-001" });
+    expect(studies.map((s) => s.label)).toEqual(["V1"]);
+    const err = await failure(() => send({ patientLabel: "P-001", studyLabel: "V2" }));
+    expect(err.code).toBe(Code.AlreadyExists);
+    expect(err.rawMessage).toContain("other labels");
+    expect(err.rawMessage).not.toMatch(/V1|V2/);
+    expect((await send({ patientLabel: "P-001" })).stored).toHaveLength(1);
+  });
+
   it("refuses an empty or missing file before anything is sent, and a bound below its minimum", async () => {
     expect((await failure(() => store({ baseUrl, key: writer, tenant: TENANT, files: [new Uint8Array()] }))).code).toBe(Code.InvalidArgument);
     expect((await failure(() => store({ baseUrl, key: writer, tenant: TENANT, files: ["/nonexistent/nope.dcm"] }))).code).toBe(Code.NotFound);
@@ -172,6 +215,7 @@ interface Seen {
   path: string;
   type: string;
   auth: string;
+  labels: [unknown, unknown];
   body: Buffer;
 }
 
@@ -186,7 +230,7 @@ describe("store against a stand-in service", () => {
       const chunks: Buffer[] = [];
       req.on("data", (c: Buffer) => chunks.push(c));
       req.on("end", () => {
-        seen.push({ path: req.url ?? "", type: String(req.headers["content-type"]), auth: String(req.headers.authorization), body: Buffer.concat(chunks) });
+        seen.push({ path: req.url ?? "", type: String(req.headers["content-type"]), auth: String(req.headers.authorization), labels: [req.headers["nopacs-patient-label"], req.headers["nopacs-study-label"]], body: Buffer.concat(chunks) });
         const step = script.shift()!;
         res.writeHead(step.status, { ...step.headers, "content-length": Buffer.byteLength(step.body) });
         res.end(step.body);
@@ -226,6 +270,59 @@ describe("store against a stand-in service", () => {
     expect(result.refused[0]!.reasonText).toContain("(A700H)");
     expect(result.refused[1]!.reasonText).toContain("duplicate");
     expect(result.unlisted).toBe(0);
+  });
+
+  it("lists an instance a rule drops apart, also when every file of the request is, and sends the request once", async () => {
+    // D001H is neither stored, refused nor unlisted.
+    for (const [status, stored, failed] of [[202, ["1.2.3"], [["1.2.4", 0xd001], ["1.2.5", 0xc000]]], [409, [], [["1.2.4", 0xd001]]]] as [number, string[], [string, number][]][]) {
+      seen = [];
+      script = [{ status, headers: { "content-type": "application/dicom+json" }, body: account(stored, failed) }];
+      const files = Array.from({ length: stored.length + failed.length }, () => Buffer.from("AAAA"));
+      const result = await store({ baseUrl: base, key: "nopacs_a_b", tenant: "t1", files });
+      expect(result.dropped!.map((d) => [d.sopInstanceUid, d.reason])).toEqual([["1.2.4", 0xd001]]);
+      expect(result.dropped![0]!.reasonText).toMatch(/^dropped by a rule of the receiver.*\(D001H\)$/);
+      expect([result.stored.length, result.refused.length, result.unlisted]).toEqual([stored.length, failed.length - 1, 0]);
+      expect(seen).toHaveLength(1);
+    }
+  });
+
+  it("gives labels, percent-encoded, on every request into one study, and refuses them before sending without what they need", async () => {
+    seen = [];
+    const call = { baseUrl: base, key: "nopacs_a_b", tenant: "t1", files: [Buffer.from("AAAA"), Buffer.from("BBBB")] };
+    for (const bad of [
+      { patientLabel: "P" },
+      { studyInstanceUid: "1.2", studyLabel: "V" },
+      { studyInstanceUid: "1.2", patientLabel: "" },
+      { studyInstanceUid: "1.2", patientLabel: "P", studyLabel: "" },
+      { studyInstanceUid: "1.2/../3" },
+    ]) {
+      await expect(store({ ...call, ...bad })).rejects.toThrow(TypeError);
+    }
+    expect(seen).toHaveLength(0);
+    script = ["1.2.3", "1.2.4"].map((u) => ({ status: 200, headers: { "content-type": "application/dicom+json", "nopacs-labels": "accepted" }, body: account([u], []) }));
+    await store({ ...call, maxParts: 1, studyInstanceUid: "1.2", patientLabel: "P 1/\u00e9", studyLabel: "V1" });
+    expect(seen.map((s) => s.path)).toEqual(["/tenants/t1/dicom-web/studies/1.2", "/tenants/t1/dicom-web/studies/1.2"]);
+    expect(seen.map((s) => s.labels)).toEqual([["P%201%2F%C3%A9", "V1"], ["P%201%2F%C3%A9", "V1"]]);
+  });
+
+  it("ends at the first request whose answer stored files and does not say the labels were taken", async () => {
+    // As an older server's answer, or one behind a proxy that drops the headers.
+    const call = { baseUrl: base, key: "nopacs_a_b", tenant: "t1", files: [Buffer.from("AAAA"), Buffer.from("BBBB")], maxParts: 1 };
+    const given = { studyInstanceUid: "1.2", patientLabel: "P-001" };
+    for (const [status, body] of [[200, account(["1.2.3"], [])], [202, account(["1.2.3"], [["1.2.4", 0xa700]])], [200, ""]] as const) {
+      seen = [];
+      script = [{ status, headers: {}, body }, { status, headers: {}, body }];
+      const err = await failure(() => store({ ...call, ...given }));
+      expect(err.code).toBe(Code.FailedPrecondition);
+      expect(err.rawMessage).toContain("naming rule's labels");
+      expect(err.rawMessage).not.toContain("P-001");
+      expect(seen).toHaveLength(1);
+    }
+    // Without labels the same answer is a result, and so is a refusal of every file with them.
+    script = [{ status: 200, headers: {}, body: account(["1.2.3"], []) }, { status: 409, headers: {}, body: account([], [["1.2.4", 0xa900]]) }];
+    const files = [Buffer.from("AAAA")];
+    expect((await store({ ...call, files })).stored).toHaveLength(1);
+    expect((await store({ ...call, ...given, files })).refused).toHaveLength(1);
   });
 
   it("takes the server and the key from the client it is given; what the call names wins", async () => {

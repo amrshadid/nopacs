@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"slices"
+	"time"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
@@ -23,7 +24,7 @@ const maxReportStudies = 50
 // writes it.
 func retrieveJobMessage(rj tenant.RetrieveJob) *v1.RetrieveJob {
 	return &v1.RetrieveJob{Node: rj.Node, Receiver: rj.Receiver, Method: methodMessage(rj.Method), Studies: rj.StudyCount(),
-		VerifyInstances: rj.Verify, Reason: rj.Reason, AsReceived: rj.AsReceived}
+		VerifyInstances: rj.Verify, Reason: rj.Reason, AsReceived: rj.AsReceived, Dropped: rj.Dropped}
 }
 
 // retrieveStudyMessage returns one study's report as the contract writes
@@ -36,7 +37,7 @@ func retrieveStudyMessage(s tenant.RetrieveStudy) *v1.RetrieveStudyReport {
 		NodeFailedUids: s.NodeFailedUIDs, NodeStatus: s.NodeStatus, Received: s.Received, Archived: s.Archived,
 		Duplicate: s.Duplicate, Quarantined: s.Quarantined, Receptions: s.Receptions, PatientLabel: s.PatientLabel,
 		StudyLabel: s.StudyLabel, MissingInstanceUids: s.Missing, MissingNotListed: s.MissingNotListed, Differs: s.Differs,
-		Detail: s.Detail, Foreign: s.Foreign,
+		Detail: s.Detail, Foreign: s.Foreign, Dropped: s.Dropped,
 	}
 	reasons := make([]tenant.QuarantineReason, 0, len(s.QuarantinedByReason))
 	for r := range s.QuarantinedByReason {
@@ -126,12 +127,27 @@ func (s jobService) GetJobReport(ctx context.Context, req *v1.GetJobReportReques
 
 // retrieveView adds a retrieve job's own part to its message, read from
 // the store; a store that cannot answer leaves the kind's part empty.
-func retrieveView(ctx context.Context, p tenant.Pipeline, j tenant.Job, m *v1.Job) {
+func retrieveView(ctx context.Context, p tenant.Pipeline, j tenant.Job, m *v1.Job, now time.Time) {
 	m.Kind = &v1.Job_Retrieve{Retrieve: &v1.RetrieveJob{Receiver: j.Receiver}}
 	if rdb, ok := p.(tenant.Retrieves); ok {
 		if rj, err := rdb.RetrieveJob(ctx, j.ID); err == nil {
 			m.Kind = &v1.Job_Retrieve{Retrieve: retrieveJobMessage(rj)}
 		}
+		retrieveHeld(ctx, rdb, j, m, now)
+	}
+}
+
+// retrieveHeld says in m, the message of the retrieve job j, that its node
+// holds the studies not yet begun, when it does, and until when. Both are
+// computed at each read from the node as it is stored and never kept: a
+// window changed or removed shows at once, and nothing is left behind once
+// the wait is over.
+func retrieveHeld(ctx context.Context, rdb tenant.Retrieves, j tenant.Job, m *v1.Job, now time.Time) {
+	if j.State.Ended() {
+		return
+	}
+	if hold, err := rdb.RetrieveHold(ctx, j.ID, now); err == nil && hold.Held() {
+		m.Reason, m.GetRetrieve().WaitsUntil = hold.Reason, timestamp(hold.Until)
 	}
 }
 

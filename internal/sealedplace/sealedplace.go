@@ -50,6 +50,7 @@ var kinds = map[master.SealedKind]kind{
 	master.SealedNodeCredential:    {1, func(id string, r []string) string { return place.NodeCredentialContext(id, r[0]) }},
 	master.SealedRetrieveSelection: {1, func(id string, r []string) string { return place.RetrieveSelectionContext(id, r[0]) }},
 	master.SealedCommitmentRequest: {2, func(id string, r []string) string { return place.CommitmentRequestContext(id, r[0], r[1]) }},
+	master.SealedBackupSecret:      {1, func(_ string, r []string) string { return place.SecretContext("", r[0]) }},
 	master.SealedWorklistStep:      {1, func(id string, r []string) string { return place.WorklistStepContext(id, r[0]) }},
 }
 

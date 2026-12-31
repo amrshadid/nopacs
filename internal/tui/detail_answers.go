@@ -44,9 +44,11 @@ var (
 		cut{at: "Last checkpoint", title: "Last checkpoint", wide: true}, cut{at: "Problem", title: "Problems", wide: true})
 	// switchPanels: whether a switch is ready, then what it does.
 	switchPanels = splitBy("Ready", switchPairs, cut{at: "Series not in step", title: "What it does"})
-	// ruleSetPanels: a version, its archive rules, its forward rules.
+	// ruleSetPanels: a version, its discard rules, its archive rules, its
+	// forward rules.
 	ruleSetPanels = splitBy("Version", ruleSetLines,
-		cut{at: "Archive rule", title: "Archive rules", wide: true}, cut{at: "Forward rule", title: "Forward rules", wide: true})
+		cut{at: "Discard rule", title: "Discard rules", wide: true}, cut{at: "Archive rule", title: "Archive rules", wide: true},
+		cut{at: "No archive rule", title: "Archive rules", wide: true}, cut{at: "Forward rule", title: "Forward rules", wide: true})
 	// explainPanels: the decision, then each rule's result.
 	explainPanels = splitBy("Decision", explainLines, cut{at: "Forward rules", after: true, title: "Rules", wide: true})
 	// dryRunPanels: the totals, then each study.

@@ -246,14 +246,16 @@ class IngestSummary(_message.Message):
     def __init__(self, series: _Optional[_Iterable[_Union[IngestSeries, _Mapping]]] = ..., series_truncated: _Optional[bool] = ..., quarantined: _Optional[_Iterable[_Union[IngestQuarantine, _Mapping]]] = ..., rule_set: _Optional[int] = ..., profile: _Optional[str] = ..., profile_version: _Optional[int] = ..., mpps: _Optional[_Union[MppsSummary, _Mapping]] = ...) -> None: ...
 
 class MppsSummary(_message.Message):
-    __slots__ = ("state", "expected", "arrived")
+    __slots__ = ("state", "expected", "arrived", "dropped")
     STATE_FIELD_NUMBER: _ClassVar[int]
     EXPECTED_FIELD_NUMBER: _ClassVar[int]
     ARRIVED_FIELD_NUMBER: _ClassVar[int]
+    DROPPED_FIELD_NUMBER: _ClassVar[int]
     state: MppsState
     expected: int
     arrived: int
-    def __init__(self, state: _Optional[_Union[MppsState, str]] = ..., expected: _Optional[int] = ..., arrived: _Optional[int] = ...) -> None: ...
+    dropped: int
+    def __init__(self, state: _Optional[_Union[MppsState, str]] = ..., expected: _Optional[int] = ..., arrived: _Optional[int] = ..., dropped: _Optional[int] = ...) -> None: ...
 
 class StudyArrival(_message.Message):
     __slots__ = ("reception", "receiver", "arrival", "first_arrival", "step", "counts", "start_time", "end_time", "failure", "retry_of", "summary")

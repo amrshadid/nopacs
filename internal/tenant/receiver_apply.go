@@ -3,7 +3,6 @@
 package tenant
 
 import (
-	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -142,6 +141,8 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 			out.JoinArchived = change.JoinArchived
 		case FieldJoinUnknown:
 			out.JoinUnknown = change.JoinUnknown
+		case FieldAcceptGivenLabels:
+			out.AcceptGivenLabels = change.AcceptGivenLabels
 		case FieldImporter:
 			if stored.Type != ReceiverImport {
 				return stored, invalid("a change of a " + string(stored.Type) + " receiver names a field of another type: " + strconv.Quote(string(f)))
@@ -151,44 +152,13 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 			return stored, invalid("a change of a receiver names a field it does not have: " + strconv.Quote(string(f)))
 		}
 	}
+	if out.Deidentifies() && !stored.Deidentifies() && !slices.Contains(fields, FieldAcceptGivenLabels) {
+		// Turned on for files whose identity is kept anyway, it says nothing of
+		// files whose identity is to be removed.
+		out.AcceptGivenLabels = false
+	}
 	if err := out.Validate(); err != nil {
 		return stored, err
 	}
 	return out, nil
-}
-
-// ReceiversClash reports whether two receivers of one tenant would contend
-// for what only one may have. Two stow receivers clash when they list a key
-// in common, since a request names no receiver and is taken by the one
-// receiver that lists its key. Two DIMSE receivers clash when they would
-// contend for one port at the operating system: on the same port, two bind
-// addresses clash when they are equal, when either is empty (every
-// address), when either is "::" (every IPv6 address, and on a dual-stack
-// system every IPv4 address too, so the rule is the strict one), and when
-// either is "0.0.0.0" and the other is an IPv4 address (every IPv4
-// address). A specific IPv4 and a specific IPv6 address do not clash.
-// IPv4-mapped IPv6 addresses are refused by Validate, so each address has
-// one spelling here.
-func ReceiversClash(a, b Receiver) bool {
-	if a.Type == ReceiverSTOW && b.Type == ReceiverSTOW {
-		return slices.ContainsFunc(a.STOW.Keys, func(k string) bool { return slices.Contains(b.STOW.Keys, k) })
-	}
-	if a.Type != ReceiverDIMSE || b.Type != ReceiverDIMSE || a.DIMSE.Port != b.DIMSE.Port {
-		return false
-	}
-	x, y := a.DIMSE.BindAddress, b.DIMSE.BindAddress
-	if x == "" || y == "" || x == y || x == "::" || y == "::" {
-		return true
-	}
-	ipv4 := func(s string) bool { ad, err := netip.ParseAddr(s); return err == nil && ad.Is4() }
-	return (x == "0.0.0.0" && ipv4(y)) || (y == "0.0.0.0" && ipv4(x))
-}
-
-// ClashError is the refusal of a receiver that clashes with other
-// (ReceiversClash), in the words of what the two contend for.
-func ClashError(other Receiver) error {
-	if other.Type == ReceiverSTOW {
-		return Precondition("the receiver " + other.Name + " already takes requests from one of these keys; a key is listed by one stow receiver of a tenant")
-	}
-	return Precondition("the receiver " + other.Name + " listens on the same port and an overlapping address")
 }

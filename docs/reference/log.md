@@ -61,7 +61,9 @@ down before a line can carry it. The kinds are below the table.
 | `audit_failed` | count | Audit entries that could not be written. |
 | `audit_id` | id | The identifier of an audit entry. |
 | `audit_written` | count | Audit entries written during the server's life. |
-| `bytes` | count | The encoded size of a message, in bytes. |
+| `backup_file` | id | The name of a backup's file in the backup directory or bucket, which holds the installation's id and the time; never its directory or bucket. |
+| `backup_run` | id | The identifier of a backup's run into the backup directory or bucket: made from the time a scheduled one was due, or one of its own for a backup asked for. |
+| `bytes` | count | The encoded size of a message, or the size of a scheduled backup, in bytes. |
 | `bytes_passed` | boolean | Whether the bytes held passed their warning size. |
 | `caller` | id | Who made a request: the local operator or a key (local:USER or key:ID). |
 | `calling_ae` | address | The application entity title a DICOM caller gave. |
@@ -186,7 +188,7 @@ down before a line can carry it. The kinds are below the table.
 | `signal` | state | The operating system signal that stops the server. |
 | `sop_classes` | peer uid | The SOP classes a caller turned away for having no acceptable context proposed, the first 16, separated by commas; empty for any other failure. |
 | `stack` | program text | The stack of a goroutine that panicked. |
-| `state` | state | A state: of a job, a receiver, a sender or a webhook. |
+| `state` | state | A state: of a job, a receiver, a sender, a webhook or a backup's run into the backup directory or bucket. |
 | `status` | count | The status number a node answered with. |
 | `step` | program text | The database step that failed. |
 | `storage` | label | The name of a storage. |
@@ -239,7 +241,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 625 events.
+Every line the server can write, by message, with its level and the package that writes it. 660 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -247,6 +249,8 @@ Every line the server can write, by message, with its level and the package that
 | `a correction record that lags its row could not be rewritten before a rebuild; the build reads its row` | warn | `internal/correct` |
 | `a database driver panicked` | error | `internal/registry` |
 | `a de-identified copy could not be removed; it goes with its original or at the next start` | warn | `internal/receive` |
+| `a discard rule could not be evaluated over a file, which is kept` | warn | `internal/receive` |
+| `a dropped file could not be marked as one; a restart before its record is written keeps it` | warn | `internal/receive` |
 | `a failed attempt could not be recorded; its lease ends on its own` | warn | `internal/receive` |
 | `a failed creation could not be undone` | warn | `internal/registry` |
 | `a failed creation's database could not be removed` | warn | `internal/registry` |
@@ -292,6 +296,7 @@ Every line the server can write, by message, with its level and the package that
 | `a purged object was found again on a copy and removed` | warn | `internal/correct` |
 | `a purged series' metadata digest could not be kept; the file is unchecked until the series' next commit` | warn | `internal/correct` |
 | `a received file could not be checked yet; it is kept and checked again` | warn | `internal/receive` |
+| `a received file could not be judged by the receiver's discard rules; it is refused for now` | warn | `internal/receive` |
 | `a received file's incoming copy is gone; it is held as lost` | error | `internal/receive` |
 | `a received file's record was refused by the database; the file is held` | error | `internal/receive` |
 | `a reception failed: its work gave up after its last attempt; its files are kept for a retry or a discard` | error | `internal/receive` |
@@ -317,9 +322,6 @@ Every line the server can write, by message, with its level and the package that
 | `a storage's liveness record could not be renewed; it is tried again each minute` | warn | `internal/backup` |
 | `a storage's liveness record is renewed again` | info | `internal/backup` |
 | `a storage's purge_versions changed since the delete was made; its purge does what the delete recorded` | info | `internal/correct` |
-| `a study's identity could not be kept` | warn | `internal/receive` |
-| `a study's identity could not be read to keep it` | warn | `internal/receive` |
-| `a study's identity could not be sealed` | warn | `internal/receive` |
 | `a study's sealed identity does not open; its file is held` | warn | `internal/receive` |
 | `a swapped switch could not be finished; the next start finishes it` | warn | `internal/storageswitch` |
 | `a switch began: writes to the primary pause` | info | `internal/storageswitch` |
@@ -390,7 +392,32 @@ Every line the server can write, by message, with its level and the package that
 | `auditseal: the log could not be pruned; it is tried again next pass` | warn | `internal/auditseal` |
 | `auditseal: the log could not be sealed; it is tried again next pass` | warn | `internal/auditseal` |
 | `auditseal: the tenants could not be listed; only the installation's log was sealed` | warn | `internal/auditseal` |
+| `backups: a backup recorded missing is there again` | info | `internal/servecmd` |
+| `backups: a backup was made and proven whole` | info | `internal/servecmd` |
+| `backups: a backup's file lies in the backup directory or bucket and is not proven whole; it is kept, and never removed by the server: check it with nopacs-server backup verify, and remove it by hand` | error | `internal/servecmd` |
+| `backups: an old backup could not be looked at, so none is removed now; they are looked at again after the next backup` | warn | `internal/servecmd` |
+| `backups: an old backup could not be read, so it is not removed; it is tried again after the next backup` | warn | `internal/servecmd` |
+| `backups: an old backup could not be removed, so no other is removed now; they are tried again after the next backup` | warn | `internal/servecmd` |
+| `backups: an old backup was found gone from the backup directory or bucket` | info | `internal/servecmd` |
+| `backups: an old backup was removed` | info | `internal/servecmd` |
+| `backups: an unfinished backup's file could not be removed from the server's data directory; the next backup removes it` | warn | `internal/servecmd` |
+| `backups: an unfinished backup's file could not be removed; the next backup removes it` | warn | `internal/servecmd` |
+| `backups: an uploaded backup could not be read back from the backup bucket; it is read again` | warn | `internal/servecmd` |
+| `backups: an uploaded backup's file could not be removed from the server's data directory; the next backup removes it` | warn | `internal/servecmd` |
+| `backups: how a backup ended could not be recorded; it is recorded at the next look` | error | `internal/servecmd` |
+| `backups: how many backups are kept could not be read; none is removed now` | warn | `internal/servecmd` |
+| `backups: that a missing backup is there again could not be recorded; it is recorded after the next backup` | warn | `internal/servecmd` |
+| `backups: that an old backup is gone could not be recorded; it is recorded after the next backup` | warn | `internal/servecmd` |
+| `backups: the backup asked for was not made; it is not tried again by itself` | error | `internal/servecmd` |
+| `backups: the backup that is due cannot begin; it is tried again` | warn | `internal/servecmd` |
+| `backups: the backup that was due was not made; it is tried again up to three times, an hour apart, and the next is made at its time` | error | `internal/servecmd` |
+| `backups: the backups made could not be listed; none is removed now` | warn | `internal/servecmd` |
+| `backups: the removal of an old backup could not be recorded; it is recorded at the next look` | warn | `internal/servecmd` |
 | `backups: the time of the last backup could not be read; it is read again` | warn | `internal/servecmd` |
+| `backups: unfinished uploads of before could not be looked for or aborted in the backup bucket; they are tried again at the next backup` | warn | `internal/servecmd` |
+| `backups: what lies under a backup's name is not the backup recorded; it is left as it is` | warn | `internal/servecmd` |
+| `backups: whether a backup is due could not be looked up; it is looked up again` | warn | `internal/servecmd` |
+| `backups: whether the backup a stop left is whole cannot be told now; it is looked at again` | warn | `internal/servecmd` |
 | `batch deletes: a batch ended` | info | `internal/servecmd` |
 | `batch deletes: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `bytes are not removed: the path is not one of the incoming area` | warn | `internal/receive` |
@@ -462,6 +489,7 @@ Every line the server can write, by message, with its level and the package that
 | `deid jobs: this server publishes no re-runs; the unit is given back` | warn | `internal/deidjob` |
 | `deid jobs: units a stopped process held were taken back` | info | `internal/deidjob` |
 | `deid: the text lists' cache bound could not be read; kept as it was` | warn | `internal/servecmd` |
+| `dropped files could not be recorded; they are kept and tried again` | warn | `internal/receive` |
 | `events: a key's notice could not be made` | warn | `internal/servecmd` |
 | `events: a key's notice was not told to the installation's feed` | warn | `internal/servecmd` |
 | `events: a tenant's change of configuration could not be copied; the tenant is tried again after a wait` | warn | `internal/servecmd` |
@@ -475,6 +503,7 @@ Every line the server can write, by message, with its level and the package that
 | `events: the server stopped before the master took every key's notice; those not yet told are dropped` | warn | `internal/servecmd` |
 | `events: the tenant's last changes of configuration could not all be copied before its removal` | warn | `internal/api` |
 | `events: the tenants could not be listed to keep their feeds` | warn | `internal/events` |
+| `files kept because a discard rule could not be evaluated were not counted` | warn | `internal/receive` |
 | `frame tables were added to series archived before them` | info | `internal/receive` |
 | `frames: a progress event could not be written` | warn | `internal/receive/frames` |
 | `frames: a series has no metadata on its storage` | warn | `internal/receive/frames` |
@@ -601,7 +630,10 @@ Every line the server can write, by message, with its level and the package that
 | `received files could not be held; they are kept and tried again` | warn | `internal/receive` |
 | `received files could not be recorded; they are kept and tried again` | warn | `internal/receive` |
 | `receiver: a caller was turned away` | info | `internal/receive/supervise` |
+| `receiver: a caller was turned away at a port that receivers share` | info | `internal/receive/supervise` |
+| `receiver: a connection was closed because the server failed while reading its request` | error | `internal/receive/dimse` |
 | `receiver: a store panicked; it is answered out of resources` | error | `internal/receive/dimse` |
+| `receiver: an association was aborted because the server failed while refusing it` | error | `internal/receive/dimse` |
 | `receiver: an association was aborted because the server failed while serving it` | error | `internal/receive/dimse` |
 | `receiver: could not start; it is tried again` | warn | `internal/receive/supervise` |
 | `receiver: health changed` | info | `internal/receive/supervise` |
@@ -671,6 +703,7 @@ Every line the server can write, by message, with its level and the package that
 | `retrieve: the node could not be reached; the study is asked again at a later pass` | info | `internal/retrieve` |
 | `retrieve: the node did not retrieve a study` | info | `internal/retrieve` |
 | `retrieve: the node is unreachable; the study is not asked` | info | `internal/retrieve` |
+| `retrieve: the studies not yet begun wait` | info | `internal/retrieve` |
 | `retrieves: a job's pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `retrieves: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `scrubs: a finding on a replica was read good again and is cleared` | info | `internal/scrub` |
@@ -786,6 +819,7 @@ Every line the server can write, by message, with its level and the package that
 | `tenant work: a tenant's background work could not start; tried again shortly` | warn | `internal/servecmd` |
 | `tenant work: the quarantine watch could not be made` | warn | `internal/servecmd` |
 | `tenant work: the quota watch could not be made` | warn | `internal/servecmd` |
+| `tenant work: the sweep of prepared patients and studies failed` | warn | `internal/servecmd` |
 | `tenant work: the tenant's database keeps no events or no counts; its quota is not watched` | warn | `internal/servecmd` |
 | `tenant work: the tenant's database keeps no events; its quarantine is not watched` | warn | `internal/servecmd` |
 | `tenant work: the tenant's database keeps no events; the replicas' lag is not watched` | warn | `internal/servecmd` |
@@ -798,6 +832,7 @@ Every line the server can write, by message, with its level and the package that
 | `the bytes at a path are not the rejected file's; they are left` | warn | `internal/receive` |
 | `the bytes at a rejected file's path are not the ones rejected; they are left` | warn | `internal/receive` |
 | `the bytes of a correction are not removed: it is not a delete` | warn | `internal/receive` |
+| `the bytes of a dropped file could not be removed; a restart removes them` | warn | `internal/receive` |
 | `the bytes of a file held already could not be removed; a restart removes them` | warn | `internal/receive` |
 | `the bytes of a file held without them could not be removed; a restart removes them` | warn | `internal/receive` |
 | `the bytes of a file received twice could not be removed; a restart removes them` | warn | `internal/receive` |
@@ -824,6 +859,8 @@ Every line the server can write, by message, with its level and the package that
 | `the metadata of an instance shown again could not be read; its series keeps no value of an attribute filled since the delete` | warn | `internal/correct` |
 | `the owner record of the replica's place could not be taken` | warn | `internal/storageswitch` |
 | `the pass of frame tables stopped; it passes again later` | warn | `internal/receive` |
+| `the places of dropped files could not be forgotten; a restart forgets them` | warn | `internal/receive` |
+| `the record of a dropped file was refused by the database; the file is kept` | error | `internal/receive` |
 | `the records owed to the replica could not all be written; the drain goes on` | warn | `internal/storageswitch` |
 | `the registry closed without waiting for driver calls that ignore their deadline` | error | `internal/registry` |
 | `the removed tenant's audit log head could not be read; a restore will not check it` | warn | `internal/registry` |

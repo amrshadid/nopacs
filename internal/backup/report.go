@@ -35,6 +35,8 @@ type Report struct {
 	Relocated []Relocated
 	// KeysSuspended counts the keys suspended.
 	KeysSuspended int64
+	// BackupsStopped is what the run took from the installation's own backups.
+	BackupsStopped BackupsStopped
 	// Tenants are each tenant's reconcile, in order of name.
 	Tenants []TenantResult
 }
@@ -105,6 +107,10 @@ type TenantResult struct {
 	// Credentials are the TLS files its receivers and senders name that the
 	// data directory restored into lacks: a backup holds none of them.
 	Credentials []Credential
+	// IdentifyingRules are the naming rules that put a value identifying a
+	// person into labels (identifyingRules). A restore brings a rule back
+	// without judging it again.
+	IdentifyingRules []IdentifyingRule
 	// Objects is what the check of every object the rebuilt catalog names
 	// found on the storages (checkObjects).
 	Objects ObjectCheck
@@ -180,6 +186,7 @@ func (r Report) Print(w io.Writer) error {
 		b.WriteString("again. Each stays refused until the local operator, on this machine's socket, reviews the keys\n")
 		b.WriteString("(nopacs key list) and reinstates those that should work (nopacs key reinstate ID... or --all).\n")
 	}
+	b.WriteString(r.BackupsStopped.report())
 	for _, t := range r.Tenants {
 		fmt.Fprintf(&b, "\nTenant %s:\n", c(t.Tenant))
 		if t.Stopped {
@@ -262,6 +269,7 @@ func (r Report) Print(w io.Writer) error {
 			b.WriteString("\n")
 		}
 		b.WriteString(t.LinksText())
+		b.WriteString(identifyingText(t.Tenant, t.IdentifyingRules))
 		b.WriteString(objectsText(t.Tenant, t.Objects))
 		b.WriteString("  lost:\n")
 		b.WriteString("    configuration changed after its recovery point (the storages show only what corrections did)\n")

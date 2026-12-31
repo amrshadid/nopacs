@@ -141,6 +141,61 @@ func TestSendSettlesUnreachedFilesWhenTheKeyIsRefused(t *testing.T) {
 	}
 }
 
+// TestADroppedFileIsNotRefusedAndNotSentAgain guards the answer D001H, by
+// which the server says a rule of the receiver drops the file: the file has
+// an outcome and a count of its own, no file is sent a second time, and an
+// upload whose other files were stored, or none of whose files were (a 409
+// that names them), leaves nothing for a person. Another failure beside it
+// still does.
+func TestADroppedFileIsNotRefusedAndNotSentAgain(t *testing.T) {
+	for name, c := range map[string]struct {
+		dropped int
+		other   uint16
+		status  int
+		whole   bool
+	}{
+		"one":           {dropped: 1, status: http.StatusAccepted, whole: true},
+		"all":           {dropped: 3, status: http.StatusConflict, whole: true},
+		"and a failure": {dropped: 1, other: 0xC000, status: http.StatusAccepted},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, f := threeFiles(t), newFakeSTOW(t)
+			f.answer = func(_ int, parts []stowPart, w http.ResponseWriter, _ *http.Request) bool {
+				if parts == nil {
+					return false
+				}
+				failed := map[string]uint16{}
+				for i, x := range parts {
+					if i < c.dropped {
+						failed[x.uid] = 0xD001
+					} else if i == c.dropped && c.other != 0 {
+						failed[x.uid] = c.other
+					}
+				}
+				writeAnswer(w, c.status, parts[len(failed):], failed)
+				return true
+			}
+			o := SendOptions{}
+			o.test.wait = (&waits{}).wait
+			sent, err := Send(t.Context(), f.store(t), p, o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := Build("lab1", Receiver{}, p, sent, nil)
+			refused := 0
+			if c.other != 0 {
+				refused = 1
+			}
+			if tt := r.Totals; tt.Dropped != c.dropped || tt.Refused != refused || tt.Stored != 3-c.dropped-refused || r.Whole() != c.whole || len(f.requests()) != 1 {
+				t.Fatalf("totals %+v, whole %v, %d requests", tt, r.Whole(), len(f.requests()))
+			}
+			if is := r.Studies[0].Issues[0]; is.Outcome != Dropped || !strings.Contains(is.Detail, "dropped by a rule of the receiver") || !strings.Contains(is.Detail, "(D001H)") {
+				t.Errorf("issue %+v", is)
+			}
+		})
+	}
+}
+
 // TestSendSplitsARequestTheServerFindsTooLarge guards a 413: the request is
 // sent again in halves until each fits, so every file is stored; a single
 // file the server still finds too large is refused with the status, not

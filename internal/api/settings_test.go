@@ -289,14 +289,14 @@ func testListSettings(t *testing.T) {
 			check: func(t *testing.T, o outcome) {
 				want := "access.allowed-networks=@/BUILT_IN,access.block-time=15m@/BUILT_IN,access.denied-networks=@/BUILT_IN,access.failure-limit=10@/BUILT_IN," +
 					"access.failure-window=1m@/BUILT_IN,access.forwarded-header=x-forwarded-for@/BUILT_IN,access.tenant-networks=@/BUILT_IN,access.trusted-proxies=@/BUILT_IN," +
-					"api.cors-origins=@/BUILT_IN,audit.reads=counted@/BUILT_IN,audit.retention=0@/BUILT_IN,audit.seal-interval=10m@/BUILT_IN,backup.max-duration=6h@/BUILT_IN," +
+					"api.cors-origins=@/BUILT_IN,audit.reads=counted@/BUILT_IN,audit.retention=0@/BUILT_IN,audit.seal-interval=10m@/BUILT_IN,backup.directory=@/BUILT_IN,backup.interval=0@/BUILT_IN,backup.keep=7@/BUILT_IN,backup.max-duration=6h@/BUILT_IN,backup.time=02:00@/BUILT_IN,backup.zone=UTC@/BUILT_IN," +
 					"commitment.timeout=1h@/BUILT_IN,correction.batch-max=10000@/BUILT_IN,dataset.members=200000@/BUILT_IN,dataset.snapshots=1000@/BUILT_IN,deface=off@/BUILT_IN,deface.masked-pictures=false@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN," +
 					"deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,delete.grace=7d@/BUILT_IN," +
 					"download.direct=false@/BUILT_IN,download.link-lifetime=15m@/BUILT_IN,download.package-bytes=1TiB@/BUILT_IN,download.package-lifetime=7d@/BUILT_IN,download.packages-per-key=100@/BUILT_IN,download.prepared-bytes=100GiB@/BUILT_IN,events.retention=90d@/BUILT_IN,import.allowed-roots=@/BUILT_IN," +
 					"import.max-dir-entries=200000@/BUILT_IN,import.max-units=4@/BUILT_IN,import.roots=@/BUILT_IN,import.server-max-units=8@/BUILT_IN," +
 					"incoming.limit=0@/BUILT_IN,job.failures-kept=10000@/BUILT_IN,job.send-batch-max=10000@/BUILT_IN,key.default-lifetime=90d@/BUILT_IN," +
 					"key.expiry-warning=7d@/BUILT_IN,key.max-lifetime=3650d@/BUILT_IN,key.request.lifetime=8h@/BUILT_IN,key.request.open=100@/BUILT_IN," +
-					"key.request.open-per-tenant=20@/BUILT_IN,key.request.per-address=5@/BUILT_IN,key.request.tenants=@/BUILT_IN,mask=off@/BUILT_IN,mask.exact-lookup=false@/BUILT_IN,mask.keep=@/BUILT_IN,mask.searches-per-hour=600@/BUILT_IN,mask.send-to=@/BUILT_IN,mpps.keep=30d@/BUILT_IN,qr.caller-associations=8@/BUILT_IN," +
+					"key.request.open-per-tenant=20@/BUILT_IN,key.request.per-address=5@/BUILT_IN,key.request.tenants=@/BUILT_IN,mask=off@/BUILT_IN,mask.exact-lookup=false@/BUILT_IN,mask.keep=@/BUILT_IN,mask.searches-per-hour=600@/BUILT_IN,mask.send-to=@/BUILT_IN,mpps.keep=30d@/BUILT_IN,prepared.expire=180d@/BUILT_IN,prepared.max-waiting=10000@/BUILT_IN,qr.caller-associations=8@/BUILT_IN," +
 					"qr.caller-finds-per-minute=600@/BUILT_IN,qr.max-matches=10000@/BUILT_IN,qr.max-retrieves=4@/BUILT_IN," +
 					"quarantine.warn-age=30d@/BUILT_IN,quarantine.warn-bytes=0@/BUILT_IN,quota.bytes=@/BUILT_IN,quota.instances=@/BUILT_IN," +
 					"quota.warn=90%@/BUILT_IN,read.per-caller=16@/BUILT_IN,read.per-server=256@/BUILT_IN,recall.wait=48h@/BUILT_IN," +
@@ -317,14 +317,13 @@ func testListSettings(t *testing.T) {
 		{name: "installation, a page of 15", as: f.instReader, call: list(installation(), 15, ""),
 			check: func(t *testing.T, o outcome) {
 				token = o.res.(*v1.ListSettingsResponse).GetNextPageToken()
-				if got := names(o); !strings.HasPrefix(got, "access.allowed-networks=") || !strings.HasSuffix(got, "correction.batch-max=10000@/BUILT_IN") || token == "" {
+				if got := names(o); !strings.HasPrefix(got, "access.allowed-networks=") || !strings.HasSuffix(got, "backup.keep=7@/BUILT_IN") || token == "" {
 					t.Errorf("got %q, token %q", got, token)
 				}
 			}},
 		{name: "installation, the next page", as: f.instReader, call: func(c clients) outcome { return list(installation(), 15, token)(c) },
 			check: func(t *testing.T, o outcome) {
-				if got, next := names(o), o.res.(*v1.ListSettingsResponse).GetNextPageToken(); got != "dataset.members=200000@/BUILT_IN,dataset.snapshots=1000@/BUILT_IN,deface=off@/BUILT_IN,deface.masked-pictures=false@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN,deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,"+
-					"delete.grace=7d@/BUILT_IN,download.direct=false@/BUILT_IN,download.link-lifetime=15m@/BUILT_IN,download.package-bytes=1TiB@/BUILT_IN,download.package-lifetime=7d@/BUILT_IN,download.packages-per-key=100@/BUILT_IN" || next == "" {
+				if got, next := names(o), o.res.(*v1.ListSettingsResponse).GetNextPageToken(); got != "backup.max-duration=6h@/BUILT_IN,backup.time=02:00@/BUILT_IN,backup.zone=UTC@/BUILT_IN,commitment.timeout=1h@/BUILT_IN,correction.batch-max=10000@/BUILT_IN,dataset.members=200000@/BUILT_IN,dataset.snapshots=1000@/BUILT_IN,deface=off@/BUILT_IN,deface.masked-pictures=false@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN,deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,delete.grace=7d@/BUILT_IN" || next == "" {
 					t.Errorf("got %q, token %q", got, next)
 				}
 			}},

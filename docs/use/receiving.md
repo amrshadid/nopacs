@@ -47,9 +47,9 @@ In the interactive program, a receiver is added from the tenant's DICOM nodes
 calls the server and puts the cursor on the first wrong field. The profile is
 picked first (archiving as received is a choice only where the tenant allows it).
 The port of a DICOM receiver is a list of the ports the installation allotted to
-the tenant that no receiver holds yet; another allotted port can be typed, and
-when none is free the form names the setting (`receiver.ports`) an administrator
-changes. Esc asks before it drops typed values. After the save the program says
+the tenant: those no receiver holds yet, then those it can share, each with the
+receivers on it. Another allotted port can be typed, and when none is left the
+form names the setting (`receiver.ports`) an administrator changes. Esc asks before it drops typed values. After the save the program says
 what the sender must set. See [the interactive
 program](command-line.md#the-interactive-program).
 
@@ -61,6 +61,85 @@ client certificate the receiver verified, never a title alone; key ids for
 STOW-RS). From anyone else the
 note is archived as an ordinary document. See [Rejection notes from a
 sender](correcting.md#rejection-notes-from-a-sender).
+
+## Several receivers on one port
+
+A site often opens one port in its firewall and wants more than one receiver
+behind it: one profile for research and another for a trial, say. Receivers of
+one tenant may listen on the same port when their AE titles differ:
+
+```sh
+nopacs receiver create lab1 research --storage main --port 11112 --aet RESEARCH \
+    --allow-aet-from CT1@10.20.0.0/24 --profile research@3 --enabled
+nopacs receiver create lab1 trial --storage main --port 11112 --aet TRIAL \
+    --allow-aet-from CT1@10.20.0.0/24 --profile trial@1 --enabled
+```
+
+The Called AE Title a sender sets names the receiver, and that receiver alone
+handles the association: its callers, SOP classes, transfer syntaxes, limits,
+profile, naming, storage, Query/Retrieve, commitment and worklist. A caller one
+receiver admits cannot reach another that does not list it. `receiver show`
+names the receivers that share the port, and `receiver list` shows each one's
+port and AE title.
+
+What a caller is told does not say which titles exist. A caller some receiver
+of the port admits is refused with "called AE title not recognized", both for a
+title nobody has and for the title of a receiver that does not admit it; a
+caller no receiver admits is refused with "calling AE title not recognized"
+whatever it calls. On your side the refusal is an event of the receiver whose
+title was called. When no receiver has that title, or the TLS handshake failed,
+the event names the port and no receiver.
+
+What must be the same:
+
+- **The AE title must differ**, compared exactly, whether the receivers are
+  enabled or not.
+- **The bind address and the TLS files** (certificate, key and client CA) must
+  be the same for every receiver enabled on the port, since the port is opened
+  once and the TLS handshake comes before any title is read. One that differs
+  is refused, with the setting and the other receiver named. A disabled
+  receiver may differ until it is enabled.
+- Receivers of two tenants never share a port.
+
+To change the bind address or the TLS files of a shared port, either move one
+receiver to a port of its own (`--port`), or disable all but one, change that
+one, and give each of the others the same files as you enable it:
+
+```sh
+nopacs receiver update lab1 trial --enabled=false
+nopacs receiver update lab1 research --tls-certificate-file new.pem --tls-private-key-file new.key
+nopacs receiver update lab1 trial --tls-certificate-file new.pem --tls-private-key-file new.key --enabled
+```
+
+A certificate renewed in the same files needs none of that: the port serves it
+for every receiver from the next time one of them starts.
+
+Adding, changing, disabling or removing one receiver leaves the associations of
+the others alone, and the port stays open while one of them uses it. While a
+receiver starts again, or is enabled and cannot start, the callers it admits are
+told to try again (rejected-transient, "temporary congestion"), and its events
+name the failure `receiver unavailable`. Everyone else is answered as for a
+title that does not exist, and so are its own callers once it is disabled or
+removed. If the port cannot be opened, each of its receivers is shown down with
+the reason.
+
+When the client CA of a shared port changes, a caller that had connected before
+and not yet sent its request is disconnected, and connects again under the new
+one.
+
+Receivers that name no bind address listen on the first address of the
+installation's `receiver.bind-addresses`. When that changes, they are all
+started again on the new address within half a minute, after the stores in
+flight end, whether they share a port or not. So they stay together on one port,
+and none goes on listening on the old address.
+
+One thing is shared that a port of its own would keep apart: the places for
+callers whose request has not arrived. A shared port holds 256 of them, 64 for
+one address, each for at most 30 seconds, and closes further connections at
+once. Callers who open connections and stay silent can so use up the places of
+every receiver on the port. Give a receiver that must not depend on the others'
+networks a port of its own, and let the firewall admit only the senders you
+know.
 
 ## What a receiver takes
 
@@ -268,7 +347,8 @@ quarantine with its bytes when it cannot be archived (the table below).
 
 | What you received for the instance | Kept? | Delete your copy? | Send it again? |
 |---|---|---|---|
-| C-STORE 0000; STOW-RS listed in (0008,1199) | yes | yes | no |
+| C-STORE 0000; STOW-RS listed in (0008,1199) | yes, but for a C-STORE file a [discard rule](routing.md#drop-files-with-a-rule) of the receiver drops | yes, when the receiver has no discard rule; else ask for [storage commitment](commitment.md) first | no |
+| STOW-RS listed in (0008,1198) with D001H (a discard rule of the receiver drops it) | no, by the receiver's rules | only if you do not want it either | no: it changes nothing |
 | STOW-RS listed in (0008,1198) with 0111H (another file under that UID) | yes, in quarantine for a person | yes | no: it changes nothing; the operator decides |
 | C-STORE A700, or the association refused as a temporary failure; STOW-RS (0008,1198) with A700H, or 503 with Retry-After (temporary) | no | no | yes, later |
 | STOW-RS (0008,1198) with A900H, C000H or 0110H (the request or the file is wrong) | no | no | only after fixing the request or the file |
@@ -282,7 +362,8 @@ instance by the SOP Instance UID you sent:
   Failure Reason (0008,1197) says what to do. A700H: keep it and send it
   again later. 0111H: the archive holds another file under that UID and
   keeps this one in quarantine for a person; sending it again changes
-  nothing. A900H, C000H, 0110H: nothing of it is kept; keep it and fix the
+  nothing. D001H: a rule of the receiver drops such files; keep it if you need it,
+  and sending it again changes nothing. A900H, C000H, 0110H: nothing of it is kept; keep it and fix the
   request or the file before sending again;
 - in neither sequence (the request was answered in plain text, 400, 408,
   413 or 503, or not at all): keep it and send it again. A failed item with
@@ -292,14 +373,17 @@ The status (200 or 202) does not change the rule for an instance: only the
 sequence that lists it does. A `Warning` header on a 202 or 409 only says
 that some refused parts are listed without UIDs. The C-STORE handler answers
 no warning statuses (Bxxx): 0000 is the only status that lets you delete.
+A receiver whose active rules drop files answers 0000 for those too, since no
+status says so, and any other would stop the sender or have it send them for ever.
 It answers 0000 even for a file held in quarantine as a different file under a
 UID the archive already holds, because the archive does keep that file, for a
 person to decide; a warning would make many senders resend it without end.
 
 You may delete your copy of a file once the receiver answers success for it:
 C-STORE status 0000, or, for STOW-RS, the instance listed in the Referenced
-SOP Sequence (0008,1199) of a 200 or 202 answer. The receiver answers success
-only after the file's bytes and its name in the incoming area are synced to
+SOP Sequence (0008,1199) of a 200 or 202 answer. (At a receiver with discard
+rules, C-STORE 0000 also answers a file they drop: storage commitment tells the
+two apart.) The receiver answers success only after the file's bytes and its name in the incoming area are synced to
 the server's disk (fsync of the file, then of its directory). Its database
 row may come a moment later, in a batch; a crash in between leaves the file
 on the disk, and the next start records it and archives it. Success means
@@ -339,6 +423,7 @@ answer, described below.
 |---|---|---|---|---|
 | The file is archived | 0000; STOW-RS 200 with the instance in (0008,1199) | the file in the incoming area, then the archived copy, verified, and its catalog row; the incoming copy is removed after verify | nothing | nothing to do |
 | The file is held in quarantine (not DICOM after all, a label that cannot be made, de-identification that cannot clear it, no route) | 0000; STOW-RS lists it as stored, since it is kept (a STOW-RS part whose four UIDs cannot be read is refused with C000H instead, and nothing of it is kept) | the file with its bytes in the incoming area and a quarantine record with its reason | nothing | `nopacs quarantine show`, fix the cause, then `release`, or `reject --reason` |
+| A [discard rule](routing.md#drop-files-with-a-rule) of the receiver holds for the file | 0000; STOW-RS 409 or 202 with the instance in (0008,1198), Failure Reason D001H | its count, written before its bytes are removed | nothing | `nopacs route hits` shows the rule; change the rules, then have the sender send the file again |
 | The same SOP Instance UID with other content (PS3.4 B.4.1.3; see the comparison above) | 0000; STOW-RS 409 or 202 with the instance in the Failed SOP Sequence (0008,1198), Failure Reason 0111H, when the archive already holds the first copy and the receiver does not de-identify; 200 otherwise | the first copy stays archived; the new file is held as `different_file` with its bytes | nothing: the archive keeps it for a person | `nopacs correction replace` to make it the instance's next revision ([Correcting](correcting.md)), or `quarantine reject --reason` |
 | The incoming area cannot take the file (its disk failed, is read-only, or is below its reserve), or the tenant is at its quota | A700, or the association refused as a temporary failure while the disk is nearly full; STOW-RS 409 (507 at the quota), or 202 when other parts were stored, with the instance in (0008,1198), Failure Reason A700H, or 503 with Retry-After while the receiver takes nothing (its `Nopacs-Refusal-Reason` header and sentence name why: a disk below its reserve, a rebuild, a switch, a limit; [DICOMweb](../api/dicomweb.md#when-a-store-is-turned-away)) | nothing | the file, later | mend the disk or raise the bound; nothing is held to recover |
 | The connection or the server stops before the answer | no answer for that file; STOW-RS a 400, 408, 413 or 503 in plain text, or no answer | maybe the file, if it was synced before the stop; the next start archives it | every file not answered success; one already kept is answered success again and archived once | nothing to do |
@@ -484,7 +569,50 @@ de-identifies, within one study, a file that adds or lacks the Issuer of Patient
 is archived under the study's patient when its Patient ID matches. Every other
 mismatch (another Patient ID, or another issuer) is held, `deid_failed`, cause
 `patient_mismatch`, so one patient never holds dates moved by two offsets; a
-release holds it again unless it now agrees. A file the catalog refuses for good,
+release holds it again unless it now agrees. Under a patient prepared before its
+files arrived, the Patient ID and issuer must both be those of its first files
+(for files with no issuer, the receiver's namespace too).
+
+**Labels given in advance name no patient.** A receiver takes the labels a study
+was [prepared](prepared-studies.md) with, or that an upload gives with its files,
+only when its `accept_given_labels` is on. Whoever types them
+must not use the patient's name, numbers or dates. At a receiver that
+de-identifies, the labels are searched for the patient's names, identifiers,
+birth date and study dates that the profile removes from the file, in the ways
+people write them (`obrien-1` for O'BRIEN, `wu-li` for LI^WU, `31-01-1970`,
+the number `42` of `HOSP-0042`), and a file whose label holds one is held as
+`residual_value`. A station's name, a Study ID or a physician's name in a label
+does not hold the file.
+
+The search finds only what the file itself carries, so it does not find:
+
+- a nickname, initials, a married or misspelled name, a relative, or a number
+  from another system;
+- a name written in another alphabet than the file's (`ivanov` for ИВАНОВ);
+- a telephone number without the country code the file has;
+- a year, or a year and a month, of a birth or study date (`1970-01`);
+- a date with a two-digit year run together with the month's name, or with
+  one-digit parts (`70jan31`, `5-1-70`);
+- a short or shortened name run into another word (`ptngan`, `bobl`);
+- a Nordic letter spelled another way than the search knows (`oestergard` for
+  ØSTERGÅRD);
+- the one digit left of a number such as `PID-0001` without its letters
+  (`s-1`), or the number of a site or a year at the start of a Patient ID with
+  another number (`SITE01-0007`, `2025-00123`).
+
+It also holds some files whose label names nobody: a surname of four letters or
+more is found inside a word (`parkinson-01` for a patient named PARK), a short
+surname and an initial can make a word (`lid-1` for LI^DA), a short number
+equal to the patient's is taken for it, and so is the number of a site written
+as digits only (`101-0042`) or apart from its letters (`SITE-12-0007`). Change
+the label and release the file.
+
+Files archived as received are not put under a prepared patient whose files were
+de-identified, which would show the name again beside them: they are held as
+`label_conflict`, `patient_deidentified`. Release them through a receiver that
+de-identifies, or prepare their study under another patient.
+
+A file the catalog refuses for good,
 or whose row the database refused, is held as `record_refused`
 ([Who a patient is](../concepts/deidentification.md#who-a-patient-is)).
 

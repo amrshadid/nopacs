@@ -63,8 +63,17 @@ var maskedRules = map[tenant.EventType]maskedRule{
 	tenant.EventRejectionWithdrawn: maskedNever,
 	tenant.EventRejectionExpired:   maskedNever,
 
+	// The files a rule dropped are of no row, and nothing in the event says
+	// whether the receiver archives as received, whose counts such a key's
+	// reads leave out: it reads them by GetRouteHits, which does.
+	tenant.EventFilesDropped: maskedNever,
+
 	// A hold names what it covers by labels alone, which cannot be judged.
 	tenant.EventHoldChanged: maskedNever,
+
+	// A masked key is refused the backups' methods, and their size says how
+	// much the whole installation holds.
+	tenant.EventBackupEnded: maskedNever,
 
 	// The tenant's own state: names of its configuration, words and totals.
 	tenant.EventAssociationFailed:     maskedPlain,
@@ -103,6 +112,16 @@ var maskedRules = map[tenant.EventType]maskedRule{
 	tenant.EventStudyLinkMade:        maskedPlain,
 	tenant.EventStudyLinkRevoked:     maskedPlain,
 	tenant.EventStudyLinkExpired:     maskedPlain,
+
+	// A prepared study filled is judged by the archived study it is now.
+	// One that waits is in no catalog, so nothing says how its files will be
+	// archived, and its labels are another caller's words: the rest are never
+	// carried. A masked key reads its own records by its calls.
+	tenant.EventStudyFilled:     maskedJudged,
+	tenant.EventStudyPrepared:   maskedNever,
+	tenant.EventPreparedChanged: maskedNever,
+	tenant.EventPreparedExpired: maskedNever,
+	tenant.EventPreparedRemoved: maskedNever,
 }
 
 // maskedNames is what one judged event names that a masked key may be kept
@@ -202,6 +221,8 @@ func maskedNamesOf(p tenant.EventPayload) maskedNames {
 	case *tenant.RetentionDue:
 		return allNamed(q.StudyID)
 	case *tenant.StudyCompleted:
+		return allNamed(q.StudyID)
+	case *tenant.PreparedRecordChanged:
 		return allNamed(q.StudyID)
 	case *tenant.MPPSInProgressEvent:
 		return mppsNamed(q.MPPSEvent)

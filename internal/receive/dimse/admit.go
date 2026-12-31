@@ -6,6 +6,7 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"strconv"
 	"time"
 
 	"github.com/amrshadid/go-dicom/network"
@@ -33,72 +34,99 @@ import (
 // those are the server's own doing and the receiver's health says so.
 func (l *Listener) admit(_ context.Context, req *network.AssociationRequest) *network.AssociationRejection {
 	addr, _ := hostOf(req.RemoteAddr)
-	caller := tenant.GroupCaller{CallingAETitle: req.CallingAE, CalledAETitle: req.CalledAE}
-	if addr.IsValid() {
-		caller.Address = addr.String()
-	}
 	d := l.cfg.Receiver.DIMSE
-	stores := d.Admits(req.CallingAE, addr)
-	cert := leafSHA256(req.VerifiedChains)
-	// A caller the Query/Retrieve block lists is admitted to query, whether
-	// or not it may store; what each may negotiate is narrowed after
-	// (narrow).
-	queries := d.QueryRetrieve.Admits(req.CallingAE, addr, cert)
-	// So is a caller the storage commitment block lists (commitment.go).
-	commits := d.Commitment.Admits(req.CallingAE, addr, cert)
-	// So is a caller the worklist block lists (worklist.go).
-	_, worklists := d.Worklist.Admits(req.CallingAE, addr, cert)
-	if !stores && !queries && !commits && !worklists {
-		l.cfg.Report(tenant.FailureCallerNotAllowed, caller)
-		l.cfg.Refused(refusedService(d, req.CallingAE), caller)
-		// The refusal is reported once, by the one service it can be told
-		// apart for: Query/Retrieve when the receiver answers it (its
-		// refusal names the association, whatever the caller came for),
-		// the worklist when it is the only service besides storing and
-		// commitment, nothing more (the association failure above already
-		// says the caller was turned away).
-		_, port := hostOf(req.RemoteAddr)
-		switch {
-		case d.QueryRetrieve != nil && l.qr != nil:
-			l.qr.RefusedAssociation(l.cfg.Receiver, qr.Caller{CallingAE: req.CallingAE, Address: addr, Port: port,
-				TLS: l.leaf != nil, CertificateSHA256: cert})
-		case l.wl != nil && d.Commitment == nil:
-			l.wl.RefusedAssociation(l.cfg.Receiver, worklist.Caller{CallingAE: req.CallingAE, CalledAE: req.CalledAE, Address: addr,
-				Port: port, TLS: l.leaf != nil, CertificateSHA256: cert})
-		default:
-			// Neither service audits it, so the listener does: a refusal
-			// is an access refused, audited as every one is.
-			l.cfg.Audit(l.refusedEntry(req, addr, port))
-		}
+	cert := certOf(req.VerifiedChains, req.RemoteAddr)
+	may := l.admits(req.CallingAE, req.RemoteAddr, cert)
+	if !may.any() {
+		l.refuse(req, cert)
 		return network.RejectCallingAE()
 	}
-	if worklists {
+	if may.worklists {
 		defer l.trackWorklist(req.RemoteAddr, addr, cert)
 	}
+	// Compared here whichever way the connection came: on a port of several
+	// receivers it was given to this one by the same title (route), and a
+	// file is never taken for a title that is not the receiver's.
 	if req.CalledAE != d.AETitle {
-		l.cfg.Report(tenant.FailureCalledAETitleNotRecognized, caller)
+		l.cfg.Report(tenant.FailureCalledAETitleNotRecognized, requestCaller(req))
 		return network.RejectCalledAE()
 	}
 	if l.isStopping() {
 		return network.RejectBusy()
 	}
-	if !stores {
+	if !may.stores {
 		// A caller that only queries, or only asks for commitment, takes no
 		// file, so a full disk or the tenant's incoming limit is no reason
 		// to turn it away.
-		l.trackAs(req.RemoteAddr, addr, cert, queries)
+		l.trackAs(req.RemoteAddr, addr, cert, may.queries)
 		return nil
 	}
 	if f := l.cfg.Refusal(); f != "" {
-		l.cfg.Report(f, caller)
+		l.cfg.Report(f, requestCaller(req))
 		return network.RejectBusy()
 	}
-	if queries || commits || cert != "" {
+	if may.queries || may.commits || cert != "" {
 		// A storing caller's certificate is kept too: a rejection note it
 		// sends may be applied for the certificate alone (callerOf).
-		l.trackAs(req.RemoteAddr, addr, cert, queries)
+		l.trackAs(req.RemoteAddr, addr, cert, may.queries)
 	}
 	return nil
+}
+
+// admission is what the receiver's lists admit a caller to: storing, its
+// Query/Retrieve block, its storage commitment block (commitment.go) and its
+// worklist block (worklist.go). A caller any one of them lists is admitted;
+// what it may negotiate is narrowed after (narrow).
+type admission struct{ stores, queries, commits, worklists bool }
+
+// any reports whether the caller is admitted at all.
+func (a admission) any() bool { return a.stores || a.queries || a.commits || a.worklists }
+
+// admits returns what the receiver admits a caller to, by its calling title,
+// its address and the certificate it proved (certOf).
+func (l *Listener) admits(calling string, remote net.Addr, cert string) admission {
+	addr, _ := hostOf(remote)
+	d := l.cfg.Receiver.DIMSE
+	_, worklists := d.Worklist.Admits(calling, addr, cert)
+	return admission{stores: d.Admits(calling, addr), queries: d.QueryRetrieve.Admits(calling, addr, cert),
+		commits: d.Commitment.Admits(calling, addr, cert), worklists: worklists}
+}
+
+// refuse reports, records and audits a caller no rule of the receiver
+// matches.
+func (l *Listener) refuse(req *network.AssociationRequest, cert string) {
+	d := l.cfg.Receiver.DIMSE
+	caller := requestCaller(req)
+	l.cfg.Report(tenant.FailureCallerNotAllowed, caller)
+	l.cfg.Refused(refusedService(d, req.CallingAE), caller)
+	// The refusal is reported once, by the one service it can be told
+	// apart for: Query/Retrieve when the receiver answers it (its
+	// refusal names the association, whatever the caller came for),
+	// the worklist when it is the only service besides storing and
+	// commitment, nothing more (the association failure above already
+	// says the caller was turned away).
+	addr, port := hostOf(req.RemoteAddr)
+	switch {
+	case d.QueryRetrieve != nil && l.qr != nil:
+		l.qr.RefusedAssociation(l.cfg.Receiver, qr.Caller{CallingAE: req.CallingAE, Address: addr, Port: port,
+			TLS: l.leaf != nil, CertificateSHA256: cert})
+	case l.wl != nil && d.Commitment == nil:
+		l.wl.RefusedAssociation(l.cfg.Receiver, worklist.Caller{CallingAE: req.CallingAE, CalledAE: req.CalledAE, Address: addr,
+			Port: port, TLS: l.leaf != nil, CertificateSHA256: cert})
+	default:
+		// Neither service audits it, so the listener does: a refusal
+		// is an access refused, audited as every one is.
+		l.cfg.Audit(refusedEntry(l.cfg.Tenant, l.cfg.Receiver.Name, req, addr, port, 0))
+	}
+}
+
+// requestCaller returns who asked for an association, as an event names it.
+func requestCaller(req *network.AssociationRequest) tenant.GroupCaller {
+	c := tenant.GroupCaller{CallingAETitle: req.CallingAE, CalledAETitle: req.CalledAE}
+	if addr, _ := hostOf(req.RemoteAddr); addr.IsValid() {
+		c.Address = addr.String()
+	}
+	return c
 }
 
 // refusedService returns the service a caller of aeTitle that no rule of
@@ -142,14 +170,18 @@ const (
 	refusedReason   = "the caller is not one the receiver lists"
 	detailCallingAE = "calling_ae"
 	detailCalledAE  = "called_ae"
+	// A shared port's own refusal (route.go).
+	refusedAtPort = "the caller is not one any receiver of the port lists, and called none of them"
+	detailPort    = "port"
 )
 
-// refusedEntry returns the audit entry of an association refused to a
-// caller no rule of the receiver lists: who called (its titles, as far as
-// they are valid AE titles, and its address with its port), at which
-// receiver, when. It holds nothing of a patient: no association has been
-// made.
-func (l *Listener) refusedEntry(req *network.AssociationRequest, addr netip.Addr, port uint16) master.AuditEntry {
+// refusedEntry returns the audit entry of an association of a tenant refused
+// to a caller no rule lists: who called (its titles, as far as they are valid
+// AE titles, and its address with its port), at which receiver, when. A
+// shared port refuses a caller whose title is no receiver's with no receiver
+// and its own number, listening. It holds nothing of a patient: no
+// association has been made.
+func refusedEntry(tenantName, receiver string, req *network.AssociationRequest, addr netip.Addr, port uint16, listening int) master.AuditEntry {
 	details := map[string]string{}
 	if tenant.ValidateAETitle(req.CallingAE) == nil {
 		details[detailCallingAE] = req.CallingAE
@@ -157,8 +189,12 @@ func (l *Listener) refusedEntry(req *network.AssociationRequest, addr netip.Addr
 	if tenant.ValidateAETitle(req.CalledAE) == nil {
 		details[detailCalledAE] = req.CalledAE
 	}
+	reason := refusedReason
+	if receiver == "" {
+		details[detailPort], reason = strconv.Itoa(listening), refusedAtPort
+	}
 	e := master.AuditEntry{ID: randid.ID(), Time: time.Now().UTC().Truncate(time.Microsecond), Method: refusedMethod,
-		TenantName: l.cfg.Tenant, Object: l.cfg.Receiver.Name, Outcome: master.OutcomeRefused, Reason: refusedReason, Details: details}
+		TenantName: tenantName, Object: receiver, Outcome: master.OutcomeRefused, Reason: reason, Details: details}
 	if addr.IsValid() {
 		e.RemoteAddress = netip.AddrPortFrom(addr, port).String()
 	}

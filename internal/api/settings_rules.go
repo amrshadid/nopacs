@@ -29,6 +29,8 @@ var placeSettings = map[string]bool{
 	settings.ImportAllowedRoots:    true,
 	settings.WebhookDestinations:   true,
 	settings.WebhookAllowPlainHTTP: true,
+	settings.BackupDirectory:       true,
+	settings.BackupInterval:        true,
 }
 
 // checkSettingValue applies the rules of a setting's value that need more
@@ -131,6 +133,14 @@ func (c *core) takenAway(ctx context.Context, scope access.Scope, name, value st
 		next, err := settings.ParseS3Endpoints(value)
 		if err != nil {
 			return invalid("setting.value", err.Error())
+		}
+		switch b, err := c.backupBucket(ctx); {
+		case err != nil:
+			return err
+		case b != nil:
+			if err := place.CheckBackupBucket(next, *b); err != nil {
+				return precondition("the installation's backup bucket uses an endpoint this value no longer allows (" + fault.Message(err) + "); move or remove the bucket first")
+			}
 		}
 		return c.eachTenant(ctx, func(name string, p tenant.Pipeline) error {
 			storages, err := tenantStorages(ctx, p)

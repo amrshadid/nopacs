@@ -279,7 +279,11 @@ The whole file is read and checked first (every chunk authenticated, every
 section's SHA-256 against the footer, every schema version one this nopacs
 knows); nothing is written if any of it fails. Then each database is loaded
 and brought to this version's schema, and every key is suspended: a key
-revoked after the backup would otherwise work again. To give a holder a
+revoked after the backup would otherwise work again. The scheduled backups
+are turned off (backup.interval 0), and backup.directory or the backup bucket
+is removed from the configuration: a copy running beside the installation it
+was made from would remove that one's backups from the place both name. The
+last lines say what it was and how to set it again. To give a holder a
 working key, the local operator rotates it on this machine's socket (nopacs key
 rotate ID); the successor holds the same grants and is not suspended.
 
@@ -321,8 +325,9 @@ copy of the SQLite files, a volume snapshot), into the installation in
 place: its key file in the data directory (or --key-file), the master where
 the data directory or --master-env says, each tenant's database at the
 address the master holds. Each is brought to this version's schema, and the
-same reconcile as after a restore runs: every key suspended, each tenant's
-storages taken over, the correction records newer than the restored rows
+same reconcile as after a restore runs: every key suspended, the scheduled backups
+turned off and their directory or bucket removed from the settings, each
+tenant's storages taken over, the correction records newer than the restored rows
 applied, the catalog rebuilt from the storages, a new event history begun.
 It refuses a data directory a server or a restore runs on (the lock), an
 empty database, a master with no installation id or whose key check the key
@@ -581,6 +586,12 @@ func printRestore(opts Options, dir string, rep backup.Report, err error) error 
 	}
 	if _, perr := fmt.Fprintf(opts.Stdout, "\nStart the server with:\n  nopacs-server serve --data-dir %s\n", dir); perr != nil {
 		return perr
+	}
+	if again := rep.BackupsStopped.Commands(); again != "" {
+		if _, perr := fmt.Fprintf(opts.Stdout, "\nThis installation makes no backups of its own now. Once the one it was restored from no longer runs, or with\n"+
+			"another place for them, set them up again with:\n%s", again); perr != nil {
+			return perr
+		}
 	}
 	return err
 }

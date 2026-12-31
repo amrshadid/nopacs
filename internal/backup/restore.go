@@ -114,9 +114,9 @@ const keyFileName = "key"
 // Restore restores the backup in cfg.File into an empty data directory, with
 // no server running (package doc): it checks the whole file first, then
 // loads every database, reads every storage's owner record, suspends every
-// key, reconciles each tenant with its storages but one another
-// installation writes, which it leaves fenced, and writes the
-// installation's id file last.
+// key, turns the scheduled backups off, reconciles each tenant with its
+// storages but one another installation writes, which it leaves fenced, and
+// writes the installation's id file last.
 func Restore(ctx context.Context, cfg RestoreConfig) (Report, error) {
 	if cfg.Keys == nil || cfg.File == "" || cfg.DataDir == "" || cfg.MasterAddress == "" {
 		return Report{}, fault.New(fault.Internal, "backup: a restore needs the file, the key file, the data directory and the master's address")
@@ -200,6 +200,9 @@ func Restore(ctx context.Context, cfg RestoreConfig) (Report, error) {
 		return rep, err
 	}
 	if rep.KeysSuspended, err = suspendKeys(ctx, l.master, restoreMethod, restoreUser, now); err != nil {
+		return rep, err
+	}
+	if rep.BackupsStopped, err = stopBackups(ctx, l.master, restoreMethod, restoreUser, now); err != nil {
 		return rep, err
 	}
 	lost := map[string]TenantLoss{}

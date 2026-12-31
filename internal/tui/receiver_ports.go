@@ -16,14 +16,19 @@ import (
 const maxPortChoices = 50
 
 // portChoice is what a form knows of the ports a tenant's DICOM receivers may
-// use: whether the setting could be read, how it is written, and the allotted
-// ports that no receiver of the tenant holds.
+// use: whether the setting could be read, how it is written, the allotted
+// ports that no receiver of the tenant holds, and those that receivers hold and
+// another may share (sharedPorts).
 type portChoice struct {
 	read     bool
 	allotted string
 	free     []int
 	// more says the free ports were cut at maxPortChoices.
 	more bool
+	// ranges are the allotted ports, and receivers the tenant's, whose
+	// ports among them may be shared.
+	ranges    settings.Ports
+	receivers []*v1.Receiver
 }
 
 // readPorts reads receiver.ports for the tenant and takes from it the ports
@@ -46,7 +51,7 @@ func readPorts(ctx context.Context, cl *client.Client, tenant string, receivers 
 			held[int(p)] = true
 		}
 	}
-	pc := portChoice{read: true, allotted: allotted.String()}
+	pc := portChoice{read: true, allotted: allotted.String(), ranges: allotted, receivers: receivers}
 	for _, rg := range allotted {
 		for p := rg.Lo; p <= rg.Hi; p++ {
 			if held[p] {
@@ -68,18 +73,20 @@ func readPorts(ctx context.Context, cl *client.Client, tenant string, receivers 
 func noFreePortWords(tenant string, pc portChoice) string {
 	why := "the installation has allotted this tenant no port"
 	if pc.allotted != "" {
-		why = "every port allotted to this tenant (" + pc.allotted + ") is held by a receiver"
+		why = "every port allotted to this tenant (" + pc.allotted + ") is held by a receiver of another address or with TLS, which this form cannot share"
 	}
 	return why + ", so a DICOM receiver cannot be added yet: an admin of the installation allots more with the setting receiver.ports " +
 		"(on the settings screen, or nopacs setting add receiver.ports PORT --tenant " + shellArg(tenant) + ")"
 }
 
 // portField is the picker of the port a DICOM receiver listens on: the free
-// allotted ports, the first one picked, a port typed that is none of them
-// checked as a port. current is the receiver's own port when it is changed, which
-// is offered and picked. Where the setting could not be read it is a text
-// field. With nothing free for a receiver being added the field says so.
-func portField(tenant string, pc portChoice, current int32) formField {
+// allotted ports, the first one picked, then those it may share with other
+// receivers, a port typed that is none of them checked as a port. d is the
+// receiver as it is when it is changed, whose own port is offered and picked;
+// nil for one being added. Where the setting could not be read it is a text
+// field. With no port for a receiver being added the field says so.
+func portField(tenant string, pc portChoice, d *v1.DimseReceiver) formField {
+	current := d.GetPort()
 	if !pc.read {
 		hint := "empty: the server picks one of the tenant's allotted ports"
 		if current != 0 {
@@ -96,10 +103,11 @@ func portField(tenant string, pc portChoice, current int32) formField {
 			items = append(items, pickItem{word: strconv.Itoa(p), desc: "allotted to the tenant and free"})
 		}
 	}
+	items = append(items, sharedPorts(pc, d)...)
 	if len(items) == 0 {
 		return emptyChoice(lblPort, noFreePortWords(tenant, pc))
 	}
-	hint := "a free port allotted to the tenant; type another allotted port to use it"
+	hint := "a free port allotted to the tenant, or one shared with receivers of other AE titles; type another allotted port to use it"
 	if pc.more {
 		hint = "the first free ports allotted to the tenant are listed; type another allotted port to use it"
 	}

@@ -347,7 +347,11 @@ nopacs receiver create lab1 scanner1 --storage main --port 11112 --aet NOPACS \
 A tenant on Postgres is made with `--db-env VAR` or `--db-file PATH`. An S3
 storage is added with `--type s3` and an endpoint the setting
 `storage.s3-endpoints` lists. A receiver admits only callers it lists; open to
-everyone is something you write down (`--any-caller`). A STOW-RS receiver
+everyone is something you write down (`--any-caller`). Several receivers of a
+tenant can listen on one port, told apart by their AE titles, so one allotted port
+and one firewall rule can be enough
+([several receivers on one port](../use/receiving.md#several-receivers-on-one-port)).
+A STOW-RS receiver
 (`--type stow --allow-key ID`) takes HTTP requests from the keys it lists.
 
 The program lists the tenant's receivers with their health (choose receivers on the

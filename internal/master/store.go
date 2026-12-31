@@ -262,4 +262,12 @@ type Store interface {
 	// KeyRequests holds the keys asked for and not yet decided
 	// (keyrequest.go).
 	KeyRequests
+
+	// BackupRuns records the backups the server makes by itself
+	// (backuprun.go).
+	BackupRuns
+
+	// BackupBuckets holds the bucket those go to, when they go to one
+	// (backupbucket.go).
+	BackupBuckets
 }

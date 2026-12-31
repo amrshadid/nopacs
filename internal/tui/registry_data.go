@@ -144,6 +144,48 @@ func dataPlaces() []Place {
 			Topic: string(topicStudyLinks), need: readerNeed, Undo: "cannot be undone: make a new link",
 			Methods: []string{"StudyLinkService.RevokeStudyLink"},
 			open:    formByName(newRevokeStudyLink)},
+		{ID: "tenant/prepared", Parent: "tenant", Words: "prepared studies", Title: "Prepared studies of {tenant}", Command: "nopacs prepared study list {tenant}",
+			Topic: string(topicPrepared), need: readerNeed, Group: "Data in", Key: "P", jump: true, rows: "prepared study", Methods: []string{"PreparedService.ListPreparedStudies", "MonitorService.Watch"},
+			Purpose: "Studies prepared before their files arrive: whether each still waits, was filled or expired. Prepare one, change its label or expiry, or remove it.",
+			open:    byTenant(newPreparedStudyList)},
+		{ID: "tenant/prepared/add", Parent: "tenant/prepared", Words: "prepare study", Title: "Prepare a study in {tenant}", Command: "nopacs prepared study create {tenant}",
+			Topic: string(topicPrepared), need: need{role: v1.Role_ROLE_WRITER}, jump: true, Undo: "nopacs prepared study remove TENANT ID --reason TEXT", Methods: []string{"PreparedService.CreatePreparedStudy", "PreparedService.ListPreparedPatients"},
+			open: flowOf(newPreparedStudyFlow)},
+		{ID: "tenant/prepared/study", Parent: "tenant/prepared", Words: "prepared study", Title: "Prepared study {name}", Command: "nopacs prepared study show {tenant} {name}",
+			Topic: string(topicPrepared), need: readerNeed, thing: "prepared study", Methods: []string{"PreparedService.GetPreparedStudy"},
+			Purpose: "One prepared study: where it stands, the labels its files will be archived under and when it is removed if nothing arrives.",
+			open:    rowOf(newPreparedStudyList)},
+		{ID: "tenant/prepared/change", Parent: "tenant/prepared/study", Words: "change prepared study", Title: "Change prepared study {name}", Command: "nopacs prepared study update {tenant} {name}",
+			Topic: string(topicPrepared), need: need{role: v1.Role_ROLE_WRITER}, Undo: "nopacs prepared study update TENANT ID with the values it had", Methods: []string{"PreparedService.UpdatePreparedStudy", "PreparedService.GetPreparedStudy"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				return nil, preparedByIDFlow(c, a.tenant, "study", a.name)
+			}},
+		{ID: "tenant/prepared/remove", Parent: "tenant/prepared/study", Words: "remove prepared study", Title: "Remove prepared study {name}", Command: "nopacs prepared study remove {tenant} {name}",
+			Topic: string(topicPrepared), need: need{role: v1.Role_ROLE_WRITER}, Undo: "cannot be undone: prepare it again, with a new id and UID", Methods: []string{"PreparedService.RemovePreparedStudy"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				return newRemovePrepared(c, a.tenant, "study", a.name, 1), nil
+			}},
+		{ID: "tenant/prepared/patients", Parent: "tenant/prepared", Words: "prepared patients", Title: "Prepared patients of {tenant}", Command: "nopacs prepared patient list {tenant}",
+			Topic: string(topicPrepared), need: readerNeed, jump: true, rows: "prepared patient", Methods: []string{"PreparedService.ListPreparedPatients", "MonitorService.Watch"},
+			Purpose: "Patients prepared before their files arrive, those made with a prepared study among them.",
+			open:    byTenant(newPreparedPatientList)},
+		{ID: "tenant/prepared/patient/add", Parent: "tenant/prepared/patients", Words: "prepare patient", Title: "Prepare a patient in {tenant}", Command: "nopacs prepared patient create {tenant}",
+			Topic: string(topicPrepared), need: need{role: v1.Role_ROLE_WRITER}, jump: true, Undo: "nopacs prepared patient remove TENANT ID --reason TEXT", Methods: []string{"PreparedService.CreatePreparedPatient"},
+			open: formOf(newPreparedPatientForm)},
+		{ID: "tenant/prepared/patient", Parent: "tenant/prepared/patients", Words: "prepared patient", Title: "Prepared patient {name}", Command: "nopacs prepared patient show {tenant} {name}",
+			Topic: string(topicPrepared), need: readerNeed, thing: "prepared patient", Methods: []string{"PreparedService.GetPreparedPatient"},
+			Purpose: "One prepared patient: where it stands, its id and when it is removed if nothing arrives.",
+			open:    rowOf(newPreparedPatientList)},
+		{ID: "tenant/prepared/patient/change", Parent: "tenant/prepared/patient", Words: "change prepared patient", Title: "Change prepared patient {name}", Command: "nopacs prepared patient update {tenant} {name}",
+			Topic: string(topicPrepared), need: need{role: v1.Role_ROLE_WRITER}, Undo: "nopacs prepared patient update TENANT ID with the values it had", Methods: []string{"PreparedService.UpdatePreparedPatient", "PreparedService.GetPreparedPatient"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				return nil, preparedByIDFlow(c, a.tenant, "patient", a.name)
+			}},
+		{ID: "tenant/prepared/patient/remove", Parent: "tenant/prepared/patient", Words: "remove prepared patient", Title: "Remove prepared patient {name}", Command: "nopacs prepared patient remove {tenant} {name}",
+			Topic: string(topicPrepared), need: need{role: v1.Role_ROLE_WRITER}, Undo: "cannot be undone: prepare it again, with a new id", Methods: []string{"PreparedService.RemovePreparedPatient"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				return newRemovePrepared(c, a.tenant, "patient", a.name, 1), nil
+			}},
 		{ID: "tenant/send", Parent: "tenant/catalog", Words: "send", Title: "Send {name}", Command: "nopacs job create {tenant} --sender SENDER",
 			Topic: string(topicJobs), need: operatorPlain, Undo: "nopacs job cancel TENANT ID while it runs",
 			Methods: with(choiceMethods, "AccessService.WhoAmI", "JobService.CreateJob"),

@@ -53,7 +53,11 @@ func EventSummaryIn(e *v1.Event, loc *time.Location) string {
 	switch p := e.GetPayload().(type) {
 	case *v1.Event_AssociationFailed:
 		f := p.AssociationFailed
-		line := fmt.Sprintf("receiver %s refused %d association(s): %s", f.GetReceiver(), f.GetCount(), spacedWord(f.GetFailure().String(), "ASSOCIATION_FAILURE_"))
+		where := "receiver " + f.GetReceiver()
+		if f.GetPort() != 0 {
+			where = fmt.Sprintf("port %d, for none of the receivers that share it,", f.GetPort())
+		}
+		line := fmt.Sprintf("%s refused %d association(s): %s", where, f.GetCount(), spacedWord(f.GetFailure().String(), "ASSOCIATION_FAILURE_"))
 		if c := f.GetSopClasses(); len(c) > 0 {
 			line += ", it proposed " + Clean(strings.Join(c, ", "))
 		}
@@ -71,6 +75,10 @@ func EventSummaryIn(e *v1.Event, loc *time.Location) string {
 	case *v1.Event_FileQuarantined:
 		q := p.FileQuarantined
 		return fmt.Sprintf("file %s of reception %s held: %s", q.GetFile(), q.GetReception(), QuarantineReason(q.GetReason()))
+	case *v1.Event_FilesDropped:
+		f := p.FilesDropped
+		return fmt.Sprintf("rule %s@%d/%s dropped %d files of %d studies (%s): %s", f.GetReceiver(), f.GetRuleSet(), f.GetRule(), f.GetFiles(),
+			f.GetStudies(), Human(f.GetBytes()), Clean(f.GetReason()))
 	case *v1.Event_QuarantineDecided:
 		q := p.QuarantineDecided
 		return fmt.Sprintf("held file %s is %s", q.GetFile(), QuarantineState(q.GetState()))
@@ -135,7 +143,38 @@ func EventSummaryIn(e *v1.Event, loc *time.Location) string {
 	if line := WorklistEventLine(e); line != "" {
 		return line
 	}
+	if line := PreparedEventLine(e); line != "" {
+		return line
+	}
 	return InstallationEventLineIn(e, loc)
+}
+
+// PreparedEventLine describes an event of a prepared patient or study in a
+// line, by its labels and id; "" for an event of another type.
+func PreparedEventLine(e *v1.Event) string {
+	of := func(did string, r *v1.PreparedRecordChanged) string {
+		if r.GetStudyId() == "" {
+			return "prepared patient " + r.GetPatientLabel() + " (" + r.GetPatientId() + ") " + did
+		}
+		label := r.GetPatientLabel() + "/" + r.GetStudyLabel()
+		if r.GetStudyLabel() == "" {
+			label = r.GetPatientLabel() + ", its label not given,"
+		}
+		return "prepared study " + label + " (" + r.GetStudyId() + ") " + did
+	}
+	switch p := e.GetPayload().(type) {
+	case *v1.Event_StudyPrepared:
+		return of("made: it waits for its files", p.StudyPrepared)
+	case *v1.Event_PreparedChanged:
+		return of("changed", p.PreparedChanged)
+	case *v1.Event_StudyFilled:
+		return of("filled: its first files are archived", p.StudyFilled)
+	case *v1.Event_PreparedExpired:
+		return of("ended ("+spacedWord(p.PreparedExpired.GetCause().String(), "PREPARED_CAUSE_")+")", p.PreparedExpired)
+	case *v1.Event_PreparedRemoved:
+		return of("removed", p.PreparedRemoved)
+	}
+	return ""
 }
 
 // StepStatus is a worklist step's status in words: "in progress".
@@ -202,8 +241,13 @@ func WorklistEventLine(e *v1.Event) string {
 		return mpps("expired at its keep time", p.MppsExpired)
 	case *v1.Event_StudyCompleted:
 		s := p.StudyCompleted
-		return fmt.Sprintf("study %s/%s complete by MPPS %s of receiver %s: %d of %d archived, %d quarantined", s.GetPatientLabel(),
-			s.GetStudyLabel(), s.GetMpps(), s.GetReceiver(), s.GetArchived(), s.GetExpected(), s.GetExpected()-s.GetArchived()-s.GetMissing())
+		line := fmt.Sprintf("study %s/%s complete by MPPS %s of receiver %s: %d of %d archived, %d quarantined", s.GetPatientLabel(),
+			s.GetStudyLabel(), s.GetMpps(), s.GetReceiver(), s.GetArchived(), s.GetExpected(),
+			s.GetExpected()-s.GetArchived()-s.GetMissing()-s.GetDropped())
+		if n := s.GetDropped(); n > 0 {
+			line += fmt.Sprintf(", %d dropped by a discard rule", n)
+		}
+		return line
 	}
 	return ""
 }
@@ -291,6 +335,13 @@ func InstallationEventLineIn(e *v1.Event, loc *time.Location) string {
 			line += ": " + spacedWord(t.GetPreviousState().String(), "TENANT_STATE_") + " to " + spacedWord(t.GetState().String(), "TENANT_STATE_")
 		}
 		return line + by(t.GetActorKey(), t.GetAuditEntry())
+	case *v1.Event_BackupEnded:
+		b := p.BackupEnded
+		line := "backup " + b.GetRun() + " " + spacedWord(b.GetState().String(), "BACKUP_RUN_STATE_")
+		if b.GetState() == v1.BackupRunState_BACKUP_RUN_STATE_WHOLE {
+			return line + ", " + Bytes(b.GetSizeBytes())
+		}
+		return line + ": " + Clean(b.GetReason())
 	case *v1.Event_ConfigChanged:
 		c := p.ConfigChanged
 		where := "the installation"

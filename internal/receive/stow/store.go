@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/uid"
@@ -25,7 +26,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// The Failure Reasons of a refused part (PS3.18 Table I.2-2).
+// The Failure Reasons of a part not stored: those of PS3.18 Table I.2-2, and
+// one of this archive's own (ReasonDiscarded).
 const (
 	// ReasonOutOfResources (A700H): the archive cannot take the part now,
 	// or it is larger than the receiver's largest file; the client keeps
@@ -45,6 +47,14 @@ const (
 	// another study or series. The part is kept in quarantine for a person,
 	// not archived, so it is not listed as stored.
 	ReasonDuplicateInstance = 0x0111
+	// ReasonDiscarded (D001H): a discard rule of the receiver holds for the
+	// part, so the archive does not keep it, and would not if it were sent
+	// again. No code of Table I.2-2 says so, and the standard lets a server
+	// use others for what its own do not say, each defined in its
+	// Conformance Statement (PS3.18 I.2.2). The number lies outside every
+	// range the standard gives a meaning (Axxx, Bxxx and Cxxx, 01xx, 02xx,
+	// FExx and FFxx), so no client takes it for a failure it knows.
+	ReasonDiscarded = 0xD001
 )
 
 // The phrases of a request refused whole, sent as its answer's text and
@@ -56,6 +66,7 @@ const (
 	phraseMalformed  = "the request body is not well-formed multipart"
 	phraseNoParts    = "the request holds no instances"
 	phraseTooLarge   = "the request is larger than the receiver's largest request; the instances it held whole before that are kept"
+	phraseTooLong    = "the request's Content-Length is larger than the receiver's largest request; nothing of it was read or kept"
 	phraseTooMany    = "the request holds more than 10000 parts; the instances before that are kept, and the rest are sent in another request"
 	phrasePartHeader = "a part's header is larger than 16 KiB"
 	phraseCutPart    = "the request body ended inside a part; that part is not kept, and the instances held whole before it are"
@@ -94,6 +105,17 @@ type Request struct {
 	// listed by its class and the SOP Instance UID the client sent, as at a
 	// receiver that de-identifies.
 	NoRetrieve bool
+	// Before, when not nil, runs once in the request, before the first part
+	// the pipeline could keep is handed to it: one that is placed, is of the
+	// study the path names and is not known to be larger than the receiver's
+	// largest file. A request none of whose parts is such a one leaves no
+	// trace of it. A part whose size shows only past its first bytes (the
+	// prefix read to identify it) runs it and is then refused: the pipeline
+	// makes a file durable as it reads it, so Before cannot wait for its end
+	// without a crash between the two leaving the file without its effect.
+	// Its error ends the request with no part kept: Serve then
+	// writes no answer and returns it in a Result marked Unanswered.
+	Before func(ctx context.Context) error
 }
 
 // Result is what became of a request, for its audit entry.
@@ -108,8 +130,12 @@ type Result struct {
 	Reason string
 	// Unanswered says Serve wrote nothing, since the caller was refused
 	// while the request was open (Request.Refused): the parts stored
-	// before are kept and counted, and the route writes the refusal.
+	// before are kept and counted, and the route writes the refusal. It is
+	// set with Err too.
 	Unanswered bool
+	// Err is the error of Request.Before, which the route answers; no part
+	// was kept.
+	Err error
 	// Note says, for a request answered part by part with refused parts, how
 	// many were refused and why (Failure Reason codes, nothing the client
 	// sent), "" when none was.
@@ -241,6 +267,18 @@ func (e *Endpoint) Serve(ctx context.Context, w http.ResponseWriter, r *http.Req
 		}
 		_ = rc.SetReadDeadline(time.Time{})
 	}()
+	if req.Before != nil {
+		if r.ContentLength > e.cfg.Receiver.STOW.MaxRequestBytes {
+			// Cut at the bound, it would be refused whole after Before ran.
+			unread = true
+			w.Header().Set("Connection", "close")
+			return plain(w, http.StatusRequestEntityTooLarge, phraseTooLong)
+		}
+		run := req.Before
+		// Once, whichever part comes first; a part beside it waits for it.
+		once := sync.OnceValue(func() error { return run(ctx) })
+		req.Before = func(context.Context) error { return once() }
+	}
 	bound := &headerBound{r: body}
 	mr := multipart.NewReader(bound, boundary)
 	var t tally
@@ -268,6 +306,13 @@ func (e *Endpoint) Serve(ctx context.Context, w http.ResponseWriter, r *http.Req
 			}
 		}
 		unread = true
+		var before *beforeError
+		if errors.As(err, &before) {
+			// As bodyFailed: a connection used again would keep the deadline
+			// that has passed, and end its next request.
+			w.Header().Set("Connection", "close")
+			return Result{Unanswered: true, Refused: t.refused, Err: before.err}
+		}
 		res := e.bodyFailed(ctx, w, f, err)
 		res.Stored, res.Refused = t.stored, t.refused
 		return res
@@ -396,9 +441,16 @@ func stopping(w http.ResponseWriter) Result {
 	return plain(w, http.StatusServiceUnavailable, tenant.GateStopping.Phrase())
 }
 
+// beforeError is the error of Request.Before, which ends the request.
+type beforeError struct{ err error }
+
+func (e *beforeError) Error() string { return "stow: " + e.err.Error() }
+func (e *beforeError) Unwrap() error { return e.err }
+
 // storePart decides one part: refused before anything of it is kept, or
 // handed to the Sink, whose answer is the part's. It returns an error only
-// when the request's body could not be read, which ends the request.
+// when the request's body could not be read or Request.Before failed, which
+// ends the request.
 func (e *Endpoint) storePart(ctx context.Context, part *multipart.Part, req Request, buf *prefixBuffer) (outcome, error) {
 	if ct := part.Header.Get("Content-Type"); ct != "" {
 		media, _, err := mime.ParseMediaType(ct)
@@ -445,13 +497,21 @@ func (e *Endpoint) storePart(ctx context.Context, part *multipart.Part, req Requ
 		// read: nothing of it is handed on.
 		return outcome{}, err
 	}
+	if req.Before != nil && !over {
+		if err := req.Before(ctx); err != nil {
+			if ctx.Err() != nil {
+				return outcome{}, ctx.Err()
+			}
+			return outcome{}, &beforeError{err}
+		}
+	}
 	out := e.cfg.Sink.Accept(ctx, a)
 	if body.err != nil && !errors.Is(body.err, io.EOF) {
 		// The body failed under the Sink, which then kept nothing of the
 		// part (receive.Sink); the request ends here.
 		return outcome{}, body.err
 	}
-	if err := ctx.Err(); err != nil && out.Status != receive.Received {
+	if err := ctx.Err(); err != nil && out.Status != receive.Received && out.Status != receive.Dropped {
 		// Cut by Stop or by a refusal of the caller: the request ends. A
 		// part the Sink kept before is durable and counted stored; the
 		// next read of the body ends the request.
@@ -461,6 +521,8 @@ func (e *Endpoint) storePart(ctx context.Context, part *multipart.Part, req Requ
 	case out.Status == receive.Received && out.Conflict != receive.ConflictNone:
 		o.reason = ReasonDuplicateInstance
 	case out.Status == receive.Received:
+	case out.Status == receive.Dropped:
+		o.reason = ReasonDiscarded
 	case out.Status == receive.Refused, body.n > limit:
 		o.reason = ReasonOutOfResources
 		o.overQuota = out.Reason == receive.ReasonOverQuota
@@ -521,7 +583,8 @@ func unlistedCount(m map[uint16]int) int {
 
 // refusalNote returns the text of a request's refused parts, by Failure
 // Reason in ascending order, e.g. "2 refused: 1 with C000H, 1 with A900H";
-// it holds counts and codes only.
+// it holds counts and codes only. Those a discard rule dropped are named
+// first, as what they are.
 func refusalNote(t tally) string {
 	if t.refused == 0 {
 		return ""
@@ -536,7 +599,16 @@ func refusalNote(t tally) string {
 		byReason[r] += c
 	}
 	var b strings.Builder
-	b.WriteString(strconv.Itoa(t.refused) + " refused:")
+	dropped := byReason[ReasonDiscarded]
+	delete(byReason, ReasonDiscarded)
+	if dropped > 0 {
+		b.WriteString(strconv.Itoa(dropped) + " dropped by a discard rule")
+		if len(byReason) == 0 {
+			return b.String()
+		}
+		b.WriteString("; ")
+	}
+	b.WriteString(strconv.Itoa(t.refused-dropped) + " refused:")
 	for i, r := range slices.Sorted(maps.Keys(byReason)) {
 		if i > 0 {
 			b.WriteString(",")

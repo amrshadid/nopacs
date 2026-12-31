@@ -432,6 +432,7 @@ type PipelineParts interface {
 	PassMarks
 	Sending
 	Routing
+	Discarding
 	Deidentification
 	SeriesDefacings
 	Importing
@@ -466,5 +467,6 @@ type PipelineParts interface {
 	MaskedSeen
 	Packages
 	StudyLinks
+	Prepared
 	Datasets
 }

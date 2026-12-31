@@ -18,7 +18,7 @@ import (
 // settingAreaOrder is the order of the headings settings are grouped under,
 // by what a person comes to change.
 var settingAreaOrder = []string{"Receiving", "De-identification", "Storage and space", "Retention", "Sending",
-	"Quotas and warnings", "Query/Retrieve", "Worklist", "Search", "Access and audit", "Other"}
+	"Quotas and warnings", "Query/Retrieve", "Worklist", "Prepared studies", "Search", "Access and audit", "Other"}
 
 // settingAreaOf names the heading a setting is shown under, from the first
 // word of its name; what each setting is comes from the server.
@@ -41,6 +41,8 @@ func settingAreaOf(name string) string {
 		return "Query/Retrieve"
 	case "worklist", "mpps":
 		return "Worklist"
+	case "prepared":
+		return "Prepared studies"
 	case "search":
 		return "Search"
 	case "access", "key", "api", "audit", "backup", "read":

@@ -162,6 +162,40 @@ func TestRetrieveFromANodeTakesTypedUIDs(t *testing.T) {
 	}
 }
 
+// TestRetrieveLabelsOneStudy guards the labels of the retrieve form: a study's
+// without its patient's, one a label may not be, and any for two studies are
+// refused before a call; for one study they reach the request with its UID.
+func TestRetrieveLabelsOneStudy(t *testing.T) {
+	r := newRig(t, 120, 40, addQueryNodes)
+	r.key("1", "enter", "N", "down", "down", "down", "down", "R")
+	r.expect("Pull studies into lab1")
+	r.put(lblRTyped, "1.2.3, 1.2.4")
+	r.put(lblRReason, "intake")
+	r.put(lblRStuLbl, "V1")
+	r.submit()
+	r.expect("give the patient label with it")
+	r.put(lblRPatLbl, "P-001")
+	r.submit()
+	r.expect("the labels are of one study")
+	r.focus(lblRTyped)
+	for range len(", 1.2.4") {
+		r.key("backspace")
+	}
+	r.focus(lblRPatLbl)
+	r.typeText("^")
+	r.submit()
+	r.expect("Patient label: a patient's label is 1 to 128")
+	r.focus(lblRPatLbl)
+	r.key("backspace")
+	r.submit()
+	r.expect("job_", "pulls 1 study", "its label waits")
+	var req v1.RetrieveRequest
+	lastRequest(t, r, "Retrieve", &req)
+	if l := req.GetLabels(); len(l) != 1 || l[0].GetStudyInstanceUid() != "1.2.3" || l[0].GetPatientLabel() != "P-001" || l[0].GetStudyLabel() != "V1" {
+		t.Errorf("the request's labels are not what was typed: %v", &req)
+	}
+}
+
 // TestMaskedKeyIsOfferedNeitherQueryNorRetrieve guards the keys of a masked
 // key and an operator on a node's row and on a query's: a masked key has none
 // (and no call is made), an operator has them.

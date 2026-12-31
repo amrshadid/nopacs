@@ -231,8 +231,19 @@ func (d detailScreen) view(c *ctx) []string {
 	}
 	from := min(d.shownFrom(c), max(len(lines)-1, 0))
 	lines = lines[from:]
-	if h := c.bodyHeight(); h > 1 && len(lines) > h && d.actionBelow(c) {
-		lines = append(append([]string{}, lines[:h-1]...), c.st.faint(trunc("more below: enter, down or pgdown shows what you can do here", c.w)))
+	if h := c.bodyHeight(); h > 1 && len(lines) > h {
+		below := ""
+		switch {
+		case len(d.actions) == 0:
+			// Nothing else says that the screen goes on, and what is cut
+			// may look whole.
+			below = "more below: down or pgdown"
+		case d.actionBelow(c):
+			below = "more below: enter, down or pgdown shows what you can do here"
+		}
+		if below != "" {
+			lines = append(append([]string{}, lines[:h-1]...), c.st.faint(trunc(below, c.w)))
+		}
 	}
 	return lines
 }

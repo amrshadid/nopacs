@@ -466,6 +466,7 @@ func (a *app) newRoot() *cobra.Command {
 		a.newTransfer(),
 		a.newNode(),
 		a.newWorklist(),
+		a.newPrepared(),
 		a.newCatalog(),
 		a.newSeries(),
 		a.newSearch(),

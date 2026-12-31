@@ -507,10 +507,10 @@ func (ReceiverCheckOutcome) EnumDescriptor() ([]byte, []int) {
 //
 // An uploader (ROLE_UPLOADER) is told only name, the stow type with
 // max_request_bytes and, of key_ids, those of its own key and the keys it
-// was rotated from, enabled, health, quiet_period, max_file_bytes, and
-// whether it de-identifies: the deidentification case, as_received or an
-// empty profile, which profile it is being the tenant's own. Every other
-// field is empty.
+// was rotated from, enabled, health, quiet_period, max_file_bytes,
+// accept_given_labels, and whether it de-identifies: the deidentification
+// case, as_received or an empty profile, which profile it is being the
+// tenant's own. Every other field is empty.
 type Receiver struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The receiver's name, unique in its tenant, and its id in this API. It
@@ -699,9 +699,22 @@ type Receiver struct {
 	// its study is not archived, holds data archived as received, or the
 	// file's own SOP Instance UID is held. Unspecified is REFUSE. Ignored
 	// while join_archived is false.
-	JoinUnknown   JoinUnknown `protobuf:"varint,25,opt,name=join_unknown,json=joinUnknown,proto3,enum=nopacs.v1.JoinUnknown" json:"join_unknown,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	JoinUnknown JoinUnknown `protobuf:"varint,25,opt,name=join_unknown,json=joinUnknown,proto3,enum=nopacs.v1.JoinUnknown" json:"join_unknown,omitempty"`
+	// Whether files of a study prepared in advance (PreparedService) are
+	// archived here under its given labels and ids. False, the default, holds
+	// such a file (given_labels_not_accepted) until it is turned on, so no file
+	// is quietly filed under other labels than those prepared. A given label is
+	// a person's or a platform's words, archived as they are: on a receiver that
+	// de-identifies, a file whose given labels repeat a patient's value it
+	// carries is held, but a value the file does not carry cannot be found (a
+	// nickname, initials, a married name, a name in another alphabet, a year
+	// alone, a number from another system), so whoever gives labels keeps every
+	// value of a patient out of them. A change that makes the receiver
+	// de-identify and does not name this field turns it off.
+	// Turning it on is a person's decision, never a masked key's.
+	AcceptGivenLabels bool `protobuf:"varint,26,opt,name=accept_given_labels,json=acceptGivenLabels,proto3" json:"accept_given_labels,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Receiver) Reset() {
@@ -934,6 +947,13 @@ func (x *Receiver) GetJoinUnknown() JoinUnknown {
 		return x.JoinUnknown
 	}
 	return JoinUnknown_JOIN_UNKNOWN_UNSPECIFIED
+}
+
+func (x *Receiver) GetAcceptGivenLabels() bool {
+	if x != nil {
+		return x.AcceptGivenLabels
+	}
+	return false
 }
 
 type isReceiver_Type interface {
@@ -1377,7 +1397,8 @@ func (x *ProfileVersionRef) GetVersion() int32 {
 	return 0
 }
 
-// DimseReceiver is a DICOM listener on one port of the server.
+// DimseReceiver is a DICOM listener on one port of the server, its own or one
+// it shares with other receivers of the tenant (port).
 type DimseReceiver struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The TCP port it listens on; it must lie in the ports the installation
@@ -1385,9 +1406,19 @@ type DimseReceiver struct {
 	// precondition failure. Zero in CreateReceiver: the server gives the lowest
 	// allotted port that no receiver of the tenant holds and that it can bind
 	// now, answered in the receiver it returns; none such is a precondition
-	// failure. Two receivers of the
-	// tenant may share a port only on addresses that do not overlap; an empty
-	// bind address overlaps every address. A port the operating system does
+	// failure.
+	//
+	// Receivers of the tenant may share a port when their AE titles differ: an
+	// association goes to the receiver whose title it calls. The title of
+	// another receiver on the port is a precondition failure, whether or not
+	// either is enabled. So is, between two that are enabled, another
+	// bind_address or other files in tls, since the port has one of each; to
+	// change one of these on a shared port, first disable the other receivers of
+	// it. Everything else is each receiver's own. Receivers whose bind addresses
+	// do not overlap are on two ports of the server and share nothing; an empty
+	// bind address overlaps every address.
+	//
+	// A port the operating system does
 	// not give (taken by another program, or below 1024 without the right to
 	// bind it) is not refused here: the receiver is down, with
 	// RECEIVER_DOWN_REASON_ADDRESS_IN_USE or
@@ -1398,14 +1429,21 @@ type DimseReceiver struct {
 	// be one of the addresses the installation's setting
 	// receiver.bind-addresses lists. Empty means the installation's default:
 	// the first address that setting lists, or every address of the server
-	// when it lists none.
+	// when it lists none. When the default changes, every receiver on it is
+	// started again on the new one, after the stores in flight end.
 	BindAddress string `protobuf:"bytes,2,opt,name=bind_address,json=bindAddress,proto3" json:"bind_address,omitempty"`
 	// The receiver's own AE title: the Called AE Title a caller must give
 	// (PS3.8 9.3.2). Required; 1 to 16 characters of printable ASCII other
 	// than backslash, not only spaces (PS3.5 6.2, value representation AE).
 	// Leading and trailing spaces are not significant and are removed. An
 	// association that calls another title is rejected (PS3.8 9.3.4,
-	// "called-AE-title-not-recognized").
+	// "called-AE-title-not-recognized"). On a port that receivers share, the
+	// title says which of them an association is for, and a caller is answered
+	// the same for a title none of them has and for the title of one that does
+	// not admit it: "called-AE-title-not-recognized" when another receiver of the
+	// port admits it, "calling-AE-title-not-recognized" when none does. A caller
+	// the receiver admits is told "temporary-congestion" (rejected-transient)
+	// while the receiver is enabled and does not listen on the shared port.
 	AeTitle string `protobuf:"bytes,3,opt,name=ae_title,json=aeTitle,proto3" json:"ae_title,omitempty"`
 	// Who may open an association with the receiver. When neither field is
 	// set, nobody may: a new receiver is closed until its callers are listed.
@@ -4873,7 +4911,7 @@ var File_nopacs_v1_receiver_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\n" +
-	"\x18nopacs/v1/receiver.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17nopacs/v1/profile.proto\x1a\x19nopacs/v1/rejection.proto\x1a\x16nopacs/v1/sender.proto\"\xac\t\n" +
+	"\x18nopacs/v1/receiver.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17nopacs/v1/profile.proto\x1a\x19nopacs/v1/rejection.proto\x1a\x16nopacs/v1/sender.proto\"\xdc\t\n" +
 	"\bReceiver\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x120\n" +
 	"\x05dimse\x18\x02 \x01(\v2\x18.nopacs.v1.DimseReceiverH\x00R\x05dimse\x12-\n" +
@@ -4904,7 +4942,8 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\x10rule_set_version\x18\x13 \x01(\x05R\x0eruleSetVersion\x12-\n" +
 	"\x06deface\x18\x17 \x01(\x0e2\x15.nopacs.v1.DefaceModeR\x06deface\x12#\n" +
 	"\rjoin_archived\x18\x18 \x01(\bR\fjoinArchived\x129\n" +
-	"\fjoin_unknown\x18\x19 \x01(\x0e2\x16.nopacs.v1.JoinUnknownR\vjoinUnknownB\x06\n" +
+	"\fjoin_unknown\x18\x19 \x01(\x0e2\x16.nopacs.v1.JoinUnknownR\vjoinUnknown\x12.\n" +
+	"\x13accept_given_labels\x18\x1a \x01(\bR\x11acceptGivenLabelsB\x06\n" +
 	"\x04typeB\x12\n" +
 	"\x10deidentification\"r\n" +
 	"\x0fReceiverRouting\x12(\n" +

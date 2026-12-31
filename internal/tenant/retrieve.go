@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 )
 
@@ -46,6 +47,12 @@ func (s RetrieveStudyState) Ended() bool { return s == RetrieveDone || s == Retr
 const (
 	// MaxRetrieveStudies is the most studies one retrieve job pulls in.
 	MaxRetrieveStudies = 1000
+	// MaxRetrieveLabels is the most studies one retrieve gives their labels.
+	// They are stored in the transaction that makes the job, about 30
+	// statements each, while other changes of the tenant's prepared records
+	// and configuration wait: more could outlast a caller's patience and then
+	// be undone, each time it is tried.
+	MaxRetrieveLabels = 200
 	// MaxRetrieveMissing is the most missing instances a study's report
 	// lists; the others are counted.
 	MaxRetrieveMissing = 1000
@@ -95,8 +102,57 @@ type RetrieveQueue struct {
 	// AsReceived says the receiver archives as received when the job is
 	// made, so its studies' archived UIDs are originals.
 	AsReceived bool
+	// Labels are the labels it gives its studies, at most one for each and
+	// MaxRetrieveLabels in all; they are stored as prepared studies and not
+	// with the job.
+	Labels []RetrieveLabels
+	// Minted returns the UID the server made for the prepared study of an id,
+	// needed with Labels: a study waiting for that UID may take one of theirs
+	// instead. It is made with the tenant's key and kept nowhere, so the caller
+	// that has the key supplies it, and it is called while the job is made.
+	Minted MintedUID
 	// Now is when.
 	Now time.Time
+}
+
+// RetrieveLabels are the labels a retrieve gives one of its studies.
+type RetrieveLabels struct {
+	// Study is the labels as a prepared study, of source PreparedByRetrieve.
+	Study NewPreparedStudy
+	// Audit is the entry of the record they make or change, with the record's
+	// id as its object. It claims no request: the job's entry does.
+	Audit master.AuditEntry
+}
+
+// RetrieveLabelsRefused returns the refusal err of the labels at place i of a
+// retrieve, with the place named and nothing else said of them. Another
+// failure is returned as it is.
+func RetrieveLabelsRefused(i int, err error) error {
+	switch kind := fault.KindOf(err); kind {
+	case fault.Invalid, fault.Conflict, fault.Precondition:
+		return fault.Wrap(kind, err, "labels["+strconv.Itoa(i)+"]: "+fault.Message(err))
+	}
+	return err
+}
+
+// validateRetrieveLabels returns an Invalid error unless labels can be given
+// to a retrieve of n studies.
+func validateRetrieveLabels(labels []RetrieveLabels, n int) error {
+	if len(labels) > n {
+		return invalid("a retrieve gives labels to at most each of its studies")
+	}
+	if len(labels) > MaxRetrieveLabels {
+		return tooManyLabels()
+	}
+	for i, l := range labels {
+		if l.Study.Source != PreparedByRetrieve || !l.Study.UIDGiven {
+			return invalid("the labels a retrieve gives are of its source and of a given Study Instance UID")
+		}
+		if err := l.Study.Validate(); err != nil {
+			return RetrieveLabelsRefused(i, err)
+		}
+	}
+	return nil
 }
 
 // Validate returns an Invalid error unless q is well formed.
@@ -145,6 +201,12 @@ func (q RetrieveQueue) Validate() error {
 			}
 		}
 	}
+	if err := validateRetrieveLabels(q.Labels, len(q.Expected)); err != nil {
+		return err
+	}
+	if len(q.Labels) > 0 && q.Minted == nil {
+		return invalid("a retrieve that gives labels says how a prepared study's own UID is made")
+	}
 	return master.ValidateTime("time", q.Now)
 }
 
@@ -164,6 +226,9 @@ type RetrieveJob struct {
 	Reason string
 	// Studies counts its studies in each state.
 	Studies map[RetrieveStudyState]int64
+	// Dropped is how many files of its studies that ended the receiver's
+	// discard rules dropped: in none of the job's counts.
+	Dropped int64
 	// SelectionHeld says the sealed selection is still kept: false once the
 	// job ended.
 	SelectionHeld bool
@@ -201,6 +266,11 @@ type RetrieveStudy struct {
 	// What arrived over every reception its files opened after Started, and
 	// Foreign, the files of another study a C-GET or WADO-RS refused.
 	Received, Archived, Duplicate, Quarantined, Receptions, Foreign int64
+	// Dropped is how many of its files the receiver's discard rules dropped
+	// since the node was last asked for it whole: part of what the node sent,
+	// and none of it missing. DroppedBefore is the receiver's count of the
+	// study then.
+	Dropped, DroppedBefore int64
 	// QuarantinedByReason counts the quarantined files by reason.
 	QuarantinedByReason map[QuarantineReason]int64
 	// PatientLabel and StudyLabel are where it was archived.
@@ -266,6 +336,8 @@ type RetrieveArrival struct {
 	Unit  int
 	// What arrived, over every reception its files opened.
 	Received, Archived, Duplicate, Quarantined, Receptions int64
+	// Dropped is how many files the receiver's discard rules dropped of it.
+	Dropped int64
 	// ArchivedStudyUID is the study's archived UID, recorded only when
 	// something arrived (Receptions > 0); empty otherwise.
 	ArchivedStudyUID string
@@ -293,7 +365,7 @@ func (a RetrieveArrival) Validate() error {
 	if a.Unit < 0 || a.Unit >= MaxRetrieveStudies {
 		return invalid("a study's unit is 0 to 999")
 	}
-	if a.Received < 0 || a.Archived < 0 || a.Duplicate < 0 || a.Quarantined < 0 || a.Receptions < 0 || a.MissingNotListed < 0 {
+	if a.Received < 0 || a.Archived < 0 || a.Duplicate < 0 || a.Quarantined < 0 || a.Receptions < 0 || a.Dropped < 0 || a.MissingNotListed < 0 {
 		return invalid("a study's counts are not negative")
 	}
 	if (a.ArchivedStudyUID != "") != (a.Receptions > 0) {
@@ -343,7 +415,10 @@ type Retrieves interface {
 	// have is NotFound; a rebuild running, and a study (by its key) that a
 	// retrieve of the tenant not ended asks for, are precondition failures:
 	// two retrieves of one study at once would each count the other's
-	// arrivals, which are told apart by study only.
+	// arrivals, which are told apart by study only. In the same transaction
+	// each of q.Labels is taken as Prepared.GiveStudyLabels takes an upload's,
+	// with its entry and event; one refused refuses the retrieve, by its place
+	// (RetrieveLabelsRefused), and nothing is stored.
 	QueueRetrieve(ctx context.Context, q RetrieveQueue, audit master.AuditEntry, guard Guard) (Job, error)
 	// RetrieveJob answers the retrieve job of that id with the count of its
 	// studies in each state; NotFound for none, or a job of another kind.
@@ -365,8 +440,27 @@ type Retrieves interface {
 	// cut short, to retrieving, with Started now the first time (a retrieve
 	// asked again keeps its first Started, so files of the first attempt
 	// are still counted), and the job queued to running. A study in another state, and a job ended,
-	// refuse it (ErrRetrieveEnded for the second).
-	StartRetrieveStudy(ctx context.Context, id string, unit int, now time.Time) error
+	// refuse it (ErrRetrieveEnded for the second). A queued study its node
+	// holds now (Node.PullHold, with the node as it is stored) is refused
+	// with a *RetrieveHeldError in the chain and nothing changed: no attempt
+	// is counted. The check and the start are one step whatever number of
+	// jobs pull from the node, and a study begun by C-MOVE or C-GET is
+	// recorded for the node's studies an hour with it. One retrieving
+	// already is never held, nor counted again.
+	// archivedUID is the study's UID as the receiver archives it, empty when
+	// not known: with it, each start keeps what the receiver's discard rules
+	// had dropped of the study until then (RetrieveStudy.DroppedBefore), since
+	// the node, asked again, sends the whole study again: a file dropped once
+	// in each try would else count twice, and hide an instance lost.
+	StartRetrieveStudy(ctx context.Context, id string, unit int, archivedUID string, now time.Time) error
+	// RetrieveHold answers what holds the queued studies of the job at now,
+	// read from the node as it is stored, so a changed window shows at once;
+	// the zero RetrieveHold for a job ended or with no study queued, and for
+	// one whose node is gone.
+	RetrieveHold(ctx context.Context, id string, now time.Time) (RetrieveHold, error)
+	// RetrieveJobsHeld counts the retrieve jobs still queued, none of their
+	// studies begun yet, that their nodes hold at now.
+	RetrieveJobsHeld(ctx context.Context, now time.Time) (int64, error)
 	// DeferRetrieveStudy queues again a study queued or retrieving whose
 	// node could not be reached in a pass, one more attempt counted and
 	// asked no earlier than retryAfter, so a node down for longer than one

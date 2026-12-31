@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/amrshadid/nopacs/internal/core/label"
 )
 
 // fakeCounters numbers visits by patient and runs by base, as a store
@@ -217,4 +219,29 @@ func FuzzSeriesTemplate(f *testing.F) {
 			t.Fatalf("template %q made invalid labels %+v", tmpl, p)
 		}
 	})
+}
+
+// TestLabelsUnderGivenOnes guards labels that are not the rule's to make: a
+// label given is taken and its template not run, so a file that lacks what
+// the template reads is still named; a visit is counted for the patient
+// given; and the series label, and a study label not given, are the rule's.
+func TestLabelsUnderGivenOnes(t *testing.T) {
+	r := mustParse(t, Spec{Patient: "sub-{PatientID}", Study: "ses-{@visit:2}", Series: "{SeriesNumber}_v{@visit}"})
+	a := studyAttrs(t)
+	delete(a, kw(t, "PatientID"))
+	if _, err := r.LabelsCounted(a, nil, nil, &fakeCounters{visit: 3}); err == nil {
+		t.Fatal("a file with no Patient ID was named by the rule")
+	}
+	c := &fakeCounters{visit: 3}
+	p, err := r.LabelsUnder(label.Path{Patient: "cohort-7"}, a, nil, nil, c)
+	if err != nil || p != (label.Path{Patient: "cohort-7", Study: "ses-03", Series: "3_v3"}) {
+		t.Errorf("under a patient: %+v, %v", p, err)
+	}
+	if len(c.patients) != 1 || c.patients[0] != "cohort-7" {
+		t.Errorf("the visit was asked for %v, want the patient given", c.patients)
+	}
+	p, err = r.LabelsUnder(label.Path{Patient: "cohort-7", Study: "visit-1"}, a, nil, nil, c)
+	if err != nil || p != (label.Path{Patient: "cohort-7", Study: "visit-1", Series: "3_v3"}) {
+		t.Errorf("under a study: %+v, %v", p, err)
+	}
 }

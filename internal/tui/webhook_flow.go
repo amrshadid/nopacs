@@ -112,7 +112,7 @@ func (wf *webhookFlow) intro() []string {
 // purpose says what the webhook is for: what it delivers, to whom and how.
 func (wf *webhookFlow) purpose() string {
 	if wf.inst() {
-		return "An installation's webhook delivers each event of the installation's feed from now on (keys, grants, tenants, configuration) to a platform's URL: one signed HTTP POST at a time, in order."
+		return "An installation's webhook delivers each event of the installation's feed from now on (keys, grants, tenants, configuration, backups) to a platform's URL: one signed HTTP POST at a time, in order."
 	}
 	return "A webhook delivers each event of the tenant committed from now on to a platform's URL: one signed HTTP POST at a time, in order; a failed one is tried again for about three days."
 }

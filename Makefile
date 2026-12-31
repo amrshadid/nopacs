@@ -443,7 +443,7 @@ check-audit-dicom:
 PYDICOM_CORPUS ?=
 CHECK_READING_ENV = $(if $(PYDICOM_CORPUS),NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)")
 
-.PHONY: check-metadata check-catalog check-frames check-dicomweb check-stow check-deid check-j2k check-send check-leaks
+.PHONY: check-metadata check-catalog check-frames check-dicomweb check-stow check-prepared check-deid check-j2k check-send check-leaks
 
 check-metadata:
 	@test -n "$(PYTHON)" || { echo "check-metadata: PYTHON is empty; name an interpreter that has pydicom" >&2; exit 1; }
@@ -722,13 +722,15 @@ check-disc-upload:
 # Storage commitment against pynetdicom on a real server process: stored
 # instances reported committed on a new association, a UID never received
 # failed after commitment.timeout, a receiver that de-identifies answered on
-# the association with the requestor's own UIDs and none of them kept.
+# the association with the requestor's own UIDs and none of them kept, and an
+# instance a rule of the receiver dropped failed (this one stores with dcmtk's
+# storescu too).
 .PHONY: check-commitment
 check-commitment:
 	@test -n "$(PYTHON)" || { echo "check-commitment: PYTHON is empty; name an interpreter that has pynetdicom and pydicom" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-commitment: no interpreter $(PYTHON)" >&2; exit 1; }
 	@test -n "$(PYDICOM_CORPUS)" || { echo "check-commitment: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
-	NOPACS_CHECK_COMMIT_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestStorageCommitmentWithPynetdicom$$' ./internal/servecmd
+	NOPACS_CHECK_COMMIT_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^(TestStorageCommitmentWithPynetdicom|TestACommitmentFailsADroppedInstance)$$' ./internal/servecmd
 
 # Defacing at reception on real public head scans (scripts/check/deface.py):
 # the real program built, served and given each series by dcmtk's storescu at
@@ -811,6 +813,12 @@ check-stow:
 	@test -n "$(PYTHON)" || { echo "check-stow: PYTHON is empty; name an interpreter that has dicomweb-client and pydicom" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-stow: no interpreter $(PYTHON)" >&2; exit 1; }
 	NOPACS_CHECK_STOW_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -run '^TestSTOWWithDicomwebClient$$' ./internal/servecmd
+
+# A study prepared before its files: pydicom writes a file under the UID the
+# server made and reads the archived one.
+check-prepared:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-prepared: PYTHON names no interpreter; name one that has pydicom" >&2; exit 1; }
+	NOPACS_CHECK_PREPARED_PYTHON="$$(command -v "$(PYTHON)")" $(GO) test -count=1 -v -run '^TestAMintedUIDIsArchivedForPydicom$$' ./internal/receive
 
 # The senders against dcmtk's storescp (+B) and a pynetdicom peer: each data
 # set they write is the archived one, byte for byte (DCMTK=<dir>, PYTHON=...).
@@ -1769,7 +1777,7 @@ test-s3:
 		echo "test-s3: the reception end to end on $$s: the pipeline, and serve with a study from storescu"; \
 		NOPACS_TEST_S3="http://$(S3_KEY):$(S3_SECRET)@127.0.0.1:$$port/nopacs-test" NOPACS_REQUIRE_S3=1 \
 			NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" \
-			$(GO) test -race -count=1 -v -run '^(TestStudyIsArchivedOnS3|TestAStudyIsArchivedThroughServe|TestDownloadLinksThroughServe|TestAnS3PlaceIsReadBeforeItIsSaved|TestALiveServerOnS3IsSeenByARestore)$$' ./internal/receive ./internal/servecmd ./internal/api ./internal/backup; \
+			$(GO) test -race -count=1 -v -run '^(TestStudyIsArchivedOnS3|TestAStudyIsArchivedThroughServe|TestDownloadLinksThroughServe|TestAnS3PlaceIsReadBeforeItIsSaved|TestBackupIntoABucket|TestALiveServerOnS3IsSeenByARestore)$$' ./internal/receive ./internal/servecmd ./internal/api ./internal/backup; \
 	done
 
 # Each binary was built with CGO_ENABLED=0; this shows the Linux one is in
@@ -1819,7 +1827,7 @@ outside: $(CHECK_TOOLS)
 # DICOM packages. check-audit-dicom is not among them: it needs Java. All
 # run, though one fails; the names that failed end it.
 SERVICE_CHECKS := check-backup-cipher check-record-mac check-webhook-signature check-edit check-auditchain \
-	check-metadata check-catalog check-frames check-dicomweb check-stow check-search \
+	check-metadata check-catalog check-frames check-dicomweb check-stow check-prepared check-search \
 	check-search-dicomweb check-transcode check-media check-qr check-mcp check-fhir check-worklist check-links \
 	check-download-package check-study-link check-disc-upload check-commitment check-rejections check-deid \
 	check-j2k check-send check-key-request

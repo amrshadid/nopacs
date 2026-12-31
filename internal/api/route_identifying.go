@@ -35,7 +35,7 @@ func checkRuleSetLabels(d access.Decision, rcv tenant.Receiver, rs tenant.RuleSe
 				return nil, err
 			}
 		}
-		names := identifyingLabels(withRule)
+		names := withRule.IdentifyingLabels()
 		if len(names) == 0 {
 			continue
 		}

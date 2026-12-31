@@ -114,6 +114,7 @@ var nodeFlagOf = map[string]string{
 	lblNModel: "--model", lblNMethod: "--method", lblNReceiver: "--receiver", lblNStore: "--store-aet",
 	lblSURL: "--url", lblSAuth: "--authentication", lblSUser: "--username", lblSHeader: "--header-name", lblSFile: "--credential-file", lblSCred: "--credential-file",
 	lblSAssoc: "--max-associations", lblSConnect: "--connect-timeout", lblSAnswer: "--response-timeout",
+	lblNWindows: "--pull-window", lblNZone: "--pull-time-zone", lblSRate: "--max-bytes-per-second", lblNStudies: "--max-studies-per-hour",
 	lblSTLSCA: "--tls-ca-file", lblSTLSCert: "--tls-certificate-file", lblSTLSKey: "--tls-private-key-file", lblSTLSName: "--tls-server-name",
 }
 

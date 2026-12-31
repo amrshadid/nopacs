@@ -1385,7 +1385,8 @@ type GetPatientRequest struct {
 	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
 	// The patient's stable id, instead of its label: one or the other, never
 	// both. A merged patient's id answers not found with the reason MERGED
-	// and the id of the patient it was merged into.
+	// and the id of the patient it was merged into; one prepared before its
+	// files arrive (PreparedService), while it waits, with the reason PREPARED.
 	Id            string `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

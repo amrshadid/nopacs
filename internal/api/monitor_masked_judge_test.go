@@ -71,6 +71,22 @@ func maskedJudge(t *testing.T) func(st tenant.Store, payloads ...tenant.EventPay
 	}
 }
 
+// preparedEvent returns the payload of an event of type e of a prepared study,
+// as a store reads it back.
+func preparedEvent(t *testing.T, e tenant.EventType, pat, stu string, cause tenant.PreparedCause) tenant.EventPayload {
+	t.Helper()
+	rec, err := tenant.NewPreparedStudyEvent(e, tenant.PreparedStudy{ID: stu, PatientID: pat, PatientLabel: "p", Label: "s",
+		Source: tenant.PreparedByAPI, Expires: t0}, cause, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := tenant.DecodeEvent(rec.Type(), rec.Payload())
+	if !ok || p == nil || p.EventType() != e {
+		t.Fatalf("the event %s reads back as %+v (%v)", e, p, ok)
+	}
+	return p
+}
+
 // TestMaskedStreamJudgesEveryRowAnEventNames guards the judge of a masked
 // key's stream for every kind of event that names rows: carried while the
 // key sees all of them, hidden once it does not see one (archived as
@@ -97,6 +113,7 @@ func TestMaskedStreamJudgesEveryRowAnEventNames(t *testing.T) {
 		{"patient_merged", &tenant.PatientMerged{FromPatient: "p", ToPatient: "q", FromPatientID: pat, ToPatientID: to}, []string{pat, to}},
 		{"retention_due", &tenant.RetentionDue{PatientLabel: "p", StudyLabel: "s", PatientID: pat, StudyID: stu}, []string{stu}},
 		{"study_completed", &tenant.StudyCompleted{PatientLabel: "p", StudyLabel: "s", PatientID: pat, StudyID: stu}, []string{stu}},
+		{"study_filled", preparedEvent(t, tenant.EventStudyFilled, pat, stu, ""), []string{stu}},
 		{"mpps_completed", &tenant.MPPSCompletedEvent{MPPSEvent: mpps}, []string{stu}},
 		{"reception_step", &tenant.ReceptionStepReached{Receiver: "a", Deidentified: true, PatientLabel: "p", StudyLabel: "s", PatientID: pat, StudyID: stu}, []string{stu}},
 		{"reception_step before its study is named", &tenant.ReceptionStepReached{Receiver: "a", Deidentified: true}, nil},

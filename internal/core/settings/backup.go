@@ -4,7 +4,10 @@ package settings
 
 import (
 	"errors"
+	"strconv"
 	"time"
+
+	"github.com/amrshadid/nopacs/internal/core/walltime"
 )
 
 // BackupMaxDuration is the longest a backup over the API may run
@@ -19,6 +22,29 @@ import (
 // steadily would otherwise keep all three for as long as it likes.
 const BackupMaxDuration = "backup.max-duration"
 
+// The settings of the backups the server makes by itself, into a directory
+// on its own disks. All are installation-only: such a backup holds every
+// tenant.
+const (
+	// BackupInterval is how often the server makes a backup by itself: "0"
+	// for never, or a whole number of days (ParseBackupInterval).
+	BackupInterval = "backup.interval"
+	// BackupTime is the time of day a scheduled backup starts at, "HH:MM"
+	// in the zone of BackupZone (ParseBackupTime).
+	BackupTime = "backup.time"
+	// BackupZone is the IANA time zone BackupTime is read in
+	// (ParseBackupZone).
+	BackupZone = "backup.zone"
+	// BackupDirectory is the absolute path of the directory scheduled
+	// backups are written in (ParseBackupDirectory); empty when there is
+	// none, and then none is scheduled unless a backup bucket is set.
+	BackupDirectory = "backup.directory"
+	// BackupKeep is how many whole backups are kept in the directory or bucket of each
+	// kind, the schedule's and those asked for; an older one is removed once
+	// a newer one is proven whole (ParseBackupKeep).
+	BackupKeep = "backup.keep"
+)
+
 // The bounds of backup.max-duration: a minute, the least in which a small
 // installation is backed up over a slow link; seven days, past any backup a
 // server should hold open.
@@ -26,6 +52,22 @@ const (
 	MinBackupMaxDuration = time.Minute
 	MaxBackupMaxDuration = 7 * 24 * time.Hour
 )
+
+// The bounds of the scheduled backups' settings.
+const (
+	// MinBackupInterval and MaxBackupInterval bound backup.interval when it
+	// is not "0": a day, since a backup is due at one time of the day, to a
+	// year.
+	MinBackupInterval = 24 * time.Hour
+	MaxBackupInterval = 365 * 24 * time.Hour
+	// MinBackupKeep and MaxBackupKeep bound backup.keep: never fewer than
+	// one, so the newest backup always stays.
+	MinBackupKeep = 1
+	MaxBackupKeep = 1000
+)
+
+// ClockTime is a time of day, to the minute.
+type ClockTime = walltime.Clock
 
 // backupDefinitions returns the definitions of the backup's settings, for
 // Builtin.
@@ -36,7 +78,78 @@ func backupDefinitions() []Definition {
 		// databases, the sealing pass and exports back the same day.
 		Name: BackupMaxDuration, Default: "6h",
 		Validate: func(v string) error { _, err := ParseBackupMaxDuration(v); return err },
+	}, {
+		// Never: a backup needs a directory only the installation can name.
+		Name: BackupInterval, Default: "0",
+		Validate: func(v string) error { _, err := ParseBackupInterval(v); return err },
+	}, {
+		// Night in most places the server's zone is set for, when reception
+		// is least busy.
+		Name: BackupTime, Default: "02:00",
+		Validate: func(v string) error { _, err := ParseBackupTime(v); return err },
+	}, {
+		// UTC, not the server's own zone: a container's zone is rarely the
+		// site's, and a zone nobody wrote down would move the time silently.
+		Name: BackupZone, Default: "UTC",
+		Validate: func(v string) error { _, err := ParseBackupZone(v); return err },
+	}, {
+		// A path of the server's own disks: shown only to who may set it.
+		Name: BackupDirectory, Default: "", Secret: true,
+		Validate: func(v string) error { return ParseBackupDirectory(v) },
+	}, {
+		// A week of daily backups.
+		Name: BackupKeep, Default: "7",
+		Validate: func(v string) error { _, err := ParseBackupKeep(v); return err },
 	}}
+}
+
+// ParseBackupInterval reads backup.interval as days: "0" for never, or a
+// duration (ParseDuration) of whole days from 1d to 365d. Zero means never.
+func ParseBackupInterval(v string) (int, error) {
+	if v == "0" {
+		return 0, nil
+	}
+	const day = 24 * time.Hour
+	d, err := ParseDuration(v)
+	if err != nil || d < MinBackupInterval || d > MaxBackupInterval || d%day != 0 {
+		return 0, errors.New(`is "0" for never, or a whole number of days from 1d to 365d, such as 1d`)
+	}
+	return int(d / day), nil
+}
+
+// ParseBackupTime reads backup.time: "HH:MM", two digits each, from 00:00 to
+// 23:59.
+func ParseBackupTime(v string) (ClockTime, error) {
+	c, ok := walltime.ParseClock(v)
+	if !ok {
+		return ClockTime{}, errors.New("is a time of day written HH:MM, from 00:00 to 23:59, such as 02:00")
+	}
+	return c, nil
+}
+
+// ParseBackupZone reads backup.zone: a name of the IANA time zone database,
+// such as Europe/Paris (walltime.ParseZone).
+func ParseBackupZone(v string) (*time.Location, error) { return walltime.ParseZone(v) }
+
+// ParseBackupDirectory applies the rule of backup.directory: empty for none,
+// or an absolute path under the rule of a storage root's
+// (ParseDirectoryRoots). What the text cannot say, that it lies apart from
+// the archive's own directories, is checked against the server's file
+// system (place.CheckBackupDirectory).
+func ParseBackupDirectory(v string) error {
+	if v == "" {
+		return nil
+	}
+	return checkRootPath(v)
+}
+
+// ParseBackupKeep reads backup.keep: a whole number from 1 to 1000.
+func ParseBackupKeep(v string) (int, error) {
+	n, err := wholeNumber(v, MaxBackupKeep)
+	if err != nil || n < MinBackupKeep {
+		return 0, errors.New("is a whole number from " + strconv.Itoa(MinBackupKeep) + " to " + strconv.Itoa(MaxBackupKeep))
+	}
+	return int(n), nil
 }
 
 // ParseBackupMaxDuration reads backup.max-duration: a duration

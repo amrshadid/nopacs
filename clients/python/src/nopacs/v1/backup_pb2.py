@@ -23,9 +23,10 @@ _sym_db = _symbol_database.Default()
 
 
 from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
+from nopacs.v1 import storage_pb2 as nopacs_dot_v1_dot_storage__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x16nopacs/v1/backup.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"3\n\x0cStorageOwner\x12\x0f\n\x07storage\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\x03\"\x9e\x02\n\rBackupSection\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x16\n\x0eschema_version\x18\x02 \x01(\x05\x12\x0e\n\x06tables\x18\x03 \x01(\x05\x12\x0c\n\x04rows\x18\x04 \x01(\x03\x12\x0e\n\x06sha256\x18\x05 \x01(\x0c\x12\x31\n\rsnapshot_time\x18\x06 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x15\n\revent_history\x18\x07 \x01(\t\x12\x17\n\x0flast_correction\x18\x08 \x01(\t\x12\x16\n\x0elast_reception\x18\t \x01(\t\x12\'\n\x06owners\x18\n \x03(\x0b\x32\x17.nopacs.v1.StorageOwner\x12\x13\n\x0bkey_version\x18\x0b \x01(\x05\"\xdf\x01\n\rBackupSummary\x12\x0e\n\x06\x66ormat\x18\x01 \x01(\t\x12\x16\n\x0e\x66ormat_version\x18\x02 \x01(\x05\x12\x17\n\x0finstallation_id\x18\x03 \x01(\t\x12(\n\x04time\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x12\n\nsize_bytes\x18\x05 \x01(\x03\x12\x0e\n\x06sha256\x18\x06 \x01(\x0c\x12*\n\x08sections\x18\x07 \x03(\x0b\x32\x18.nopacs.v1.BackupSection\x12\x13\n\x0bkey_version\x18\x08 \x01(\x05\"\x15\n\x13\x43reateBackupRequest\"[\n\x14\x43reateBackupResponse\x12\x0e\n\x04\x64\x61ta\x18\x01 \x01(\x0cH\x00\x12+\n\x07summary\x18\x02 \x01(\x0b\x32\x18.nopacs.v1.BackupSummaryH\x00\x42\x06\n\x04kind\"%\n\x13\x45xportTenantRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\"[\n\x13TenantExportSummary\x12)\n\x07summary\x18\x01 \x01(\x0b\x32\x18.nopacs.v1.BackupSummary\x12\x19\n\x0ctransfer_key\x18\x02 \x01(\x0c\x42\x03\x80\x01\x01\"a\n\x14\x45xportTenantResponse\x12\x0e\n\x04\x64\x61ta\x18\x01 \x01(\x0cH\x00\x12\x31\n\x07summary\x18\x02 \x01(\x0b\x32\x1e.nopacs.v1.TenantExportSummaryH\x00\x42\x06\n\x04kind2\xba\x01\n\rBackupService\x12V\n\x0c\x43reateBackup\x12\x1e.nopacs.v1.CreateBackupRequest\x1a\x1f.nopacs.v1.CreateBackupResponse\"\x03\x90\x02\x01\x30\x01\x12Q\n\x0c\x45xportTenant\x12\x1e.nopacs.v1.ExportTenantRequest\x1a\x1f.nopacs.v1.ExportTenantResponse0\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x16nopacs/v1/backup.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17nopacs/v1/storage.proto\"3\n\x0cStorageOwner\x12\x0f\n\x07storage\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\x03\"\x9e\x02\n\rBackupSection\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x16\n\x0eschema_version\x18\x02 \x01(\x05\x12\x0e\n\x06tables\x18\x03 \x01(\x05\x12\x0c\n\x04rows\x18\x04 \x01(\x03\x12\x0e\n\x06sha256\x18\x05 \x01(\x0c\x12\x31\n\rsnapshot_time\x18\x06 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x15\n\revent_history\x18\x07 \x01(\t\x12\x17\n\x0flast_correction\x18\x08 \x01(\t\x12\x16\n\x0elast_reception\x18\t \x01(\t\x12\'\n\x06owners\x18\n \x03(\x0b\x32\x17.nopacs.v1.StorageOwner\x12\x13\n\x0bkey_version\x18\x0b \x01(\x05\"\xdf\x01\n\rBackupSummary\x12\x0e\n\x06\x66ormat\x18\x01 \x01(\t\x12\x16\n\x0e\x66ormat_version\x18\x02 \x01(\x05\x12\x17\n\x0finstallation_id\x18\x03 \x01(\t\x12(\n\x04time\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x12\n\nsize_bytes\x18\x05 \x01(\x03\x12\x0e\n\x06sha256\x18\x06 \x01(\x0c\x12*\n\x08sections\x18\x07 \x03(\x0b\x32\x18.nopacs.v1.BackupSection\x12\x13\n\x0bkey_version\x18\x08 \x01(\x05\"\x15\n\x13\x43reateBackupRequest\"[\n\x14\x43reateBackupResponse\x12\x0e\n\x04\x64\x61ta\x18\x01 \x01(\x0cH\x00\x12+\n\x07summary\x18\x02 \x01(\x0b\x32\x18.nopacs.v1.BackupSummaryH\x00\x42\x06\n\x04kind\"%\n\x13\x45xportTenantRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\"[\n\x13TenantExportSummary\x12)\n\x07summary\x18\x01 \x01(\x0b\x32\x18.nopacs.v1.BackupSummary\x12\x19\n\x0ctransfer_key\x18\x02 \x01(\x0c\x42\x03\x80\x01\x01\"a\n\x14\x45xportTenantResponse\x12\x0e\n\x04\x64\x61ta\x18\x01 \x01(\x0cH\x00\x12\x31\n\x07summary\x18\x02 \x01(\x0b\x32\x1e.nopacs.v1.TenantExportSummaryH\x00\x42\x06\n\x04kind\"\x98\x03\n\tBackupRun\x12\n\n\x02id\x18\x01 \x01(\t\x12(\n\x05state\x18\x02 \x01(\x0e\x32\x19.nopacs.v1.BackupRunState\x12-\n\tslot_time\x18\x03 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12.\n\nstart_time\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12,\n\x08\x65nd_time\x18\x05 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x11\n\tdirectory\x18\x06 \x01(\t\x12\x0c\n\x04\x66ile\x18\x07 \x01(\t\x12\x12\n\nsize_bytes\x18\x08 \x01(\x03\x12\x0e\n\x06sha256\x18\t \x01(\x0c\x12\x0e\n\x06reason\x18\n \x01(\t\x12\x30\n\x0cremoved_time\x18\x0b \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x0f\n\x07missing\x18\x0c \x01(\x08\x12\x30\n\x0btarget_type\x18\r \x01(\x0e\x32\x1b.nopacs.v1.BackupTargetType\"h\n\x15ListBackupRunsRequest\x12(\n\x05state\x18\x01 \x01(\x0e\x32\x19.nopacs.v1.BackupRunState\x12\x11\n\tpage_size\x18\x02 \x01(\x05\x12\x12\n\npage_token\x18\x03 \x01(\t\"U\n\x16ListBackupRunsResponse\x12\"\n\x04runs\x18\x01 \x03(\x0b\x32\x14.nopacs.v1.BackupRun\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"\x12\n\x10RunBackupRequest\"6\n\x11RunBackupResponse\x12!\n\x03run\x18\x01 \x01(\x0b\x32\x14.nopacs.v1.BackupRun\"\x9c\x02\n\x0c\x42\x61\x63kupBucket\x12\x10\n\x08\x65ndpoint\x18\x01 \x01(\t\x12\x0e\n\x06region\x18\x02 \x01(\t\x12\x0e\n\x06\x62ucket\x18\x03 \x01(\t\x12\x0e\n\x06prefix\x18\x04 \x01(\t\x12\x12\n\npath_style\x18\x05 \x01(\x08\x12\x15\n\raccess_key_id\x18\x06 \x01(\t\x12\x1e\n\x11secret_access_key\x18\x07 \x01(\tB\x03\x80\x01\x01\x12\x1d\n\x15secret_access_key_set\x18\x08 \x01(\x08\x12/\n\x0b\x63reate_time\x18\t \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12/\n\x0bupdate_time\x18\n \x01(\x0b\x32\x1a.google.protobuf.Timestamp\"\x18\n\x16GetBackupBucketRequest\"B\n\x17GetBackupBucketResponse\x12\'\n\x06\x62ucket\x18\x01 \x01(\x0b\x32\x17.nopacs.v1.BackupBucket\"X\n\x16SetBackupBucketRequest\x12\'\n\x06\x62ucket\x18\x01 \x01(\x0b\x32\x17.nopacs.v1.BackupBucket\x12\x15\n\rvalidate_only\x18\x02 \x01(\x08\"p\n\x17SetBackupBucketResponse\x12\'\n\x06\x62ucket\x18\x01 \x01(\x0b\x32\x17.nopacs.v1.BackupBucket\x12,\n\x04test\x18\x02 \x01(\x0b\x32\x1e.nopacs.v1.TestStorageResponse\"\x1b\n\x19\x44\x65leteBackupBucketRequest\"\x1c\n\x1a\x44\x65leteBackupBucketResponse*\xab\x01\n\x0e\x42\x61\x63kupRunState\x12 \n\x1c\x42\x41\x43KUP_RUN_STATE_UNSPECIFIED\x10\x00\x12\x1c\n\x18\x42\x41\x43KUP_RUN_STATE_RUNNING\x10\x01\x12\x1a\n\x16\x42\x41\x43KUP_RUN_STATE_WHOLE\x10\x02\x12\x1b\n\x17\x42\x41\x43KUP_RUN_STATE_FAILED\x10\x03\x12 \n\x1c\x42\x41\x43KUP_RUN_STATE_INTERRUPTED\x10\x04*w\n\x10\x42\x61\x63kupTargetType\x12\"\n\x1e\x42\x41\x43KUP_TARGET_TYPE_UNSPECIFIED\x10\x00\x12 \n\x1c\x42\x41\x43KUP_TARGET_TYPE_DIRECTORY\x10\x01\x12\x1d\n\x19\x42\x41\x43KUP_TARGET_TYPE_BUCKET\x10\x02\x32\xfa\x04\n\rBackupService\x12V\n\x0c\x43reateBackup\x12\x1e.nopacs.v1.CreateBackupRequest\x1a\x1f.nopacs.v1.CreateBackupResponse\"\x03\x90\x02\x01\x30\x01\x12Q\n\x0c\x45xportTenant\x12\x1e.nopacs.v1.ExportTenantRequest\x1a\x1f.nopacs.v1.ExportTenantResponse0\x01\x12Z\n\x0eListBackupRuns\x12 .nopacs.v1.ListBackupRunsRequest\x1a!.nopacs.v1.ListBackupRunsResponse\"\x03\x90\x02\x01\x12\x46\n\tRunBackup\x12\x1b.nopacs.v1.RunBackupRequest\x1a\x1c.nopacs.v1.RunBackupResponse\x12]\n\x0fGetBackupBucket\x12!.nopacs.v1.GetBackupBucketRequest\x1a\".nopacs.v1.GetBackupBucketResponse\"\x03\x90\x02\x01\x12X\n\x0fSetBackupBucket\x12!.nopacs.v1.SetBackupBucketRequest\x1a\".nopacs.v1.SetBackupBucketResponse\x12\x61\n\x12\x44\x65leteBackupBucket\x12$.nopacs.v1.DeleteBackupBucketRequest\x1a%.nopacs.v1.DeleteBackupBucketResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -34,24 +35,58 @@ if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
   _globals['_TENANTEXPORTSUMMARY'].fields_by_name['transfer_key']._loaded_options = None
   _globals['_TENANTEXPORTSUMMARY'].fields_by_name['transfer_key']._serialized_options = b'\200\001\001'
+  _globals['_BACKUPBUCKET'].fields_by_name['secret_access_key']._loaded_options = None
+  _globals['_BACKUPBUCKET'].fields_by_name['secret_access_key']._serialized_options = b'\200\001\001'
   _globals['_BACKUPSERVICE'].methods_by_name['CreateBackup']._loaded_options = None
   _globals['_BACKUPSERVICE'].methods_by_name['CreateBackup']._serialized_options = b'\220\002\001'
-  _globals['_STORAGEOWNER']._serialized_start=70
-  _globals['_STORAGEOWNER']._serialized_end=121
-  _globals['_BACKUPSECTION']._serialized_start=124
-  _globals['_BACKUPSECTION']._serialized_end=410
-  _globals['_BACKUPSUMMARY']._serialized_start=413
-  _globals['_BACKUPSUMMARY']._serialized_end=636
-  _globals['_CREATEBACKUPREQUEST']._serialized_start=638
-  _globals['_CREATEBACKUPREQUEST']._serialized_end=659
-  _globals['_CREATEBACKUPRESPONSE']._serialized_start=661
-  _globals['_CREATEBACKUPRESPONSE']._serialized_end=752
-  _globals['_EXPORTTENANTREQUEST']._serialized_start=754
-  _globals['_EXPORTTENANTREQUEST']._serialized_end=791
-  _globals['_TENANTEXPORTSUMMARY']._serialized_start=793
-  _globals['_TENANTEXPORTSUMMARY']._serialized_end=884
-  _globals['_EXPORTTENANTRESPONSE']._serialized_start=886
-  _globals['_EXPORTTENANTRESPONSE']._serialized_end=983
-  _globals['_BACKUPSERVICE']._serialized_start=986
-  _globals['_BACKUPSERVICE']._serialized_end=1172
+  _globals['_BACKUPSERVICE'].methods_by_name['ListBackupRuns']._loaded_options = None
+  _globals['_BACKUPSERVICE'].methods_by_name['ListBackupRuns']._serialized_options = b'\220\002\001'
+  _globals['_BACKUPSERVICE'].methods_by_name['GetBackupBucket']._loaded_options = None
+  _globals['_BACKUPSERVICE'].methods_by_name['GetBackupBucket']._serialized_options = b'\220\002\001'
+  _globals['_BACKUPRUNSTATE']._serialized_start=2335
+  _globals['_BACKUPRUNSTATE']._serialized_end=2506
+  _globals['_BACKUPTARGETTYPE']._serialized_start=2508
+  _globals['_BACKUPTARGETTYPE']._serialized_end=2627
+  _globals['_STORAGEOWNER']._serialized_start=95
+  _globals['_STORAGEOWNER']._serialized_end=146
+  _globals['_BACKUPSECTION']._serialized_start=149
+  _globals['_BACKUPSECTION']._serialized_end=435
+  _globals['_BACKUPSUMMARY']._serialized_start=438
+  _globals['_BACKUPSUMMARY']._serialized_end=661
+  _globals['_CREATEBACKUPREQUEST']._serialized_start=663
+  _globals['_CREATEBACKUPREQUEST']._serialized_end=684
+  _globals['_CREATEBACKUPRESPONSE']._serialized_start=686
+  _globals['_CREATEBACKUPRESPONSE']._serialized_end=777
+  _globals['_EXPORTTENANTREQUEST']._serialized_start=779
+  _globals['_EXPORTTENANTREQUEST']._serialized_end=816
+  _globals['_TENANTEXPORTSUMMARY']._serialized_start=818
+  _globals['_TENANTEXPORTSUMMARY']._serialized_end=909
+  _globals['_EXPORTTENANTRESPONSE']._serialized_start=911
+  _globals['_EXPORTTENANTRESPONSE']._serialized_end=1008
+  _globals['_BACKUPRUN']._serialized_start=1011
+  _globals['_BACKUPRUN']._serialized_end=1419
+  _globals['_LISTBACKUPRUNSREQUEST']._serialized_start=1421
+  _globals['_LISTBACKUPRUNSREQUEST']._serialized_end=1525
+  _globals['_LISTBACKUPRUNSRESPONSE']._serialized_start=1527
+  _globals['_LISTBACKUPRUNSRESPONSE']._serialized_end=1612
+  _globals['_RUNBACKUPREQUEST']._serialized_start=1614
+  _globals['_RUNBACKUPREQUEST']._serialized_end=1632
+  _globals['_RUNBACKUPRESPONSE']._serialized_start=1634
+  _globals['_RUNBACKUPRESPONSE']._serialized_end=1688
+  _globals['_BACKUPBUCKET']._serialized_start=1691
+  _globals['_BACKUPBUCKET']._serialized_end=1975
+  _globals['_GETBACKUPBUCKETREQUEST']._serialized_start=1977
+  _globals['_GETBACKUPBUCKETREQUEST']._serialized_end=2001
+  _globals['_GETBACKUPBUCKETRESPONSE']._serialized_start=2003
+  _globals['_GETBACKUPBUCKETRESPONSE']._serialized_end=2069
+  _globals['_SETBACKUPBUCKETREQUEST']._serialized_start=2071
+  _globals['_SETBACKUPBUCKETREQUEST']._serialized_end=2159
+  _globals['_SETBACKUPBUCKETRESPONSE']._serialized_start=2161
+  _globals['_SETBACKUPBUCKETRESPONSE']._serialized_end=2273
+  _globals['_DELETEBACKUPBUCKETREQUEST']._serialized_start=2275
+  _globals['_DELETEBACKUPBUCKETREQUEST']._serialized_end=2302
+  _globals['_DELETEBACKUPBUCKETRESPONSE']._serialized_start=2304
+  _globals['_DELETEBACKUPBUCKETRESPONSE']._serialized_end=2332
+  _globals['_BACKUPSERVICE']._serialized_start=2630
+  _globals['_BACKUPSERVICE']._serialized_end=3264
 # @@protoc_insertion_point(module_scope)

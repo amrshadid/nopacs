@@ -4,6 +4,143 @@ All notable changes to nopacs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-31
+
+### Added
+
+- Scheduled backups: the server makes a backup of the installation into
+  `backup.directory` every `backup.interval`, at `backup.time` in
+  `backup.zone`, reads it back to prove it whole, and keeps the newest
+  `backup.keep`, those made by hand counted apart. One that fails is tried
+  again up to three times, an hour apart. A restore, and a reconcile, turn the
+  schedule off, remove the directory or bucket from the configuration, and
+  print the commands that set them again.
+- `nopacs backup runs` lists those backups and `nopacs backup run [--wait]`
+  makes one at once; the terminal program has both, and the API
+  `BackupService.ListBackupRuns` and `RunBackup`. The installation's feed and
+  webhooks tell each one's end (`backup-ended`), and
+  `nopacs_backup_failures_total` counts those not made.
+- The server's own backups can go to a bucket of an S3 object store in place
+  of a directory: `nopacs backup bucket set`, `show`, `test` and `delete`, the
+  same in the program, and `GetBackupBucket`, `SetBackupBucket` and
+  `DeleteBackupBucket` in the API. Each backup is proven on the server's disk,
+  uploaded, and read back whole from the bucket before it is recorded whole.
+  The bucket's secret is sealed and never shown, and the bucket must lie apart
+  from every tenant's storages.
+- A de-identification profile that takes the Clean Structured Content option
+  without the basic profile says, when it is checked, stored or described,
+  that text typed into a structured report stays (warning
+  `keeps_report_text`). Nothing is refused.
+- The report of a restore, and of a reconcile, lists for each tenant the
+  receivers whose naming rule puts identifying values into labels, with the
+  commands that show and change it. Nothing is changed.
+- Patients and studies can be prepared through the API before their files
+  arrive (`PreparedService`): create, get, list, change and remove, with a
+  writer's or reader's key of the one tenant, at most 1000 studies waiting
+  under one patient. Files that arrive are archived
+  under the prepared labels and ids. A Study Instance UID given with a study is
+  never stored in clear, answered or logged.
+- A receiver takes prepared labels only when its `accept_given_labels` is on.
+  At a receiver that de-identifies, files are compared with the prepared
+  patient by identity, and the labels are searched for the patient's names,
+  identifiers and dates in the ways people write them; a file whose label holds
+  one is held. Files archived as received are not put under a prepared patient
+  whose files were de-identified. Files are held, with their bytes, while a
+  merge or a delete of the study's patient can still be undone.
+- The events `study_prepared`, `prepared_changed`, `study_filled`,
+  `prepared_expired` and `prepared_removed`, in the feed and webhooks. A
+  catalog lookup by the id of a prepared study still waiting answers not found
+  with the reason `PREPARED`.
+- `nopacs prepared patient` and `nopacs prepared study` (`create`, `show`,
+  `list`, `update`, `remove`), screens of the same in the terminal program, and
+  the assistant tool `manage_prepared`. The Study Instance UID the server makes
+  is shown once. `receiver add` and `receiver update` take
+  `--accept-given-labels`, the program's receiver forms have the same switch,
+  and `receiver show` says which it is. A prepared study is not in DICOMweb or
+  C-FIND before its first file, and an empty series cannot be prepared.
+- An upload can give the labels itself. A STOW-RS request into one study takes
+  the headers `Nopacs-Patient-Label` and `Nopacs-Study-Label`, each
+  percent-encoded UTF-8; `nopacs upload` takes `--patient-label` and
+  `--study-label`; and `store` in the Python and the TypeScript client takes
+  both with the study's UID. The labels are kept as a prepared study before the
+  first file is, so they are searched and compared as prepared ones are and
+  outlive a restart. The receiver's `accept_given_labels` must be on. Labels the
+  study does not have are refused with 409 and no file is kept: an upload
+  relabels nothing. The answer's header `Nopacs-Labels: accepted` says they were
+  taken; `nopacs upload` and both clients stop with an error when it is missing.
+  At most 1000 studies wait that a key which can only upload has made.
+- A key that can only upload is told whether its receiver accepts given labels.
+- A pull from a node can say which patient and study label each study gets.
+  `nopacs node retrieve` takes `--labels` with a CSV file
+  (`study_instance_uid,patient_label,study_label`), `--patient-label` and
+  `--study-label` for one study, and `--dry-run`, which shows the labels by line;
+  the program's form takes one study's; the API takes `labels` in
+  `RetrieveRequest` and answers how many studies are `labeled`. The labels are
+  kept as prepared studies in the step that makes the job, or none is and there
+  is no job; a refusal names the line, never its values. One pull gives labels to
+  at most 200 studies, and they last as long as it waits. No list of the node's
+  Study Instance UIDs beside labels is kept. The node's receiver must accept
+  given labels.
+- A node can have pull windows, the days and hours studies may be pulled from
+  it, in a time zone of its own (`nopacs node create` and `node update`:
+  `--pull-window`, `--pull-time-zone`, `--no-pull-windows`). Outside them a
+  study not yet begun waits, its job saying "waiting for its window" and until
+  when; that is no failure and uses up no try, and a study in progress is
+  finished.
+- A node can have a rate over all its retrieves: `--max-bytes-per-second` for a
+  DICOMweb node, `--max-studies-per-hour` for one pulled by C-MOVE or C-GET. A
+  rate that does not fit the node is refused. Queries and echoes are never held.
+- `nopacs_jobs_in_progress` counts retrieves with no study begun yet, held by
+  their node's windows or rate, under the state `waiting`, not `queued`.
+- Several DICOM receivers of one tenant can listen on one port, told apart by
+  the AE title a sender calls, so a site opens one port in its firewall. Each
+  keeps its own callers, SOP classes, limits, profile, naming, storage and
+  services, and changing one leaves the associations of the others alone.
+  Those enabled on a port must have the same bind address and TLS files; one
+  that differs, or has another's AE title, is refused with the setting and the
+  other receiver named. `receiver show` and the program name who shares the
+  port. A caller refused for a title no receiver of the port has is told as an
+  `association_failed` event with the new field `port` and no receiver. A
+  caller of a receiver of the port that starts again, or cannot start, is told
+  to try again (the new failure `receiver_unavailable`).
+- A change of `receiver.bind-addresses` takes effect within half a minute:
+  every receiver that names no address of its own is started again on the
+  first address, after the stores in flight end. Before, one that was running
+  kept the old address until it was next started.
+- A receiver's rules can drop files as they arrive: `discard_rules` of a rule
+  set, each with a name, a condition and a reason, judge every file by its
+  header, such as `ImageType[2] == "LOCALIZER"`. A dropped file is never
+  archived; it is counted by rule and study, audited, and told by the event
+  `files_dropped` and the metric `nopacs_receive_files_dropped_total`. A file
+  over which a rule cannot be evaluated is kept, one with a value that is there
+  and cannot be read among them. A file released from quarantine, a copy from
+  another tenant and a rejection note the receiver applies are not judged.
+- What the sender of a dropped file is told: C-STORE success, storage commitment
+  failed (0112H), and STOW-RS a Failure Reason of its own (D001H), which
+  `nopacs upload` and the `store` of both clients list as `dropped`, apart from
+  refused files. Pulls, imports and the completeness of an MPPS count dropped files
+  apart from missing ones.
+- `nopacs route activate`, `route create --activate` and the terminal program show
+  what discard rules would have dropped of the receiver's latest studies and ask
+  for its name first (`--yes` skips both). `route dry-run`, `route explain` and
+  `route hits` cover discard rules, and `route hits --study` counts one study.
+
+### Fixed
+
+- A profile trial names the fault as the cause of a file held for a UID or a
+  label, as its contract says, instead of `rule`.
+- A routing rule that compares a number of a file in Explicit VR Big Endian reads
+  it as the file means it. `Rows = 512` was compared with 2, so the rule did not
+  hold for such a file, or held for a wrong one.
+- A routing rule can read a file's `TransferSyntaxUID`, which was always absent,
+  and its `SpecificCharacterSet` as the file declared it, which was always
+  `ISO_IR 192`. `present` holds for a binary attribute, such as a maker's private
+  header, and for one longer than 1024 bytes: it was false, or held the study.
+  Check the archive and forward rules that use one of these before you upgrade.
+- A DICOMweb node that stops in the middle of an answer is cut after its response
+  timeout, and the study is asked for again. The study stayed `retrieving`, and its
+  job never ended, until the job was cancelled or the server restarted.
+
 ## [1.1.1] - 2026-12-30
 
 ### Added

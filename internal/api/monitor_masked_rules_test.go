@@ -131,6 +131,9 @@ func TestEveryEventTypeHasAMaskedRule(t *testing.T) {
 	if maskedRules["a_type_of_a_later_version"] != maskedNever {
 		t.Error("an event of a type without a rule is carried")
 	}
+	if maskedRules[tenant.EventFilesDropped] != maskedNever {
+		t.Error("files_dropped is carried: its counts are those GetRouteHits withholds from a masked key")
+	}
 	if !maskedNamesOf(nil).hidden {
 		t.Error("an event whose payload could not be read back is carried")
 	}

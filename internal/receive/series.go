@@ -153,7 +153,9 @@ type recheck struct {
 //     step, which is tried again, so its manifest is never replaced for a
 //     commit the hold would refuse.
 //  6. Commit the series' catalog rows with the instances that read back equal
-//     (CommitSeries, under the fence, at most MaxSeriesCommit per call).
+//     (CommitSeries, under the fence, at most MaxSeriesCommit per call), and
+//     the identity they were de-identified by with them (commitIdentity): a
+//     study has its files and its identity, or neither.
 //
 // A crash after 3, 4 or 5 and before 6 leaves objects on the storage that the
 // catalog does not list: the data objects of instances this reception still
@@ -256,7 +258,11 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 			}
 		}
 	}
-	same, refused, err := p.sameAsHeld(ctx, r, store, path, differ)
+	given, err := p.givenLabelsOf(ctx, r, path, g.files)
+	if err != nil {
+		return res, err
+	}
+	same, refused, err := p.sameAsHeld(ctx, r, store, path, given, differ)
 	if err != nil {
 		return res, err
 	}
@@ -313,7 +319,7 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 	// Each file is made ready to put before the series is locked: as it was
 	// received, or de-identified and checked (prepare); one that cannot be
 	// is held now, and goes no further.
-	puts, unready, err := p.prepare(ctx, r, path, puts)
+	puts, unready, err := p.prepare(ctx, r, path, given, puts)
 	if err != nil {
 		return res, err
 	}
@@ -343,6 +349,11 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 	if len(puts) == 0 {
 		return res, nil
 	}
+	identity, err := p.commitIdentity(ctx, r.StudyUID, given, puts)
+	if err != nil {
+		return res, err
+	}
+	otherPatient := map[string]string{"cause": patientMismatch}
 	unlock := p.lockSeries(r.Storage, manifestKey)
 	defer unlock()
 
@@ -373,6 +384,18 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 		}
 		return res, p.holdWritten(ctx, w, r, puts, tenant.QuarantineLabelConflict, map[string]string{"label": h.Level,
 			"fault": tenant.FaultHeldByCorrection, "correction": h.Correction})
+	}
+	if taken, err := p.givenPatientTaken(ctx, given, identity); err != nil || taken {
+		if err != nil {
+			return res, err
+		}
+		return res, p.holdWritten(ctx, w, r, puts, tenant.QuarantineDeidFailed, otherPatient)
+	}
+	if named, err := p.deidentifiedPatient(ctx, cat, r.Prepared, puts); err != nil || named {
+		if err != nil {
+			return res, err
+		}
+		return res, p.holdWritten(ctx, w, r, puts, tenant.QuarantineLabelConflict, map[string]string{"label": "patient", "fault": tenant.FaultPatientDeidentified})
 	}
 
 	// Each instance has a key of its own, so its put waits on no other's;
@@ -463,7 +486,13 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 	// line written for it.
 	instanceRows := make([]search.InstanceRow, len(puts))
 	drop := func(u string) bool { return !inManifest[u] || ours[u] }
-	ids := cat.ids()
+	ids, moved, err := p.idsFor(ctx, cat, r.Prepared)
+	if err != nil {
+		return res, err
+	}
+	if moved != nil {
+		return res, p.holdWritten(ctx, w, r, puts, moved.Reason, moved.Details())
+	}
 	var sidecarSum tenant.SHA256
 	vouch := p.metadataVouch(ctx, store, manifestKey, cat, &sidecarSum)
 	sidecarSum, err = p.putSidecar(ctx, store, metadataKey, cat, g.uid, r, at, puts, drop, ids, &values, &searched, instanceRows, vouch)
@@ -495,13 +524,13 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 		return res, err
 	}
 
-	moved, sealed, deviceKept := 0, false, false
+	retries, deviceKept := 0, false
 	for start := 0; start < len(puts); start += tenant.MaxSeriesCommit {
 		part := puts[start:min(start+tenant.MaxSeriesCommit, len(puts))]
 		c := tenant.SeriesCommit{
 			ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: g.uid,
 			PatientLabel: path.Patient, StudyLabel: path.Study, SeriesLabel: path.Series, IDs: ids,
-			Storage: r.Storage, ManifestSHA256: manifestSum, SidecarSHA256: sidecarSum, Values: values, Search: searched, At: at, Fence: &fence,
+			Storage: r.Storage, ManifestSHA256: manifestSum, SidecarSHA256: sidecarSum, Values: values, Search: searched, Identity: identity, At: at, Fence: &fence,
 		}
 		if start == 0 {
 			c.Defacing = defacing
@@ -518,13 +547,13 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 		}
 		p.at("archive.before-commit")
 		_, err := p.store.CommitSeries(ctx, c)
-		if errors.Is(err, tenant.ErrCatalogIDsMoved) && start == 0 && moved < maxIDRetries {
+		if errors.Is(err, tenant.ErrCatalogIDsMoved) && start == 0 && retries < maxIDRetries {
 			// Another reception of this process or another made the series'
 			// patient or study after the catalog was read, with ids of its
 			// own. The catalog is read again under the same lock, and the
 			// metadata written again with the ids it holds, before the commit
 			// is tried again: no metadata file names an id the catalog lacks.
-			moved++
+			retries++
 			if cat, err = p.catalogAt(ctx, path, g.uid, study); err != nil {
 				return res, err
 			}
@@ -532,7 +561,12 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 				return res, p.holdWritten(ctx, w, r, puts, tenant.QuarantineLabelConflict, details)
 			}
 			cat.defacing = keptDefacing
-			ids = cat.ids()
+			if ids, moved, err = p.idsFor(ctx, cat, r.Prepared); err != nil {
+				return res, err
+			}
+			if moved != nil {
+				return res, p.holdWritten(ctx, w, r, puts, moved.Reason, moved.Details())
+			}
 			if sidecarSum, err = p.putSidecar(ctx, store, metadataKey, cat, g.uid, r, at, puts, drop, ids, &values, &searched, instanceRows, vouch); err != nil {
 				return res, err
 			}
@@ -550,6 +584,8 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 				details["correction"] = lc.Correction
 			}
 			return res, p.holdWritten(ctx, w, r, puts[start:], tenant.QuarantineLabelConflict, details)
+		case errors.Is(err, tenant.ErrPatientIdentity):
+			return res, p.holdWritten(ctx, w, r, puts[start:], tenant.QuarantineDeidFailed, otherPatient)
 		case errors.Is(err, tenant.ErrSeriesElsewhere):
 			return res, p.holdWritten(ctx, w, r, puts[start:], tenant.QuarantineUIDElsewhere, nil)
 		case err != nil:
@@ -565,20 +601,10 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 		p.meter.archived(p.cfg.Clock.Now(), int64(len(part)), bytes)
 		p.at("archive.after-commit")
 		res.kept += len(part)
-		if !sealed {
-			// The study's identity is sealed once its files are committed,
-			// never before: a study whose files were all held keeps none.
-			for _, wr := range part {
-				if wr.identity.PatientID != "" {
-					p.keepStudySeal(ctx, r.StudyUID, wr.identity)
-					sealed = true
-					break
-				}
-			}
-		}
 		if !deviceKept {
-			// So is the series' device, for a pixel re-run to match a
-			// template by after the profile removed it from the files.
+			// The series' device is sealed once its files are committed, for a
+			// pixel re-run to match a template by after the profile removed it
+			// from the files.
 			for _, wr := range part {
 				if wr.device != nil {
 					p.keepSeriesDevice(ctx, g.uid, *wr.device)

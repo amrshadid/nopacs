@@ -157,7 +157,7 @@ func newInstallationWebhooks(c *ctx) (screen, tea.Cmd) {
 func newWebhookList(c *ctx, tenant string) (screen, tea.Cmd) {
 	what := "the tenant's events"
 	if isInstallationHooks(tenant) {
-		what = "the installation's feed (keys, grants, tenants, configuration)"
+		what = "the installation's feed (keys, grants, tenants, configuration, backups)"
 	}
 	l := newList(c, topicWebhooks, "Webhooks of "+hooksOf(tenant), []column{{"NAME", 8, 30}, {"STATE", 8, 30}, {"FAILURES", 8, 8},
 		{"NEXT ATTEMPT", 12, 16}, {"LAST", 6, 40}, {"URL", 8, 60}},

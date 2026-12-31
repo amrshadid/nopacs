@@ -15,7 +15,8 @@ import (
 
 // The installation's event feed is kept by the master in the form a tenant's
 // feed takes (Feed), with the same cursors, retention and histories: one row
-// per change of a key, a grant, a tenant or an installation setting, written
+// per change of a key, a grant, a tenant or an installation setting, and per
+// backup that ends, written
 // in the transaction of the change and its audit entry, so a platform that
 // caches keys or grants is told of a revocation as it commits, never later
 // than the audit log holds it. A tenant's own changes of configuration
@@ -107,12 +108,15 @@ const (
 	// tenant's feed, the tenant's own; in the installation's, the
 	// installation's settings and webhooks, and a copy of every tenant's.
 	EventConfigChanged EventType = "config_changed"
+	// EventBackupEnded is a backup into the installation's backup directory or bucket
+	// that ended (BackupEnded). Written only in the installation's feed.
+	EventBackupEnded EventType = "backup_ended"
 )
 
 // InstallationEventType reports whether events of type t are written only
 // in the installation's feed: a tenant's feed refuses them.
 func InstallationEventType(t EventType) bool {
-	return t == EventKeyChanged || t == EventGrantChanged || t == EventTenantChanged
+	return t == EventKeyChanged || t == EventGrantChanged || t == EventTenantChanged || t == EventBackupEnded
 }
 
 // KeyChange is what happened to a key, the contract's KeyChange in
@@ -377,6 +381,56 @@ func (p *LifecycleChanged) validate() error {
 	return validateEventRefs(p.Actor, p.AuditEntry)
 }
 
+// BackupEnded is a backup into the installation's backup directory or bucket that
+// ended, the contract's message of that name. It holds neither the directory
+// nor the file's name: a platform learns that the installation was backed up,
+// or was not, and why, and asks ListBackupRuns for the rest.
+type BackupEnded struct {
+	// Run is the run's id.
+	Run string `json:"run"`
+	// State is how it ended: whole, failed or interrupted.
+	State master.BackupRunState `json:"state"`
+	// Started and Ended are when it began and ended.
+	Started time.Time `json:"started"`
+	Ended   time.Time `json:"ended"`
+	// Size is the file's size in bytes, for a whole run.
+	Size int64 `json:"size_bytes,omitempty"`
+	// Reason is why the run is not whole; empty for one that is.
+	Reason string `json:"reason,omitempty"`
+}
+
+// EventType implements EventPayload.
+func (*BackupEnded) EventType() EventType { return EventBackupEnded }
+
+// validate implements EventPayload.
+func (p *BackupEnded) validate() error {
+	if err := master.ValidateID("backup run id", p.Run); err != nil {
+		return err
+	}
+	if err := master.ValidateTime("backup run's start", p.Started); err != nil {
+		return err
+	}
+	// The end is held to the rule of a run's record: a whole one has a size
+	// and no reason, any other a reason and no size.
+	switch {
+	case p.State == master.BackupWhole && p.Size > 0 && p.Reason == "":
+	case (p.State == master.BackupFailed || p.State == master.BackupInterrupted) && p.Size == 0 && p.Reason != "":
+		if err := validateText("backup run's reason", p.Reason, 1, master.MaxBackupReasonLength); err != nil {
+			return err
+		}
+	default:
+		return invalid("a backup ends whole with its size, or failed or interrupted with its reason")
+	}
+	return master.ValidateTime("backup run's end", p.Ended)
+}
+
+// BackupEndedEvent returns the event of the backup run r ending as end says,
+// recorded by audit: written by the master with the end of the run.
+func BackupEndedEvent(audit master.AuditEntry, r master.BackupRun, end master.BackupRunEnd) (EventRecord, error) {
+	return NewEvent(&BackupEnded{Run: r.ID, State: end.State, Started: storedTime(r.Started), Ended: storedTime(end.Time),
+		Size: end.Size, Reason: end.Reason}, audit.Time)
+}
+
 // ConfigKind is what a change of configuration changed.
 type ConfigKind string
 
@@ -392,11 +446,12 @@ const (
 	ConfigProfile       ConfigKind = "profile"
 	ConfigPixelTemplate ConfigKind = "pixel_template"
 	ConfigSetting       ConfigKind = "setting"
+	ConfigBackupBucket  ConfigKind = "backup_bucket"
 )
 
 // configKinds is the closed list of ConfigKind, in the contract's order.
 var configKinds = []ConfigKind{ConfigStorage, ConfigReceiver, ConfigSender, ConfigNode, ConfigWebhook, ConfigRoute,
-	ConfigRetentionRule, ConfigProfile, ConfigPixelTemplate, ConfigSetting}
+	ConfigRetentionRule, ConfigProfile, ConfigPixelTemplate, ConfigSetting, ConfigBackupBucket}
 
 // ConfigChange is whether a configuration was made, changed or removed.
 type ConfigChange string
@@ -516,6 +571,8 @@ var configMethods = map[string]ConfigKind{
 	"/nopacs.v1.DeidService/CreatePixelTemplates":     ConfigPixelTemplate,
 	"/nopacs.v1.DeidService/DeletePixelTemplate":      ConfigPixelTemplate,
 	"/nopacs.v1.DeidService/UpdatePixelTemplate":      ConfigPixelTemplate,
+	"/nopacs.v1.BackupService/SetBackupBucket":        ConfigBackupBucket,
+	"/nopacs.v1.BackupService/DeleteBackupBucket":     ConfigBackupBucket,
 }
 
 // ConfigMethods returns the procedures ConfigEvent writes an event for,

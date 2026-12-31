@@ -53,7 +53,7 @@ server's machine.
 
 Each release carries one `nopacs` file for each system, named for the program, the
 system and the processor, and a file `SHA256SUMS` that lists the SHA-256 of every
-file of the release. The newest one, v1.1.1, is a stable release. You can also build
+file of the release. The newest one, v1.2.0, is a stable release. You can also build
 from a checkout ([install](install.md#build)).
 
 | System | File |
@@ -108,7 +108,7 @@ program with `--entrypoint`. A one-off command needs no terminal:
 ```sh
 export NOPACS_KEY=$(cat ~/.nopacs/lab1.key)
 docker run --rm -e NOPACS_KEY -v ~/.nopacs/ca.pem:/ca.pem:ro \
-  --entrypoint nopacs ghcr.io/amrshadid/nopacs:1.1.1 \
+  --entrypoint nopacs ghcr.io/amrshadid/nopacs:1.2.0 \
   --server https://archive.example.org:8443 --ca-file /ca.pem tenant list
 ```
 
@@ -414,8 +414,8 @@ expired cannot rotate itself: ask the administrator for a new one.
   `access.failure-limit` that slows and then blocks a caller that keeps failing; and a
   key's own `--network` limit. Behind a reverse proxy, `access.trusted-proxies` says
   which proxy's forwarded address to believe ([networks and limits](../concepts/security.md#networks-and-limits)).
-- **The DICOM ports** are not for people's computers: open each receiver's port only to
-  the scanners and systems that send, and list them on the receiver.
+- **The DICOM ports** are not for people's computers: open each receiver's port, which
+  receivers of one tenant may share, only to the scanners and systems that send, and list them on the receiver.
 
 The server writes every request into the audit log with the key's id and the address
 it came from, so an administrator can read what a laptop's key did

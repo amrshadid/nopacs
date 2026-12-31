@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/tag"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -176,6 +177,44 @@ func TestRerunRefusesALooserVersion(t *testing.T) {
 		if x.Code != tenant.FailureWouldHold || x.Detail != string(profile.CodeLoosensLowerLayer) {
 			t.Errorf("%s: failure %+v, want would_hold %q", u, x, string(profile.CodeLoosensLowerLayer))
 		}
+	}
+}
+
+// labelsGivenTo answers that a person gave the labels of every archived study.
+type labelsGivenTo struct{ tenant.Pipeline }
+
+func (labelsGivenTo) PreparedStudy(_ context.Context, id string) (tenant.PreparedStudy, error) {
+	return tenant.PreparedStudy{ID: id, Label: "given"}, nil
+}
+
+func (labelsGivenTo) PreparedPatientIdentity(context.Context, string) (string, bool, error) {
+	return "", true, nil
+}
+
+// TestRerunSearchesTheLabelsAPersonGave guards a re-run of a study whose
+// labels a person gave: a date the newer version removes is found in its label
+// written day first, as a reception finds it, so the file is held; in a label
+// the naming rule made that is no form of the value, and the file is revised.
+func TestRerunSearchesTheLabelsAPersonGave(t *testing.T) {
+	for _, given := range []bool{true, false} {
+		t.Run(fmt.Sprintf("given %v", given), func(t *testing.T) {
+			f := newFixture(t)
+			ref := f.storeVersion("research", withRules(kwRule("date", "AcquisitionDate", keepAct)))
+			f.deidStudy("v-03022025", ref, map[string][]string{"mr": {"MR_small.dcm"}}, map[string]func(*dataset.Dataset){
+				"MR_small.dcm": func(ds *dataset.Dataset) { _ = ds.SetTextValue(tag.New(0x0008, 0x0022), "DA", "20250203") }})
+			newer := f.storeVersion("research", basicProfile())
+			if given {
+				f.p = labelsGivenTo{f.p}
+			}
+			rev := &fakeReviser{}
+			s := f.start(withReviser(f.config(), rev))
+			j := f.createDeid(tenant.DeidRerun, newer, "v-03022025")
+			s.Poke("lab")
+			j = f.waitJob(s, j.ID, 30*time.Second, ended)
+			if held := j.Counts.InstancesRefused == 1; held != given || len(rev.revisions()) == 1 == given {
+				t.Errorf("refused %d and revised %v (failures %+v), want it held %v", j.Counts.InstancesRefused, rev.revisions(), f.failures(j.ID), given)
+			}
+		})
 	}
 }
 

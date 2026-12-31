@@ -283,6 +283,9 @@ func (k Sending) PrepareCorrection(ctx context.Context, p tenant.CorrectionPrepa
 		if err := k.checkNoRebuild(ctx, tx); err != nil {
 			return err
 		}
+		if err := lockPreparedFor(ctx, tx, p.Kind); err != nil {
+			return err
+		}
 		var err error
 		switch p.Kind {
 		case corr.KindDelete:
@@ -651,6 +654,9 @@ func (k Sending) prepareRelabel(ctx context.Context, tx SendingTx, p tenant.Corr
 	}
 	to := relabeledPath(p.Target.Path(), level, p.ToLabel)
 	if err := checkOverlap(ctx, tx, to, p.ID); err != nil {
+		return err
+	}
+	if err := checkLabelNotPrepared(ctx, tx, r, level, p.ToLabel); err != nil {
 		return err
 	}
 	if err := checkLabelFree(ctx, tx, r, level, p.ToLabel); err != nil {

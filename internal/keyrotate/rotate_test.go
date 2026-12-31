@@ -31,10 +31,11 @@ import (
 
 // masterValues and tenantValues are how many values the rig's master and
 // each of its tenants hold: two rows of worklist steps, three secrets and
-// one of every other kind in a tenant; the key check, the webhook's secret
-// and an address for each tenant in the master.
+// one of every other kind in a tenant; the key check, the secrets of the
+// webhook and of the backup bucket, and an address for each tenant in the
+// master.
 const (
-	masterValues = 2
+	masterValues = 3
 	tenantValues = 12
 )
 

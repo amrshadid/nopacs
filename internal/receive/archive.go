@@ -117,10 +117,15 @@ func (p *Pipeline) archive(ctx context.Context, w tenant.Work) error {
 	// (defaceSeries).
 	groups = contoursLast(groups)
 	run := newDefaceRun(catalog)
+	// The labels a prepared study gave, which the rule is not run for.
+	var under label.Path
+	if r.Prepared.Study != "" {
+		under = label.Path{Patient: r.PatientLabel, Study: r.StudyLabel}
+	}
 	for _, g := range groups {
 		series, ok := catalog.Series[g.uid]
 		if !ok {
-			path, lf, err := p.labelsOf(ctx, rule, g, p.counters(ctx, r.StudyUID, g.uid, reserveBoth))
+			path, lf, err := p.seriesLabelOf(ctx, rule, g, p.counters(ctx, r.StudyUID, g.uid, reserveBoth), under, catalog.Study)
 			if err != nil {
 				return err
 			}

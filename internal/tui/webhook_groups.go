@@ -39,6 +39,7 @@ const (
 	evReceptionStep       = v1.EventType_EVENT_TYPE_RECEPTION_STEP
 	evReceptionProgress   = v1.EventType_EVENT_TYPE_RECEPTION_PROGRESS
 	evFileQuarantined     = v1.EventType_EVENT_TYPE_FILE_QUARANTINED
+	evFilesDropped        = v1.EventType_EVENT_TYPE_FILES_DROPPED
 	evQuarantineDecided   = v1.EventType_EVENT_TYPE_QUARANTINE_DECIDED
 	evReceiverHealth      = v1.EventType_EVENT_TYPE_RECEIVER_HEALTH
 	evStorageSpace        = v1.EventType_EVENT_TYPE_STORAGE_SPACE
@@ -92,12 +93,18 @@ const (
 	evStudyLinkMade       = v1.EventType_EVENT_TYPE_STUDY_LINK_MADE
 	evStudyLinkRevoked    = v1.EventType_EVENT_TYPE_STUDY_LINK_REVOKED
 	evStudyLinkExpired    = v1.EventType_EVENT_TYPE_STUDY_LINK_EXPIRED
+	evBackupEnded         = v1.EventType_EVENT_TYPE_BACKUP_ENDED
+	evStudyPrepared       = v1.EventType_EVENT_TYPE_STUDY_PREPARED
+	evPreparedChanged     = v1.EventType_EVENT_TYPE_PREPARED_CHANGED
+	evStudyFilled         = v1.EventType_EVENT_TYPE_STUDY_FILLED
+	evPreparedExpired     = v1.EventType_EVENT_TYPE_PREPARED_EXPIRED
+	evPreparedRemoved     = v1.EventType_EVENT_TYPE_PREPARED_REMOVED
 )
 
 // tenantEventGroups are the types a tenant's webhook may deliver, each once,
 // under the heading a person looks for it by.
 var tenantEventGroups = []eventGroup{
-	{"Reception", []v1.EventType{evReceptionStep, evReceptionProgress, evReceiverHealth}},
+	{"Reception", []v1.EventType{evReceptionStep, evReceptionProgress, evFilesDropped, evReceiverHealth}},
 	{"Archive and study settled", []v1.EventType{evStudySettled, evStudyCompleted, evCatalogRebuilt, evStorageSpace, evStorageSwitched, evReplicaBehind,
 		evScrubFinding, evQuota, evFramesAdded}},
 	{"Quarantine", []v1.EventType{evFileQuarantined, evQuarantineDecided, evQuarantineAging}},
@@ -108,6 +115,7 @@ var tenantEventGroups = []eventGroup{
 	{"Retention and holds", []v1.EventType{evHoldChanged, evRetentionClock, evRetentionDue}},
 	{"Worklist and MPPS", []v1.EventType{evStepCreated, evStepUpdated, evStepCanceled, evStepRemoved, evMppsInProgress, evMppsCompleted, evMppsDiscontinued, evMppsExpired}},
 	{"Download packages", []v1.EventType{evDownloadReady, evDownloadExpired, evDownloadRevoked, evDownloadGone}},
+	{"Prepared studies", []v1.EventType{evStudyPrepared, evPreparedChanged, evStudyFilled, evPreparedExpired, evPreparedRemoved}},
 	{"Study links", []v1.EventType{evStudyLinkMade, evStudyLinkRevoked, evStudyLinkExpired}},
 	{"Network refusals", []v1.EventType{evAssociationFailed, evQRRefused, evCommitmentRefused, evWorklistRefused}},
 	{"Configuration", []v1.EventType{evConfigChanged, evWebhookHealth}},
@@ -116,7 +124,7 @@ var tenantEventGroups = []eventGroup{
 // installationEventGroups are the types an installation's webhook may
 // deliver: its own feed.
 var installationEventGroups = []eventGroup{
-	{"The installation's feed", []v1.EventType{evKeyChanged, evGrantChanged, evTenantChanged, evConfigChanged}},
+	{"The installation's feed", []v1.EventType{evKeyChanged, evGrantChanged, evTenantChanged, evConfigChanged, evBackupEnded}},
 }
 
 // tenantEventPresets are the choices of types a tenant's webhook is most
@@ -132,6 +140,7 @@ var tenantEventPresets = []eventPreset{
 var installationEventPresets = []eventPreset{
 	{"configuration changes", []v1.EventType{evConfigChanged}},
 	{"keys, grants and tenants", []v1.EventType{evKeyChanged, evGrantChanged, evTenantChanged}},
+	{"backups ended", []v1.EventType{evBackupEnded}},
 }
 
 // eventMeaning is the line of what each type reports; the body of each is in
@@ -141,6 +150,7 @@ var eventMeaning = map[v1.EventType]string{
 	evReceptionStep:       "a reception reached a step",
 	evReceptionProgress:   "a reception's counts as it receives or archives, at most every 5 seconds; only when named",
 	evFileQuarantined:     "a file was quarantined",
+	evFilesDropped:        "a discard rule dropped files as they arrived",
 	evQuarantineDecided:   "a quarantined file was released or rejected",
 	evReceiverHealth:      "a receiver went up or down",
 	evStorageSpace:        "a storage became nearly full, or recovered",
@@ -194,12 +204,18 @@ var eventMeaning = map[v1.EventType]string{
 	evStudyLinkMade:       "a study link was made: someone outside may read a study",
 	evStudyLinkRevoked:    "a study link was revoked",
 	evStudyLinkExpired:    "a study link reached its end without being revoked",
+	evBackupEnded:         "a backup of the server's own ended: whole, failed or interrupted",
+	evStudyPrepared:       "a study was prepared before its files arrive: its labels and stable id are set aside",
+	evPreparedChanged:     "a waiting prepared patient or study was given another label or expiry, or the UID its files came with",
+	evStudyFilled:         "a prepared study's first files were archived, under the id it was prepared with",
+	evPreparedExpired:     "a prepared patient or study ended with no file archived for it",
+	evPreparedRemoved:     "a waiting prepared patient or study was removed",
 }
 
 // groupAbout says, by group name, when its types fire and what a platform does
 // with them, so a person marks a group knowing what will be delivered.
 var groupAbout = map[string]string{
-	"Reception":                 "A reception is one incoming transfer. These fire when one reaches a step, such as stored or done, and when a receiver goes up or down.",
+	"Reception":                 "A reception is one incoming transfer. These fire when one reaches a step, such as stored or done, when a discard rule drops files as they arrive, and when a receiver goes up or down.",
 	"Archive and study settled": "These fire when an arrival ends and its study is settled, a storage fills or switches, a replica falls behind, a scrub finds something or a quota is passed.",
 	"Quarantine":                "These fire when a file is held back, when someone releases or rejects it, and when what is held grows old or large.",
 	"Jobs":                      "These fire when a background job is made or changes state, and, when named, with its running counts.",
@@ -209,10 +225,11 @@ var groupAbout = map[string]string{
 	"Retention and holds":       "These fire when a hold is placed or released, the retention clock pauses or resumes, or a study becomes due.",
 	"Worklist and MPPS":         "These fire for a scanner's procedure steps: a step made, updated, canceled or removed, and a modality starting, completing or dropping one.",
 	"Download packages":         "These fire for a download package a platform asked for: ready when a prepared one can be fetched, then expired, revoked, or gone when it can never serve, so a platform waits for an event instead of asking again.",
+	"Prepared studies":          "These fire for a study set aside before its files arrive: prepared, changed, removed or ended with nothing archived, and filled once its first images are archived, so a platform that keeps the id knows when the study is there.",
 	"Study links":               "These fire when a link that opens a study in an outside viewer is made, revoked or expires. They name the link's id alone, so a platform knows who may read what from outside without asking again.",
 	"Network refusals":          "These fire when a receiver turns a caller away: a failed association, or a refused Query/Retrieve, storage commitment or worklist request.",
 	"Configuration":             "These fire when a setting, receiver, storage or webhook changes, and when a webhook itself is paused, expired or active again.",
-	"The installation's feed":   "These fire when a key is made or changed, a grant set or removed, a tenant made or changed, or the configuration changes.",
+	"The installation's feed":   "These fire when a key is made or changed, a grant set or removed, a tenant made or changed, the configuration changes, or a backup of the server's own ends.",
 }
 
 // presetAbout says, by preset name, what marking it picks and when it fires.
@@ -220,6 +237,7 @@ var presetAbout = map[string]string{
 	"a study is archived and settled":  "Marks study-settled alone. It fires once when a study's arrival has ended: the usual cue that the study can be read.",
 	"anything that failed or was held": "Marks the types that report trouble: a held file, a refused caller, a scrub finding, a replica behind, a full storage or quota, a sender, receiver or webhook that went down.",
 	"configuration changes":            "Marks the types that report a changed setting, receiver, storage or webhook, or a sender's allow-identified mark.",
+	"backups ended":                    "Marks backup-ended alone: it fires when a backup of the server's own ends, whole, failed or interrupted, with the reason of one that is not whole.",
 	"keys, grants and tenants":         "Marks key-changed, grant-changed and tenant-changed: who may call the API, and which tenants exist.",
 }
 

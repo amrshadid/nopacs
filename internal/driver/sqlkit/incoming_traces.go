@@ -61,6 +61,15 @@ func (k Sending) IncomingTraces(ctx context.Context, paths []string) ([]tenant.I
 		}); err != nil {
 			return err
 		}
+		// #nosec G202 -- marks gives placeholders only; values are parameters.
+		if err := tx.Query(ctx, `SELECT incoming FROM discard_places WHERE incoming`+in, args, func(r Row) error {
+			t := tenant.IncomingTrace{Dropped: true}
+			err := r.Scan(&t.Path)
+			out = append(out, t)
+			return err
+		}); err != nil {
+			return err
+		}
 		return tx.Query(ctx, `SELECT DISTINCT incoming FROM withdrawn_paths WHERE incoming`+in, args, func(r Row) error {
 			t := tenant.IncomingTrace{Withdrawn: true}
 			err := r.Scan(&t.Path)

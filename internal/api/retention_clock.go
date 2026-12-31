@@ -97,6 +97,10 @@ func (s retentionService) ConfirmClock(ctx context.Context, req *v1.ConfirmClock
 	return &v1.ConfirmClockResponse{Tenants: all.resumed, TenantsRefused: all.refused}, nil
 }
 
+// detailTenants is the names of the tenants a confirmation on every tenant
+// resumed.
+const detailTenants = "tenants"
+
 // detailTenantsRefused is the names of the paused tenants a confirmation on
 // the installation left paused, joined by commas.
 const detailTenantsRefused = "tenants_refused"

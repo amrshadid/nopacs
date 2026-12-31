@@ -11,7 +11,10 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/cli/pullwindow"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
+	tenantrules "github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // This file holds the forms of a node: the archive a tenant queries and pulls
@@ -29,6 +32,9 @@ const (
 	lblNMethod   = "Retrieve by"
 	lblNReceiver = "Lands through"
 	lblNStore    = "Store AE title"
+	lblNWindows  = "Pull windows"
+	lblNZone     = "Windows' time zone"
+	lblNStudies  = "Studies an hour"
 )
 
 var (
@@ -87,6 +93,61 @@ func nodeReceiverField(set choiceSet, web bool, current string) formField {
 // nodeTLSFields are the TLS fields of a node's form, with what the node holds.
 func nodeTLSFields(tls *v1.SenderTls) []formField { return tlsFields(tls, "node") }
 
+// nodePullFields are when and how fast studies are pulled from a node: its
+// windows and their zone, and the rate its kind takes.
+func nodePullFields(n *v1.Node, web bool) []formField {
+	fields := []formField{
+		filled(lblNWindows, "optional: when studies may be pulled, such as mon-fri 19:00-06:00; sat,sun 00:00-24:00; empty: at any time", pullwindow.ListText(n.GetPullWindows())),
+		filled(lblNZone, "optional: the zone the windows are read in, such as Europe/Paris; empty: the server's own", n.GetPullTimeZone()),
+	}
+	if web {
+		rate := ""
+		if v := n.GetMaxBytesPerSecond(); v > 0 {
+			rate = settings.FormatSize(v)
+		}
+		return append(fields, withKind(kindSize, filled(lblSRate, "optional: the most bytes a second read from the node, such as 10MiB, over every retrieve together; empty: no bound", rate)))
+	}
+	studies := ""
+	if v := n.GetMaxStudiesPerHour(); v > 0 {
+		studies = itoa(int64(v))
+	}
+	return append(fields, filled(lblNStudies, "optional: the most studies begun in any hour, 1 to 10000, over every retrieve together; empty: no bound", studies))
+}
+
+// nodePullFromForm puts when and how fast studies are pulled into n from a
+// form and returns the mask paths of what is given. An emptied field clears
+// what the node holds: each has a default that means none.
+func nodePullFromForm(f formScreen, n *v1.Node, edit bool, changed func(string) bool) ([]string, error) {
+	var paths []string
+	taken := func(label string) bool {
+		return f.index(label) >= 0 && changed(label) && (edit || f.valueOf(label) != "")
+	}
+	var err error
+	if taken(lblNWindows) {
+		if n.PullWindows, err = pullwindow.ParseList(f.valueOf(lblNWindows)); err != nil {
+			return nil, err
+		}
+		paths = append(paths, "pull_windows")
+	}
+	if taken(lblNZone) {
+		n.PullTimeZone = f.valueOf(lblNZone)
+		paths = append(paths, "pull_time_zone")
+	}
+	if taken(lblSRate) {
+		if n.MaxBytesPerSecond, err = sizeField("the bytes per second", orWords(f.valueOf(lblSRate), "0")); err != nil {
+			return nil, err
+		}
+		paths = append(paths, "max_bytes_per_second")
+	}
+	if taken(lblNStudies) {
+		if n.MaxStudiesPerHour, err = wholeIn(orWords(f.valueOf(lblNStudies), "0"), "the studies an hour", 0, tenantrules.MaxNodeStudiesPerHour); err != nil {
+			return nil, err
+		}
+		paths = append(paths, "max_studies_per_hour")
+	}
+	return paths, nil
+}
+
 // nodeLimitFields are the bounds of a retrieve from a node.
 func nodeLimitFields(n *v1.Node) []formField {
 	assoc := ""
@@ -132,7 +193,7 @@ func nodeFields(set choiceSet, n *v1.Node, web bool) []formField {
 			nodeReceiverField(set, false, n.GetReceiver()),
 			aePicker(lblNStore, "move only: the AE title the node calls the receiver with, one of the receivers' is offered; nothing picked: the node's own title", receiverAETItems(set), d.GetStoreAeTitle()))
 	}
-	fields = append(fields, nodeLimitFields(n)...)
+	fields = append(append(fields, nodePullFields(n, web)...), nodeLimitFields(n)...)
 	tls := n.GetDimse().GetTls()
 	if web {
 		tls = n.GetDicomweb().GetTls()
@@ -202,6 +263,11 @@ func nodeFromForm(f formScreen, set choiceSet, name string, web, edit bool, chan
 		}
 		add("response_timeout")
 	}
+	pp, err := nodePullFromForm(f, n, edit, changed)
+	if err != nil {
+		return nil, nil, "", "", err
+	}
+	paths = append(paths, pp...)
 	var setTLS func(*v1.SenderTls)
 	prefix := "dimse"
 	if web {

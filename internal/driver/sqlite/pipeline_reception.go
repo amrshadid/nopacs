@@ -22,7 +22,7 @@ const receptionColumns = `id, receiver, study_uid, arrival, state, files_receive
 	bytes_archived, files_duplicate, bytes_duplicate, files_quarantined, bytes_quarantined, files_released,
 	patient_label, study_label, storage, failure, started, last_file, step_at, ended_at, associations,
 	calling_ae_titles, calling_truncated, retry_of, retry_reception, discard_reason, discard_at, route, key_ids,
-	files_joined, uids_kept`
+	files_joined, uids_kept, prepared_patient_id, prepared_study_id`
 
 // scanReception reads one row of receptionColumns.
 func scanReception(row interface{ Scan(...any) error }) (tenant.Reception, error) {
@@ -35,7 +35,7 @@ func scanReception(row interface{ Scan(...any) error }) (tenant.Reception, error
 		&c.FilesArchived, &c.BytesArchived, &c.FilesDuplicate, &c.BytesDuplicate, &c.FilesQuarantined, &c.BytesQuarantined,
 		&c.FilesReleased, &r.PatientLabel, &r.StudyLabel, &r.Storage, &r.Failure, &started, &lastFile, &stepAt, &endedAt,
 		&r.Associations, &titles, &r.CallingAETitlesTruncated, &r.RetryOf, &r.RetryReception, &r.DiscardReason, &discardAt, &route, &keys,
-		&r.Joined.Files, &r.Joined.UIDsKept); err != nil {
+		&r.Joined.Files, &r.Joined.UIDsKept, &r.Prepared.Patient, &r.Prepared.Study); err != nil {
 		return r, err
 	}
 	r.State = reception.State(state)
@@ -293,6 +293,7 @@ func (t *Tenant) StepReception(ctx context.Context, step tenant.ReceptionStep, h
 			c.FilesDuplicate, c.BytesDuplicate = step.Counts.FilesDuplicate, step.Counts.BytesDuplicate
 		}
 		patient, study, storage, failure := before.PatientLabel, before.StudyLabel, before.Storage, before.Failure
+		prepared := before.Prepared
 		routeText, err := sqlkit.ReceptionRouteText(before.Route)
 		if err != nil {
 			return err
@@ -304,7 +305,10 @@ func (t *Tenant) StepReception(ctx context.Context, step tenant.ReceptionStep, h
 			if err := lockStorage(ctx, tx, step.Storage); err != nil {
 				return err
 			}
-			patient, study, storage = step.PatientLabel, step.StudyLabel, step.Storage
+			patient, study, storage, prepared = step.PatientLabel, step.StudyLabel, step.Storage, step.Prepared
+			if err := (sqlkit.Sending{D: sendingDialect}).KeepPreparedLabels(ctx, sendingTx{tx: tx}, step); err != nil {
+				return err
+			}
 			// The routing's choice is kept with the step; a storage a
 			// release named stays, so the record says why the storage is
 			// what it is.
@@ -332,10 +336,11 @@ func (t *Tenant) StepReception(ctx context.Context, step tenant.ReceptionStep, h
 			lastFile = micros(step.LastFile)
 		}
 		res, err := tx.ExecContext(ctx, `UPDATE receptions SET state = ?, ended = ?, step_at = ?, ended_at = ?,
-			files_duplicate = ?, bytes_duplicate = ?, patient_label = ?, study_label = ?, storage = ?, failure = ?, route = ?
+			files_duplicate = ?, bytes_duplicate = ?, patient_label = ?, study_label = ?, storage = ?, failure = ?, route = ?,
+			prepared_patient_id = ?, prepared_study_id = ?
 			WHERE id = ? AND state = ? AND (? < 0 OR last_file = ?)`,
 			string(next), boolInt(next.Ended()), micros(step.At), endedAt, c.FilesDuplicate, c.BytesDuplicate,
-			patient, study, storage, failure, routeText, step.ID, string(step.From), lastFile, lastFile)
+			patient, study, storage, failure, routeText, prepared.Patient, prepared.Study, step.ID, string(step.From), lastFile, lastFile)
 		if err != nil {
 			return err
 		}

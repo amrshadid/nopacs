@@ -7,17 +7,19 @@
 // Package nopacs.v1: what holds for the whole package (callers, roles, error
 // kinds, limits, paging, secrets) is said on the package in access.proto.
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { TestStorageResponse } from "./storage_pb.js";
+import { file_nopacs_v1_storage } from "./storage_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file nopacs/v1/backup.proto.
  */
 export const file_nopacs_v1_backup: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvYmFja3VwLnByb3RvEglub3BhY3MudjEiMwoMU3RvcmFnZU93bmVyEg8KB3N0b3JhZ2UYASABKAkSEgoKZ2VuZXJhdGlvbhgCIAEoAyKeAgoNQmFja3VwU2VjdGlvbhIOCgZ0ZW5hbnQYASABKAkSFgoOc2NoZW1hX3ZlcnNpb24YAiABKAUSDgoGdGFibGVzGAMgASgFEgwKBHJvd3MYBCABKAMSDgoGc2hhMjU2GAUgASgMEjEKDXNuYXBzaG90X3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDWV2ZW50X2hpc3RvcnkYByABKAkSFwoPbGFzdF9jb3JyZWN0aW9uGAggASgJEhYKDmxhc3RfcmVjZXB0aW9uGAkgASgJEicKBm93bmVycxgKIAMoCzIXLm5vcGFjcy52MS5TdG9yYWdlT3duZXISEwoLa2V5X3ZlcnNpb24YCyABKAUi3wEKDUJhY2t1cFN1bW1hcnkSDgoGZm9ybWF0GAEgASgJEhYKDmZvcm1hdF92ZXJzaW9uGAIgASgFEhcKD2luc3RhbGxhdGlvbl9pZBgDIAEoCRIoCgR0aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpzaXplX2J5dGVzGAUgASgDEg4KBnNoYTI1NhgGIAEoDBIqCghzZWN0aW9ucxgHIAMoCzIYLm5vcGFjcy52MS5CYWNrdXBTZWN0aW9uEhMKC2tleV92ZXJzaW9uGAggASgFIhUKE0NyZWF0ZUJhY2t1cFJlcXVlc3QiWwoUQ3JlYXRlQmFja3VwUmVzcG9uc2USDgoEZGF0YRgBIAEoDEgAEisKB3N1bW1hcnkYAiABKAsyGC5ub3BhY3MudjEuQmFja3VwU3VtbWFyeUgAQgYKBGtpbmQiJQoTRXhwb3J0VGVuYW50UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkiWwoTVGVuYW50RXhwb3J0U3VtbWFyeRIpCgdzdW1tYXJ5GAEgASgLMhgubm9wYWNzLnYxLkJhY2t1cFN1bW1hcnkSGQoMdHJhbnNmZXJfa2V5GAIgASgMQgOAAQEiYQoURXhwb3J0VGVuYW50UmVzcG9uc2USDgoEZGF0YRgBIAEoDEgAEjEKB3N1bW1hcnkYAiABKAsyHi5ub3BhY3MudjEuVGVuYW50RXhwb3J0U3VtbWFyeUgAQgYKBGtpbmQyugEKDUJhY2t1cFNlcnZpY2USVgoMQ3JlYXRlQmFja3VwEh4ubm9wYWNzLnYxLkNyZWF0ZUJhY2t1cFJlcXVlc3QaHy5ub3BhY3MudjEuQ3JlYXRlQmFja3VwUmVzcG9uc2UiA5ACATABElEKDEV4cG9ydFRlbmFudBIeLm5vcGFjcy52MS5FeHBvcnRUZW5hbnRSZXF1ZXN0Gh8ubm9wYWNzLnYxLkV4cG9ydFRlbmFudFJlc3BvbnNlMAFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChZub3BhY3MvdjEvYmFja3VwLnByb3RvEglub3BhY3MudjEiMwoMU3RvcmFnZU93bmVyEg8KB3N0b3JhZ2UYASABKAkSEgoKZ2VuZXJhdGlvbhgCIAEoAyKeAgoNQmFja3VwU2VjdGlvbhIOCgZ0ZW5hbnQYASABKAkSFgoOc2NoZW1hX3ZlcnNpb24YAiABKAUSDgoGdGFibGVzGAMgASgFEgwKBHJvd3MYBCABKAMSDgoGc2hhMjU2GAUgASgMEjEKDXNuYXBzaG90X3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDWV2ZW50X2hpc3RvcnkYByABKAkSFwoPbGFzdF9jb3JyZWN0aW9uGAggASgJEhYKDmxhc3RfcmVjZXB0aW9uGAkgASgJEicKBm93bmVycxgKIAMoCzIXLm5vcGFjcy52MS5TdG9yYWdlT3duZXISEwoLa2V5X3ZlcnNpb24YCyABKAUi3wEKDUJhY2t1cFN1bW1hcnkSDgoGZm9ybWF0GAEgASgJEhYKDmZvcm1hdF92ZXJzaW9uGAIgASgFEhcKD2luc3RhbGxhdGlvbl9pZBgDIAEoCRIoCgR0aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpzaXplX2J5dGVzGAUgASgDEg4KBnNoYTI1NhgGIAEoDBIqCghzZWN0aW9ucxgHIAMoCzIYLm5vcGFjcy52MS5CYWNrdXBTZWN0aW9uEhMKC2tleV92ZXJzaW9uGAggASgFIhUKE0NyZWF0ZUJhY2t1cFJlcXVlc3QiWwoUQ3JlYXRlQmFja3VwUmVzcG9uc2USDgoEZGF0YRgBIAEoDEgAEisKB3N1bW1hcnkYAiABKAsyGC5ub3BhY3MudjEuQmFja3VwU3VtbWFyeUgAQgYKBGtpbmQiJQoTRXhwb3J0VGVuYW50UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkiWwoTVGVuYW50RXhwb3J0U3VtbWFyeRIpCgdzdW1tYXJ5GAEgASgLMhgubm9wYWNzLnYxLkJhY2t1cFN1bW1hcnkSGQoMdHJhbnNmZXJfa2V5GAIgASgMQgOAAQEiYQoURXhwb3J0VGVuYW50UmVzcG9uc2USDgoEZGF0YRgBIAEoDEgAEjEKB3N1bW1hcnkYAiABKAsyHi5ub3BhY3MudjEuVGVuYW50RXhwb3J0U3VtbWFyeUgAQgYKBGtpbmQimAMKCUJhY2t1cFJ1bhIKCgJpZBgBIAEoCRIoCgVzdGF0ZRgCIAEoDjIZLm5vcGFjcy52MS5CYWNrdXBSdW5TdGF0ZRItCglzbG90X3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnN0YXJ0X3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglkaXJlY3RvcnkYBiABKAkSDAoEZmlsZRgHIAEoCRISCgpzaXplX2J5dGVzGAggASgDEg4KBnNoYTI1NhgJIAEoDBIOCgZyZWFzb24YCiABKAkSMAoMcmVtb3ZlZF90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdtaXNzaW5nGAwgASgIEjAKC3RhcmdldF90eXBlGA0gASgOMhsubm9wYWNzLnYxLkJhY2t1cFRhcmdldFR5cGUiaAoVTGlzdEJhY2t1cFJ1bnNSZXF1ZXN0EigKBXN0YXRlGAEgASgOMhkubm9wYWNzLnYxLkJhY2t1cFJ1blN0YXRlEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIlUKFkxpc3RCYWNrdXBSdW5zUmVzcG9uc2USIgoEcnVucxgBIAMoCzIULm5vcGFjcy52MS5CYWNrdXBSdW4SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIhIKEFJ1bkJhY2t1cFJlcXVlc3QiNgoRUnVuQmFja3VwUmVzcG9uc2USIQoDcnVuGAEgASgLMhQubm9wYWNzLnYxLkJhY2t1cFJ1biKcAgoMQmFja3VwQnVja2V0EhAKCGVuZHBvaW50GAEgASgJEg4KBnJlZ2lvbhgCIAEoCRIOCgZidWNrZXQYAyABKAkSDgoGcHJlZml4GAQgASgJEhIKCnBhdGhfc3R5bGUYBSABKAgSFQoNYWNjZXNzX2tleV9pZBgGIAEoCRIeChFzZWNyZXRfYWNjZXNzX2tleRgHIAEoCUIDgAEBEh0KFXNlY3JldF9hY2Nlc3Nfa2V5X3NldBgIIAEoCBIvCgtjcmVhdGVfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhgKFkdldEJhY2t1cEJ1Y2tldFJlcXVlc3QiQgoXR2V0QmFja3VwQnVja2V0UmVzcG9uc2USJwoGYnVja2V0GAEgASgLMhcubm9wYWNzLnYxLkJhY2t1cEJ1Y2tldCJYChZTZXRCYWNrdXBCdWNrZXRSZXF1ZXN0EicKBmJ1Y2tldBgBIAEoCzIXLm5vcGFjcy52MS5CYWNrdXBCdWNrZXQSFQoNdmFsaWRhdGVfb25seRgCIAEoCCJwChdTZXRCYWNrdXBCdWNrZXRSZXNwb25zZRInCgZidWNrZXQYASABKAsyFy5ub3BhY3MudjEuQmFja3VwQnVja2V0EiwKBHRlc3QYAiABKAsyHi5ub3BhY3MudjEuVGVzdFN0b3JhZ2VSZXNwb25zZSIbChlEZWxldGVCYWNrdXBCdWNrZXRSZXF1ZXN0IhwKGkRlbGV0ZUJhY2t1cEJ1Y2tldFJlc3BvbnNlKqsBCg5CYWNrdXBSdW5TdGF0ZRIgChxCQUNLVVBfUlVOX1NUQVRFX1VOU1BFQ0lGSUVEEAASHAoYQkFDS1VQX1JVTl9TVEFURV9SVU5OSU5HEAESGgoWQkFDS1VQX1JVTl9TVEFURV9XSE9MRRACEhsKF0JBQ0tVUF9SVU5fU1RBVEVfRkFJTEVEEAMSIAocQkFDS1VQX1JVTl9TVEFURV9JTlRFUlJVUFRFRBAEKncKEEJhY2t1cFRhcmdldFR5cGUSIgoeQkFDS1VQX1RBUkdFVF9UWVBFX1VOU1BFQ0lGSUVEEAASIAocQkFDS1VQX1RBUkdFVF9UWVBFX0RJUkVDVE9SWRABEh0KGUJBQ0tVUF9UQVJHRVRfVFlQRV9CVUNLRVQQAjL6BAoNQmFja3VwU2VydmljZRJWCgxDcmVhdGVCYWNrdXASHi5ub3BhY3MudjEuQ3JlYXRlQmFja3VwUmVxdWVzdBofLm5vcGFjcy52MS5DcmVhdGVCYWNrdXBSZXNwb25zZSIDkAIBMAESUQoMRXhwb3J0VGVuYW50Eh4ubm9wYWNzLnYxLkV4cG9ydFRlbmFudFJlcXVlc3QaHy5ub3BhY3MudjEuRXhwb3J0VGVuYW50UmVzcG9uc2UwARJaCg5MaXN0QmFja3VwUnVucxIgLm5vcGFjcy52MS5MaXN0QmFja3VwUnVuc1JlcXVlc3QaIS5ub3BhY3MudjEuTGlzdEJhY2t1cFJ1bnNSZXNwb25zZSIDkAIBEkYKCVJ1bkJhY2t1cBIbLm5vcGFjcy52MS5SdW5CYWNrdXBSZXF1ZXN0Ghwubm9wYWNzLnYxLlJ1bkJhY2t1cFJlc3BvbnNlEl0KD0dldEJhY2t1cEJ1Y2tldBIhLm5vcGFjcy52MS5HZXRCYWNrdXBCdWNrZXRSZXF1ZXN0GiIubm9wYWNzLnYxLkdldEJhY2t1cEJ1Y2tldFJlc3BvbnNlIgOQAgESWAoPU2V0QmFja3VwQnVja2V0EiEubm9wYWNzLnYxLlNldEJhY2t1cEJ1Y2tldFJlcXVlc3QaIi5ub3BhY3MudjEuU2V0QmFja3VwQnVja2V0UmVzcG9uc2USYQoSRGVsZXRlQmFja3VwQnVja2V0EiQubm9wYWNzLnYxLkRlbGV0ZUJhY2t1cEJ1Y2tldFJlcXVlc3QaJS5ub3BhY3MudjEuRGVsZXRlQmFja3VwQnVja2V0UmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp, file_nopacs_v1_storage]);
 
 /**
  * StorageOwner is the owner generation a database held for one storage at
@@ -369,6 +371,530 @@ export const ExportTenantResponseSchema: GenMessage<ExportTenantResponse> = /*@_
   messageDesc(file_nopacs_v1_backup, 7);
 
 /**
+ * BackupRun is one backup the server made, or tried to make, into its backup
+ * directory or backup bucket.
+ *
+ * @generated from message nopacs.v1.BackupRun
+ */
+export type BackupRun = Message<"nopacs.v1.BackupRun"> & {
+  /**
+   * The run's id.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Where it stands.
+   *
+   * @generated from field: nopacs.v1.BackupRunState state = 2;
+   */
+  state: BackupRunState;
+
+  /**
+   * The time the schedule had it due at; absent for one asked for by
+   * RunBackup.
+   *
+   * @generated from field: google.protobuf.Timestamp slot_time = 3;
+   */
+  slotTime?: Timestamp | undefined;
+
+  /**
+   * When it began.
+   *
+   * @generated from field: google.protobuf.Timestamp start_time = 4;
+   */
+  startTime?: Timestamp | undefined;
+
+  /**
+   * When it ended; absent while it runs.
+   *
+   * @generated from field: google.protobuf.Timestamp end_time = 5;
+   */
+  endTime?: Timestamp | undefined;
+
+  /**
+   * Where its file is, as it was set when it began: the directory on the
+   * server's disks that backup.directory named, or, for a bucket, its place
+   * as a URL, the endpoint, the bucket and the prefix
+   * ("https://s3.example.org/copies/nopacs/"). target_type says which.
+   *
+   * @generated from field: string directory = 6;
+   */
+  directory: string;
+
+  /**
+   * The file's name in that directory, or its key under that prefix. A run
+   * that is not whole left no file under it, but one a stop left that was not proven whole since.
+   *
+   * @generated from field: string file = 7;
+   */
+  file: string;
+
+  /**
+   * The file's size in bytes, for a whole run; 0 otherwise.
+   *
+   * @generated from field: int64 size_bytes = 8;
+   */
+  sizeBytes: bigint;
+
+  /**
+   * The file's SHA-256, 32 bytes, for a whole run; empty otherwise.
+   *
+   * @generated from field: bytes sha256 = 9;
+   */
+  sha256: Uint8Array;
+
+  /**
+   * Why the run did not end whole; empty for one that did, and while it
+   * runs.
+   *
+   * @generated from field: string reason = 10;
+   */
+  reason: string;
+
+  /**
+   * When the file of a whole run was removed to keep backup.keep, or found
+   * gone; absent while it is there.
+   *
+   * @generated from field: google.protobuf.Timestamp removed_time = 11;
+   */
+  removedTime?: Timestamp | undefined;
+
+  /**
+   * Whether the file was found gone rather than removed by the server: it
+   * counts again if it comes back.
+   *
+   * @generated from field: bool missing = 12;
+   */
+  missing: boolean;
+
+  /**
+   * Whether directory is a directory or a bucket.
+   *
+   * @generated from field: nopacs.v1.BackupTargetType target_type = 13;
+   */
+  targetType: BackupTargetType;
+};
+
+/**
+ * Describes the message nopacs.v1.BackupRun.
+ * Use `create(BackupRunSchema)` to create a new message.
+ */
+export const BackupRunSchema: GenMessage<BackupRun> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 8);
+
+/**
+ * ListBackupRunsRequest asks for a page of backup runs.
+ *
+ * @generated from message nopacs.v1.ListBackupRunsRequest
+ */
+export type ListBackupRunsRequest = Message<"nopacs.v1.ListBackupRunsRequest"> & {
+  /**
+   * Only runs in this state; unspecified for every state.
+   *
+   * @generated from field: nopacs.v1.BackupRunState state = 1;
+   */
+  state: BackupRunState;
+
+  /**
+   * The most runs to answer: zero means 100; at most 1000. A larger or
+   * negative value is invalid.
+   *
+   * @generated from field: int32 page_size = 2;
+   */
+  pageSize: number;
+
+  /**
+   * The next_page_token of the previous page, or empty for the first page.
+   * Opaque; at most 1 KiB; refused as invalid with another state filter
+   * than the one it was made with.
+   *
+   * @generated from field: string page_token = 3;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message nopacs.v1.ListBackupRunsRequest.
+ * Use `create(ListBackupRunsRequestSchema)` to create a new message.
+ */
+export const ListBackupRunsRequestSchema: GenMessage<ListBackupRunsRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 9);
+
+/**
+ * ListBackupRunsResponse is a page of backup runs.
+ *
+ * @generated from message nopacs.v1.ListBackupRunsResponse
+ */
+export type ListBackupRunsResponse = Message<"nopacs.v1.ListBackupRunsResponse"> & {
+  /**
+   * The runs of this page, the one begun last first.
+   *
+   * @generated from field: repeated nopacs.v1.BackupRun runs = 1;
+   */
+  runs: BackupRun[];
+
+  /**
+   * The page_token that asks for the next page. Empty on the last page.
+   *
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message nopacs.v1.ListBackupRunsResponse.
+ * Use `create(ListBackupRunsResponseSchema)` to create a new message.
+ */
+export const ListBackupRunsResponseSchema: GenMessage<ListBackupRunsResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 10);
+
+/**
+ * RunBackupRequest asks for a backup into the backup directory or bucket now.
+ * It has no fields.
+ *
+ * @generated from message nopacs.v1.RunBackupRequest
+ */
+export type RunBackupRequest = Message<"nopacs.v1.RunBackupRequest"> & {
+};
+
+/**
+ * Describes the message nopacs.v1.RunBackupRequest.
+ * Use `create(RunBackupRequestSchema)` to create a new message.
+ */
+export const RunBackupRequestSchema: GenMessage<RunBackupRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 11);
+
+/**
+ * RunBackupResponse answers the run that began.
+ *
+ * @generated from message nopacs.v1.RunBackupResponse
+ */
+export type RunBackupResponse = Message<"nopacs.v1.RunBackupResponse"> & {
+  /**
+   * The run, running.
+   *
+   * @generated from field: nopacs.v1.BackupRun run = 1;
+   */
+  run?: BackupRun | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.RunBackupResponse.
+ * Use `create(RunBackupResponseSchema)` to create a new message.
+ */
+export const RunBackupResponseSchema: GenMessage<RunBackupResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 12);
+
+/**
+ * BackupBucket is the bucket of an S3 object store the installation's backups
+ * go to. Its fields follow the rules of a tenant's S3 storage (S3Storage).
+ *
+ * @generated from message nopacs.v1.BackupBucket
+ */
+export type BackupBucket = Message<"nopacs.v1.BackupBucket"> & {
+  /**
+   * The store's base URL, one of the endpoints the installation's setting
+   * storage.s3-endpoints lists, as S3Storage.endpoint. Required.
+   *
+   * @generated from field: string endpoint = 1;
+   */
+  endpoint: string;
+
+  /**
+   * The region the bucket is in, as S3Storage.region. Required.
+   *
+   * @generated from field: string region = 2;
+   */
+  region: string;
+
+  /**
+   * The bucket's name. Required. It exists before it is set: the server never
+   * makes or removes a bucket.
+   *
+   * @generated from field: string bucket = 3;
+   */
+  bucket: string;
+
+  /**
+   * The prefix every backup's key begins with, as S3Storage.prefix: empty for
+   * the whole bucket, or ending with "/". Give the server credentials for
+   * this prefix alone.
+   *
+   * @generated from field: string prefix = 4;
+   */
+  prefix: string;
+
+  /**
+   * Whether the bucket is addressed in the URL's path, as
+   * S3Storage.path_style.
+   *
+   * @generated from field: bool path_style = 5;
+   */
+  pathStyle: boolean;
+
+  /**
+   * The access key id of the credentials the server uses. Required; answered,
+   * as it is no secret.
+   *
+   * @generated from field: string access_key_id = 6;
+   */
+  accessKeyId: string;
+
+  /**
+   * SECRET. The secret access key that goes with access_key_id; at most 128
+   * bytes of printable ASCII. It only comes in: the server seals it with the
+   * installation key, and no answer, log or audit entry ever holds it; it is
+   * always empty in an answer. Left empty in a request, the secret held is
+   * kept, and only when endpoint and access_key_id are those it was given
+   * with; otherwise that is a precondition failure.
+   *
+   * @generated from field: string secret_access_key = 7;
+   */
+  secretAccessKey: string;
+
+  /**
+   * Whether the server holds a secret access key for it. Answered by the
+   * server; ignored in a request.
+   *
+   * @generated from field: bool secret_access_key_set = 8;
+   */
+  secretAccessKeySet: boolean;
+
+  /**
+   * When a bucket was first set. Answered by the server; ignored in a
+   * request.
+   *
+   * @generated from field: google.protobuf.Timestamp create_time = 9;
+   */
+  createTime?: Timestamp | undefined;
+
+  /**
+   * When it was last changed. Answered by the server; ignored in a request.
+   *
+   * @generated from field: google.protobuf.Timestamp update_time = 10;
+   */
+  updateTime?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.BackupBucket.
+ * Use `create(BackupBucketSchema)` to create a new message.
+ */
+export const BackupBucketSchema: GenMessage<BackupBucket> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 13);
+
+/**
+ * GetBackupBucketRequest asks for the backup bucket. It has no fields.
+ *
+ * @generated from message nopacs.v1.GetBackupBucketRequest
+ */
+export type GetBackupBucketRequest = Message<"nopacs.v1.GetBackupBucketRequest"> & {
+};
+
+/**
+ * Describes the message nopacs.v1.GetBackupBucketRequest.
+ * Use `create(GetBackupBucketRequestSchema)` to create a new message.
+ */
+export const GetBackupBucketRequestSchema: GenMessage<GetBackupBucketRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 14);
+
+/**
+ * GetBackupBucketResponse answers the backup bucket.
+ *
+ * @generated from message nopacs.v1.GetBackupBucketResponse
+ */
+export type GetBackupBucketResponse = Message<"nopacs.v1.GetBackupBucketResponse"> & {
+  /**
+   * The bucket, without its secret; absent when none is set.
+   *
+   * @generated from field: nopacs.v1.BackupBucket bucket = 1;
+   */
+  bucket?: BackupBucket | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.GetBackupBucketResponse.
+ * Use `create(GetBackupBucketResponseSchema)` to create a new message.
+ */
+export const GetBackupBucketResponseSchema: GenMessage<GetBackupBucketResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 15);
+
+/**
+ * SetBackupBucketRequest gives the backup bucket.
+ *
+ * @generated from message nopacs.v1.SetBackupBucketRequest
+ */
+export type SetBackupBucketRequest = Message<"nopacs.v1.SetBackupBucketRequest"> & {
+  /**
+   * The bucket, whole: every field is replaced by what is given here, but
+   * for the secret, which is kept when it is left empty.
+   *
+   * @generated from field: nopacs.v1.BackupBucket bucket = 1;
+   */
+  bucket?: BackupBucket | undefined;
+
+  /**
+   * Check and test the bucket, and save nothing (AIP-163).
+   *
+   * @generated from field: bool validate_only = 2;
+   */
+  validateOnly: boolean;
+};
+
+/**
+ * Describes the message nopacs.v1.SetBackupBucketRequest.
+ * Use `create(SetBackupBucketRequestSchema)` to create a new message.
+ */
+export const SetBackupBucketRequestSchema: GenMessage<SetBackupBucketRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 16);
+
+/**
+ * SetBackupBucketResponse answers the bucket set.
+ *
+ * @generated from message nopacs.v1.SetBackupBucketResponse
+ */
+export type SetBackupBucketResponse = Message<"nopacs.v1.SetBackupBucketResponse"> & {
+  /**
+   * The bucket, as stored, without its secret; with validate_only, as it
+   * would be stored, without create_time and update_time.
+   *
+   * @generated from field: nopacs.v1.BackupBucket bucket = 1;
+   */
+  bucket?: BackupBucket | undefined;
+
+  /**
+   * With validate_only, the steps of the test run on the bucket given; absent
+   * otherwise.
+   *
+   * @generated from field: nopacs.v1.TestStorageResponse test = 2;
+   */
+  test?: TestStorageResponse | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.SetBackupBucketResponse.
+ * Use `create(SetBackupBucketResponseSchema)` to create a new message.
+ */
+export const SetBackupBucketResponseSchema: GenMessage<SetBackupBucketResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 17);
+
+/**
+ * DeleteBackupBucketRequest removes the backup bucket. It has no fields.
+ *
+ * @generated from message nopacs.v1.DeleteBackupBucketRequest
+ */
+export type DeleteBackupBucketRequest = Message<"nopacs.v1.DeleteBackupBucketRequest"> & {
+};
+
+/**
+ * Describes the message nopacs.v1.DeleteBackupBucketRequest.
+ * Use `create(DeleteBackupBucketRequestSchema)` to create a new message.
+ */
+export const DeleteBackupBucketRequestSchema: GenMessage<DeleteBackupBucketRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 18);
+
+/**
+ * DeleteBackupBucketResponse has no fields.
+ *
+ * @generated from message nopacs.v1.DeleteBackupBucketResponse
+ */
+export type DeleteBackupBucketResponse = Message<"nopacs.v1.DeleteBackupBucketResponse"> & {
+};
+
+/**
+ * Describes the message nopacs.v1.DeleteBackupBucketResponse.
+ * Use `create(DeleteBackupBucketResponseSchema)` to create a new message.
+ */
+export const DeleteBackupBucketResponseSchema: GenMessage<DeleteBackupBucketResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 19);
+
+/**
+ * BackupRunState is where a backup the server makes stands. A value
+ * added in a later version is a new value.
+ *
+ * @generated from enum nopacs.v1.BackupRunState
+ */
+export enum BackupRunState {
+  /**
+   * Never answered by the server; in a filter, every state.
+   *
+   * @generated from enum value: BACKUP_RUN_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Being written or read back.
+   *
+   * @generated from enum value: BACKUP_RUN_STATE_RUNNING = 1;
+   */
+  RUNNING = 1,
+
+  /**
+   * Its file was read back and proven whole.
+   *
+   * @generated from enum value: BACKUP_RUN_STATE_WHOLE = 2;
+   */
+  WHOLE = 2,
+
+  /**
+   * It could not be made, or was not whole when it was read back.
+   *
+   * @generated from enum value: BACKUP_RUN_STATE_FAILED = 3;
+   */
+  FAILED = 3,
+
+  /**
+   * The server stopped in the middle of it.
+   *
+   * @generated from enum value: BACKUP_RUN_STATE_INTERRUPTED = 4;
+   */
+  INTERRUPTED = 4,
+}
+
+/**
+ * Describes the enum nopacs.v1.BackupRunState.
+ */
+export const BackupRunStateSchema: GenEnum<BackupRunState> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_backup, 0);
+
+/**
+ * BackupTargetType is what kind of place a backup the server makes goes to. A
+ * value added in a later version is a new value.
+ *
+ * @generated from enum nopacs.v1.BackupTargetType
+ */
+export enum BackupTargetType {
+  /**
+   * Never answered by the server.
+   *
+   * @generated from enum value: BACKUP_TARGET_TYPE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The backup directory, on the server's disks (backup.directory).
+   *
+   * @generated from enum value: BACKUP_TARGET_TYPE_DIRECTORY = 1;
+   */
+  DIRECTORY = 1,
+
+  /**
+   * The backup bucket (SetBackupBucket).
+   *
+   * @generated from enum value: BACKUP_TARGET_TYPE_BUCKET = 2;
+   */
+  BUCKET = 2,
+}
+
+/**
+ * Describes the enum nopacs.v1.BackupTargetType.
+ */
+export const BackupTargetTypeSchema: GenEnum<BackupTargetType> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_backup, 1);
+
+/**
  * BackupService copies out what the archive cannot make again from its
  * storages, and hands a tenant to another installation.
  *
@@ -506,6 +1032,129 @@ export const BackupService: GenService<{
     methodKind: "server_streaming";
     input: typeof ExportTenantRequestSchema;
     output: typeof ExportTenantResponseSchema;
+  },
+  /**
+   * ListBackupRuns answers the backups the server made, or tried to make,
+   * into its backup directory (the setting backup.directory) or its backup
+   * bucket (SetBackupBucket), the one begun last first: those of the
+   * schedule and those asked for by RunBackup. A backup streamed by
+   * CreateBackup is not among them: it is in the client's file, and in the
+   * installation's audit log.
+   *
+   * Role: admin on the installation.
+   * Audit: one entry in the installation's log.
+   * Errors: unauthenticated, permission denied, invalid (also a page_token
+   * made with another state filter), unavailable (the master database does
+   * not answer).
+   *
+   * @generated from rpc nopacs.v1.BackupService.ListBackupRuns
+   */
+  listBackupRuns: {
+    methodKind: "unary";
+    input: typeof ListBackupRunsRequestSchema;
+    output: typeof ListBackupRunsResponseSchema;
+  },
+  /**
+   * RunBackup begins a backup into the installation's backup directory or
+   * backup bucket now, without waiting for the schedule, and answers once the
+   * run is on record as running; the backup goes on whatever becomes of the call. Follow it
+   * with ListBackupRuns, or by the event EVENT_TYPE_BACKUP_ENDED of the
+   * installation's feed. It is written, read back, named and recorded as a
+   * scheduled backup is, and the older ones past backup.keep are removed
+   * once it is whole, each of the two kinds apart. It takes no time of the
+   * schedule: the next scheduled backup is made at its time all the same,
+   * and one that fails is not tried again. It needs backup.directory or a
+   * backup bucket, and no backup.interval: it works while nothing is
+   * scheduled.
+   *
+   * Role: admin on the installation.
+   * Audit: one entry in the installation's log when the run begins, naming
+   * the run, its file and the tenants it holds, written with the run's
+   * record; one by the server when it ends.
+   * Errors: unauthenticated, permission denied, precondition (neither
+   * backup.directory nor a backup bucket is set; it cannot be used; a backup
+   * a stop left is not settled yet), resource exhausted (a backup or an
+   * export is running on this server; the disk a backup is written on, the
+   * directory's or for a bucket the server's data directory's, has not the
+   * room), conflict (a backup was made in this same second; try again),
+   * unavailable (a database, the directory or the bucket does not answer, or
+   * the server is stopping or makes no backups).
+   *
+   * @generated from rpc nopacs.v1.BackupService.RunBackup
+   */
+  runBackup: {
+    methodKind: "unary";
+    input: typeof RunBackupRequestSchema;
+    output: typeof RunBackupResponseSchema;
+  },
+  /**
+   * GetBackupBucket answers the bucket the installation's backups go to,
+   * without its secret, or no bucket when none is set.
+   *
+   * Role: admin on the installation.
+   * Audit: one entry in the installation's log.
+   * Errors: unauthenticated, permission denied, unavailable (the master
+   * database does not answer).
+   *
+   * @generated from rpc nopacs.v1.BackupService.GetBackupBucket
+   */
+  getBackupBucket: {
+    methodKind: "unary";
+    input: typeof GetBackupBucketRequestSchema;
+    output: typeof GetBackupBucketResponseSchema;
+  },
+  /**
+   * SetBackupBucket sets the bucket of an S3 object store the installation's
+   * backups go to, scheduled or asked for, in place of the one set before. An
+   * installation has one place for its backups: a bucket or
+   * backup.directory, never both. The backups are the same, with the same
+   * names, record, checks and removal past backup.keep. Each is made and
+   * proven in the server's data directory, uploaded under its final name in
+   * one step, and read back whole from the bucket before it is recorded
+   * whole. A backup made in the place of before stays there, and is not
+   * counted nor removed any more.
+   *
+   * With validate_only the server checks the bucket and tests it (write,
+   * read, compare, remove an object of its own) and saves nothing.
+   *
+   * The bucket and prefix must lie apart from every tenant's S3 storage;
+   * CreateStorage and UpdateStorage refuse a place inside them from then on.
+   * The same bucket reached by another endpoint name is not known to be the
+   * same.
+   *
+   * Role: admin on the installation.
+   * Audit: one entry in the installation's log, with the endpoint, bucket and
+   * prefix, never a credential.
+   * Errors: unauthenticated, permission denied, invalid, precondition
+   * (backup.directory is set; the endpoint is not in storage.s3-endpoints, or
+   * its entry does not allow what is asked; a tenant's storage shares the
+   * bucket and prefix; no secret is given and none is held for this endpoint
+   * and access key id), unavailable (the master database does not answer; a
+   * tenant is not ready, so whether its storages lie apart cannot be known).
+   *
+   * @generated from rpc nopacs.v1.BackupService.SetBackupBucket
+   */
+  setBackupBucket: {
+    methodKind: "unary";
+    input: typeof SetBackupBucketRequestSchema;
+    output: typeof SetBackupBucketResponseSchema;
+  },
+  /**
+   * DeleteBackupBucket removes the bucket from the installation's
+   * configuration, with its credentials. Nothing in the bucket is touched.
+   *
+   * Role: admin on the installation.
+   * Audit: one entry in the installation's log.
+   * Errors: unauthenticated, permission denied, not found (none is set),
+   * precondition (backup.interval schedules backups into it: set it to 0
+   * first), unavailable (the master database does not answer).
+   *
+   * @generated from rpc nopacs.v1.BackupService.DeleteBackupBucket
+   */
+  deleteBackupBucket: {
+    methodKind: "unary";
+    input: typeof DeleteBackupBucketRequestSchema;
+    output: typeof DeleteBackupBucketResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nopacs_v1_backup, 0);

@@ -87,7 +87,9 @@ func TestWatchAnswersTheDefacedSeriesOfAnArchivedStep(t *testing.T) {
 	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// The whole reception runs before the step is told, in a few seconds here;
+	// a loaded hosted Windows machine has taken more than 30.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	s, err := f.as(f.lab1Reader).monitor.Watch(ctx, &v1.WatchRequest{Scope: tenantScope("lab1"), Types: []v1.EventType{v1.EventType_EVENT_TYPE_RECEPTION_STEP}})
 	if err != nil {

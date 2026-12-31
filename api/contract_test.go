@@ -34,6 +34,7 @@ var secretFields = []string{
 	"nopacs.v1.RestoreTenantRequest.database_address",
 	"nopacs.v1.RotateKeyResponse.secret",
 	"nopacs.v1.S3Storage.secret_access_key",
+	"nopacs.v1.BackupBucket.secret_access_key",
 	"nopacs.v1.StowSender.credential",
 	"nopacs.v1.TenantExportSummary.transfer_key",
 	"nopacs.v1.CreateWebhookResponse.secret",
@@ -133,6 +134,9 @@ var patientDataFields = []string{
 	"nopacs.v1.QueryAttribute.value",
 	"nopacs.v1.RetrieveRequest.study_instance_uids",
 	"nopacs.v1.RetrieveRequest.condition",
+	// Beside the labels a retrieve gives, it would tie an original study to
+	// the archive's: kept as digests alone.
+	"nopacs.v1.StudyLabels.study_instance_uid",
 	// A worklist step is an order's values as its system holds them,
 	// never de-identified: written by a writer, answered to an operator
 	// only, never logged or recorded.
@@ -143,6 +147,11 @@ var patientDataFields = []string{
 	"nopacs.v1.CreateStepRequest.attributes",
 	"nopacs.v1.CreateStepResponse.study_instance_uid",
 	"nopacs.v1.UpdateStepRequest.attributes",
+	// A prepared study's own UID is what its files will carry, before any
+	// de-identification: kept as digests, answered to its maker alone and
+	// only when the server made it, never logged or recorded.
+	"nopacs.v1.CreatePreparedStudyRequest.study_instance_uid",
+	"nopacs.v1.CreatePreparedStudyResponse.study_instance_uid",
 }
 
 // textFields lists every field of the contract that carries free text: each
@@ -475,6 +484,9 @@ var textFields = []string{
 	"nopacs.v1.StudySettled.patient_label",
 	"nopacs.v1.StudySettled.study_label",
 	"nopacs.v1.StudySettled.retry_of",
+	"nopacs.v1.FilesDropped.receiver",
+	"nopacs.v1.FilesDropped.rule",
+	"nopacs.v1.FilesDropped.reason",
 	"nopacs.v1.FileQuarantined.file",
 	"nopacs.v1.FileQuarantined.reception",
 	"nopacs.v1.FileQuarantined.receiver",
@@ -1187,6 +1199,26 @@ var textFields = []string{
 	"nopacs.v1.ExportTenantResponse.data",
 	"nopacs.v1.StorageOwner.storage",
 	"nopacs.v1.BackupSection.event_history",
+	// backup.proto and monitor.proto, the backups into the server's
+	// directory: ids, a page token, the directory the setting
+	// backup.directory holds (an administrator's alone), the file's name of
+	// the installation's id and a time, its checksum, and a fixed phrase
+	// for why a run is not whole, which names no path.
+	"nopacs.v1.BackupBucket.endpoint",
+	"nopacs.v1.BackupBucket.region",
+	"nopacs.v1.BackupBucket.bucket",
+	"nopacs.v1.BackupBucket.prefix",
+	"nopacs.v1.BackupBucket.access_key_id",
+	"nopacs.v1.BackupBucket.secret_access_key",
+	"nopacs.v1.BackupRun.id",
+	"nopacs.v1.BackupRun.directory",
+	"nopacs.v1.BackupRun.file",
+	"nopacs.v1.BackupRun.sha256",
+	"nopacs.v1.BackupRun.reason",
+	"nopacs.v1.ListBackupRunsRequest.page_token",
+	"nopacs.v1.ListBackupRunsResponse.next_page_token",
+	"nopacs.v1.BackupEnded.run",
+	"nopacs.v1.BackupEnded.reason",
 	"nopacs.v1.BackupSection.last_correction",
 	"nopacs.v1.BackupSection.last_reception",
 	"nopacs.v1.ReclaimTenantRequest.name",
@@ -1587,6 +1619,9 @@ var textFields = []string{
 	"nopacs.v1.RuleSet.receiver",
 	"nopacs.v1.RuleSet.comment",
 	"nopacs.v1.RuleSet.created_by_key",
+	"nopacs.v1.DiscardRule.name",
+	"nopacs.v1.DiscardRule.when",
+	"nopacs.v1.DiscardRule.reason",
 	"nopacs.v1.ArchiveRule.name",
 	"nopacs.v1.ArchiveRule.when",
 	"nopacs.v1.ArchiveRule.storage",
@@ -1620,6 +1655,8 @@ var textFields = []string{
 	"nopacs.v1.RouteDecision.unrouted",
 	"nopacs.v1.RouteDecision.forward_rules",
 	"nopacs.v1.RouteDecision.forward_unknown",
+	"nopacs.v1.RouteDecision.discard_rule",
+	"nopacs.v1.RouteDecision.discard_unknown",
 	"nopacs.v1.RuleResult.rule",
 	"nopacs.v1.RuleResult.unusable",
 	"nopacs.v1.DecidingComparison.comparison",
@@ -1629,6 +1666,7 @@ var textFields = []string{
 	"nopacs.v1.DecidingComparison.values",
 	"nopacs.v1.DryRunRoutesRequest.tenant",
 	"nopacs.v1.DryRunRoutesRequest.receiver",
+	"nopacs.v1.DryRunDiscard.rule",
 	"nopacs.v1.DryRunStudy.patient_label",
 	"nopacs.v1.DryRunStudy.study_label",
 	"nopacs.v1.DryRunStudy.recorded_archive_rule",
@@ -1639,6 +1677,8 @@ var textFields = []string{
 	"nopacs.v1.DryRunStudy.unreadable",
 	"nopacs.v1.GetRouteHitsRequest.tenant",
 	"nopacs.v1.GetRouteHitsRequest.receiver",
+	"nopacs.v1.GetRouteHitsRequest.patient_label",
+	"nopacs.v1.GetRouteHitsRequest.study_label",
 	"nopacs.v1.RouteHit.rule",
 
 	// search.proto, a search's tenant, page tokens and facet field, and the
@@ -1906,6 +1946,9 @@ var textFields = []string{
 	"nopacs.v1.RetrieveStudyReport.detail",
 	"nopacs.v1.Node.name",
 	"nopacs.v1.Node.receiver",
+	"nopacs.v1.Node.pull_time_zone",
+	"nopacs.v1.PullWindow.start",
+	"nopacs.v1.PullWindow.end",
 	"nopacs.v1.DimseNode.host",
 	"nopacs.v1.DimseNode.called_ae_title",
 	"nopacs.v1.DimseNode.calling_ae_title",
@@ -1945,6 +1988,9 @@ var textFields = []string{
 	"nopacs.v1.RetrieveRequest.condition",
 	"nopacs.v1.RetrieveRequest.reason",
 	"nopacs.v1.RetrieveRequest.idempotency_key",
+	"nopacs.v1.StudyLabels.study_instance_uid",
+	"nopacs.v1.StudyLabels.patient_label",
+	"nopacs.v1.StudyLabels.study_label",
 
 	// worklist.proto, the receiver's worklist block in receiver.proto and
 	// the worklist's events in monitor.proto. A step's values are
@@ -1988,6 +2034,58 @@ var textFields = []string{
 	"nopacs.v1.StudyCompleted.mpps",
 	"nopacs.v1.StudyCompleted.patient_label",
 	"nopacs.v1.StudyCompleted.study_label",
+
+	// prepared.proto and its events. The Study Instance UIDs are
+	// patientDataFields; the labels are what a caller chose, which the
+	// contract asks to keep free of a patient's values, and a reason is a
+	// person's words for the log.
+	"nopacs.v1.PreparedPatient.id",
+	"nopacs.v1.PreparedPatient.label",
+	"nopacs.v1.PreparedPatient.etag",
+	"nopacs.v1.PreparedStudy.id",
+	"nopacs.v1.PreparedStudy.patient_id",
+	"nopacs.v1.PreparedStudy.patient_label",
+	"nopacs.v1.PreparedStudy.study_label",
+	"nopacs.v1.PreparedStudy.etag",
+	"nopacs.v1.CreatePreparedPatientRequest.tenant",
+	"nopacs.v1.CreatePreparedPatientRequest.label",
+	"nopacs.v1.CreatePreparedPatientRequest.idempotency_key",
+	"nopacs.v1.CreatePreparedStudyRequest.tenant",
+	"nopacs.v1.CreatePreparedStudyRequest.patient_label",
+	"nopacs.v1.CreatePreparedStudyRequest.study_label",
+	"nopacs.v1.CreatePreparedStudyRequest.study_instance_uid",
+	"nopacs.v1.CreatePreparedStudyRequest.idempotency_key",
+	"nopacs.v1.CreatePreparedStudyResponse.study_instance_uid",
+	"nopacs.v1.GetPreparedPatientRequest.tenant",
+	"nopacs.v1.GetPreparedPatientRequest.id",
+	"nopacs.v1.GetPreparedStudyRequest.tenant",
+	"nopacs.v1.GetPreparedStudyRequest.id",
+	"nopacs.v1.ListPreparedPatientsRequest.tenant",
+	"nopacs.v1.ListPreparedPatientsRequest.patient_label",
+	"nopacs.v1.ListPreparedPatientsRequest.page_token",
+	"nopacs.v1.ListPreparedPatientsResponse.next_page_token",
+	"nopacs.v1.ListPreparedStudiesRequest.tenant",
+	"nopacs.v1.ListPreparedStudiesRequest.patient_label",
+	"nopacs.v1.ListPreparedStudiesRequest.page_token",
+	"nopacs.v1.ListPreparedStudiesResponse.next_page_token",
+	"nopacs.v1.UpdatePreparedPatientRequest.tenant",
+	"nopacs.v1.UpdatePreparedPatientRequest.id",
+	"nopacs.v1.UpdatePreparedPatientRequest.label",
+	"nopacs.v1.UpdatePreparedPatientRequest.etag",
+	"nopacs.v1.UpdatePreparedStudyRequest.tenant",
+	"nopacs.v1.UpdatePreparedStudyRequest.id",
+	"nopacs.v1.UpdatePreparedStudyRequest.study_label",
+	"nopacs.v1.UpdatePreparedStudyRequest.etag",
+	"nopacs.v1.RemovePreparedPatientRequest.tenant",
+	"nopacs.v1.RemovePreparedPatientRequest.id",
+	"nopacs.v1.RemovePreparedPatientRequest.reason",
+	"nopacs.v1.RemovePreparedStudyRequest.tenant",
+	"nopacs.v1.RemovePreparedStudyRequest.id",
+	"nopacs.v1.RemovePreparedStudyRequest.reason",
+	"nopacs.v1.PreparedRecordChanged.patient_id",
+	"nopacs.v1.PreparedRecordChanged.study_id",
+	"nopacs.v1.PreparedRecordChanged.patient_label",
+	"nopacs.v1.PreparedRecordChanged.study_label",
 
 	// The idempotency key a client chooses for a create, which its rule
 	// keeps to A-Z, a-z, 0-9 and ". _ : -", and the etag the server answers

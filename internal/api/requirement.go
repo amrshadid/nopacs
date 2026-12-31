@@ -256,6 +256,15 @@ var rules = map[string]rule{
 	// received and held files included, so a masked key is refused both.
 	nopacsv1connect.BackupServiceExportTenantProcedure: fixed(installationAdmin.AnswersOriginals()),
 	nopacsv1connect.BackupServiceCreateBackupProcedure: fixed(installationAdmin.AnswersOriginals()),
+	// The server's own backups: a run asked for writes all a backup
+	// holds, and the list names files of the server's disks or a bucket.
+	nopacsv1connect.BackupServiceRunBackupProcedure:      fixed(installationAdmin.AnswersOriginals()),
+	nopacsv1connect.BackupServiceListBackupRunsProcedure: fixed(installationAdmin.AnswersOriginals()),
+	// The backup bucket decides where a copy of every tenant's databases is
+	// written.
+	nopacsv1connect.BackupServiceGetBackupBucketProcedure:    fixed(installationAdmin.AnswersOriginals()),
+	nopacsv1connect.BackupServiceSetBackupBucketProcedure:    fixed(installationAdmin.AnswersOriginals()),
+	nopacsv1connect.BackupServiceDeleteBackupBucketProcedure: fixed(installationAdmin.AnswersOriginals()),
 
 	// SettingsService: reader to read, admin to change, on the scope asked
 	// for. The object is the setting's name, never its value.
@@ -875,6 +884,47 @@ var rules = map[string]rule{
 			return onTenantNamed(r.GetTenant(), master.RoleOperator).AnswersOriginals(), access.Request{}
 		}
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+
+	// PreparedService: writer on the tenant to prepare, change and remove a
+	// record, as a worklist step's; reader to read them, since they hold labels
+	// and ids alone. A Study Instance UID is never in an entry. The object is
+	// the record's id, recorded only when it is one of its level.
+	nopacsv1connect.PreparedServiceCreatePreparedPatientProcedure: byMessage(func(r *v1.CreatePreparedPatientRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{}
+	}),
+	// A study's own UID is an original value, and the answer to preparing it
+	// tells whether the archive knows it: refused to a masked key, for which
+	// the server makes one.
+	nopacsv1connect.PreparedServiceCreatePreparedStudyProcedure: byMessage(func(r *v1.CreatePreparedStudyRequest) (access.Requirement, access.Request) {
+		if r.GetStudyInstanceUid() != "" {
+			return onTenantNamed(r.GetTenant(), master.RoleWriter).AnswersOriginals(), access.Request{}
+		}
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{}
+	}),
+	nopacsv1connect.PreparedServiceGetPreparedPatientProcedure: byMessage(func(r *v1.GetPreparedPatientRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: preparedObject("patient", r.GetId())}
+	}),
+	nopacsv1connect.PreparedServiceGetPreparedStudyProcedure: byMessage(func(r *v1.GetPreparedStudyRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: preparedObject("study", r.GetId())}
+	}),
+	nopacsv1connect.PreparedServiceListPreparedPatientsProcedure: byMessage(func(r *v1.ListPreparedPatientsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.PreparedServiceListPreparedStudiesProcedure: byMessage(func(r *v1.ListPreparedStudiesRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.PreparedServiceUpdatePreparedPatientProcedure: byMessage(func(r *v1.UpdatePreparedPatientRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Object: preparedObject("patient", r.GetId()), Details: maskDetails(r.GetUpdateMask().GetPaths())}
+	}),
+	nopacsv1connect.PreparedServiceUpdatePreparedStudyProcedure: byMessage(func(r *v1.UpdatePreparedStudyRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Object: preparedObject("study", r.GetId()), Details: maskDetails(r.GetUpdateMask().GetPaths())}
+	}),
+	nopacsv1connect.PreparedServiceRemovePreparedPatientProcedure: byMessage(func(r *v1.RemovePreparedPatientRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Object: preparedObject("patient", r.GetId())}
+	}),
+	nopacsv1connect.PreparedServiceRemovePreparedStudyProcedure: byMessage(func(r *v1.RemovePreparedStudyRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Object: preparedObject("study", r.GetId())}
 	}),
 
 	// ProfileService: operator on the tenant to read profiles, to check a

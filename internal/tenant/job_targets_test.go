@@ -56,13 +56,15 @@ func TestRebuildFromStorageIsACompareOnly(t *testing.T) {
 	}
 }
 
-// TestAssociationRefusedWhileSwitching guards that a receiver's event of a
-// caller turned away because its storage is being switched is one the
-// tenant's feed takes.
-func TestAssociationRefusedWhileSwitching(t *testing.T) {
-	_, err := NewEvent(&AssociationFailed{Receiver: "recv", Failure: FailureStorageSwitching, Count: 3, Hosts: 2},
-		time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC))
-	if err != nil {
-		t.Errorf("an association refused while its storage switches = %v; want an event", err)
+// TestAssociationRefusedForATime guards that a receiver's event of a
+// caller turned away for a time, because its storage is being switched or it
+// does not listen now on a port it shares, is one the tenant's feed takes.
+func TestAssociationRefusedForATime(t *testing.T) {
+	for _, f := range []AssociationFailure{FailureStorageSwitching, FailureReceiverUnavailable} {
+		_, err := NewEvent(&AssociationFailed{Receiver: "recv", Failure: f, Count: 3, Hosts: 2},
+			time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC))
+		if err != nil {
+			t.Errorf("an association refused as %s = %v; want an event", f, err)
+		}
 	}
 }

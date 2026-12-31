@@ -85,6 +85,13 @@ it is ready or failed, for the change of state), and the status shows it unreach
 | `STUDY_LINK_MADE` | 55 | [StudyLinkChanged](#studylinkchanged) | A study link was made (StudyLinkChanged). |
 | `STUDY_LINK_REVOKED` | 56 | [StudyLinkChanged](#studylinkchanged) | A study link was revoked, told once (StudyLinkChanged). |
 | `STUDY_LINK_EXPIRED` | 57 | [StudyLinkChanged](#studylinkchanged) | A study link reached its expiry without being revoked, told once (StudyLinkChanged). |
+| `BACKUP_ENDED` | 58 | [BackupEnded](#backupended) | A backup into the installation's backup directory or bucket ended, scheduled or asked for (BackupEnded). Only in the installation's feed. |
+| `STUDY_PREPARED` | 59 | [PreparedRecordChanged](#preparedrecordchanged) | A study was prepared before its files arrive (PreparedRecordChanged). A patient prepared alone has no event. |
+| `PREPARED_CHANGED` | 60 | [PreparedRecordChanged](#preparedrecordchanged) | A waiting prepared patient or study was given another label or expiry, or a study the Study Instance UID its files came with (PreparedRecordChanged). A patient's new label is that of every study waiting under it, told by this one event. A patient whose archived studies were all deleted for good while others still wait under it waits again, which this tells too. |
+| `STUDY_FILLED` | 61 | [PreparedRecordChanged](#preparedrecordchanged) | The first files of a prepared study were archived: the catalog has it under the id it was prepared with (PreparedRecordChanged). |
+| `PREPARED_EXPIRED` | 62 | [PreparedRecordChanged](#preparedrecordchanged) | A prepared patient or study ended with no file archived for it (PreparedRecordChanged; cause says why). |
+| `PREPARED_REMOVED` | 63 | [PreparedRecordChanged](#preparedrecordchanged) | A waiting prepared patient or study was removed by a request (PreparedRecordChanged). |
+| `FILES_DROPPED` | 64 | [FilesDropped](#filesdropped) | Files were dropped as they arrived by a discard rule of their receiver (FilesDropped): one event for each rule of a batch. |
 
 ## Payloads
 
@@ -94,16 +101,17 @@ fields as the contract does; the JSON encoding of a webhook body writes them in 
 
 ### AssociationFailed
 
-Carried by `ASSOCIATION_FAILED`. AssociationFailed is a receiver turning callers away. Failures are grouped by receiver, failure and the caller's host address (without its port): the first failure of a group makes an event at once, and further ones in the minute after it are counted and make one event at the end of that minute. When more than 64 distinct hosts fail at one receiver within a minute, the failures of the hosts beyond those 64 are folded into one event at the end of the minute, with caller empty. So a caller trying again and again, or many callers at once, cannot flood the feed.
+Carried by `ASSOCIATION_FAILED`. AssociationFailed is a receiver turning callers away. Failures are grouped by receiver (or port, when set), failure and the caller's host address (without its port): the first failure of a group makes an event at once, and further ones in the minute after it are counted and make one event at the end of that minute. When more than 64 distinct hosts fail at one receiver within a minute, the failures of the hosts beyond those 64 are folded into one event at the end of the minute, with caller empty. So a caller trying again and again, or many callers at once, cannot flood the feed.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `receiver` | `string` | The receiver's name. |
+| `receiver` | `string` | The receiver's name. Empty when port is set. |
 | `caller` | `Caller` | Who called, as far as it is known: the host's address without its port, and the AE titles when they were read. Absent for the event that folds the failures of many hosts together. |
 | `failure` | `AssociationFailure` | Why the caller was turned away. |
 | `count` | `int64` | How many failures the event stands for: 1 for the first of a group, more for an event at the end of a minute. |
 | `hosts` | `int64` | How many distinct hosts the event stands for: 1, or more for the event that folds many hosts together. |
 | `sop_classes` | `repeated string` | The SOP classes the caller proposed, when none of its presentation contexts was acceptable: the first 16 that are written as UIDs. Empty for any other failure. |
+| `port` | `int32` | The port, when the caller was turned away at a port several receivers share and at none of them: it called an AE title none of them has, or its TLS handshake failed. 0 for a caller turned away at a receiver. |
 
 ### ReceptionStepReached
 
@@ -541,9 +549,10 @@ Carried by `STUDY_COMPLETED`. StudyCompleted is a study whose completed MPPS's e
 | `expected` | `int64` | How many instances the MPPS names (series, for one that names series alone). |
 | `archived` | `int64` | How many of them the catalog holds. |
 | `quarantined` | `repeated IngestQuarantine` | Those quarantined, by reason, each reason once. |
-| `missing` | `int64` | How many are neither: 0. |
+| `missing` | `int64` | How many are none of these: 0. |
 | `patient_id` | `string` | The stable ids of the patient and the study named, beside their labels: kept by every relabel and move, so a platform follows the data by them. Empty when the catalog held none when the event was written. |
 | `study_id` | `string` | The study's stable id. |
+| `dropped` | `int64` | How many of them a discard rule of the receiver dropped as they arrived: the archive does not hold them, and does not wait for them. |
 
 ### RetentionDue
 
@@ -676,3 +685,45 @@ Carried by `STUDY_LINK_EXPIRED`, `STUDY_LINK_MADE`, `STUDY_LINK_REVOKED`. StudyL
 | Field | Type | Meaning |
 |---|---|---|
 | `link_id` | `string` | The link's id. |
+
+### BackupEnded
+
+Carried by `BACKUP_ENDED`. BackupEnded is a backup into the installation's backup directory or bucket that ended: never the directory or the bucket, a file's name or a key.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `run` | `string` | The run's id (BackupService.ListBackupRuns). |
+| `state` | `BackupRunState` | How it ended: whole, failed or interrupted. |
+| `start_time` | `google.protobuf.Timestamp` | When it began. |
+| `end_time` | `google.protobuf.Timestamp` | When it ended. |
+| `size_bytes` | `int64` | The file's size in bytes, for a whole run; 0 otherwise. |
+| `reason` | `string` | Why the run is not whole; empty for one that is. |
+
+### PreparedRecordChanged
+
+Carried by `PREPARED_CHANGED`, `PREPARED_EXPIRED`, `PREPARED_REMOVED`, `STUDY_FILLED`, `STUDY_PREPARED`. PreparedRecordChanged is a prepared patient or study made, changed, filled, ended or removed, written with the change: its ids, labels and expiry, and never a Study Instance UID. The type of its event says which.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `patient_id` | `string` | The patient's stable id. |
+| `study_id` | `string` | The study's stable id; empty when it happened to a patient alone. It is the prepared study's, and the archived study's once it is filled. |
+| `patient_label` | `string` | The patient's label. |
+| `study_label` | `string` | The study's label; empty when it happened to a patient alone, or while the naming rule is to make it. |
+| `source` | `PreparedSource` | What prepared it. |
+| `uid_given` | `bool` | Whether a study's Study Instance UID was given. |
+| `expire_time` | `google.protobuf.Timestamp` | When it is, or was to be, removed if nothing arrived. |
+| `cause` | `PreparedCause` | Why it ended unfilled; unspecified unless the event is prepared_expired. |
+
+### FilesDropped
+
+Carried by `FILES_DROPPED`. FilesDropped is files a receiver's discard rule dropped as they arrived (RouteService), written with their count: the rule and how much, and nothing of a file. The files are not in the archive, and no list of their instances is kept.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `receiver` | `string` | The receiver they arrived at. |
+| `rule_set` | `int32` | The version of its rule set that dropped them. |
+| `rule` | `string` | The rule's name. |
+| `reason` | `string` | The rule's own reason, as whoever made it wrote it. |
+| `files` | `int64` | How many files. |
+| `bytes` | `int64` | Their size, in bytes. |
+| `studies` | `int64` | How many studies they are of. |

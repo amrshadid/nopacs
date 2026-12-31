@@ -90,6 +90,31 @@ class BackupServiceStub:
                 request_serializer=nopacs_dot_v1_dot_backup__pb2.ExportTenantRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_backup__pb2.ExportTenantResponse.FromString,
                 _registered_method=True)
+        self.ListBackupRuns = channel.unary_unary(
+                '/nopacs.v1.BackupService/ListBackupRuns',
+                request_serializer=nopacs_dot_v1_dot_backup__pb2.ListBackupRunsRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_backup__pb2.ListBackupRunsResponse.FromString,
+                _registered_method=True)
+        self.RunBackup = channel.unary_unary(
+                '/nopacs.v1.BackupService/RunBackup',
+                request_serializer=nopacs_dot_v1_dot_backup__pb2.RunBackupRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_backup__pb2.RunBackupResponse.FromString,
+                _registered_method=True)
+        self.GetBackupBucket = channel.unary_unary(
+                '/nopacs.v1.BackupService/GetBackupBucket',
+                request_serializer=nopacs_dot_v1_dot_backup__pb2.GetBackupBucketRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_backup__pb2.GetBackupBucketResponse.FromString,
+                _registered_method=True)
+        self.SetBackupBucket = channel.unary_unary(
+                '/nopacs.v1.BackupService/SetBackupBucket',
+                request_serializer=nopacs_dot_v1_dot_backup__pb2.SetBackupBucketRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_backup__pb2.SetBackupBucketResponse.FromString,
+                _registered_method=True)
+        self.DeleteBackupBucket = channel.unary_unary(
+                '/nopacs.v1.BackupService/DeleteBackupBucket',
+                request_serializer=nopacs_dot_v1_dot_backup__pb2.DeleteBackupBucketRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_backup__pb2.DeleteBackupBucketResponse.FromString,
+                _registered_method=True)
 
 
 class BackupServiceServicer:
@@ -223,6 +248,114 @@ class BackupServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ListBackupRuns(self, request, context):
+        """ListBackupRuns answers the backups the server made, or tried to make,
+        into its backup directory (the setting backup.directory) or its backup
+        bucket (SetBackupBucket), the one begun last first: those of the
+        schedule and those asked for by RunBackup. A backup streamed by
+        CreateBackup is not among them: it is in the client's file, and in the
+        installation's audit log.
+
+        Role: admin on the installation.
+        Audit: one entry in the installation's log.
+        Errors: unauthenticated, permission denied, invalid (also a page_token
+        made with another state filter), unavailable (the master database does
+        not answer).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def RunBackup(self, request, context):
+        """RunBackup begins a backup into the installation's backup directory or
+        backup bucket now, without waiting for the schedule, and answers once the
+        run is on record as running; the backup goes on whatever becomes of the call. Follow it
+        with ListBackupRuns, or by the event EVENT_TYPE_BACKUP_ENDED of the
+        installation's feed. It is written, read back, named and recorded as a
+        scheduled backup is, and the older ones past backup.keep are removed
+        once it is whole, each of the two kinds apart. It takes no time of the
+        schedule: the next scheduled backup is made at its time all the same,
+        and one that fails is not tried again. It needs backup.directory or a
+        backup bucket, and no backup.interval: it works while nothing is
+        scheduled.
+
+        Role: admin on the installation.
+        Audit: one entry in the installation's log when the run begins, naming
+        the run, its file and the tenants it holds, written with the run's
+        record; one by the server when it ends.
+        Errors: unauthenticated, permission denied, precondition (neither
+        backup.directory nor a backup bucket is set; it cannot be used; a backup
+        a stop left is not settled yet), resource exhausted (a backup or an
+        export is running on this server; the disk a backup is written on, the
+        directory's or for a bucket the server's data directory's, has not the
+        room), conflict (a backup was made in this same second; try again),
+        unavailable (a database, the directory or the bucket does not answer, or
+        the server is stopping or makes no backups).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetBackupBucket(self, request, context):
+        """GetBackupBucket answers the bucket the installation's backups go to,
+        without its secret, or no bucket when none is set.
+
+        Role: admin on the installation.
+        Audit: one entry in the installation's log.
+        Errors: unauthenticated, permission denied, unavailable (the master
+        database does not answer).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SetBackupBucket(self, request, context):
+        """SetBackupBucket sets the bucket of an S3 object store the installation's
+        backups go to, scheduled or asked for, in place of the one set before. An
+        installation has one place for its backups: a bucket or
+        backup.directory, never both. The backups are the same, with the same
+        names, record, checks and removal past backup.keep. Each is made and
+        proven in the server's data directory, uploaded under its final name in
+        one step, and read back whole from the bucket before it is recorded
+        whole. A backup made in the place of before stays there, and is not
+        counted nor removed any more.
+
+        With validate_only the server checks the bucket and tests it (write,
+        read, compare, remove an object of its own) and saves nothing.
+
+        The bucket and prefix must lie apart from every tenant's S3 storage;
+        CreateStorage and UpdateStorage refuse a place inside them from then on.
+        The same bucket reached by another endpoint name is not known to be the
+        same.
+
+        Role: admin on the installation.
+        Audit: one entry in the installation's log, with the endpoint, bucket and
+        prefix, never a credential.
+        Errors: unauthenticated, permission denied, invalid, precondition
+        (backup.directory is set; the endpoint is not in storage.s3-endpoints, or
+        its entry does not allow what is asked; a tenant's storage shares the
+        bucket and prefix; no secret is given and none is held for this endpoint
+        and access key id), unavailable (the master database does not answer; a
+        tenant is not ready, so whether its storages lie apart cannot be known).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DeleteBackupBucket(self, request, context):
+        """DeleteBackupBucket removes the bucket from the installation's
+        configuration, with its credentials. Nothing in the bucket is touched.
+
+        Role: admin on the installation.
+        Audit: one entry in the installation's log.
+        Errors: unauthenticated, permission denied, not found (none is set),
+        precondition (backup.interval schedules backups into it: set it to 0
+        first), unavailable (the master database does not answer).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_BackupServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -235,6 +368,31 @@ def add_BackupServiceServicer_to_server(servicer, server):
                     servicer.ExportTenant,
                     request_deserializer=nopacs_dot_v1_dot_backup__pb2.ExportTenantRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_backup__pb2.ExportTenantResponse.SerializeToString,
+            ),
+            'ListBackupRuns': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListBackupRuns,
+                    request_deserializer=nopacs_dot_v1_dot_backup__pb2.ListBackupRunsRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_backup__pb2.ListBackupRunsResponse.SerializeToString,
+            ),
+            'RunBackup': grpc.unary_unary_rpc_method_handler(
+                    servicer.RunBackup,
+                    request_deserializer=nopacs_dot_v1_dot_backup__pb2.RunBackupRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_backup__pb2.RunBackupResponse.SerializeToString,
+            ),
+            'GetBackupBucket': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetBackupBucket,
+                    request_deserializer=nopacs_dot_v1_dot_backup__pb2.GetBackupBucketRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_backup__pb2.GetBackupBucketResponse.SerializeToString,
+            ),
+            'SetBackupBucket': grpc.unary_unary_rpc_method_handler(
+                    servicer.SetBackupBucket,
+                    request_deserializer=nopacs_dot_v1_dot_backup__pb2.SetBackupBucketRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_backup__pb2.SetBackupBucketResponse.SerializeToString,
+            ),
+            'DeleteBackupBucket': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteBackupBucket,
+                    request_deserializer=nopacs_dot_v1_dot_backup__pb2.DeleteBackupBucketRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_backup__pb2.DeleteBackupBucketResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -337,6 +495,141 @@ class BackupService:
             '/nopacs.v1.BackupService/ExportTenant',
             nopacs_dot_v1_dot_backup__pb2.ExportTenantRequest.SerializeToString,
             nopacs_dot_v1_dot_backup__pb2.ExportTenantResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListBackupRuns(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.BackupService/ListBackupRuns',
+            nopacs_dot_v1_dot_backup__pb2.ListBackupRunsRequest.SerializeToString,
+            nopacs_dot_v1_dot_backup__pb2.ListBackupRunsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RunBackup(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.BackupService/RunBackup',
+            nopacs_dot_v1_dot_backup__pb2.RunBackupRequest.SerializeToString,
+            nopacs_dot_v1_dot_backup__pb2.RunBackupResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetBackupBucket(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.BackupService/GetBackupBucket',
+            nopacs_dot_v1_dot_backup__pb2.GetBackupBucketRequest.SerializeToString,
+            nopacs_dot_v1_dot_backup__pb2.GetBackupBucketResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SetBackupBucket(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.BackupService/SetBackupBucket',
+            nopacs_dot_v1_dot_backup__pb2.SetBackupBucketRequest.SerializeToString,
+            nopacs_dot_v1_dot_backup__pb2.SetBackupBucketResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DeleteBackupBucket(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.BackupService/DeleteBackupBucket',
+            nopacs_dot_v1_dot_backup__pb2.DeleteBackupBucketRequest.SerializeToString,
+            nopacs_dot_v1_dot_backup__pb2.DeleteBackupBucketResponse.FromString,
             options,
             channel_credentials,
             insecure,

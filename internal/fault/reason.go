@@ -34,6 +34,9 @@ const (
 	ReasonRelabeled = "RELABELED"
 	// ReasonMerged is a lookup by the id of a patient a merge absorbed.
 	ReasonMerged = "MERGED"
+	// ReasonPrepared is a lookup by the id of a patient or a study prepared
+	// before its files arrive, none of which is archived yet.
+	ReasonPrepared = "PREPARED"
 	// ReasonNotOnline is an object its storage holds in a tier it cannot
 	// read at once, with no copy in step online elsewhere.
 	ReasonNotOnline = "NOT_ONLINE"
@@ -81,6 +84,7 @@ var cases = [...]Case{
 	{ReasonNotDue, Precondition, nil},
 	{ReasonRelabeled, NotFound, []string{"correction", "to_label"}},
 	{ReasonMerged, NotFound, []string{"correction", "into_id"}},
+	{ReasonPrepared, NotFound, nil},
 	{ReasonNotOnline, Unavailable, []string{"recall_state"}},
 	{ReasonStorageSwitching, Unavailable, nil},
 	{ReasonCursorExpired, OutOfRange, nil},

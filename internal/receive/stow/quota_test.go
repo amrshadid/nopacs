@@ -100,3 +100,51 @@ func TestServeTellsAJoinRefusedOrUnavailable(t *testing.T) {
 		})
 	}
 }
+
+// droppingSink stands for a pipeline whose discard rules drop the files of
+// the instances it names and take the others.
+type droppingSink struct{ drops map[string]bool }
+
+// Accept implements receive.Sink.
+func (s droppingSink) Accept(_ context.Context, a receive.Arrival) receive.Outcome {
+	_, _ = io.Copy(io.Discard, a.Body)
+	if s.drops[a.SOPInstanceUID] {
+		return receive.Outcome{Status: receive.Dropped, Rule: "localizer"}
+	}
+	return receive.Outcome{Status: receive.Received}
+}
+
+// TestServeListsAPartARuleDropped guards what a STOW-RS client is told of a
+// part a discard rule dropped: it is never listed as stored; it is in the
+// Failed SOP Sequence (PS3.18 10.5.3) with the archive's own Failure Reason
+// D001H, which no refusal the client would send again has; the request is
+// answered 202 with another part stored and 409 with none; and the note of
+// it says dropped by a rule, not refused.
+func TestServeListsAPartARuleDropped(t *testing.T) {
+	localizer, image := corpus(t, "ct2n-6293.dcm"), corpus(t, "ct5n-2062.dcm")
+	_, dropped, _ := uidsOf(t, localizer)
+	r := newRig(t, 1<<20, 1<<24, func(cfg *Config) { cfg.Sink = droppingSink{drops: map[string]bool{dropped: true}} })
+	body, ct := multipartBody(t, dicomParts(localizer, image))
+	w, res := r.serve("", body, ct)
+	a := readAnswer(t, w.Body.Bytes())
+	if w.Code != http.StatusAccepted || res.Stored != 1 || len(a.stored) != 1 || len(a.failed) != 1 || a.failed[0].instance != dropped || a.failed[0].reason != 0xD001 {
+		t.Errorf("one dropped of two: %d %+v %+v", w.Code, res, a)
+	}
+	body, ct = multipartBody(t, dicomParts(localizer))
+	w, res = r.serve("", body, ct)
+	if a := readAnswer(t, w.Body.Bytes()); w.Code != http.StatusConflict || res.Stored != 0 || len(a.stored) != 0 || len(a.failed) != 1 || a.failed[0].reason != 0xD001 {
+		t.Errorf("the only part dropped: %d %+v %+v", w.Code, res, a)
+	}
+	for want, reasons := range map[string]map[uint16]int{
+		"2 dropped by a discard rule":                          {ReasonDiscarded: 2},
+		"2 dropped by a discard rule; 1 refused: 1 with A900H": {ReasonDiscarded: 2, ReasonDoesNotMatch: 1},
+	} {
+		tl := tally{unlisted: reasons}
+		for _, n := range reasons {
+			tl.refused += n
+		}
+		if got := refusalNote(tl); got != want {
+			t.Errorf("the note is %q, want %q", got, want)
+		}
+	}
+}

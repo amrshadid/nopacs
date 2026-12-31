@@ -31,6 +31,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/api/codes"
+	"github.com/amrshadid/nopacs/internal/backup"
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/correct"
@@ -313,21 +314,24 @@ type env struct {
 		sync.Mutex
 		hosts []string
 	}
-	t        testing.TB
-	dir      string
-	data     string
-	master   master.Store
-	keys     *secret.Keys
-	access   *access.Access
-	registry *registry.Registry
-	pg       *fakePostgres
-	log      *syncBuffer
-	url      string
-	client   *http.Client
-	seq      atomic.Int64
-	ticks    atomic.Int64
-	offset   atomic.Int64
-	requests atomic.Int64
+	// backupSlot is the server's one place for a backup or an export, which
+	// the backups the server makes by itself share.
+	backupSlot backup.Slot
+	t          testing.TB
+	dir        string
+	data       string
+	master     master.Store
+	keys       *secret.Keys
+	access     *access.Access
+	registry   *registry.Registry
+	pg         *fakePostgres
+	log        *syncBuffer
+	url        string
+	client     *http.Client
+	seq        atomic.Int64
+	ticks      atomic.Int64
+	offset     atomic.Int64
+	requests   atomic.Int64
 	// decide, when false, makes the stand-in skip putting the Decision in
 	// the context, as a server that forgot would.
 	decide atomic.Bool
@@ -488,7 +492,7 @@ func (e *env) serve() {
 	h, err := api.New(api.Config{ReadCounts: e.readCounts(), Access: e.access, Registry: e.registry, Master: e.faulty, NewID: e.newTenantID, Log: e.logger, Settings: e.known, Keys: e.keys, Now: e.now,
 		Incoming: e.parts, Headers: e.parts, HeldFiles: e.parts, Receivers: e.parts, Feeds: e.feeds, Installation: testInstallation,
 		Corrections: e.engines, ReplaceSources: testReplaceSources{e}, Handoffs: &e.handoffs, Switches: &e.switches, StorageReports: &e.reports,
-		Holds: e.holdWriter, Blocks: &e.blocks,
+		Holds: e.holdWriter, Blocks: &e.blocks, BackupSlot: &e.backupSlot,
 		SealPause: func(context.Context) (func(), error) {
 			e.sealPauses.Add(1)
 			return func() { e.sealPauses.Add(-1) }, nil
@@ -754,6 +758,8 @@ type clients struct {
 	nodes nopacsv1connect.NodeServiceClient
 	// worklist is WorklistService's client.
 	worklist nopacsv1connect.WorklistServiceClient
+	// prepared is PreparedService's client.
+	prepared nopacsv1connect.PreparedServiceClient
 	// topics is TopicService's client.
 	topics nopacsv1connect.TopicServiceClient
 	// rejections is RejectionService's client.
@@ -821,6 +827,7 @@ func (e *env) clientsAs(c caller, interceptors ...connect.ClientInterceptor) cli
 		webhooks:    nopacsv1connect.NewWebhookServiceClient(cl),
 		nodes:       nopacsv1connect.NewNodeServiceClient(cl),
 		worklist:    nopacsv1connect.NewWorklistServiceClient(cl),
+		prepared:    nopacsv1connect.NewPreparedServiceClient(cl),
 		topics:      nopacsv1connect.NewTopicServiceClient(cl),
 		rejections:  nopacsv1connect.NewRejectionServiceClient(cl),
 		downloads:   nopacsv1connect.NewDownloadServiceClient(cl),

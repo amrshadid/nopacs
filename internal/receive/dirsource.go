@@ -28,6 +28,8 @@ type DirSource struct {
 type DirReport struct {
 	// Received, Refused and Failed count the files by their outcome.
 	Received, Refused, Failed int
+	// Dropped counts files a discard rule of the receiver dropped.
+	Dropped int
 	// Skipped counts entries that are not regular files.
 	Skipped int
 }
@@ -85,6 +87,8 @@ func (d DirSource) Run(ctx context.Context, sink Sink) (DirReport, error) {
 		switch out.Status {
 		case Received:
 			rep.Received++
+		case Dropped:
+			rep.Dropped++
 		case Refused:
 			rep.Refused++
 		default:

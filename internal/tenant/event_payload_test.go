@@ -55,6 +55,35 @@ func TestReceptionStepEventNamesTheStepLeft(t *testing.T) {
 	}
 }
 
+// TestAFailureIsOfAReceiverOrOfAPort guards where a caller was turned away:
+// at a receiver, or at a port several receivers share and at none of them,
+// never both, neither, or a number that is no port.
+func TestAFailureIsOfAReceiverOrOfAPort(t *testing.T) {
+	for _, c := range []struct {
+		what string
+		p    AssociationFailed
+		ok   bool
+	}{
+		{"a receiver", AssociationFailed{Receiver: "a"}, true},
+		{"a port", AssociationFailed{Port: 11112}, true},
+		{"both", AssociationFailed{Receiver: "a", Port: 11112}, false},
+		{"neither", AssociationFailed{}, false},
+		{"no port", AssociationFailed{Port: 65536}, false},
+	} {
+		c.p.Failure, c.p.Count, c.p.Hosts = FailureCalledAETitleNotRecognized, 1, 1
+		e, err := NewEvent(&c.p, eventTime)
+		if (err == nil) != c.ok {
+			t.Errorf("a failure of %s: %v", c.what, err)
+		}
+		if err != nil {
+			continue
+		}
+		if p, ok := DecodeEvent(e.Type(), e.Payload()); !ok || p.(*AssociationFailed).Port != c.p.Port || p.(*AssociationFailed).Receiver != c.p.Receiver {
+			t.Errorf("a failure of %s is read back as %+v", c.what, p)
+		}
+	}
+}
+
 // TestHealthDetailIsAClosedList guards a receiver health's detail: one of
 // the server's phrases for the reason, or empty; any other text, a phrase
 // of another reason, or a detail on a receiver that is up is refused, so a

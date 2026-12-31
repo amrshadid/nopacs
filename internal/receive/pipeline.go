@@ -137,6 +137,8 @@ type Stats struct {
 	EarlyDuplicates atomic.Int64
 	// Refused counts files refused as a temporary failure.
 	Refused atomic.Int64
+	// Dropped counts files a discard rule dropped, by receiver.
+	Dropped ReceiverCounts
 	// StepsDone counts steps that completed; StepsFailed those that failed
 	// an attempt.
 	StepsDone, StepsFailed atomic.Int64

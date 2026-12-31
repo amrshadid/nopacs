@@ -54,6 +54,9 @@ func appendRestoreAudit(ctx context.Context, m master.Store, rep Report, now tim
 		e.Reason = "the installation's databases, restored by the site's own point-in-time recovery, reconciled with its storages"
 		pairs = []string{"keys_suspended", strconv.FormatInt(rep.KeysSuspended, 10)}
 	}
+	if was := rep.BackupsStopped.Interval; was != "" && was != scheduleWasOff {
+		pairs = append(pairs, "backup_interval_was", was)
+	}
 	var fenced, lost, links, objects, skipped []string
 	for _, t := range rep.Tenants {
 		if t.StudyLinksEnded > 0 || t.PackageLinksEnded > 0 {

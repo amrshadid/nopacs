@@ -371,7 +371,9 @@ The final state is:
 - **done**: every file found has an outcome and none was quarantined, lost, failed
   or discarded, or skipped as `unreadable`, `too_large`, `directory_too_wide`,
   `path_too_long`, `bad_name`, `bad_file_id` or `missing_file`. Files skipped by design (`not_part10`, `outside_layout`, `unmapped_study`,
-  `not_regular`) leave it done.
+  `not_regular`) leave it done, and so does `dropped_by_rule`: a
+  [discard rule](routing.md#drop-files-with-a-rule) of the receiver held for the file.
+  Such files are counted and not listed.
 - **partial**: otherwise.
 - **failed**: a unit's attempts ran out, or its root was unavailable. What it had
   handed in is still counted.

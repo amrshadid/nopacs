@@ -424,8 +424,8 @@ func TestRestoreOfATenantRemovedByAnEarlierVersion(t *testing.T) {
 	}
 	db := openSQLite(t, filepath.Join(f.data, "tenants", "lab2.db"))
 	// What every migration from 16 on added is taken away, so the file is
-	// one a version at schema 15 left: the record of the instances ever
-	// corrected, the time a transfer began to wait,
+	// one a version at schema 15 left: the prepared patients and studies, the
+	// record of the instances ever corrected, the time a transfer began to wait,
 	// the indexes of the rows archived as received, the columns of a
 	// rejection caller's certificate, the order of the traces' writes (the
 	// trigger first, which names its columns), the owner rows' previous and
@@ -433,7 +433,11 @@ func TestRestoreOfATenantRemovedByAnEarlierVersion(t *testing.T) {
 	// files joined to their archived study. A table left behind would meet
 	// its own migration again at the upgrade, which no real file of that
 	// version does.
-	for _, q := range []string{`DROP TABLE corrected_instances`, `ALTER TABLE transfer_jobs DROP COLUMN waiting_since`,
+	for _, q := range []string{`DROP TABLE discard_counts`, `DROP TABLE discard_places`, `DROP TABLE discard_traces`, `ALTER TABLE retrieve_studies DROP COLUMN dropped_before`, `ALTER TABLE retrieve_studies DROP COLUMN dropped`,
+		`DROP TABLE node_pulls`, `DROP TABLE prepared_studies`, `DROP TABLE prepared_patients`,
+		`DROP INDEX receptions_arriving_labels`, `DROP INDEX receptions_of_prepared_study`, `DROP INDEX receptions_of_prepared_patient`,
+		`ALTER TABLE receptions DROP COLUMN prepared_patient_id`, `ALTER TABLE receptions DROP COLUMN prepared_study_id`,
+		`DROP TABLE corrected_instances`, `ALTER TABLE transfer_jobs DROP COLUMN waiting_since`,
 		`ALTER TABLE receptions DROP COLUMN files_joined`, `ALTER TABLE receptions DROP COLUMN uids_kept`,
 		`DROP INDEX series_by_as_received`, `DROP INDEX studies_by_as_received`,
 		`ALTER TABLE received_files DROP COLUMN caller_certificate`,

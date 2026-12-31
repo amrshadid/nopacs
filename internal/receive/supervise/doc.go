@@ -49,10 +49,10 @@
 // shadow being built would miss. Drained tells the rebuild when the stop
 // is over.
 //
-// Callers turned away are grouped by receiver, failure and host (the
-// contract's AssociationFailed): the first of a group makes an event at
+// Callers turned away are grouped by receiver, or by port for one that is no
+// receiver's, failure and host (the contract's AssociationFailed): the first of a group makes an event at
 // once, the rest in the minute after are counted into one event at its end,
-// and hosts past 64 in a minute at one receiver fold into one event.
+// and hosts past 64 in a minute at one of them fold into one event.
 //
 // # What it must never do
 //

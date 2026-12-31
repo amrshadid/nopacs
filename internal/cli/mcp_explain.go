@@ -77,6 +77,7 @@ var mcpToolNotes = map[string]toolNote{
 	toolPackages:             {when: "to make a download package, a link a platform fetches instead of a copy here", command: "dataset package ...", first: "list_series", next: []string{"download_data"}},
 	toolDatasets:             {when: "to write down exactly which instances a set is, and to see later what became of each", command: "dataset snapshot ...", first: "search", next: []string{toolPackages}},
 	toolStudyLinks:           {when: "to open one study in a viewer outside the archive", command: "study link ...", first: "list_studies", next: []string{"study_completion"}},
+	toolPrepared:             {when: "to set a label and an id aside for a patient or a study whose files have not arrived", command: "prepared patient and prepared study ...", first: "list_tenants", next: []string{"study_completion"}},
 	toolSavedSearches:        {when: "to keep, list or remove a named search", command: "search save, search saved, search unsave", first: "search", next: []string{"search"}},
 	toolAddTopics:            {when: "to mark a row with topics so it can be found again", command: "topic add", first: "read_topics", next: []string{"read_topics"}},
 	toolRemoveTopics:         {when: "to take topics off a row", command: "topic remove", first: "read_topics", next: []string{"read_topics"}},

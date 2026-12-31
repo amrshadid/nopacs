@@ -187,10 +187,20 @@ func (f *labelFault) details() map[string]string {
 // gives, over the parts its import arrival keeps (tenant.ImportWork's
 // ArrivalParts); a file with none is named without them, and a part the
 // rule uses is then missing. c gives the rule's counters their numbers
-// (Pipeline.counters). A file's fault is a *labelFault; anything else (no
-// file readable, a hasher missing, a number not reserved) is an error of
-// the server.
-func (p *Pipeline) labelsOf(ctx context.Context, rule *naming.Rule, g seriesUID, c naming.Counters) (label.Path, *labelFault, error) {
+// (Pipeline.counters). A label under holds is the study's already, and is
+// not the rule's to make (naming.Rule.LabelsUnder). A file's fault is a
+// *labelFault; anything else (no file readable, a hasher missing, a number
+// not reserved) is an error of the server.
+func (p *Pipeline) labelsOf(ctx context.Context, rule *naming.Rule, g seriesUID, c naming.Counters, under label.Path) (label.Path, *labelFault, error) {
+	return p.labeledBy(ctx, rule, g, func(h naming.Attributes, parts map[string]string) (label.Path, error) {
+		return rule.LabelsUnder(under, h, parts, p.cfg.Hasher, c)
+	})
+}
+
+// labeledBy runs name over the file labelsOf reads, and sorts its error into
+// the file's fault or the server's.
+func (p *Pipeline) labeledBy(ctx context.Context, rule *naming.Rule, g seriesUID,
+	name func(h naming.Attributes, parts map[string]string) (label.Path, error)) (label.Path, *labelFault, error) {
 	var lastErr error
 	given := len(rule.GivenParts()) > 0
 	for _, f := range g.files {
@@ -205,7 +215,7 @@ func (p *Pipeline) labelsOf(ctx context.Context, rule *naming.Rule, g seriesUID,
 				return label.Path{}, nil, err
 			}
 		}
-		path, err := rule.LabelsCounted(h, parts, p.cfg.Hasher, c)
+		path, err := name(h, parts)
 		if err == nil {
 			return path, nil, nil
 		}

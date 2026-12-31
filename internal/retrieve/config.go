@@ -29,6 +29,9 @@ type Store interface {
 	// FindTransferred answers, for each UID the tenant holds as an instance,
 	// its checksum and labels; a UID it does not hold is absent.
 	FindTransferred(ctx context.Context, uids []string) (map[string]tenant.TransferFound, error)
+	// StudyDiscards answers what the receiver's discard rules dropped of a
+	// study.
+	StudyDiscards(ctx context.Context, receiver, studyUID string) ([]tenant.RouteHit, error)
 }
 
 // Config is what a Runner needs.

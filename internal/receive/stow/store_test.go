@@ -5,6 +5,7 @@ package stow
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -387,6 +388,73 @@ func TestServeRefusesAPartTheTenantHoldsOtherwise(t *testing.T) {
 	for _, told := range r.sink.told {
 		if !told.ReportConflict {
 			t.Error("a part was handed over without asking to be told of a conflict")
+		}
+	}
+}
+
+// TestServeRunsBeforeAheadOfTheFirstPart guards Request.Before: it runs once,
+// just before the first part the pipeline could keep, with no part handed over
+// yet, though parts refused come before it; and its error ends the request with
+// no part kept and nothing written, for the route to answer.
+func TestServeRunsBeforeAheadOfTheFirstPart(t *testing.T) {
+	r := newRig(t, 1<<20, 1<<24, nil)
+	parts := append(dicomParts([]byte("not a file"), corpus(t, "MR_small.dcm")), dicomParts(corpus(t, ctFiles[0]), corpus(t, ctFiles[1]))...)
+	body, contentType := multipartBody(t, parts)
+	refusal := errors.New("not under these labels")
+	runs := 0
+	w, res := r.serveBefore(ctStudy, body, contentType, func(context.Context) error { runs++; return refusal })
+	if w.Header().Get("Connection") != "close" {
+		t.Error("the connection of a request ended part way is kept, with a read deadline that has passed")
+	}
+	if !errors.Is(res.Err, refusal) || !res.Unanswered || res.Stored != 0 || runs != 1 || w.Body.Len() != 0 || len(r.sink.stored()) != 0 {
+		t.Errorf("a request Before refuses: %+v after %d runs, wrote %q, kept %d files", res, runs, w.Body, len(r.sink.stored()))
+	}
+	runs, kept := 0, -1
+	w, res = r.serveBefore(ctStudy, body, contentType, func(context.Context) error {
+		runs, kept = runs+1, len(r.sink.stored())
+		return nil
+	})
+	if w.Code != http.StatusAccepted || res.Stored != 2 || res.Refused != 2 || runs != 1 || kept != 0 {
+		t.Errorf("a request taken: %d %+v, Before ran %d times with %d files kept", w.Code, res, runs, kept)
+	}
+}
+
+// TestServeRunsNoBeforeForWhatIsNotKept guards that a request none of whose
+// parts could be kept never runs Request.Before, whose effect would outlive it:
+// a file of another study, no part, a body that is not multipart or ends inside
+// its first part, a file past the receiver's largest, a request past its bound
+// and one of another media type.
+func TestServeRunsNoBeforeForWhatIsNotKept(t *testing.T) {
+	file := corpus(t, ctFiles[0])
+	one, contentType := multipartBody(t, dicomParts(file))
+	two, twoType := multipartBody(t, dicomParts(file, corpus(t, ctFiles[1])))
+	other, otherType := multipartBody(t, dicomParts(corpus(t, "MR_small.dcm")))
+	empty, emptyType := multipartBody(t, nil)
+	for _, c := range []struct {
+		what                string
+		maxFile, maxRequest int64
+		body                []byte
+		contentType         string
+		status              int
+	}{
+		{"a file of another study", 1 << 20, 1 << 24, other, otherType, http.StatusConflict},
+		{"no part", 1 << 20, 1 << 24, empty, emptyType, http.StatusBadRequest},
+		{"a body that is not multipart", 1 << 20, 1 << 24, []byte("nothing of the kind"), contentType, http.StatusBadRequest},
+		{"a body cut inside its first part", 1 << 20, 1 << 24, one[:len(one)/2], contentType, http.StatusBadRequest},
+		{"a file past the largest", 1024, 1 << 24, one, contentType, http.StatusConflict},
+		{"a request past its bound", 1 << 20, int64(len(two)) - 1, two, twoType, http.StatusRequestEntityTooLarge},
+		{"another media type", 1 << 20, 1 << 24, one, "application/dicom", http.StatusUnsupportedMediaType},
+	} {
+		r := newRig(t, c.maxFile, c.maxRequest, nil)
+		runs := 0
+		w, res := r.serveBefore(ctStudy, c.body, c.contentType, func(context.Context) error { runs++; return nil })
+		if w.Code != c.status || res.Stored != 0 || runs != 0 {
+			t.Errorf("%s: %d %+v, want %d, and Before ran %d times", c.what, w.Code, res, c.status, runs)
+		}
+		// Nothing was read of a request refused by its length: the answer
+		// speaks of no instances kept.
+		if c.status == http.StatusRequestEntityTooLarge && (res.Reason != phraseTooLong || w.Body.String() != phraseTooLong+"\n") {
+			t.Errorf("%s: answered %q", c.what, w.Body)
 		}
 	}
 }

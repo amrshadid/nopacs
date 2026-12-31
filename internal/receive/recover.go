@@ -39,6 +39,9 @@ type RecoverReport struct {
 	// let go, taken in again: the rows of files whose senders were
 	// answered, lost with a database put back to an earlier time.
 	TakenIn int
+	// Dropped counts landed files whose drop by a discard rule was recorded
+	// and whose bytes were still there, removed.
+	Dropped int
 	// Missing counts files the database says are in the incoming area,
 	// owed to a step or a person, and that are not there: each is a fault,
 	// logged with its reception or record, never dropped silently.
@@ -142,6 +145,8 @@ type owed struct {
 //   - a recorded file with no row of an import receiver, one of whose
 //     import jobs has not ended, is kept as it is: the job hands it in
 //     again with its path, which this copy lost (importWillHandIn);
+//   - a landed file with no row whose drop by a discard rule is recorded is
+//     removed, never judged again (discard.go);
 //   - a landed file with no row that a release into no reception waits for
 //     (tenant.JudgeIncoming), whichever receiver it came to and whichever
 //     step held it, is checked again as a release of that record, by the
@@ -311,8 +316,8 @@ func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 		p.log.Error("a file the database keeps in the incoming area is not there",
 			"reception", o.receptionID, "record", o.recordID)
 	}
-	always := func(tenant.IncomingVerdict) bool { return true }
-	if err := p.eachJudgedPlace(ctx, recheck, always, func(e incoming.Entry, v tenant.IncomingVerdict, r readAtStart) error {
+	judged := func(v tenant.IncomingVerdict) bool { return !v.Dropped }
+	if err := p.eachJudgedPlace(ctx, recheck, judged, func(e incoming.Entry, v tenant.IncomingVerdict, r readAtStart) error {
 		return p.recheckLanded(ctx, e, v, r, &rep)
 	}); err != nil {
 		return rep, err
@@ -335,6 +340,9 @@ func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 		if err := p.holdUnfinished(ctx, moved, &rep, true); err != nil {
 			return rep, err
 		}
+	}
+	if err := p.forgetDropped(ctx); err != nil {
+		return rep, err
 	}
 	return rep, p.dropLeftoverMarks(marks)
 }
@@ -360,6 +368,12 @@ func (p *Pipeline) dropLeftoverMarks(marks []incoming.Entry) error {
 // arrived or as the release v found it waits for, or lets it go for its job
 // to hand in again (Recover). r is the file read through SHA-256.
 func (p *Pipeline) recheckLanded(ctx context.Context, e incoming.Entry, v tenant.IncomingVerdict, r readAtStart, rep *RecoverReport) error {
+	if v.Dropped {
+		// Its drop was recorded, and its removal did not happen or was
+		// undone: it is not judged again, which would count it twice.
+		rep.Dropped++
+		return p.area.Remove(e.Path)
+	}
 	rep.Rechecked++
 	from, via := releaseOf(e, v)
 	f, err := r.file, r.err
@@ -397,7 +411,7 @@ func (p *Pipeline) recheckLanded(ctx context.Context, e incoming.Entry, v tenant
 		rep.ImportLetGo++
 		return p.area.Remove(e.Path)
 	}
-	p.intakeNow(ctx, landed{file: f, receiver: via, releasedFrom: from})
+	p.intakeNow(ctx, landed{file: f, receiver: via, releasedFrom: from, found: true})
 	return nil
 }
 
@@ -462,7 +476,7 @@ func (p *Pipeline) landedFile(e incoming.Entry) (incoming.File, error) {
 // intakeNow checks a landed file and writes its row before it returns, for
 // Recover, which runs before the batcher.
 func (p *Pipeline) intakeNow(ctx context.Context, l landed) {
-	d, err := p.check(ctx, l)
+	d, err := p.decide(ctx, &l)
 	if err != nil {
 		p.log.Warn("a landed file found at start could not be checked yet; it is kept and checked again", "reason", safe(err))
 		p.batch.later(l)

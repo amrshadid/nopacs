@@ -119,7 +119,8 @@ service NodeService {
   // every rule CreateNode applies, and answers it with CreateNode's
   // warnings. A change of a DICOMweb node's URL or authentication names its
   // credential too, so a credential is never sent where it was not given
-  // for. A retrieve running keeps the node as it read it at its start.
+  // for. A retrieve running keeps the node as it read it at its start, but
+  // for when and how fast studies are pulled in, read again before each.
   //
   // Role: admin on the tenant.
   // Audit: one entry in the tenant's log, with the node's name as its
@@ -251,17 +252,35 @@ service NodeService {
   // that ends the job, a cancel included; a retrieve job is therefore
   // never retried (JobService.RetryJob refuses it): a new one asks again.
   //
+  // The request may say the patient and study label of any of its studies
+  // (labels), for a receiver whose accept_given_labels is on. Each is kept as
+  // a prepared study (PreparedService) made with the job, found by a keyed
+  // digest of the study's UID; no list of originals and labels is kept. All of
+  // them are taken, or none is and no job is made. The labels a study already
+  // has, prepared or archived, are taken again and change nothing but a waiting
+  // one's expiry, to the later; others are refused, since a pull relabels
+  // nothing. A prepared study outlasts its expiry while the job waits, for a
+  // pull window, a rate or another try. That of a
+  // study that does not arrive, because the node lacks it or the job failed or
+  // was canceled, waits until it expires (prepared.expire) or is removed.
+  //
   // Role: operator on the tenant.
   // Audit: one entry in the tenant's log, with the job's id as its object
-  // and the node, the count of studies, verify_instances and the reason in
-  // details; never a UID.
+  // and the node, the count of studies, how many were given labels when any
+  // was, verify_instances and the reason in details; never a UID or a label.
+  // One more for each prepared study the labels made or changed, with its id
+  // as its object.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant; also a masked
   // key, since the selection is made of original identifiers), invalid
   // (neither or both of study_instance_uids and condition, a UID that is not
-  // one, more than 1000 studies, a missing or too long reason, a condition
-  // Query refuses), not found (the tenant has no node with that name), failed
-  // precondition (the node's receiver is gone, disabled or of the wrong type;
+  // one, more than 1000 studies or 200 labels, a missing or too long reason, a
+  // condition Query refuses, labels that are not valid, given twice or for a study not
+  // asked for), not found (the tenant has no node with that name), conflict
+  // (labels another study has, or for a study that has others), failed
+  // precondition (the node's receiver is gone, disabled or of the wrong type,
+  // or takes no given labels; labels the tenant has no room for, or that a
+  // delete still names;
   // the query matched no study; the node refused the query; a tenant moved or
   // fenced, with ErrorInfo reason TENANT_MOVED or TENANT_FENCED),
   // precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given
@@ -342,6 +361,79 @@ message Node {
   // allow_identified needs: admin on the installation, or the local
   // operator, never a masked key (permission denied).
   bool allow_identified = 10;
+
+  // When studies may be pulled in from the node, at most 32 windows; none
+  // is any time. Outside every window a study not yet begun waits, its
+  // job's reason "waiting for its window" and RetrieveJob.waits_until the
+  // time the next one opens: no attempt is counted, and one in progress when
+  // a window ends is finished. A change acts on the studies that wait.
+  // EchoNode, Query and Retrieve itself are answered at any time.
+  repeated PullWindow pull_windows = 12;
+
+  // The time zone pull_windows are read in, a name of the IANA database such
+  // as "Europe/Paris"; empty is the server's own zone. "Local" is refused.
+  string pull_time_zone = 13;
+
+  // The most bytes per second read from a DICOMweb node by WADO-RS, over
+  // every retrieve of the node together, as an average over a few seconds:
+  // from 65536 (64 KiB/s) to 2^40. Zero for no bound. Refused for a DIMSE
+  // node, whose files the archive does not pace: it takes
+  // max_studies_per_hour.
+  int64 max_bytes_per_second = 14;
+
+  // The most studies begun from a DIMSE node, by C-MOVE or C-GET, in any
+  // hour, over every retrieve of the node together and across a restart of
+  // the server: 1 to 10000. Zero for no bound. A study past it waits as one
+  // outside its window does, its job's reason "waiting for its node's
+  // studies an hour". Refused for a DICOMweb node, which takes
+  // max_bytes_per_second.
+  int32 max_studies_per_hour = 15;
+}
+
+// Weekday is a day of the week.
+enum Weekday {
+  // Never answered; refused in a request.
+  WEEKDAY_UNSPECIFIED = 0;
+
+  // Monday.
+  WEEKDAY_MONDAY = 1;
+
+  // Tuesday.
+  WEEKDAY_TUESDAY = 2;
+
+  // Wednesday.
+  WEEKDAY_WEDNESDAY = 3;
+
+  // Thursday.
+  WEEKDAY_THURSDAY = 4;
+
+  // Friday.
+  WEEKDAY_FRIDAY = 5;
+
+  // Saturday.
+  WEEKDAY_SATURDAY = 6;
+
+  // Sunday.
+  WEEKDAY_SUNDAY = 7;
+}
+
+// PullWindow is a span of time, on days of the week, in which studies may
+// be pulled in from a node (Node.pull_windows), in the node's
+// pull_time_zone. A time that a daylight saving change skips is as much
+// later as the clocks moved, and one it repeats is the first of the two
+// (RFC 5545 3.3.5).
+message PullWindow {
+  // The days it starts on, 1 to 7 of them, each once.
+  repeated Weekday days = 1;
+
+  // The time of day it opens, "HH:MM" from "00:00" to "23:59". Required.
+  string start = 2;
+
+  // The time of day it closes, "HH:MM" from "00:00" to "24:00", the end of
+  // the day. Required. One before start is the next day's, so 19:00 to
+  // 06:00 on Friday closes on Saturday morning; one equal to start is
+  // refused, since the window would never open.
+  string end = 3;
 }
 
 // DimseNode is a DICOM peer asked by C-FIND, C-MOVE and C-GET.
@@ -574,8 +666,10 @@ message UpdateNodeRequest {
   // "dimse.model", "dimse.method", "dimse.store_ae_title", "dicomweb.url",
   // "dicomweb.authentication", "dicomweb.username",
   // "dicomweb.header_name", "dicomweb.credential", "dicomweb.tls",
-  // "allow_identified". Required,
-  // not empty; each once.
+  // "allow_identified", "pull_windows", "pull_time_zone",
+  // "max_bytes_per_second", "max_studies_per_hour". Required, not empty;
+  // each once. pull_windows is replaced whole, and named with no window
+  // removes them all; a field not named stays as stored.
   google.protobuf.FieldMask update_mask = 3;
 
   // Check the change and try the node as it would leave it, and save
@@ -765,6 +859,29 @@ message RetrieveRequest {
   // IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
   // answered what the first made.
   string idempotency_key = 7;
+
+  // The labels studies of the request are archived under, at most one entry
+  // for each study asked for and at most 200 in all, so more are split over
+  // several retrieves; the naming rule labels the others. A refusal names an
+  // entry by its place, from 0 ("labels[2]"), never by its values.
+  repeated StudyLabels labels = 8;
+}
+
+// StudyLabels are the labels one study is archived under.
+message StudyLabels {
+  // The study, by its Study Instance UID as the node holds it: one of
+  // study_instance_uids, or one the condition matches. Required.
+  string study_instance_uid = 1 [debug_redact = true];
+
+  // Its patient's label, as CreatePreparedStudyRequest.patient_label. It is
+  // archived and shown as it is, so never a value the patient could be known
+  // by. Required.
+  string patient_label = 2;
+
+  // Its own label; empty for the receiver's naming rule to make it when the
+  // files arrive, but for a study that has one already, prepared or archived,
+  // which keeps it.
+  string study_label = 3;
 }
 
 // RetrieveResponse answers the job made.
@@ -774,4 +891,7 @@ message RetrieveResponse {
 
   // The studies it pulls in.
   int64 studies = 2;
+
+  // How many of them the request gave labels.
+  int64 labeled = 3;
 }

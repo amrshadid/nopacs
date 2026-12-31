@@ -81,6 +81,9 @@ type dimseConfig struct {
 	// off and for refuse, so every row written before them reads as before.
 	JoinArchived bool   `json:"join_archived,omitempty"`
 	JoinUnknown  string `json:"join_unknown,omitempty"`
+	// AcceptGivenLabels is absent when off, so every row written before it
+	// reads as off.
+	AcceptGivenLabels bool `json:"accept_given_labels,omitempty"`
 }
 
 // qrConfig is a DIMSE receiver's Query/Retrieve block
@@ -163,10 +166,18 @@ func importReceiverOf(c *importConfig) tenant.ImportReceiver {
 // keeps it, and as a receiver's config column copies the version it runs.
 type ruleSetConfig struct {
 	Version             int32               `json:"version"`
+	Discard             []discardRuleConfig `json:"discard,omitempty"`
 	Archive             []archiveRuleConfig `json:"archive,omitempty"`
 	QuarantineUnmatched bool                `json:"quarantine_unmatched,omitempty"`
 	Forward             []forwardRuleConfig `json:"forward,omitempty"`
 	Comment             string              `json:"comment,omitempty"`
+}
+
+// discardRuleConfig is one discard rule of a rule set.
+type discardRuleConfig struct {
+	Name   string `json:"name"`
+	When   string `json:"when"`
+	Reason string `json:"reason"`
 }
 
 // archiveRuleConfig is one archive rule of a rule set.
@@ -197,6 +208,9 @@ func ruleSetConfigOf(rs tenant.RuleSet) *ruleSetConfig {
 		return nil
 	}
 	c := &ruleSetConfig{Version: rs.Version, QuarantineUnmatched: rs.QuarantineUnmatched, Comment: rs.Comment}
+	for _, d := range rs.Discard {
+		c.Discard = append(c.Discard, discardRuleConfig(d))
+	}
 	for _, a := range rs.Archive {
 		ac := archiveRuleConfig{Name: a.Name, When: a.When, Storage: a.Storage, Profile: ProfileRefText(a.Profile), Deface: string(a.Deface),
 			DefaceByInstallation: a.DefaceByInstallation}
@@ -220,6 +234,9 @@ func ruleSetOf(receiver string, c *ruleSetConfig) (tenant.RuleSet, error) {
 		return tenant.RuleSet{}, nil
 	}
 	out := tenant.RuleSet{Receiver: receiver, Version: c.Version, QuarantineUnmatched: c.QuarantineUnmatched, Comment: c.Comment}
+	for _, d := range c.Discard {
+		out.Discard = append(out.Discard, tenant.DiscardRule(d))
+	}
 	for _, a := range c.Archive {
 		p, err := ReadProfileRef(a.Profile)
 		if err != nil {
@@ -499,7 +516,7 @@ func ReceiverConfigText(r tenant.Receiver) (config, namingText string, err error
 		RuleSet: ruleSetConfigOf(r.Routing), Namespace: r.Namespace, QueryRetrieve: qrConfigOf(r.DIMSE.QueryRetrieve),
 		Commitment: commitmentConfigOf(r.DIMSE.Commitment), Worklist: worklistConfigOf(r.DIMSE.Worklist),
 		Rejections: rejectionConfigOf(r), Deface: string(r.Deface), DefaceByInstallation: r.DefaceByInstallation,
-		JoinArchived: r.JoinArchived, JoinUnknown: string(r.JoinUnknown)}
+		JoinArchived: r.JoinArchived, JoinUnknown: string(r.JoinUnknown), AcceptGivenLabels: r.AcceptGivenLabels}
 	for _, cr := range r.DIMSE.Callers {
 		c.Callers = append(c.Callers, callerRuleConfig(cr))
 	}
@@ -555,6 +572,7 @@ func ReadReceiverConfig(r *tenant.Receiver, config, namingText string) error {
 	setRejections(r, c.Rejections)
 	r.Deface, r.DefaceByInstallation = tenant.DefaceMode(c.Deface), c.DefaceByInstallation
 	r.JoinArchived, r.JoinUnknown = c.JoinArchived, tenant.JoinUnknownMode(c.JoinUnknown)
+	r.AcceptGivenLabels = c.AcceptGivenLabels
 	r.Import = tenant.ImportReceiver{}
 	if c.Import != nil {
 		r.Import = importReceiverOf(c.Import)

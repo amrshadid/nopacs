@@ -86,8 +86,13 @@ var surfaces = map[string]surface{
 	"AuditSealService.ExportAudit":          {Command: "audit export", Screen: "audit/export"},
 	"AuditSealService.GetAuditPublicKey":    {Command: "audit public-key", Screen: "audit/keys"},
 	// BackupService.
-	"BackupService.CreateBackup": {Command: "backup create", Screen: "backup"},
-	"BackupService.ExportTenant": {Command: "tenant export", Screen: "tenant/export", Reason: "the program explains the hand-off and shows the command but does not run it: the transfer key is answered once and kept by nobody, and the command writes it to a file of its own that travels apart from the export"},
+	"BackupService.CreateBackup":       {Command: "backup create", Screen: "backup"},
+	"BackupService.ExportTenant":       {Command: "tenant export", Screen: "tenant/export", Reason: "the program explains the hand-off and shows the command but does not run it: the transfer key is answered once and kept by nobody, and the command writes it to a file of its own that travels apart from the export"},
+	"BackupService.ListBackupRuns":     {Command: "backup runs", Screen: "backup/runs"},
+	"BackupService.GetBackupBucket":    {Command: "backup bucket show", Screen: "backup/bucket"},
+	"BackupService.SetBackupBucket":    {Command: "backup bucket set", Screen: "backup/bucket/set"},
+	"BackupService.DeleteBackupBucket": {Command: "backup bucket delete", Screen: "backup/bucket/remove"},
+	"BackupService.RunBackup":          {Command: "backup run", Screen: "backup/run"},
 	// CatalogService.
 	"CatalogService.ListPatients":     {Command: "catalog patients", Screen: "tenant/catalog", MCPTool: "list_patients"},
 	"CatalogService.GetPatient":       {Command: "patient show", Screen: "tenant/hold/place"},
@@ -302,6 +307,17 @@ var surfaces = map[string]surface{
 	"WebhookService.SkipWebhookEvent":      {Command: "webhook skip", Screen: "tenant/webhook/skip"},
 	"WebhookService.TestWebhook":           {Command: "webhook test", Screen: "tenant/webhook/test"},
 	"WebhookService.ListWebhookDeliveries": {Command: "webhook deliveries", Screen: "tenant/webhook/deliveries"},
+	// PreparedService.
+	"PreparedService.CreatePreparedPatient": {Command: "prepared patient create", Screen: "tenant/prepared/patient/add", MCPTool: "manage_prepared"},
+	"PreparedService.CreatePreparedStudy":   {Command: "prepared study create", Screen: "tenant/prepared/add", MCPTool: "manage_prepared"},
+	"PreparedService.GetPreparedPatient":    {Command: "prepared patient show", Screen: "tenant/prepared/patient", MCPTool: "manage_prepared"},
+	"PreparedService.GetPreparedStudy":      {Command: "prepared study show", Screen: "tenant/prepared/study", MCPTool: "manage_prepared"},
+	"PreparedService.ListPreparedPatients":  {Command: "prepared patient list", Screen: "tenant/prepared/patients", MCPTool: "manage_prepared"},
+	"PreparedService.ListPreparedStudies":   {Command: "prepared study list", Screen: "tenant/prepared", MCPTool: "manage_prepared"},
+	"PreparedService.UpdatePreparedPatient": {Command: "prepared patient update", Screen: "tenant/prepared/patient/change", MCPTool: "manage_prepared"},
+	"PreparedService.UpdatePreparedStudy":   {Command: "prepared study update", Screen: "tenant/prepared/change", MCPTool: "manage_prepared"},
+	"PreparedService.RemovePreparedPatient": {Command: "prepared patient remove", Screen: "tenant/prepared/patient/remove", MCPTool: "manage_prepared"},
+	"PreparedService.RemovePreparedStudy":   {Command: "prepared study remove", Screen: "tenant/prepared/remove", MCPTool: "manage_prepared"},
 	// WorklistService.
 	"WorklistService.CreateStep": {Command: "worklist create", Screen: "tenant/worklist/add"},
 	"WorklistService.UpdateStep": {Command: "worklist update", Screen: "tenant/worklist/add"},

@@ -64,6 +64,9 @@ func parseMessages(text string, out map[string]*protoMessage) {
 			if m := messageStart.FindStringSubmatch(line); m != nil {
 				cur = &protoMessage{comment: strings.Join(comment, " ")}
 				out[m[1]] = cur
+				if strings.HasSuffix(trim, "}") {
+					cur = nil // Empty, and ended on its own line.
+				}
 			}
 			if strings.HasPrefix(trim, "//") {
 				comment = append(comment, strings.TrimSpace(strings.TrimPrefix(trim, "//")))

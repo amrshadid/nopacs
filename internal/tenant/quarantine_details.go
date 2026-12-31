@@ -39,7 +39,7 @@ func LabelFaultWord(f naming.Fault) (string, bool) {
 
 // The fault words a quarantine record's details carry under "fault", the API
 // contract's, each listed with the reasons that use it (the label conflict
-// faults are in catalog.go).
+// faults are in catalog.go, those of prepared records in prepared_arrival.go).
 const (
 	// FaultMissing, FaultEmpty and FaultBadUID: an attribute absent, empty,
 	// or not a UID (QuarantineBadUID, QuarantineBadLabel).
@@ -85,11 +85,12 @@ var reasonDetails = map[QuarantineReason]map[string]func(string) bool{
 		"label":     oneOf("patient", "study", "series"),
 		"attribute": func(v string) bool { return v == "" || isAttribute(v) },
 		"fault": oneOf(FaultMissing, FaultEmpty, FaultTooLong, FaultBadCharacter, FaultBadUID, FaultNoMatch, FaultBadLabel,
-			FaultNotADate),
+			FaultNotADate, FaultGivenLabelsNotAccepted),
 	},
 	QuarantineLabelConflict: {
-		"label":      oneOf("patient", "study", "series", "instance"),
-		"fault":      oneOf(FaultHeldByAnotherStudy, FaultTwoPatientsForOneStudy, FaultHeldByAnotherSeries, FaultCaseCollision, FaultHeldByCorrection),
+		"label": oneOf("patient", "study", "series", "instance"),
+		"fault": oneOf(FaultHeldByAnotherStudy, FaultTwoPatientsForOneStudy, FaultHeldByAnotherSeries, FaultCaseCollision, FaultHeldByCorrection,
+			FaultTwoPreparedStudies, FaultHeldByPrepared, FaultPatientRelabeled, FaultPatientDeidentified),
 		"correction": func(v string) bool { return ValidateCorrectionID(v) == nil },
 	},
 	QuarantineDifferentFile:     {},

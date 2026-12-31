@@ -266,37 +266,24 @@ func (p *Pipeline) joinStudy(ctx context.Context, studyUID string, id naming.Pat
 	return p.openKept(ctx, studyUID, tenant.StudyIdentityJoined, kept)
 }
 
-// keepStudySeal keeps id as the identity the study of archived UID
-// studyUID was named by, once its files are committed, unless one is
-// kept: so a later reception's file of the study that lacks or adds the
-// issuer can be given it. It never fails the archive the files are already
-// committed by: a seal not kept is logged, and the study's later files are
-// judged without it, holding what nothing proves.
-func (p *Pipeline) keepStudySeal(ctx context.Context, studyUID string, id naming.PatientIdentity) {
-	si, ok := p.store.(tenant.StudyIdentities)
-	if !ok || id.PatientID == "" {
-		return
-	}
-	if _, found, err := si.StudyIdentity(ctx, studyUID, tenant.StudyIdentityNamed); err != nil || found {
-		if err != nil {
-			p.log.Warn("a study's identity could not be read to keep it", "reason", safe(err))
+// sealFor returns id sealed as the identity the study of archived UID studyUID
+// was named by, for the commit of its files to keep, or nil when one is kept:
+// so a later reception's file of the study that lacks or adds the issuer can
+// be given it. An identity too long to seal is not kept, and the study's later
+// files are judged without it, holding what nothing proves.
+func (p *Pipeline) sealFor(ctx context.Context, studyUID string, id naming.PatientIdentity) ([]byte, error) {
+	if si, ok := p.store.(tenant.StudyIdentities); ok {
+		if _, found, err := si.StudyIdentity(ctx, studyUID, tenant.StudyIdentityNamed); err != nil || found {
+			return nil, err
 		}
-		return
 	}
 	keys, err := p.deidKeys(ctx)
 	if err != nil {
-		p.log.Warn("a study's identity could not be sealed", "reason", safe(err))
-		return
+		return nil, err
 	}
 	sealed, err := sealStudyIdentity(keys, studyUID, tenant.StudyIdentityNamed, id)
 	if errors.Is(err, errStudySealLong) {
-		return
+		return nil, nil
 	}
-	if err != nil {
-		p.log.Warn("a study's identity could not be sealed", "reason", safe(err))
-		return
-	}
-	if _, err := si.KeepStudyIdentity(ctx, studyUID, tenant.StudyIdentityNamed, sealed, p.now()); err != nil {
-		p.log.Warn("a study's identity could not be kept", "reason", safe(err))
-	}
+	return sealed, err
 }

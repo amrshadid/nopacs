@@ -185,7 +185,12 @@ type RouteServiceClient interface {
 	// de-identified, so a comparison on an attribute its profile removes or
 	// replaces is unknown, and so is a rule it decides. The values the
 	// comparison saw are left out unless show_values is set, which the audit
-	// entry records.
+	// entry records. It answers for the rules alone: a file they route may still
+	// be held for its labels, a prepared study's among them, or by its
+	// de-identification.
+	//
+	// A file a discard rule drops is explained by the discard rules alone: no
+	// other rule would see it.
 	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log, with the receiver as its object,
@@ -211,6 +216,11 @@ type RouteServiceClient interface {
 	// replaces is unknown, and a study whose result depends on one is
 	// counted as unknown, never as matching or not. Nothing changes.
 	//
+	// For a version with discard rules every instance of those studies is
+	// judged by itself, from the metadata files read whole: how many each rule
+	// would have dropped, and for how many that cannot be known. The archive
+	// and forward rules are then tried over the instances left.
+	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log, with the receiver as its object,
 	// and the version and the number of studies in details.
@@ -223,15 +233,18 @@ type RouteServiceClient interface {
 	DryRunRoutes(context.Context, *v1.DryRunRoutesRequest) (*v1.DryRunRoutesResponse, error)
 	// GetRouteHits answers how many receptions each rule of a receiver
 	// routed, from the record each reception keeps of its rule set version
-	// and the rules that chose for it: of one version, or of every version.
+	// and the rules that chose for it, and how many files each discard rule
+	// dropped: of one version, or of every version. With a study's labels it
+	// answers what the discard rules dropped of that study alone, so where a
+	// missing image of it went can be told.
 	//
 	// Role: reader on the tenant.
 	// Audit: one entry in the tenant's log, with the receiver as its object.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
-	// not found (a tenant that does not exist, for a caller who may list every
-	// tenant), unavailable (the tenant's database does not answer, or the
-	// tenant is not ready).
+	// not found (the tenant holds no such study; a tenant that does not exist,
+	// for a caller who may list every tenant), unavailable (the tenant's
+	// database does not answer, or the tenant is not ready).
 	GetRouteHits(context.Context, *v1.GetRouteHitsRequest) (*v1.GetRouteHitsResponse, error)
 }
 
@@ -322,7 +335,12 @@ type RouteServiceHandler interface {
 	// de-identified, so a comparison on an attribute its profile removes or
 	// replaces is unknown, and so is a rule it decides. The values the
 	// comparison saw are left out unless show_values is set, which the audit
-	// entry records.
+	// entry records. It answers for the rules alone: a file they route may still
+	// be held for its labels, a prepared study's among them, or by its
+	// de-identification.
+	//
+	// A file a discard rule drops is explained by the discard rules alone: no
+	// other rule would see it.
 	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log, with the receiver as its object,
@@ -348,6 +366,11 @@ type RouteServiceHandler interface {
 	// replaces is unknown, and a study whose result depends on one is
 	// counted as unknown, never as matching or not. Nothing changes.
 	//
+	// For a version with discard rules every instance of those studies is
+	// judged by itself, from the metadata files read whole: how many each rule
+	// would have dropped, and for how many that cannot be known. The archive
+	// and forward rules are then tried over the instances left.
+	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log, with the receiver as its object,
 	// and the version and the number of studies in details.
@@ -360,15 +383,18 @@ type RouteServiceHandler interface {
 	DryRunRoutes(context.Context, *v1.DryRunRoutesRequest) (*v1.DryRunRoutesResponse, error)
 	// GetRouteHits answers how many receptions each rule of a receiver
 	// routed, from the record each reception keeps of its rule set version
-	// and the rules that chose for it: of one version, or of every version.
+	// and the rules that chose for it, and how many files each discard rule
+	// dropped: of one version, or of every version. With a study's labels it
+	// answers what the discard rules dropped of that study alone, so where a
+	// missing image of it went can be told.
 	//
 	// Role: reader on the tenant.
 	// Audit: one entry in the tenant's log, with the receiver as its object.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
-	// not found (a tenant that does not exist, for a caller who may list every
-	// tenant), unavailable (the tenant's database does not answer, or the
-	// tenant is not ready).
+	// not found (the tenant holds no such study; a tenant that does not exist,
+	// for a caller who may list every tenant), unavailable (the tenant's
+	// database does not answer, or the tenant is not ready).
 	GetRouteHits(context.Context, *v1.GetRouteHitsRequest) (*v1.GetRouteHitsResponse, error)
 }
 

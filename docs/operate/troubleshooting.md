@@ -96,11 +96,22 @@ and `nopacs receiver show <tenant> <name>`.
 - **Health is down with a port reason.** The port is used by another program, or not
   allotted: `the port 11112 is not among the ports the installation allotted to this
   tenant` is answered when the receiver is made. Set `receiver.ports` on the tenant.
+  Receivers that share the port are all down with it.
+- **A receiver is refused beside another on its port.** The answer names the other
+  receiver and what they do not agree on: the AE title must differ, and the bind
+  address and TLS files of enabled receivers must be the same
+  ([several receivers on one port](../use/receiving.md#several-receivers-on-one-port)).
 - **The sender is rejected.** A receiver admits only the callers it lists, by
   Calling AE title, by address range, or both. The tenant's events say why
   (`nopacs tenant watch <tenant> --type association-failed`): caller not allowed, called AE
   title not recognized, no acceptable presentation context, nearly full, or the
-  incoming limit. A sender told "rejected, no reason given" is listed but asked only
+  incoming limit. On a port that receivers share, an event with a port and no receiver
+  is a caller of an AE title none of them has, or a failed TLS handshake; "called AE
+  title not recognized" is also what a sender is told when it calls a receiver of the
+  port that does not list it and another one does. `receiver unavailable` is a
+  caller of a receiver that is enabled and not listening on its shared port: it is
+  starting again, or its health says why it cannot start; the sender is told to try
+  again. A sender told "rejected, no reason given" is listed but asked only
   for SOP classes the receiver does not take, or does not let that caller use.
   The server's log line `receiver: a caller was turned away` names the classes it
   proposed (`sop_classes`).
@@ -118,6 +129,15 @@ and `nopacs receiver show <tenant> <name>`.
   list <tenant>` shows its step. A file the pipeline cannot take is in
   **quarantine** with its reason: `nopacs quarantine list <tenant>`, then `show
   --header`, `release` or `reject`.
+- **Some images of a study are missing: where is my localizer?** A discard rule of
+  the receiver may have dropped them as they arrived; the sender was told success.
+  `nopacs route hits <tenant> <receiver>` counts what each rule dropped, with
+  `--study PATIENT/STUDY` of one study, and `nopacs route get <tenant> <receiver>` shows
+  the rules and why they were made. The files are not in the archive: activate a
+  version without the rule, then have the sender send them again
+  ([Drop files with a rule](../use/routing.md#drop-files-with-a-rule)). When no rule
+  dropped any, `nopacs route explain <tenant> <receiver> --file F` says what the rules
+  make of a file you have.
 - **A reception failed.** `nopacs reception show` names the step; once the cause is
   mended, `nopacs reception retry`.
 

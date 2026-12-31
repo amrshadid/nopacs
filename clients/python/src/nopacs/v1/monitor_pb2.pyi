@@ -4,9 +4,11 @@ from google.protobuf import duration_pb2 as _duration_pb2
 from google.protobuf import timestamp_pb2 as _timestamp_pb2
 from nopacs.v1 import access_pb2 as _access_pb2
 from nopacs.v1 import audit_seal_pb2 as _audit_seal_pb2
+from nopacs.v1 import backup_pb2 as _backup_pb2
 from nopacs.v1 import correction_pb2 as _correction_pb2
 from nopacs.v1 import download_pb2 as _download_pb2
 from nopacs.v1 import job_pb2 as _job_pb2
+from nopacs.v1 import prepared_pb2 as _prepared_pb2
 from nopacs.v1 import quarantine_pb2 as _quarantine_pb2
 from nopacs.v1 import reception_pb2 as _reception_pb2
 from nopacs.v1 import receiver_pb2 as _receiver_pb2
@@ -97,6 +99,13 @@ class EventType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     EVENT_TYPE_STUDY_LINK_MADE: _ClassVar[EventType]
     EVENT_TYPE_STUDY_LINK_REVOKED: _ClassVar[EventType]
     EVENT_TYPE_STUDY_LINK_EXPIRED: _ClassVar[EventType]
+    EVENT_TYPE_BACKUP_ENDED: _ClassVar[EventType]
+    EVENT_TYPE_STUDY_PREPARED: _ClassVar[EventType]
+    EVENT_TYPE_PREPARED_CHANGED: _ClassVar[EventType]
+    EVENT_TYPE_STUDY_FILLED: _ClassVar[EventType]
+    EVENT_TYPE_PREPARED_EXPIRED: _ClassVar[EventType]
+    EVENT_TYPE_PREPARED_REMOVED: _ClassVar[EventType]
+    EVENT_TYPE_FILES_DROPPED: _ClassVar[EventType]
 
 class WorklistOperation(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -166,6 +175,7 @@ class AssociationFailure(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     ASSOCIATION_FAILURE_PROTOCOL_ERROR: _ClassVar[AssociationFailure]
     ASSOCIATION_FAILURE_INCOMING_LIMIT: _ClassVar[AssociationFailure]
     ASSOCIATION_FAILURE_STORAGE_SWITCHING: _ClassVar[AssociationFailure]
+    ASSOCIATION_FAILURE_RECEIVER_UNAVAILABLE: _ClassVar[AssociationFailure]
 
 class StorageSpaceState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -214,6 +224,7 @@ class ConfigKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CONFIG_KIND_PROFILE: _ClassVar[ConfigKind]
     CONFIG_KIND_PIXEL_TEMPLATE: _ClassVar[ConfigKind]
     CONFIG_KIND_SETTING: _ClassVar[ConfigKind]
+    CONFIG_KIND_BACKUP_BUCKET: _ClassVar[ConfigKind]
 
 class ConfigChange(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -303,6 +314,13 @@ EVENT_TYPE_DOWNLOAD_GONE: EventType
 EVENT_TYPE_STUDY_LINK_MADE: EventType
 EVENT_TYPE_STUDY_LINK_REVOKED: EventType
 EVENT_TYPE_STUDY_LINK_EXPIRED: EventType
+EVENT_TYPE_BACKUP_ENDED: EventType
+EVENT_TYPE_STUDY_PREPARED: EventType
+EVENT_TYPE_PREPARED_CHANGED: EventType
+EVENT_TYPE_STUDY_FILLED: EventType
+EVENT_TYPE_PREPARED_EXPIRED: EventType
+EVENT_TYPE_PREPARED_REMOVED: EventType
+EVENT_TYPE_FILES_DROPPED: EventType
 WORKLIST_OPERATION_UNSPECIFIED: WorklistOperation
 WORKLIST_OPERATION_ASSOCIATE: WorklistOperation
 WORKLIST_OPERATION_FIND: WorklistOperation
@@ -348,6 +366,7 @@ ASSOCIATION_FAILURE_TLS_FAILED: AssociationFailure
 ASSOCIATION_FAILURE_PROTOCOL_ERROR: AssociationFailure
 ASSOCIATION_FAILURE_INCOMING_LIMIT: AssociationFailure
 ASSOCIATION_FAILURE_STORAGE_SWITCHING: AssociationFailure
+ASSOCIATION_FAILURE_RECEIVER_UNAVAILABLE: AssociationFailure
 STORAGE_SPACE_STATE_UNSPECIFIED: StorageSpaceState
 STORAGE_SPACE_STATE_NEARLY_FULL: StorageSpaceState
 STORAGE_SPACE_STATE_RECOVERED: StorageSpaceState
@@ -381,6 +400,7 @@ CONFIG_KIND_RETENTION_RULE: ConfigKind
 CONFIG_KIND_PROFILE: ConfigKind
 CONFIG_KIND_PIXEL_TEMPLATE: ConfigKind
 CONFIG_KIND_SETTING: ConfigKind
+CONFIG_KIND_BACKUP_BUCKET: ConfigKind
 CONFIG_CHANGE_UNSPECIFIED: ConfigChange
 CONFIG_CHANGE_CREATED: ConfigChange
 CONFIG_CHANGE_UPDATED: ConfigChange
@@ -653,20 +673,22 @@ class GetStatusResponse(_message.Message):
     def __init__(self, tenants: _Optional[_Iterable[_Union[TenantStatus, _Mapping]]] = ..., next_page_token: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., expiring_keys: _Optional[_Iterable[_Union[_access_pb2.Key, _Mapping]]] = ..., installation_audit_seal: _Optional[_Union[_audit_seal_pb2.AuditSealStatus, _Mapping]] = ...) -> None: ...
 
 class AssociationFailed(_message.Message):
-    __slots__ = ("receiver", "caller", "failure", "count", "hosts", "sop_classes")
+    __slots__ = ("receiver", "caller", "failure", "count", "hosts", "sop_classes", "port")
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     CALLER_FIELD_NUMBER: _ClassVar[int]
     FAILURE_FIELD_NUMBER: _ClassVar[int]
     COUNT_FIELD_NUMBER: _ClassVar[int]
     HOSTS_FIELD_NUMBER: _ClassVar[int]
     SOP_CLASSES_FIELD_NUMBER: _ClassVar[int]
+    PORT_FIELD_NUMBER: _ClassVar[int]
     receiver: str
     caller: _quarantine_pb2.Caller
     failure: AssociationFailure
     count: int
     hosts: int
     sop_classes: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, receiver: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., failure: _Optional[_Union[AssociationFailure, str]] = ..., count: _Optional[int] = ..., hosts: _Optional[int] = ..., sop_classes: _Optional[_Iterable[str]] = ...) -> None: ...
+    port: int
+    def __init__(self, receiver: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., failure: _Optional[_Union[AssociationFailure, str]] = ..., count: _Optional[int] = ..., hosts: _Optional[int] = ..., sop_classes: _Optional[_Iterable[str]] = ..., port: _Optional[int] = ...) -> None: ...
 
 class ReceptionStepReached(_message.Message):
     __slots__ = ("reception", "receiver", "arrival", "step", "previous_step", "counts", "patient_label", "study_label", "retry_of", "patient_id", "study_id", "series_defaced")
@@ -952,6 +974,24 @@ class RetentionClock(_message.Message):
     last_pass_time: _timestamp_pb2.Timestamp
     def __init__(self, paused: _Optional[bool] = ..., clock_step: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., last_pass_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
+class FilesDropped(_message.Message):
+    __slots__ = ("receiver", "rule_set", "rule", "reason", "files", "bytes", "studies")
+    RECEIVER_FIELD_NUMBER: _ClassVar[int]
+    RULE_SET_FIELD_NUMBER: _ClassVar[int]
+    RULE_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    FILES_FIELD_NUMBER: _ClassVar[int]
+    BYTES_FIELD_NUMBER: _ClassVar[int]
+    STUDIES_FIELD_NUMBER: _ClassVar[int]
+    receiver: str
+    rule_set: int
+    rule: str
+    reason: str
+    files: int
+    bytes: int
+    studies: int
+    def __init__(self, receiver: _Optional[str] = ..., rule_set: _Optional[int] = ..., rule: _Optional[str] = ..., reason: _Optional[str] = ..., files: _Optional[int] = ..., bytes: _Optional[int] = ..., studies: _Optional[int] = ...) -> None: ...
+
 class RetentionDue(_message.Message):
     __slots__ = ("patient_label", "study_label", "rule", "patient_id", "study_id")
     PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
@@ -1115,7 +1155,7 @@ class CatalogRebuilt(_message.Message):
     def __init__(self, job: _Optional[str] = ..., instances: _Optional[int] = ..., new_history: _Optional[bool] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class Event(_message.Message):
-    __slots__ = ("cursor", "time", "tenant", "type", "association_failed", "reception_step", "file_quarantined", "quarantine_decided", "receiver_health", "storage_space", "frames_added", "job_step", "job_progress", "sender_health", "scrub_finding", "catalog_changed", "catalog_rebuilt", "replica_behind", "storage_switched", "hold_changed", "retention_clock", "quarantine_aging", "sender_allow_identified", "quota", "study_moved", "patient_merged", "study_settled", "webhook_health", "qr_refused", "commitment_requested", "commitment_answered", "commitment_refused", "worklist_step_created", "worklist_step_updated", "worklist_step_canceled", "worklist_step_removed", "worklist_refused", "mpps_in_progress", "mpps_completed", "mpps_discontinued", "study_completed", "retention_due", "key_changed", "grant_changed", "tenant_changed", "config_changed", "mpps_expired", "reception_progress", "topics_changed", "rejection_received", "rejection_applied", "rejection_ignored", "rejection_withdrawn", "rejection_expired", "download_ready", "download_expired", "download_revoked", "download_gone", "study_link_made", "study_link_revoked", "study_link_expired")
+    __slots__ = ("cursor", "time", "tenant", "type", "association_failed", "reception_step", "file_quarantined", "quarantine_decided", "receiver_health", "storage_space", "frames_added", "job_step", "job_progress", "sender_health", "scrub_finding", "catalog_changed", "catalog_rebuilt", "replica_behind", "storage_switched", "hold_changed", "retention_clock", "quarantine_aging", "sender_allow_identified", "quota", "study_moved", "patient_merged", "study_settled", "webhook_health", "qr_refused", "commitment_requested", "commitment_answered", "commitment_refused", "worklist_step_created", "worklist_step_updated", "worklist_step_canceled", "worklist_step_removed", "worklist_refused", "mpps_in_progress", "mpps_completed", "mpps_discontinued", "study_completed", "retention_due", "key_changed", "grant_changed", "tenant_changed", "config_changed", "mpps_expired", "reception_progress", "topics_changed", "rejection_received", "rejection_applied", "rejection_ignored", "rejection_withdrawn", "rejection_expired", "download_ready", "download_expired", "download_revoked", "download_gone", "study_link_made", "study_link_revoked", "study_link_expired", "backup_ended", "study_prepared", "prepared_changed", "study_filled", "prepared_expired", "prepared_removed", "files_dropped")
     CURSOR_FIELD_NUMBER: _ClassVar[int]
     TIME_FIELD_NUMBER: _ClassVar[int]
     TENANT_FIELD_NUMBER: _ClassVar[int]
@@ -1177,6 +1217,13 @@ class Event(_message.Message):
     STUDY_LINK_MADE_FIELD_NUMBER: _ClassVar[int]
     STUDY_LINK_REVOKED_FIELD_NUMBER: _ClassVar[int]
     STUDY_LINK_EXPIRED_FIELD_NUMBER: _ClassVar[int]
+    BACKUP_ENDED_FIELD_NUMBER: _ClassVar[int]
+    STUDY_PREPARED_FIELD_NUMBER: _ClassVar[int]
+    PREPARED_CHANGED_FIELD_NUMBER: _ClassVar[int]
+    STUDY_FILLED_FIELD_NUMBER: _ClassVar[int]
+    PREPARED_EXPIRED_FIELD_NUMBER: _ClassVar[int]
+    PREPARED_REMOVED_FIELD_NUMBER: _ClassVar[int]
+    FILES_DROPPED_FIELD_NUMBER: _ClassVar[int]
     cursor: str
     time: _timestamp_pb2.Timestamp
     tenant: str
@@ -1238,7 +1285,14 @@ class Event(_message.Message):
     study_link_made: _study_link_pb2.StudyLinkChanged
     study_link_revoked: _study_link_pb2.StudyLinkChanged
     study_link_expired: _study_link_pb2.StudyLinkChanged
-    def __init__(self, cursor: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., tenant: _Optional[str] = ..., type: _Optional[_Union[EventType, str]] = ..., association_failed: _Optional[_Union[AssociationFailed, _Mapping]] = ..., reception_step: _Optional[_Union[ReceptionStepReached, _Mapping]] = ..., file_quarantined: _Optional[_Union[FileQuarantined, _Mapping]] = ..., quarantine_decided: _Optional[_Union[QuarantineDecided, _Mapping]] = ..., receiver_health: _Optional[_Union[ReceiverHealthChanged, _Mapping]] = ..., storage_space: _Optional[_Union[StorageSpaceChanged, _Mapping]] = ..., frames_added: _Optional[_Union[FramesAdded, _Mapping]] = ..., job_step: _Optional[_Union[JobStepReached, _Mapping]] = ..., job_progress: _Optional[_Union[JobProgressed, _Mapping]] = ..., sender_health: _Optional[_Union[SenderHealthChanged, _Mapping]] = ..., scrub_finding: _Optional[_Union[ScrubFindingChanged, _Mapping]] = ..., catalog_changed: _Optional[_Union[CatalogChanged, _Mapping]] = ..., catalog_rebuilt: _Optional[_Union[CatalogRebuilt, _Mapping]] = ..., replica_behind: _Optional[_Union[ReplicaBehind, _Mapping]] = ..., storage_switched: _Optional[_Union[StorageSwitched, _Mapping]] = ..., hold_changed: _Optional[_Union[HoldChanged, _Mapping]] = ..., retention_clock: _Optional[_Union[RetentionClock, _Mapping]] = ..., quarantine_aging: _Optional[_Union[QuarantineAging, _Mapping]] = ..., sender_allow_identified: _Optional[_Union[SenderAllowIdentifiedChanged, _Mapping]] = ..., quota: _Optional[_Union[QuotaChanged, _Mapping]] = ..., study_moved: _Optional[_Union[StudyMoved, _Mapping]] = ..., patient_merged: _Optional[_Union[PatientMerged, _Mapping]] = ..., study_settled: _Optional[_Union[StudySettled, _Mapping]] = ..., webhook_health: _Optional[_Union[WebhookHealthChanged, _Mapping]] = ..., qr_refused: _Optional[_Union[QrRefused, _Mapping]] = ..., commitment_requested: _Optional[_Union[CommitmentRequested, _Mapping]] = ..., commitment_answered: _Optional[_Union[CommitmentAnswered, _Mapping]] = ..., commitment_refused: _Optional[_Union[CommitmentRefused, _Mapping]] = ..., worklist_step_created: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_updated: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_canceled: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_removed: _Optional[_Union[WorklistStepRemoved, _Mapping]] = ..., worklist_refused: _Optional[_Union[WorklistRefused, _Mapping]] = ..., mpps_in_progress: _Optional[_Union[MppsChanged, _Mapping]] = ..., mpps_completed: _Optional[_Union[MppsChanged, _Mapping]] = ..., mpps_discontinued: _Optional[_Union[MppsChanged, _Mapping]] = ..., study_completed: _Optional[_Union[StudyCompleted, _Mapping]] = ..., retention_due: _Optional[_Union[RetentionDue, _Mapping]] = ..., key_changed: _Optional[_Union[KeyChanged, _Mapping]] = ..., grant_changed: _Optional[_Union[GrantChanged, _Mapping]] = ..., tenant_changed: _Optional[_Union[TenantChanged, _Mapping]] = ..., config_changed: _Optional[_Union[ConfigChanged, _Mapping]] = ..., mpps_expired: _Optional[_Union[MppsChanged, _Mapping]] = ..., reception_progress: _Optional[_Union[ReceptionProgressed, _Mapping]] = ..., topics_changed: _Optional[_Union[TopicsChanged, _Mapping]] = ..., rejection_received: _Optional[_Union[_rejection_pb2.RejectionChanged, _Mapping]] = ..., rejection_applied: _Optional[_Union[_rejection_pb2.RejectionChanged, _Mapping]] = ..., rejection_ignored: _Optional[_Union[_rejection_pb2.RejectionChanged, _Mapping]] = ..., rejection_withdrawn: _Optional[_Union[_rejection_pb2.RejectionChanged, _Mapping]] = ..., rejection_expired: _Optional[_Union[_rejection_pb2.RejectionChanged, _Mapping]] = ..., download_ready: _Optional[_Union[_download_pb2.DownloadChanged, _Mapping]] = ..., download_expired: _Optional[_Union[_download_pb2.DownloadChanged, _Mapping]] = ..., download_revoked: _Optional[_Union[_download_pb2.DownloadChanged, _Mapping]] = ..., download_gone: _Optional[_Union[_download_pb2.DownloadChanged, _Mapping]] = ..., study_link_made: _Optional[_Union[_study_link_pb2.StudyLinkChanged, _Mapping]] = ..., study_link_revoked: _Optional[_Union[_study_link_pb2.StudyLinkChanged, _Mapping]] = ..., study_link_expired: _Optional[_Union[_study_link_pb2.StudyLinkChanged, _Mapping]] = ...) -> None: ...
+    backup_ended: BackupEnded
+    study_prepared: _prepared_pb2.PreparedRecordChanged
+    prepared_changed: _prepared_pb2.PreparedRecordChanged
+    study_filled: _prepared_pb2.PreparedRecordChanged
+    prepared_expired: _prepared_pb2.PreparedRecordChanged
+    prepared_removed: _prepared_pb2.PreparedRecordChanged
+    files_dropped: FilesDropped
+    def __init__(self, cursor: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., tenant: _Optional[str] = ..., type: _Optional[_Union[EventType, str]] = ..., association_failed: _Optional[_Union[AssociationFailed, _Mapping]] = ..., reception_step: _Optional[_Union[ReceptionStepReached, _Mapping]] = ..., file_quarantined: _Optional[_Union[FileQuarantined, _Mapping]] = ..., quarantine_decided: _Optional[_Union[QuarantineDecided, _Mapping]] = ..., receiver_health: _Optional[_Union[ReceiverHealthChanged, _Mapping]] = ..., storage_space: _Optional[_Union[StorageSpaceChanged, _Mapping]] = ..., frames_added: _Optional[_Union[FramesAdded, _Mapping]] = ..., job_step: _Optional[_Union[JobStepReached, _Mapping]] = ..., job_progress: _Optional[_Union[JobProgressed, _Mapping]] = ..., sender_health: _Optional[_Union[SenderHealthChanged, _Mapping]] = ..., scrub_finding: _Optional[_Union[ScrubFindingChanged, _Mapping]] = ..., catalog_changed: _Optional[_Union[CatalogChanged, _Mapping]] = ..., catalog_rebuilt: _Optional[_Union[CatalogRebuilt, _Mapping]] = ..., replica_behind: _Optional[_Union[ReplicaBehind, _Mapping]] = ..., storage_switched: _Optional[_Union[StorageSwitched, _Mapping]] = ..., hold_changed: _Optional[_Union[HoldChanged, _Mapping]] = ..., retention_clock: _Optional[_Union[RetentionClock, _Mapping]] = ..., quarantine_aging: _Optional[_Union[QuarantineAging, _Mapping]] = ..., sender_allow_identified: _Optional[_Union[SenderAllowIdentifiedChanged, _Mapping]] = ..., quota: _Optional[_Union[QuotaChanged, _Mapping]] = ..., study_moved: _Optional[_Union[StudyMoved, _Mapping]] = ..., patient_merged: _Optional[_Union[PatientMerged, _Mapping]] = ..., study_settled: _Optional[_Union[StudySettled, _Mapping]] = ..., webhook_health: _Optional[_Union[WebhookHealthChanged, _Mapping]] = ..., qr_refused: _Optional[_Union[QrRefused, _Mapping]] = ..., commitment_requested: _Optional[_Union[CommitmentRequested, _Mapping]] = ..., commitment_answered: _Optional[_Union[CommitmentAnswered, _Mapping]] = ..., commitment_refused: _Optional[_Union[CommitmentRefused, _Mapping]] = ..., worklist_step_created: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_updated: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_canceled: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_removed: _Optional[_Union[WorklistStepRemoved, _Mapping]] = ..., worklist_refused: _Optional[_Union[WorklistRefused, _Mapping]] = ..., mpps_in_progress: _Optional[_Union[MppsChanged, _Mapping]] = ..., mpps_completed: _Optional[_Union[MppsChanged, _Mapping]] = ..., mpps_discontinued: _Optional[_Union[MppsChanged, _Mapping]] = ..., study_completed: _Optional[_Union[StudyCompleted, _Mapping]] = ..., retention_due: _Optional[_Union[RetentionDue, _Mapping]] = ..., key_changed: _Optional[_Union[KeyChanged, _Mapping]] = ..., grant_changed: _Optional[_Union[GrantChanged, _Mapping]] = ..., tenant_changed: _Optional[_Union[TenantChanged, _Mapping]] = ..., config_changed: _Optional[_Union[ConfigChanged, _Mapping]] = ..., mpps_expired: _Optional[_Union[MppsChanged, _Mapping]] = ..., reception_progress: _Optional[_Union[ReceptionProgressed, _Mapping]] = ..., topics_changed: _Optional[_Union[TopicsChanged, _Mapping]] = ..., rejection_received: _Optional[_Union[_rejection_pb2.RejectionChanged, _Mapping]] = ..., rejection_applied: _Optional[_Union[_rejection_pb2.RejectionChanged, _Mapping]] = ..., rejection_ignored: _Optional[_Union[_rejection_pb2.RejectionChanged, _Mapping]] = ..., rejection_withdrawn: _Optional[_Union[_rejection_pb2.RejectionChanged, _Mapping]] = ..., rejection_expired: _Optional[_Union[_rejection_pb2.RejectionChanged, _Mapping]] = ..., download_ready: _Optional[_Union[_download_pb2.DownloadChanged, _Mapping]] = ..., download_expired: _Optional[_Union[_download_pb2.DownloadChanged, _Mapping]] = ..., download_revoked: _Optional[_Union[_download_pb2.DownloadChanged, _Mapping]] = ..., download_gone: _Optional[_Union[_download_pb2.DownloadChanged, _Mapping]] = ..., study_link_made: _Optional[_Union[_study_link_pb2.StudyLinkChanged, _Mapping]] = ..., study_link_revoked: _Optional[_Union[_study_link_pb2.StudyLinkChanged, _Mapping]] = ..., study_link_expired: _Optional[_Union[_study_link_pb2.StudyLinkChanged, _Mapping]] = ..., backup_ended: _Optional[_Union[BackupEnded, _Mapping]] = ..., study_prepared: _Optional[_Union[_prepared_pb2.PreparedRecordChanged, _Mapping]] = ..., prepared_changed: _Optional[_Union[_prepared_pb2.PreparedRecordChanged, _Mapping]] = ..., study_filled: _Optional[_Union[_prepared_pb2.PreparedRecordChanged, _Mapping]] = ..., prepared_expired: _Optional[_Union[_prepared_pb2.PreparedRecordChanged, _Mapping]] = ..., prepared_removed: _Optional[_Union[_prepared_pb2.PreparedRecordChanged, _Mapping]] = ..., files_dropped: _Optional[_Union[FilesDropped, _Mapping]] = ...) -> None: ...
 
 class KeyChanged(_message.Message):
     __slots__ = ("key", "change", "successor", "until", "actor_key", "audit_entry", "tenant", "role", "masked")
@@ -1299,6 +1353,22 @@ class TenantChanged(_message.Message):
     actor_key: str
     audit_entry: str
     def __init__(self, tenant: _Optional[str] = ..., tenant_id: _Optional[str] = ..., change: _Optional[_Union[TenantChange, str]] = ..., state: _Optional[_Union[_tenant_pb2.TenantState, str]] = ..., previous_state: _Optional[_Union[_tenant_pb2.TenantState, str]] = ..., actor_key: _Optional[str] = ..., audit_entry: _Optional[str] = ...) -> None: ...
+
+class BackupEnded(_message.Message):
+    __slots__ = ("run", "state", "start_time", "end_time", "size_bytes", "reason")
+    RUN_FIELD_NUMBER: _ClassVar[int]
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    START_TIME_FIELD_NUMBER: _ClassVar[int]
+    END_TIME_FIELD_NUMBER: _ClassVar[int]
+    SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    run: str
+    state: _backup_pb2.BackupRunState
+    start_time: _timestamp_pb2.Timestamp
+    end_time: _timestamp_pb2.Timestamp
+    size_bytes: int
+    reason: str
+    def __init__(self, run: _Optional[str] = ..., state: _Optional[_Union[_backup_pb2.BackupRunState, str]] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., size_bytes: _Optional[int] = ..., reason: _Optional[str] = ...) -> None: ...
 
 class ConfigChanged(_message.Message):
     __slots__ = ("kind", "name", "change", "fields", "actor_key", "audit_entry")
@@ -1457,7 +1527,7 @@ class MppsChanged(_message.Message):
     def __init__(self, receiver: _Optional[str] = ..., mpps: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., modality: _Optional[str] = ..., step: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., instances: _Optional[int] = ..., series: _Optional[int] = ..., reason_code: _Optional[str] = ..., incorrect_worklist_entry: _Optional[bool] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ...) -> None: ...
 
 class StudyCompleted(_message.Message):
-    __slots__ = ("receiver", "mpps", "patient_label", "study_label", "expected", "archived", "quarantined", "missing", "patient_id", "study_id")
+    __slots__ = ("receiver", "mpps", "patient_label", "study_label", "expected", "archived", "quarantined", "missing", "patient_id", "study_id", "dropped")
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     MPPS_FIELD_NUMBER: _ClassVar[int]
     PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
@@ -1468,6 +1538,7 @@ class StudyCompleted(_message.Message):
     MISSING_FIELD_NUMBER: _ClassVar[int]
     PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
     STUDY_ID_FIELD_NUMBER: _ClassVar[int]
+    DROPPED_FIELD_NUMBER: _ClassVar[int]
     receiver: str
     mpps: str
     patient_label: str
@@ -1478,7 +1549,8 @@ class StudyCompleted(_message.Message):
     missing: int
     patient_id: str
     study_id: str
-    def __init__(self, receiver: _Optional[str] = ..., mpps: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., expected: _Optional[int] = ..., archived: _Optional[int] = ..., quarantined: _Optional[_Iterable[_Union[_reception_pb2.IngestQuarantine, _Mapping]]] = ..., missing: _Optional[int] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ...) -> None: ...
+    dropped: int
+    def __init__(self, receiver: _Optional[str] = ..., mpps: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., expected: _Optional[int] = ..., archived: _Optional[int] = ..., quarantined: _Optional[_Iterable[_Union[_reception_pb2.IngestQuarantine, _Mapping]]] = ..., missing: _Optional[int] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ..., dropped: _Optional[int] = ...) -> None: ...
 
 class WatchKeepAlive(_message.Message):
     __slots__ = ("time", "cursor", "tenant_cursors", "unanswered_tenants", "full", "event_history", "tenant_event_histories")

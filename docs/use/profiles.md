@@ -391,6 +391,21 @@ and the items inside it, follow the profile's rules.
   equivalence, for the concepts the table lists; a retired code with no
   equivalence in the standard (a retired DCM code, say) counts as not listed.
 
+**Without the basic profile, the option cleans no text.** A version that takes
+`annex-e/clean-structured-content:2026d` but is not built on
+`annex-e/basic:2026d` keeps its reports' content items as they are: no item is
+judged by its concept or value type, and typed text is not cleaned. A telephone
+number, an address, or a name the file holds nowhere else stays. A name or
+identifier removed elsewhere in the file is still searched for afterwards, and a
+file whose text holds one is held, not archived. Creating, changing, checking
+and describing such a version says so (the warning `keeps_report_text`); nothing
+is refused. Either add `annex-e/basic:2026d` to its bases, or empty the text:
+
+```
+{"name": "report-text", "selector": {"keyword": "TextValue"}, "action": {"empty": {}},
+ "reason": "what a person typed into a report may name the patient"}
+```
+
 Cleaning takes out the names and identifiers the file holds elsewhere, not
 every kind of text a person may type (a telephone number, an address). To take
 out what a person typed into items of concepts the table does not list, add a

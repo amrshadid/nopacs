@@ -536,6 +536,11 @@ const (
 	// The DICOMDIR could not be read (not a DICOMDIR, cut, past the bound of
 	// records, or a cycle of records): the job fails before any file.
 	ImportSkipCode_IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE ImportSkipCode = 14
+	// A discard rule of the receiver holds for it (RouteService): it was handed
+	// in, judged by its header, and dropped. Counted, not listed; which rule is
+	// in the receiver's rule hits (GetRouteHits). It is what the receiver was
+	// told to do, so it does not make the job partial.
+	ImportSkipCode_IMPORT_SKIP_CODE_DROPPED_BY_RULE ImportSkipCode = 15
 )
 
 // Enum value maps for ImportSkipCode.
@@ -555,6 +560,7 @@ var (
 		12: "IMPORT_SKIP_CODE_MISSING_FILE",
 		13: "IMPORT_SKIP_CODE_NOT_IN_DICOMDIR",
 		14: "IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE",
+		15: "IMPORT_SKIP_CODE_DROPPED_BY_RULE",
 	}
 	ImportSkipCode_value = map[string]int32{
 		"IMPORT_SKIP_CODE_UNSPECIFIED":         0,
@@ -571,6 +577,7 @@ var (
 		"IMPORT_SKIP_CODE_MISSING_FILE":        12,
 		"IMPORT_SKIP_CODE_NOT_IN_DICOMDIR":     13,
 		"IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE": 14,
+		"IMPORT_SKIP_CODE_DROPPED_BY_RULE":     15,
 	}
 )
 
@@ -2390,7 +2397,16 @@ type RetrieveJob struct {
 	// Whether its receiver archived as received when it was made: its
 	// studies' archived UIDs are then the node's originals, which a masked
 	// key is never answered (GetJobReport withholds them).
-	AsReceived    bool `protobuf:"varint,7,opt,name=as_received,json=asReceived,proto3" json:"as_received,omitempty"`
+	AsReceived bool `protobuf:"varint,7,opt,name=as_received,json=asReceived,proto3" json:"as_received,omitempty"`
+	// When a study that waits for the node may next be begun, while the
+	// job's reason is "waiting for its window" (Node.pull_windows) or
+	// "waiting for its node's studies an hour" (Node.max_studies_per_hour);
+	// computed from the node as it is set now. Unset while nothing is held.
+	// Output only.
+	WaitsUntil *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=waits_until,json=waitsUntil,proto3" json:"waits_until,omitempty"`
+	// Files of its studies that ended which a discard rule of the receiver
+	// dropped as they arrived (RouteService): in none of the job's counts.
+	Dropped       int64 `protobuf:"varint,9,opt,name=dropped,proto3" json:"dropped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2472,6 +2488,20 @@ func (x *RetrieveJob) GetAsReceived() bool {
 		return x.AsReceived
 	}
 	return false
+}
+
+func (x *RetrieveJob) GetWaitsUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.WaitsUntil
+	}
+	return nil
+}
+
+func (x *RetrieveJob) GetDropped() int64 {
+	if x != nil {
+		return x.Dropped
+	}
+	return 0
 }
 
 // RetrieveQuarantineCount is how many files of a study were held in
@@ -2586,9 +2616,9 @@ type RetrieveStudyReport struct {
 	MissingInstanceUids []string `protobuf:"bytes,18,rep,name=missing_instance_uids,json=missingInstanceUids,proto3" json:"missing_instance_uids,omitempty"`
 	// Missing instances past the 1000 listed.
 	MissingNotListed int64 `protobuf:"varint,19,opt,name=missing_not_listed,json=missingNotListed,proto3" json:"missing_not_listed,omitempty"`
-	// Whether the study differs from what was expected: fewer archived and
-	// duplicate than expected, any failure the node reported, any file
-	// quarantined, or any instance missing.
+	// Whether the study differs from what was expected: fewer archived,
+	// duplicate and dropped than expected, any failure the node reported, any
+	// file quarantined, or any instance missing.
 	Differs bool `protobuf:"varint,20,opt,name=differs,proto3" json:"differs,omitempty"`
 	// Why a failed study failed, or what made it differ, in the server's
 	// fixed words; never a value of a file.
@@ -2601,7 +2631,12 @@ type RetrieveStudyReport struct {
 	// Whether archived_study_instance_uid and missing_instance_uids were left
 	// out of this answer: the job's receiver archived as received, so they
 	// are originals, and the caller is a masked key.
-	Withheld      bool `protobuf:"varint,23,opt,name=withheld,proto3" json:"withheld,omitempty"`
+	Withheld bool `protobuf:"varint,23,opt,name=withheld,proto3" json:"withheld,omitempty"`
+	// Files a discard rule of the receiver dropped as they arrived, not among
+	// those received. Which instances they were is not kept, so with
+	// verify_instances as many missing instances as were dropped, or fewer, are
+	// taken for them and not listed.
+	Dropped       int64 `protobuf:"varint,24,opt,name=dropped,proto3" json:"dropped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2795,6 +2830,13 @@ func (x *RetrieveStudyReport) GetWithheld() bool {
 		return x.Withheld
 	}
 	return false
+}
+
+func (x *RetrieveStudyReport) GetDropped() int64 {
+	if x != nil {
+		return x.Dropped
+	}
+	return 0
 }
 
 // RetrieveReport is what a retrieve job found, study by study.
@@ -3704,8 +3746,10 @@ type Job struct {
 	// reached" (its tenant at its storage quota, TenantQuota: its files are
 	// refused for now and its units wait, their place kept); for a unit
 	// waiting for an object's recall, "recalling"; for a dispose job of the
-	// daily pass while retention is paused, "clock jumped"; at most 256
-	// bytes. Empty while nothing holds it back, and for a job done.
+	// daily pass while retention is paused, "clock jumped"; for a retrieve
+	// job whose node holds the studies not yet begun, "waiting for its
+	// window" or "waiting for its node's studies an hour", which is no
+	// failure (RetrieveJob.waits_until says until when); at most 256 bytes. Empty while nothing holds it back, and for a job done.
 	// It never holds a secret, a path or the peer's own words.
 	Reason string `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
 	// The id of the key that made it; empty when the local operator or a
@@ -6137,7 +6181,7 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x10calling_ae_title\x18\x02 \x01(\tR\x0ecallingAeTitle\x12\x18\n" +
 	"\aaddress\x18\x03 \x01(\tR\aaddress\x12 \n" +
 	"\vdestination\x18\x04 \x01(\tR\vdestination\x12\x14\n" +
-	"\x05level\x18\x05 \x01(\tR\x05level\"\xf2\x01\n" +
+	"\x05level\x18\x05 \x01(\tR\x05level\"\xc9\x02\n" +
 	"\vRetrieveJob\x12\x12\n" +
 	"\x04node\x18\x01 \x01(\tR\x04node\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x125\n" +
@@ -6146,10 +6190,13 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x10verify_instances\x18\x05 \x01(\bR\x0fverifyInstances\x12\x16\n" +
 	"\x06reason\x18\x06 \x01(\tR\x06reason\x12\x1f\n" +
 	"\vas_received\x18\a \x01(\bR\n" +
-	"asReceived\"d\n" +
+	"asReceived\x12;\n" +
+	"\vwaits_until\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"waitsUntil\x12\x18\n" +
+	"\adropped\x18\t \x01(\x03R\adropped\"d\n" +
 	"\x17RetrieveQuarantineCount\x123\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\x1b.nopacs.v1.QuarantineReasonR\x06reason\x12\x14\n" +
-	"\x05files\x18\x02 \x01(\x03R\x05files\"\xef\x06\n" +
+	"\x05files\x18\x02 \x01(\x03R\x05files\"\x89\a\n" +
 	"\x13RetrieveStudyReport\x12\x12\n" +
 	"\x04unit\x18\x01 \x01(\x05R\x04unit\x12=\n" +
 	"\x1barchived_study_instance_uid\x18\x02 \x01(\tR\x18archivedStudyInstanceUid\x123\n" +
@@ -6179,7 +6226,8 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\adiffers\x18\x14 \x01(\bR\adiffers\x12\x16\n" +
 	"\x06detail\x18\x15 \x01(\tR\x06detail\x12\x18\n" +
 	"\aforeign\x18\x16 \x01(\x03R\aforeign\x12\x1a\n" +
-	"\bwithheld\x18\x17 \x01(\bR\bwithheld\"J\n" +
+	"\bwithheld\x18\x17 \x01(\bR\bwithheld\x12\x18\n" +
+	"\adropped\x18\x18 \x01(\x03R\adropped\"J\n" +
 	"\x0eRetrieveReport\x128\n" +
 	"\astudies\x18\x01 \x03(\v2\x1e.nopacs.v1.RetrieveStudyReportR\astudies\"R\n" +
 	"\x11SearchBackfillJob\x12\x16\n" +
@@ -6443,7 +6491,7 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x1fRETRIEVE_STUDY_STATE_RETRIEVING\x10\x02\x12!\n" +
 	"\x1dRETRIEVE_STUDY_STATE_ARRIVING\x10\x03\x12\x1d\n" +
 	"\x19RETRIEVE_STUDY_STATE_DONE\x10\x04\x12\x1f\n" +
-	"\x1bRETRIEVE_STUDY_STATE_FAILED\x10\x05*\xa6\x04\n" +
+	"\x1bRETRIEVE_STUDY_STATE_FAILED\x10\x05*\xcc\x04\n" +
 	"\x0eImportSkipCode\x12 \n" +
 	"\x1cIMPORT_SKIP_CODE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bIMPORT_SKIP_CODE_NOT_PART10\x10\x01\x12#\n" +
@@ -6459,7 +6507,8 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x1cIMPORT_SKIP_CODE_BAD_FILE_ID\x10\v\x12!\n" +
 	"\x1dIMPORT_SKIP_CODE_MISSING_FILE\x10\f\x12$\n" +
 	" IMPORT_SKIP_CODE_NOT_IN_DICOMDIR\x10\r\x12(\n" +
-	"$IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE\x10\x0e\"\x04\b\b\x10\b*\x1dIMPORT_SKIP_CODE_CATALOG_FILE*\xdb\x05\n" +
+	"$IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE\x10\x0e\x12$\n" +
+	" IMPORT_SKIP_CODE_DROPPED_BY_RULE\x10\x0f\"\x04\b\b\x10\b*\x1dIMPORT_SKIP_CODE_CATALOG_FILE*\xdb\x05\n" +
 	"\x0eJobFailureCode\x12 \n" +
 	"\x1cJOB_FAILURE_CODE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dJOB_FAILURE_CODE_PEER_REFUSED\x10\x01\x12!\n" +
@@ -6591,8 +6640,8 @@ var file_nopacs_v1_job_proto_goTypes = []any{
 	(*ListImportFilesResponse)(nil), // 61: nopacs.v1.ListImportFilesResponse
 	(*ListImportUnitsRequest)(nil),  // 62: nopacs.v1.ListImportUnitsRequest
 	(*ListImportUnitsResponse)(nil), // 63: nopacs.v1.ListImportUnitsResponse
-	(QuarantineReason)(0),           // 64: nopacs.v1.QuarantineReason
-	(*timestamppb.Timestamp)(nil),   // 65: google.protobuf.Timestamp
+	(*timestamppb.Timestamp)(nil),   // 64: google.protobuf.Timestamp
+	(QuarantineReason)(0),           // 65: nopacs.v1.QuarantineReason
 	(*RejectionJob)(nil),            // 66: nopacs.v1.RejectionJob
 }
 var file_nopacs_v1_job_proto_depIdxs = []int32{
@@ -6605,100 +6654,101 @@ var file_nopacs_v1_job_proto_depIdxs = []int32{
 	2,  // 6: nopacs.v1.RebuildJob.mode:type_name -> nopacs.v1.RebuildJobMode
 	3,  // 7: nopacs.v1.ReplicateJob.mode:type_name -> nopacs.v1.ReplicateJobMode
 	4,  // 8: nopacs.v1.RetrieveJob.method:type_name -> nopacs.v1.NodeRetrieveMethod
-	64, // 9: nopacs.v1.RetrieveQuarantineCount.reason:type_name -> nopacs.v1.QuarantineReason
-	5,  // 10: nopacs.v1.RetrieveStudyReport.state:type_name -> nopacs.v1.RetrieveStudyState
-	27, // 11: nopacs.v1.RetrieveStudyReport.quarantined_by_reason:type_name -> nopacs.v1.RetrieveQuarantineCount
-	28, // 12: nopacs.v1.RetrieveReport.studies:type_name -> nopacs.v1.RetrieveStudyReport
-	36, // 13: nopacs.v1.ImportJob.counts:type_name -> nopacs.v1.ImportCounts
-	65, // 14: nopacs.v1.ImportJob.retention_start:type_name -> google.protobuf.Timestamp
-	6,  // 15: nopacs.v1.ImportSkipCount.code:type_name -> nopacs.v1.ImportSkipCode
-	64, // 16: nopacs.v1.ImportQuarantineCount.reason:type_name -> nopacs.v1.QuarantineReason
-	34, // 17: nopacs.v1.ImportCounts.skipped:type_name -> nopacs.v1.ImportSkipCount
-	35, // 18: nopacs.v1.ImportCounts.quarantined:type_name -> nopacs.v1.ImportQuarantineCount
-	15, // 19: nopacs.v1.Job.send:type_name -> nopacs.v1.SendJob
-	18, // 20: nopacs.v1.Job.deid:type_name -> nopacs.v1.DeidJob
-	19, // 21: nopacs.v1.Job.scrub:type_name -> nopacs.v1.ScrubJob
-	20, // 22: nopacs.v1.Job.rebuild:type_name -> nopacs.v1.RebuildJob
-	33, // 23: nopacs.v1.Job.import_job:type_name -> nopacs.v1.ImportJob
-	21, // 24: nopacs.v1.Job.replicate:type_name -> nopacs.v1.ReplicateJob
-	22, // 25: nopacs.v1.Job.repair:type_name -> nopacs.v1.RepairJob
-	23, // 26: nopacs.v1.Job.dispose:type_name -> nopacs.v1.DisposeJob
-	24, // 27: nopacs.v1.Job.delete_batch:type_name -> nopacs.v1.DeleteBatchJob
-	30, // 28: nopacs.v1.Job.search_backfill:type_name -> nopacs.v1.SearchBackfillJob
-	32, // 29: nopacs.v1.Job.deid_coverage:type_name -> nopacs.v1.DeidCoverageJob
-	25, // 30: nopacs.v1.Job.qr_move:type_name -> nopacs.v1.QueryRetrieveJob
-	25, // 31: nopacs.v1.Job.qr_get:type_name -> nopacs.v1.QueryRetrieveJob
-	26, // 32: nopacs.v1.Job.retrieve:type_name -> nopacs.v1.RetrieveJob
-	31, // 33: nopacs.v1.Job.topics_batch:type_name -> nopacs.v1.TopicsBatchJob
-	66, // 34: nopacs.v1.Job.rejection:type_name -> nopacs.v1.RejectionJob
-	38, // 35: nopacs.v1.Job.transfer:type_name -> nopacs.v1.TransferJob
-	0,  // 36: nopacs.v1.Job.state:type_name -> nopacs.v1.JobState
-	14, // 37: nopacs.v1.Job.counts:type_name -> nopacs.v1.JobCounts
-	65, // 38: nopacs.v1.Job.create_time:type_name -> google.protobuf.Timestamp
-	65, // 39: nopacs.v1.Job.start_time:type_name -> google.protobuf.Timestamp
-	65, // 40: nopacs.v1.Job.state_time:type_name -> google.protobuf.Timestamp
-	65, // 41: nopacs.v1.Job.end_time:type_name -> google.protobuf.Timestamp
-	37, // 42: nopacs.v1.Job.tallies:type_name -> nopacs.v1.JobTally
-	7,  // 43: nopacs.v1.JobFailure.code:type_name -> nopacs.v1.JobFailureCode
-	65, // 44: nopacs.v1.JobFailure.time:type_name -> google.protobuf.Timestamp
-	15, // 45: nopacs.v1.CreateJobRequest.send:type_name -> nopacs.v1.SendJob
-	18, // 46: nopacs.v1.CreateJobRequest.deid:type_name -> nopacs.v1.DeidJob
-	19, // 47: nopacs.v1.CreateJobRequest.scrub:type_name -> nopacs.v1.ScrubJob
-	20, // 48: nopacs.v1.CreateJobRequest.rebuild:type_name -> nopacs.v1.RebuildJob
-	33, // 49: nopacs.v1.CreateJobRequest.import_job:type_name -> nopacs.v1.ImportJob
-	17, // 50: nopacs.v1.CreateJobRequest.send_batch:type_name -> nopacs.v1.SendBatchJob
-	39, // 51: nopacs.v1.CreateJobResponse.job:type_name -> nopacs.v1.Job
-	39, // 52: nopacs.v1.CreateJobResponse.jobs:type_name -> nopacs.v1.Job
-	43, // 53: nopacs.v1.CreateJobResponse.preview:type_name -> nopacs.v1.JobPreview
-	39, // 54: nopacs.v1.GetJobResponse.job:type_name -> nopacs.v1.Job
-	0,  // 55: nopacs.v1.ListJobsRequest.states:type_name -> nopacs.v1.JobState
-	65, // 56: nopacs.v1.ListJobsRequest.start_time:type_name -> google.protobuf.Timestamp
-	65, // 57: nopacs.v1.ListJobsRequest.end_time:type_name -> google.protobuf.Timestamp
-	39, // 58: nopacs.v1.ListJobsResponse.jobs:type_name -> nopacs.v1.Job
-	39, // 59: nopacs.v1.CancelJobResponse.job:type_name -> nopacs.v1.Job
-	39, // 60: nopacs.v1.PauseJobResponse.job:type_name -> nopacs.v1.Job
-	39, // 61: nopacs.v1.ResumeJobResponse.job:type_name -> nopacs.v1.Job
-	39, // 62: nopacs.v1.RetryJobResponse.job:type_name -> nopacs.v1.Job
-	39, // 63: nopacs.v1.RetryJobResponse.retry:type_name -> nopacs.v1.Job
-	40, // 64: nopacs.v1.ListJobFailuresResponse.failures:type_name -> nopacs.v1.JobFailure
-	8,  // 65: nopacs.v1.ImportFile.kind:type_name -> nopacs.v1.ImportFileKind
-	6,  // 66: nopacs.v1.ImportFile.skip_code:type_name -> nopacs.v1.ImportSkipCode
-	64, // 67: nopacs.v1.ImportFile.quarantine_reason:type_name -> nopacs.v1.QuarantineReason
-	65, // 68: nopacs.v1.ImportFile.time:type_name -> google.protobuf.Timestamp
-	9,  // 69: nopacs.v1.ImportUnit.state:type_name -> nopacs.v1.ImportUnitState
-	36, // 70: nopacs.v1.ImportUnit.counts:type_name -> nopacs.v1.ImportCounts
-	65, // 71: nopacs.v1.ImportUnit.walk_end_time:type_name -> google.protobuf.Timestamp
-	8,  // 72: nopacs.v1.ListImportFilesRequest.kinds:type_name -> nopacs.v1.ImportFileKind
-	58, // 73: nopacs.v1.ListImportFilesResponse.files:type_name -> nopacs.v1.ImportFile
-	9,  // 74: nopacs.v1.ListImportUnitsRequest.states:type_name -> nopacs.v1.ImportUnitState
-	59, // 75: nopacs.v1.ListImportUnitsResponse.units:type_name -> nopacs.v1.ImportUnit
-	41, // 76: nopacs.v1.JobService.CreateJob:input_type -> nopacs.v1.CreateJobRequest
-	44, // 77: nopacs.v1.JobService.GetJob:input_type -> nopacs.v1.GetJobRequest
-	46, // 78: nopacs.v1.JobService.ListJobs:input_type -> nopacs.v1.ListJobsRequest
-	48, // 79: nopacs.v1.JobService.CancelJob:input_type -> nopacs.v1.CancelJobRequest
-	50, // 80: nopacs.v1.JobService.PauseJob:input_type -> nopacs.v1.PauseJobRequest
-	52, // 81: nopacs.v1.JobService.ResumeJob:input_type -> nopacs.v1.ResumeJobRequest
-	54, // 82: nopacs.v1.JobService.RetryJob:input_type -> nopacs.v1.RetryJobRequest
-	56, // 83: nopacs.v1.JobService.ListJobFailures:input_type -> nopacs.v1.ListJobFailuresRequest
-	60, // 84: nopacs.v1.JobService.ListImportFiles:input_type -> nopacs.v1.ListImportFilesRequest
-	62, // 85: nopacs.v1.JobService.ListImportUnits:input_type -> nopacs.v1.ListImportUnitsRequest
-	10, // 86: nopacs.v1.JobService.GetJobReport:input_type -> nopacs.v1.GetJobReportRequest
-	42, // 87: nopacs.v1.JobService.CreateJob:output_type -> nopacs.v1.CreateJobResponse
-	45, // 88: nopacs.v1.JobService.GetJob:output_type -> nopacs.v1.GetJobResponse
-	47, // 89: nopacs.v1.JobService.ListJobs:output_type -> nopacs.v1.ListJobsResponse
-	49, // 90: nopacs.v1.JobService.CancelJob:output_type -> nopacs.v1.CancelJobResponse
-	51, // 91: nopacs.v1.JobService.PauseJob:output_type -> nopacs.v1.PauseJobResponse
-	53, // 92: nopacs.v1.JobService.ResumeJob:output_type -> nopacs.v1.ResumeJobResponse
-	55, // 93: nopacs.v1.JobService.RetryJob:output_type -> nopacs.v1.RetryJobResponse
-	57, // 94: nopacs.v1.JobService.ListJobFailures:output_type -> nopacs.v1.ListJobFailuresResponse
-	61, // 95: nopacs.v1.JobService.ListImportFiles:output_type -> nopacs.v1.ListImportFilesResponse
-	63, // 96: nopacs.v1.JobService.ListImportUnits:output_type -> nopacs.v1.ListImportUnitsResponse
-	11, // 97: nopacs.v1.JobService.GetJobReport:output_type -> nopacs.v1.GetJobReportResponse
-	87, // [87:98] is the sub-list for method output_type
-	76, // [76:87] is the sub-list for method input_type
-	76, // [76:76] is the sub-list for extension type_name
-	76, // [76:76] is the sub-list for extension extendee
-	0,  // [0:76] is the sub-list for field type_name
+	64, // 9: nopacs.v1.RetrieveJob.waits_until:type_name -> google.protobuf.Timestamp
+	65, // 10: nopacs.v1.RetrieveQuarantineCount.reason:type_name -> nopacs.v1.QuarantineReason
+	5,  // 11: nopacs.v1.RetrieveStudyReport.state:type_name -> nopacs.v1.RetrieveStudyState
+	27, // 12: nopacs.v1.RetrieveStudyReport.quarantined_by_reason:type_name -> nopacs.v1.RetrieveQuarantineCount
+	28, // 13: nopacs.v1.RetrieveReport.studies:type_name -> nopacs.v1.RetrieveStudyReport
+	36, // 14: nopacs.v1.ImportJob.counts:type_name -> nopacs.v1.ImportCounts
+	64, // 15: nopacs.v1.ImportJob.retention_start:type_name -> google.protobuf.Timestamp
+	6,  // 16: nopacs.v1.ImportSkipCount.code:type_name -> nopacs.v1.ImportSkipCode
+	65, // 17: nopacs.v1.ImportQuarantineCount.reason:type_name -> nopacs.v1.QuarantineReason
+	34, // 18: nopacs.v1.ImportCounts.skipped:type_name -> nopacs.v1.ImportSkipCount
+	35, // 19: nopacs.v1.ImportCounts.quarantined:type_name -> nopacs.v1.ImportQuarantineCount
+	15, // 20: nopacs.v1.Job.send:type_name -> nopacs.v1.SendJob
+	18, // 21: nopacs.v1.Job.deid:type_name -> nopacs.v1.DeidJob
+	19, // 22: nopacs.v1.Job.scrub:type_name -> nopacs.v1.ScrubJob
+	20, // 23: nopacs.v1.Job.rebuild:type_name -> nopacs.v1.RebuildJob
+	33, // 24: nopacs.v1.Job.import_job:type_name -> nopacs.v1.ImportJob
+	21, // 25: nopacs.v1.Job.replicate:type_name -> nopacs.v1.ReplicateJob
+	22, // 26: nopacs.v1.Job.repair:type_name -> nopacs.v1.RepairJob
+	23, // 27: nopacs.v1.Job.dispose:type_name -> nopacs.v1.DisposeJob
+	24, // 28: nopacs.v1.Job.delete_batch:type_name -> nopacs.v1.DeleteBatchJob
+	30, // 29: nopacs.v1.Job.search_backfill:type_name -> nopacs.v1.SearchBackfillJob
+	32, // 30: nopacs.v1.Job.deid_coverage:type_name -> nopacs.v1.DeidCoverageJob
+	25, // 31: nopacs.v1.Job.qr_move:type_name -> nopacs.v1.QueryRetrieveJob
+	25, // 32: nopacs.v1.Job.qr_get:type_name -> nopacs.v1.QueryRetrieveJob
+	26, // 33: nopacs.v1.Job.retrieve:type_name -> nopacs.v1.RetrieveJob
+	31, // 34: nopacs.v1.Job.topics_batch:type_name -> nopacs.v1.TopicsBatchJob
+	66, // 35: nopacs.v1.Job.rejection:type_name -> nopacs.v1.RejectionJob
+	38, // 36: nopacs.v1.Job.transfer:type_name -> nopacs.v1.TransferJob
+	0,  // 37: nopacs.v1.Job.state:type_name -> nopacs.v1.JobState
+	14, // 38: nopacs.v1.Job.counts:type_name -> nopacs.v1.JobCounts
+	64, // 39: nopacs.v1.Job.create_time:type_name -> google.protobuf.Timestamp
+	64, // 40: nopacs.v1.Job.start_time:type_name -> google.protobuf.Timestamp
+	64, // 41: nopacs.v1.Job.state_time:type_name -> google.protobuf.Timestamp
+	64, // 42: nopacs.v1.Job.end_time:type_name -> google.protobuf.Timestamp
+	37, // 43: nopacs.v1.Job.tallies:type_name -> nopacs.v1.JobTally
+	7,  // 44: nopacs.v1.JobFailure.code:type_name -> nopacs.v1.JobFailureCode
+	64, // 45: nopacs.v1.JobFailure.time:type_name -> google.protobuf.Timestamp
+	15, // 46: nopacs.v1.CreateJobRequest.send:type_name -> nopacs.v1.SendJob
+	18, // 47: nopacs.v1.CreateJobRequest.deid:type_name -> nopacs.v1.DeidJob
+	19, // 48: nopacs.v1.CreateJobRequest.scrub:type_name -> nopacs.v1.ScrubJob
+	20, // 49: nopacs.v1.CreateJobRequest.rebuild:type_name -> nopacs.v1.RebuildJob
+	33, // 50: nopacs.v1.CreateJobRequest.import_job:type_name -> nopacs.v1.ImportJob
+	17, // 51: nopacs.v1.CreateJobRequest.send_batch:type_name -> nopacs.v1.SendBatchJob
+	39, // 52: nopacs.v1.CreateJobResponse.job:type_name -> nopacs.v1.Job
+	39, // 53: nopacs.v1.CreateJobResponse.jobs:type_name -> nopacs.v1.Job
+	43, // 54: nopacs.v1.CreateJobResponse.preview:type_name -> nopacs.v1.JobPreview
+	39, // 55: nopacs.v1.GetJobResponse.job:type_name -> nopacs.v1.Job
+	0,  // 56: nopacs.v1.ListJobsRequest.states:type_name -> nopacs.v1.JobState
+	64, // 57: nopacs.v1.ListJobsRequest.start_time:type_name -> google.protobuf.Timestamp
+	64, // 58: nopacs.v1.ListJobsRequest.end_time:type_name -> google.protobuf.Timestamp
+	39, // 59: nopacs.v1.ListJobsResponse.jobs:type_name -> nopacs.v1.Job
+	39, // 60: nopacs.v1.CancelJobResponse.job:type_name -> nopacs.v1.Job
+	39, // 61: nopacs.v1.PauseJobResponse.job:type_name -> nopacs.v1.Job
+	39, // 62: nopacs.v1.ResumeJobResponse.job:type_name -> nopacs.v1.Job
+	39, // 63: nopacs.v1.RetryJobResponse.job:type_name -> nopacs.v1.Job
+	39, // 64: nopacs.v1.RetryJobResponse.retry:type_name -> nopacs.v1.Job
+	40, // 65: nopacs.v1.ListJobFailuresResponse.failures:type_name -> nopacs.v1.JobFailure
+	8,  // 66: nopacs.v1.ImportFile.kind:type_name -> nopacs.v1.ImportFileKind
+	6,  // 67: nopacs.v1.ImportFile.skip_code:type_name -> nopacs.v1.ImportSkipCode
+	65, // 68: nopacs.v1.ImportFile.quarantine_reason:type_name -> nopacs.v1.QuarantineReason
+	64, // 69: nopacs.v1.ImportFile.time:type_name -> google.protobuf.Timestamp
+	9,  // 70: nopacs.v1.ImportUnit.state:type_name -> nopacs.v1.ImportUnitState
+	36, // 71: nopacs.v1.ImportUnit.counts:type_name -> nopacs.v1.ImportCounts
+	64, // 72: nopacs.v1.ImportUnit.walk_end_time:type_name -> google.protobuf.Timestamp
+	8,  // 73: nopacs.v1.ListImportFilesRequest.kinds:type_name -> nopacs.v1.ImportFileKind
+	58, // 74: nopacs.v1.ListImportFilesResponse.files:type_name -> nopacs.v1.ImportFile
+	9,  // 75: nopacs.v1.ListImportUnitsRequest.states:type_name -> nopacs.v1.ImportUnitState
+	59, // 76: nopacs.v1.ListImportUnitsResponse.units:type_name -> nopacs.v1.ImportUnit
+	41, // 77: nopacs.v1.JobService.CreateJob:input_type -> nopacs.v1.CreateJobRequest
+	44, // 78: nopacs.v1.JobService.GetJob:input_type -> nopacs.v1.GetJobRequest
+	46, // 79: nopacs.v1.JobService.ListJobs:input_type -> nopacs.v1.ListJobsRequest
+	48, // 80: nopacs.v1.JobService.CancelJob:input_type -> nopacs.v1.CancelJobRequest
+	50, // 81: nopacs.v1.JobService.PauseJob:input_type -> nopacs.v1.PauseJobRequest
+	52, // 82: nopacs.v1.JobService.ResumeJob:input_type -> nopacs.v1.ResumeJobRequest
+	54, // 83: nopacs.v1.JobService.RetryJob:input_type -> nopacs.v1.RetryJobRequest
+	56, // 84: nopacs.v1.JobService.ListJobFailures:input_type -> nopacs.v1.ListJobFailuresRequest
+	60, // 85: nopacs.v1.JobService.ListImportFiles:input_type -> nopacs.v1.ListImportFilesRequest
+	62, // 86: nopacs.v1.JobService.ListImportUnits:input_type -> nopacs.v1.ListImportUnitsRequest
+	10, // 87: nopacs.v1.JobService.GetJobReport:input_type -> nopacs.v1.GetJobReportRequest
+	42, // 88: nopacs.v1.JobService.CreateJob:output_type -> nopacs.v1.CreateJobResponse
+	45, // 89: nopacs.v1.JobService.GetJob:output_type -> nopacs.v1.GetJobResponse
+	47, // 90: nopacs.v1.JobService.ListJobs:output_type -> nopacs.v1.ListJobsResponse
+	49, // 91: nopacs.v1.JobService.CancelJob:output_type -> nopacs.v1.CancelJobResponse
+	51, // 92: nopacs.v1.JobService.PauseJob:output_type -> nopacs.v1.PauseJobResponse
+	53, // 93: nopacs.v1.JobService.ResumeJob:output_type -> nopacs.v1.ResumeJobResponse
+	55, // 94: nopacs.v1.JobService.RetryJob:output_type -> nopacs.v1.RetryJobResponse
+	57, // 95: nopacs.v1.JobService.ListJobFailures:output_type -> nopacs.v1.ListJobFailuresResponse
+	61, // 96: nopacs.v1.JobService.ListImportFiles:output_type -> nopacs.v1.ListImportFilesResponse
+	63, // 97: nopacs.v1.JobService.ListImportUnits:output_type -> nopacs.v1.ListImportUnitsResponse
+	11, // 98: nopacs.v1.JobService.GetJobReport:output_type -> nopacs.v1.GetJobReportResponse
+	88, // [88:99] is the sub-list for method output_type
+	77, // [77:88] is the sub-list for method input_type
+	77, // [77:77] is the sub-list for extension type_name
+	77, // [77:77] is the sub-list for extension extendee
+	0,  // [0:77] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_job_proto_init() }

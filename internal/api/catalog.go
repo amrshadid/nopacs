@@ -202,7 +202,7 @@ func (s catalogService) GetPatient(ctx context.Context, req *v1.GetPatientReques
 	}
 	path, err := byID(ctx, p, "id", req.GetId(), labelsOf(req.GetPatientLabel(), "", ""), patientLevel...)
 	if err != nil {
-		return nil, c.failIn(d, st, err)
+		return nil, c.failIn(d, st, waitingRecord(ctx, d, p, req.GetId(), err))
 	}
 	if err := tenant.ValidateLabel("patient", path.Patient); err != nil {
 		return nil, c.failIn(d, st, fieldOf("patient_label", err))
@@ -315,7 +315,7 @@ func (s catalogService) GetStudy(ctx context.Context, req *v1.GetStudyRequest) (
 	}
 	path, err := byID(ctx, p, "id", req.GetId(), labelsOf(req.GetPatientLabel(), req.GetStudyLabel(), ""), studyLevel...)
 	if err != nil {
-		return nil, c.failIn(d, st, err)
+		return nil, c.failIn(d, st, waitingRecord(ctx, d, p, req.GetId(), err))
 	}
 	named := namedByID(req.GetId(), nil, path)
 	if err := tenant.ValidateLabel("patient", path.Patient); err != nil {

@@ -121,7 +121,11 @@ const (
 	// when the fault is in the label as a whole; and "fault": "missing",
 	// "empty", "too_long", "bad_character", "bad_uid", "no_match",
 	// "bad_label" or "not_a_date" (a date filter given a value that does not
-	// begin with a date's digits).
+	// begin with a date's digits). A file of a study prepared before it arrived
+	// is held here too, its "label" "study" and no "attribute", when it cannot
+	// take the labels the study was prepared with: "given_labels_not_accepted"
+	// (its receiver does not accept given labels; the naming rule's would file
+	// it where nobody looks for it).
 	QuarantineReason_QUARANTINE_REASON_BAD_LABEL QuarantineReason = 5
 	// The label made for a new patient, study or series is held by another
 	// one. Details: "label" ("patient", "study" or "series") and "fault":
@@ -131,9 +135,17 @@ const (
 	// study gave two patient labels), or "case_collision" (a label that
 	// differs from one held at the same level only in the case of its
 	// letters, which a file system that ignores case would make one
-	// directory), or "held_by_correction" (a label or UID a correction not
-	// yet ended holds; the details then also carry "correction", its id, and
-	// "label" may be "instance").
+	// directory), "held_by_correction" (a label or UID a correction not
+	// yet ended holds, or the patient of a study prepared before it arrived; the
+	// details then also carry "correction", its id, and "label" may be
+	// "instance"), "two_prepared_studies" (the study's UID matches two prepared
+	// studies, one as received and one as remapped), "held_by_prepared_study" (a
+	// study label the naming rule made is kept for another study, prepared and
+	// waiting for its files), "patient_relabeled" (the patient of the prepared
+	// study was given another label, or merged into another patient, while the
+	// file was being archived; a release archives it under the label of then), or
+	// "patient_deidentified" (the file would be archived as received under a
+	// prepared patient whose files were de-identified).
 	QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT QuarantineReason = 6
 	// The tenant holds a different file under the same SOP Instance UID: the
 	// same UID with another SHA-256, as when a sender corrects attributes and
@@ -220,7 +232,9 @@ const (
 	// carries an Issuer of Patient ID another lacks, or another Patient ID,
 	// and its dates would be shifted by another patient's offset; a release
 	// checks it again and holds it again unless it now agrees, as a file sent
-	// again with the issuer its study's files carry does);
+	// again with the issuer its study's files carry does; or, for a study
+	// prepared before it arrived, the Patient ID and its issuer in the file are
+	// not those of the files its patient was first archived with);
 	// "path", the element where it
 	// failed, as tags of eight hexadecimal digits with item numbers, such as
 	// "00081115[0]/0020000E", when there is one; and "rule", the rule's name
@@ -229,9 +243,11 @@ const (
 	QuarantineReason_QUARANTINE_REASON_DEID_FAILED QuarantineReason = 14
 	// The check after de-identification, a separate read of the
 	// de-identified file, found a value the profile removed from the file
-	// still in it (or in a label made for it), so it was never archived.
+	// still in it (or in a label made for it, or given to its study before it
+	// arrived), so it was never archived.
 	// Details: "path", the element it was found in as for
-	// QUARANTINE_REASON_DEID_FAILED, and "kind", the kind of value found:
+	// QUARANTINE_REASON_DEID_FAILED, or "patient", "study" or "series" for a
+	// label, and "kind", the kind of value found:
 	// "name", "date", "uid" or "text" (an identifier or any other text), or
 	// "list_term" (a term of one of the profile's text lists), or
 	// "list_unsearchable" (an encapsulated document not of text, such as a
@@ -284,8 +300,12 @@ const (
 	// archived, so that a consent withdrawn
 	// is not undone by the next time a scanner or a peer sends the study
 	// again. The C-STORE was answered success, so the sender does not send it
-	// again and again. It is released only once an admin allows the deleted
-	// target to arrive again. Details: "correction", the id of the deletion
+	// again and again. None of its bytes are kept, and the sender sends it again
+	// once an admin allows the deleted target to arrive. The one exception is a
+	// file of a study prepared under the label of a deleted patient when nothing
+	// else of the file matches: a label a caller gave does not prove whose file
+	// it is, so its bytes are kept (content_kept), and it can be released once
+	// the label is allowed. Details: "correction", the id of the deletion
 	// it matched.
 	QuarantineReason_QUARANTINE_REASON_WAS_DELETED QuarantineReason = 19
 	// The file repairs an archived instance a scrub marked damaged

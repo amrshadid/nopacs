@@ -72,7 +72,7 @@ func crossSyntaxLimit(pixelLimit int64) int64 { return min(pixelLimit, crossSynt
 // bounds) is not the same: it stays held as a different file, which a
 // person can release. An error says nothing of the files: the step is
 // tried again.
-func (p *Pipeline) sameAsHeld(ctx context.Context, r tenant.Reception, store blob.Store, path label.Path, files []tenant.ReceivedFile) (map[string]bool, []tenant.QuarantinedFile, error) {
+func (p *Pipeline) sameAsHeld(ctx context.Context, r tenant.Reception, store blob.Store, path label.Path, g givenLabels, files []tenant.ReceivedFile) (map[string]bool, []tenant.QuarantinedFile, error) {
 	same := map[string]bool{}
 	if len(files) == 0 {
 		return same, nil, nil
@@ -81,7 +81,7 @@ func (p *Pipeline) sameAsHeld(ctx context.Context, r tenant.Reception, store blo
 	for i, f := range files {
 		puts[i] = written{f: f}
 	}
-	ready, holds, err := p.prepare(ctx, r, path, puts)
+	ready, holds, err := p.prepare(ctx, r, path, g, puts)
 	if err != nil {
 		return nil, nil, err
 	}

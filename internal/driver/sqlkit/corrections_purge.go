@@ -423,6 +423,9 @@ func (k Sending) ClearWithdrawn(ctx context.Context, id string) ([]string, error
 		if !ok {
 			return recordWithdrawn(ctx, tx, c.ID, paths)
 		}
+		if err := withdrawDiscards(ctx, tx, c.ID); err != nil {
+			return err
+		}
 		var ids []string
 		// #nosec G202 -- the condition is a constant of withdrawnReceptions; values are parameters.
 		if err := tx.Query(ctx, `SELECT r.id FROM receptions AS r WHERE r.ended = ? AND `+rwhere+` ORDER BY r.id`,

@@ -155,6 +155,12 @@ func multipartBody(t *testing.T, parts []part) ([]byte, string) {
 // and returns the recorded answer and the result.
 func (r *rig) serve(studyUID string, body []byte, contentType string) (*httptest.ResponseRecorder, Result) {
 	r.t.Helper()
+	return r.serveBefore(studyUID, body, contentType, nil)
+}
+
+// serveBefore is serve with Request.Before.
+func (r *rig) serveBefore(studyUID string, body []byte, contentType string, before func(context.Context) error) (*httptest.ResponseRecorder, Result) {
+	r.t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "http://archive.test/tenants/lab1/dicom-web/studies", bytes.NewReader(body))
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("Accept", "application/dicom+json")
@@ -162,6 +168,7 @@ func (r *rig) serve(studyUID string, body []byte, contentType string) (*httptest
 	res := r.ep.Serve(context.Background(), w, req, Request{
 		Study: studyUID, Base: "http://archive.test/tenants/lab1/dicom-web",
 		Caller: tenant.Caller{Address: "192.0.2.7:51234"}, Association: "req-1",
+		Before: before,
 	})
 	return w, res
 }

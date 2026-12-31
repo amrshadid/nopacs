@@ -155,7 +155,11 @@ const DefaultIncomingDir = "incoming"
 // record names is not reconciled but left fenced in the master, its
 // storages and its rows as they were, and named in the report; the others
 // are reconciled. The id file is written when the data directory lacks it.
-func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
+//
+// Every refusal before the marker is written writes nothing, so it leaves the
+// scheduled backups of a copy as they were, and says that no server may be
+// started on it.
+func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (_ Report, err error) {
 	if cfg.Keys == nil || cfg.DataDir == "" || cfg.MasterAddress == "" {
 		return Report{}, fault.New(fault.Internal, "backup: a reconcile needs the key file, the data directory and the master's address")
 	}
@@ -168,6 +172,12 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
 	if cfg.RebuildTimeout <= 0 {
 		cfg.RebuildTimeout = DefaultRebuildTimeout
 	}
+	marked := false
+	defer func() {
+		if err != nil && !marked {
+			err = notReconciled(err)
+		}
+	}()
 	// A data directory a restore was interrupted in holds databases loaded
 	// part way: reconciling them would serve a part of a backup.
 	if Interrupted(cfg.DataDir) {
@@ -235,6 +245,7 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
 	if err := os.WriteFile(ReconcileMarkerPath(cfg.DataDir), []byte("a reconcile of the restored databases writes this data directory\n"), 0o600); err != nil {
 		return rep, fault.Wrap(fault.Internal, err, "backup: the reconcile's marker cannot be written")
 	}
+	marked = true
 	if !cfg.Relocation.IsZero() {
 		at := cfg.Now().UTC().Truncate(time.Microsecond)
 		if rep.Relocated, err = relocate(ctx, rcfg, l.master, cfg.Relocation, where, at); err != nil {
@@ -252,6 +263,9 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
 	}
 	now := cfg.Now().UTC().Truncate(time.Microsecond)
 	if rep.KeysSuspended, err = suspendKeys(ctx, l.master, reconcileMethod, reconcileUser, now); err != nil {
+		return rep, err
+	}
+	if rep.BackupsStopped, err = stopBackups(ctx, l.master, reconcileMethod, reconcileUser, now); err != nil {
 		return rep, err
 	}
 	for i, t := range l.tenants {
@@ -277,6 +291,18 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
 			" before the server is started")
 	}
 	return rep, objectsError(rep)
+}
+
+// notReconciled is err, a refusal of a reconcile that changed nothing, with
+// what must not follow it: only a reconcile takes the copy's own backups from
+// it (stopBackups).
+func notReconciled(err error) error {
+	cause := err
+	if e, ok := errors.AsType[*fault.Error](err); ok {
+		cause = e.Unwrap()
+	}
+	return fault.Wrap(fault.KindOf(err), cause, fault.Message(err)+"; nothing was reconciled: do not start a server on this copy, "+
+		"as its scheduled backups may still be on and would remove those of the installation it was copied from")
 }
 
 // openInPlace opens the master at cfg.MasterAddress and every tenant it

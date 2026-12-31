@@ -82,6 +82,11 @@ func receiverChangeNeed(name string, rcv *v1.Receiver, paths []string) access.Re
 		(names(string(tenant.FieldJoinUnknown)) && rcv.GetJoinUnknown() != v1.JoinUnknown_JOIN_UNKNOWN_UNSPECIFIED) {
 		need = need.KeepsIdentified()
 	}
+	// A given label is archived as it is, whatever the profile removes from the
+	// files: taking them is a person's decision. Turning it off stays open.
+	if names(string(tenant.FieldAcceptGivenLabels)) && rcv.GetAcceptGivenLabels() {
+		need = need.KeepsIdentified()
+	}
 	// A receiver open to any caller takes data from whoever reaches its
 	// port: "open to all" is something a person writes down, whatever the
 	// receiver does with what it gets.

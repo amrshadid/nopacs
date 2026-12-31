@@ -92,11 +92,7 @@ func apart(name, mine string, storage settings.DirectoryRoots, guarded []string)
 			// here (resolveRoot), so it holds nothing an import could read.
 			continue
 		}
-		real, err := resolveLoose(s.Path)
-		var hit bool
-		if err == nil {
-			hit, err = overlap(mine, real)
-		}
+		hit, err := touches(mine, s.Path)
 		if err != nil {
 			return fault.Wrap(fault.Precondition, pathless(err), "has the import root "+name+" beside the storage root "+s.Name+", which the server cannot examine, so whether they lie apart cannot be known")
 		}
@@ -108,11 +104,7 @@ func apart(name, mine string, storage settings.DirectoryRoots, guarded []string)
 		if g == "" {
 			continue
 		}
-		real, err := resolveLoose(g)
-		var hit bool
-		if err == nil {
-			hit, err = overlap(mine, real)
-		}
+		hit, err := touches(mine, g)
 		if err != nil {
 			return fault.Wrap(fault.Precondition, pathless(err), "has the import root "+name+" beside a directory of the server's own that the server cannot examine")
 		}
@@ -121,6 +113,17 @@ func apart(name, mine string, storage settings.DirectoryRoots, guarded []string)
 		}
 	}
 	return nil
+}
+
+// touches reports whether mine, already resolved, and the directory at p
+// are one directory or lie one inside the other once p's links are followed
+// too, by name or by identity (overlap).
+func touches(mine, p string) (bool, error) {
+	real, err := resolveLoose(p)
+	if err != nil {
+		return false, err
+	}
+	return overlap(mine, real)
 }
 
 // ImportRoots finds the directory of an import root for a tenant, by the
@@ -192,11 +195,7 @@ func (r ImportRoots) Root(ctx context.Context, _ string, st tenant.Store, name s
 		if o.Name == name || !filepath.IsAbs(o.Path) {
 			continue
 		}
-		other, err := resolveLoose(o.Path)
-		var hit bool
-		if err == nil {
-			hit, err = overlap(real, other)
-		}
+		hit, err := touches(real, o.Path)
 		if err != nil {
 			return "", fault.Wrap(fault.Precondition, pathless(err), "the import root "+o.Name+" cannot be examined on this server, so whether the root "+name+" lies apart from it cannot be known")
 		}

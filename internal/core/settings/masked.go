@@ -37,8 +37,8 @@ const (
 	// travel: the destinations senders and webhooks may reach, plain HTTP
 	// toward them, the directories storages may write in, the S3 endpoints
 	// storages may use (whose lines may allow plain HTTP and private
-	// addresses), and direct downloads from a bucket past the server's
-	// checks.
+	// addresses), the directory scheduled backups are written in, and direct
+	// downloads from a bucket past the server's checks.
 	MaskedDestination
 	// MaskedRecord is what the archive keeps to answer for and undo what
 	// was done: how long sealed audit entries are kept, how often they are
@@ -52,10 +52,10 @@ const (
 	// the clock may jump before retention pauses, how many studies a
 	// profile's trial reads before change control lets the version in, how
 	// often and how much a scrub checks the storages, whether damage is
-	// repaired from a replica, and the free space kept on every store. A
-	// masked key may make the changes these guard (a retention rule, a
-	// disposal, a profile change after a trial), so it must not also
-	// weaken the guard.
+	// repaired from a replica, the free space kept on every store, and when
+	// the server backs itself up and how many backups it keeps. A masked key
+	// may make the changes these guard (a retention rule, a disposal, a
+	// profile change after a trial), so it must not also weaken the guard.
 	MaskedSafeguard
 	// MaskedFace is whether pictures of heads not defaced may be drawn for
 	// a masked key: the face they show leaves the site with them.
@@ -115,6 +115,7 @@ var maskedRefusals = map[string]MaskedReason{
 	WebhookAllowPlainHTTP: MaskedDestination,
 	StorageDirectoryRoots: MaskedDestination,
 	StorageS3Endpoints:    MaskedDestination,
+	BackupDirectory:       MaskedDestination,
 	DownloadDirect:        MaskedDestination,
 
 	AuditRetention:    MaskedRecord,
@@ -131,6 +132,10 @@ var maskedRefusals = map[string]MaskedReason{
 	ScrubArchiveSample:     MaskedSafeguard,
 	ReplicaRepair:          MaskedSafeguard,
 	StorageReserve:         MaskedSafeguard,
+	BackupInterval:         MaskedSafeguard,
+	BackupTime:             MaskedSafeguard,
+	BackupZone:             MaskedSafeguard,
+	BackupKeep:             MaskedSafeguard,
 
 	DefaceMaskedPictures: MaskedFace,
 

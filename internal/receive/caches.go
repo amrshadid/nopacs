@@ -4,9 +4,11 @@ package receive
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -23,6 +25,11 @@ type receiverCache struct {
 
 	mu      sync.Mutex
 	entries map[string]receiverEntry
+	// mpps says whether a receiver of the tenant takes MPPS, as last read.
+	mpps struct {
+		read  time.Time
+		taken bool
+	}
 }
 
 type receiverEntry struct {
@@ -44,6 +51,13 @@ func (c *receiverCache) get(ctx context.Context, name string) (tenant.Receiver, 
 	if ok && now.Sub(e.read) < receiverTTL && now.Sub(e.read) >= 0 {
 		return e.r, nil
 	}
+	return c.fresh(ctx, name)
+}
+
+// fresh returns the receiver of that name as the database holds it now, and
+// keeps it for get.
+func (c *receiverCache) fresh(ctx context.Context, name string) (tenant.Receiver, error) {
+	now := c.clock.Now()
 	r, err := c.store.Receiver(ctx, name)
 	if err != nil {
 		return tenant.Receiver{}, err
@@ -52,6 +66,38 @@ func (c *receiverCache) get(ctx context.Context, name string) (tenant.Receiver, 
 	c.entries[name] = receiverEntry{r: r, read: now}
 	c.mu.Unlock()
 	return r, nil
+}
+
+// takesMPPS reports whether any receiver of the tenant takes MPPS (PS3.4 Annex
+// F), read again when older than receiverTTL: an image and the step that names
+// it may come through two receivers. Only a file being dropped asks.
+func (c *receiverCache) takesMPPS(ctx context.Context) (bool, error) {
+	now := c.clock.Now()
+	c.mu.Lock()
+	m := c.mpps
+	c.mu.Unlock()
+	if !m.read.IsZero() && now.Sub(m.read) < receiverTTL && now.Sub(m.read) >= 0 {
+		return m.taken, nil
+	}
+	m.read, m.taken = now, false
+	page := master.Page{Limit: master.MaxPageLimit}
+	for {
+		rcvs, next, err := c.store.ListReceivers(ctx, page)
+		if err != nil {
+			return false, err
+		}
+		m.taken = m.taken || slices.ContainsFunc(rcvs, func(r tenant.Receiver) bool {
+			return r.DIMSE.Worklist != nil && r.DIMSE.Worklist.MPPS
+		})
+		if m.taken || next == "" {
+			break
+		}
+		page.Cursor = next
+	}
+	c.mu.Lock()
+	c.mpps = m
+	c.mu.Unlock()
+	return m.taken, nil
 }
 
 // receptionKey is one study at one receiver.

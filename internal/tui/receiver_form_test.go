@@ -130,13 +130,14 @@ func TestCreateReceiverOffersTheTenantsChoices(t *testing.T) {
 }
 
 // TestCreateReceiverEscBeforeAddSavesNothing guards that leaving the flow
-// before Add saves nothing, and that a test whose port is taken names the
-// step and its fault and offers Add anyway only behind its own confirmation.
+// before Add saves nothing, and that a test whose port another receiver has
+// under the same AE title names the step and its fault and offers Add anyway
+// only behind its own confirmation.
 func TestCreateReceiverEscBeforeAddSavesNothing(t *testing.T) {
 	r := newRig(t, 100, 30, addPeers)
 	r.key("1", "enter", "r", "a")
 	r.put(lblName, "ct-9")
-	r.put(lblAET, "CT9")
+	r.put(lblAET, "NOPACS")
 	// A port that is none of the free ones listed is typed in the picker and
 	// used as typed.
 	r.put(lblPort, "11199")

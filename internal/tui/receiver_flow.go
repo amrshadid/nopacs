@@ -5,6 +5,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -132,7 +133,7 @@ func (rf *receiverFlow) addFields(name string, kind receiverKind) []formField {
 	case kindDimse:
 		fields = append(fields,
 			formField{label: lblAET, hint: "up to 16 characters, such as NOPACS", kind: kindAE},
-			portField(rf.tenant, set.ports, 0),
+			portField(rf.tenant, set.ports, nil),
 			formField{label: lblWho, choices: whoChoices},
 			formField{label: lblCallers, hint: "AE titles, address ranges such as 10.20.0.0/24, or TITLE@RANGE, separated by commas"})
 	case kindStow:
@@ -145,6 +146,45 @@ func (rf *receiverFlow) addFields(name string, kind receiverKind) []formField {
 			formField{label: lblDepth, hint: "pattern only: how many folders from the root make a unit, 1 to 16"})
 	}
 	return append(fields, defaceField(v1.DefaceMode_DEFACE_MODE_UNSPECIFIED), sampleField(), formField{label: lblEnabled, choices: []string{"no", "yes"}, sel: 1, hint: "yes: it listens as soon as it is added"})
+}
+
+// givenWords are the two choices of the switch for given labels, holding
+// first.
+var givenWords = []string{"held", "accepted"}
+
+// givenField is the switch for the files of a study prepared in advance.
+func givenField(accepts bool) formField {
+	sel := 0
+	if accepts {
+		sel = 1
+	}
+	return formField{label: lblGiven, choices: givenWords, sel: sel,
+		hint: "accepted: a prepared study's files take its labels"}
+}
+
+// givenOffHint says why the switch shows held after a move from as received.
+const givenOffHint = "moving to a profile turns it off; pick accepted to keep it"
+
+// givenOnDeid shows what saving will do to given labels when De-identify
+// changes: a move from as received to a profile turns them off on the server
+// unless the same change names them, so the switch shows held until the person
+// picks accepted again. Moving back shows what the receiver holds.
+func (rf *receiverFlow) givenOnDeid(f formScreen) formScreen {
+	i := f.index(lblGiven)
+	if i < 0 || rf.rc == nil || !rf.rc.GetAcceptGivenLabels() || rf.rc.GetAsReceived() == nil {
+		return f
+	}
+	word := f.valueOf(lblDeid)
+	moved := word != "" && word != asReceivedChoice
+	if moved == (f.fields[i].hint == givenOffHint) {
+		return f
+	}
+	f.fields = slices.Clone(f.fields)
+	f.fields[i] = givenField(!moved)
+	if moved {
+		f.fields[i].hint = givenOffHint
+	}
+	return f
 }
 
 // sampleField is the optional file the profile version is tried on in the
@@ -177,7 +217,7 @@ func (rf *receiverFlow) editFields(c *ctx) []formField {
 	}
 	fields = append(fields, sampleField())
 	if person {
-		fields = append(fields, forwardField(set.senders, rc.GetForwardTo()), defaceField(rc.GetDeface()))
+		fields = append(fields, givenField(rc.GetAcceptGivenLabels()), forwardField(set.senders, rc.GetForwardTo()), defaceField(rc.GetDeface()))
 	}
 	switch {
 	case rc.GetDimse() != nil:
@@ -188,7 +228,7 @@ func (rf *receiverFlow) editFields(c *ctx) []formField {
 		}
 		fields = append(fields,
 			withKind(kindAE, filled(lblAET, "up to 16 characters", dm.GetAeTitle())),
-			portField(rf.tenant, set.ports, dm.GetPort()),
+			portField(rf.tenant, set.ports, dm),
 			formField{label: lblWho, choices: whoChoices, sel: who},
 			filled(lblCallers, "AE titles, address ranges or TITLE@RANGE, separated by commas", callersText(dm.GetAllowedCallers())))
 		// Taking what the server does not know at a receiver that archives
@@ -229,7 +269,7 @@ func (rf *receiverFlow) spec(askType bool) trialSpec {
 	s := trialSpec{
 		heading: "Add a receiver to " + clean(rf.tenant), noun: "receiver", topic: topicReceivers,
 		purpose:   "A receiver is how data comes in: a DICOM listener, an upload endpoint or an import. It takes data only from the senders you list.",
-		fieldsFor: rf.fieldsFor, cmdOf: rf.command, test: rf.test, save: rf.save, land: rf.land, after: rf.after,
+		fieldsFor: rf.fieldsFor, changed: rf.givenOnDeid, cmdOf: rf.command, test: rf.test, save: rf.save, land: rf.land, after: rf.after,
 	}
 	switch {
 	case rf.block != nil:
@@ -238,7 +278,7 @@ func (rf *receiverFlow) spec(askType bool) trialSpec {
 		s.heading, s.change, s.etag = "Change receiver "+clean(rf.rc.GetName()), true, rf.rc.GetEtag()
 	case askType:
 		s.types = receiverTypeWords
-		if pc := rf.set.ports; pc.read && len(pc.free) == 0 {
+		if pc := rf.set.ports; pc.read && len(pc.free) == 0 && len(sharedPorts(pc, nil)) == 0 {
 			s.intro = []string{"DICOM receivers: " + noFreePortWords(rf.tenant, pc) + "."}
 		}
 	default:
@@ -280,7 +320,14 @@ func (rf *receiverFlow) fieldsFor(c *ctx, typ string, prev map[string]string) []
 	if typ == "" {
 		kind = rf.kind
 	}
-	return withValues(rf.addFields(name, kind), prev)
+	fields := rf.addFields(name, kind)
+	// Accepting given labels is a person's decision, which the server refuses
+	// a masked key.
+	if !c.acc.maskedKey() {
+		at := slices.IndexFunc(fields, func(f formField) bool { return f.label == lblDeface })
+		fields = slices.Insert(fields, at, givenField(false))
+	}
+	return withValues(fields, prev)
 }
 
 // receiverFlags writes the receiver the form describes as the flags of the
@@ -318,6 +365,9 @@ func receiverFlags(rc *v1.Receiver) []string {
 		w = append(w, "--allow-identifying-labels")
 	}
 	w = append(w, defaceFlags(rc.GetDeface())...)
+	if rc.GetAcceptGivenLabels() {
+		w = append(w, "--accept-given-labels")
+	}
 	if rc.GetEnabled() {
 		w = append(w, "--enabled")
 	}
@@ -423,6 +473,8 @@ func changeFlags(paths []string, next *v1.Receiver) []string {
 			} else {
 				w = append(w, "--profile", shellArg(deidWord(next)))
 			}
+		case "accept_given_labels":
+			w = append(w, "--accept-given-labels="+strconv.FormatBool(next.GetAcceptGivenLabels()))
 		case "forward_to":
 			for _, f := range next.GetForwardTo() {
 				w = append(w, "--forward-to", shellArg(f))

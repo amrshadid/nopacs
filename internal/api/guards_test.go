@@ -97,6 +97,15 @@ func everyMethod(f *fixture) map[string]func(clients) outcome {
 			return outcome{err: x.err, requestID: x.requestID}
 		},
 		"CreateBackup": func(c clients) outcome { return createBackup(c).outcome() },
+		"RunBackup":    runBackup,
+		"ListBackupRuns": func(c clients) outcome {
+			return call(c.backups.ListBackupRuns, &v1.ListBackupRunsRequest{})
+		},
+		"GetBackupBucket": getBackupBucket,
+		"SetBackupBucket": func(c clients) outcome {
+			return call(c.backups.SetBackupBucket, &v1.SetBackupBucketRequest{})
+		},
+		"DeleteBackupBucket": deleteBackupBucket,
 		"CreatePackage": func(c clients) outcome {
 			return call(c.downloads.CreatePackage, &v1.CreatePackageRequest{Tenant: "lab1", References: []string{"nothere"}})
 		},
@@ -590,6 +599,36 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 			return call(c.worklist.GetStep, &v1.GetStepRequest{Tenant: name, Id: correctionULID})
 		},
 		"ListSteps": func(c clients) outcome { return call(c.worklist.ListSteps, &v1.ListStepsRequest{Tenant: name}) },
+		"CreatePreparedPatient": func(c clients) outcome {
+			return call(c.prepared.CreatePreparedPatient, &v1.CreatePreparedPatientRequest{Tenant: name, Label: "pat-1"})
+		},
+		"CreatePreparedStudy": func(c clients) outcome {
+			return call(c.prepared.CreatePreparedStudy, &v1.CreatePreparedStudyRequest{Tenant: name, PatientLabel: "pat-1"})
+		},
+		"GetPreparedPatient": func(c clients) outcome {
+			return call(c.prepared.GetPreparedPatient, &v1.GetPreparedPatientRequest{Tenant: name, Id: preparedPatientID})
+		},
+		"GetPreparedStudy": func(c clients) outcome {
+			return call(c.prepared.GetPreparedStudy, &v1.GetPreparedStudyRequest{Tenant: name, Id: preparedStudyID})
+		},
+		"ListPreparedPatients": func(c clients) outcome {
+			return call(c.prepared.ListPreparedPatients, &v1.ListPreparedPatientsRequest{Tenant: name})
+		},
+		"ListPreparedStudies": func(c clients) outcome {
+			return call(c.prepared.ListPreparedStudies, &v1.ListPreparedStudiesRequest{Tenant: name})
+		},
+		"UpdatePreparedPatient": func(c clients) outcome {
+			return call(c.prepared.UpdatePreparedPatient, &v1.UpdatePreparedPatientRequest{Tenant: name, Id: preparedPatientID, Label: "pat-2", Etag: "x", UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"label"}}})
+		},
+		"UpdatePreparedStudy": func(c clients) outcome {
+			return call(c.prepared.UpdatePreparedStudy, &v1.UpdatePreparedStudyRequest{Tenant: name, Id: preparedStudyID, StudyLabel: "stu-2", Etag: "x", UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"study_label"}}})
+		},
+		"RemovePreparedPatient": func(c clients) outcome {
+			return call(c.prepared.RemovePreparedPatient, &v1.RemovePreparedPatientRequest{Tenant: name, Id: preparedPatientID, Reason: "x"})
+		},
+		"RemovePreparedStudy": func(c clients) outcome {
+			return call(c.prepared.RemovePreparedStudy, &v1.RemovePreparedStudyRequest{Tenant: name, Id: preparedStudyID, Reason: "x"})
+		},
 		"CreateRuleSet": func(c clients) outcome {
 			return call(c.routes.CreateRuleSet, &v1.CreateRuleSetRequest{Tenant: name, Receiver: "r", RuleSet: &v1.RuleSet{}})
 		},

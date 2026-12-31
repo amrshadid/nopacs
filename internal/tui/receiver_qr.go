@@ -273,13 +273,14 @@ type receiverScreen struct {
 	tenant, name string
 	seen         *qrRefusals
 	recent       *recentEvents
+	beside       *receiversMsg
 	cursor       string
 	following    bool
 }
 
 // update keeps a refusal or a commitment event of this receiver and follows
-// on, follows again after a wait when the stream ended; the rest is the
-// detail screen's.
+// on, follows again after a wait when the stream ended, and reads who shares
+// the port again with the receiver; the rest is the detail screen's.
 func (s receiverScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	switch msg := msg.(type) {
 	case qrRefusedMsg:
@@ -303,6 +304,9 @@ func (s receiverScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 			return s, nil
 		}
 		return s, tickAfter(c, s.id, followAgainAfter)
+	case receiversMsg:
+		*s.beside = msg
+		return s, nil
 	case tickMsg:
 		if s.following {
 			return s, nil
@@ -313,6 +317,9 @@ func (s receiverScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	next, cmd := s.detailScreen.update(c, msg)
 	if d, ok := next.(detailScreen); ok {
 		s.detailScreen = d
+		if _, again := msg.(detailMsg); again {
+			cmd = tea.Batch(cmd, readBeside(c, s.id, s.tenant))
+		}
 		return s, cmd
 	}
 	return next, cmd

@@ -26,18 +26,37 @@ if _version_not_supported:
 
 
 class RouteServiceStub:
-    """RouteService keeps each receiver's routing rule sets: which storage and
-    profile each study goes to, and which copies are forwarded to which
-    senders. It answers what the rules decide for a file (ExplainRoute), what
-    they would have decided for the receiver's latest studies (DryRunRoutes),
-    and how often each rule routed (GetRouteHits).
+    """RouteService keeps each receiver's routing rule sets: which files are
+    dropped as they arrive, which storage and profile each study goes to, and
+    which copies are forwarded to which senders. It answers what the rules
+    decide for a file (ExplainRoute), what they would have decided for the
+    receiver's latest studies (DryRunRoutes), and how often each rule routed or
+    dropped (GetRouteHits).
 
     A rule set is a version, numbered from 1 per receiver, never changed once
     made: a change is a new version, and a receiver runs the one it points at
     (Receiver.rule_set_version), so the version a reception records always
     means the rules it was routed by. A version outlives its receiver.
 
-    Two phases. Archive rules run in order over the first file of the first
+    Discard rules come first, and judge each file by itself, on its header as
+    received, before it belongs to any reception: the first whose condition
+    holds drops the file. A dropped file is never archived and never held: its
+    bytes are removed once its count is written, in the transaction that writes
+    its audit entry and its event (FilesDropped). A study all of whose files
+    are dropped makes no reception, patient or study. A file is dropped only by
+    a condition that was read and holds; one whose header cannot be read, or
+    over which a rule cannot be evaluated, is kept, and the rule counts it
+    (RouteHit.unjudged_files). No rule judges a file a person released from
+    quarantine, nor one a transfer between two tenants of the archive copies;
+    every other file is judged, however it came: DIMSE, STOW-RS, an import or a
+    retrieve from a node. The sender of a dropped file by C-STORE is answered
+    success, so it does not send the file for ever; Storage Commitment never
+    commits the instance; a STOW-RS answer lists it in its Failed SOP Sequence
+    with the Failure Reason D001H, this archive's own. What is dropped cannot be
+    had back from the archive: try a version with DryRunRoutes before it is
+    activated.
+
+    Then two phases. Archive rules run in order over the first file of the first
     reception of a new study (the first file, by SOP Instance UID, of its
     first series, by Series Instance UID), as received, before any byte of it
     is de-identified: the first whose condition holds chooses the study's
@@ -121,18 +140,37 @@ class RouteServiceStub:
 
 
 class RouteServiceServicer:
-    """RouteService keeps each receiver's routing rule sets: which storage and
-    profile each study goes to, and which copies are forwarded to which
-    senders. It answers what the rules decide for a file (ExplainRoute), what
-    they would have decided for the receiver's latest studies (DryRunRoutes),
-    and how often each rule routed (GetRouteHits).
+    """RouteService keeps each receiver's routing rule sets: which files are
+    dropped as they arrive, which storage and profile each study goes to, and
+    which copies are forwarded to which senders. It answers what the rules
+    decide for a file (ExplainRoute), what they would have decided for the
+    receiver's latest studies (DryRunRoutes), and how often each rule routed or
+    dropped (GetRouteHits).
 
     A rule set is a version, numbered from 1 per receiver, never changed once
     made: a change is a new version, and a receiver runs the one it points at
     (Receiver.rule_set_version), so the version a reception records always
     means the rules it was routed by. A version outlives its receiver.
 
-    Two phases. Archive rules run in order over the first file of the first
+    Discard rules come first, and judge each file by itself, on its header as
+    received, before it belongs to any reception: the first whose condition
+    holds drops the file. A dropped file is never archived and never held: its
+    bytes are removed once its count is written, in the transaction that writes
+    its audit entry and its event (FilesDropped). A study all of whose files
+    are dropped makes no reception, patient or study. A file is dropped only by
+    a condition that was read and holds; one whose header cannot be read, or
+    over which a rule cannot be evaluated, is kept, and the rule counts it
+    (RouteHit.unjudged_files). No rule judges a file a person released from
+    quarantine, nor one a transfer between two tenants of the archive copies;
+    every other file is judged, however it came: DIMSE, STOW-RS, an import or a
+    retrieve from a node. The sender of a dropped file by C-STORE is answered
+    success, so it does not send the file for ever; Storage Commitment never
+    commits the instance; a STOW-RS answer lists it in its Failed SOP Sequence
+    with the Failure Reason D001H, this archive's own. What is dropped cannot be
+    had back from the archive: try a version with DryRunRoutes before it is
+    activated.
+
+    Then two phases. Archive rules run in order over the first file of the first
     reception of a new study (the first file, by SOP Instance UID, of its
     first series, by Series Instance UID), as received, before any byte of it
     is de-identified: the first whose condition holds chooses the study's
@@ -272,7 +310,12 @@ class RouteServiceServicer:
         de-identified, so a comparison on an attribute its profile removes or
         replaces is unknown, and so is a rule it decides. The values the
         comparison saw are left out unless show_values is set, which the audit
-        entry records.
+        entry records. It answers for the rules alone: a file they route may still
+        be held for its labels, a prepared study's among them, or by its
+        de-identification.
+
+        A file a discard rule drops is explained by the discard rules alone: no
+        other rule would see it.
 
         Role: operator on the tenant.
         Audit: one entry in the tenant's log, with the receiver as its object,
@@ -303,6 +346,11 @@ class RouteServiceServicer:
         replaces is unknown, and a study whose result depends on one is
         counted as unknown, never as matching or not. Nothing changes.
 
+        For a version with discard rules every instance of those studies is
+        judged by itself, from the metadata files read whole: how many each rule
+        would have dropped, and for how many that cannot be known. The archive
+        and forward rules are then tried over the instances left.
+
         Role: operator on the tenant.
         Audit: one entry in the tenant's log, with the receiver as its object,
         and the version and the number of studies in details.
@@ -320,15 +368,18 @@ class RouteServiceServicer:
     def GetRouteHits(self, request, context):
         """GetRouteHits answers how many receptions each rule of a receiver
         routed, from the record each reception keeps of its rule set version
-        and the rules that chose for it: of one version, or of every version.
+        and the rules that chose for it, and how many files each discard rule
+        dropped: of one version, or of every version. With a study's labels it
+        answers what the discard rules dropped of that study alone, so where a
+        missing image of it went can be told.
 
         Role: reader on the tenant.
         Audit: one entry in the tenant's log, with the receiver as its object.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid,
-        not found (a tenant that does not exist, for a caller who may list every
-        tenant), unavailable (the tenant's database does not answer, or the
-        tenant is not ready).
+        not found (the tenant holds no such study; a tenant that does not exist,
+        for a caller who may list every tenant), unavailable (the tenant's
+        database does not answer, or the tenant is not ready).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -381,18 +432,37 @@ def add_RouteServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class RouteService:
-    """RouteService keeps each receiver's routing rule sets: which storage and
-    profile each study goes to, and which copies are forwarded to which
-    senders. It answers what the rules decide for a file (ExplainRoute), what
-    they would have decided for the receiver's latest studies (DryRunRoutes),
-    and how often each rule routed (GetRouteHits).
+    """RouteService keeps each receiver's routing rule sets: which files are
+    dropped as they arrive, which storage and profile each study goes to, and
+    which copies are forwarded to which senders. It answers what the rules
+    decide for a file (ExplainRoute), what they would have decided for the
+    receiver's latest studies (DryRunRoutes), and how often each rule routed or
+    dropped (GetRouteHits).
 
     A rule set is a version, numbered from 1 per receiver, never changed once
     made: a change is a new version, and a receiver runs the one it points at
     (Receiver.rule_set_version), so the version a reception records always
     means the rules it was routed by. A version outlives its receiver.
 
-    Two phases. Archive rules run in order over the first file of the first
+    Discard rules come first, and judge each file by itself, on its header as
+    received, before it belongs to any reception: the first whose condition
+    holds drops the file. A dropped file is never archived and never held: its
+    bytes are removed once its count is written, in the transaction that writes
+    its audit entry and its event (FilesDropped). A study all of whose files
+    are dropped makes no reception, patient or study. A file is dropped only by
+    a condition that was read and holds; one whose header cannot be read, or
+    over which a rule cannot be evaluated, is kept, and the rule counts it
+    (RouteHit.unjudged_files). No rule judges a file a person released from
+    quarantine, nor one a transfer between two tenants of the archive copies;
+    every other file is judged, however it came: DIMSE, STOW-RS, an import or a
+    retrieve from a node. The sender of a dropped file by C-STORE is answered
+    success, so it does not send the file for ever; Storage Commitment never
+    commits the instance; a STOW-RS answer lists it in its Failed SOP Sequence
+    with the Failure Reason D001H, this archive's own. What is dropped cannot be
+    had back from the archive: try a version with DryRunRoutes before it is
+    activated.
+
+    Then two phases. Archive rules run in order over the first file of the first
     reception of a new study (the first file, by SOP Instance UID, of its
     first series, by Series Instance UID), as received, before any byte of it
     is de-identified: the first whose condition holds chooses the study's

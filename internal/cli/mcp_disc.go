@@ -293,7 +293,7 @@ func (t *mcpTools) uploadPreview(tenant string, rc upload.Receiver, d *upload.Di
 // archive to finish with the files: the assistant follows the receptions. d is
 // the disc the plan came from, nil for a plain folder.
 func (t *mcpTools) uploadRun(ctx context.Context, tenant string, rc upload.Receiver, who upload.Caller, d *upload.Disc, plan *upload.Plan) (string, error) {
-	store, err := upload.NewSTOW(t.c, tenant)
+	store, err := upload.NewSTOW(t.c, tenant, upload.Labels{})
 	if err != nil {
 		return "", t.fail(err)
 	}
@@ -310,7 +310,7 @@ func (t *mcpTools) uploadRun(ctx context.Context, tenant string, rc upload.Recei
 	}
 	studies := make([]map[string]any, 0, len(rep.Studies))
 	for i, s := range rep.Studies {
-		st := map[string]any{"files": s.Files, "stored": s.Stored, "refused": s.Refused, "notConfirmed": s.Unconfirmed + s.NotSent}
+		st := map[string]any{"files": s.Files, "stored": s.Stored, "refused": s.Refused, "dropped": s.Dropped, "notConfirmed": s.Unconfirmed + s.NotSent}
 		if i < len(planned) {
 			st["dicomdirStudies"] = planned[i].Ordinals
 		}
@@ -325,14 +325,14 @@ func (t *mcpTools) uploadRun(ctx context.Context, tenant string, rc upload.Recei
 	}
 	doc := map[string]any{
 		"uploaded": true, "tenant": tenant, "receiver": receiverLine(rc),
-		"files": rep.Totals.Files, "stored": rep.Totals.Stored, "refused": rep.Totals.Refused,
+		"files": rep.Totals.Files, "stored": rep.Totals.Stored, "refused": rep.Totals.Refused, "dropped": rep.Totals.Dropped,
 		"notConfirmed": rep.Totals.Unconfirmed + rep.Totals.NotSent, "stopped": rep.Stopped, "studies": studies,
 		"receptions": receptions,
 		"next": fmt.Sprintf("The server took the stored files; the archive handles them once no file has come for the receiver's quiet period (%s), "+
 			"then archives, quarantines or ignores each as a duplicate. The receptions listed are this upload's arrivals as they stood just after the send. "+
 			"To follow one, call study_completion with the tenant and its patientLabel and studyLabel once they are set (a reception still receiving has none yet; "+
 			"list_studies lists the studies once filed). If any file was refused or not confirmed, the person runs the same upload again: "+
-			"files the archive already holds come back as duplicates.", rc.QuietPeriod),
+			"files the archive already holds come back as duplicates. A dropped file is one a rule of the receiver does not keep: sending it again changes nothing.", rc.QuietPeriod),
 	}
 	if runErr != nil {
 		doc["error"] = t.fail(runErr).Error()

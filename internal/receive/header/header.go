@@ -199,6 +199,33 @@ func (h *Header) Outline() bool { return h.outline > 0 }
 // tagRows is Rows (0028,0010), of the Image Pixel module (PS3.3 C.7.6.3).
 var tagRows = tag.New(0x0028, 0x0010)
 
+// Misplaced reports whether elements of the data set may not be where the
+// reader put them, or not all there: a length that did not describe its bytes,
+// so elements were read outside the sequence they were written in, or a tag
+// written twice in a data set or an item, of which a reader keeps the last
+// (PS3.5 7.1: each once, in increasing order).
+func (h *Header) Misplaced() bool {
+	return h.file.Overrun || h.file.TagOrderViolationCount > 0 && repeats(h.file.DataElements)
+}
+
+// repeats reports whether a tag comes twice among the elements, or in one
+// item below them.
+func repeats(elements []*filereader.DataElementValue) bool {
+	seen := make(map[tag.Tag]bool, len(elements))
+	for _, e := range elements {
+		if seen[e.Tag] {
+			return true
+		}
+		seen[e.Tag] = true
+		for _, item := range e.Items {
+			if item != nil && repeats(item.Elements) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // PixelsMissing reports whether the data set describes an image, by its
 // Rows (0028,0010) at the top level, and holds none of the pixel data
 // elements (PS3.3 C.7.6.3: Pixel Data, Float Pixel Data, Double Float Pixel

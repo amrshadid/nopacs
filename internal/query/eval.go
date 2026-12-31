@@ -4,6 +4,7 @@ package query
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,9 +42,10 @@ type Input struct {
 	// Dataset is the file's data set as go-dicom reads it, text decoded
 	// into UTF-8.
 	Dataset *dataset.Dataset
-	// BigEndian says the binary values of the data set are big endian, as
-	// a file in the retired Explicit VR Big Endian transfer syntax holds
-	// them (PS3.5 A.3); they are little endian otherwise.
+	// BigEndian says the binary values of the data set are big endian; they
+	// are little endian otherwise, and in every data set go-dicom read from
+	// a file, one in the retired Explicit VR Big Endian transfer syntax
+	// (PS3.5 A.3) among them.
 	BigEndian bool
 	// Catalog gives a catalog field's value: present is false when the
 	// field has none, and err refuses a field the caller does not know.
@@ -54,6 +56,14 @@ type Input struct {
 	// the file kept does not hold the value received, so a leaf on it is
 	// Unknown. Nil when the file is the one received.
 	Removed func(Field) bool
+	// Strict makes everything that cannot be read for certain a *ReadError,
+	// where it is no value, and a comparison over it false, otherwise: a
+	// value of another kind than the comparison's, bytes that yield no
+	// value, text that does not decode, a sequence that is not one (the
+	// list is strict.go's). Under a "not" that false becomes true, and
+	// "absent" holds for a value nobody could read, so what a condition
+	// decides for good (to keep nothing of a file) is never decided by one.
+	Strict bool
 	// Values, when not nil, gives an attribute's values as text in place of
 	// Dataset, which is then not read: a row a search already holds as text
 	// (the catalog's values, a line of a series' metadata file in DICOM JSON)
@@ -153,7 +163,14 @@ func (e *evaluator) leaf(l *Leaf) (Truth, error) {
 	if l.Field.Catalog == "" && e.s.Removed != nil && e.s.Removed(l.Field) {
 		return Unknown, nil
 	}
-	vals, present, err := e.read(l.Field)
+	if e.s.Values == nil && e.s.Dataset != nil && ofTheFile(l.Field) {
+		if _, read := e.s.Dataset.SourceEncoding(); !read {
+			// Metadata kept of the file, which does not say how the file
+			// was written.
+			return Unknown, nil
+		}
+	}
+	vals, present, err := e.read(l)
 	if err != nil {
 		return False, err
 	}
@@ -166,6 +183,10 @@ func (e *evaluator) leaf(l *Leaf) (Truth, error) {
 	m, err := e.matcher(l)
 	if err != nil {
 		return False, err
+	}
+	if e.s.Strict && slices.ContainsFunc(vals, func(v string) bool { return !readable(l.Values[0].Kind, v) }) {
+		// One value of several is enough, a match beside it or not.
+		return False, &ReadError{Field: FieldString(l.Field), Why: "the value is not the number, date or time the condition compares"}
 	}
 	for _, v := range vals {
 		if m(v) {
@@ -183,9 +204,10 @@ func truth(b bool) Truth {
 	return False
 }
 
-// read returns the values of a field that are not empty, and whether it
-// has one (a sequence: an item).
-func (e *evaluator) read(f Field) ([]string, bool, error) {
+// read returns the values of a comparison's field that are not empty, and
+// whether it has one (a sequence: an item).
+func (e *evaluator) read(l *Leaf) ([]string, bool, error) {
+	f := l.Field
 	if f.Catalog != "" {
 		if e.s.Catalog == nil {
 			return nil, false, &ReadError{Field: f.Catalog, Why: "routing knows no such catalog field"}
@@ -213,9 +235,14 @@ func (e *evaluator) read(f Field) ([]string, bool, error) {
 		}
 		return vals, len(vals) > 0, nil
 	}
-	r := reading{f: f, bigEndian: e.s.BigEndian}
-	if err := r.collect(e.s.Dataset, f.Path); err != nil {
+	r := reading{f: f, bigEndian: e.s.BigEndian, strict: e.s.Strict, file: true, asked: l.Op == OpPresent || l.Op == OpAbsent}
+	if err := r.collect(e.s.Dataset, f.Path, nil); err != nil {
 		return nil, false, err
+	}
+	if e.s.Strict {
+		if err := r.sureOf(l); err != nil {
+			return nil, false, err
+		}
 	}
 	return r.values, r.present, nil
 }

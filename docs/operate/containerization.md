@@ -20,10 +20,10 @@ here yet: one is added when it has been run on a cluster.
 
 The image is published as `ghcr.io/amrshadid/nopacs`, for `linux/amd64` and
 `linux/arm64`, with each release, and from v1.0.0 on also on Docker Hub as
-`docker.io/shadidamr/nopacs`: the same image, with the same tags and digest. The newest release, v1.1.1, is a stable release, and
-a stable release's image has the tags `1.1.1`, `1.1`, `1` and `latest` (a
-pre-release's image has its version tag only): pull `ghcr.io/amrshadid/nopacs:1.1.1`, and where this page
-says `ghcr.io/amrshadid/nopacs` with no tag, add `:1.1.1`. To build the image from
+`docker.io/shadidamr/nopacs`: the same image, with the same tags and digest. The newest release, v1.2.0, is a stable release, and
+a stable release's image has the tags `1.2.0`, `1.2`, `1` and `latest` (a
+pre-release's image has its version tag only): pull `ghcr.io/amrshadid/nopacs:1.2.0`, and where this page
+says `ghcr.io/amrshadid/nopacs` with no tag, add `:1.2.0`. To build the image from
 a checkout instead, run `make image`, which tags it `nopacs:dev` (`make image
 IMAGE=name:tag` changes the tag) and stamps the version; use that tag in place of
 the published one. The image is built from `Dockerfile` in the repository, runs as the user
@@ -40,7 +40,7 @@ materials; see [Check what you pulled](#check-what-you-pulled).
 | A volume for each directory storage | The archived files. The image makes `/srv/archive` for the first one; more are mounted where you like and named in `storage.directory-roots`. |
 | Files owned by, or readable by, user 65532 | The container runs as `nonroot` (id 65532): a storage's volume, a key directory and key file given with `--key-file`, a backup to restore, a CA file in `SSL_CERT_FILE` and the TLS files must be ones it may read (and the volumes ones it may write). A file copied in as root with mode 600 is refused with the path and the user named ([the key file](#the-key-file), [a private certificate authority](#a-private-certificate-authority)). |
 | The installation key file, and a copy of it | It seals every secret the installation keeps (storage credentials, database passwords). Losing it loses them all. It is `/var/lib/nopacs/key` in the volume; [copy it out](#the-key-file) and keep the copy apart from the backups. |
-| Ports | The API, `8443` by convention (the server listens on the network only when given `--listen`), and one DICOM port for each receiver (the examples use `11112`). Publish only what you use. A port below 1024 needs `--cap-add NET_BIND_SERVICE`, or publish it onto a higher one (`-p 104:11112`). |
+| Ports | The API, `8443` by convention (the server listens on the network only when given `--listen`), and the DICOM ports of the receivers (the examples use `11112`; receivers of one tenant [can share a port](../use/receiving.md#several-receivers-on-one-port)). Publish only what you use. A port below 1024 needs `--cap-add NET_BIND_SERVICE`, or publish it onto a higher one (`-p 104:11112`). |
 | A TLS certificate and key for the API | In a container the server's loopback is not reachable from outside, and the server serves the network without TLS only on loopback, so `--listen 0.0.0.0:8443` needs `--tls-cert` and `--tls-key`. A renewed certificate in the same files is picked up without a restart. [Get a TLS certificate](running.md#get-a-tls-certificate) says how to have one. |
 | Postgres, for production | The master database and each tenant's can be SQLite files in the volume, which is enough to try nopacs. A site that keeps data uses [Postgres](database.md). |
 
@@ -297,7 +297,7 @@ A new image is a new tag; the data volume stays. Back up first
 ([backup](backup.md): `docker exec nopacs nopacs backup create`), then:
 
 ```sh
-docker pull ghcr.io/amrshadid/nopacs:1.1.1
+docker pull ghcr.io/amrshadid/nopacs:1.2.0
 docker stop nopacs && docker rm nopacs
 docker run -d --name nopacs ...        # the same command, the new tag
 docker exec nopacs nopacs version
@@ -328,11 +328,11 @@ both, and the key file apart:
 A release's image is signed by the workflow that built it, and the workflow
 scans it for known vulnerabilities before pushing it: a critical one that has a
 fix stops the release. `gh attestation
-verify oci://ghcr.io/amrshadid/nopacs:1.1.1 --repo amrshadid/nopacs` checks
+verify oci://ghcr.io/amrshadid/nopacs:1.2.0 --repo amrshadid/nopacs` checks
 that this digest was built from this repository by its release workflow;
-`docker buildx imagetools inspect ghcr.io/amrshadid/nopacs:1.1.1` lists the two
+`docker buildx imagetools inspect ghcr.io/amrshadid/nopacs:1.2.0` lists the two
 architectures and the software bill of materials and provenance stored beside
-each. `docker run --rm --entrypoint nopacs ghcr.io/amrshadid/nopacs:1.1.1 version`
+each. `docker run --rm --entrypoint nopacs ghcr.io/amrshadid/nopacs:1.2.0 version`
 prints the version and the commit it was built from.
 
 ## What is weak

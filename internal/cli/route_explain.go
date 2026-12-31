@@ -30,7 +30,7 @@ func (a *app) newRouteExplain() *cobra.Command {
 		Use:   "explain <tenant> <receiver> (--file FILE.dcm [--calling-aet AE] [--called-aet AE] | --instance PATIENT/STUDY/SERIES[/UID]) [--version N] [--show-values]",
 		Short: "Show what a rule set decides for one file, rule by rule",
 		Long: `Show what a receiver's rule set (the version it runs, or --version N) decides
-for one file: a DICOM file read from --file, as the receiver would receive it
+for one file (a file a discard rule drops is judged by no other rule): a DICOM file read from --file, as the receiver would receive it
 from --calling-aet, or an instance the archive holds (--instance, its series'
 first instance without a UID). For each rule: its result (true, false, unknown
 or unusable) and the comparison that decided it, with the attribute's tag, VR
@@ -119,6 +119,12 @@ func (a *app) explainTable(w io.Writer, res *v1.ExplainRouteResponse, show bool)
 	d := res.GetDecision()
 	var verdict string
 	switch {
+	case d.GetDiscardRule() != "":
+		_, err := fmt.Fprintf(w, "Version %d: dropped by discard rule %s: never archived\n\n", res.GetVersion(), output.Clean(d.GetDiscardRule()))
+		if err != nil {
+			return err
+		}
+		return a.explainRules(w, res, show)
 	case d.GetUnrouted() != "":
 		verdict = "held as unrouted (" + d.GetUnrouted() + ")"
 		if d.GetArchiveRule() != "" {
@@ -138,6 +144,16 @@ func (a *app) explainTable(w io.Writer, res *v1.ExplainRouteResponse, show bool)
 	if _, err := fmt.Fprintf(w, "Version %d: %s\nForward rules that hold: %s\n\n", res.GetVersion(), verdict, forward); err != nil {
 		return err
 	}
+	if n := d.GetDiscardUnknown(); len(n) > 0 {
+		if _, err := fmt.Fprintf(w, "Discard rules that cannot be judged over it, so they keep it: %s\n\n", output.Clean(strings.Join(n, ", "))); err != nil {
+			return err
+		}
+	}
+	return a.explainRules(w, res, show)
+}
+
+// explainRules writes each rule's result and the comparison that decided it.
+func (a *app) explainRules(w io.Writer, res *v1.ExplainRouteResponse, show bool) error {
 	header := []string{"PHASE", "RULE", "RESULT", "DECIDED BY", "TAG", "VR", "PRESENT"}
 	if show {
 		header = append(header, "VALUES")
@@ -187,7 +203,9 @@ for each the rules that routed it beside the rules the version would choose:
 same, changed, or unknown. It reads one metadata file per series and the
 study's AE titles, and changes nothing. The archive's headers are
 de-identified, so a study whose result depends on a value its profile removed
-is unknown, never counted as matching or not. Needs the operator role.`,
+is unknown, never counted as matching or not. A version with discard rules is
+tried on every instance of those studies: how many each rule would have dropped,
+and for how many that cannot be known. Needs the operator role.`,
 		Example: `  nopacs route create lab1 scanner1 new.json
   nopacs route dry-run lab1 scanner1 --version 4 --studies 200`,
 		Args: exactArgs(2),
@@ -223,6 +241,9 @@ is unknown, never counted as matching or not. Needs the operator role.`,
 						fwd += " ?" + strings.Join(s.GetForwardUnknown(), ", ?")
 					}
 					outcome := strings.ToLower(strings.TrimPrefix(s.GetOutcome().String(), "DRY_RUN_OUTCOME_"))
+					if n := s.GetDroppedInstances(); n > 0 {
+						outcome += fmt.Sprintf(", %d of %d instances dropped", n, s.GetInstances())
+					}
 					if s.GetUnreadable() != "" {
 						outcome += ": " + s.GetUnreadable()
 					}
@@ -233,8 +254,10 @@ is unknown, never counted as matching or not. Needs the operator role.`,
 				if err := output.Table(w, a.style(), []string{"STUDY", "WENT BY", "FORWARDED BY", "WOULD GO BY", "WOULD FORWARD BY", "OUTCOME"}, rows); err != nil {
 					return err
 				}
-				_, err := fmt.Fprintf(w, "Version %d: %d the same, %d changed, %d unknown\n", res.GetVersion(), res.GetSame(), res.GetChanged(), res.GetUnknown())
-				return err
+				if _, err := fmt.Fprintf(w, "Version %d: %d the same, %d changed, %d unknown\n", res.GetVersion(), res.GetSame(), res.GetChanged(), res.GetUnknown()); err != nil {
+					return err
+				}
+				return a.dryRunDiscards(w, res)
 			})
 		}),
 	}
@@ -246,19 +269,32 @@ is unknown, never counted as matching or not. Needs the operator role.`,
 // newRouteHits builds "route hits".
 func (a *app) newRouteHits() *cobra.Command {
 	var version int64
+	var study string
 	cmd := &cobra.Command{
-		Use:   "hits <tenant> <receiver> [--version N]",
-		Short: "Count the receptions each rule routed",
+		Use:   "hits <tenant> <receiver> [--version N] [--study PATIENT/STUDY]",
+		Short: "Count the receptions each rule routed and the files each dropped",
 		Long: `Count, for each rule of a receiver's rule sets (every version, or --version
 N), the receptions it routed and the series its forwards sent, and when it last
 routed one, from the record each reception keeps. "(default)" is a reception no
-archive rule chose.`,
-		Example: `  nopacs route hits lab1 scanner1 --version 3`,
-		Args:    exactArgs(2),
+archive rule chose. For each discard rule: the files it dropped, the studies they
+are of, and the files kept because the rule could not be judged over them, a
+sign that its condition reads a value the files do not hold as it expects. A
+file sent again is dropped and counted again: no list of the files dropped is
+kept. --study counts what the discard rules dropped of one study alone, so a
+missing image is told from a lost one.`,
+		Example: `  nopacs route hits lab1 scanner1 --version 3
+  nopacs route hits lab1 scanner1 --study pat-01/stu-01`,
+		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			v, err := boundedInt32("version", version, 0, 1000000)
 			if err != nil {
 				return err
+			}
+			req := &v1.GetRouteHitsRequest{Tenant: args[0], Receiver: args[1], Version: v}
+			if cmd.Flags().Changed("study") {
+				if req.PatientLabel, req.StudyLabel, err = parsePatientStudy("study", study); err != nil {
+					return err
+				}
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -266,7 +302,7 @@ archive rule chose.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetRouteHitsResponse, error) {
-				return c.Routes.GetRouteHits(ctx, &v1.GetRouteHitsRequest{Tenant: args[0], Receiver: args[1], Version: v})
+				return c.Routes.GetRouteHits(ctx, req)
 			})
 			if err != nil {
 				return err
@@ -276,11 +312,12 @@ archive rule chose.`,
 				for _, h := range res.GetHits() {
 					rows = append(rows, a.routeHitRow(h))
 				}
-				return output.Table(w, a.style(), []string{"VERSION", "PHASE", "RULE", "RECEPTIONS", "SERIES", "LAST"}, rows)
+				return output.Table(w, a.style(), []string{"VERSION", "PHASE", "RULE", "RECEPTIONS", "SERIES", "DROPPED", "SIZE", "OF STUDIES", "NOT JUDGED", "LAST"}, rows)
 			})
 		}),
 	}
 	versionFlag(cmd, &version, "the version to count; 0, the default, for every version")
+	cmd.Flags().StringVar(&study, "study", "", "count only what the discard rules dropped of this study: PATIENT/STUDY")
 	return cmd
 }
 
@@ -291,6 +328,16 @@ func (a *app) routeHitRow(h *v1.RouteHit) []string {
 	if rule == "" {
 		rule = "(default)"
 	}
-	return []string{strconv.Itoa(int(h.GetVersion())), phaseWord(h.GetPhase()), rule,
-		output.Count(h.GetReceptions(), h.GetCountsWithheld()), output.Count(h.GetSeries(), h.GetCountsWithheld()), a.when(h.GetLastTime())}
+	n := func(v int64) string { return output.Count(v, h.GetCountsWithheld()) }
+	row := []string{strconv.Itoa(int(h.GetVersion())), phaseWord(h.GetPhase()), rule}
+	if h.GetPhase() == v1.RulePhase_RULE_PHASE_DISCARD {
+		size := output.Human(h.GetBytes())
+		if h.GetCountsWithheld() {
+			size = output.Withheld
+		}
+		row = append(row, "-", "-", n(h.GetFiles()), size, n(h.GetStudies()), n(h.GetUnjudgedFiles()))
+	} else {
+		row = append(row, n(h.GetReceptions()), n(h.GetSeries()), "-", "-", "-", "-")
+	}
+	return append(row, a.when(h.GetLastTime()))
 }

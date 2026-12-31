@@ -27,8 +27,13 @@ var errStopSearch = errors.New("remote: the search has its matches")
 // web returns the DICOMweb client of the node, its credential opened only
 // now and held only by the client.
 func (c *Client) web(ctx context.Context, maxBytes int64) (*dicomweb.Client, error) {
+	return c.webOver(ctx, c.cfg.HTTP, maxBytes)
+}
+
+// webOver is web with its requests sent by hc.
+func (c *Client) webOver(ctx context.Context, hc *http.Client, maxBytes int64) (*dicomweb.Client, error) {
 	w := c.cfg.Node.Web
-	opts := []dicomweb.Option{dicomweb.WithHTTPClient(c.cfg.HTTP)}
+	opts := []dicomweb.Option{dicomweb.WithHTTPClient(hc)}
 	if maxBytes > 0 {
 		opts = append(opts, dicomweb.WithMaxResponseBytes(maxBytes))
 	}
@@ -162,9 +167,10 @@ var ErrStudyTooLarge = errors.New("remote: the study is larger than the bound")
 // never read past its bound; the Outcome counts the parts read (completed)
 // and those land did not keep or that could not be read (failed). An answer
 // longer than maxStudy is ErrStudyTooLarge, with the Outcome of what came
-// before it.
+// before it. Only this request is paced (Config.Pace): a query and an echo
+// are small and answered at once.
 func (c *Client) WADO(ctx context.Context, studyUID string, maxPart, maxStudy int64, land Land) (Outcome, error) {
-	client, err := c.web(ctx, maxStudy)
+	client, err := c.webOver(ctx, c.paced(ctx), maxStudy)
 	if err != nil {
 		return Outcome{}, err
 	}

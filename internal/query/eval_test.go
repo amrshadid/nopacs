@@ -199,7 +199,7 @@ func TestEvalSynthetic(t *testing.T) {
 	runEval(t, "little", synthetic(false), []evalCase{
 		{`Manufacturer == "SIEMENS"`, True},
 		{`(0011,"ACME 1",01) == "abc"`, True},
-		{`(0011,"ACME 1",02) present`, False},
+		{`(0011,"ACME 1",02) present`, True}, // Bytes of no text, and there all the same.
 		{`Rows = 256`, True},
 		{`ReferencedSeriesSequence present`, False},
 		{`ReferencedSeriesSequence absent`, True},
@@ -472,6 +472,48 @@ func TestNormalValues(t *testing.T) {
 		got, ok := normalDateTime(in)
 		if got != want || ok != (want != "") {
 			t.Errorf("normalDateTime(%q) = %q, %v", in, got, ok)
+		}
+	}
+}
+
+// TestStrictEvaluation guards Input.Strict: a comparison of a date, a time or
+// a number over a value that is none is an error, whatever "not" stands over
+// it and whatever value beside it matches, while one over values that can be
+// read, or an attribute the file does not hold, answers as ever; and without Strict it is false, as a search has
+// it.
+func TestStrictEvaluation(t *testing.T) {
+	values := func(v ...string) func(Field) ([]string, error) {
+		return func(Field) ([]string, error) { return v, nil }
+	}
+	for _, c := range []struct {
+		cond   string
+		values []string
+		want   Truth
+		broken bool
+	}{
+		{`not (StudyDate >= 1980-01-01)`, []string{"19xx0101"}, True, true},
+		{`StudyDate < 1980-01-01`, []string{"soon"}, False, true},
+		{`EchoTime > 30`, []string{"long"}, False, true},
+		{`EchoTime > 30`, []string{"long", "40"}, True, true},
+		{`StudyDate < 2025-01-01`, []string{"20241399"}, True, true},
+		{`StudyTime = 10:15:00`, []string{"101500.1234567"}, True, true},
+		{`StudyTime = 10:15:00`, []string{"101500.000"}, True, false},
+		{`StudyDate < 1980-01-01`, []string{"19790101"}, True, false},
+		{`StudyDate < 1980-01-01`, nil, False, false},
+		{`Modality == "CT"`, []string{"??"}, False, false},
+	} {
+		n, err := Parse(c.cond)
+		if err != nil {
+			t.Fatalf("%s: %v", c.cond, err)
+		}
+		loose, err := Eval(n, Input{Values: values(c.values...)})
+		if err != nil || loose.Truth != c.want {
+			t.Errorf("%s over %q: %v (%v), want %v", c.cond, c.values, loose.Truth, err, c.want)
+		}
+		strict, err := Eval(n, Input{Values: values(c.values...), Strict: true})
+		var re *ReadError
+		if errors.As(err, &re) != c.broken || !c.broken && strict.Truth != c.want {
+			t.Errorf("%s over %q, strict: %v (%v), want an error: %v", c.cond, c.values, strict.Truth, err, c.broken)
 		}
 	}
 }

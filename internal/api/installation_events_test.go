@@ -72,6 +72,7 @@ var notConfiguration = map[string]string{
 	"/nopacs.v1.StudyLinkService/RevokeStudyLink":         "the end of a study link (study_link_revoked)",
 	"/nopacs.v1.DatasetService/CreateDataset":             "a list of the tenant's instances, changing nothing of them",
 	"/nopacs.v1.DatasetService/DeleteDataset":             "the end of such a list, changing nothing of its instances",
+	"/nopacs.v1.BackupService/RunBackup":                  "a backup begun, told by its end (backup_ended); not configuration",
 	"/nopacs.v1.DeidService/Code":                         "a lookup of codes, changing nothing",
 	"/nopacs.v1.DeidService/ImportLookupCodes":            "data of a lookup table",
 	"/nopacs.v1.DeidService/RefreshCoverage":              "a job (job_step)",
@@ -113,6 +114,12 @@ var notConfiguration = map[string]string{
 	"/nopacs.v1.WorklistService/CreateStep":               "an order of the worklist (worklist_step_created)",
 	"/nopacs.v1.WorklistService/UpdateStep":               "an order of the worklist (worklist_step_updated)",
 	"/nopacs.v1.WorklistService/CancelStep":               "an order of the worklist (worklist_step_canceled)",
+	"/nopacs.v1.PreparedService/CreatePreparedPatient":    "a label set aside, written with its audit entry; its studies tell of it (study_prepared)",
+	"/nopacs.v1.PreparedService/CreatePreparedStudy":      "a study prepared before its files arrive (study_prepared)",
+	"/nopacs.v1.PreparedService/UpdatePreparedPatient":    "a prepared patient (prepared_changed)",
+	"/nopacs.v1.PreparedService/UpdatePreparedStudy":      "a prepared study (prepared_changed)",
+	"/nopacs.v1.PreparedService/RemovePreparedPatient":    "a prepared patient (prepared_removed)",
+	"/nopacs.v1.PreparedService/RemovePreparedStudy":      "a prepared study (prepared_removed)",
 }
 
 // contractChanges returns every method of the contract that may change

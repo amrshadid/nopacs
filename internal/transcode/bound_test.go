@@ -22,18 +22,22 @@ import (
 
 // TestParallelTranscodesHoldNoMoreThanTheBound guards the memory bound of
 // transcoding (checkedread.Slots.TakeDecode with Whole and ConvertFile):
-// eight goroutines each read a 12 MiB instance whole and re-encode it into
+// sixteen goroutines each read a 12 MiB instance whole and re-encode it into
 // RLE, with places for two; at no moment are more than two held, and the
 // live heap, sampled every few milliseconds with a collection beforehand, never
-// grows past sixteen times an instance for each place (a conversion to RLE
-// holds the stored file, the decoded samples, the coder's rows and its
-// output, about nine times the instance measured, twelve under the race detector), where the same eight with
-// places for eight reach about fifty. The measured peak is logged.
+// grows past twenty-four times an instance for each place. A conversion to
+// RLE holds the stored file, the decoded samples, the coder's rows and its
+// output, about nine times the instance measured, twelve under the race
+// detector. The rest is room for what the collector counts too much: memory
+// allocated while it marks counts as live though its transcode has ended,
+// which on a slow machine once made 32 instances' worth of two places. The
+// same sixteen with a place each reach 60 and more, well past the bound.
+// The measured peak is logged.
 func TestParallelTranscodesHoldNoMoreThanTheBound(t *testing.T) {
 	const (
 		size     = 12 << 20
 		places   = 2
-		parallel = 8
+		parallel = 16
 	)
 	gen := testkit.NewGenerator(t, corpus(t, "MR_small.dcm"))
 	r, _ := gen.File(0, size)
@@ -108,7 +112,7 @@ func TestParallelTranscodesHoldNoMoreThanTheBound(t *testing.T) {
 	grown := int64(min(peak.Load(), math.MaxInt64)) - int64(min(base.HeapAlloc, math.MaxInt64))
 	t.Logf("peak heap growth %d MiB for %d parallel transcodes of %d MiB with %d places (%.1f instances' worth)",
 		grown>>20, parallel, size>>20, places, float64(grown)/float64(size))
-	if limit := int64(places) * 16 * size; grown > limit {
+	if limit := int64(places) * 24 * size; grown > limit {
 		t.Errorf("the heap grew by %d MiB, past %d MiB, the bound for %d places", grown>>20, limit>>20, places)
 	}
 }

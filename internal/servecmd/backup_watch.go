@@ -42,9 +42,10 @@ const backupLookEntries = 20
 // metricLastBackup is the name of the gauge of the last whole backup's time.
 const metricLastBackup = "nopacs_last_backup_timestamp_seconds"
 
-// backupWatch keeps the start time of the last backup that ended whole, read from the
-// master's audit log, where CreateBackup writes an entry when its stream
-// ends. A backup that ended any other way (a client that left, the time
+// backupWatch keeps the start time of the last backup that ended whole: one
+// made through the API, read from the master's audit log, where CreateBackup
+// writes an entry when its stream ends, or one the server made by itself,
+// read from the master's record of those (master.BackupRuns). A backup that ended any other way (a client that left, the time
 // limit) is no backup and is not counted. A runner: Start begins its looks
 // and Stop ends them.
 type backupWatch struct {
@@ -59,6 +60,8 @@ type backupWatch struct {
 
 	mu   sync.Mutex
 	last time.Time
+	// run is when the last whole backup the server made by itself began.
+	run time.Time
 	// missedAt is when a look last read the log through: the next reads only
 	// since the later of that and the last backup, not the forty days again.
 	missedAt time.Time
@@ -107,14 +110,22 @@ func (b *backupWatch) Stop(ctx context.Context) error {
 	return nil
 }
 
-// Check reads the audit log once. With a backup known it reads only after
+// Check reads the record of the server's own backups, then the audit log,
+// once. With a backup known it reads only after
 // it; without, through the windows of backupLookbacks until one holds one,
 // and after a look that found none only since that look.
 func (b *backupWatch) Check(ctx context.Context) error {
 	cctx, cancel := context.WithTimeout(ctx, operationsOpTimeout)
 	defer cancel()
 	now := b.now()
+	runs, _, err := b.master.ListBackupRuns(cctx, master.BackupRunFilter{State: master.BackupWhole}, master.Page{Limit: 1})
+	if err != nil {
+		return err
+	}
 	b.mu.Lock()
+	if len(runs) > 0 {
+		b.run = runs[0].Started
+	}
 	known, missed := b.last, b.missedAt
 	b.mu.Unlock()
 	windows := backupLookbacks
@@ -180,9 +191,12 @@ func (b *backupWatch) endedWhole(ctx context.Context, since time.Time) (time.Tim
 // gauges returns the time the last whole backup ended, in seconds since 1970,
 // or the metric described with no sample while none is known.
 func (b *backupWatch) gauges() []obs.Gauge {
-	const help = "When the last backup made through the API that ended whole started, in seconds since 1970; absent when the master's audit log holds none in the last 40 days. Alert on time() less this."
+	const help = "When the last backup that ended whole started, made through the API or into the backup directory or bucket, scheduled or asked for, in seconds since 1970; absent when the server made none and the master's audit log holds none in the last 40 days. Alert on time() less this."
 	b.mu.Lock()
 	last := b.last
+	if b.run.After(last) {
+		last = b.run
+	}
 	b.mu.Unlock()
 	if last.IsZero() {
 		return []obs.Gauge{{Name: metricLastBackup, Help: help, Empty: true}}

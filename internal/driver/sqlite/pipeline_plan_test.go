@@ -37,7 +37,7 @@ func fillPipeline(tb testing.TB, path string) {
 		   CASE i % 50 WHEN 0 THEN 'receiving' WHEN 1 THEN 'complete' WHEN 2 THEN 'archived' WHEN 3 THEN 'failed' ELSE 'done' END,
 		   CASE WHEN i % 50 >= 3 THEN 1 ELSE 0 END,
 		   0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', CASE WHEN i % 50 >= 2 THEN 'store' || (i % 200 + 1) ELSE '' END, '',
-		   i * 1000000, i * 1000000, i * 1000000, NULL, 0, '[]', 0, '', '', '', NULL, '', '[]', NULL, 0, 0 FROM n`,
+		   i * 1000000, i * 1000000, i * 1000000, NULL, 0, '[]', 0, '', '', '', NULL, '', '[]', NULL, 0, 0, '', '' FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
 		 INSERT INTO received_files SELECT 'rc' || (i % 20000 + 1), '2.25.3.' || i, randomblob(32), '2.25.2.1', '2.25.1.1',
 		   '1.2.840.10008.5.1.4.1.1.4', '1.2.840.10008.1.2.1', 1000, 'x/' || i, '', '', '', '', 0, 0, 0, 0, 0, '' FROM n`,
@@ -129,6 +129,10 @@ func TestPipelinePlans(t *testing.T) {
 	defer func() { _ = db.Close() }()
 
 	after := []any{int64(5000000), "rc5"}
+	labeled := make([]any, 3*tenant.MaxRetrieveLabels)
+	for i := range labeled {
+		labeled[i] = ""
+	}
 	severalTypes, severalArgs := eventsQuery([]tenant.EventType{tenant.EventReceiverHealth, tenant.EventStorageSpace}, 5000, 1000)
 	rq := func(f tenant.ReceptionFilter) (string, []any) { return receptionsQuery(f, after, 101) }
 	qq := func(f tenant.QuarantineFilter) (string, []any) { return quarantineQuery(f, after, 101) }
@@ -172,6 +176,11 @@ func TestPipelinePlans(t *testing.T) {
 		{"the feed's place", "event_marks", eventHighSQL, nil},
 		{"the pruning", "INTEGER PRIMARY KEY", pruneSQL, []any{100}},
 		{"the incoming bytes", "receptions_holding", incomingBytesSQL, nil},
+		{"the labels of a study to prepare, among the arriving", "receptions_arriving_labels", sqlkit.ArrivingLabelsSQL, []any{"pat-5", "stu-5"}},
+		{"the prepared studies due, but those arriving", "receptions_of_prepared_study", `SELECT id FROM prepared_studies WHERE ` + sqlkit.PreparedStudiesDueSQL(sendingDialect.NotEnded), []any{5000, 100}},
+		{"the prepared patients due, but those arriving", "receptions_of_prepared_patient", `SELECT id FROM prepared_patients WHERE ` + sqlkit.PreparedPatientsDueSQL(sendingDialect.NotEnded), []any{5000, 5000, 100}},
+		{"the waiting studies of a retrieve's UIDs", "prepared_studies_by_join ", sqlkit.LabeledStudiesSQL, labeled},
+		{"the waiting studies of a retrieve's labels", "prepared_studies_waiting ", sqlkit.LabeledStudiesSQL, labeled},
 		{"the oldest file held", "quarantine_by_state", sqlkit.QuarantineOldestSQL, nil},
 	}
 	for _, c := range []struct {
@@ -220,9 +229,10 @@ func TestPipelinePlans(t *testing.T) {
 		t.Logf("%s:\n%s", c.name, text)
 		for _, line := range plan {
 			// A scan of a subquery's rows (each bounded by its own LIMIT) or
-			// of json_each's array is not a scan of a table.
+			// of json_each's array, or of the values written in it, is not a
+			// scan of a table.
 			if strings.HasPrefix(line, "SCAN ") && !strings.Contains(line, "USING ") && !strings.Contains(line, "json_each") &&
-				!strings.HasPrefix(line, "SCAN (subquery") && !strings.Contains(line, "CONSTANT ROW") {
+				!strings.HasPrefix(line, "SCAN (subquery") && !strings.Contains(line, "CONSTANT ROW") && !strings.HasSuffix(line, "-ROW VALUES CLAUSE") {
 				t.Errorf("%s reads a whole table: %q", c.name, line)
 			}
 		}
@@ -332,9 +342,9 @@ func TestPipelineSchemaWithSQLite(t *testing.T) {
 	// itself writes: an insert counts its state, a change of state moves
 	// the count, a delete removes it.
 	run(`INSERT INTO receptions VALUES ('rc1', 'r', '2.25.1.1', 1, 'receiving', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', '', '',
-		0, 0, 0, NULL, 0, '[]', 0, '', '', '', NULL, '', '[]', NULL, 0, 0)`)
+		0, 0, 0, NULL, 0, '[]', 0, '', '', '', NULL, '', '[]', NULL, 0, 0, '', '')`)
 	run(`INSERT INTO receptions VALUES ('rc2', 'r', '2.25.1.2', 1, 'receiving', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', '', '',
-		0, 0, 0, NULL, 0, '[]', 0, '', '', '', NULL, '', '[]', NULL, 0, 0)`)
+		0, 0, 0, NULL, 0, '[]', 0, '', '', '', NULL, '', '[]', NULL, 0, 0, '', '')`)
 	run(`UPDATE receptions SET state = 'complete' WHERE id = 'rc1'`)
 	steps := `SELECT group_concat(state || ' ' || receptions, ', ') FROM (SELECT * FROM reception_steps ORDER BY state)`
 	if got := run(steps); got != "complete 1, receiving 1" {

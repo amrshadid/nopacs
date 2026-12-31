@@ -136,7 +136,7 @@ type Definition struct {
 	// never enters an audit entry, an event or a log line: the entry of a
 	// change says the value changed, not what it was or became. It marks
 	// the paths of the installation's own disks (storage.directory-roots,
-	// import.roots), which no tenant is told and which the hash-chained,
+	// import.roots, backup.directory), which no tenant is told and which the hash-chained,
 	// exported log would otherwise keep for good. No setting holds a
 	// password or a key: those are sealed with the installation key file
 	// where they belong (a storage's or a sender's credentials).
@@ -320,7 +320,7 @@ func builtin() []Definition {
 		Validate:       func(v string) error { _, err := ParseRetention(v); return err },
 	}}, append(append(append(append(accessDefinitions(), senderDefinitions()...), auditDefinitions()...), append(readDefinitions(), publicURLDefinitions()...)...),
 		append(append(append(append(scrubDefinitions(), importDefinitions()...), correctionDefinitions()...), backupDefinitions()...),
-			append(append(append(append(replicaDefinitions(), quotaDefinitions()...), searchDefinitions()...), transferDefinitions()...), append(deidDefinitions(), append(deidTrialDefinitions(), append(startDefinitions(), append(webhookDefinitions(), append(qrDefinitions(), append(transcodeDefinitions(), append(commitmentDefinitions(), append(worklistDefinitions(), append(downloadDefinitions(), append(rejectionDefinitions(), append(defaceDefinitions(), append(studyLinkDefinitions(), append(datasetDefinitions(), maskDefinitions()...)...)...)...)...)...)...)...)...)...)...)...)...)...)...)...)...)
+			append(append(append(append(replicaDefinitions(), quotaDefinitions()...), searchDefinitions()...), transferDefinitions()...), append(deidDefinitions(), append(deidTrialDefinitions(), append(startDefinitions(), append(webhookDefinitions(), append(qrDefinitions(), append(transcodeDefinitions(), append(commitmentDefinitions(), append(worklistDefinitions(), append(downloadDefinitions(), append(rejectionDefinitions(), append(defaceDefinitions(), append(studyLinkDefinitions(), append(datasetDefinitions(), append(preparedDefinitions(), maskDefinitions()...)...)...)...)...)...)...)...)...)...)...)...)...)...)...)...)...)...)
 }
 
 // New returns a table of defs. It refuses a name that is not valid or given

@@ -170,8 +170,8 @@ func testRetrieveLifecycle(e *tenv) {
 	e.wantKind("removing a node a retrieve of which has not ended", err, fault.Precondition)
 
 	const archived = "2.25.123456789"
-	e.ok("StartRetrieveStudy", e.p.StartRetrieveStudy(e.ctx, id, 1, at(4)))
-	e.ok("StartRetrieveStudy again", e.p.StartRetrieveStudy(e.ctx, id, 1, at(5)))
+	e.ok("StartRetrieveStudy", e.p.StartRetrieveStudy(e.ctx, id, 1, "", at(4)))
+	e.ok("StartRetrieveStudy again", e.p.StartRetrieveStudy(e.ctx, id, 1, "", at(5)))
 	if st, _ := e.p.RetrieveStudies(e.ctx, id, 0, 1); len(st) != 1 || !st[0].Started.Equal(at(4)) || st[0].ArchivedStudyUID != "" {
 		e.Fatalf("a study started twice keeps its first start, and no archived UID before anything arrived: %+v", st)
 	}
@@ -230,7 +230,7 @@ func testRetrieveLifecycle(e *tenv) {
 	if rj, _ := e.p.RetrieveJob(e.ctx, id); rj.SelectionHeld {
 		e.Fatal("the job still holds its selection after it ended")
 	}
-	err = e.p.StartRetrieveStudy(e.ctx, id, 0, at(9))
+	err = e.p.StartRetrieveStudy(e.ctx, id, 0, "", at(9))
 	if !errors.Is(err, tenant.ErrRetrieveEnded) {
 		e.Fatalf("a study started after the job ended: %v", err)
 	}
@@ -252,7 +252,7 @@ func testRetrieveDeferred(e *tenv) {
 	_, err := e.p.AddNode(e.ctx, dimseNode("pacs", "scanner"), at(1), e.audit(), nil)
 	e.ok("AddNode", err)
 	id, _ := e.queueRetrieve(3, 3)
-	e.ok("StartRetrieveStudy", e.p.StartRetrieveStudy(e.ctx, id, 0, at(4)))
+	e.ok("StartRetrieveStudy", e.p.StartRetrieveStudy(e.ctx, id, 0, "", at(4)))
 	e.ok("DeferRetrieveStudy retrieving", e.p.DeferRetrieveStudy(e.ctx, id, 0, at(14), at(5)))
 	e.ok("DeferRetrieveStudy again", e.p.DeferRetrieveStudy(e.ctx, id, 0, at(24), at(15)))
 	e.ok("DeferRetrieveStudy queued", e.p.DeferRetrieveStudy(e.ctx, id, 1, at(16), at(6)))

@@ -27,6 +27,122 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// BackupRunState is where a backup the server makes stands. A value
+// added in a later version is a new value.
+type BackupRunState int32
+
+const (
+	// Never answered by the server; in a filter, every state.
+	BackupRunState_BACKUP_RUN_STATE_UNSPECIFIED BackupRunState = 0
+	// Being written or read back.
+	BackupRunState_BACKUP_RUN_STATE_RUNNING BackupRunState = 1
+	// Its file was read back and proven whole.
+	BackupRunState_BACKUP_RUN_STATE_WHOLE BackupRunState = 2
+	// It could not be made, or was not whole when it was read back.
+	BackupRunState_BACKUP_RUN_STATE_FAILED BackupRunState = 3
+	// The server stopped in the middle of it.
+	BackupRunState_BACKUP_RUN_STATE_INTERRUPTED BackupRunState = 4
+)
+
+// Enum value maps for BackupRunState.
+var (
+	BackupRunState_name = map[int32]string{
+		0: "BACKUP_RUN_STATE_UNSPECIFIED",
+		1: "BACKUP_RUN_STATE_RUNNING",
+		2: "BACKUP_RUN_STATE_WHOLE",
+		3: "BACKUP_RUN_STATE_FAILED",
+		4: "BACKUP_RUN_STATE_INTERRUPTED",
+	}
+	BackupRunState_value = map[string]int32{
+		"BACKUP_RUN_STATE_UNSPECIFIED": 0,
+		"BACKUP_RUN_STATE_RUNNING":     1,
+		"BACKUP_RUN_STATE_WHOLE":       2,
+		"BACKUP_RUN_STATE_FAILED":      3,
+		"BACKUP_RUN_STATE_INTERRUPTED": 4,
+	}
+)
+
+func (x BackupRunState) Enum() *BackupRunState {
+	p := new(BackupRunState)
+	*p = x
+	return p
+}
+
+func (x BackupRunState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (BackupRunState) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_backup_proto_enumTypes[0].Descriptor()
+}
+
+func (BackupRunState) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_backup_proto_enumTypes[0]
+}
+
+func (x BackupRunState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use BackupRunState.Descriptor instead.
+func (BackupRunState) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_backup_proto_rawDescGZIP(), []int{0}
+}
+
+// BackupTargetType is what kind of place a backup the server makes goes to. A
+// value added in a later version is a new value.
+type BackupTargetType int32
+
+const (
+	// Never answered by the server.
+	BackupTargetType_BACKUP_TARGET_TYPE_UNSPECIFIED BackupTargetType = 0
+	// The backup directory, on the server's disks (backup.directory).
+	BackupTargetType_BACKUP_TARGET_TYPE_DIRECTORY BackupTargetType = 1
+	// The backup bucket (SetBackupBucket).
+	BackupTargetType_BACKUP_TARGET_TYPE_BUCKET BackupTargetType = 2
+)
+
+// Enum value maps for BackupTargetType.
+var (
+	BackupTargetType_name = map[int32]string{
+		0: "BACKUP_TARGET_TYPE_UNSPECIFIED",
+		1: "BACKUP_TARGET_TYPE_DIRECTORY",
+		2: "BACKUP_TARGET_TYPE_BUCKET",
+	}
+	BackupTargetType_value = map[string]int32{
+		"BACKUP_TARGET_TYPE_UNSPECIFIED": 0,
+		"BACKUP_TARGET_TYPE_DIRECTORY":   1,
+		"BACKUP_TARGET_TYPE_BUCKET":      2,
+	}
+)
+
+func (x BackupTargetType) Enum() *BackupTargetType {
+	p := new(BackupTargetType)
+	*p = x
+	return p
+}
+
+func (x BackupTargetType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (BackupTargetType) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_backup_proto_enumTypes[1].Descriptor()
+}
+
+func (BackupTargetType) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_backup_proto_enumTypes[1]
+}
+
+func (x BackupTargetType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use BackupTargetType.Descriptor instead.
+func (BackupTargetType) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_backup_proto_rawDescGZIP(), []int{1}
+}
+
 // StorageOwner is the owner generation a database held for one storage at
 // its recovery point.
 type StorageOwner struct {
@@ -661,11 +777,791 @@ func (*ExportTenantResponse_Data) isExportTenantResponse_Kind() {}
 
 func (*ExportTenantResponse_Summary) isExportTenantResponse_Kind() {}
 
+// BackupRun is one backup the server made, or tried to make, into its backup
+// directory or backup bucket.
+type BackupRun struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The run's id.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Where it stands.
+	State BackupRunState `protobuf:"varint,2,opt,name=state,proto3,enum=nopacs.v1.BackupRunState" json:"state,omitempty"`
+	// The time the schedule had it due at; absent for one asked for by
+	// RunBackup.
+	SlotTime *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=slot_time,json=slotTime,proto3" json:"slot_time,omitempty"`
+	// When it began.
+	StartTime *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
+	// When it ended; absent while it runs.
+	EndTime *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
+	// Where its file is, as it was set when it began: the directory on the
+	// server's disks that backup.directory named, or, for a bucket, its place
+	// as a URL, the endpoint, the bucket and the prefix
+	// ("https://s3.example.org/copies/nopacs/"). target_type says which.
+	Directory string `protobuf:"bytes,6,opt,name=directory,proto3" json:"directory,omitempty"`
+	// The file's name in that directory, or its key under that prefix. A run
+	// that is not whole left no file under it, but one a stop left that was not proven whole since.
+	File string `protobuf:"bytes,7,opt,name=file,proto3" json:"file,omitempty"`
+	// The file's size in bytes, for a whole run; 0 otherwise.
+	SizeBytes int64 `protobuf:"varint,8,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	// The file's SHA-256, 32 bytes, for a whole run; empty otherwise.
+	Sha256 []byte `protobuf:"bytes,9,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	// Why the run did not end whole; empty for one that did, and while it
+	// runs.
+	Reason string `protobuf:"bytes,10,opt,name=reason,proto3" json:"reason,omitempty"`
+	// When the file of a whole run was removed to keep backup.keep, or found
+	// gone; absent while it is there.
+	RemovedTime *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=removed_time,json=removedTime,proto3" json:"removed_time,omitempty"`
+	// Whether the file was found gone rather than removed by the server: it
+	// counts again if it comes back.
+	Missing bool `protobuf:"varint,12,opt,name=missing,proto3" json:"missing,omitempty"`
+	// Whether directory is a directory or a bucket.
+	TargetType    BackupTargetType `protobuf:"varint,13,opt,name=target_type,json=targetType,proto3,enum=nopacs.v1.BackupTargetType" json:"target_type,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BackupRun) Reset() {
+	*x = BackupRun{}
+	mi := &file_nopacs_v1_backup_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BackupRun) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BackupRun) ProtoMessage() {}
+
+func (x *BackupRun) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_backup_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BackupRun.ProtoReflect.Descriptor instead.
+func (*BackupRun) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_backup_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *BackupRun) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *BackupRun) GetState() BackupRunState {
+	if x != nil {
+		return x.State
+	}
+	return BackupRunState_BACKUP_RUN_STATE_UNSPECIFIED
+}
+
+func (x *BackupRun) GetSlotTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SlotTime
+	}
+	return nil
+}
+
+func (x *BackupRun) GetStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartTime
+	}
+	return nil
+}
+
+func (x *BackupRun) GetEndTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EndTime
+	}
+	return nil
+}
+
+func (x *BackupRun) GetDirectory() string {
+	if x != nil {
+		return x.Directory
+	}
+	return ""
+}
+
+func (x *BackupRun) GetFile() string {
+	if x != nil {
+		return x.File
+	}
+	return ""
+}
+
+func (x *BackupRun) GetSizeBytes() int64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *BackupRun) GetSha256() []byte {
+	if x != nil {
+		return x.Sha256
+	}
+	return nil
+}
+
+func (x *BackupRun) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *BackupRun) GetRemovedTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RemovedTime
+	}
+	return nil
+}
+
+func (x *BackupRun) GetMissing() bool {
+	if x != nil {
+		return x.Missing
+	}
+	return false
+}
+
+func (x *BackupRun) GetTargetType() BackupTargetType {
+	if x != nil {
+		return x.TargetType
+	}
+	return BackupTargetType_BACKUP_TARGET_TYPE_UNSPECIFIED
+}
+
+// ListBackupRunsRequest asks for a page of backup runs.
+type ListBackupRunsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Only runs in this state; unspecified for every state.
+	State BackupRunState `protobuf:"varint,1,opt,name=state,proto3,enum=nopacs.v1.BackupRunState" json:"state,omitempty"`
+	// The most runs to answer: zero means 100; at most 1000. A larger or
+	// negative value is invalid.
+	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// The next_page_token of the previous page, or empty for the first page.
+	// Opaque; at most 1 KiB; refused as invalid with another state filter
+	// than the one it was made with.
+	PageToken     string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListBackupRunsRequest) Reset() {
+	*x = ListBackupRunsRequest{}
+	mi := &file_nopacs_v1_backup_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListBackupRunsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListBackupRunsRequest) ProtoMessage() {}
+
+func (x *ListBackupRunsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_backup_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListBackupRunsRequest.ProtoReflect.Descriptor instead.
+func (*ListBackupRunsRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_backup_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ListBackupRunsRequest) GetState() BackupRunState {
+	if x != nil {
+		return x.State
+	}
+	return BackupRunState_BACKUP_RUN_STATE_UNSPECIFIED
+}
+
+func (x *ListBackupRunsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListBackupRunsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+// ListBackupRunsResponse is a page of backup runs.
+type ListBackupRunsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The runs of this page, the one begun last first.
+	Runs []*BackupRun `protobuf:"bytes,1,rep,name=runs,proto3" json:"runs,omitempty"`
+	// The page_token that asks for the next page. Empty on the last page.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListBackupRunsResponse) Reset() {
+	*x = ListBackupRunsResponse{}
+	mi := &file_nopacs_v1_backup_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListBackupRunsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListBackupRunsResponse) ProtoMessage() {}
+
+func (x *ListBackupRunsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_backup_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListBackupRunsResponse.ProtoReflect.Descriptor instead.
+func (*ListBackupRunsResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_backup_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ListBackupRunsResponse) GetRuns() []*BackupRun {
+	if x != nil {
+		return x.Runs
+	}
+	return nil
+}
+
+func (x *ListBackupRunsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+// RunBackupRequest asks for a backup into the backup directory or bucket now.
+// It has no fields.
+type RunBackupRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RunBackupRequest) Reset() {
+	*x = RunBackupRequest{}
+	mi := &file_nopacs_v1_backup_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunBackupRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunBackupRequest) ProtoMessage() {}
+
+func (x *RunBackupRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_backup_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunBackupRequest.ProtoReflect.Descriptor instead.
+func (*RunBackupRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_backup_proto_rawDescGZIP(), []int{11}
+}
+
+// RunBackupResponse answers the run that began.
+type RunBackupResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The run, running.
+	Run           *BackupRun `protobuf:"bytes,1,opt,name=run,proto3" json:"run,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RunBackupResponse) Reset() {
+	*x = RunBackupResponse{}
+	mi := &file_nopacs_v1_backup_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunBackupResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunBackupResponse) ProtoMessage() {}
+
+func (x *RunBackupResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_backup_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunBackupResponse.ProtoReflect.Descriptor instead.
+func (*RunBackupResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_backup_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *RunBackupResponse) GetRun() *BackupRun {
+	if x != nil {
+		return x.Run
+	}
+	return nil
+}
+
+// BackupBucket is the bucket of an S3 object store the installation's backups
+// go to. Its fields follow the rules of a tenant's S3 storage (S3Storage).
+type BackupBucket struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The store's base URL, one of the endpoints the installation's setting
+	// storage.s3-endpoints lists, as S3Storage.endpoint. Required.
+	Endpoint string `protobuf:"bytes,1,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	// The region the bucket is in, as S3Storage.region. Required.
+	Region string `protobuf:"bytes,2,opt,name=region,proto3" json:"region,omitempty"`
+	// The bucket's name. Required. It exists before it is set: the server never
+	// makes or removes a bucket.
+	Bucket string `protobuf:"bytes,3,opt,name=bucket,proto3" json:"bucket,omitempty"`
+	// The prefix every backup's key begins with, as S3Storage.prefix: empty for
+	// the whole bucket, or ending with "/". Give the server credentials for
+	// this prefix alone.
+	Prefix string `protobuf:"bytes,4,opt,name=prefix,proto3" json:"prefix,omitempty"`
+	// Whether the bucket is addressed in the URL's path, as
+	// S3Storage.path_style.
+	PathStyle bool `protobuf:"varint,5,opt,name=path_style,json=pathStyle,proto3" json:"path_style,omitempty"`
+	// The access key id of the credentials the server uses. Required; answered,
+	// as it is no secret.
+	AccessKeyId string `protobuf:"bytes,6,opt,name=access_key_id,json=accessKeyId,proto3" json:"access_key_id,omitempty"`
+	// SECRET. The secret access key that goes with access_key_id; at most 128
+	// bytes of printable ASCII. It only comes in: the server seals it with the
+	// installation key, and no answer, log or audit entry ever holds it; it is
+	// always empty in an answer. Left empty in a request, the secret held is
+	// kept, and only when endpoint and access_key_id are those it was given
+	// with; otherwise that is a precondition failure.
+	SecretAccessKey string `protobuf:"bytes,7,opt,name=secret_access_key,json=secretAccessKey,proto3" json:"secret_access_key,omitempty"`
+	// Whether the server holds a secret access key for it. Answered by the
+	// server; ignored in a request.
+	SecretAccessKeySet bool `protobuf:"varint,8,opt,name=secret_access_key_set,json=secretAccessKeySet,proto3" json:"secret_access_key_set,omitempty"`
+	// When a bucket was first set. Answered by the server; ignored in a
+	// request.
+	CreateTime *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	// When it was last changed. Answered by the server; ignored in a request.
+	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BackupBucket) Reset() {
+	*x = BackupBucket{}
+	mi := &file_nopacs_v1_backup_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BackupBucket) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BackupBucket) ProtoMessage() {}
+
+func (x *BackupBucket) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_backup_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BackupBucket.ProtoReflect.Descriptor instead.
+func (*BackupBucket) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_backup_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *BackupBucket) GetEndpoint() string {
+	if x != nil {
+		return x.Endpoint
+	}
+	return ""
+}
+
+func (x *BackupBucket) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
+}
+
+func (x *BackupBucket) GetBucket() string {
+	if x != nil {
+		return x.Bucket
+	}
+	return ""
+}
+
+func (x *BackupBucket) GetPrefix() string {
+	if x != nil {
+		return x.Prefix
+	}
+	return ""
+}
+
+func (x *BackupBucket) GetPathStyle() bool {
+	if x != nil {
+		return x.PathStyle
+	}
+	return false
+}
+
+func (x *BackupBucket) GetAccessKeyId() string {
+	if x != nil {
+		return x.AccessKeyId
+	}
+	return ""
+}
+
+func (x *BackupBucket) GetSecretAccessKey() string {
+	if x != nil {
+		return x.SecretAccessKey
+	}
+	return ""
+}
+
+func (x *BackupBucket) GetSecretAccessKeySet() bool {
+	if x != nil {
+		return x.SecretAccessKeySet
+	}
+	return false
+}
+
+func (x *BackupBucket) GetCreateTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreateTime
+	}
+	return nil
+}
+
+func (x *BackupBucket) GetUpdateTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdateTime
+	}
+	return nil
+}
+
+// GetBackupBucketRequest asks for the backup bucket. It has no fields.
+type GetBackupBucketRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetBackupBucketRequest) Reset() {
+	*x = GetBackupBucketRequest{}
+	mi := &file_nopacs_v1_backup_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetBackupBucketRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetBackupBucketRequest) ProtoMessage() {}
+
+func (x *GetBackupBucketRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_backup_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetBackupBucketRequest.ProtoReflect.Descriptor instead.
+func (*GetBackupBucketRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_backup_proto_rawDescGZIP(), []int{14}
+}
+
+// GetBackupBucketResponse answers the backup bucket.
+type GetBackupBucketResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The bucket, without its secret; absent when none is set.
+	Bucket        *BackupBucket `protobuf:"bytes,1,opt,name=bucket,proto3" json:"bucket,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetBackupBucketResponse) Reset() {
+	*x = GetBackupBucketResponse{}
+	mi := &file_nopacs_v1_backup_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetBackupBucketResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetBackupBucketResponse) ProtoMessage() {}
+
+func (x *GetBackupBucketResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_backup_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetBackupBucketResponse.ProtoReflect.Descriptor instead.
+func (*GetBackupBucketResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_backup_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *GetBackupBucketResponse) GetBucket() *BackupBucket {
+	if x != nil {
+		return x.Bucket
+	}
+	return nil
+}
+
+// SetBackupBucketRequest gives the backup bucket.
+type SetBackupBucketRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The bucket, whole: every field is replaced by what is given here, but
+	// for the secret, which is kept when it is left empty.
+	Bucket *BackupBucket `protobuf:"bytes,1,opt,name=bucket,proto3" json:"bucket,omitempty"`
+	// Check and test the bucket, and save nothing (AIP-163).
+	ValidateOnly  bool `protobuf:"varint,2,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetBackupBucketRequest) Reset() {
+	*x = SetBackupBucketRequest{}
+	mi := &file_nopacs_v1_backup_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetBackupBucketRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetBackupBucketRequest) ProtoMessage() {}
+
+func (x *SetBackupBucketRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_backup_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetBackupBucketRequest.ProtoReflect.Descriptor instead.
+func (*SetBackupBucketRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_backup_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *SetBackupBucketRequest) GetBucket() *BackupBucket {
+	if x != nil {
+		return x.Bucket
+	}
+	return nil
+}
+
+func (x *SetBackupBucketRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+// SetBackupBucketResponse answers the bucket set.
+type SetBackupBucketResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The bucket, as stored, without its secret; with validate_only, as it
+	// would be stored, without create_time and update_time.
+	Bucket *BackupBucket `protobuf:"bytes,1,opt,name=bucket,proto3" json:"bucket,omitempty"`
+	// With validate_only, the steps of the test run on the bucket given; absent
+	// otherwise.
+	Test          *TestStorageResponse `protobuf:"bytes,2,opt,name=test,proto3" json:"test,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetBackupBucketResponse) Reset() {
+	*x = SetBackupBucketResponse{}
+	mi := &file_nopacs_v1_backup_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetBackupBucketResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetBackupBucketResponse) ProtoMessage() {}
+
+func (x *SetBackupBucketResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_backup_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetBackupBucketResponse.ProtoReflect.Descriptor instead.
+func (*SetBackupBucketResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_backup_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *SetBackupBucketResponse) GetBucket() *BackupBucket {
+	if x != nil {
+		return x.Bucket
+	}
+	return nil
+}
+
+func (x *SetBackupBucketResponse) GetTest() *TestStorageResponse {
+	if x != nil {
+		return x.Test
+	}
+	return nil
+}
+
+// DeleteBackupBucketRequest removes the backup bucket. It has no fields.
+type DeleteBackupBucketRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteBackupBucketRequest) Reset() {
+	*x = DeleteBackupBucketRequest{}
+	mi := &file_nopacs_v1_backup_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteBackupBucketRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteBackupBucketRequest) ProtoMessage() {}
+
+func (x *DeleteBackupBucketRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_backup_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteBackupBucketRequest.ProtoReflect.Descriptor instead.
+func (*DeleteBackupBucketRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_backup_proto_rawDescGZIP(), []int{18}
+}
+
+// DeleteBackupBucketResponse has no fields.
+type DeleteBackupBucketResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteBackupBucketResponse) Reset() {
+	*x = DeleteBackupBucketResponse{}
+	mi := &file_nopacs_v1_backup_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteBackupBucketResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteBackupBucketResponse) ProtoMessage() {}
+
+func (x *DeleteBackupBucketResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_backup_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteBackupBucketResponse.ProtoReflect.Descriptor instead.
+func (*DeleteBackupBucketResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_backup_proto_rawDescGZIP(), []int{19}
+}
+
 var File_nopacs_v1_backup_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_backup_proto_rawDesc = "" +
 	"\n" +
-	"\x16nopacs/v1/backup.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"H\n" +
+	"\x16nopacs/v1/backup.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17nopacs/v1/storage.proto\"H\n" +
 	"\fStorageOwner\x12\x18\n" +
 	"\astorage\x18\x01 \x01(\tR\astorage\x12\x1e\n" +
 	"\n" +
@@ -709,10 +1605,80 @@ const file_nopacs_v1_backup_proto_rawDesc = "" +
 	"\x14ExportTenantResponse\x12\x14\n" +
 	"\x04data\x18\x01 \x01(\fH\x00R\x04data\x12:\n" +
 	"\asummary\x18\x02 \x01(\v2\x1e.nopacs.v1.TenantExportSummaryH\x00R\asummaryB\x06\n" +
-	"\x04kind2\xba\x01\n" +
+	"\x04kind\"\x8f\x04\n" +
+	"\tBackupRun\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12/\n" +
+	"\x05state\x18\x02 \x01(\x0e2\x19.nopacs.v1.BackupRunStateR\x05state\x127\n" +
+	"\tslot_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bslotTime\x129\n" +
+	"\n" +
+	"start_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
+	"\bend_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x1c\n" +
+	"\tdirectory\x18\x06 \x01(\tR\tdirectory\x12\x12\n" +
+	"\x04file\x18\a \x01(\tR\x04file\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\b \x01(\x03R\tsizeBytes\x12\x16\n" +
+	"\x06sha256\x18\t \x01(\fR\x06sha256\x12\x16\n" +
+	"\x06reason\x18\n" +
+	" \x01(\tR\x06reason\x12=\n" +
+	"\fremoved_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\vremovedTime\x12\x18\n" +
+	"\amissing\x18\f \x01(\bR\amissing\x12<\n" +
+	"\vtarget_type\x18\r \x01(\x0e2\x1b.nopacs.v1.BackupTargetTypeR\n" +
+	"targetType\"\x84\x01\n" +
+	"\x15ListBackupRunsRequest\x12/\n" +
+	"\x05state\x18\x01 \x01(\x0e2\x19.nopacs.v1.BackupRunStateR\x05state\x12\x1b\n" +
+	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tR\tpageToken\"j\n" +
+	"\x16ListBackupRunsResponse\x12(\n" +
+	"\x04runs\x18\x01 \x03(\v2\x14.nopacs.v1.BackupRunR\x04runs\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x12\n" +
+	"\x10RunBackupRequest\";\n" +
+	"\x11RunBackupResponse\x12&\n" +
+	"\x03run\x18\x01 \x01(\v2\x14.nopacs.v1.BackupRunR\x03run\"\x93\x03\n" +
+	"\fBackupBucket\x12\x1a\n" +
+	"\bendpoint\x18\x01 \x01(\tR\bendpoint\x12\x16\n" +
+	"\x06region\x18\x02 \x01(\tR\x06region\x12\x16\n" +
+	"\x06bucket\x18\x03 \x01(\tR\x06bucket\x12\x16\n" +
+	"\x06prefix\x18\x04 \x01(\tR\x06prefix\x12\x1d\n" +
+	"\n" +
+	"path_style\x18\x05 \x01(\bR\tpathStyle\x12\"\n" +
+	"\raccess_key_id\x18\x06 \x01(\tR\vaccessKeyId\x12/\n" +
+	"\x11secret_access_key\x18\a \x01(\tB\x03\x80\x01\x01R\x0fsecretAccessKey\x121\n" +
+	"\x15secret_access_key_set\x18\b \x01(\bR\x12secretAccessKeySet\x12;\n" +
+	"\vcreate_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"createTime\x12;\n" +
+	"\vupdate_time\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"updateTime\"\x18\n" +
+	"\x16GetBackupBucketRequest\"J\n" +
+	"\x17GetBackupBucketResponse\x12/\n" +
+	"\x06bucket\x18\x01 \x01(\v2\x17.nopacs.v1.BackupBucketR\x06bucket\"n\n" +
+	"\x16SetBackupBucketRequest\x12/\n" +
+	"\x06bucket\x18\x01 \x01(\v2\x17.nopacs.v1.BackupBucketR\x06bucket\x12#\n" +
+	"\rvalidate_only\x18\x02 \x01(\bR\fvalidateOnly\"~\n" +
+	"\x17SetBackupBucketResponse\x12/\n" +
+	"\x06bucket\x18\x01 \x01(\v2\x17.nopacs.v1.BackupBucketR\x06bucket\x122\n" +
+	"\x04test\x18\x02 \x01(\v2\x1e.nopacs.v1.TestStorageResponseR\x04test\"\x1b\n" +
+	"\x19DeleteBackupBucketRequest\"\x1c\n" +
+	"\x1aDeleteBackupBucketResponse*\xab\x01\n" +
+	"\x0eBackupRunState\x12 \n" +
+	"\x1cBACKUP_RUN_STATE_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18BACKUP_RUN_STATE_RUNNING\x10\x01\x12\x1a\n" +
+	"\x16BACKUP_RUN_STATE_WHOLE\x10\x02\x12\x1b\n" +
+	"\x17BACKUP_RUN_STATE_FAILED\x10\x03\x12 \n" +
+	"\x1cBACKUP_RUN_STATE_INTERRUPTED\x10\x04*w\n" +
+	"\x10BackupTargetType\x12\"\n" +
+	"\x1eBACKUP_TARGET_TYPE_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cBACKUP_TARGET_TYPE_DIRECTORY\x10\x01\x12\x1d\n" +
+	"\x19BACKUP_TARGET_TYPE_BUCKET\x10\x022\xfa\x04\n" +
 	"\rBackupService\x12V\n" +
 	"\fCreateBackup\x12\x1e.nopacs.v1.CreateBackupRequest\x1a\x1f.nopacs.v1.CreateBackupResponse\"\x03\x90\x02\x010\x01\x12Q\n" +
-	"\fExportTenant\x12\x1e.nopacs.v1.ExportTenantRequest\x1a\x1f.nopacs.v1.ExportTenantResponse0\x01B\x95\x01\n" +
+	"\fExportTenant\x12\x1e.nopacs.v1.ExportTenantRequest\x1a\x1f.nopacs.v1.ExportTenantResponse0\x01\x12Z\n" +
+	"\x0eListBackupRuns\x12 .nopacs.v1.ListBackupRunsRequest\x1a!.nopacs.v1.ListBackupRunsResponse\"\x03\x90\x02\x01\x12F\n" +
+	"\tRunBackup\x12\x1b.nopacs.v1.RunBackupRequest\x1a\x1c.nopacs.v1.RunBackupResponse\x12]\n" +
+	"\x0fGetBackupBucket\x12!.nopacs.v1.GetBackupBucketRequest\x1a\".nopacs.v1.GetBackupBucketResponse\"\x03\x90\x02\x01\x12X\n" +
+	"\x0fSetBackupBucket\x12!.nopacs.v1.SetBackupBucketRequest\x1a\".nopacs.v1.SetBackupBucketResponse\x12a\n" +
+	"\x12DeleteBackupBucket\x12$.nopacs.v1.DeleteBackupBucketRequest\x1a%.nopacs.v1.DeleteBackupBucketResponseB\x95\x01\n" +
 	"\rcom.nopacs.v1B\vBackupProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
 	"Nopacs::V1b\x06proto3"
 
@@ -728,35 +1694,76 @@ func file_nopacs_v1_backup_proto_rawDescGZIP() []byte {
 	return file_nopacs_v1_backup_proto_rawDescData
 }
 
-var file_nopacs_v1_backup_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_nopacs_v1_backup_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_nopacs_v1_backup_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_nopacs_v1_backup_proto_goTypes = []any{
-	(*StorageOwner)(nil),          // 0: nopacs.v1.StorageOwner
-	(*BackupSection)(nil),         // 1: nopacs.v1.BackupSection
-	(*BackupSummary)(nil),         // 2: nopacs.v1.BackupSummary
-	(*CreateBackupRequest)(nil),   // 3: nopacs.v1.CreateBackupRequest
-	(*CreateBackupResponse)(nil),  // 4: nopacs.v1.CreateBackupResponse
-	(*ExportTenantRequest)(nil),   // 5: nopacs.v1.ExportTenantRequest
-	(*TenantExportSummary)(nil),   // 6: nopacs.v1.TenantExportSummary
-	(*ExportTenantResponse)(nil),  // 7: nopacs.v1.ExportTenantResponse
-	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
+	(BackupRunState)(0),                // 0: nopacs.v1.BackupRunState
+	(BackupTargetType)(0),              // 1: nopacs.v1.BackupTargetType
+	(*StorageOwner)(nil),               // 2: nopacs.v1.StorageOwner
+	(*BackupSection)(nil),              // 3: nopacs.v1.BackupSection
+	(*BackupSummary)(nil),              // 4: nopacs.v1.BackupSummary
+	(*CreateBackupRequest)(nil),        // 5: nopacs.v1.CreateBackupRequest
+	(*CreateBackupResponse)(nil),       // 6: nopacs.v1.CreateBackupResponse
+	(*ExportTenantRequest)(nil),        // 7: nopacs.v1.ExportTenantRequest
+	(*TenantExportSummary)(nil),        // 8: nopacs.v1.TenantExportSummary
+	(*ExportTenantResponse)(nil),       // 9: nopacs.v1.ExportTenantResponse
+	(*BackupRun)(nil),                  // 10: nopacs.v1.BackupRun
+	(*ListBackupRunsRequest)(nil),      // 11: nopacs.v1.ListBackupRunsRequest
+	(*ListBackupRunsResponse)(nil),     // 12: nopacs.v1.ListBackupRunsResponse
+	(*RunBackupRequest)(nil),           // 13: nopacs.v1.RunBackupRequest
+	(*RunBackupResponse)(nil),          // 14: nopacs.v1.RunBackupResponse
+	(*BackupBucket)(nil),               // 15: nopacs.v1.BackupBucket
+	(*GetBackupBucketRequest)(nil),     // 16: nopacs.v1.GetBackupBucketRequest
+	(*GetBackupBucketResponse)(nil),    // 17: nopacs.v1.GetBackupBucketResponse
+	(*SetBackupBucketRequest)(nil),     // 18: nopacs.v1.SetBackupBucketRequest
+	(*SetBackupBucketResponse)(nil),    // 19: nopacs.v1.SetBackupBucketResponse
+	(*DeleteBackupBucketRequest)(nil),  // 20: nopacs.v1.DeleteBackupBucketRequest
+	(*DeleteBackupBucketResponse)(nil), // 21: nopacs.v1.DeleteBackupBucketResponse
+	(*timestamppb.Timestamp)(nil),      // 22: google.protobuf.Timestamp
+	(*TestStorageResponse)(nil),        // 23: nopacs.v1.TestStorageResponse
 }
 var file_nopacs_v1_backup_proto_depIdxs = []int32{
-	8, // 0: nopacs.v1.BackupSection.snapshot_time:type_name -> google.protobuf.Timestamp
-	0, // 1: nopacs.v1.BackupSection.owners:type_name -> nopacs.v1.StorageOwner
-	8, // 2: nopacs.v1.BackupSummary.time:type_name -> google.protobuf.Timestamp
-	1, // 3: nopacs.v1.BackupSummary.sections:type_name -> nopacs.v1.BackupSection
-	2, // 4: nopacs.v1.CreateBackupResponse.summary:type_name -> nopacs.v1.BackupSummary
-	2, // 5: nopacs.v1.TenantExportSummary.summary:type_name -> nopacs.v1.BackupSummary
-	6, // 6: nopacs.v1.ExportTenantResponse.summary:type_name -> nopacs.v1.TenantExportSummary
-	3, // 7: nopacs.v1.BackupService.CreateBackup:input_type -> nopacs.v1.CreateBackupRequest
-	5, // 8: nopacs.v1.BackupService.ExportTenant:input_type -> nopacs.v1.ExportTenantRequest
-	4, // 9: nopacs.v1.BackupService.CreateBackup:output_type -> nopacs.v1.CreateBackupResponse
-	7, // 10: nopacs.v1.BackupService.ExportTenant:output_type -> nopacs.v1.ExportTenantResponse
-	9, // [9:11] is the sub-list for method output_type
-	7, // [7:9] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	22, // 0: nopacs.v1.BackupSection.snapshot_time:type_name -> google.protobuf.Timestamp
+	2,  // 1: nopacs.v1.BackupSection.owners:type_name -> nopacs.v1.StorageOwner
+	22, // 2: nopacs.v1.BackupSummary.time:type_name -> google.protobuf.Timestamp
+	3,  // 3: nopacs.v1.BackupSummary.sections:type_name -> nopacs.v1.BackupSection
+	4,  // 4: nopacs.v1.CreateBackupResponse.summary:type_name -> nopacs.v1.BackupSummary
+	4,  // 5: nopacs.v1.TenantExportSummary.summary:type_name -> nopacs.v1.BackupSummary
+	8,  // 6: nopacs.v1.ExportTenantResponse.summary:type_name -> nopacs.v1.TenantExportSummary
+	0,  // 7: nopacs.v1.BackupRun.state:type_name -> nopacs.v1.BackupRunState
+	22, // 8: nopacs.v1.BackupRun.slot_time:type_name -> google.protobuf.Timestamp
+	22, // 9: nopacs.v1.BackupRun.start_time:type_name -> google.protobuf.Timestamp
+	22, // 10: nopacs.v1.BackupRun.end_time:type_name -> google.protobuf.Timestamp
+	22, // 11: nopacs.v1.BackupRun.removed_time:type_name -> google.protobuf.Timestamp
+	1,  // 12: nopacs.v1.BackupRun.target_type:type_name -> nopacs.v1.BackupTargetType
+	0,  // 13: nopacs.v1.ListBackupRunsRequest.state:type_name -> nopacs.v1.BackupRunState
+	10, // 14: nopacs.v1.ListBackupRunsResponse.runs:type_name -> nopacs.v1.BackupRun
+	10, // 15: nopacs.v1.RunBackupResponse.run:type_name -> nopacs.v1.BackupRun
+	22, // 16: nopacs.v1.BackupBucket.create_time:type_name -> google.protobuf.Timestamp
+	22, // 17: nopacs.v1.BackupBucket.update_time:type_name -> google.protobuf.Timestamp
+	15, // 18: nopacs.v1.GetBackupBucketResponse.bucket:type_name -> nopacs.v1.BackupBucket
+	15, // 19: nopacs.v1.SetBackupBucketRequest.bucket:type_name -> nopacs.v1.BackupBucket
+	15, // 20: nopacs.v1.SetBackupBucketResponse.bucket:type_name -> nopacs.v1.BackupBucket
+	23, // 21: nopacs.v1.SetBackupBucketResponse.test:type_name -> nopacs.v1.TestStorageResponse
+	5,  // 22: nopacs.v1.BackupService.CreateBackup:input_type -> nopacs.v1.CreateBackupRequest
+	7,  // 23: nopacs.v1.BackupService.ExportTenant:input_type -> nopacs.v1.ExportTenantRequest
+	11, // 24: nopacs.v1.BackupService.ListBackupRuns:input_type -> nopacs.v1.ListBackupRunsRequest
+	13, // 25: nopacs.v1.BackupService.RunBackup:input_type -> nopacs.v1.RunBackupRequest
+	16, // 26: nopacs.v1.BackupService.GetBackupBucket:input_type -> nopacs.v1.GetBackupBucketRequest
+	18, // 27: nopacs.v1.BackupService.SetBackupBucket:input_type -> nopacs.v1.SetBackupBucketRequest
+	20, // 28: nopacs.v1.BackupService.DeleteBackupBucket:input_type -> nopacs.v1.DeleteBackupBucketRequest
+	6,  // 29: nopacs.v1.BackupService.CreateBackup:output_type -> nopacs.v1.CreateBackupResponse
+	9,  // 30: nopacs.v1.BackupService.ExportTenant:output_type -> nopacs.v1.ExportTenantResponse
+	12, // 31: nopacs.v1.BackupService.ListBackupRuns:output_type -> nopacs.v1.ListBackupRunsResponse
+	14, // 32: nopacs.v1.BackupService.RunBackup:output_type -> nopacs.v1.RunBackupResponse
+	17, // 33: nopacs.v1.BackupService.GetBackupBucket:output_type -> nopacs.v1.GetBackupBucketResponse
+	19, // 34: nopacs.v1.BackupService.SetBackupBucket:output_type -> nopacs.v1.SetBackupBucketResponse
+	21, // 35: nopacs.v1.BackupService.DeleteBackupBucket:output_type -> nopacs.v1.DeleteBackupBucketResponse
+	29, // [29:36] is the sub-list for method output_type
+	22, // [22:29] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_backup_proto_init() }
@@ -764,6 +1771,7 @@ func file_nopacs_v1_backup_proto_init() {
 	if File_nopacs_v1_backup_proto != nil {
 		return
 	}
+	file_nopacs_v1_storage_proto_init()
 	file_nopacs_v1_backup_proto_msgTypes[4].OneofWrappers = []any{
 		(*CreateBackupResponse_Data)(nil),
 		(*CreateBackupResponse_Summary)(nil),
@@ -777,13 +1785,14 @@ func file_nopacs_v1_backup_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_backup_proto_rawDesc), len(file_nopacs_v1_backup_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   8,
+			NumEnums:      2,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_nopacs_v1_backup_proto_goTypes,
 		DependencyIndexes: file_nopacs_v1_backup_proto_depIdxs,
+		EnumInfos:         file_nopacs_v1_backup_proto_enumTypes,
 		MessageInfos:      file_nopacs_v1_backup_proto_msgTypes,
 	}.Build()
 	File_nopacs_v1_backup_proto = out.File

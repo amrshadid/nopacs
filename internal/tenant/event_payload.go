@@ -84,7 +84,9 @@ func EventTypes() []EventType {
 		EventKeyChanged, EventGrantChanged, EventTenantChanged, EventConfigChanged, EventMPPSExpired, EventReceptionProgress, EventTopicsChanged,
 		EventRejectionReceived, EventRejectionApplied, EventRejectionIgnored, EventRejectionWithdrawn, EventRejectionExpired,
 		EventDownloadReady, EventDownloadExpired, EventDownloadRevoked, EventDownloadGone,
-		EventStudyLinkMade, EventStudyLinkRevoked, EventStudyLinkExpired}
+		EventStudyLinkMade, EventStudyLinkRevoked, EventStudyLinkExpired, EventBackupEnded,
+		EventStudyPrepared, EventPreparedChanged, EventStudyFilled, EventPreparedExpired, EventPreparedRemoved,
+		EventFilesDropped}
 }
 
 // Valid reports whether t is one of EventTypes.
@@ -297,6 +299,8 @@ func NewEventPayload(t EventType) EventPayload {
 		return &LifecycleChanged{}
 	case EventConfigChanged:
 		return &ConfigChanged{}
+	case EventBackupEnded:
+		return &BackupEnded{}
 	case EventTopicsChanged:
 		return &TopicsChanged{}
 	case EventRejectionReceived, EventRejectionApplied, EventRejectionIgnored, EventRejectionWithdrawn, EventRejectionExpired:
@@ -305,6 +309,10 @@ func NewEventPayload(t EventType) EventPayload {
 		return &DownloadChanged{typ: t}
 	case EventStudyLinkMade, EventStudyLinkRevoked, EventStudyLinkExpired:
 		return &StudyLinkChanged{typ: t}
+	case EventFilesDropped:
+		return &FilesDropped{}
+	case EventStudyPrepared, EventPreparedChanged, EventStudyFilled, EventPreparedExpired, EventPreparedRemoved:
+		return &PreparedRecordChanged{typ: t}
 	}
 	return nil
 }
@@ -328,12 +336,16 @@ const (
 	// every write to it waits until the switch ends, so the caller is told
 	// to send again rather than held.
 	FailureStorageSwitching AssociationFailure = "storage_switching"
+	// FailureReceiverUnavailable is a caller of a receiver that shares its
+	// port and does not listen on it now, though it is enabled: it starts
+	// again, or cannot start, and the caller is told to try again.
+	FailureReceiverUnavailable AssociationFailure = "receiver_unavailable"
 )
 
 // associationFailures is the closed list of failures.
 var associationFailures = []AssociationFailure{FailureCallerNotAllowed, FailureCalledAETitleNotRecognized,
 	FailureNoAcceptableContext, FailureNearlyFull, FailureTenantNotReady, FailureTLSFailed, FailureProtocolError,
-	FailureIncomingLimit, FailureStorageSwitching}
+	FailureIncomingLimit, FailureStorageSwitching, FailureReceiverUnavailable}
 
 // GroupCaller is who called, in an event that groups connections: the AE
 // titles when they were read, and the host's address without its port.
@@ -351,8 +363,12 @@ type GroupCaller struct {
 // receiver, failure and host as the contract's message of that name says;
 // the grouping is the server's, which appends the events.
 type AssociationFailed struct {
-	// Receiver names the receiver.
+	// Receiver names the receiver, empty when Port is set.
 	Receiver string `json:"receiver"`
+	// Port is the port of a caller turned away at a port several receivers
+	// share and at none of them (it called a title none has, or its TLS
+	// handshake failed), 0 for one turned away at a receiver.
+	Port int `json:"port,omitempty"`
 	// Caller is who called; nil for the event that folds the failures of
 	// many hosts together.
 	Caller *GroupCaller `json:"caller,omitempty"`
@@ -380,7 +396,11 @@ func (*AssociationFailed) EventType() EventType { return EventAssociationFailed 
 
 // validate implements EventPayload.
 func (p *AssociationFailed) validate() error {
-	if err := ValidateName("receiver", p.Receiver); err != nil {
+	if p.Port != 0 {
+		if p.Receiver != "" || p.Port < 1 || p.Port > 65535 || len(p.SOPClasses) > 0 {
+			return invalid("a caller turned away at a port, 1 to 65535, is of no receiver and proposed no SOP class")
+		}
+	} else if err := ValidateName("receiver", p.Receiver); err != nil {
 		return err
 	}
 	if !slices.Contains(associationFailures, p.Failure) {

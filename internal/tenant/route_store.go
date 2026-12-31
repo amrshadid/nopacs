@@ -27,6 +27,13 @@ type RouteHit struct {
 	Receptions int64
 	Series     int64
 	Last       time.Time
+	// Of a discard rule, in place of Receptions and Series: Files and Bytes
+	// are what it dropped, Studies how many studies those files are of (a
+	// file sent again is dropped, and counted, again), Unjudged the files
+	// kept because it could not be evaluated over them, and First when the
+	// first of either was counted.
+	Files, Bytes, Studies, Unjudged int64
+	First                           time.Time
 }
 
 // RoutedStudy is a study a receiver made, as a dry run of a rule set
@@ -74,8 +81,9 @@ type Routing interface {
 	// answers the version it runs after, the zero rule set for none.
 	ActivateRuleSet(ctx context.Context, receiver string, version int32, now time.Time, audit master.AuditEntry, guard Guard) (RuleSet, error)
 	// RouteHits answers, for each rule of the receiver's records, how many
-	// receptions it routed: of one version, or of every version for 0, in
-	// order of version, phase and rule.
+	// receptions it routed, and for each discard rule what it dropped: of
+	// one version, or of every version for 0, in order of version, phase
+	// and rule.
 	RouteHits(ctx context.Context, receiver string, version int32) ([]RouteHit, error)
 	// RecentStudies answers the latest studies the receiver made, the
 	// newest first, at most limit (1 to MaxDryRunStudies).

@@ -17,6 +17,7 @@ import { JobService } from "./gen/nopacs/v1/job_pb.js";
 import { MetadataService } from "./gen/nopacs/v1/metadata_pb.js";
 import { MonitorService } from "./gen/nopacs/v1/monitor_pb.js";
 import { NodeService } from "./gen/nopacs/v1/node_pb.js";
+import { PreparedService } from "./gen/nopacs/v1/prepared_pb.js";
 import { ProfileService } from "./gen/nopacs/v1/profile_pb.js";
 import { QuarantineService } from "./gen/nopacs/v1/quarantine_pb.js";
 import { RejectionService } from "./gen/nopacs/v1/rejection_pb.js";
@@ -174,6 +175,8 @@ export interface NopacsClients {
   readonly transfers: Client<typeof TransferService>;
   /** Webhooks: where a tenant's events are delivered, and their control. */
   readonly webhooks: Client<typeof WebhookService>;
+  /** Patients and studies prepared before their files arrive. */
+  readonly prepared: Client<typeof PreparedService>;
   /** The scheduled procedure steps a tenant's DIMSE receivers answer as a Modality Worklist. */
   readonly worklist: Client<typeof WorklistService>;
 }
@@ -435,6 +438,7 @@ export function createClients(transport: Transport, options: ClientsOptions = {}
     metadata: make(MetadataService),
     monitor,
     nodes: make(NodeService),
+    prepared: make(PreparedService),
     profiles: make(ProfileService),
     quarantine: make(QuarantineService),
     rejections: make(RejectionService),

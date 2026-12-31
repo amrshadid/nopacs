@@ -275,6 +275,10 @@ console.log(result.stored.length, "stored,", result.refused.length, "refused");
 for (const refused of result.refused) console.log(refused.sopInstanceUid, refused.reasonText);
 ```
 
+An instance a [discard rule](../use/routing.md#drop-files-with-a-rule) of the receiver holds for is in
+`result.dropped`, not in `result.refused`: it is not stored, and sending it again
+changes nothing.
+
 What happens to the result: by default the receiver files it as a **new study**,
 not inside the study it came from, with the receiver's own naming and
 de-identification. A receiver an admin set to join results files it in its source
@@ -295,6 +299,24 @@ events of its own receiver ([telling its own results apart](integration.md#telli
   `Code.PermissionDenied`.
 - A call that throws may have stored the files of its earlier requests. Calling
   again is safe: the archive answers a copy it holds as a duplicate.
+
+To say the labels the files of one study are archived under, name the study and
+give them. The receiver must accept given labels
+([prepared studies](../use/prepared-studies.md#let-the-upload-give-the-labels)):
+
+```ts
+await store({ client, tenant: "lab1", files, studyInstanceUid: uid, patientLabel: "S-001", studyLabel: "S-001-MR1" });
+```
+
+A study that has other labels throws a `NopacsError` with `Code.AlreadyExists`, and
+a receiver that takes none with `Code.Aborted`; no file of the refused request is
+kept. An answer that does not say the labels were taken (an older server, or a proxy
+that drops the headers) throws `Code.FailedPrecondition` after the first request,
+whose files may be under the naming rule's labels.
+
+A pull from a node gives labels too, in the field `labels` of
+`RetrieveRequest`, for at most 200 studies: split more over several
+requests ([say which labels the studies get](../use/pulling.md#say-which-labels-the-studies-get)).
 
 Give each sending system its own key and its own receiver: files of one study
 sent by two keys to one receiver can arrive in one reception, whose counts

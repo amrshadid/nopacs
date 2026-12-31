@@ -58,6 +58,10 @@ const (
 	Warned Outcome = "warned"
 	// Refused: the answer listed it as not kept, with its failure reason.
 	Refused Outcome = "refused"
+	// Dropped: a rule of the receiver drops such files, so the archive did
+	// not keep it and would not if it were sent again. It is an answer the
+	// receiver's admin chose, not a failure to act on.
+	Dropped Outcome = "dropped"
 	// Unconfirmed: sent, and no answer said what became of it: the
 	// connection was lost too often, or the server did not list it.
 	// Running the upload again sends it again.
@@ -82,6 +86,7 @@ type StudyProgress struct {
 	Done    int   `json:"done"`
 	Stored  int   `json:"stored"`
 	Refused int   `json:"refused"`
+	Dropped int   `json:"dropped"`
 	Bytes   int64 `json:"bytes"`
 }
 

@@ -936,7 +936,8 @@ export type GetPatientRequest = Message<"nopacs.v1.GetPatientRequest"> & {
   /**
    * The patient's stable id, instead of its label: one or the other, never
    * both. A merged patient's id answers not found with the reason MERGED
-   * and the id of the patient it was merged into.
+   * and the id of the patient it was merged into; one prepared before its
+   * files arrive (PreparedService), while it waits, with the reason PREPARED.
    *
    * @generated from field: string id = 3;
    */

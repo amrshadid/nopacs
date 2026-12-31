@@ -35,24 +35,43 @@ type landed struct {
 	// quota is the file's admission against the tenant's quota, marked
 	// written once its row is (quota.go); nil for none.
 	quota *quotaTicket
+	// kept says no discard rule judges the file any more: it was judged and
+	// kept, or it is one kept before (decide, Pipeline.takeInAgain); drop is
+	// what one that is dropped is recorded as, until its bytes go.
+	kept bool
+	drop *tenant.DiscardedFile
+	// unjudged are the discard rules that could not be evaluated over it, not
+	// yet counted.
+	unjudged []tenant.UnjudgedFile
+	// found says a start found the file with no row, so the AE titles it
+	// came with are not known (errNoCaller).
+	found bool
+	// ruled says its receiver had a discard rule when the file came.
+	ruled bool
 }
 
 // decision is what the check of a landed file decided: a received file to
-// record, or a record to hold. Exactly one is set.
+// record, a record to hold, or a file a discard rule drops. Exactly one is
+// set.
 type decision struct {
 	received *tenant.ReceivedFile
 	hold     *tenant.QuarantinedFile
+	drop     *tenant.DiscardedFile
+	// unjudged are the discard rules that could not be evaluated over the
+	// file.
+	unjudged []tenant.UnjudgedFile
 }
 
 // check reads a landed file's header and decides whether it is recorded as
-// received or held, and with which reason: not DICOM, a SOP class the
+// received, dropped by a discard rule (discard.go), or held, and with which
+// reason: not DICOM, a SOP class the
 // receiver does not take, a placing UID missing or not well formed; and a
 // file whose release put it back in line, its released record made
 // de-identified, at a receiver that archives as received (deid_failed,
 // no_profile). A file that passes is given its reception, opened if need
 // be. An error is a failure to read the file or to reach the database,
 // which decides nothing: the file stays landed and is checked again.
-func (p *Pipeline) check(ctx context.Context, l landed) (decision, error) {
+func (p *Pipeline) check(ctx context.Context, l landed) (out decision, err error) {
 	rcv, err := p.receivers.get(ctx, l.receiver)
 	if err != nil {
 		return decision{}, err
@@ -143,6 +162,41 @@ func (p *Pipeline) check(ctx context.Context, l landed) (decision, error) {
 	if a := toldOtherwise(l.told, h); a != "" {
 		return holdAtReceive(l, tenant.QuarantineUIDMismatch, map[string]string{"attribute": string(a)}, h), nil
 	}
+	if l.judgedByRules(rcv) {
+		// Judged here: after every hold that says the header could not be
+		// read, is not whole, or says two things, since a file in doubt is
+		// kept; and before the reception is opened, so a study all of whose
+		// files are dropped makes nothing.
+		rule, unusable := p.judgeDiscard(rcv, l, h)
+		if len(unusable) > 0 {
+			defer func() {
+				if err == nil {
+					out.unjudged = unjudgedBy(rcv, unusable, out)
+				}
+			}()
+		}
+		if rule != nil {
+			// A drop cannot be taken back, so it is never made by a version
+			// the receiver ran up to a moment ago (receiverTTL): when the
+			// receiver runs another by now, the file is checked again by it.
+			now, err := p.receivers.fresh(ctx, l.receiver)
+			if err != nil {
+				return decision{}, err
+			}
+			if now.Routing.Version != rcv.Routing.Version || !now.RejectionsOf().Equal(rcv.RejectionsOf()) {
+				return p.check(ctx, l)
+			}
+			at, err := p.place(ctx, rcv, l, h, keys)
+			if err != nil {
+				return decision{}, err
+			}
+			trace, err := p.receivers.takesMPPS(ctx)
+			if err != nil {
+				return decision{}, err
+			}
+			return p.dropBy(rcv, l, *rule, at, trace), nil
+		}
+	}
 	if reason, details := classHold(rcv, h); reason != "" {
 		return holdAtReceive(l, reason, details, h), nil
 	}
@@ -155,42 +209,23 @@ func (p *Pipeline) check(ctx context.Context, l landed) (decision, error) {
 		return holdAtReceive(l, tenant.QuarantineLandingUnfinished, map[string]string{"cause": tenant.LandingCauseNoPixelData}, h), nil
 	}
 	class, _ := h.UID(header.SOPClassUID)
-	studyUID, _ := h.UID(header.StudyUID)
-	inst, _ := h.UID(header.SOPInstanceUID)
-	seriesUID, _ := h.UID(header.SeriesUID)
+	at, err := p.place(ctx, rcv, l, h, keys)
+	if err != nil {
+		return decision{}, err
+	}
+	if at.refused != "" && rcv.JoinUnknown != tenant.JoinUnknownNewStudy {
+		return holdAtReceive(l, tenant.QuarantineJoinRefused, map[string]string{"cause": at.refused}, h), nil
+	}
 	sum := tenant.SHA256(l.file.SHA256)
-	switch {
-	case deidentifies && rcv.JoinArchived && l.releasedFrom == "" && (p.seams.notesUnseen || !rejectionTitled(class, h)):
-		// A result of an application (a segmentation, a report, a secondary
-		// capture) names its source study by the UIDs the archive gave it;
-		// filed there, its rows hold that Study Instance UID as it is, and
-		// its own series and instance remapped, so a result is always a new
-		// series of the study and never lands in a source series (IHE RAD
-		// AI Results). A release of a refused join files the file as a new
-		// study, as every file of this receiver otherwise; so is a rejection
-		// note (rejectionTitled).
-		j, err := p.landingJoin(ctx, studyUID, inst)
-		if err != nil {
-			return decision{}, err
-		}
-		if j.Cause != "" && rcv.JoinUnknown != tenant.JoinUnknownNewStudy {
-			return holdAtReceive(l, tenant.QuarantineJoinRefused, map[string]string{"cause": j.Cause}, h), nil
-		}
-		if j.Cause != "" {
-			studyUID = remapPlacingUID(keys, studyUID)
-		}
-		seriesUID, inst = remapPlacingUID(keys, seriesUID), remapPlacingUID(keys, inst)
-		sum = keyedSum(keys, sum)
-	case deidentifies:
-		studyUID, seriesUID, inst = remapPlacingUID(keys, studyUID), remapPlacingUID(keys, seriesUID), remapPlacingUID(keys, inst)
+	if deidentifies {
 		sum = keyedSum(keys, sum)
 	}
-	receptionID, err := p.receptionFor(ctx, l.receiver, studyUID)
+	receptionID, err := p.receptionFor(ctx, l.receiver, at.study)
 	if err != nil {
 		return decision{}, err
 	}
 	rf := &tenant.ReceivedFile{
-		ReceptionID: receptionID, SOPInstanceUID: inst, SeriesUID: seriesUID, StudyUID: studyUID,
+		ReceptionID: receptionID, SOPInstanceUID: at.instance, SeriesUID: at.series, StudyUID: at.study,
 		SOPClassUID: class, TransferSyntaxUID: h.TransferSyntaxUID, Size: l.file.Size,
 		SHA256: sum, Incoming: l.file.Path, Caller: l.caller, Association: l.association,
 		Released: l.releasedFrom != "", Deidentified: deidentifies, MustDeidentify: l.told.RequireDeidentified,

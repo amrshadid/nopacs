@@ -15,7 +15,7 @@ const (
 	// groupWindow is how long further failures of a group are counted into
 	// one event after its first.
 	groupWindow = time.Minute
-	// maxHostsPerWindow is how many distinct hosts failing at one receiver
+	// maxHostsPerWindow is how many distinct hosts failing at one place
 	// in a window get events of their own; the rest are folded together.
 	maxHostsPerWindow = 64
 	// maxFoldedHosts bounds the hosts a folded event counts one by one, so
@@ -27,11 +27,18 @@ const (
 	maxPending = 1024
 )
 
-// groupKey is one group: a receiver, a failure and a host.
-type groupKey struct {
+// place is where callers are turned away: a receiver, or, for one no
+// receiver of a shared port is to have, the port alone.
+type place struct {
 	receiver string
-	failure  tenant.AssociationFailure
-	host     string
+	port     int
+}
+
+// groupKey is one group: a place, a failure and a host.
+type groupKey struct {
+	place
+	failure tenant.AssociationFailure
+	host    string
 }
 
 // group is a group whose first failure made its event: the failures since,
@@ -45,7 +52,7 @@ type group struct {
 	more    int64
 }
 
-// window is one receiver's current window of distinct hosts.
+// window is one place's current window of distinct hosts.
 type window struct {
 	until time.Time
 	hosts map[string]bool
@@ -62,42 +69,47 @@ type failureGroups struct {
 
 	mu      sync.Mutex
 	groups  map[groupKey]*group
-	windows map[string]*window
+	windows map[place]*window
 	pending []tenant.EventPayload
 }
 
 // newFailureGroups returns the grouping of t's refused callers.
 func newFailureGroups(t *tenantRun) *failureGroups {
-	return &failureGroups{t: t, groups: map[groupKey]*group{}, windows: map[string]*window{}}
+	return &failureGroups{t: t, groups: map[groupKey]*group{}, windows: map[place]*window{}}
 }
 
-// turnedAway counts a caller a receiver turned away, and for the first of its
+// turnedAway counts a caller turned away at a place, and for the first of its
 // group in a minute writes a line beside its event: a caller retrying every
 // second writes one line a minute, not sixty.
-func (t *tenantRun) turnedAway(receiver string, failure tenant.AssociationFailure, c tenant.GroupCaller, classes []string) {
-	if !t.failures.add(receiver, failure, c, classes, t.sup.cfg.Now()) {
+func (t *tenantRun) turnedAway(at place, failure tenant.AssociationFailure, c tenant.GroupCaller, classes []string) {
+	if !t.failures.add(at, failure, c, classes, t.sup.cfg.Now()) {
 		return
 	}
-	t.log.Info("receiver: a caller was turned away", "receiver", receiver, "failure", string(failure),
-		"calling_ae", c.CallingAETitle, "address", c.Address, "sop_classes", strings.Join(classes, ","))
+	if at.receiver == "" {
+		t.log.Info("receiver: a caller was turned away at a port that receivers share", "port", at.port, "failure", string(failure),
+			"calling_ae", c.CallingAETitle, "address", c.Address)
+	} else {
+		t.log.Info("receiver: a caller was turned away", "receiver", at.receiver, "failure", string(failure),
+			"calling_ae", c.CallingAETitle, "address", c.Address, "sop_classes", strings.Join(classes, ","))
+	}
 	t.wake()
 }
 
 // add counts one refused caller at now, and reports whether an event is
 // waiting to be written: the first failure of a group makes one at once.
-func (f *failureGroups) add(receiver string, failure tenant.AssociationFailure, caller tenant.GroupCaller, classes []string, now time.Time) bool {
+func (f *failureGroups) add(at place, failure tenant.AssociationFailure, caller tenant.GroupCaller, classes []string, now time.Time) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.expire(now)
-	k := groupKey{receiver, failure, caller.Address}
+	k := groupKey{at, failure, caller.Address}
 	if g := f.groups[k]; g != nil {
 		g.more++
 		return false
 	}
-	w := f.windows[receiver]
+	w := f.windows[at]
 	if w == nil {
 		w = &window{until: now.Add(groupWindow), hosts: map[string]bool{}}
-		f.windows[receiver] = w
+		f.windows[at] = w
 	}
 	if !w.hosts[caller.Address] && len(w.hosts) >= maxHostsPerWindow {
 		if w.folded == nil {
@@ -117,7 +129,7 @@ func (f *failureGroups) add(receiver string, failure tenant.AssociationFailure, 
 		return false
 	}
 	c := caller
-	f.pending = append(f.pending, &tenant.AssociationFailed{Receiver: receiver, Caller: &c, Failure: failure, Count: 1, Hosts: 1, SOPClasses: classes})
+	f.pending = append(f.pending, &tenant.AssociationFailed{Receiver: at.receiver, Port: at.port, Caller: &c, Failure: failure, Count: 1, Hosts: 1, SOPClasses: classes})
 	return true
 }
 
@@ -132,24 +144,24 @@ func (f *failureGroups) expire(now time.Time) {
 		delete(f.groups, k)
 		if g.more > 0 {
 			c := g.caller
-			f.pending = append(f.pending, &tenant.AssociationFailed{Receiver: k.receiver, Caller: &c, Failure: k.failure, Count: g.more, Hosts: 1, SOPClasses: g.classes})
+			f.pending = append(f.pending, &tenant.AssociationFailed{Receiver: k.receiver, Port: k.port, Caller: &c, Failure: k.failure, Count: g.more, Hosts: 1, SOPClasses: g.classes})
 		}
 	}
-	for receiver, w := range f.windows {
+	for at, w := range f.windows {
 		if now.Before(w.until) {
 			continue
 		}
-		delete(f.windows, receiver)
-		f.pending = append(f.pending, w.foldedEvents(receiver)...)
+		delete(f.windows, at)
+		f.pending = append(f.pending, w.foldedEvents(at)...)
 	}
 }
 
 // foldedEvents returns the events of a window's folded failures, one per
 // failure, with no caller.
-func (w *window) foldedEvents(receiver string) []tenant.EventPayload {
+func (w *window) foldedEvents(at place) []tenant.EventPayload {
 	var out []tenant.EventPayload
 	for failure, n := range w.folded {
-		out = append(out, &tenant.AssociationFailed{Receiver: receiver, Failure: failure, Count: n, Hosts: int64(max(1, len(w.foldedHosts)))})
+		out = append(out, &tenant.AssociationFailed{Receiver: at.receiver, Port: at.port, Failure: failure, Count: n, Hosts: int64(max(1, len(w.foldedHosts)))})
 	}
 	return out
 }

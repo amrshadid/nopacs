@@ -360,6 +360,9 @@ func (s storageService) serveCreateStorage(ctx context.Context, req *v1.CreateSt
 			return nil, c.failIn(d, st, err)
 		}
 		in.S3.Endpoint = ep.URL
+		if err := c.apartFromBackups(ctx, in); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
 		if in.Settle, err = judged.settle(in); err != nil {
 			return nil, c.failIn(d, st, err)
 		}
@@ -547,6 +550,9 @@ func (s storageService) UpdateStorage(ctx context.Context, req *v1.UpdateStorage
 	}
 	if location && tenant.StorageMoved(stored, after) {
 		if after.Type == tenant.StorageS3 {
+			if err := c.apartFromBackups(ctx, after); err != nil {
+				return nil, c.failIn(d, st, err)
+			}
 			change.Settle, err = judged.settle(after)
 		} else {
 			change.Settle, err = c.settleOwner(ctx, at, st, after)

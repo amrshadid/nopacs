@@ -71,7 +71,8 @@ func (s routeService) DryRunRoutes(ctx context.Context, req *v1.DryRunRoutesRequ
 	defer stores.Close()
 	run := dryRun{c: c, p: p, d: d, tenant: req.GetTenant(), rs: rs, rules: rs.Compile(), stores: stores, budget: MaxDryRunSeries,
 		removed: map[tenant.ProfileRef]func(query.Field) bool{}, receiverStorage: rc.Storage}
-	out := &v1.DryRunRoutesResponse{Version: rs.Version}
+	run.discard = newDiscardTally(run.rules)
+	out := &v1.DryRunRoutesResponse{Version: rs.Version, DiscardRules: run.discard.rules}
 	for _, sess := range studies {
 		m, err := run.study(ctx, sess)
 		if err != nil {
@@ -86,6 +87,9 @@ func (s routeService) DryRunRoutes(ctx context.Context, req *v1.DryRunRoutesRequ
 			out.Unknown++
 		}
 		out.Studies = append(out.Studies, m)
+		out.Instances += m.GetInstances()
+		out.DroppedInstances += m.GetDroppedInstances()
+		out.UnknownInstances += m.GetUnknownInstances()
 	}
 	c.record(d, st, master.OutcomeDone, "", facts)
 	return out, nil
@@ -106,6 +110,8 @@ type dryRun struct {
 	// receiverStorage is where the receiver archives a study no archive rule
 	// chooses.
 	receiverStorage string
+	// discard counts what the discard rules would have dropped.
+	discard *discardTally
 }
 
 // sameTarget says the archive choice the rules make for a study (the rule at
@@ -142,7 +148,8 @@ func readable(err error) bool {
 
 // study tries the rules on one study: its first series' first instance,
 // by Series and SOP Instance UID, as live routing reads a reception's first
-// file, and each series' first instance for a series filter.
+// file, and each series' first instance for a series filter. With discard
+// rules every instance is judged first, and the others see what is left.
 func (r *dryRun) study(ctx context.Context, sess tenant.RoutedStudy) (*v1.DryRunStudy, error) {
 	m := &v1.DryRunStudy{PatientLabel: sess.PatientLabel, StudyLabel: sess.StudyLabel, RecordedVersion: sess.Route.RuleSet,
 		RecordedArchiveRule: sess.Route.Route}
@@ -167,6 +174,32 @@ func (r *dryRun) study(ctx context.Context, sess tenant.RoutedStudy) (*v1.DryRun
 		return unreadable("the run's bound of " + strconv.Itoa(MaxDryRunSeries) + " metadata files is reached")
 	}
 	caller := tenant.Caller{CallingAETitle: sess.Route.CallingAE, CalledAETitle: sess.Route.CalledAE}
+	// kept is each series' first instance the discard rules leave: what a
+	// reception would have been routed by. Without discard rules it is the
+	// series' first, "".
+	kept := make([]string, len(seriesList))
+	if r.rules.Discards() {
+		k, why, err := r.discards(ctx, sess, seriesList, m)
+		if err != nil {
+			return nil, err
+		}
+		if why != "" {
+			return unreadable(why)
+		}
+		kept = kept[:0]
+		var left []tenant.CatalogSeries
+		for i, uid := range k {
+			if uid != "" {
+				kept, left = append(kept, uid), append(left, seriesList[i])
+			}
+		}
+		if seriesList = left; len(left) == 0 {
+			// Every instance dropped: the study would not have been made, and
+			// no other rule would have seen it.
+			m.Outcome = v1.DryRunOutcome_DRY_RUN_OUTCOME_CHANGED
+			return m, nil
+		}
+	}
 	firsts := make([]*query.Input, len(seriesList))
 	inputOf := func(i int) (*query.Input, error) {
 		if firsts[i] != nil {
@@ -174,7 +207,7 @@ func (r *dryRun) study(ctx context.Context, sess tenant.RoutedStudy) (*v1.DryRun
 		}
 		r.budget--
 		path := label.Path{Patient: sess.PatientLabel, Study: sess.StudyLabel, Series: seriesList[i].Label}
-		h, err := r.c.archivedFirst(ctx, r.p, r.tenant, path, "", r.stores)
+		h, err := r.c.archivedFirst(ctx, r.p, r.tenant, path, kept[i], r.stores)
 		if err != nil {
 			return nil, err
 		}
@@ -245,7 +278,9 @@ func (r *dryRun) study(ctx context.Context, sess tenant.RoutedStudy) (*v1.DryRun
 	}
 	slices.Sort(m.ForwardRules)
 	switch {
-	case m.ArchiveUnknown || len(m.ForwardUnknown) > 0:
+	case m.GetDroppedInstances() > 0:
+		m.Outcome = v1.DryRunOutcome_DRY_RUN_OUTCOME_CHANGED
+	case m.ArchiveUnknown || len(m.ForwardUnknown) > 0 || m.GetUnknownInstances() > 0:
 		m.Outcome = v1.DryRunOutcome_DRY_RUN_OUTCOME_UNKNOWN
 	case m.ArchiveRule == m.RecordedArchiveRule && slices.Equal(m.ForwardRules, m.RecordedForwardRules):
 		m.Outcome = v1.DryRunOutcome_DRY_RUN_OUTCOME_SAME

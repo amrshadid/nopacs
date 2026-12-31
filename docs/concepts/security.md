@@ -249,6 +249,20 @@ data is refused before its first message. So a masked key cannot learn a value b
 answer, at any level: its debug lines give the procedure, the request id and the
 size of each message.
 
+A masked key prepares patients and studies before their files arrive, and reads,
+lists, changes and removes only those it prepared. A label it cannot have is
+refused in one sentence, whatever took it. It can still learn a little of what
+others prepared: a label refused is in use or held, and when it prepares a study
+under a label and then finds no patient of that label among its own, the patient
+is another's or is archived. It is not told whose, nor the patient's id. It gives
+no labels with an upload: they go with the original Study Instance UID, and the
+answer would say whether the archive knows it.
+
+Labels given with an upload are never repeated in a refusal, and no entry or log
+line of the request holds them. A key that can only upload is refused in one
+sentence whatever is in the way, but the refusal itself tells it that a study it
+names, or a label, is already taken.
+
 An instance's pixels show whatever text is burned into them, which no header
 rule removes, and a slice of a head shows the face, so the server gives a masked
 key an instance's pixels, drawn (a rendered picture or thumbnail) or as stored
@@ -460,7 +474,7 @@ asked. A read that names its row by a stable id keeps the id as the entry's
 object and adds the labels it stood for (`patient_label`, `study_label`), which
 the message names as it does for a read by labels; a retrieve or a job's
 transfer is DICOM Instances Transferred or Begin Transferring; an import and an
-export are Data Import and Data Export; a deletion is DICOM Study Deleted or
+export are Data Import and Data Export, a backup among the exports; a deletion is DICOM Study Deleted or
 Patient Record; a worklist step is Procedure Record; a change of keys, grants,
 networks, storage or settings, and a refusal, is Security Alert (the access
 control is the one that failed); a read of the audit log is Audit Log Used; the

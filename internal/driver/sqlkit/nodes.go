@@ -39,13 +39,48 @@ type nodeConfig struct {
 	Username       string           `json:"username,omitempty"`
 	HeaderName     string           `json:"header_name,omitempty"`
 	TLS            *senderTLSConfig `json:"tls,omitempty"`
+
+	PullWindows       []pullWindowConfig `json:"pull_windows,omitempty"`
+	PullZone          string             `json:"pull_time_zone,omitempty"`
+	MaxBytesPerSecond int64              `json:"max_bytes_per_second,omitempty"`
+	MaxStudiesPerHour int                `json:"max_studies_per_hour,omitempty"`
+}
+
+// pullWindowConfig is one pull window in a node's config column: its days of
+// the week, 0 for Sunday, and its times as HH:MM, 24:00 for the end of a day.
+type pullWindowConfig struct {
+	Days  []time.Weekday `json:"days"`
+	Start string         `json:"start"`
+	End   string         `json:"end"`
+}
+
+// setPulling gives n when and how fast studies are pulled in from it, as c
+// holds them.
+func (c nodeConfig) setPulling(n *tenant.Node) error {
+	n.PullZone, n.MaxBytesPerSecond, n.MaxStudiesPerHour = c.PullZone, c.MaxBytesPerSecond, c.MaxStudiesPerHour
+	for _, w := range c.PullWindows {
+		start, err := tenant.ParsePullStart(w.Start)
+		if err != nil {
+			return fault.Wrap(fault.Internal, err, "a stored node's pull window does not start at a time of day")
+		}
+		end, err := tenant.ParsePullEnd(w.End)
+		if err != nil {
+			return fault.Wrap(fault.Internal, err, "a stored node's pull window does not end at a time of day")
+		}
+		n.PullWindows = append(n.PullWindows, tenant.PullWindow{Days: w.Days, Start: start, End: end})
+	}
+	return nil
 }
 
 // nodeConfigText returns the text of a node's config column.
 func nodeConfigText(n tenant.Node) (string, error) {
 	c := nodeConfig{Host: n.DIMSE.Host, Port: n.DIMSE.Port, CalledAETitle: n.DIMSE.CalledAETitle, CallingAETitle: n.DIMSE.CallingAETitle,
 		Model: string(n.DIMSE.Model), Method: string(n.DIMSE.Method), StoreAETitle: n.DIMSE.StoreAETitle, URL: n.Web.URL,
-		Authentication: string(n.Web.Authentication), Username: n.Web.Username, HeaderName: n.Web.HeaderName}
+		Authentication: string(n.Web.Authentication), Username: n.Web.Username, HeaderName: n.Web.HeaderName,
+		PullZone: n.PullZone, MaxBytesPerSecond: n.MaxBytesPerSecond, MaxStudiesPerHour: n.MaxStudiesPerHour}
+	for _, w := range n.PullWindows {
+		c.PullWindows = append(c.PullWindows, pullWindowConfig{Days: w.Days, Start: w.Start.String(), End: w.End.String()})
+	}
 	t := n.DIMSE.TLS
 	if n.Type == tenant.NodeDICOMweb {
 		t = n.Web.TLS
@@ -73,6 +108,9 @@ func scanNode(row Row) (tenant.Node, error) {
 	n.Created, n.Updated = created.T, updated.T
 	var c nodeConfig
 	if err := FromJSON(config, &c); err != nil {
+		return n, err
+	}
+	if err := c.setPulling(&n); err != nil {
 		return n, err
 	}
 	var t *tenant.SenderTLS
@@ -359,8 +397,10 @@ func (k Sending) RemoveNode(ctx context.Context, name string, audit master.Audit
 		if busy {
 			return tenant.Precondition("a retrieve job of the node has not ended; cancel it first")
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM nodes WHERE name = ?`, name); err != nil {
-			return err
+		for _, q := range []string{`DELETE FROM node_pulls WHERE node = ?`, `DELETE FROM nodes WHERE name = ?`} {
+			if _, err := tx.Exec(ctx, q, name); err != nil {
+				return err
+			}
 		}
 		return tx.Audited(ctx, audit, guard)
 	})

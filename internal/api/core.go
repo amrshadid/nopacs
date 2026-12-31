@@ -12,6 +12,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/api/codes"
+	"github.com/amrshadid/nopacs/internal/backup"
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/correct"
@@ -126,13 +127,17 @@ type core struct {
 	cleanups *place.Cleanups
 	// exports holds a place while an export runs (one backup or export at
 	// a time on a server, as the contract says) and the tenants a reclaim
-	// takes back, so no reclaim runs beside an export of its tenant.
-	exports handoffSlot
+	// takes back, so no reclaim runs beside an export of its tenant
+	// (Config.BackupSlot).
+	exports *backup.Slot
 	// sealPause is Config.SealPause; nil for none.
 	sealPause func(ctx context.Context) (resume func(), err error)
 	// switches finds a tenant's switch runner (Config.Switches); nil for
 	// none.
 	switches Switches
+	// backupRuns begins the backups asked for (Config.BackupRuns); nil for
+	// none.
+	backupRuns BackupStarter
 	// storageReports answers a storage's encryption and coverage
 	// (Config.StorageReports); nil for none.
 	storageReports StorageReports

@@ -166,6 +166,11 @@ var relations = map[string]relation{
 		usedBy:  "modalities, which ask the receiver for their scheduled steps; MPPS ends a step",
 		example: `  nopacs worklist list lab1`,
 	},
+	"prepared": {
+		needs:   "a receiver of the tenant with --accept-given-labels (nopacs receiver update), and the writer role on the tenant",
+		usedBy:  "receptions, which archive the files of a prepared study under its labels and ids; study_prepared and study_filled events tell a platform",
+		example: `  nopacs prepared study create lab1 S-001/S-001-MR1`,
+	},
 	"setting": {
 		needs:  "the reader role on the scope (installation or tenant) to read a setting, the admin role to change one",
 		usedBy: "everything the installation's admin allows: storage roots, receiver ports, sender destinations",
@@ -178,7 +183,7 @@ var relations = map[string]relation{
 		example: `  nopacs audit list`,
 	},
 	"backup": {
-		needs:   "the admin role on the installation; a place on the server for the backup",
+		needs:   "the admin role on the installation; a place on the server for the backup, or a bucket",
 		usedBy:  "nopacs-server backup verify and restore, run on the server's machine",
 		example: `  nopacs backup create --out /backups/nopacs-2026-11-24.backup`,
 	},

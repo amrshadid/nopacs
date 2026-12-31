@@ -101,4 +101,9 @@ groups:
         for: 30m
         labels: {severity: page}
         annotations:
-          summary: "The last backup made through the API that ended whole is over 36 hours old, or there is none in the last 40 days"
+          summary: "The last backup that ended whole, made through the API or by the server itself, is over 36 hours old, or there is none"
+      - alert: NopacsBackupNotMade
+        expr: increase(nopacs_backup_failures_total[1h]) > 0
+        labels: {severity: warn}
+        annotations:
+          summary: "A backup of the server's own was not made; nopacs backup runs says why"

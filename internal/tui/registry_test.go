@@ -21,27 +21,29 @@ import (
 // of thing it shows: names the lab fixture holds, so a place that opens one
 // row of its list finds it.
 var placeSamples = map[string]placeArgs{
-	"storage":    {name: "main"},
-	"receiver":   {name: "scanner1"},
-	"sender":     {name: "pacs1"},
-	"node":       {name: "pacs-lab"},
-	"patient":    {name: "pat-u7ltdkd4"},
-	"topic row":  {name: "pat-u7ltdkd4/stu-k9w0p4ra"},
-	"held":       {name: "q-0001"},
-	"profile":    {name: "research"},
-	"key":        {name: "k00000000100"},
-	"reception":  {name: "rc-1"},
-	"job":        {name: "job-1"},
-	"correction": {name: "cor-1"},
-	"rejection":  {name: "rej-1"},
-	"hold":       {name: "hold-1"},
-	"package":    {name: "pkg-1"},
-	"study link": {name: "slink-1"},
-	"snapshot":   {name: "snap-1"},
-	"rule":       {name: "review"},
-	"transfer":   {name: "xfer-1"},
-	"template":   {name: "ACME Imaging", other: "Scan One"},
-	"webhook":    {name: "hook"},
+	"storage":          {name: "main"},
+	"receiver":         {name: "scanner1"},
+	"sender":           {name: "pacs1"},
+	"node":             {name: "pacs-lab"},
+	"patient":          {name: "pat-u7ltdkd4"},
+	"topic row":        {name: "pat-u7ltdkd4/stu-k9w0p4ra"},
+	"held":             {name: "q-0001"},
+	"profile":          {name: "research"},
+	"key":              {name: "k00000000100"},
+	"reception":        {name: "rc-1"},
+	"job":              {name: "job-1"},
+	"correction":       {name: "cor-1"},
+	"rejection":        {name: "rej-1"},
+	"hold":             {name: "hold-1"},
+	"package":          {name: "pkg-1"},
+	"study link":       {name: "slink-1"},
+	"prepared study":   {name: "stu_aaaaaaaaaaaaaaaa"},
+	"prepared patient": {name: "pat_aaaaaaaaaaaaaaaa"},
+	"snapshot":         {name: "snap-1"},
+	"rule":             {name: "review"},
+	"transfer":         {name: "xfer-1"},
+	"template":         {name: "ACME Imaging", other: "Scan One"},
+	"webhook":          {name: "hook"},
 }
 
 // placeFixture is the lab with one of each thing a place shows: a node, a
@@ -68,6 +70,9 @@ func placeFixture(f *fakeserver.Server) {
 		&v1.ResolvedDatasetMember{State: v1.DatasetMemberState_DATASET_MEMBER_STATE_CURRENT, Member: &v1.DatasetMember{SopInstanceUid: "2.25.5", Revision: 1, Size: 10, Sha256: "ab"}})
 	f.AddStudyLink("lab1", &v1.StudyLink{Id: "slink-1", State: v1.StudyLinkState_STUDY_LINK_STATE_OPEN, Study: "pat-u7ltdkd4/stu-k9w0p4ra", StudyUid: "2.25.1",
 		CreateTime: timestamp(-1), ExpireTime: timestamp(24), KeyId: "k1"})
+	f.AddPreparedPatient("lab1", &v1.PreparedPatient{Id: "pat_aaaaaaaaaaaaaaaa", Label: "S-001", State: v1.PreparedState_PREPARED_STATE_WAITING, CreateTime: timestamp(-1), ExpireTime: timestamp(24), Etag: "e1"})
+	f.AddPreparedStudy("lab1", &v1.PreparedStudy{Id: "stu_aaaaaaaaaaaaaaaa", PatientId: "pat_aaaaaaaaaaaaaaaa", PatientLabel: "S-001", StudyLabel: "S-001-MR1",
+		State: v1.PreparedState_PREPARED_STATE_WAITING, CreateTime: timestamp(-1), ExpireTime: timestamp(24), Etag: "e2"})
 	f.AddPackage("lab1", &v1.DownloadPackage{Id: "pkg-1", State: v1.PackageState_PACKAGE_STATE_READY, Format: v1.PackageFormat_PACKAGE_FORMAT_TAR, Files: 3, Bytes: 4096,
 		Parts: 1, CreateTime: timestamp(-1), ExpireTime: timestamp(24), KeyId: "k1", Description: "for the viewer"})
 	f.AddTransfer("lab1", &v1.Transfer{Job: &v1.Job{Id: "xfer-1", State: v1.JobState_JOB_STATE_DONE, CreateTime: timestamp(-1)}, PatientLabel: "pat-u7ltdkd4", TargetTenant: "lab2",

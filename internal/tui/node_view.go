@@ -11,6 +11,8 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/cli/pullwindow"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 )
 
 // This file is what the screens of a tenant's query/retrieve nodes (the
@@ -184,6 +186,7 @@ func nodePanels(c *ctx, tenant string, n *v1.Node, warnings []string) []panelSpe
 			{"Connect wait", orWords(durationWords(n.GetConnectTimeout()), serverDefault)},
 			{"Answer wait", orWords(durationWords(n.GetResponseTimeout()), serverDefault)},
 		}),
+		rowsPanel(c, "When and how fast", []pair{{"Pulls studies", pullwindow.Describe(n)}, {"Rate", nodeRateWords(n)}}),
 		rowsPanel(c, "Last try", append([]pair{{"State", echoWords(e, tried)}},
 			pair{"When", whenText(c, tsOf(e.at))})),
 		rowsPanel(c, "Made", madePairs(c, n.GetCreateTime(), n.GetUpdateTime())))
@@ -193,6 +196,17 @@ func nodePanels(c *ctx, tenant string, n *v1.Node, warnings []string) []panelSpe
 		ps = append(ps, w)
 	}
 	return ps
+}
+
+// nodeRateWords says how fast studies are pulled in from the node.
+func nodeRateWords(n *v1.Node) string {
+	switch {
+	case n.GetMaxBytesPerSecond() > 0:
+		return "at most " + settings.FormatSize(n.GetMaxBytesPerSecond()) + " a second, over every retrieve together"
+	case n.GetMaxStudiesPerHour() > 0:
+		return "at most " + itoa(int64(n.GetMaxStudiesPerHour())) + " studies begun in any hour, over every retrieve together"
+	}
+	return "no bound"
 }
 
 // receiverWhy says why the receiver is the kind it is for the node's method.

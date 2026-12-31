@@ -152,6 +152,11 @@ BackupService copies out what the archive cannot make again from its storages, a
 |---|---|---|---|---|
 | `CreateBackup` | `/nopacs.v1.BackupService/CreateBackup` | server | admin on the installation | CreateBackup streams an encrypted backup of the installation: its master database and every tenant's, each as of one moment, its recovery point. |
 | `ExportTenant` | `/nopacs.v1.BackupService/ExportTenant` | server | admin on the installation | ExportTenant hands a tenant to another installation, in this order. |
+| `ListBackupRuns` | `/nopacs.v1.BackupService/ListBackupRuns` | no | admin on the installation | ListBackupRuns answers the backups the server made, or tried to make, into its backup directory (the setting backup.directory) or its backup bucket (SetBackupBucket). |
+| `RunBackup` | `/nopacs.v1.BackupService/RunBackup` | no | admin on the installation | RunBackup begins a backup into the installation's backup directory or backup bucket now, without waiting for the schedule, and answers once the run is on record as running. |
+| `GetBackupBucket` | `/nopacs.v1.BackupService/GetBackupBucket` | no | admin on the installation | GetBackupBucket answers the bucket the installation's backups go to, without its secret, or no bucket when none is set. |
+| `SetBackupBucket` | `/nopacs.v1.BackupService/SetBackupBucket` | no | admin on the installation | SetBackupBucket sets the bucket of an S3 object store the installation's backups go to, scheduled or asked for, in place of the one set before. |
+| `DeleteBackupBucket` | `/nopacs.v1.BackupService/DeleteBackupBucket` | no | admin on the installation | DeleteBackupBucket removes the bucket from the installation's configuration, with its credentials. |
 
 ### CatalogService
 
@@ -291,6 +296,23 @@ NodeService keeps a tenant's nodes, the other archives it queries and pulls stud
 | `Query` | `/nopacs.v1.NodeService/Query` | server | operator on the tenant | Query asks the node which studies, series or instances match a condition and streams the matches, original values as the node holds them. |
 | `Retrieve` | `/nopacs.v1.NodeService/Retrieve` | no | operator on the tenant | Retrieve makes a job (kind retrieve) that pulls whole studies from the node into the tenant, one unit per study, at most the node's max_associations at once, and answers it queued. |
 
+### PreparedService
+
+PreparedService prepares patients and studies before any of their files arrive.
+
+| Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
+|---|---|---|---|---|
+| `CreatePreparedPatient` | `/nopacs.v1.PreparedService/CreatePreparedPatient` | no | writer on the tenant | CreatePreparedPatient prepares a patient of the tenant: its label and the stable id its row of the catalog will have. |
+| `CreatePreparedStudy` | `/nopacs.v1.PreparedService/CreatePreparedStudy` | no | writer on the tenant | CreatePreparedStudy prepares a study, and its patient when the tenant has neither an archived nor a prepared one of the label; the study joins the one it has. |
+| `GetPreparedPatient` | `/nopacs.v1.PreparedService/GetPreparedPatient` | no | reader on the tenant | GetPreparedPatient answers one prepared patient, whatever its state. |
+| `GetPreparedStudy` | `/nopacs.v1.PreparedService/GetPreparedStudy` | no | reader on the tenant | GetPreparedStudy answers one prepared study, whatever its state, without its Study Instance UID. |
+| `ListPreparedPatients` | `/nopacs.v1.PreparedService/ListPreparedPatients` | no | reader on the tenant | ListPreparedPatients answers a page of the tenant's prepared patients, newest first; to a masked key, those it made. |
+| `ListPreparedStudies` | `/nopacs.v1.PreparedService/ListPreparedStudies` | no | reader on the tenant | ListPreparedStudies answers a page of the tenant's prepared studies, newest first, without their Study Instance UIDs; to a masked key, those it made. |
+| `UpdatePreparedPatient` | `/nopacs.v1.PreparedService/UpdatePreparedPatient` | no | writer on the tenant | UpdatePreparedPatient changes the label and the expiry of a waiting prepared patient. |
+| `UpdatePreparedStudy` | `/nopacs.v1.PreparedService/UpdatePreparedStudy` | no | writer on the tenant | UpdatePreparedStudy changes the label and the expiry of a waiting prepared study. |
+| `RemovePreparedPatient` | `/nopacs.v1.PreparedService/RemovePreparedPatient` | no | writer on the tenant | RemovePreparedPatient removes a waiting prepared patient: its label is free again, and files that arrive later are named by the naming rule. |
+| `RemovePreparedStudy` | `/nopacs.v1.PreparedService/RemovePreparedStudy` | no | writer on the tenant | RemovePreparedStudy removes a waiting prepared study: its labels and its Study Instance UID are free again. |
+
 ### ProfileService
 
 ProfileService keeps a tenant's de-identification profiles.
@@ -393,7 +415,7 @@ RetentionService keeps a tenant's rules of how long its data must be kept and wh
 
 ### RouteService
 
-RouteService keeps each receiver's routing rule sets: which storage and profile each study goes to, and which copies are forwarded to which senders.
+RouteService keeps each receiver's routing rule sets.
 
 | Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
 |---|---|---|---|---|
@@ -536,4 +558,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 32 services and 213 methods.
+The contract has 33 services and 228 methods.

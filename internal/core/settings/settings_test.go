@@ -91,6 +91,11 @@ func TestBuiltin(t *testing.T) {
 		DeleteGrace: {Ordinary, "7d", false},
 
 		BackupMaxDuration: {InstallationOnly, "6h", false},
+		BackupInterval:    {InstallationOnly, "0", false},
+		BackupTime:        {InstallationOnly, "02:00", false},
+		BackupZone:        {InstallationOnly, "UTC", false},
+		BackupDirectory:   {InstallationOnly, "", false},
+		BackupKeep:        {InstallationOnly, "7", false},
 
 		ImportRoots:          {InstallationOnly, "", false},
 		ImportAllowedRoots:   {SetByInstallation, "", true},
@@ -136,6 +141,8 @@ func TestBuiltin(t *testing.T) {
 		WorklistMaxMatches:      {Ordinary, "500", false},
 		WorklistCharset:         {Ordinary, "ISO_IR 192", false},
 		MPPSKeep:                {Ordinary, "30d", false},
+		PreparedExpire:          {Ordinary, "180d", false},
+		PreparedMaxWaiting:      {Ordinary, "10000", false},
 		RejectionMaxTargets:     {Ordinary, "10000", false},
 		Deface:                  {SetByInstallation, "off", false},
 		DefaceMaskedPictures:    {SetByInstallation, "false", false},

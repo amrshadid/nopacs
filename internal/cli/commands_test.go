@@ -508,7 +508,12 @@ func TestSettingCommands(t *testing.T) {
 			"audit.reads                     counted          built-in default\n"+
 			"audit.retention                 0                built-in default\n"+
 			"audit.seal-interval             10m              built-in default\n"+
+			"backup.directory                                 built-in default\n"+
+			"backup.interval                 0                built-in default\n"+
+			"backup.keep                     7                built-in default\n"+
 			"backup.max-duration             6h               built-in default\n"+
+			"backup.time                     02:00            built-in default\n"+
+			"backup.zone                     UTC              built-in default\n"+
 			"commitment.timeout              1h               built-in default\n"+
 			"correction.batch-max            10000            built-in default\n"+
 			"dataset.members                 200000           built-in default\n"+
@@ -550,6 +555,8 @@ func TestSettingCommands(t *testing.T) {
 			"mask.searches-per-hour          600              built-in default\n"+
 			"mask.send-to                                     built-in default\n"+
 			"mpps.keep                       30d              built-in default\n"+
+			"prepared.expire                 180d             built-in default\n"+
+			"prepared.max-waiting            10000            built-in default\n"+
 			"qr.caller-associations          8                built-in default\n"+
 			"qr.caller-finds-per-minute      600              built-in default\n"+
 			"qr.max-matches                  10000            built-in default\n"+

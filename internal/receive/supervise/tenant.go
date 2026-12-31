@@ -177,7 +177,8 @@ func (t *tenantRun) reconcile(read bool) {
 		}
 	}
 	t.setGates(func(g *gateState) { g.notReady = t.pipeline == nil })
-	if read || t.rows == nil || !time.Now().Before(t.nextRead) {
+	read = read || t.rows == nil || !time.Now().Before(t.nextRead)
+	if read {
 		rows, err := t.readReceivers(p)
 		if err != nil {
 			t.log.Warn("receivers: the tenant's receivers could not be read; nothing changes", "reason", fault.Message(err))
@@ -195,7 +196,7 @@ func (t *tenantRun) reconcile(read bool) {
 		t.checkSpace(st, p, rows)
 		t.nextSpace = mono.Add(t.sup.cfg.SpaceInterval)
 	}
-	t.apply(rows)
+	t.apply(rows, read)
 	t.publish()
 }
 
@@ -346,6 +347,9 @@ func (t *tenantRun) shutdown() {
 		}(run)
 	}
 	wg.Wait()
+	for _, run := range t.receivers {
+		run.forget()
+	}
 	t.failures.flushAll(t.sup.cfg.Now())
 	t.stopPipeline()
 }

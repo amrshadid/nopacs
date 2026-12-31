@@ -597,6 +597,7 @@ func (w *tenantWork) startSet(ctx context.Context, name string, st tenantDB, epo
 	run((&tenantPackages{w: w, name: name, st: db, log: log, open: open, wake: &s.jobs}).run)
 	run((&tenantDeidCoverages{w: w, name: name, st: db, log: log, wake: &s.jobs}).run)
 	run((&tenantWorklist{w: w, name: name, st: db}).run)
+	run((&tenantPrepared{w: w, name: name, st: db}).run)
 	run(w.holdRecords(id, name, db, open, sw.Gate(), log))
 	return nil
 }

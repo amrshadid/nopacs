@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -45,6 +46,9 @@ type Answer struct {
 	// for a 503, empty when it sent none: it tells a disk below its free-space
 	// reserve, which does not clear by itself, from a wait that does.
 	Reason string
+	// LabelsIgnored says the request gave labels and an answer that keeps its
+	// files does not say they were taken.
+	LabelsIgnored bool
 }
 
 // refusalReasonHeader is the response header that carries the gate behind a
@@ -75,9 +79,11 @@ var errUnreadableAnswer = errors.New("upload: the server's answer could not be r
 type stowStore struct{ c *dicomweb.Client }
 
 // NewSTOW returns the Store of a tenant's STOW-RS service through the
-// client's connection and key (client.DICOMweb).
-func NewSTOW(cl *client.Client, tenant string) (Store, error) {
-	dc, err := cl.DICOMweb(tenant, func(next http.RoundTripper) http.RoundTripper { return headerMark{next: next} }, MaxAnswer)
+// client's connection and key (client.DICOMweb), each request giving the
+// labels.
+func NewSTOW(cl *client.Client, tenant string, labels Labels) (Store, error) {
+	given := labels.headers()
+	dc, err := cl.DICOMweb(tenant, func(next http.RoundTripper) http.RoundTripper { return headerMark{next: next, given: given} }, MaxAnswer)
 	if err != nil {
 		return nil, err
 	}
@@ -94,22 +100,32 @@ type answerHeaders struct {
 	status           int
 	retryAfter, date string
 	reason           string
+	labelsIgnored    bool
 	answered         bool
 }
 
 // headerMark is a transport that keeps, for a request whose context asks
 // (answerHeadersKey), the status and the Retry-After and Date headers of
-// its answer.
-type headerMark struct{ next http.RoundTripper }
+// its answer, and adds the headers given to every request.
+type headerMark struct {
+	next  http.RoundTripper
+	given http.Header
+}
 
 // RoundTrip sends the request and keeps its answer's headers.
 func (h headerMark) RoundTrip(r *http.Request) (*http.Response, error) {
+	if len(h.given) > 0 {
+		// A RoundTripper does not change the request it is handed.
+		r = r.Clone(r.Context())
+		maps.Copy(r.Header, h.given)
+	}
 	resp, err := h.next.RoundTrip(r)
 	if err == nil {
 		if a, ok := r.Context().Value(answerHeadersKey{}).(*answerHeaders); ok {
 			a.answered, a.status = true, resp.StatusCode
 			a.retryAfter, a.date = resp.Header.Get("Retry-After"), resp.Header.Get("Date")
 			a.reason = strings.TrimSpace(resp.Header.Get(refusalReasonHeader))
+			a.labelsIgnored = len(h.given) > 0 && resp.StatusCode/100 == 2 && !strings.EqualFold(strings.TrimSpace(resp.Header.Get(labelsHeader)), labelsAccepted)
 		}
 	}
 	return resp, err
@@ -126,7 +142,7 @@ func (h headerMark) CloseIdleConnections() {
 func (s stowStore) Store(ctx context.Context, studyUID string, next func() (io.Reader, error)) (Answer, error) {
 	h := &answerHeaders{}
 	res, err := s.c.StoreStream(context.WithValue(ctx, answerHeadersKey{}, h), studyUID, next)
-	ans := Answer{Status: h.status, Result: res, RetryAfter: retryafter.Read(h.retryAfter, time.Now(), maxRetryAfter), Date: httpDate(h.date), Reason: h.reason}
+	ans := Answer{Status: h.status, Result: res, RetryAfter: retryafter.Read(h.retryAfter, time.Now(), maxRetryAfter), Date: httpDate(h.date), Reason: h.reason, LabelsIgnored: h.labelsIgnored}
 	var se *dicomweb.StatusError
 	switch {
 	case errors.As(err, &se):

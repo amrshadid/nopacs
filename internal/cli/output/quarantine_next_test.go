@@ -62,7 +62,7 @@ func TestQuarantineNextCoversEveryReason(t *testing.T) {
 			t.Errorf("%s has no row: give it a next step and say here what the step holds", name)
 			continue
 		}
-		f := &v1.QuarantinedFile{Id: "q1", Reason: r, State: v1.QuarantineState_QUARANTINE_STATE_HELD, Receiver: "rcv", ContentKept: true, Details: details}
+		f := &v1.QuarantinedFile{Id: "q1", Reason: r, State: v1.QuarantineState_QUARANTINE_STATE_HELD, Receiver: "rcv", ContentKept: key != "WAS_DELETED", Details: details}
 		got := output.QuarantineNext("lab1", f)
 		flat := strings.Join(strings.Fields(got), " ")
 		if got == unknown {
@@ -155,5 +155,41 @@ func TestQuarantineNextNamesNoEmptyStorage(t *testing.T) {
 	got := output.QuarantineNext("lab1", f)
 	if strings.Contains(got, "  ") || !strings.Contains(got, "the storage it was written to returned") {
 		t.Errorf("the step leaves a blank storage name:\n%s", got)
+	}
+}
+
+// TestQuarantineNextExplainsPreparedStudies guards the step for a file a
+// prepared study holds: each fault is told in words of its own, never as a
+// naming rule that failed or a label another study has, and ends in the
+// release that archives the file once the cause is gone; and a was_deleted
+// record whose bytes were kept is released, not sent again.
+func TestQuarantineNextExplainsPreparedStudies(t *testing.T) {
+	step := func(r v1.QuarantineReason, details map[string]string) string {
+		return output.QuarantineNext("lab1", &v1.QuarantinedFile{Id: "q1", Reason: r, State: v1.QuarantineState_QUARANTINE_STATE_HELD,
+			Receiver: "rcv", ContentKept: true, Details: details})
+	}
+	for faultWord, c := range map[string]struct {
+		reason v1.QuarantineReason
+		want   string
+	}{
+		"given_labels_not_accepted": {v1.QuarantineReason_QUARANTINE_REASON_BAD_LABEL, "accept_given_labels is off"},
+		"two_prepared_studies":      {v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT, "Two prepared studies"},
+		"held_by_prepared_study":    {v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT, "still waiting for its files"},
+		"patient_deidentified":      {v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT, "a receiver that de-identifies"},
+		"patient_relabeled":         {v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT, "patient's label of now"},
+	} {
+		got := step(c.reason, map[string]string{"label": "study", "fault": faultWord})
+		if !strings.Contains(got, c.want) || !strings.Contains(got, "quarantine release lab1 q1") || strings.Contains(got, "--naming-patient") ||
+			strings.Contains(got, "correction relabel") {
+			t.Errorf("%s: %s", faultWord, got)
+		}
+	}
+	got := step(v1.QuarantineReason_QUARANTINE_REASON_RESIDUAL_VALUE, map[string]string{"path": "patient", "kind": "name"})
+	if !strings.Contains(got, "The patient label holds a name") || !strings.Contains(got, "nopacs prepared patient update`, with --label") || !strings.Contains(got, "quarantine release lab1 q1") {
+		t.Errorf("a label that names the patient: %s", got)
+	}
+	got = step(v1.QuarantineReason_QUARANTINE_REASON_WAS_DELETED, map[string]string{"correction": "c1"})
+	if !strings.Contains(got, "bytes were kept") || !strings.Contains(got, "correction allow lab1 c1 --patient") || !strings.Contains(got, "quarantine release lab1 q1") {
+		t.Errorf("a was_deleted record with its bytes: %s", got)
 	}
 }
