@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/output"
 )
 
 // This file builds the screens of a tenant's receivers: the list with their
@@ -43,10 +44,10 @@ func newReceiverList(c *ctx, tenant string) (screen, tea.Cmd) {
 // rule set. A DICOM receiver's screen also follows the tenant's
 // Query/Retrieve refusals from now on and counts this receiver's by caller.
 func newReceiverDetail(c *ctx, tenant string, rc *v1.Receiver) (screen, tea.Cmd) {
-	seen, recent := &qrRefusals{}, &recentEvents{}
+	seen, recent, beside := &qrRefusals{}, &recentEvents{}, &receiversMsg{}
 	d := detailScreen{base: base{c.newID()}, heading: "Receiver " + clean(rc.GetName()), ref: rc, panels: func(c *ctx, ref any) []panelSpec {
 		rc, _ := ref.(*v1.Receiver)
-		return receiverPanels(c, tenant, rc, seen, recent)
+		return receiverPanels(c, tenant, rc, seen, recent, output.PortSharers(rc, beside.all))
 	}}
 	d.topic = topicReceivers
 	d.purpose = placePurposes["tenant/receiver"]
@@ -92,6 +93,6 @@ func newReceiverDetail(c *ctx, tenant string, rc *v1.Receiver) (screen, tea.Cmd)
 	if rc.GetDimse() == nil {
 		return d, nil
 	}
-	s := receiverScreen{detailScreen: d, tenant: tenant, name: rc.GetName(), seen: seen, recent: recent, following: true}
-	return s, followQRRefusals(c, s.id, tenant, "")
+	s := receiverScreen{detailScreen: d, tenant: tenant, name: rc.GetName(), seen: seen, recent: recent, beside: beside, following: true}
+	return s, tea.Batch(followQRRefusals(c, s.id, tenant, ""), readBeside(c, s.id, tenant))
 }

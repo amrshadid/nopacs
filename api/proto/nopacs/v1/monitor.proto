@@ -1132,6 +1132,13 @@ enum AssociationFailure {
   // (ReplicaService.SwitchStorage); the caller tries again and lands on
   // the new place.
   ASSOCIATION_FAILURE_STORAGE_SWITCHING = 9;
+
+  // Rejected (A-ASSOCIATE-RJ, rejected-transient): the receiver is enabled
+  // and admits the caller, and does not listen now on the port it shares with
+  // others: it starts again after a change, or cannot start, which its health
+  // says. A receiver alone on its port has no such failure, since nothing
+  // answers there meanwhile.
+  ASSOCIATION_FAILURE_RECEIVER_UNAVAILABLE = 10;
 }
 
 // StorageSpaceState is whether a storage has room.
@@ -1148,7 +1155,7 @@ enum StorageSpaceState {
 }
 
 // AssociationFailed is a receiver turning callers away. Failures are grouped
-// by receiver, failure and the caller's host address (without its port):
+// by receiver (or port, when set), failure and the caller's host address (without its port):
 // the first failure of a group makes an event at once, and further ones in
 // the minute after it are counted and make one event at the end of that
 // minute. When more than 64 distinct hosts fail at one receiver within a
@@ -1156,7 +1163,7 @@ enum StorageSpaceState {
 // event at the end of the minute, with caller empty. So a caller trying
 // again and again, or many callers at once, cannot flood the feed.
 message AssociationFailed {
-  // The receiver's name.
+  // The receiver's name. Empty when port is set.
   string receiver = 1;
 
   // Who called, as far as it is known: the host's address without its port,
@@ -1179,6 +1186,11 @@ message AssociationFailed {
   // contexts was acceptable: the first 16 that are written as UIDs. Empty
   // for any other failure.
   repeated string sop_classes = 6;
+
+  // The port, when the caller was turned away at a port several receivers
+  // share and at none of them: it called an AE title none of them has, or its
+  // TLS handshake failed. 0 for a caller turned away at a receiver.
+  int32 port = 7;
 }
 
 // ReceptionStepReached is a reception reaching a step.

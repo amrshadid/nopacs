@@ -133,7 +133,7 @@ func (rf *receiverFlow) addFields(name string, kind receiverKind) []formField {
 	case kindDimse:
 		fields = append(fields,
 			formField{label: lblAET, hint: "up to 16 characters, such as NOPACS", kind: kindAE},
-			portField(rf.tenant, set.ports, 0),
+			portField(rf.tenant, set.ports, nil),
 			formField{label: lblWho, choices: whoChoices},
 			formField{label: lblCallers, hint: "AE titles, address ranges such as 10.20.0.0/24, or TITLE@RANGE, separated by commas"})
 	case kindStow:
@@ -228,7 +228,7 @@ func (rf *receiverFlow) editFields(c *ctx) []formField {
 		}
 		fields = append(fields,
 			withKind(kindAE, filled(lblAET, "up to 16 characters", dm.GetAeTitle())),
-			portField(rf.tenant, set.ports, dm.GetPort()),
+			portField(rf.tenant, set.ports, dm),
 			formField{label: lblWho, choices: whoChoices, sel: who},
 			filled(lblCallers, "AE titles, address ranges or TITLE@RANGE, separated by commas", callersText(dm.GetAllowedCallers())))
 		// Taking what the server does not know at a receiver that archives
@@ -278,7 +278,7 @@ func (rf *receiverFlow) spec(askType bool) trialSpec {
 		s.heading, s.change, s.etag = "Change receiver "+clean(rf.rc.GetName()), true, rf.rc.GetEtag()
 	case askType:
 		s.types = receiverTypeWords
-		if pc := rf.set.ports; pc.read && len(pc.free) == 0 {
+		if pc := rf.set.ports; pc.read && len(pc.free) == 0 && len(sharedPorts(pc, nil)) == 0 {
 			s.intro = []string{"DICOM receivers: " + noFreePortWords(rf.tenant, pc) + "."}
 		}
 	default:

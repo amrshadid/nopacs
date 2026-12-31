@@ -40,6 +40,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"ChangeGuards", testChangeGuards},
 		{"IdentifyStorage", testIdentifyStorage},
 		{"BindAddressClash", testBindAddressClash},
+		{"SharedPort", testSharedPort},
 		{"STOWReceivers", testSTOWReceivers},
 		{"ReceiverDeidentification", testReceiverDeidentification},
 		{"QueryRetrieveConfig", testQueryRetrieveConfig},

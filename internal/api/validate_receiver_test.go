@@ -68,10 +68,12 @@ func receiverChecks(c *v1.ReceiverChecks) string {
 // certificate and a file not there each failed with the health's phrase, the
 // profile of a receiver that de-identifies passed and that of one that
 // archives as received skipped), none an error; the entry says
-// validate_only and passed; nothing is saved and nothing listens; a port
-// outside the tenant's allotment and a name the tenant holds are refused
-// as the add refuses them, the second by the store's own check; a masked
-// admin is refused what the add refuses it (a receiver open to any caller).
+// validate_only and passed; nothing is saved and nothing listens; a port the
+// receiver would share is not bound, since the other holds it, and the check
+// names that receiver; a port outside the tenant's allotment, an AE title
+// held on the port and a name the tenant holds are refused as the add
+// refuses them, the last two by the store's own check; a masked admin is
+// refused what the add refuses it (a receiver open to any caller).
 func TestCreateReceiverValidateOnly(t *testing.T) {
 	t.Parallel()
 	f := doorsFixture(t)
@@ -91,6 +93,10 @@ func TestCreateReceiverValidateOnly(t *testing.T) {
 		return func(c clients) outcome {
 			return call(c.receivers.CreateReceiver, &v1.CreateReceiverRequest{Tenant: "lab1", Receiver: r, ValidateOnly: true})
 		}
+	}
+	called := func(r *v1.Receiver, title string) *v1.Receiver {
+		r.GetDimse().AeTitle = title
+		return r
 	}
 	withTLS := func(port int32, cert, key string) *v1.Receiver {
 		r := dimseReceiver("secure", "main", port)
@@ -126,6 +132,10 @@ func TestCreateReceiverValidateOnly(t *testing.T) {
 		{name: "a port held", as: f.lab1Admin, call: validate(withTLS(11124, "good.pem", "good.key")),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"validate_only": "true", "passed": "false"}},
 			check: checked("PORT=FAILED TLS=PASSED PROFILE=PASSED", "not free")},
+		{name: "a port shared", as: f.lab1Admin, call: validate(called(dimseReceiver("second", "main", 11121), "SECOND")),
+			check: checked("PORT=SKIPPED TLS=SKIPPED PROFILE=SKIPPED", "the port is shared with the receiver plain")},
+		{name: "a title held on the port", as: f.lab1Admin, call: validate(dimseReceiver("second", "main", 11121)),
+			code: connect.CodeFailedPrecondition, msg: "the receiver plain already has the AE title NOPACS on port 11121"},
 		{name: "a key of another certificate", as: f.lab1Admin, call: validate(withTLS(11123, "good.pem", "other.key")),
 			check: checked("PORT=PASSED TLS=FAILED PROFILE=PASSED", tenant.PhraseCertificateKeyMismatch)},
 		{name: "an expired certificate", as: f.lab1Admin, call: validate(withTLS(11123, "old.pem", "old.key")),

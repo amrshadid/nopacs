@@ -64,7 +64,8 @@ func (s *Server) chosenPort(tenantName string, d *v1.DimseReceiver) int32 {
 
 // receiverChecks are the checks the fake makes of a receiver that is added
 // or changed without being saved: the port of a DIMSE receiver fails when
-// another receiver of the tenant holds it, TLS does not apply, and the profile
+// another receiver of the tenant holds it under the same AE title and is
+// skipped when they would share it, TLS does not apply, and the profile
 // version fails when the tenant has no such version.
 func (s *Server) receiverChecks(tenantName string, r *v1.Receiver) *v1.ReceiverChecks {
 	out := &v1.ReceiverChecks{Passed: true}
@@ -78,15 +79,19 @@ func (s *Server) receiverChecks(tenantName string, r *v1.Receiver) *v1.ReceiverC
 	if d := r.GetDimse(); d == nil {
 		add(v1.ReceiverCheckStep_RECEIVER_CHECK_STEP_PORT, skipped, "")
 	} else {
-		inUse := false
+		inUse, shared := false, ""
 		for _, k := range forTenant(s.arch.receivers, tenantName) {
 			if o := s.arch.receivers[k]; o.GetName() != r.GetName() && o.GetDimse().GetPort() == d.GetPort() {
-				inUse = true
+				inUse = inUse || o.GetDimse().GetAeTitle() == d.GetAeTitle()
+				shared = o.GetName()
 			}
 		}
-		if inUse {
+		switch {
+		case inUse:
 			add(v1.ReceiverCheckStep_RECEIVER_CHECK_STEP_PORT, failed, "the port is already in use")
-		} else {
+		case shared != "":
+			add(v1.ReceiverCheckStep_RECEIVER_CHECK_STEP_PORT, skipped, "the port is shared with the receiver "+shared)
+		default:
 			add(v1.ReceiverCheckStep_RECEIVER_CHECK_STEP_PORT, passed, "")
 		}
 	}

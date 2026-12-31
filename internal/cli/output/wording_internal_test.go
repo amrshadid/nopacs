@@ -75,6 +75,10 @@ func TestEveryEventIsDescribed(t *testing.T) {
 			"storage main is nearly full: its use withheld"},
 		{&v1.Event{Payload: &v1.Event_JobProgress{JobProgress: &v1.JobProgressed{Job: "j1", Counts: &v1.JobCounts{Listed: true, CountsWithheld: true}}}},
 			"job j1: counts withheld"},
+		// A caller turned away at a port that receivers share names no receiver.
+		{&v1.Event{Payload: &v1.Event_AssociationFailed{AssociationFailed: &v1.AssociationFailed{Port: 11112, Count: 3,
+			Failure: v1.AssociationFailure_ASSOCIATION_FAILURE_CALLED_AE_TITLE_NOT_RECOGNIZED}}},
+			"port 11112, for none of the receivers that share it, refused 3 association(s): called ae title not recognized"},
 	} {
 		if got := EventSummary(c.event); got != c.want {
 			t.Errorf("the line = %q, want %q", got, c.want)

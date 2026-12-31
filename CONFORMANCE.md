@@ -20,8 +20,9 @@ network and with what it receives.
 
 nopacs is a medical imaging archive. Each **tenant** (an archive of its own
 inside one installation) has **receivers**, which take DICOM in, and
-**senders**, which send it out. A DIMSE receiver is one Application Entity on
-its own port and AE title. It always stores and answers Verification; a person
+**senders**, which send it out. A DIMSE receiver is one Application Entity with
+its own AE title, on a port of its own or one it shares with other receivers of
+the tenant. It always stores and answers Verification; a person
 may also turn on, for the callers they list, Query/Retrieve, Storage
 Commitment, and the Modality Worklist with MPPS. Every receiver either
 de-identifies each file before it is stored, or (only where an admin allows it)
@@ -200,7 +201,7 @@ These are known, and stated plainly:
 |---|---|
 | Installation | one nopacs server and the tenants it serves |
 | Tenant | an archive of its own inside an installation, with its own database, receivers, senders and keys |
-| Receiver | a way data comes into a tenant; a DIMSE receiver is one Application Entity listening on a port |
+| Receiver | a way data comes into a tenant; a DIMSE receiver is one Application Entity listening on a port, which others of the tenant may share |
 | Sender | a peer a tenant sends data to; a DIMSE sender is one Application Entity that calls it |
 | Node | another archive a tenant queries and pulls studies from |
 | Block | the part of a receiver's configuration that turns on one more service (Query/Retrieve, commitment, worklist) for the callers it lists |
@@ -284,11 +285,16 @@ flowchart LR
   node -- C-STORE --> recv
 ```
 
-One server process serves every tenant. Each receiver listens on its own port,
-one of those the installation allots to the tenant (`receiver.ports`). A
-receiver's configuration is stored in the tenant's database; a change of its
+One server process serves every tenant. Each receiver listens on a port
+the installation allots to the tenant (`receiver.ports`). Receivers of one
+tenant may share a port when their AE titles differ: the Called AE Title of the
+A-ASSOCIATE-RQ (PS3.8 9.3.2) names the Application Entity the association is
+with, and everything this statement says of a receiver then holds for that one
+alone. Receivers enabled on one port have the same bind address and TLS files.
+A receiver's configuration is stored in the tenant's database; a change of its
 port, AE title, TLS, callers, SOP classes, transfer syntaxes or blocks
-restarts its listener after the stores in flight end.
+restarts its listener after the stores in flight end, and leaves the
+associations of other receivers on the port alone.
 
 #### 4.1.2 Functional definition of AEs
 
@@ -431,13 +437,18 @@ stranger learns nothing of what the receiver accepts:
 |---|---|
 | No list admits the caller, whatever title it called | rejected-permanent, service-user, calling-AE-title-not-recognized (1, 1, 3) |
 | An admitted caller called another title | rejected-permanent, service-user, called-AE-title-not-recognized (1, 1, 7) |
+| On a port that receivers share: the title called is no receiver's, or that of one that does not admit the caller, and another receiver of the port admits it | the same, called-AE-title-not-recognized (1, 1, 7) |
+| On a port that receivers share: no receiver of the port admits the caller, whatever title it called | the same as for a receiver alone, calling-AE-title-not-recognized (1, 1, 3) |
 | An admitted caller none of whose proposed SOP classes is one it may use (every context for a class its lists do not admit it to, or that the receiver does not take) | rejected-permanent, service-user, no-reason-given (1, 1, 1) |
 | The receiver serves 64 associations already | rejected-transient, service-provider (presentation), local-limit-exceeded (2, 3, 2) |
 | A caller admitted to store while the archive cannot take files (disk or storage below the reserve, the tenant over its incoming limit or its database not ready), or the listener starting or stopping | rejected-transient, service-provider (presentation), temporary-congestion (2, 3, 1) |
+| On a port that receivers share: the receiver called is enabled, admits the caller and does not listen now, since it starts again or cannot start | the same, temporary-congestion (2, 3, 1) |
 
 A caller admitted only to query, ask for commitment or use the worklist takes
 no file, so a full disk does not turn it away. Every refused caller is
-reported as an event of the receiver, with why. At a receiver that answers
+reported as an event of the receiver, with why; on a port that receivers share,
+a caller of a title none of them has is reported with the port and no receiver.
+At a receiver that answers
 Query/Retrieve or the worklist, a caller refused at the association is also
 an entry of the tenant's audit log, and so is every refused Query/Retrieve,
 commitment, worklist or MPPS operation.
@@ -1293,7 +1304,7 @@ certificate. A node is reached with the node's TLS.
 
 | AE | AE title | Address |
 |---|---|---|
-| Receiver AE | the receiver's `--aet` | the receiver's port, one of the installation's `receiver.ports` for the tenant |
+| Receiver AE | the receiver's `--aet`, its own on its port | the receiver's port, which other receivers of the tenant may share, one of the installation's `receiver.ports` for the tenant |
 | Sender AE, C-MOVE sub-operation SCU, Commitment report SCU | the sender's calling AE title; the peer's called AE title | the sender's host and port, which `sender.destinations` must allow |
 | Node Query/Retrieve SCU | the node's calling AE title; the node's called AE title | the node's host and port, which `sender.destinations` must allow |
 

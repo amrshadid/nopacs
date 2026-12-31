@@ -91,6 +91,21 @@ All notable changes to nopacs are written here. The form is
   rate that does not fit the node is refused. Queries and echoes are never held.
 - `nopacs_jobs_in_progress` counts retrieves with no study begun yet, held by
   their node's windows or rate, under the state `waiting`, not `queued`.
+- Several DICOM receivers of one tenant can listen on one port, told apart by
+  the AE title a sender calls, so a site opens one port in its firewall. Each
+  keeps its own callers, SOP classes, limits, profile, naming, storage and
+  services, and changing one leaves the associations of the others alone.
+  Those enabled on a port must have the same bind address and TLS files; one
+  that differs, or has another's AE title, is refused with the setting and the
+  other receiver named. `receiver show` and the program name who shares the
+  port. A caller refused for a title no receiver of the port has is told as an
+  `association_failed` event with the new field `port` and no receiver. A
+  caller of a receiver of the port that starts again, or cannot start, is told
+  to try again (the new failure `receiver_unavailable`).
+- A change of `receiver.bind-addresses` takes effect within half a minute:
+  every receiver that names no address of its own is started again on the
+  first address, after the stores in flight end. Before, one that was running
+  kept the old address until it was next started.
 
 ### Fixed
 

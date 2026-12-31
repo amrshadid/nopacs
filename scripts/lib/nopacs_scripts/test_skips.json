@@ -377,6 +377,7 @@
    "internal/receive/dimse TestAllowedCallerStoresAStudyAsSent",
    "internal/receive/dimse TestAnInstanceDecodedFromALossySyntaxArrivesMarkedLossy",
    "internal/receive/dimse TestCallersNotListedAreRefusedWithTheirReason",
+   "internal/receive/dimse TestDcmtkSendsToTwoProfilesOnOnePort",
    "internal/receive/dimse TestDcmtkStoresARetiredClass",
    "internal/receive/dimse TestEchoscuIsAnsweredForAnAdmittedCallerOnly",
    "internal/receive/dimse TestNearlyFullRefusesAndRecovers",

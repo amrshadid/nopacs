@@ -331,7 +331,7 @@ class ReceiverServiceServicer:
         the tenant does not have; a profile version that cannot de-identify a
         receiver's files; a port outside the tenant's allotted ports; a bind
         address the installation does not list; another receiver of the tenant on
-        the same port and an overlapping address; a root import.roots does not
+        the port it cannot share it with (DimseReceiver, port); a root import.roots does not
         name, or one import.allowed-roots does not allot to the tenant; a map key
         part the layout does not give, or a map_gives part the layout already
         gives), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
@@ -344,7 +344,8 @@ class ReceiverServiceServicer:
         name), then checks what can be checked without listening, each
         answered in checks: a DIMSE receiver's port bound for a moment on its
         address and let go (not when the request left the port to the server,
-        which chose one it could bind); its TLS files read from the tenant's
+        which chose one it could bind, nor when a receiver it would share the port
+        with is enabled there, which the detail names); its TLS files read from the tenant's
         TLS directory, the certificate parsed, matched with its key and within
         its validity, and the client CA parsed; its profile version loaded
         for a receiver's files. Nothing is saved, nothing listens and no event

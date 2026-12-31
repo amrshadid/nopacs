@@ -174,7 +174,7 @@ type Pipeline interface {
 	// removed, is Conflict, so a name in a record always means one
 	// receiver. A storage the tenant does not have, its own or a route's, a
 	// sender a route forwards to that the tenant does not have, and another
-	// receiver that would contend for the same port (ReceiversClash), are
+	// receiver this one cannot stand beside on its port (ReceiversClash), are
 	// precondition failures.
 	CreateReceiver(ctx context.Context, r Receiver, now time.Time, audit master.AuditEntry, guard Guard) (Receiver, error)
 	// Receiver returns the receiver of that name, or NotFound.

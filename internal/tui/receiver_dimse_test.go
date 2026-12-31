@@ -181,3 +181,22 @@ func TestReceiverBlocksFollowTheCaller(t *testing.T) {
 		t.Errorf("the force reason is at %d, the profile at %d: want it beside", f.index(lblForceWhy), f.index(lblDeid))
 	}
 }
+
+// TestReceiverScreenNamesWhoSharesItsPort guards what a DICOM receiver's
+// screen says of its port: the receivers that listen on it too, each with its
+// AE title, and nothing for a receiver that has its port to itself.
+func TestReceiverScreenNamesWhoSharesItsPort(t *testing.T) {
+	r := newRig(t, 120, 40, func(f *fakeserver.Server) {
+		addPeers(f)
+		f.CreateReceiver("lab1", &v1.Receiver{Name: "scanner2", Storage: "main", Enabled: true,
+			Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 11199, AeTitle: "SECOND"}}})
+		f.CreateReceiver("lab1", &v1.Receiver{Name: "scanner3", Storage: "main", Enabled: true,
+			Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 11150, AeTitle: "ALONE"}}})
+	})
+	r.key("1", "enter", "r", "enter")
+	r.expect("Receiver scanner1")
+	r.expectWhole("Shares its port with", "scanner2 (AE title SECOND)")
+	r.key("esc", "down", "down", "enter")
+	r.expect("Receiver scanner3")
+	r.refuseWhole("Shares its port with")
+}

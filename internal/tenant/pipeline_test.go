@@ -98,34 +98,6 @@ func TestStoragesOverlap(t *testing.T) {
 	}
 }
 
-// TestReceiversClash guards which bind addresses contend for one port at
-// the operating system, and that a different port never clashes.
-func TestReceiversClash(t *testing.T) {
-	r := func(addr string, port int) Receiver {
-		return Receiver{Type: ReceiverDIMSE, DIMSE: DIMSEReceiver{Port: port, BindAddress: addr}}
-	}
-	for _, c := range []struct {
-		a, b string
-		want bool
-	}{
-		{"", "192.0.2.1", true}, {"192.0.2.1", "192.0.2.1", true}, {"0.0.0.0", "127.0.0.1", true}, {"127.0.0.1", "0.0.0.0", true},
-		{"0.0.0.0", "::", true}, {"::", "::1", true}, {"::", "192.0.2.1", true}, {"2001:db8::1", "::", true},
-		{"192.0.2.1", "192.0.2.2", false}, {"0.0.0.0", "::1", false}, {"192.0.2.1", "2001:db8::1", false}, {"::1", "::2", false},
-	} {
-		if got := ReceiversClash(r(c.a, 104), r(c.b, 104)); got != c.want {
-			t.Errorf("ReceiversClash(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
-		}
-	}
-	if ReceiversClash(r("", 104), r("", 105)) {
-		t.Error("receivers on two ports clash")
-	}
-	x := Receiver{Name: "x", Type: ReceiverDIMSE, Storage: "s", DIMSE: DIMSEReceiver{Port: 104, AETitle: "A", BindAddress: "::ffff:192.0.2.1"},
-		QuietPeriod: DefaultQuietPeriod, MaxOpenTime: DefaultMaxOpenTime, MaxFileBytes: DefaultMaxFileBytes}
-	if fault.KindOf(x.Validate()) != fault.Invalid {
-		t.Error("an IPv4-mapped bind address was accepted")
-	}
-}
-
 // TestDecideClaim guards every branch of the claim's rules, the one place
 // they are stated: no row; another reception's claim, whatever its study
 // and series; this reception's claim with the same checksum, another
