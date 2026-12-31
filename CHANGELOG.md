@@ -8,6 +8,16 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- An instance transferred into a tenant, purged there and transferred again
+  from another tenant names the tenant it came from last. Its provenance goes
+  when its delete's purge ends, or when a rebuilt catalog that did not find
+  its file is put in use; it stays while the delete can be undone. A row an
+  earlier version left behind is no longer answered, and the next transfer of
+  the instance writes over it.
+- A move between tenants no longer holds an entry in memory for each instance
+  of its source while it checks, before the delete, that the source is what
+  was copied: it holds a page at a time. A source that changes during that
+  check is checked again before anything is deleted.
 - A rejection note (IHE IOCM) that cannot be read, or that names more than
   100,000 instances, was archived as an ordinary document and nothing said that
   the images it names stay shown. It is now recorded as an ignored rejection

@@ -49,6 +49,9 @@ func (k Sending) FinishPurge(ctx context.Context, f tenant.PurgeFinish) (tenant.
 			if emptied, err = dropPurgedStudies(ctx, tx, c.ID); err != nil {
 				return err
 			}
+			if err := dropPurgedProvenance(ctx, tx, c.ID); err != nil {
+				return err
+			}
 			if err := k.dropDeleted(ctx, tx, *c, f.Manifest, f.ManifestBefore, f.Now); err != nil {
 				return err
 			}
