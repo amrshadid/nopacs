@@ -32,6 +32,8 @@ from nopacs_scripts.whole import Proof as WholeProof
 
 TENANT, WEB = "lab", "web"
 RECEIVERS = ("raw", "basic", "longi", "tmpl", "lists")
+# The receivers whose profile shifts dates.
+SHIFTING = ("longi",)
 AETS = {"STORESCU": "the calling title every sender here uses"}
 BAND = {"x": 0, "y": 0, "width": 64, "height": 12}
 PLANTED_TERMS = ["Zorbulax", "Planterra Quillfeather", "Quillfeather"]
