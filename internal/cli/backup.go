@@ -27,11 +27,12 @@ server runs: the master database and each tenant's, without the catalog,
 encrypted on the server with the installation key file.
 
 A backup is either written where you are (create), or written by the server
-into its backup directory, on a schedule (the settings backup.directory and
-backup.interval) or when asked (run); runs lists those. Checking a backup and
+into its backup directory or its backup bucket, on a schedule (the setting
+backup.interval) or when asked (run); runs lists those. The setting
+backup.directory names the directory, bucket sets the bucket. Checking a backup and
 restoring one are commands of nopacs-server (backup verify, backup restore),
 run on the machine that holds the data directory and the key file.`,
-		a.newBackupCreate(), a.newBackupRun(), a.newBackupRuns(), moved("verify", "nopacs-server backup verify"), moved("restore", "nopacs-server backup restore"))
+		a.newBackupCreate(), a.newBackupRun(), a.newBackupRuns(), a.newBackupBucket(), moved("verify", "nopacs-server backup verify"), moved("restore", "nopacs-server backup restore"))
 }
 
 // newBackupCreate builds "backup create".

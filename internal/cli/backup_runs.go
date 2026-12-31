@@ -17,12 +17,12 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// backupDirectoryExplained is what the commands of the backup directory say
-// it holds and how it is turned on, so each command's help stands alone.
-const backupDirectoryExplained = `The server writes these backups itself, into the directory the setting
-backup.directory names on its own disks: on a schedule when backup.interval
-is set, and at once when "nopacs backup run" asks. Each file is read back and
-proven whole. The newest backup.keep whole ones of the schedule are kept, and
+// backupPlaceExplained is what the commands of the server's own backups say
+// their place holds and how it is turned on, so each command's help stands alone.
+const backupPlaceExplained = `The server writes these backups itself, into the directory the setting
+backup.directory names on its own disks, or into the bucket "nopacs backup
+bucket set" names: on a schedule when backup.interval is set, and at once when
+"nopacs backup run" asks. Each file is read back and proven whole. The newest backup.keep whole ones of the schedule are kept, and
 as many again of those asked for. They are not the files "nopacs backup
 create" writes where you run it.`
 
@@ -40,17 +40,18 @@ func (a *app) newBackupRuns() *cobra.Command {
 	var l listFlags
 	cmd := &cobra.Command{
 		Use:   "runs [--state STATE]",
-		Short: "List the backups the server made into its backup directory",
+		Short: "List the backups the server made into its backup directory or bucket",
 		Long: `List the backups the server made, or tried to make, into its backup
-directory, the one begun last first: when each began, how it stands, whether
+directory or bucket, the one begun last first: when each began, how it stands, whether
 the schedule or a person asked for it, its size, its file's name and, for one
 that is not whole, why. A file removed to keep backup.keep, or found gone, is
 said so.
 
-` + backupDirectoryExplained + `
+` + backupPlaceExplained + `
 
 Check one with "nopacs-server backup verify" on the server's machine, and
-restore it with "nopacs-server backup restore". Needs the admin role on the
+restore it with "nopacs-server backup restore"; one in a bucket is fetched to a
+file first, with any S3 tool. Needs the admin role on the
 installation.`,
 		Example: `  nopacs backup runs
   nopacs backup runs --state failed
@@ -112,18 +113,18 @@ func (a *app) newBackupRun() *cobra.Command {
 	var wait bool
 	cmd := &cobra.Command{
 		Use:   "run [--wait]",
-		Short: "Make a backup into the server's backup directory now",
-		Long: `Ask the server to make a backup into its backup directory now, without
-waiting for the schedule. It answers as soon as the backup is on record as
+		Short: "Make a backup into the server's backup directory or bucket now",
+		Long: `Ask the server to make a backup into its backup directory or bucket now,
+without waiting for the schedule. It answers as soon as the backup is on record as
 running; the server goes on with it whatever becomes of this command. With
 --wait this command follows it to its end and exits 0 when the file was read
 back and proven whole, 1 when it failed or was interrupted. Interrupting the
 wait stops only the waiting, never the backup.
 
-` + backupDirectoryExplained + `
+` + backupPlaceExplained + `
 
-It needs backup.directory ("nopacs setting set backup.directory DIR"), not
-backup.interval: it works while nothing is scheduled. It takes no time of the
+It needs backup.directory ("nopacs setting set backup.directory DIR") or a
+backup bucket, not backup.interval: it works while nothing is scheduled. It takes no time of the
 schedule, and never the place of a scheduled backup: once it is whole, the
 older ones past backup.keep are removed of each kind apart. One backup or
 export runs at a time on a server. Needs the admin role on the installation.`,
@@ -210,7 +211,7 @@ func (a *app) backupRunPairs(r *v1.BackupRun) []output.Pair {
 		{Label: "Started", Value: a.when(r.GetStartTime())},
 		{Label: "Ended", Value: a.whenOr(r.GetEndTime(), "-")},
 		{Label: "File", Value: output.Clean(r.GetFile())},
-		{Label: "Directory", Value: output.Clean(r.GetDirectory()) + " (on the server)"},
+		backupPlacePair(r),
 	}
 	if r.GetState() == v1.BackupRunState_BACKUP_RUN_STATE_WHOLE {
 		pairs = append(pairs, output.Pair{Label: "Size", Value: output.Human(r.GetSizeBytes())},
@@ -220,6 +221,15 @@ func (a *app) backupRunPairs(r *v1.BackupRun) []output.Pair {
 		pairs = append(pairs, output.Pair{Label: "Note", Value: note})
 	}
 	return pairs
+}
+
+// backupPlacePair says where a run's file is: a directory of the server's
+// disks, or a bucket.
+func backupPlacePair(r *v1.BackupRun) output.Pair {
+	if r.GetTargetType() == v1.BackupTargetType_BACKUP_TARGET_TYPE_BUCKET {
+		return output.Pair{Label: "Bucket", Value: output.Clean(r.GetDirectory())}
+	}
+	return output.Pair{Label: "Directory", Value: output.Clean(r.GetDirectory()) + " (on the server)"}
 }
 
 // backupNote is why a run is not whole, or what became of a whole one's file.

@@ -135,6 +135,7 @@ such a tenant. Do one of these, on the server's machine:
 | What is named | What to do |
 |---|---|
 | storage secret | `nopacs storage update TENANT NAME --access-key-id ID --credential-file FILE` |
+| backup secret | `nopacs backup bucket set --access-key-id ID --credential-file FILE`, or `nopacs backup bucket delete` once `backup.interval` is 0 |
 | sender credential | `nopacs sender update TENANT NAME --credential-file FILE`, or `nopacs sender delete` |
 | node credential | `nopacs node update TENANT NAME --credential-file FILE`, or `nopacs node delete` |
 | webhook credential | `nopacs webhook update TENANT NAME --credential-file FILE`, or `nopacs webhook delete` |
@@ -152,6 +153,7 @@ such a tenant. Do one of these, on the server's machine:
   the archive the new ones:
   - the password of each Postgres database, the master's and the tenants'
   - the secret access key of each S3 storage
+  - the secret access key of the backup bucket
   - the credential of each sender and each node
   - the secret of each webhook, and the credential of each FHIR server
 

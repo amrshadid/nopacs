@@ -126,6 +126,26 @@ func (s *Store) AbortStaleUploads(ctx context.Context) CleanupReport {
 	if age <= 0 {
 		age = DefaultStaleUploadAge
 	}
+	return s.abortUploads(ctx, age, func(string) bool { return true })
+}
+
+// AbortUploads implements blob.UploadAborter, in the bounded calls of
+// AbortStaleUploads.
+func (s *Store) AbortUploads(ctx context.Context, mine func(key string) bool) error {
+	if err := s.beginWrite(ctx, "the cleanup of unfinished uploads"); err != nil {
+		return err
+	}
+	rep := s.abortUploads(ctx, 0, mine)
+	if rep.Err == nil && rep.Failed > 0 {
+		return fault.New(fault.Unavailable, "an unfinished upload could not be aborted")
+	}
+	return rep.Err
+}
+
+// abortUploads is one call of AbortStaleUploads: it aborts the uploads begun
+// more than age ago whose key mine reports.
+func (s *Store) abortUploads(ctx context.Context, age time.Duration, mine func(key string) bool) CleanupReport {
+	var rep CleanupReport
 	s.sweep.mu.Lock()
 	defer s.sweep.mu.Unlock()
 	st := &s.sweep
@@ -169,7 +189,7 @@ func (s *Store) AbortStaleUploads(ctx context.Context) CleanupReport {
 			continue
 		}
 		st.started = true
-		end := s.sweepPage(ctx, out.Uploads, age, &rep)
+		end := s.sweepPage(ctx, out.Uploads, age, mine, &rep)
 		if end || !aws.ToBool(out.IsTruncated) {
 			st.reset()
 			return rep
@@ -180,7 +200,7 @@ func (s *Store) AbortStaleUploads(ctx context.Context) CleanupReport {
 
 // sweepPage looks at one page of uploads, aborting the old ones that are
 // ours, and returns whether the listing has gone past the prefix.
-func (s *Store) sweepPage(ctx context.Context, ups []types.MultipartUpload, age time.Duration, rep *CleanupReport) (past bool) {
+func (s *Store) sweepPage(ctx context.Context, ups []types.MultipartUpload, age time.Duration, mine func(string) bool, rep *CleanupReport) (past bool) {
 	for _, u := range ups {
 		k := aws.ToString(u.Key)
 		if !strings.HasPrefix(k, s.set.prefix) {
@@ -189,11 +209,11 @@ func (s *Store) sweepPage(ctx context.Context, ups []types.MultipartUpload, age 
 			}
 			continue
 		}
-		if _, ok := s.ours(k, false); !ok {
+		if key, ok := s.ours(k, false); !ok || !mine(key) {
 			continue
 		}
 		rep.Seen++
-		if u.Initiated == nil || time.Since(*u.Initiated) < age {
+		if age > 0 && (u.Initiated == nil || time.Since(*u.Initiated) < age) {
 			continue
 		}
 		switch err := s.abort(ctx, u.Key, u.UploadId); {

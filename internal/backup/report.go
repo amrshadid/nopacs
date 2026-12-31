@@ -36,8 +36,8 @@ type Report struct {
 	// KeysSuspended counts the keys suspended.
 	KeysSuspended int64
 	// ScheduleOff is the backup.interval the run set to 0; "0" when it was 0
-	// already and backup.directory is set, as after an earlier restore; ""
-	// when neither was set (stopSchedule).
+	// already and there is a place for backups, a directory or a bucket, as
+	// after an earlier restore; "" when there was none (stopSchedule).
 	ScheduleOff string
 	// Tenants are each tenant's reconcile, in order of name.
 	Tenants []TenantResult

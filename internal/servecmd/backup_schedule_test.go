@@ -352,7 +352,7 @@ func TestBackupNeedsRoom(t *testing.T) {
 	s.usage = func(context.Context, string) (blob.Usage, error) {
 		return blob.Usage{Known: true, Total: 1 << 40, Free: 1<<30 - 1}, nil
 	}
-	if err := s.checkRoom(context.Background(), b.dir); fault.KindOf(err) != fault.Exhausted ||
+	if err := s.checkRoom(context.Background(), directoryTarget{path: b.dir}.disk()); fault.KindOf(err) != fault.Exhausted ||
 		strings.Contains(err.Error(), "last whole") || !strings.Contains(err.Error(), "storage.reserve") {
 		t.Errorf("no room for the first backup: %v", err)
 	}

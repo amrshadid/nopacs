@@ -108,6 +108,9 @@ func apiCalls(w *world) []apiCall {
 		{method: "CreateBackup", body: `{}`},
 		{method: "RunBackup", body: `{}`},
 		{method: "ListBackupRuns", body: `{}`},
+		{method: "GetBackupBucket", body: `{}`},
+		{method: "SetBackupBucket", body: `{"bucket":{"endpoint":"https://s3.example.org","region":"r","bucket":"copies","accessKeyId":"AKIAEXAMPLE","secretAccessKey":"not-a-real-one"}}`},
+		{method: "DeleteBackupBucket", body: `{}`},
 		{method: "ReclaimTenant", body: `{"name":"lab1"}`},
 
 		{method: "CreateStorage", body: `{` + tn + `,"storage":{"name":"extra","directory":{"root":"fast","path":"extra"}}}`},

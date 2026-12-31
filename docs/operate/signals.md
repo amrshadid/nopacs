@@ -23,7 +23,7 @@ starting point, not a measured truth: change them when they ring for nothing.
 | **Free space** on the data directory and on each storage | Less than twice `storage.reserve` is free (setting: the larger of 10% and 10 GiB) | `df`, or your host's monitoring: there is no metric for these | Add space. **At the reserve, receivers turn senders away** |
 | **Files are turned away** | `increase(nopacs_receive_files_refused_total[10m])` above 0 for 10 minutes | `nopacs tenant status <tenant>` | The disk, the storage or a limit is full: free it |
 | **The last good backup** | The newest file is older than 36 hours; or `time() - nopacs_last_backup_timestamp_seconds` above 129600 | The date of the file, where you copy it | Run it by hand and read the error ([backup](runbooks/08-back-up-and-restore.md)) |
-| **A backup not made** by the server into `backup.directory` | `increase(nopacs_backup_failures_total[1h])` above 0 | `nopacs backup runs --state failed` | Fix the reason it gives, then `nopacs backup run --wait` |
+| **A backup not made** by the server into `backup.directory` or the backup bucket | `increase(nopacs_backup_failures_total[1h])` above 0 | `nopacs backup runs --state failed` | Fix the reason it gives, then `nopacs backup run --wait` |
 | **A storage fails calls** | `increase(nopacs_storage_errors_total[10m])` above 0 for 10 minutes | The `driver` and `class` labels; `nopacs storage status <tenant>` | `unavailable`: the storage does not answer or refuses its credentials. `internal`: read the log |
 | **A damaged or missing file** | Any finding | `nopacs job findings <tenant>` | [Repair from a replica](replicas.md), or send the file again. Look at the disk |
 | **Audit entries lost** | `nopacs_audit_entries_dropped_records_total`, `_dropped_refusals_total`, `_dropped_writes_total` or `nopacs_audit_entries_failed_total` grows | `/metrics` | The database of the log is too slow or away. Find which, and note the time: entries of that time are missing |
@@ -110,14 +110,14 @@ Some of the metrics need a word:
 
 - `nopacs_last_backup_timestamp_seconds` covers the backups made through the
   API (`nopacs backup create`, read from the audit log) and those the server
-  makes into `backup.directory` (read from their record). A backup made with
-  the server stopped, by `nopacs-server backup`, is in neither: watch the age
+  makes into `backup.directory` or the backup bucket (read from their record).
+  A backup made with the server stopped, by `nopacs-server backup`, is in neither: watch the age
   of its file instead. The metric is absent when the server made none and the
   log holds no complete backup in the last 40 days. Its value is when the
   backup started, not when it ended, so a backup that took hours reads that
   much older than it is.
-- `nopacs_backup_failures_total` counts the backups into `backup.directory`
-  that were not made, scheduled or asked for: `nopacs backup runs` gives each
+- `nopacs_backup_failures_total` counts the backups into `backup.directory` or the
+  backup bucket that were not made, scheduled or asked for: `nopacs backup runs` gives each
   one's reason. A backup over the API that fails is told to its caller and not
   counted here.
 - `nopacs_receive_files_landed_total` is the reception rate (`rate()` of it);

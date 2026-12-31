@@ -152,8 +152,11 @@ BackupService copies out what the archive cannot make again from its storages, a
 |---|---|---|---|---|
 | `CreateBackup` | `/nopacs.v1.BackupService/CreateBackup` | server | admin on the installation | CreateBackup streams an encrypted backup of the installation: its master database and every tenant's, each as of one moment, its recovery point. |
 | `ExportTenant` | `/nopacs.v1.BackupService/ExportTenant` | server | admin on the installation | ExportTenant hands a tenant to another installation, in this order. |
-| `ListBackupRuns` | `/nopacs.v1.BackupService/ListBackupRuns` | no | admin on the installation | ListBackupRuns answers the backups the server made, or tried to make, into its backup directory (the setting backup.directory), the one begun last first. |
-| `RunBackup` | `/nopacs.v1.BackupService/RunBackup` | no | admin on the installation | RunBackup begins a backup into the installation's backup directory now, without waiting for the schedule, and answers once the run is on record as running. |
+| `ListBackupRuns` | `/nopacs.v1.BackupService/ListBackupRuns` | no | admin on the installation | ListBackupRuns answers the backups the server made, or tried to make, into its backup directory (the setting backup.directory) or its backup bucket (SetBackupBucket). |
+| `RunBackup` | `/nopacs.v1.BackupService/RunBackup` | no | admin on the installation | RunBackup begins a backup into the installation's backup directory or backup bucket now, without waiting for the schedule, and answers once the run is on record as running. |
+| `GetBackupBucket` | `/nopacs.v1.BackupService/GetBackupBucket` | no | admin on the installation | GetBackupBucket answers the bucket the installation's backups go to, without its secret, or no bucket when none is set. |
+| `SetBackupBucket` | `/nopacs.v1.BackupService/SetBackupBucket` | no | admin on the installation | SetBackupBucket sets the bucket of an S3 object store the installation's backups go to, scheduled or asked for, in place of the one set before. |
+| `DeleteBackupBucket` | `/nopacs.v1.BackupService/DeleteBackupBucket` | no | admin on the installation | DeleteBackupBucket removes the bucket from the installation's configuration, with its credentials. |
 
 ### CatalogService
 
@@ -538,4 +541,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 32 services and 215 methods.
+The contract has 32 services and 218 methods.

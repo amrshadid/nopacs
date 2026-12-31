@@ -1769,7 +1769,7 @@ test-s3:
 		echo "test-s3: the reception end to end on $$s: the pipeline, and serve with a study from storescu"; \
 		NOPACS_TEST_S3="http://$(S3_KEY):$(S3_SECRET)@127.0.0.1:$$port/nopacs-test" NOPACS_REQUIRE_S3=1 \
 			NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" \
-			$(GO) test -race -count=1 -v -run '^(TestStudyIsArchivedOnS3|TestAStudyIsArchivedThroughServe|TestDownloadLinksThroughServe|TestAnS3PlaceIsReadBeforeItIsSaved|TestALiveServerOnS3IsSeenByARestore)$$' ./internal/receive ./internal/servecmd ./internal/api ./internal/backup; \
+			$(GO) test -race -count=1 -v -run '^(TestStudyIsArchivedOnS3|TestAStudyIsArchivedThroughServe|TestDownloadLinksThroughServe|TestAnS3PlaceIsReadBeforeItIsSaved|TestBackupIntoABucket|TestALiveServerOnS3IsSeenByARestore)$$' ./internal/receive ./internal/servecmd ./internal/api ./internal/backup; \
 	done
 
 # Each binary was built with CGO_ENABLED=0; this shows the Linux one is in

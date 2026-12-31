@@ -216,6 +216,7 @@ class ConfigKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CONFIG_KIND_PROFILE: _ClassVar[ConfigKind]
     CONFIG_KIND_PIXEL_TEMPLATE: _ClassVar[ConfigKind]
     CONFIG_KIND_SETTING: _ClassVar[ConfigKind]
+    CONFIG_KIND_BACKUP_BUCKET: _ClassVar[ConfigKind]
 
 class ConfigChange(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -384,6 +385,7 @@ CONFIG_KIND_RETENTION_RULE: ConfigKind
 CONFIG_KIND_PROFILE: ConfigKind
 CONFIG_KIND_PIXEL_TEMPLATE: ConfigKind
 CONFIG_KIND_SETTING: ConfigKind
+CONFIG_KIND_BACKUP_BUCKET: ConfigKind
 CONFIG_CHANGE_UNSPECIFIED: ConfigChange
 CONFIG_CHANGE_CREATED: ConfigChange
 CONFIG_CHANGE_UPDATED: ConfigChange

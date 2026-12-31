@@ -231,6 +231,9 @@ var originalsWhen = map[string][]string{
 	nopacsv1connect.BackupServiceExportTenantProcedure:             nil,
 	nopacsv1connect.BackupServiceRunBackupProcedure:                nil,
 	nopacsv1connect.BackupServiceListBackupRunsProcedure:           nil,
+	nopacsv1connect.BackupServiceGetBackupBucketProcedure:          nil,
+	nopacsv1connect.BackupServiceSetBackupBucketProcedure:          nil,
+	nopacsv1connect.BackupServiceDeleteBackupBucketProcedure:       nil,
 	// A query's answers and a retrieve's selection are the identifiers of
 	// the remote node's studies, and a step holds an order's values as sent.
 	nopacsv1connect.NodeServiceQueryProcedure:       nil,

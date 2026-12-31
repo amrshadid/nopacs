@@ -266,4 +266,8 @@ type Store interface {
 	// BackupRuns records the backups the server makes by itself
 	// (backuprun.go).
 	BackupRuns
+
+	// BackupBuckets holds the bucket those go to, when they go to one
+	// (backupbucket.go).
+	BackupBuckets
 }

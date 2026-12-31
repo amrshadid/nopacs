@@ -46,17 +46,17 @@ const scheduleWasOff = "0"
 // stopSchedule turns the installation's scheduled backups off in the
 // restored master, with an audit entry of method by user, and returns the
 // backup.interval it held: scheduleWasOff when it was off already though a
-// directory is named, as after an earlier restore, and "" when neither is
-// set. A copy restored
-// beside the installation it was made from has its id, its settings and its
-// record of the backups: in the one directory it would remove the other's
+// directory is named or a bucket set, as after an earlier restore, and ""
+// when there is no place for backups. A copy restored beside the installation
+// it was made from has its id, its settings and its record of the backups: in
+// the one directory or bucket it would remove the other's
 // backups as its own old ones, and the one being written as a crash's. A
 // person schedules them again once the copy is the only one, or writes
 // elsewhere.
 //
 // The backup on record as running at the recovery point, most often the very
 // one restored, is recorded interrupted for the same reason: the server's
-// first look would otherwise settle it from what is in that directory. Its
+// first look would otherwise settle it from what is in that place. Its
 // file, if there is one, is left there.
 func stopSchedule(ctx context.Context, m master.Store, method, user string, now time.Time) (string, error) {
 	entry := func(object, reason string) master.AuditEntry {
@@ -78,8 +78,15 @@ func stopSchedule(ctx context.Context, m master.Store, method, user string, now 
 	}
 	if was == "" || was == scheduleWasOff {
 		dir, err := settingOrEmpty(ctx, m, settings.BackupDirectory)
-		if err != nil || dir == "" {
+		if err != nil {
 			return "", err
+		}
+		if dir == "" {
+			if _, err := m.BackupBucket(ctx); fault.KindOf(err) == fault.NotFound {
+				return "", nil
+			} else if err != nil {
+				return "", err
+			}
 		}
 		return scheduleWasOff, nil
 	}

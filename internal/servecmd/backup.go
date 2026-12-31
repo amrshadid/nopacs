@@ -591,7 +591,7 @@ func printRestore(opts Options, dir string, rep backup.Report, err error) error 
 			every = "1d" // what it was, only the audit log of the run that turned it off says
 		}
 		if _, perr := fmt.Fprintf(opts.Stdout, "\nScheduled backups are off. Once the installation this one was restored from no longer runs, or with\n"+
-			"another directory in backup.directory, turn them on again with:\n  nopacs setting set backup.interval %s\n", output.Clean(every)); perr != nil {
+			"another directory in backup.directory or another backup bucket, turn them on again with:\n  nopacs setting set backup.interval %s\n", output.Clean(every)); perr != nil {
 			return perr
 		}
 	}

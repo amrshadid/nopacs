@@ -231,10 +231,16 @@ func (masterTx) CheckFence(context.Context, tenant.WorkFence) error {
 // was checked at the start of the transaction (masterHost.Write); the
 // guard the shared code hands is nil.
 func (x masterTx) Audited(ctx context.Context, audit master.AuditEntry, _ tenant.Guard) error {
-	if err := insertAudit(ctx, x.tx, x.m.red, audit); err != nil {
+	return x.m.auditConfig(ctx, x.tx, audit)
+}
+
+// auditConfig writes the audit entry of a change of the installation's
+// configuration and its config_changed event (configEvent).
+func (m *Master) auditConfig(ctx context.Context, tx pgx.Tx, audit master.AuditEntry) error {
+	if err := insertAudit(ctx, tx, m.red, audit); err != nil {
 		return err
 	}
-	return configEvent(ctx, x.tx, audit)
+	return configEvent(ctx, tx, audit)
 }
 
 // AddInstallationWebhook implements tenant.InstallationWebhooks.

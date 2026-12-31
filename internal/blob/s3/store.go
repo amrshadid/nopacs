@@ -43,7 +43,10 @@ type Store struct {
 	cond condState
 }
 
-var _ blob.Store = (*Store)(nil)
+var (
+	_ blob.Store         = (*Store)(nil)
+	_ blob.UploadAborter = (*Store)(nil)
+)
 
 // Open checks cfg, connects to the bucket, aborts the unfinished uploads a
 // crash left under the prefix (see Config.StaleUploadAge), and returns the
@@ -67,7 +70,7 @@ func Open(ctx context.Context, cfg Config) (*Store, error) {
 		s.tr.CloseIdleConnections()
 		return nil, err
 	}
-	if set.forReading {
+	if set.forReading || set.noProbe {
 		s.notes.ChecksumUnchecked = true
 		return s, nil
 	}

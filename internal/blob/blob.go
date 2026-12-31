@@ -199,6 +199,18 @@ type Presigner interface {
 	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
 }
 
+// UploadAborter is a Store that can hold an upload begun and never finished,
+// which no key shows and whose bytes are kept until it is aborted (an S3
+// multipart upload). A directory's unfinished file is its own temporary
+// file, and it does not implement it.
+type UploadAborter interface {
+	// AbortUploads aborts the unfinished uploads to every key mine reports,
+	// whatever their age: for a caller that knows none of them is still being
+	// written. Another's under the same prefix is left. An error says some
+	// may be left; asking again is safe.
+	AbortUploads(ctx context.Context, mine func(key string) bool) error
+}
+
 // DirPruner is a Store whose keys are paths of directories that stay after
 // their last object is removed (a directory storage). RemoveEmptyDirs
 // removes the directory of dir, every directory beneath it, and then each

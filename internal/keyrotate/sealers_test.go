@@ -27,6 +27,7 @@ var sealers = map[string]struct {
 	"internal/backup.register":             {kind: master.SealedTenantAddress},
 	"internal/registry.ensureSecret":       {kind: master.SealedTenantSecret},
 	"internal/place.sealSecret":            {kind: master.SealedStorageSecret},
+	"internal/place.SealBackupSecret":      {kind: master.SealedBackupSecret},
 	"internal/place.SealCredential":        {kind: master.SealedSenderCredential},
 	"internal/place.SealNodeCredential":    {kind: master.SealedNodeCredential},
 	"internal/place.SealRetrieveSelection": {kind: master.SealedRetrieveSelection},

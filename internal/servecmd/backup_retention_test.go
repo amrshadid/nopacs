@@ -236,10 +236,10 @@ func TestAnotherFileIsNotRemoved(t *testing.T) {
 	defer func() { _ = dir.Close() }()
 	stopped, stop := context.WithCancel(context.Background())
 	stop()
-	if same, err := isRecorded(stopped, dir, runs[3]); err == nil || same {
+	if same, err := isRecorded(stopped, directoryTarget{dir: dir}, runs[3]); err == nil || same {
 		t.Errorf("a file read while the server stops: %v, %v", same, err)
 	}
-	if same, err := isRecorded(context.Background(), dir, runs[3]); err != nil || !same {
+	if same, err := isRecorded(context.Background(), directoryTarget{dir: dir}, runs[3]); err != nil || !same {
 		t.Errorf("the backup recorded: %v, %v", same, err)
 	}
 }

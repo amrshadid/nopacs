@@ -136,26 +136,24 @@ type provenBackup struct {
 	sha256 []byte
 }
 
-// proveBackup reads the file name in dir back from its first byte to its
+// proveBackup reads the file name in from back from its first byte to its
 // last and returns its size and SHA-256 once it is proven a whole backup of
 // this installation: every chunk authenticated under the key file, every
 // count and digest that of its footer (backup.Verify), and every section
-// one this binary restores. The system may answer the read from memory, so
-// it proves what was written, and not what the disk will give back later.
-func proveBackup(ctx context.Context, dir *os.Root, name, installation string, keys *secret.Keys) (provenBackup, error) {
-	info, err := dir.Lstat(name)
+// one this binary restores. A system may answer the read of a file from
+// memory, so it proves what was written, and not what the disk will give
+// back later.
+func proveBackup(ctx context.Context, from backupReader, name, installation string, keys *secret.Keys) (provenBackup, error) {
+	size, err := from.size(ctx, name)
 	if err != nil {
-		return provenBackup{}, fault.Wrap(fault.Unavailable, err, "the backup's file cannot be read back"+whyFile(err))
+		return provenBackup{}, err
 	}
-	if !info.Mode().IsRegular() {
-		return provenBackup{}, fault.New(fault.DataLoss, "what lies under the backup's name is not a file")
-	}
-	f, err := dir.Open(name)
+	f, err := from.read(ctx, name)
 	if err != nil {
-		return provenBackup{}, fault.Wrap(fault.Unavailable, err, "the backup's file cannot be read back"+whyFile(err))
+		return provenBackup{}, err
 	}
 	defer func() { _ = f.Close() }()
-	return proveRead(ctx, f, info.Size(), installation, keys)
+	return proveRead(ctx, f, size, installation, keys)
 }
 
 // proveRead is proveBackup of what in gives, of a file of size bytes. What
@@ -212,9 +210,18 @@ func (c *countedReader) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
 	c.n += int64(n)
 	if err != nil && !errors.Is(err, io.EOF) {
-		err = fault.Wrap(fault.Unavailable, err, "the backup's file cannot be read back"+whyFile(err))
+		err = fault.Wrap(fault.Unavailable, err, "the backup's file cannot be read back"+whyRead(err))
 	}
 	return n, err
+}
+
+// whyRead is whyFile, and the reason a store of objects gave.
+func whyRead(err error) string {
+	var fe *fault.Error
+	if errors.As(err, &fe) {
+		return ": " + fe.Message()
+	}
+	return whyFile(err)
 }
 
 // placeBackup gives a file proven whole its final name, which nothing may

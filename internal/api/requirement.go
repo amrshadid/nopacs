@@ -256,10 +256,15 @@ var rules = map[string]rule{
 	// received and held files included, so a masked key is refused both.
 	nopacsv1connect.BackupServiceExportTenantProcedure: fixed(installationAdmin.AnswersOriginals()),
 	nopacsv1connect.BackupServiceCreateBackupProcedure: fixed(installationAdmin.AnswersOriginals()),
-	// The backups into the backup directory: a run asked for writes all a
-	// backup holds, and the list names files of the server's disks.
+	// The server's own backups: a run asked for writes all a backup
+	// holds, and the list names files of the server's disks or a bucket.
 	nopacsv1connect.BackupServiceRunBackupProcedure:      fixed(installationAdmin.AnswersOriginals()),
 	nopacsv1connect.BackupServiceListBackupRunsProcedure: fixed(installationAdmin.AnswersOriginals()),
+	// The backup bucket decides where a copy of every tenant's databases is
+	// written.
+	nopacsv1connect.BackupServiceGetBackupBucketProcedure:    fixed(installationAdmin.AnswersOriginals()),
+	nopacsv1connect.BackupServiceSetBackupBucketProcedure:    fixed(installationAdmin.AnswersOriginals()),
+	nopacsv1connect.BackupServiceDeleteBackupBucketProcedure: fixed(installationAdmin.AnswersOriginals()),
 
 	// SettingsService: reader to read, admin to change, on the scope asked
 	// for. The object is the setting's name, never its value.

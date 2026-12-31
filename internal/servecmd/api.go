@@ -318,7 +318,7 @@ func APIServices(d Deps) (Built, error) {
 	masterDB, _ := d.Master.(snapshot.Database)
 	slot := &backup.Slot{}
 	scheduled := &backupSchedule{master: d.Master, values: settingvalue.Reader{Master: d.Master}, guarded: importGuarded(d.DataDir),
-		log: d.Log, now: clock.Now, newID: randid.ID,
+		staging: filepath.Join(d.DataDir, backupStagingDir), log: d.Log, now: clock.Now, newID: randid.ID,
 		maker: backup.Maker{Installation: installationID, Keys: d.Keys, Master: masterDB,
 			Tenants: func(ctx context.Context) ([]backup.Database, error) {
 				return backup.RunningTenants(ctx, d.Master, reg.Reader)
