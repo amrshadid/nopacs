@@ -38,6 +38,7 @@ in [error kinds and codes](../reference/errors.md#reasons).
 | `TENANT_FENCED` | `FAILED_PRECONDITION` (400) | the tenant's storages name another installation or a later generation; it serves no data | none | none |
 | `RELABELED` | `NOT_FOUND` (404) | a label a relabel moved, asked by an operator or more | `correction`, `to_label` | none |
 | `MERGED` | `NOT_FOUND` (404) | the [stable id](../concepts/archive.md#stable-ids) of a patient a merge absorbed, asked by anyone who may read the tenant | `into_id`: the id of the patient that holds the data now; `correction`: the merge | none |
+| `PREPARED` | `NOT_FOUND` (404) | the [stable id](../concepts/archive.md#stable-ids) of a patient or a study prepared before its files arrive, none of which is archived yet; to a masked key only of a record it prepared | none | none |
 | `TENANT_DATA_LEFT` | `FAILED_PRECONDITION` (400) | `CreateTenant` or a tenant import over data already there: the tenant's database location holds a tenant's database, or its incoming area or TLS directory holds files, left by a removed tenant of the same name or used by another; the message names the place | none | none |
 | `CURSOR_EXPIRED`, `EVENT_HISTORY_CHANGED` | `OUT_OF_RANGE` (400) | an event cursor that can no longer be answered; start over from a status | none | none |
 | `IDEMPOTENCY_KEY_REUSED` | `FAILED_PRECONDITION` (400) | a create's `idempotency_key` was given by the same caller to the same method with another request within the last day ([idempotency keys](overview.md#idempotency-keys)); send the request with a key of its own | none | none |
@@ -64,6 +65,9 @@ What to do:
   due; the list of what is due now shows when each study falls due.
 - **`MERGED`**. Do not retry. Replace the id you keep with `into_id` and ask again: the
   data is under that patient now. An undo of the merge makes the old id answer again.
+- **`PREPARED`**. Keep the id: it is right, and the data will be under it. Wait for the event
+  `study_filled`, which carries it, rather than ask again and again;
+  `GetPreparedStudy` and `GetPreparedPatient` show what waits and until when.
 - **`TENANT_DATA_LEFT`**. Do not retry the same request. The message names the place that
   already holds data: a person moves a removed tenant's data aside to keep it (or brings the
   tenant itself back with `nopacs tenant restore`), and then makes the tenant again. A control plane that makes tenants by name reports the

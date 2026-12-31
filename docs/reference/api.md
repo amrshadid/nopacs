@@ -291,6 +291,23 @@ NodeService keeps a tenant's nodes, the other archives it queries and pulls stud
 | `Query` | `/nopacs.v1.NodeService/Query` | server | operator on the tenant | Query asks the node which studies, series or instances match a condition and streams the matches, original values as the node holds them. |
 | `Retrieve` | `/nopacs.v1.NodeService/Retrieve` | no | operator on the tenant | Retrieve makes a job (kind retrieve) that pulls whole studies from the node into the tenant, one unit per study, at most the node's max_associations at once, and answers it queued. |
 
+### PreparedService
+
+PreparedService prepares patients and studies before any of their files arrive.
+
+| Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
+|---|---|---|---|---|
+| `CreatePreparedPatient` | `/nopacs.v1.PreparedService/CreatePreparedPatient` | no | writer on the tenant | CreatePreparedPatient prepares a patient of the tenant: its label and the stable id its row of the catalog will have. |
+| `CreatePreparedStudy` | `/nopacs.v1.PreparedService/CreatePreparedStudy` | no | writer on the tenant | CreatePreparedStudy prepares a study, and its patient when the tenant has neither an archived nor a prepared one of the label; the study joins the one it has. |
+| `GetPreparedPatient` | `/nopacs.v1.PreparedService/GetPreparedPatient` | no | reader on the tenant | GetPreparedPatient answers one prepared patient, whatever its state. |
+| `GetPreparedStudy` | `/nopacs.v1.PreparedService/GetPreparedStudy` | no | reader on the tenant | GetPreparedStudy answers one prepared study, whatever its state, without its Study Instance UID. |
+| `ListPreparedPatients` | `/nopacs.v1.PreparedService/ListPreparedPatients` | no | reader on the tenant | ListPreparedPatients answers a page of the tenant's prepared patients, newest first; to a masked key, those it made. |
+| `ListPreparedStudies` | `/nopacs.v1.PreparedService/ListPreparedStudies` | no | reader on the tenant | ListPreparedStudies answers a page of the tenant's prepared studies, newest first, without their Study Instance UIDs; to a masked key, those it made. |
+| `UpdatePreparedPatient` | `/nopacs.v1.PreparedService/UpdatePreparedPatient` | no | writer on the tenant | UpdatePreparedPatient changes the label and the expiry of a waiting prepared patient. |
+| `UpdatePreparedStudy` | `/nopacs.v1.PreparedService/UpdatePreparedStudy` | no | writer on the tenant | UpdatePreparedStudy changes the label and the expiry of a waiting prepared study. |
+| `RemovePreparedPatient` | `/nopacs.v1.PreparedService/RemovePreparedPatient` | no | writer on the tenant | RemovePreparedPatient removes a waiting prepared patient: its label is free again, and files that arrive later are named by the naming rule. |
+| `RemovePreparedStudy` | `/nopacs.v1.PreparedService/RemovePreparedStudy` | no | writer on the tenant | RemovePreparedStudy removes a waiting prepared study: its labels and its Study Instance UID are free again. |
+
 ### ProfileService
 
 ProfileService keeps a tenant's de-identification profiles.
@@ -536,4 +553,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 32 services and 213 methods.
+The contract has 33 services and 223 methods.

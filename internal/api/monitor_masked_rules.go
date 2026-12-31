@@ -103,6 +103,16 @@ var maskedRules = map[tenant.EventType]maskedRule{
 	tenant.EventStudyLinkMade:        maskedPlain,
 	tenant.EventStudyLinkRevoked:     maskedPlain,
 	tenant.EventStudyLinkExpired:     maskedPlain,
+
+	// A prepared study filled is judged by the archived study it is now.
+	// One that waits is in no catalog, so nothing says how its files will be
+	// archived, and its labels are another caller's words: the rest are never
+	// carried. A masked key reads its own records by its calls.
+	tenant.EventStudyFilled:     maskedJudged,
+	tenant.EventStudyPrepared:   maskedNever,
+	tenant.EventPreparedChanged: maskedNever,
+	tenant.EventPreparedExpired: maskedNever,
+	tenant.EventPreparedRemoved: maskedNever,
 }
 
 // maskedNames is what one judged event names that a masked key may be kept
@@ -202,6 +212,8 @@ func maskedNamesOf(p tenant.EventPayload) maskedNames {
 	case *tenant.RetentionDue:
 		return allNamed(q.StudyID)
 	case *tenant.StudyCompleted:
+		return allNamed(q.StudyID)
+	case *tenant.PreparedRecordChanged:
 		return allNamed(q.StudyID)
 	case *tenant.MPPSInProgressEvent:
 		return mppsNamed(q.MPPSEvent)

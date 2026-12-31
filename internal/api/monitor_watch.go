@@ -446,6 +446,7 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 		rejectionEventMessage(m, e.Payload)
 		downloadEventMessage(m, e.Payload)
 		studyLinkEventMessage(m, e.Payload)
+		preparedEventMessage(m, e.Payload)
 	}
 	return m
 }

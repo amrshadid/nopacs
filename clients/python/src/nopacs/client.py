@@ -27,6 +27,7 @@ from nopacs.v1 import (
     metadata_pb2_grpc,
     monitor_pb2_grpc,
     node_pb2_grpc,
+    prepared_pb2_grpc,
     profile_pb2_grpc,
     quarantine_pb2_grpc,
     receiver_pb2_grpc,
@@ -373,6 +374,7 @@ class Client:
         self.metadata = stub(metadata_pb2_grpc, "MetadataServiceStub")
         self.monitor = stub(monitor_pb2_grpc, "MonitorServiceStub")
         self.nodes = stub(node_pb2_grpc, "NodeServiceStub")
+        self.prepared = stub(prepared_pb2_grpc, "PreparedServiceStub")
         self.profiles = stub(profile_pb2_grpc, "ProfileServiceStub")
         self.quarantine = stub(quarantine_pb2_grpc, "QuarantineServiceStub")
         self.receivers = stub(receiver_pb2_grpc, "ReceiverServiceStub")

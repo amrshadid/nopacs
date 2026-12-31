@@ -245,8 +245,8 @@ func testPreparedRefusals(e *penv) {
 }
 
 // testPreparedLists guards the lists: newest first, a page at a time, kept to
-// one state or one patient whatever the case of its label, with a cursor bound
-// to its filter.
+// one state, one patient whatever the case of its label, or what one key
+// prepared, with a cursor bound to its filter.
 func testPreparedLists(e *penv) {
 	var ids []string
 	for i, l := range []string{"pat-01", "pat-01", "pat-02", "pat-01"} {
@@ -270,6 +270,21 @@ func testPreparedLists(e *penv) {
 	want("one patient's", tenant.PreparedFilter{PatientLabel: "PAT-01"}, ids[3], ids[0])
 	want("those waiting", tenant.PreparedFilter{State: tenant.PreparedWaiting}, ids[3], ids[2], ids[0])
 	want("those filled", tenant.PreparedFilter{State: tenant.PreparedFilled})
+	own := newPreparedStudy("pat-03", "stu-9", 5, 20)
+	own.KeyID = "key-9"
+	ids = append(ids, e.prepare(own).ID)
+	want("one key's", tenant.PreparedFilter{KeyID: "key-9"}, ids[4])
+	want("a key's that prepared none", tenant.PreparedFilter{KeyID: "key-8"})
+	_, err = e.p.RemovePreparedStudy(e.ctx, ids[4], e.audit(), nil)
+	e.ok("RemovePreparedStudy", err)
+	mine := allPages(e, 1, func(pg master.Page) ([]tenant.PreparedPatient, string, error) {
+		return e.p.ListPreparedPatients(e.ctx, tenant.PreparedFilter{KeyID: "key-9"}, pg)
+	})
+	if len(mine) != 1 || mine[0].Label != "pat-03" {
+		e.Errorf("one key's patients list %+v, want pat-03", mine)
+	}
+	_, err = e.p.RemovePreparedPatient(e.ctx, mine[0].ID, e.audit(), nil)
+	e.ok("RemovePreparedPatient", err)
 	patients := allPages(e, 1, func(pg master.Page) ([]tenant.PreparedPatient, string, error) {
 		return e.p.ListPreparedPatients(e.ctx, tenant.PreparedFilter{State: tenant.PreparedWaiting}, pg)
 	})

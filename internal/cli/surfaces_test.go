@@ -50,6 +50,9 @@ const (
 	surfacesNeedMCPTool = true
 )
 
+// noPreparedSurface is why the calls of PreparedService have no surface.
+const noPreparedSurface = "nopacs has no command, screen or assistant tool for prepared patients and studies yet; a platform calls the API"
+
 // surfaces is every method of every service of the API, by "Service.Method",
 // and what serves it. TestSurfacesServeEveryMethod fails when the contract
 // gains a method this table lacks, or loses one it names.
@@ -302,6 +305,18 @@ var surfaces = map[string]surface{
 	"WebhookService.SkipWebhookEvent":      {Command: "webhook skip", Screen: "tenant/webhook/skip"},
 	"WebhookService.TestWebhook":           {Command: "webhook test", Screen: "tenant/webhook/test"},
 	"WebhookService.ListWebhookDeliveries": {Command: "webhook deliveries", Screen: "tenant/webhook/deliveries"},
+	// PreparedService: the calls are served and no command, screen or tool
+	// uses them yet.
+	"PreparedService.CreatePreparedPatient": {Reason: noPreparedSurface},
+	"PreparedService.CreatePreparedStudy":   {Reason: noPreparedSurface},
+	"PreparedService.GetPreparedPatient":    {Reason: noPreparedSurface},
+	"PreparedService.GetPreparedStudy":      {Reason: noPreparedSurface},
+	"PreparedService.ListPreparedPatients":  {Reason: noPreparedSurface},
+	"PreparedService.ListPreparedStudies":   {Reason: noPreparedSurface},
+	"PreparedService.UpdatePreparedPatient": {Reason: noPreparedSurface},
+	"PreparedService.UpdatePreparedStudy":   {Reason: noPreparedSurface},
+	"PreparedService.RemovePreparedPatient": {Reason: noPreparedSurface},
+	"PreparedService.RemovePreparedStudy":   {Reason: noPreparedSurface},
 	// WorklistService.
 	"WorklistService.CreateStep": {Command: "worklist create", Screen: "tenant/worklist/add"},
 	"WorklistService.UpdateStep": {Command: "worklist update", Screen: "tenant/worklist/add"},

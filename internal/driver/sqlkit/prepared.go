@@ -108,9 +108,7 @@ func (k Sending) CreatePreparedStudy(ctx context.Context, s tenant.NewPreparedSt
 				return err
 			}
 			out.PatientID = made.ID
-		} else if _, err := tx.Exec(ctx, `UPDATE prepared_patients SET expires = ?, updated = ? WHERE id = ? AND state = 'waiting' AND expires < ?`,
-			k.D.Time(out.Expires), k.D.Time(out.Updated), patient, k.D.Time(out.Expires)); err != nil {
-			// A patient waits at least as long as the last study under it.
+		} else if err := k.extendPreparedPatient(ctx, tx, patient, out.Expires, s.Now); err != nil {
 			return err
 		}
 		remapped, asReceived := s.UID.JoinKeys()
@@ -119,6 +117,10 @@ func (k Sending) CreatePreparedStudy(ctx context.Context, s tenant.NewPreparedSt
 			out.ID, out.PatientID, out.PatientLabel, out.Label, k.D.Bool(out.UIDGiven), string(out.State), string(out.Cause), string(out.Source), out.KeyID,
 			k.D.Time(out.Created), k.D.Time(out.Updated), k.D.Time(out.Expires), label.Fold(out.PatientLabel), label.Fold(out.Label), remapped,
 			asReceived); err != nil {
+			return err
+		}
+		e, err := tenant.NewPreparedStudyEvent(tenant.EventStudyPrepared, out, "", s.Now)
+		if err := writePreparedEvent(ctx, tx, e, err); err != nil {
 			return err
 		}
 		return tx.Audited(ctx, audit, guard)
@@ -329,11 +331,15 @@ func (k Sending) BindPreparedStudy(ctx context.Context, id string, uid tenant.Pr
 		if err := tenant.JudgePreparedUID(f); err != nil {
 			return err
 		}
+		out.UIDGiven, out.Updated = true, tenant.NextUpdated(out.Updated, now)
 		if _, err := tx.Exec(ctx, `UPDATE prepared_studies SET join_key = ?, join_key_as_received = ?, uid_given = ?, updated = ? WHERE id = ?`,
-			remapped, asReceived, k.D.Bool(true), k.D.Time(now.UTC()), id); err != nil {
+			remapped, asReceived, k.D.Bool(true), k.D.Time(out.Updated), id); err != nil {
 			return err
 		}
-		out.UIDGiven, out.Updated = true, now.UTC()
+		e, err := tenant.NewPreparedStudyEvent(tenant.EventPreparedChanged, out, "", now)
+		if err := writePreparedEvent(ctx, tx, e, err); err != nil {
+			return err
+		}
 		return tx.Audited(ctx, audit.WithDetails(tenant.DetailPreparedSource, string(out.Source), tenant.DetailPreparedUIDGiven, "true"), guard)
 	})
 	if err != nil {
@@ -369,7 +375,7 @@ func (k Sending) RemovePreparedPatient(ctx context.Context, id string, audit mas
 		if used {
 			return tenant.PreparedPatientInUse()
 		}
-		arriving, err := exists(ctx, tx, `SELECT 1 FROM receptions WHERE prepared_patient_id = ? AND NOT ended AND prepared_patient_id <> '' LIMIT 1`, id)
+		arriving, err := exists(ctx, tx, arrivingPatientSQL, id)
 		if err != nil {
 			return err
 		}
@@ -377,6 +383,10 @@ func (k Sending) RemovePreparedPatient(ctx context.Context, id string, audit mas
 			return tenant.PreparedArriving("patient")
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM prepared_patients WHERE id = ?`, id); err != nil {
+			return err
+		}
+		e, err := tenant.NewPreparedPatientEvent(tenant.EventPreparedRemoved, out, "", audit.Time)
+		if err := writePreparedEvent(ctx, tx, e, err); err != nil {
 			return err
 		}
 		return tx.Audited(ctx, audit.WithDetails(tenant.DetailPreparedSource, string(out.Source)), guard)
@@ -407,7 +417,7 @@ func (k Sending) RemovePreparedStudy(ctx context.Context, id string, audit maste
 		if out.State != tenant.PreparedWaiting {
 			return tenant.PreparedNotWaiting("study", out.State)
 		}
-		arriving, err := exists(ctx, tx, `SELECT 1 FROM receptions WHERE prepared_study_id = ? AND NOT ended AND prepared_study_id <> '' LIMIT 1`, id)
+		arriving, err := exists(ctx, tx, arrivingStudySQL, id)
 		if err != nil {
 			return err
 		}
@@ -415,6 +425,10 @@ func (k Sending) RemovePreparedStudy(ctx context.Context, id string, audit maste
 			return tenant.PreparedArriving("study")
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM prepared_studies WHERE id = ?`, id); err != nil {
+			return err
+		}
+		e, err := tenant.NewPreparedStudyEvent(tenant.EventPreparedRemoved, out, "", audit.Time)
+		if err := writePreparedEvent(ctx, tx, e, err); err != nil {
 			return err
 		}
 		return tx.Audited(ctx, audit.WithDetails(tenant.DetailPreparedSource, string(out.Source), tenant.DetailPreparedUIDGiven,

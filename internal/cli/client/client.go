@@ -94,6 +94,8 @@ type Client struct {
 	Nodes nopacsv1connect.NodeServiceClient
 	// Worklist is the WorklistService.
 	Worklist nopacsv1connect.WorklistServiceClient
+	// Prepared is the PreparedService.
+	Prepared nopacsv1connect.PreparedServiceClient
 	// Backups is the BackupService.
 	Backups nopacsv1connect.BackupServiceClient
 	// Downloads is the DownloadService.
@@ -241,6 +243,7 @@ func New(cfg Config) (*Client, error) {
 		Webhooks:    nopacsv1connect.NewWebhookServiceClient(c),
 		Nodes:       nopacsv1connect.NewNodeServiceClient(c),
 		Worklist:    nopacsv1connect.NewWorklistServiceClient(c),
+		Prepared:    nopacsv1connect.NewPreparedServiceClient(c),
 		Downloads:   nopacsv1connect.NewDownloadServiceClient(c),
 		StudyLinks:  nopacsv1connect.NewStudyLinkServiceClient(c),
 		Datasets:    nopacsv1connect.NewDatasetServiceClient(c),

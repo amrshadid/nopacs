@@ -754,6 +754,8 @@ type clients struct {
 	nodes nopacsv1connect.NodeServiceClient
 	// worklist is WorklistService's client.
 	worklist nopacsv1connect.WorklistServiceClient
+	// prepared is PreparedService's client.
+	prepared nopacsv1connect.PreparedServiceClient
 	// topics is TopicService's client.
 	topics nopacsv1connect.TopicServiceClient
 	// rejections is RejectionService's client.
@@ -821,6 +823,7 @@ func (e *env) clientsAs(c caller, interceptors ...connect.ClientInterceptor) cli
 		webhooks:    nopacsv1connect.NewWebhookServiceClient(cl),
 		nodes:       nopacsv1connect.NewNodeServiceClient(cl),
 		worklist:    nopacsv1connect.NewWorklistServiceClient(cl),
+		prepared:    nopacsv1connect.NewPreparedServiceClient(cl),
 		topics:      nopacsv1connect.NewTopicServiceClient(cl),
 		rejections:  nopacsv1connect.NewRejectionServiceClient(cl),
 		downloads:   nopacsv1connect.NewDownloadServiceClient(cl),

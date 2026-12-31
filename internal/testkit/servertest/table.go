@@ -457,6 +457,19 @@ func Contract() Table {
 				return tenantRole(m.GetTenant(), master.RoleReader, m.GetStudyInstanceUid() != "")
 			}),
 
+		// PreparedService: "writer on the tenant." to prepare, change and
+		// remove a record; "reader on the tenant." to read them.
+		nopacsv1connect.PreparedServiceCreatePreparedPatientProcedure: onTenant(func() *nopacsv1.CreatePreparedPatientRequest { return &nopacsv1.CreatePreparedPatientRequest{} }, master.RoleWriter),
+		nopacsv1connect.PreparedServiceCreatePreparedStudyProcedure:   onTenant(func() *nopacsv1.CreatePreparedStudyRequest { return &nopacsv1.CreatePreparedStudyRequest{} }, master.RoleWriter),
+		nopacsv1connect.PreparedServiceGetPreparedPatientProcedure:    onTenant(func() *nopacsv1.GetPreparedPatientRequest { return &nopacsv1.GetPreparedPatientRequest{} }, master.RoleReader),
+		nopacsv1connect.PreparedServiceGetPreparedStudyProcedure:      onTenant(func() *nopacsv1.GetPreparedStudyRequest { return &nopacsv1.GetPreparedStudyRequest{} }, master.RoleReader),
+		nopacsv1connect.PreparedServiceListPreparedPatientsProcedure:  onTenant(func() *nopacsv1.ListPreparedPatientsRequest { return &nopacsv1.ListPreparedPatientsRequest{} }, master.RoleReader),
+		nopacsv1connect.PreparedServiceListPreparedStudiesProcedure:   onTenant(func() *nopacsv1.ListPreparedStudiesRequest { return &nopacsv1.ListPreparedStudiesRequest{} }, master.RoleReader),
+		nopacsv1connect.PreparedServiceUpdatePreparedPatientProcedure: onTenant(func() *nopacsv1.UpdatePreparedPatientRequest { return &nopacsv1.UpdatePreparedPatientRequest{} }, master.RoleWriter),
+		nopacsv1connect.PreparedServiceUpdatePreparedStudyProcedure:   onTenant(func() *nopacsv1.UpdatePreparedStudyRequest { return &nopacsv1.UpdatePreparedStudyRequest{} }, master.RoleWriter),
+		nopacsv1connect.PreparedServiceRemovePreparedPatientProcedure: onTenant(func() *nopacsv1.RemovePreparedPatientRequest { return &nopacsv1.RemovePreparedPatientRequest{} }, master.RoleWriter),
+		nopacsv1connect.PreparedServiceRemovePreparedStudyProcedure:   onTenant(func() *nopacsv1.RemovePreparedStudyRequest { return &nopacsv1.RemovePreparedStudyRequest{} }, master.RoleWriter),
+
 		// ProfileService: "admin on the tenant." to make a version,
 		// "operator on the tenant." to read, check, try, explain and
 		// compare; the bases need only an authenticated caller.

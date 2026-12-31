@@ -276,6 +276,19 @@ var auditMethods = map[string]methodWords{
 	"WorklistService/GetStep":    {"read a worklist step's values", true},
 	"WorklistService/ListSteps":  {"listed the worklist", true},
 
+	// The patients and studies prepared before their files arrive: the
+	// record's id, never a label or a UID.
+	"PreparedService/CreatePreparedPatient": {"prepared a patient before its files arrive", false},
+	"PreparedService/CreatePreparedStudy":   {"prepared a study before its files arrive", false},
+	"PreparedService/GetPreparedPatient":    {"read a prepared patient", true},
+	"PreparedService/GetPreparedStudy":      {"read a prepared study", true},
+	"PreparedService/ListPreparedPatients":  {"listed the prepared patients", true},
+	"PreparedService/ListPreparedStudies":   {"listed the prepared studies", true},
+	"PreparedService/UpdatePreparedPatient": {"changed a prepared patient", false},
+	"PreparedService/UpdatePreparedStudy":   {"changed a prepared study", false},
+	"PreparedService/RemovePreparedPatient": {"removed a prepared patient", false},
+	"PreparedService/RemovePreparedStudy":   {"removed a prepared study", false},
+
 	// HTTP routes, by their pattern.
 	"GET /metrics": {"read the metrics", true},
 	"GET /tenants/{tenant}/instances/{patient}/{study}/{series}/{instance}": {"downloaded a file", true},

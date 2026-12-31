@@ -31,10 +31,15 @@ func (u PreparedUID) Validate() error {
 	return nil
 }
 
+// valid reports whether s is a source.
+func (s PreparedSource) valid() bool {
+	return slices.Contains([]PreparedSource{PreparedByAPI, PreparedByUpload, PreparedByRetrieve}, s)
+}
+
 // validatePreparedMaker returns an Invalid error unless what both kinds of
 // record are made with is well formed.
 func validatePreparedMaker(source PreparedSource, keyID string, expires, now time.Time, most int64) error {
-	if !slices.Contains([]PreparedSource{PreparedByAPI, PreparedByUpload, PreparedByRetrieve}, source) {
+	if !source.valid() {
 		return invalid("a prepared record is made by api, upload or retrieve")
 	}
 	if keyID != "" && !validKeyID(keyID) {
@@ -94,6 +99,9 @@ func (f PreparedFilter) Validate() error {
 		if err := f.State.Validate(); err != nil {
 			return err
 		}
+	}
+	if f.KeyID != "" && !validKeyID(f.KeyID) {
+		return invalid("a prepared record's maker is a key's id")
 	}
 	if f.PatientLabel != "" {
 		return ValidateLabel("patient", f.PatientLabel)
@@ -224,7 +232,7 @@ func JudgePreparedStudy(s NewPreparedStudy, f PreparedFacts) error {
 		return err
 	}
 	if f.LabelsArriving {
-		return Precondition("files of another study are being archived under these labels now")
+		return labelsArriving()
 	}
 	if err := atPreparedBound("studies", f.WaitingStudies, s.MaxWaiting); err != nil {
 		return err
@@ -233,6 +241,12 @@ func JudgePreparedStudy(s NewPreparedStudy, f PreparedFacts) error {
 		return nil
 	}
 	return atPreparedBound("patients", f.WaitingPatients, s.MaxWaiting)
+}
+
+// labelsArriving is the precondition failure of labels a reception not ended
+// was given for another study.
+func labelsArriving() error {
+	return Precondition("files of another study are being archived under these labels now")
 }
 
 // JudgePreparedBind returns whether the waiting study s takes the UID of a

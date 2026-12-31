@@ -92,6 +92,11 @@ const (
 	evStudyLinkMade       = v1.EventType_EVENT_TYPE_STUDY_LINK_MADE
 	evStudyLinkRevoked    = v1.EventType_EVENT_TYPE_STUDY_LINK_REVOKED
 	evStudyLinkExpired    = v1.EventType_EVENT_TYPE_STUDY_LINK_EXPIRED
+	evStudyPrepared       = v1.EventType_EVENT_TYPE_STUDY_PREPARED
+	evPreparedChanged     = v1.EventType_EVENT_TYPE_PREPARED_CHANGED
+	evStudyFilled         = v1.EventType_EVENT_TYPE_STUDY_FILLED
+	evPreparedExpired     = v1.EventType_EVENT_TYPE_PREPARED_EXPIRED
+	evPreparedRemoved     = v1.EventType_EVENT_TYPE_PREPARED_REMOVED
 )
 
 // tenantEventGroups are the types a tenant's webhook may deliver, each once,
@@ -108,6 +113,7 @@ var tenantEventGroups = []eventGroup{
 	{"Retention and holds", []v1.EventType{evHoldChanged, evRetentionClock, evRetentionDue}},
 	{"Worklist and MPPS", []v1.EventType{evStepCreated, evStepUpdated, evStepCanceled, evStepRemoved, evMppsInProgress, evMppsCompleted, evMppsDiscontinued, evMppsExpired}},
 	{"Download packages", []v1.EventType{evDownloadReady, evDownloadExpired, evDownloadRevoked, evDownloadGone}},
+	{"Prepared studies", []v1.EventType{evStudyPrepared, evPreparedChanged, evStudyFilled, evPreparedExpired, evPreparedRemoved}},
 	{"Study links", []v1.EventType{evStudyLinkMade, evStudyLinkRevoked, evStudyLinkExpired}},
 	{"Network refusals", []v1.EventType{evAssociationFailed, evQRRefused, evCommitmentRefused, evWorklistRefused}},
 	{"Configuration", []v1.EventType{evConfigChanged, evWebhookHealth}},
@@ -194,6 +200,11 @@ var eventMeaning = map[v1.EventType]string{
 	evStudyLinkMade:       "a study link was made: someone outside may read a study",
 	evStudyLinkRevoked:    "a study link was revoked",
 	evStudyLinkExpired:    "a study link reached its end without being revoked",
+	evStudyPrepared:       "a study was prepared before its files arrive: its labels and stable id are set aside",
+	evPreparedChanged:     "a waiting prepared patient or study was given another label or expiry, or the UID its files came with",
+	evStudyFilled:         "a prepared study's first files were archived, under the id it was prepared with",
+	evPreparedExpired:     "a prepared patient or study ended with no file archived for it",
+	evPreparedRemoved:     "a waiting prepared patient or study was removed",
 }
 
 // groupAbout says, by group name, when its types fire and what a platform does
@@ -209,6 +220,7 @@ var groupAbout = map[string]string{
 	"Retention and holds":       "These fire when a hold is placed or released, the retention clock pauses or resumes, or a study becomes due.",
 	"Worklist and MPPS":         "These fire for a scanner's procedure steps: a step made, updated, canceled or removed, and a modality starting, completing or dropping one.",
 	"Download packages":         "These fire for a download package a platform asked for: ready when a prepared one can be fetched, then expired, revoked, or gone when it can never serve, so a platform waits for an event instead of asking again.",
+	"Prepared studies":          "These fire for a study set aside before its files arrive: prepared, changed, removed or ended with nothing archived, and filled once its first images are archived, so a platform that keeps the id knows when the study is there.",
 	"Study links":               "These fire when a link that opens a study in an outside viewer is made, revoked or expires. They name the link's id alone, so a platform knows who may read what from outside without asking again.",
 	"Network refusals":          "These fire when a receiver turns a caller away: a failed association, or a refused Query/Retrieve, storage commitment or worklist request.",
 	"Configuration":             "These fire when a setting, receiver, storage or webhook changes, and when a webhook itself is paused, expired or active again.",

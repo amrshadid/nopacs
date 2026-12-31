@@ -69,6 +69,7 @@ the retry delays some carry: [Reasons and retry delays](../api/errors.md).
 | `NOT_DUE` | precondition | `FAILED_PRECONDITION` | none | A retention disposal that chooses a study not due under its rule now; the message names the study. |
 | `RELABELED` | not found | `NOT_FOUND` | `correction`, `to_label` | A patient, study or series asked for by a label a relabel moved, asked by a caller who may read the tenant's corrections. |
 | `MERGED` | not found | `NOT_FOUND` | `correction`, `into_id` | A patient asked for by the stable id of a patient a merge absorbed; into_id is the id of the patient that holds its data now. |
+| `PREPARED` | not found | `NOT_FOUND` | none | A patient or a study asked for by the stable id it was prepared with (PreparedService), while no file of it is archived yet. |
 | `NOT_ONLINE` | unavailable | `UNAVAILABLE` | `recall_state` | The storage holds the object in a tier it cannot read at once, and no copy in step on another storage is online. A retry delay comes only while a recall runs. |
 | `STORAGE_SWITCHING` | unavailable | `UNAVAILABLE` | none | A write to a storage being switched to its replica waits for the swap; it carries a retry delay. |
 | `CURSOR_EXPIRED` | out of range | `OUT_OF_RANGE` | none | An event cursor before the oldest event kept; start over from a status. |

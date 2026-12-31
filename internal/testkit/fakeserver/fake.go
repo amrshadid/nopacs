@@ -123,6 +123,7 @@ type Server struct {
 	hooks    webhooks
 	nds      nodes
 	wl       worklist
+	prep     preparedRecords
 	instFeed []*v1.Event
 	mpps     map[string]*v1.MppsSummary
 	kreq     keyRequests
@@ -324,6 +325,7 @@ func (s *Server) Register(srv *connect.Server) {
 	s.registerWebhooks(srv)
 	s.registerNodes(srv)
 	s.registerWorklist(srv)
+	nopacsv1connect.RegisterPreparedServiceHandler(srv, preparedHandler{s: s})
 	nopacsv1connect.RegisterBackupServiceHandler(srv, backupHandler{s})
 	grpchealth.Register(srv, s.health)
 }

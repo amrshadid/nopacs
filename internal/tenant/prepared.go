@@ -213,6 +213,8 @@ type PreparedFilter struct {
 	// PatientLabel, when not empty, keeps only the patient of the label or its
 	// studies, whatever the case of its letters.
 	PatientLabel string
+	// KeyID, when not empty, keeps only the records the key of the id made.
+	KeyID string
 }
 
 // ArchivedElsewhere names a waiting prepared study and the archived Study
@@ -244,6 +246,10 @@ type PreparedAudit func(e PreparedEnd) master.AuditEntry
 // tenant's database and its backup, in no storage: a rebuild of the catalog
 // leaves them as they are, and a rebuild from storages with no backup has
 // none.
+//
+// Each change writes its event in its transaction (PreparedRecordChanged), but
+// a patient prepared or filled, which none tells: study_prepared and
+// study_filled of its studies name it.
 //
 // A label, a digest or an id is held by at most one waiting record. A record
 // past its expiry, by the clock retention trusts (RetentionClock.PreparedNow),
@@ -308,6 +314,16 @@ type Prepared interface {
 	// precondition failure; a UID archived, arriving or prepared elsewhere is
 	// refused as CreatePreparedStudy refuses it.
 	BindPreparedStudy(ctx context.Context, id string, uid PreparedUID, now time.Time, audit master.AuditEntry, guard Guard) (PreparedStudy, error)
+	// UpdatePreparedPatient and UpdatePreparedStudy change the label and the
+	// expiry of a waiting record with the audit entry and guard, and return it
+	// as it is then. JudgePreparedChange says which record takes no change: one
+	// that changed since it was read, one not waiting or past its expiry, one
+	// the catalog has, and one whose id a reception not ended was given. A new
+	// label is refused as a create of it would be, the record itself apart. A
+	// patient's label is its waiting studies' too, changed with it; its expiry
+	// is never before theirs, and a study's later one moves it.
+	UpdatePreparedPatient(ctx context.Context, c PreparedChange, audit master.AuditEntry, guard Guard) (PreparedPatient, error)
+	UpdatePreparedStudy(ctx context.Context, c PreparedChange, audit master.AuditEntry, guard Guard) (PreparedStudy, error)
 	// RemovePreparedPatient and RemovePreparedStudy remove a waiting record
 	// with the audit entry and guard, and return it as it was. One not waiting
 	// is a precondition failure, as is a patient with a study waiting, and one

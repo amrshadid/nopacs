@@ -146,6 +146,10 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"PreparedClock", testPreparedClock},
 		{"PreparedRemovalWhileArriving", testPreparedRemovalWhileArriving},
 		{"PreparedEndedThenFilled", testPreparedEndedThenFilled},
+		{"PreparedChanged", testPreparedChanged},
+		{"PreparedChangeRefused", testPreparedChangeRefused},
+		{"PreparedChangeMeetsFiles", testPreparedChangeMeetsFiles},
+		{"PreparedEvents", testPreparedEvents},
 		{"CatalogLists", testCatalogLists},
 		{"CatalogListTopics", testCatalogListTopics},
 		{"CatalogRefusals", testCatalogRefusals},
@@ -211,6 +215,7 @@ func runPipelineShared(t *testing.T, open OpenPipelinePair) {
 		{"InstanceClaimsAcrossInstances", testInstanceClaimsShared},
 		{"PreparedAtOnce", testPreparedAtOnce},
 		{"PreparedMeetsCommit", testPreparedMeetsCommit},
+		{"PreparedChangeAtOnce", testPreparedChangeAtOnce},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

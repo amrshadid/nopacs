@@ -438,6 +438,8 @@ func testRebuildKeepsPrepared(e *renv) {
 		}
 	}
 	rebuild("rb-2", 100, held)
+	_, err := e.changeStudy(relabelOf(waiting.ID, "stu-9", waiting.Updated, 120))
+	e.wantPrecondition("a change of a waiting study the catalog has", err)
 	if n, err := e.p.ReconcilePrepared(e.ctx, at(200000), 10, e.endAudit); err != nil || n != 2 {
 		e.Errorf("ReconcilePrepared changed %d (%v), want the study and its patient", n, err)
 	}

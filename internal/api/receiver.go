@@ -502,6 +502,11 @@ func (s receiverService) UpdateReceiver(ctx context.Context, req *v1.UpdateRecei
 	named := slices.DeleteFunc(slices.Clone(req.GetUpdateMask().GetPaths()), func(p string) bool {
 		return p == string(tenant.FieldDIMSEQueryRetrieve) || p == string(tenant.FieldDIMSEWorklist)
 	})
+	if stored.AcceptGivenLabels != result.AcceptGivenLabels && !slices.Contains(named, string(tenant.FieldAcceptGivenLabels)) {
+		// Turned off by a change that makes the receiver de-identify: the entry
+		// says so though the request did not name it.
+		named = append(named, string(tenant.FieldAcceptGivenLabels))
+	}
 	details, changed := changeLists(maskWith(req.GetUpdateMask().GetPaths(), facts.Details),
 		changesOf(receiverMessage(stored, Health{}), receiverMessage(result, Health{}), in, named), 2*len(qr))
 	facts.Details = withIdentifyingLabels(access.WithLists(details, append(qr, changed...)...), identifying)

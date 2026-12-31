@@ -135,7 +135,38 @@ func EventSummaryIn(e *v1.Event, loc *time.Location) string {
 	if line := WorklistEventLine(e); line != "" {
 		return line
 	}
+	if line := PreparedEventLine(e); line != "" {
+		return line
+	}
 	return InstallationEventLineIn(e, loc)
+}
+
+// PreparedEventLine describes an event of a prepared patient or study in a
+// line, by its labels and id; "" for an event of another type.
+func PreparedEventLine(e *v1.Event) string {
+	of := func(did string, r *v1.PreparedRecordChanged) string {
+		if r.GetStudyId() == "" {
+			return "prepared patient " + r.GetPatientLabel() + " (" + r.GetPatientId() + ") " + did
+		}
+		label := r.GetPatientLabel() + "/" + r.GetStudyLabel()
+		if r.GetStudyLabel() == "" {
+			label = r.GetPatientLabel() + ", its label not given,"
+		}
+		return "prepared study " + label + " (" + r.GetStudyId() + ") " + did
+	}
+	switch p := e.GetPayload().(type) {
+	case *v1.Event_StudyPrepared:
+		return of("made: it waits for its files", p.StudyPrepared)
+	case *v1.Event_PreparedChanged:
+		return of("changed", p.PreparedChanged)
+	case *v1.Event_StudyFilled:
+		return of("filled: its first files are archived", p.StudyFilled)
+	case *v1.Event_PreparedExpired:
+		return of("ended ("+spacedWord(p.PreparedExpired.GetCause().String(), "PREPARED_CAUSE_")+")", p.PreparedExpired)
+	case *v1.Event_PreparedRemoved:
+		return of("removed", p.PreparedRemoved)
+	}
+	return ""
 }
 
 // StepStatus is a worklist step's status in words: "in progress".

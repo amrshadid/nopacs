@@ -14,6 +14,7 @@ import "nopacs/v1/audit_seal.proto";
 import "nopacs/v1/correction.proto";
 import "nopacs/v1/download.proto";
 import "nopacs/v1/job.proto";
+import "nopacs/v1/prepared.proto";
 import "nopacs/v1/quarantine.proto";
 import "nopacs/v1/reception.proto";
 import "nopacs/v1/receiver.proto";
@@ -900,6 +901,28 @@ enum EventType {
   // A study link reached its expiry without being revoked, told once
   // (StudyLinkChanged).
   EVENT_TYPE_STUDY_LINK_EXPIRED = 57;
+
+  // A study was prepared before its files arrive (PreparedRecordChanged). A
+  // patient prepared alone has no event.
+  EVENT_TYPE_STUDY_PREPARED = 58;
+
+  // A waiting prepared patient or study was given another label or expiry, or
+  // a study the Study Instance UID its files came with
+  // (PreparedRecordChanged). A patient's new label is that of every study
+  // waiting under it, told by this one event.
+  EVENT_TYPE_PREPARED_CHANGED = 59;
+
+  // The first files of a prepared study were archived: the catalog has it
+  // under the id it was prepared with (PreparedRecordChanged).
+  EVENT_TYPE_STUDY_FILLED = 60;
+
+  // A prepared patient or study ended with no file archived for it
+  // (PreparedRecordChanged; cause says why).
+  EVENT_TYPE_PREPARED_EXPIRED = 61;
+
+  // A waiting prepared patient or study was removed by a request
+  // (PreparedRecordChanged).
+  EVENT_TYPE_PREPARED_REMOVED = 62;
 }
 
 // WorklistOperation is what a refused worklist caller asked for. A value
@@ -2053,6 +2076,21 @@ message Event {
 
     // A study link expired.
     StudyLinkChanged study_link_expired = 61;
+
+    // A study was prepared.
+    PreparedRecordChanged study_prepared = 62;
+
+    // A waiting prepared patient or study was changed.
+    PreparedRecordChanged prepared_changed = 63;
+
+    // The first files of a prepared study were archived.
+    PreparedRecordChanged study_filled = 64;
+
+    // A prepared patient or study ended unfilled.
+    PreparedRecordChanged prepared_expired = 65;
+
+    // A waiting prepared patient or study was removed.
+    PreparedRecordChanged prepared_removed = 66;
   }
 }
 

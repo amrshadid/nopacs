@@ -44,6 +44,7 @@ SERVICE_ATTRIBUTES = {
     "TransferService": "transfers",
     "WebhookService": "webhooks",
     "WorklistService": "worklist",
+    "PreparedService": "prepared",
 }
 
 

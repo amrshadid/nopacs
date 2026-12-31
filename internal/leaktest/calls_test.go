@@ -212,6 +212,18 @@ func apiCalls(w *world) []apiCall {
 		{method: "CancelStep", body: `{` + tn + `,"id":` + ulid + `}`},
 		{method: "GetStep", body: `{` + tn + `,"id":` + ulid + `}`},
 		{method: "ListSteps", body: `{` + tn + `}`},
+		{method: "CreatePreparedPatient", body: `{` + tn + `,"label":"leak-pat"}`},
+		{method: "CreatePreparedStudy", body: `{` + tn + `,"patientLabel":"leak-pat","studyLabel":"leak-stu"}`},
+		{method: "CreatePreparedStudy", variant: "given", body: `{` + tn + `,"patientLabel":"leak-pat","studyLabel":"leak-stu-2","studyInstanceUid":` + q(seedStudyUID) + `}`},
+		{method: "CreatePreparedStudy", variant: "not-a-uid", body: `{` + tn + `,"patientLabel":"leak-pat","studyLabel":"leak-stu-3","studyInstanceUid":` + q(seedStudyUID+"x") + `}`},
+		{method: "GetPreparedPatient", body: `{` + tn + `,"id":"pat_aaaaaaaaaaaaaaaa"}`},
+		{method: "GetPreparedStudy", body: `{` + tn + `,"id":"stu_aaaaaaaaaaaaaaaa"}`},
+		{method: "ListPreparedPatients", body: `{` + tn + `}`},
+		{method: "ListPreparedStudies", body: `{` + tn + `,"patientLabel":"leak-pat"}`},
+		{method: "UpdatePreparedPatient", body: `{` + tn + `,"id":"pat_aaaaaaaaaaaaaaaa","label":"leak-pat-2","etag":"x","updateMask":"label"}`},
+		{method: "UpdatePreparedStudy", body: `{` + tn + `,"id":"stu_aaaaaaaaaaaaaaaa","studyLabel":"leak-stu-2","etag":"x","updateMask":"studyLabel"}`},
+		{method: "RemovePreparedPatient", body: `{` + tn + `,"id":"pat_aaaaaaaaaaaaaaaa","reason":"x"}`},
+		{method: "RemovePreparedStudy", body: `{` + tn + `,"id":"stu_aaaaaaaaaaaaaaaa","reason":"x"}`},
 		{method: "GetJobReport", body: `{` + tn + `,"id":` + q(w.jobID) + `}`},
 		{method: "CreateJob", variant: "send", body: `{` + tn + `,"send":{"sender":"pacs","patientLabel":` + q(d.patient) + `}}`},
 		{method: "CreateJob", variant: "deid-dry-run", body: `{` + tn + `,"deid":{"mode":"DEID_JOB_MODE_DRY_RUN","profile":"research","profileVersion":1}}`},
@@ -361,6 +373,11 @@ func apiCalls(w *world) []apiCall {
 		apiCall{method: "GetHold", variant: "placed", body: `{` + tn + `,"id":` + q(w.holdID) + `}`})
 	return c
 }
+
+// seedStudyUID is the Study Instance UID of a file the receiver that
+// de-identifies archived: what a caller gives with a prepared study, and
+// no answer, log or entry repeats.
+var seedStudyUID = func() string { _, _, _, _, _, _, _, _, uids := seedValues(1); return uids[0] }()
 
 // seedIDForCode is the Patient ID of the first seeded file, asked of the
 // forward lookup, which a masked key is refused: the value goes into the

@@ -79,6 +79,16 @@ func (t *Tenant) BindPreparedStudy(ctx context.Context, id string, uid tenant.Pr
 	return t.sending().BindPreparedStudy(ctx, id, uid, now, audit, guard)
 }
 
+// UpdatePreparedPatient implements tenant.Prepared.
+func (t *Tenant) UpdatePreparedPatient(ctx context.Context, c tenant.PreparedChange, audit master.AuditEntry, guard tenant.Guard) (tenant.PreparedPatient, error) {
+	return t.sending().UpdatePreparedPatient(ctx, c, audit, guard)
+}
+
+// UpdatePreparedStudy implements tenant.Prepared.
+func (t *Tenant) UpdatePreparedStudy(ctx context.Context, c tenant.PreparedChange, audit master.AuditEntry, guard tenant.Guard) (tenant.PreparedStudy, error) {
+	return t.sending().UpdatePreparedStudy(ctx, c, audit, guard)
+}
+
 // RemovePreparedPatient implements tenant.Prepared.
 func (t *Tenant) RemovePreparedPatient(ctx context.Context, id string, audit master.AuditEntry, guard tenant.Guard) (tenant.PreparedPatient, error) {
 	return t.sending().RemovePreparedPatient(ctx, id, audit, guard)

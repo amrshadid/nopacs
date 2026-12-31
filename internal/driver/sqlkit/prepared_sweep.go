@@ -19,41 +19,98 @@ import (
 // is no record's changes nothing, and a commit that adds to a study already
 // archived asks nothing. The study's record is written before the patient's,
 // as the sweep writes them, so the two never wait for each other in a cycle.
-func (k Sending) FillPrepared(ctx context.Context, tx SendingTx, studyRef, patientRef string, newStudy, newPatient bool, at time.Time) error {
+// It returns the event of the study filled, by the labels p it was archived
+// under, which the commit writes with its others.
+func (k Sending) FillPrepared(ctx context.Context, tx SendingTx, p label.Path, studyRef, patientRef string, newStudy, newPatient bool, at time.Time) ([]tenant.EventRecord, error) {
 	t := k.D.Time(at.UTC())
+	var events []tenant.EventRecord
 	if newStudy {
-		if _, err := tx.Exec(ctx, `UPDATE prepared_studies SET state = 'filled', cause = '', join_key = '', join_key_as_received = '', filled = ?, updated = ?
-			WHERE id = ? AND state <> 'filled'`, t, t, studyRef); err != nil {
-			return err
+		n, err := tx.Exec(ctx, `UPDATE prepared_studies SET state = 'filled', cause = '', join_key = '', join_key_as_received = '', filled = ?, updated = ?
+			WHERE id = ? AND state <> 'filled'`, t, t, studyRef)
+		if err != nil {
+			return nil, err
+		}
+		if n > 0 {
+			s, err := preparedStudyInTx(ctx, tx, studyRef, "")
+			if err != nil {
+				return nil, err
+			}
+			s.PatientID, s.PatientLabel, s.Label = patientRef, p.Patient, p.Study
+			e, err := tenant.NewPreparedStudyEvent(tenant.EventStudyFilled, s, "", at)
+			if err != nil {
+				return nil, err
+			}
+			events = append(events, e)
 		}
 	}
 	if newPatient {
 		if _, err := tx.Exec(ctx, `UPDATE prepared_patients SET state = 'filled', cause = '', filled = ?, updated = ? WHERE id = ? AND state <> 'filled'`,
 			t, t, patientRef); err != nil {
+			return nil, err
+		}
+	}
+	return events, nil
+}
+
+// preparedNotes gathers the events and audit entries of a pass over the
+// records, which its transaction writes last: the feed's lock is taken once
+// every row the pass changes is held, as a commit takes it.
+type preparedNotes struct {
+	events []tenant.EventRecord
+	ends   []tenant.PreparedEnd
+}
+
+// note adds the event made and, for a record that ended, its entry.
+func (n *preparedNotes) note(e tenant.EventRecord, err error, end *tenant.PreparedEnd) error {
+	if err != nil {
+		return err
+	}
+	n.events = append(n.events, e)
+	if end != nil {
+		n.ends = append(n.ends, *end)
+	}
+	return nil
+}
+
+// endStudy and endPatient add what tells that a record ended at now.
+func (n *preparedNotes) endStudy(s tenant.PreparedStudy, cause tenant.PreparedCause, now time.Time) error {
+	e, err := tenant.NewPreparedStudyEvent(tenant.EventPreparedExpired, s, cause, now)
+	return n.note(e, err, &tenant.PreparedEnd{ID: s.ID, Cause: cause, Source: s.Source, UIDGiven: s.UIDGiven})
+}
+
+func (n *preparedNotes) endPatient(p tenant.PreparedPatient, cause tenant.PreparedCause, now time.Time) error {
+	e, err := tenant.NewPreparedPatientEvent(tenant.EventPreparedExpired, p, cause, now)
+	return n.note(e, err, &tenant.PreparedEnd{ID: p.ID, Cause: cause, Source: p.Source})
+}
+
+// write writes them.
+func (n *preparedNotes) write(ctx context.Context, tx SendingTx, audit tenant.PreparedAudit) error {
+	if len(n.events) > 0 {
+		if err := tx.WriteEvents(ctx, n.events...); err != nil {
+			return err
+		}
+	}
+	for _, e := range n.ends {
+		entry := audit(e)
+		if err := entry.Validate(); err != nil {
+			return err
+		}
+		if err := tx.Audited(ctx, entry, nil); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// auditPreparedEnd writes the audit entry of a record the sweep ends.
-func auditPreparedEnd(ctx context.Context, tx SendingTx, audit tenant.PreparedAudit, e tenant.PreparedEnd) error {
-	entry := audit(e)
-	if err := entry.Validate(); err != nil {
-		return err
-	}
-	return tx.Audited(ctx, entry, nil)
-}
-
 // endPreparedStudy ends s, still waiting, as archived under other labels, and
 // reports whether it did.
-func (k Sending) endPreparedStudy(ctx context.Context, tx SendingTx, s tenant.PreparedStudy, now time.Time, audit tenant.PreparedAudit) (bool, error) {
+func (k Sending) endPreparedStudy(ctx context.Context, tx SendingTx, s tenant.PreparedStudy, now time.Time, notes *preparedNotes) (bool, error) {
 	n, err := tx.Exec(ctx, `UPDATE prepared_studies SET state = 'expired', cause = ?, join_key = '', join_key_as_received = '', updated = ?
 		WHERE id = ? AND state = 'waiting'`, string(tenant.PreparedArchivedElsewhere), k.D.Time(now.UTC()), s.ID)
 	if err != nil || n == 0 {
 		return false, err
 	}
-	return true, auditPreparedEnd(ctx, tx, audit, tenant.PreparedEnd{ID: s.ID, Cause: tenant.PreparedArchivedElsewhere, Source: s.Source, UIDGiven: s.UIDGiven})
+	return true, notes.endStudy(s, tenant.PreparedArchivedElsewhere, now)
 }
 
 // EndPreparedStudies implements tenant.Prepared: that the catalog holds the
@@ -68,6 +125,7 @@ func (k Sending) EndPreparedStudies(ctx context.Context, archived []tenant.Archi
 	ended := 0
 	err := k.Host.Write(ctx, "the prepared studies archived under other labels cannot be ended", func(tx SendingTx) error {
 		ended = 0
+		var notes preparedNotes
 		if err := lockPrepared(ctx, tx); err != nil {
 			return err
 		}
@@ -86,7 +144,7 @@ func (k Sending) EndPreparedStudies(ctx context.Context, archived []tenant.Archi
 			if err != nil {
 				return err
 			}
-			did, err := k.endPreparedStudy(ctx, tx, s, now, audit)
+			did, err := k.endPreparedStudy(ctx, tx, s, now, &notes)
 			if err != nil {
 				return err
 			}
@@ -94,7 +152,7 @@ func (k Sending) EndPreparedStudies(ctx context.Context, archived []tenant.Archi
 				ended++
 			}
 		}
-		return nil
+		return notes.write(ctx, tx, audit)
 	})
 	if err != nil {
 		return 0, err
@@ -122,7 +180,7 @@ const (
 		WHERE p.state = 'waiting' ORDER BY p.id LIMIT ?`
 	preparedPatientsArchived = `SELECT p.id FROM prepared_patients AS p JOIN patients AS s ON s.ref = p.id
 		WHERE p.state = 'waiting' ORDER BY p.id LIMIT ?`
-	preparedPatientsElsewhere = `SELECT p.id, p.source FROM prepared_patients AS p JOIN patients AS s ON s.folded = p.folded
+	preparedPatientsElsewhere = `SELECT p.id FROM prepared_patients AS p JOIN patients AS s ON s.folded = p.folded
 		WHERE p.state = 'waiting' AND s.ref <> p.id ORDER BY p.id LIMIT ?`
 	preparedStudiesMerged = `SELECT p.id, m.into_ref FROM prepared_studies AS p JOIN merged_refs AS m ON m.ref = p.patient_id
 		JOIN corrections AS c ON c.id = m.correction_id AND c.state = 'purged'
@@ -173,13 +231,17 @@ func (k Sending) ReconcilePrepared(ctx context.Context, now time.Time, limit int
 			return err
 		}
 		// Every study before any patient, the order a commit writes them in.
+		var notes preparedNotes
 		var err error
-		if changed, err = k.reconcileStudies(ctx, tx, now, limit, audit); err != nil {
+		if changed, err = k.reconcileStudies(ctx, tx, now, limit, &notes); err != nil {
 			return err
 		}
-		n, err := k.reconcilePatients(ctx, tx, now, limit, audit)
+		n, err := k.reconcilePatients(ctx, tx, now, limit, &notes)
+		if err != nil {
+			return err
+		}
 		changed += n
-		return err
+		return notes.write(ctx, tx, audit)
 	})
 	if err != nil {
 		return 0, err
@@ -189,16 +251,12 @@ func (k Sending) ReconcilePrepared(ctx context.Context, now time.Time, limit int
 
 // reconcileStudies fills the waiting studies the catalog holds, has the rest
 // follow their patients, and ends those whose labels are another study's.
-func (k Sending) reconcileStudies(ctx context.Context, tx SendingTx, now time.Time, limit int, audit tenant.PreparedAudit) (int, error) {
+func (k Sending) reconcileStudies(ctx context.Context, tx SendingTx, now time.Time, limit int, notes *preparedNotes) (int, error) {
 	t := k.D.Time(now.UTC())
-	// #nosec G202 -- both statements are constants of this file; values are parameters.
-	filled, err := tx.Exec(ctx, `UPDATE prepared_studies SET state = 'filled', join_key = '', join_key_as_received = '', updated = ?,
-		filled = (SELECT s.created FROM studies AS s WHERE s.ref = prepared_studies.id)
-		WHERE state = 'waiting' AND id IN (`+preparedStudiesArchived+`)`, t, limit)
+	changed, err := k.fillArchivedStudies(ctx, tx, now, limit, notes)
 	if err != nil {
 		return 0, err
 	}
-	changed := int(filled)
 	// Each merge followed may lead to a patient another absorbed.
 	follow := slices.Repeat([]string{preparedStudiesMerged}, tenant.MaxMergeSteps)
 	for _, q := range append(follow, preparedStudiesMoved) {
@@ -213,7 +271,7 @@ func (k Sending) reconcileStudies(ctx context.Context, tx SendingTx, now time.Ti
 		}
 		changed += len(of)
 	}
-	n, err := k.renamePrepared(ctx, tx, now, limit, audit)
+	n, err := k.renamePrepared(ctx, tx, now, limit, notes)
 	if err != nil {
 		return changed, err
 	}
@@ -223,18 +281,44 @@ func (k Sending) reconcileStudies(ctx context.Context, tx SendingTx, now time.Ti
 		return changed, err
 	}
 	for _, s := range taken {
-		if _, err := k.endPreparedStudy(ctx, tx, s, now, audit); err != nil {
+		if _, err := k.endPreparedStudy(ctx, tx, s, now, notes); err != nil {
 			return changed, err
 		}
 	}
 	return changed + len(taken), nil
 }
 
+// fillArchivedStudies fills the waiting studies a row of the catalog has the
+// id of, and tells of each by that row's labels and patient.
+func (k Sending) fillArchivedStudies(ctx context.Context, tx SendingTx, now time.Time, limit int, notes *preparedNotes) (int, error) {
+	// #nosec G202 -- the statement is a constant of this file; values are parameters.
+	found, err := preparedStudies(ctx, tx, `id IN (`+preparedStudiesArchived+`) ORDER BY id`+k.D.Lock, limit)
+	if err != nil {
+		return 0, err
+	}
+	for _, s := range found {
+		if _, err := tx.QueryRow(ctx, `SELECT patient_ref, patient_label, label FROM studies WHERE ref = ?`, []any{s.ID},
+			&s.PatientID, &s.PatientLabel, &s.Label); err != nil {
+			return 0, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE prepared_studies SET state = 'filled', join_key = '', join_key_as_received = '', updated = ?,
+			filled = (SELECT s.created FROM studies AS s WHERE s.ref = prepared_studies.id) WHERE id = ? AND state = 'waiting'`,
+			k.D.Time(now.UTC()), s.ID); err != nil {
+			return 0, err
+		}
+		e, err := tenant.NewPreparedStudyEvent(tenant.EventStudyFilled, s, "", now)
+		if err := notes.note(e, err, nil); err != nil {
+			return 0, err
+		}
+	}
+	return len(found), nil
+}
+
 // renamePrepared gives the waiting studies whose patient has another label
 // that label. The study that holds its new labels may be about to move too, so
 // one that meets another is tried again once the others moved, and is ended
 // when that study stays.
-func (k Sending) renamePrepared(ctx context.Context, tx SendingTx, now time.Time, limit int, audit tenant.PreparedAudit) (int, error) {
+func (k Sending) renamePrepared(ctx context.Context, tx SendingTx, now time.Time, limit int, notes *preparedNotes) (int, error) {
 	left, err := idPairs(ctx, tx, preparedStudiesRenamed, limit)
 	if err != nil {
 		return 0, err
@@ -267,7 +351,7 @@ func (k Sending) renamePrepared(ctx context.Context, tx SendingTx, now time.Time
 		if err != nil {
 			return 0, err
 		}
-		if _, err := k.endPreparedStudy(ctx, tx, s, now, audit); err != nil {
+		if _, err := k.endPreparedStudy(ctx, tx, s, now, notes); err != nil {
 			return 0, err
 		}
 	}
@@ -276,7 +360,7 @@ func (k Sending) renamePrepared(ctx context.Context, tx SendingTx, now time.Time
 
 // reconcilePatients fills the waiting patients the catalog holds, and ends
 // those whose label it gave another id.
-func (k Sending) reconcilePatients(ctx context.Context, tx SendingTx, now time.Time, limit int, audit tenant.PreparedAudit) (int, error) {
+func (k Sending) reconcilePatients(ctx context.Context, tx SendingTx, now time.Time, limit int, notes *preparedNotes) (int, error) {
 	t := k.D.Time(now.UTC())
 	// #nosec G202 -- both statements are constants of this file; values are parameters.
 	filled, err := tx.Exec(ctx, `UPDATE prepared_patients SET state = 'filled', updated = ?,
@@ -286,13 +370,14 @@ func (k Sending) reconcilePatients(ctx context.Context, tx SendingTx, now time.T
 		return 0, err
 	}
 	changed := int(filled)
-	elsewhere, err := idPairs(ctx, tx, preparedPatientsElsewhere, limit)
+	// #nosec G202 -- the statement is a constant of this file; values are parameters.
+	elsewhere, err := preparedPatients(ctx, tx, `id IN (`+preparedPatientsElsewhere+`) ORDER BY id`, limit)
 	if err != nil {
 		return changed, err
 	}
 	for _, p := range elsewhere {
 		did, err := tx.Exec(ctx, `UPDATE prepared_patients SET state = 'expired', cause = ?, updated = ? WHERE id = ? AND state = 'waiting'`,
-			string(tenant.PreparedArchivedElsewhere), t, p[0])
+			string(tenant.PreparedArchivedElsewhere), t, p.ID)
 		if err != nil {
 			return changed, err
 		}
@@ -300,8 +385,7 @@ func (k Sending) reconcilePatients(ctx context.Context, tx SendingTx, now time.T
 			continue
 		}
 		changed++
-		if err := auditPreparedEnd(ctx, tx, audit, tenant.PreparedEnd{ID: p[0], Cause: tenant.PreparedArchivedElsewhere,
-			Source: tenant.PreparedSource(p[1])}); err != nil {
+		if err := notes.endPatient(p, tenant.PreparedArchivedElsewhere, now); err != nil {
 			return changed, err
 		}
 	}
@@ -365,14 +449,16 @@ func (k Sending) RemoveExpiredPrepared(ctx context.Context, now time.Time, limit
 	removed := 0
 	err := k.Host.Write(ctx, "the expired prepared records cannot be removed", func(tx SendingTx) error {
 		removed = 0
+		var notes preparedNotes
 		if err := lockPrepared(ctx, tx); err != nil {
 			return err
 		}
 		if err := look(tx); err != nil {
 			return err
 		}
-		remove := func(query string, state tenant.PreparedState, e tenant.PreparedEnd) error {
-			n, err := tx.Exec(ctx, query, e.ID, string(state))
+		// A record ended before was told of then.
+		remove := func(query, id string, state tenant.PreparedState, tell func() error) error {
+			n, err := tx.Exec(ctx, query, id, string(state))
 			if err != nil || n == 0 {
 				return err
 			}
@@ -380,11 +466,11 @@ func (k Sending) RemoveExpiredPrepared(ctx context.Context, now time.Time, limit
 			if state != tenant.PreparedWaiting {
 				return nil
 			}
-			return auditPreparedEnd(ctx, tx, audit, e)
+			return tell()
 		}
 		for _, s := range studies {
-			if err := remove(`DELETE FROM prepared_studies WHERE id = ? AND state = ?`, s.State,
-				tenant.PreparedEnd{ID: s.ID, Cause: tenant.PreparedNothingArrived, Source: s.Source, UIDGiven: s.UIDGiven}); err != nil {
+			if err := remove(`DELETE FROM prepared_studies WHERE id = ? AND state = ?`, s.ID, s.State,
+				func() error { return notes.endStudy(s, tenant.PreparedNothingArrived, now) }); err != nil {
 				return err
 			}
 		}
@@ -398,12 +484,12 @@ func (k Sending) RemoveExpiredPrepared(ctx context.Context, now time.Time, limit
 			if held {
 				continue
 			}
-			if err := remove(`DELETE FROM prepared_patients WHERE id = ? AND state = ?`, p.State,
-				tenant.PreparedEnd{ID: p.ID, Cause: tenant.PreparedNothingArrived, Source: p.Source}); err != nil {
+			if err := remove(`DELETE FROM prepared_patients WHERE id = ? AND state = ?`, p.ID, p.State,
+				func() error { return notes.endPatient(p, tenant.PreparedNothingArrived, now) }); err != nil {
 				return err
 			}
 		}
-		return nil
+		return notes.write(ctx, tx, audit)
 	})
 	if err != nil {
 		return 0, err

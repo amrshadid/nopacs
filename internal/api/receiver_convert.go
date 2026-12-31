@@ -34,7 +34,7 @@ var receiverMask = maskRules{
 		string(tenant.FieldForwardTo), string(tenant.FieldDeidentification), string(tenant.FieldDIMSEQueryRetrieve),
 		string(tenant.FieldDIMSECommitment), string(tenant.FieldDIMSEWorklist),
 		string(tenant.FieldDIMSERejections), string(tenant.FieldSTOWRejections), string(tenant.FieldDeface),
-		string(tenant.FieldJoinArchived), string(tenant.FieldJoinUnknown),
+		string(tenant.FieldJoinArchived), string(tenant.FieldJoinUnknown), string(tenant.FieldAcceptGivenLabels),
 	}, importMaskFields...),
 	refused: map[string]string{
 		"dimse":            "names a type's whole message: name its fields one by one",
@@ -163,7 +163,7 @@ func receiverValues(field string, m *v1.Receiver) (r tenant.Receiver, quiet, ope
 	if r.Deface, err = defaceModeValue(field+".deface", m.GetDeface()); err != nil {
 		return r, false, false, err
 	}
-	r.JoinArchived = m.GetJoinArchived()
+	r.JoinArchived, r.AcceptGivenLabels = m.GetJoinArchived(), m.GetAcceptGivenLabels()
 	switch m.GetJoinUnknown() {
 	case v1.JoinUnknown_JOIN_UNKNOWN_UNSPECIFIED, v1.JoinUnknown_JOIN_UNKNOWN_REFUSE:
 		r.JoinUnknown = tenant.JoinUnknownRefuse
@@ -362,7 +362,7 @@ func receiverMessage(r tenant.Receiver, h Health) *v1.Receiver {
 		QuietPeriod: seconds(r.QuietPeriod), MaxOpenTime: seconds(r.MaxOpenTime), MaxFileBytes: r.MaxFileBytes,
 		Health: healthMessage(h), CreateTime: timestamp(r.Created), UpdateTime: timestamp(r.Updated), Etag: tenant.ETag(r.Updated),
 		ForwardTo: r.ForwardTo, Namespace: r.Namespace, Deface: defaceModeMessage(r.Deface),
-		JoinArchived: r.JoinArchived,
+		JoinArchived: r.JoinArchived, AcceptGivenLabels: r.AcceptGivenLabels,
 	}
 	// What a receiver that joins does with a file it cannot is answered by
 	// name; one that does not join answers the default unspecified.

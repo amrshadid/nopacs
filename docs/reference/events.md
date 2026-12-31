@@ -85,6 +85,11 @@ it is ready or failed, for the change of state), and the status shows it unreach
 | `STUDY_LINK_MADE` | 55 | [StudyLinkChanged](#studylinkchanged) | A study link was made (StudyLinkChanged). |
 | `STUDY_LINK_REVOKED` | 56 | [StudyLinkChanged](#studylinkchanged) | A study link was revoked, told once (StudyLinkChanged). |
 | `STUDY_LINK_EXPIRED` | 57 | [StudyLinkChanged](#studylinkchanged) | A study link reached its expiry without being revoked, told once (StudyLinkChanged). |
+| `STUDY_PREPARED` | 58 | [PreparedRecordChanged](#preparedrecordchanged) | A study was prepared before its files arrive (PreparedRecordChanged). A patient prepared alone has no event. |
+| `PREPARED_CHANGED` | 59 | [PreparedRecordChanged](#preparedrecordchanged) | A waiting prepared patient or study was given another label or expiry, or a study the Study Instance UID its files came with (PreparedRecordChanged). A patient's new label is that of every study waiting under it, told by this one event. |
+| `STUDY_FILLED` | 60 | [PreparedRecordChanged](#preparedrecordchanged) | The first files of a prepared study were archived: the catalog has it under the id it was prepared with (PreparedRecordChanged). |
+| `PREPARED_EXPIRED` | 61 | [PreparedRecordChanged](#preparedrecordchanged) | A prepared patient or study ended with no file archived for it (PreparedRecordChanged; cause says why). |
+| `PREPARED_REMOVED` | 62 | [PreparedRecordChanged](#preparedrecordchanged) | A waiting prepared patient or study was removed by a request (PreparedRecordChanged). |
 
 ## Payloads
 
@@ -676,3 +681,18 @@ Carried by `STUDY_LINK_EXPIRED`, `STUDY_LINK_MADE`, `STUDY_LINK_REVOKED`. StudyL
 | Field | Type | Meaning |
 |---|---|---|
 | `link_id` | `string` | The link's id. |
+
+### PreparedRecordChanged
+
+Carried by `PREPARED_CHANGED`, `PREPARED_EXPIRED`, `PREPARED_REMOVED`, `STUDY_FILLED`, `STUDY_PREPARED`. PreparedRecordChanged is a prepared patient or study made, changed, filled, ended or removed, written with the change: its ids, labels and expiry, and never a Study Instance UID. The type of its event says which.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `patient_id` | `string` | The patient's stable id. |
+| `study_id` | `string` | The study's stable id; empty when it happened to a patient alone. It is the prepared study's, and the archived study's once it is filled. |
+| `patient_label` | `string` | The patient's label. |
+| `study_label` | `string` | The study's label; empty when it happened to a patient alone, or while the naming rule is to make it. |
+| `source` | `PreparedSource` | What prepared it. |
+| `uid_given` | `bool` | Whether a study's Study Instance UID was given. |
+| `expire_time` | `google.protobuf.Timestamp` | When it is, or was to be, removed if nothing arrived. |
+| `cause` | `PreparedCause` | Why it ended unfilled; unspecified unless the event is prepared_expired. |

@@ -316,7 +316,7 @@ type preparedList struct {
 // is the one the patient's folded label is in.
 func (k Sending) preparedPage(name, column string, f tenant.PreparedFilter, page master.Page) (preparedList, error) {
 	folded := label.Fold(f.PatientLabel)
-	l := preparedList{name: name, binding: k.Host.Binding("state="+string(f.State), "patient="+folded), where: `1 = 1`}
+	l := preparedList{name: name, binding: k.Host.Binding("state="+string(f.State), "patient="+folded, "key="+f.KeyID), where: `1 = 1`}
 	if err := page.Validate(); err != nil {
 		return l, err
 	}
@@ -343,6 +343,10 @@ func (k Sending) preparedPage(name, column string, f tenant.PreparedFilter, page
 	if folded != "" {
 		l.where += ` AND ` + column + ` = ?`
 		l.args = append(l.args, folded)
+	}
+	if f.KeyID != "" {
+		l.where += ` AND key_id = ?`
+		l.args = append(l.args, f.KeyID)
 	}
 	l.where += ` ORDER BY created DESC, id DESC LIMIT ?`
 	l.args = append(l.args, page.Limit+1)
