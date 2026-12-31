@@ -4,6 +4,7 @@ package api_test
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -94,6 +95,10 @@ func TestRetrieveRefusesLabels(t *testing.T) {
 	maskedOp, _ := f.maskedKey(f.onTenant("lab1", master.RoleOperator))
 	both := []string{pulledFirst, pulledSecond}
 	good := studyLabels(pulledFirst, "Quince-01", "Mango-01")
+	many := make([]*v1.StudyLabels, tenant.MaxRetrieveLabels+1)
+	for i := range many {
+		many[i] = studyLabels(pulledFirst+"."+strconv.Itoa(i+1), "Quince-01", "")
+	}
 	for _, tt := range []struct {
 		what   string
 		as     caller
@@ -112,6 +117,7 @@ func TestRetrieveRefusesLabels(t *testing.T) {
 		{"a study twice", f.lab1Operator, both, []*v1.StudyLabels{good, studyLabels(pulledFirst, "Quince-02", "")}, connect.CodeInvalidArgument, "names the study of labels[0] again"},
 		{"one label for two studies", f.lab1Operator, both, []*v1.StudyLabels{good, studyLabels(pulledSecond, "Quince-01", "mango-01")}, connect.CodeInvalidArgument,
 			"labels[1].study_label: is the label labels[0] gives another study"},
+		{"more than one retrieve gives", f.lab1Operator, both, many, connect.CodeInvalidArgument, "a retrieve gives at most 200 studies their labels: split them"},
 		{"a study not asked for", f.lab1Operator, both, []*v1.StudyLabels{good, studyLabels(pulledOther, "Quince-01", "")}, connect.CodeInvalidArgument,
 			"labels[1].study_instance_uid: is a study the request does not ask for"},
 		{"a study the condition does not match", f.lab1Operator, nil, []*v1.StudyLabels{studyLabels(pulledOther, "Quince-01", "")}, connect.CodeInvalidArgument,

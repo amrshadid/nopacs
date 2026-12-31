@@ -31,7 +31,7 @@ type labelFlags struct {
 // add declares the flags on cmd.
 func (l *labelFlags) add(cmd *cobra.Command) {
 	f := cmd.Flags()
-	f.StringVar(&l.file, "labels", "", "a CSV of the labels each study is archived under, its first line study_instance_uid,patient_label,study_label; without --study or --from-query the studies are the file's")
+	f.StringVar(&l.file, "labels", "", "a CSV of the labels each study is archived under, its first line study_instance_uid,patient_label,study_label; at most 200 studies; without --study or --from-query the studies are the file's")
 	f.StringVar(&l.one.Patient, "patient-label", "", "archive the one study of --study under this patient label instead of the naming rule's; never a name, an id or a date of the patient")
 	f.StringVar(&l.one.Study, "study-label", "", "the one study's label; with --patient-label")
 	cmd.MarkFlagsMutuallyExclusive("labels", "patient-label")
@@ -125,14 +125,14 @@ func (a *app) retrievePlan(node string, studies int, g givenLabels) error {
 			_, err := fmt.Fprintln(w, "the receiver's naming rule makes their labels")
 			return err
 		}
-		if _, err := fmt.Fprintf(w, "%d would be archived under the labels given, any other under those the receiver's naming rule makes:\n", len(g.labels)); err != nil {
+		if _, err := fmt.Fprintf(w, "%d would be archived under the labels given, any other as if none were given:\n", len(g.labels)); err != nil {
 			return err
 		}
 		rows := make([][]string, 0, len(g.labels))
 		for i, l := range g.labels {
 			study, line := l.Study, "-"
 			if study == "" {
-				study = "(the naming rule's)"
+				study = "(the one it has, or the naming rule's)"
 			}
 			if g.lines != nil {
 				line = g.lines[i]

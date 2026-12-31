@@ -139,7 +139,9 @@ in one of three states:
 A record that waits is removed after the tenant's `prepared.expire` setting
 (180 days unless changed), or after `--expires` given when it was made. A tenant
 holds at most `prepared.max-waiting` waiting records, and one patient at most
-1000 waiting studies.
+1000 waiting studies. While a pull has not ended, the studies with a given Study
+Instance UID that had not expired when it was asked for stay past their time, so
+that a pull that waits long keeps its labels.
 
 In the [interactive program](command-line.md) the screen **prepared studies** is
 in a tenant's "Data in" group: add, change and remove are on the list, and

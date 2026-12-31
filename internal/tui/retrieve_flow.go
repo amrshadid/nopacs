@@ -107,7 +107,7 @@ func newRetrieveForm(c *ctx, tenant, first string, uids []string, set choiceSet)
 		formField{label: lblRTyped, hint: "optional: Study Instance UIDs as the node holds them, separated by commas or spaces", kind: kindUIDs},
 		formField{label: lblRVerify, choices: []string{"no", "yes"}, hint: "yes: ask the node for each study's instances and list those the catalog lacks, by archived UID"},
 		formField{label: lblRPatLbl, hint: "optional, for one study: archive it under this patient label instead of the naming rule's; never a name, an id or a date of the patient"},
-		formField{label: lblRStuLbl, hint: "optional: the study's label, with the patient's; a file of labels for many studies is given with nopacs node retrieve --labels"},
+		formField{label: lblRStuLbl, hint: "optional: the study's label, with the patient's; a file of labels, for at most 200 studies, is given with nopacs node retrieve --labels"},
 		formField{label: lblRReason, hint: "why, in your own words: kept with the job and in the audit log"})
 	f := formScreen{
 		base:    base{c.newID()},

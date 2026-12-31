@@ -351,7 +351,8 @@ type Prepared interface {
 	// when its labels are those given (JudgeGivenLabels), so an upload sent
 	// again is accepted, and with a Conflict when they are not: an upload
 	// relabels nothing. A waiting study near its expiry is kept for the time of
-	// a new one, so that it does not end between the answer and the archiving.
+	// a new one, so that it does not end between the answer and the archiving;
+	// for a retrieve it is, whenever that time is the later.
 	// A study waiting under these labels for a minted UID is given this one, as
 	// BindPreparedStudy does, and refused as it refuses it while files of the
 	// minted UID are on their way. Otherwise s is stored as CreatePreparedStudy
@@ -397,7 +398,9 @@ type Prepared interface {
 	// MaxPreparedSweep) not filled whose expiry is at or before now, and
 	// returns how many: one that waited with its audit entry, one ended before
 	// without a second. A patient stays while a study of it waits, and either
-	// stays while a reception not ended has its id. None is removed while the
+	// stays while a reception not ended has its id. A study given its UID stays
+	// too while a retrieve job made at or before its expiry has not ended,
+	// however long that waits, and is found as one not past its expiry. None is removed while the
 	// clock is not trusted (RetentionClock.PreparedNow).
 	RemoveExpiredPrepared(ctx context.Context, now time.Time, limit int, audit PreparedAudit) (int, error)
 }

@@ -101,8 +101,8 @@ func Read(src io.Reader, name string) (*File, error) {
 		if len(rec) != len(columns) {
 			return nil, refused("line " + strconv.Itoa(line) + ": has " + strconv.Itoa(len(rec)) + " columns, not the 3 of the first line")
 		}
-		if len(out.Labels) == tenant.MaxRetrieveStudies {
-			return nil, refused("holds more than " + strconv.Itoa(tenant.MaxRetrieveStudies) + " studies, the most one retrieve takes: split it")
+		if len(out.Labels) == tenant.MaxRetrieveLabels {
+			return nil, refused("holds more than " + strconv.Itoa(tenant.MaxRetrieveLabels) + " studies, the most one retrieve gives labels: split the file")
 		}
 		out.Labels = append(out.Labels, tenant.GivenLabels{StudyUID: rec[0], Patient: rec[1], Study: rec[2]})
 		out.lines = append(out.lines, line)

@@ -77,10 +77,15 @@ func (k Sending) GiveStudyLabels(ctx context.Context, s tenant.NewPreparedStudy,
 	})
 }
 
-// preparedNearEnd reports whether the waiting study w has less than half the
-// time of the new study s left. A request sent again at once then changes
-// nothing, and a record about to end is given its time anew.
+// preparedNearEnd reports whether the waiting study w is given the time of the
+// new study s: when it has less than half of it left. A request sent again at
+// once then changes nothing, and a record about to end is given its time anew.
+// A retrieve gives it whenever it is longer, since its files may come only days
+// after it was asked for.
 func preparedNearEnd(w tenant.PreparedStudy, s tenant.NewPreparedStudy) bool {
+	if s.Source == tenant.PreparedByRetrieve {
+		return w.Expires.Before(s.Expires)
+	}
 	return w.Expires.Sub(s.Now) < s.Expires.Sub(s.Now)/2
 }
 

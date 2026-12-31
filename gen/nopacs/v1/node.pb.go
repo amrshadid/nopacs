@@ -2118,8 +2118,9 @@ type RetrieveRequest struct {
 	// answered what the first made.
 	IdempotencyKey string `protobuf:"bytes,7,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	// The labels studies of the request are archived under, at most one entry
-	// for each study asked for; the naming rule labels the others. A refusal
-	// names an entry by its place, from 0 ("labels[2]"), never by its values.
+	// for each study asked for and at most 200 in all, so more are split over
+	// several retrieves; the naming rule labels the others. A refusal names an
+	// entry by its place, from 0 ("labels[2]"), never by its values.
 	Labels        []*StudyLabels `protobuf:"bytes,8,rep,name=labels,proto3" json:"labels,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2222,7 +2223,8 @@ type StudyLabels struct {
 	// by. Required.
 	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
 	// Its own label; empty for the receiver's naming rule to make it when the
-	// files arrive.
+	// files arrive, but for a study that has one already, prepared or archived,
+	// which keeps it.
 	StudyLabel    string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

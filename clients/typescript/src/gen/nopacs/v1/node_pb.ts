@@ -1146,8 +1146,9 @@ export type RetrieveRequest = Message<"nopacs.v1.RetrieveRequest"> & {
 
   /**
    * The labels studies of the request are archived under, at most one entry
-   * for each study asked for; the naming rule labels the others. A refusal
-   * names an entry by its place, from 0 ("labels[2]"), never by its values.
+   * for each study asked for and at most 200 in all, so more are split over
+   * several retrieves; the naming rule labels the others. A refusal names an
+   * entry by its place, from 0 ("labels[2]"), never by its values.
    *
    * @generated from field: repeated nopacs.v1.StudyLabels labels = 8;
    */
@@ -1186,7 +1187,8 @@ export type StudyLabels = Message<"nopacs.v1.StudyLabels"> & {
 
   /**
    * Its own label; empty for the receiver's naming rule to make it when the
-   * files arrive.
+   * files arrive, but for a study that has one already, prepared or archived,
+   * which keeps it.
    *
    * @generated from field: string study_label = 3;
    */
@@ -1745,10 +1747,12 @@ export const NodeService: GenService<{
    * a prepared study (PreparedService) made with the job, found by a keyed
    * digest of the study's UID; no list of originals and labels is kept. All of
    * them are taken, or none is and no job is made. The labels a study already
-   * has, prepared or archived, are taken again and change nothing; others are
-   * refused, since a pull relabels nothing. The prepared study of a study that
-   * does not arrive, because the node lacks it or the job failed or was
-   * canceled, waits until it expires (prepared.expire) or is removed.
+   * has, prepared or archived, are taken again and change nothing but a waiting
+   * one's expiry, to the later; others are refused, since a pull relabels
+   * nothing. A prepared study outlasts its expiry while the job waits, for a
+   * pull window, a rate or another try. That of a
+   * study that does not arrive, because the node lacks it or the job failed or
+   * was canceled, waits until it expires (prepared.expire) or is removed.
    *
    * Role: operator on the tenant.
    * Audit: one entry in the tenant's log, with the job's id as its object
@@ -1760,8 +1764,8 @@ export const NodeService: GenService<{
    * does not exist, for a caller who may not list every tenant; also a masked
    * key, since the selection is made of original identifiers), invalid
    * (neither or both of study_instance_uids and condition, a UID that is not
-   * one, more than 1000 studies, a missing or too long reason, a condition
-   * Query refuses, labels that are not valid, given twice or for a study not
+   * one, more than 1000 studies or 200 labels, a missing or too long reason, a
+   * condition Query refuses, labels that are not valid, given twice or for a study not
    * asked for), not found (the tenant has no node with that name), conflict
    * (labels another study has, or for a study that has others), failed
    * precondition (the node's receiver is gone, disabled or of the wrong type,

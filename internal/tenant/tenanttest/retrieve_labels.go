@@ -59,6 +59,10 @@ func testRetrieveLabels(e *tenv) {
 	names, _ := p.preparedEvents()
 
 	good := func(s int) tenant.RetrieveLabels { return p.retrieveLabel("pat-01", "stu-1", 1, s) }
+	many := make([]tenant.RetrieveLabels, tenant.MaxRetrieveLabels+1)
+	for i := range many {
+		many[i] = p.retrieveLabel("pat-01", "", 100+i, 3)
+	}
 	bounded := p.retrieveLabel("pat-02", "stu-2", 2, 3)
 	bounded.Study.MaxWaiting = 2
 	for _, tt := range []struct {
@@ -77,6 +81,10 @@ func testRetrieveLabels(e *tenv) {
 		{"a caller refused in the transaction", fault.Denied, "", []tenant.RetrieveLabels{good(3)}, nil,
 			func(context.Context) error { return fault.New(fault.Denied, "refused") }},
 		{"more labels than studies", fault.Invalid, "", []tenant.RetrieveLabels{good(3), p.retrieveLabel("pat-02", "", 2, 3), p.retrieveLabel("pat-03", "", 3, 3)}, nil, nil},
+		{"more labels than one retrieve gives", fault.Invalid, "a retrieve gives at most 200 studies", many,
+			func(q *tenant.RetrieveQueue) {
+				q.Expected, q.StudyKeys = make([]int64, len(many)), retrieveKeys(3, len(many))
+			}, nil},
 	} {
 		q, a := p.labeledRetrieve(2, 3, 3, tt.labels...)
 		if tt.change != nil {

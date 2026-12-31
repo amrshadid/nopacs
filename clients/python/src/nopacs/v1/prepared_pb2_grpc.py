@@ -45,7 +45,8 @@ class PreparedServiceStub:
     state says where it stands (PreparedState), and the events study_prepared,
     prepared_changed, study_filled, prepared_expired and prepared_removed tell
     a platform of each change. A record nothing arrived for is removed at its
-    expire_time.
+    expire_time; a study given its study_instance_uid stays past it while a
+    retrieve job (NodeService.Retrieve) made before it has not ended.
 
     A label chosen by a caller is written into storage keys, lists, events and
     webhooks as it is given, so it must not hold a patient's name, identifier
@@ -142,7 +143,8 @@ class PreparedServiceServicer:
     state says where it stands (PreparedState), and the events study_prepared,
     prepared_changed, study_filled, prepared_expired and prepared_removed tell
     a platform of each change. A record nothing arrived for is removed at its
-    expire_time.
+    expire_time; a study given its study_instance_uid stays past it while a
+    retrieve job (NodeService.Retrieve) made before it has not ended.
 
     A label chosen by a caller is written into storage keys, lists, events and
     webhooks as it is given, so it must not hold a patient's name, identifier
@@ -436,7 +438,8 @@ class PreparedService:
     state says where it stands (PreparedState), and the events study_prepared,
     prepared_changed, study_filled, prepared_expired and prepared_removed tell
     a platform of each change. A record nothing arrived for is removed at its
-    expire_time.
+    expire_time; a study given its study_instance_uid stays past it while a
+    retrieve job (NodeService.Retrieve) made before it has not ended.
 
     A label chosen by a caller is written into storage keys, lists, events and
     webhooks as it is given, so it must not hold a patient's name, identifier
