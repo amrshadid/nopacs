@@ -181,15 +181,17 @@ with the exit codes of "job watch".
 The receiver's naming rule makes the labels the studies are archived under,
 unless they are given: --patient-label and --study-label for one study, or
 --labels with a CSV file whose first line is
-study_instance_uid,patient_label,study_label and whose study label may be empty,
-for the naming rule to make it. The node's receiver must accept given labels
-(--accept-given-labels). One label refused, such as one another study has,
-refuses the whole pull, and names the line of the file. The file is read here;
-the server keeps no list of the node's UIDs beside the labels. A label whose
-study does not arrive waits, as a prepared study, until it expires or is
-removed with "nopacs prepared study remove". --dry-run shows the labels by line
-and sends nothing. Pulled again with the same labels, a study keeps them; with
-others it is refused.
+study_instance_uid,patient_label,study_label and which holds at most 200 studies:
+split a longer one. The study label may be empty: the naming rule makes it, but
+a study that has one already, waiting or archived, keeps it. The node's receiver
+must accept given labels (--accept-given-labels). One label refused, such as one
+another study has, refuses the whole pull, and names the line of the file. The
+labels last as long as the pull waits. The file is read here; the server keeps
+no list of the node's UIDs beside the labels. A label whose study does not
+arrive waits, as a prepared study, until it expires or is removed with
+"nopacs prepared study remove". --dry-run shows the labels by line and sends
+nothing. Pulled again with the same labels, a study keeps them; with others it
+is refused.
 
 The originals the job asks for are kept sealed and deleted when it ends, so a
 retrieve job is never retried: a new one asks again. Run again with the same

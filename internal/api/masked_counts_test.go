@@ -51,7 +51,7 @@ const (
 var maskedNumbers = map[string]string{
 	// Answers of methods a masked key reaches only for some requests.
 	"EditPreviewInstance.revision": notCount, "TestWebhookResponse.code": notCount, "ImportFile.size_bytes": ofJobReport,
-	"ImportUnit.attempts": ofJobReport, "QueryResponse.total": ownRequest, "RetrieveResponse.studies": ownRequest,
+	"ImportUnit.attempts": ofJobReport, "QueryResponse.total": ownRequest, "RetrieveResponse.studies": ownRequest, "RetrieveResponse.labeled": ownRequest,
 	// withheldTotal.
 	"DeletePreview.jobs_not_listed": withheldTotal, "DeletePreview.quarantined": withheldTotal,
 	"DeletePreview.receptions": withheldTotal, "DeletePreview.studies_under_minimum": withheldTotal,

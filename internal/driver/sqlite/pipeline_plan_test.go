@@ -129,6 +129,10 @@ func TestPipelinePlans(t *testing.T) {
 	defer func() { _ = db.Close() }()
 
 	after := []any{int64(5000000), "rc5"}
+	labeled := make([]any, 3*tenant.MaxRetrieveLabels)
+	for i := range labeled {
+		labeled[i] = ""
+	}
 	severalTypes, severalArgs := eventsQuery([]tenant.EventType{tenant.EventReceiverHealth, tenant.EventStorageSpace}, 5000, 1000)
 	rq := func(f tenant.ReceptionFilter) (string, []any) { return receptionsQuery(f, after, 101) }
 	qq := func(f tenant.QuarantineFilter) (string, []any) { return quarantineQuery(f, after, 101) }
@@ -173,8 +177,10 @@ func TestPipelinePlans(t *testing.T) {
 		{"the pruning", "INTEGER PRIMARY KEY", pruneSQL, []any{100}},
 		{"the incoming bytes", "receptions_holding", incomingBytesSQL, nil},
 		{"the labels of a study to prepare, among the arriving", "receptions_arriving_labels", sqlkit.ArrivingLabelsSQL, []any{"pat-5", "stu-5"}},
-		{"the prepared studies due, but those arriving", "receptions_of_prepared_study", `SELECT id FROM prepared_studies WHERE ` + sqlkit.PreparedStudiesDueSQL, []any{5000, 100}},
-		{"the prepared patients due, but those arriving", "receptions_of_prepared_patient", `SELECT id FROM prepared_patients WHERE ` + sqlkit.PreparedPatientsDueSQL, []any{5000, 5000, 100}},
+		{"the prepared studies due, but those arriving", "receptions_of_prepared_study", `SELECT id FROM prepared_studies WHERE ` + sqlkit.PreparedStudiesDueSQL(sendingDialect.NotEnded), []any{5000, 100}},
+		{"the prepared patients due, but those arriving", "receptions_of_prepared_patient", `SELECT id FROM prepared_patients WHERE ` + sqlkit.PreparedPatientsDueSQL(sendingDialect.NotEnded), []any{5000, 5000, 100}},
+		{"the waiting studies of a retrieve's UIDs", "prepared_studies_by_join ", sqlkit.LabeledStudiesSQL, labeled},
+		{"the waiting studies of a retrieve's labels", "prepared_studies_waiting ", sqlkit.LabeledStudiesSQL, labeled},
 		{"the oldest file held", "quarantine_by_state", sqlkit.QuarantineOldestSQL, nil},
 	}
 	for _, c := range []struct {
@@ -223,9 +229,10 @@ func TestPipelinePlans(t *testing.T) {
 		t.Logf("%s:\n%s", c.name, text)
 		for _, line := range plan {
 			// A scan of a subquery's rows (each bounded by its own LIMIT) or
-			// of json_each's array is not a scan of a table.
+			// of json_each's array, or of the values written in it, is not a
+			// scan of a table.
 			if strings.HasPrefix(line, "SCAN ") && !strings.Contains(line, "USING ") && !strings.Contains(line, "json_each") &&
-				!strings.HasPrefix(line, "SCAN (subquery") && !strings.Contains(line, "CONSTANT ROW") {
+				!strings.HasPrefix(line, "SCAN (subquery") && !strings.Contains(line, "CONSTANT ROW") && !strings.HasSuffix(line, "-ROW VALUES CLAUSE") {
 				t.Errorf("%s reads a whole table: %q", c.name, line)
 			}
 		}

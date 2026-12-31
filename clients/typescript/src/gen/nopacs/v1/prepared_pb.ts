@@ -999,7 +999,9 @@ export enum PreparedState {
   WAITING = 1,
 
   /**
-   * Its first files were archived: the catalog has it under its id.
+   * Its first files were archived: the catalog has it under its id. The
+   * record goes with the data: the purge of a study's delete removes the
+   * study's, and the patient's when nothing is left of the patient.
    *
    * @generated from enum value: PREPARED_STATE_FILLED = 2;
    */
@@ -1119,7 +1121,8 @@ export const PreparedSourceSchema: GenEnum<PreparedSource> = /*@__PURE__*/
  * state says where it stands (PreparedState), and the events study_prepared,
  * prepared_changed, study_filled, prepared_expired and prepared_removed tell
  * a platform of each change. A record nothing arrived for is removed at its
- * expire_time.
+ * expire_time; a study given its study_instance_uid stays past it while a
+ * retrieve job (NodeService.Retrieve) made before it has not ended.
  *
  * A label chosen by a caller is written into storage keys, lists, events and
  * webhooks as it is given, so it must not hold a patient's name, identifier

@@ -185,7 +185,8 @@ nopacs node retrieve lab1 pacs --study 1.2.840.113619.2.55.3.4 \
 ```
 
 For many, write a CSV file (RFC 4180, UTF-8) whose first line is exactly the one
-below. The study label may be empty: the naming rule makes it.
+below. The study label may be empty: the naming rule makes it, unless the study
+already waits or is archived under that patient with a study label, which it keeps.
 
 ```csv
 study_instance_uid,patient_label,study_label
@@ -199,14 +200,17 @@ nopacs node retrieve lab1 pacs --labels labels.csv --reason "trial intake"
 ```
 
 The studies pulled are the file's. With `--study` or `--from-query` as well, those
-name the studies: one the file does not name gets the naming rule's labels, and a
-line for a study not among them is refused. A file holds at most 1000 studies and
-1 MiB. `--dry-run` shows the labels by line and asks neither the server nor the node.
+name the studies: one the file does not name is labeled as without a file, and a
+line for a study not among them is refused. A file holds at most 200 studies: split
+a longer one and pull each part. `--dry-run` shows the labels by line and asks
+neither the server nor the node, so it cannot say which study has a label already.
 
 - **It is all or nothing.** One wrong line refuses the whole pull: no job is made
-  and no label is kept. The message names the line and the column, never the
-  value. A study twice in the file, a study label given to two studies, and one
-  another study has are refused.
+  and no label is kept. A study twice in the file, a study label given to two
+  studies of one patient, and one another study has are refused. The message names
+  the line, never the value; what is wrong in the file itself is named by its
+  column too, and what the server refuses, such as a label another study has, by
+  the line alone.
 - **The file is yours to protect.** It ties the node's Study Instance UIDs to your
   labels. The command reads it on your machine, and the server keeps no such
   list: a UID beside its label is kept only as keyed digests, as for every
@@ -221,9 +225,10 @@ line for a study not among them is refused. A file holds at most 1000 studies an
   study: see `nopacs prepared study list lab1`. It expires as any other, or is
   removed with `nopacs prepared study remove`, which is also how to give that
   study other labels.
-- **A long wait can outlast a label.** A pull held by its window or its rate for
-  longer than the tenant's `prepared.expire` (180 days unless changed) finds the
-  label expired, and the naming rule makes the labels instead.
+- **A label lasts as long as its pull waits.** Each pull gives its labels the
+  tenant's `prepared.expire` anew (180 days unless changed). When its window, its
+  rate or another try holds it longer than that, the label stays until the job
+  ends, past the expiry shown, and is removed after it if its study did not arrive.
 
 In the interactive program the retrieve form takes the labels of one study. Over
 the API they are the field `labels` of `NodeService.Retrieve`, and a refusal names

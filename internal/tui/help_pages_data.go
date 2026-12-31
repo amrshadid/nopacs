@@ -64,7 +64,7 @@ func pagesData() map[topic]helpPage {
 				"A retrieve pulls whole studies in from a node as a job, one study per unit, at most as many at once as the node allows. Each file comes in through the receiver the node names, so routing, de-identification, quarantine and checksums apply as to any arrival.",
 				"The studies are named by the node's own Study Instance UIDs, marked in a query or typed. The server keeps them sealed until the job ends and never shows them again; the report names studies by the UID this archive gave them. A retrieve job is never retried: ask again with a new one.",
 				"The report says, for each study, how many instances the node said it holds and sent, and how many were received, archived, found already held or quarantined. A study that differs from what was expected is marked, with why; with verify instances, each instance the catalog lacks is listed by its archived UID.",
-				"One study may be given its patient and study label, which its files are archived under when the node's receiver accepts given labels. A label whose study does not arrive waits, among the prepared studies, until it expires or is removed.",
+				"One study may be given its patient and study label, which its files are archived under when the node's receiver accepts given labels. A label lasts as long as the pull waits; one whose study does not arrive stays, among the prepared studies, until it expires or is removed.",
 			},
 			keys: []keyHelp{
 				{"enter", "on the form: next field, then pulls; on the report, opens the study under the cursor"},
@@ -74,7 +74,7 @@ func pagesData() map[topic]helpPage {
 			cmds: []keyHelp{
 				cmd("nopacs node retrieve <tenant> <node> --study UID --reason TEXT", "pull studies in"),
 				cmd("nopacs node retrieve <tenant> <node> --from-query '<condition>' --verify-instances --reason TEXT", "pull the studies a query matches now"),
-				cmd("nopacs node retrieve <tenant> <node> --labels FILE --reason TEXT --dry-run", "show the labels a CSV gives its studies; without --dry-run, pull them"),
+				cmd("nopacs node retrieve <tenant> <node> --labels FILE --reason TEXT --dry-run", "show the labels a CSV gives its studies, at most 200; without --dry-run, pull them"),
 				cmd("nopacs job report <tenant> <id>", "what a retrieve found, study by study"),
 				cmd("nopacs job watch <tenant> <id>", "follow the job"),
 			},

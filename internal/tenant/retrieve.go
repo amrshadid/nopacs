@@ -47,6 +47,12 @@ func (s RetrieveStudyState) Ended() bool { return s == RetrieveDone || s == Retr
 const (
 	// MaxRetrieveStudies is the most studies one retrieve job pulls in.
 	MaxRetrieveStudies = 1000
+	// MaxRetrieveLabels is the most studies one retrieve gives their labels.
+	// They are stored in the transaction that makes the job, about 30
+	// statements each, while other changes of the tenant's prepared records
+	// and configuration wait: more could outlast a caller's patience and then
+	// be undone, each time it is tried.
+	MaxRetrieveLabels = 200
 	// MaxRetrieveMissing is the most missing instances a study's report
 	// lists; the others are counted.
 	MaxRetrieveMissing = 1000
@@ -96,8 +102,9 @@ type RetrieveQueue struct {
 	// AsReceived says the receiver archives as received when the job is
 	// made, so its studies' archived UIDs are originals.
 	AsReceived bool
-	// Labels are the labels it gives its studies, at most one for each; they
-	// are stored as prepared studies and not with the job.
+	// Labels are the labels it gives its studies, at most one for each and
+	// MaxRetrieveLabels in all; they are stored as prepared studies and not
+	// with the job.
 	Labels []RetrieveLabels
 	// Minted returns the UID the server made for the prepared study of an id,
 	// needed with Labels: a study waiting for that UID may take one of theirs
@@ -133,6 +140,9 @@ func RetrieveLabelsRefused(i int, err error) error {
 func validateRetrieveLabels(labels []RetrieveLabels, n int) error {
 	if len(labels) > n {
 		return invalid("a retrieve gives labels to at most each of its studies")
+	}
+	if len(labels) > MaxRetrieveLabels {
+		return tooManyLabels()
 	}
 	for i, l := range labels {
 		if l.Study.Source != PreparedByRetrieve || !l.Study.UIDGiven {

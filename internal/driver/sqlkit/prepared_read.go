@@ -4,7 +4,6 @@ package sqlkit
 
 import (
 	"context"
-	"slices"
 	"strconv"
 	"time"
 
@@ -125,8 +124,10 @@ func (k Sending) PreparedStudy(ctx context.Context, id string) (tenant.PreparedS
 
 // unexpired returns the waiting records of found not past their expiry at now,
 // by the clock retention trusts (tenant.RetentionClock.PreparedNow), which is
-// read only when one was found.
-func unexpired[T any](ctx context.Context, tx SendingTx, found []T, now time.Time, expires func(T) time.Time) ([]T, error) {
+// read only when one was found. One past it is returned too while a retrieve
+// keeps it: pulled is the statement that finds it so by its id
+// (pulledStudySQL).
+func unexpired[T any](ctx context.Context, tx SendingTx, found []T, now time.Time, of func(T) (id string, expires time.Time), pulled string) ([]T, error) {
 	if len(found) == 0 {
 		return nil, nil
 	}
@@ -135,7 +136,26 @@ func unexpired[T any](ctx context.Context, tx SendingTx, found []T, now time.Tim
 		return nil, err
 	}
 	at, _ := clock.PreparedNow(now)
-	return slices.DeleteFunc(found, func(r T) bool { return !expires(r).After(at) }), nil
+	var out []T
+	for _, r := range found {
+		id, expires := of(r)
+		waits := expires.After(at)
+		if !waits {
+			if waits, err = exists(ctx, tx, pulled, id); err != nil {
+				return nil, err
+			}
+		}
+		if waits {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// unexpiredStudies is unexpired of studies.
+func (k Sending) unexpiredStudies(ctx context.Context, tx SendingTx, found []tenant.PreparedStudy, now time.Time) ([]tenant.PreparedStudy, error) {
+	return unexpired(ctx, tx, found, now, func(s tenant.PreparedStudy) (string, time.Time) { return s.ID, s.Expires },
+		`SELECT 1 FROM prepared_studies AS s WHERE s.id = ? AND s.state = 'waiting' AND `+pulledStudySQL("s", k.D.NotEnded))
 }
 
 // WaitingPreparedStudies implements tenant.Prepared: one search of each
@@ -162,7 +182,7 @@ func (k Sending) WaitingPreparedStudies(ctx context.Context, joinKey string, now
 				out = append(out, s)
 			}
 		}
-		out, err = unexpired(ctx, tx, out, now, func(s tenant.PreparedStudy) time.Time { return s.Expires })
+		out, err = k.unexpiredStudies(ctx, tx, out, now)
 		return err
 	})
 	return out, err
@@ -182,7 +202,8 @@ func (k Sending) WaitingPreparedPatient(ctx context.Context, patientLabel string
 		if got, err = preparedPatients(ctx, tx, `state = 'waiting' AND folded = ?`, label.Fold(patientLabel)); err != nil {
 			return err
 		}
-		got, err = unexpired(ctx, tx, got, now, func(p tenant.PreparedPatient) time.Time { return p.Expires })
+		got, err = unexpired(ctx, tx, got, now, func(p tenant.PreparedPatient) (string, time.Time) { return p.ID, p.Expires },
+			`SELECT 1 FROM prepared_studies AS s WHERE s.patient_id = ? AND s.state = 'waiting' AND `+pulledStudySQL("s", k.D.NotEnded)+` LIMIT 1`)
 		return err
 	})
 	if err != nil || len(got) == 0 {
@@ -209,7 +230,7 @@ func (k Sending) WaitingPreparedStudyOf(ctx context.Context, patientLabel, study
 			label.Fold(patientLabel), label.Fold(studyLabel)); err != nil {
 			return err
 		}
-		got, err = unexpired(ctx, tx, got, now, func(s tenant.PreparedStudy) time.Time { return s.Expires })
+		got, err = k.unexpiredStudies(ctx, tx, got, now)
 		return err
 	})
 	if err != nil || len(got) == 0 {

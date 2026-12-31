@@ -1641,7 +1641,7 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers or writes 
 | `--dry-run` | bool |  | show how many studies would be pulled and the labels each line gives; nothing is sent and the node is not asked |
 | `--from-query` | string |  | a STUDY-level condition, as "node query" takes; the studies it matches now |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
-| `--labels` | string |  | a CSV of the labels each study is archived under, its first line study_instance_uid,patient_label,study_label; without --study or --from-query the studies are the file's |
+| `--labels` | string |  | a CSV of the labels each study is archived under, its first line study_instance_uid,patient_label,study_label; at most 200 studies; without --study or --from-query the studies are the file's |
 | `--patient-label` | string |  | archive the one study of --study under this patient label instead of the naming rule's; never a name, an id or a date of the patient |
 | `--reason` | string |  | why, in your own words, kept with the job (required) |
 | `--study` | stringSlice |  | a Study Instance UID as the node holds it; repeat, or separate by commas |

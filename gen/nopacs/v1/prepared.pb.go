@@ -38,7 +38,9 @@ const (
 	PreparedState_PREPARED_STATE_UNSPECIFIED PreparedState = 0
 	// No file has been archived for it yet.
 	PreparedState_PREPARED_STATE_WAITING PreparedState = 1
-	// Its first files were archived: the catalog has it under its id.
+	// Its first files were archived: the catalog has it under its id. The
+	// record goes with the data: the purge of a study's delete removes the
+	// study's, and the patient's when nothing is left of the patient.
 	PreparedState_PREPARED_STATE_FILLED PreparedState = 2
 	// It can no longer be filled (PreparedCause). It is kept until its
 	// expire_time, so a caller can read why.

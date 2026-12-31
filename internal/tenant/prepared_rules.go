@@ -379,3 +379,25 @@ func PreparedNotFound(level string) error {
 func PreparedIDTaken() error {
 	return fault.New(fault.Conflict, "the tenant already has a patient or a study with that id")
 }
+
+// PreparedHoldsLabel is the Conflict of a relabel, at the level given, to a
+// label a waiting record holds: taken, it would leave the files the record
+// waits for to the naming rule. It names no label.
+func PreparedHoldsLabel(level string) error {
+	const patient = "a prepared patient, or a study prepared under one, has this label and waits for its files"
+	const study = "a study prepared under this patient has this label and waits for its files"
+	what, records := study, "the prepared study"
+	if level == "patient" {
+		what, records = patient, "what is prepared under it"
+	}
+	return fault.Wrap(fault.Conflict, &LabelConflict{Label: level, Fault: FaultHeldByPrepared},
+		what+": change the label of "+records+" or remove it (nopacs prepared), or choose another label")
+}
+
+// PreparedHoldsMoved is PreparedHoldsLabel for a move: a study that waits
+// under the patient it files studies under has the label of one of them.
+func PreparedHoldsMoved() error {
+	return fault.Wrap(fault.Conflict, &LabelConflict{Label: "study", Fault: FaultHeldByPrepared},
+		"a study prepared under the patient to move to has the label of a study that moves, and waits for its files: "+
+			"change the label of the prepared study or remove it (nopacs prepared study), or relabel the study that moves first")
+}

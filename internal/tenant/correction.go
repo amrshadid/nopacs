@@ -145,7 +145,10 @@ type Corrections interface {
 	// delete's token that does not match the preview made in this
 	// transaction, or is more than MaxConfirmAge old, is a precondition
 	// failure, as is a correction while a switch of the storage of a series
-	// it touches runs (Switching).
+	// it touches runs (Switching). A relabel or a move to a label that a
+	// prepared record waiting for its files holds, whatever the case of its
+	// letters, is a Conflict (PreparedHoldsLabel, PreparedHoldsMoved): the
+	// files it waits for would lose the labels they were promised.
 	PrepareCorrection(ctx context.Context, p CorrectionPrepare, audit master.AuditEntry, guard Guard) (Correction, bool, error)
 	// CorrectionSeries returns the series the correction touches, by the
 	// labels they had when it was made, in order of storage then Series
@@ -153,7 +156,8 @@ type Corrections interface {
 	CorrectionSeries(ctx context.Context, id string) ([]CorrectionSeries, error)
 	// CommitCorrection publishes a prepared correction (the publishing
 	// transaction above), fixing its CommitTime and PurgeAfter from
-	// c.Now and c.Grace.
+	// c.Now and c.Grace. A label a prepared record came to hold since is
+	// refused as PrepareCorrection refuses it, the correction left prepared.
 	CommitCorrection(ctx context.Context, c CorrectionCommit) (Correction, error)
 	// AbandonCorrection ends a prepared correction as abandoned, with why
 	// (a phrase of at most MaxStateReasonLength bytes); what names a
@@ -260,7 +264,10 @@ type Corrections interface {
 	// rows dropped (each instance's revision kept), a superseded revision
 	// marked purged; for an instance delete, the series given the SHA-256 of
 	// the manifest written without the instance, when its manifest is still
-	// the one the purge read (ManifestBefore).
+	// the one the purge read (ManifestBefore). With the rows of a study or a
+	// patient go the records of the prepared studies they filled, and that of
+	// their patient unless a study of it is archived, can be brought back by
+	// an undo or waits under it, or files are arriving for it.
 	FinishPurge(ctx context.Context, f PurgeFinish) (Correction, error)
 	// RecordCopied sets how many objects a prepared relabel has copied.
 	RecordCopied(ctx context.Context, id string, copied int64) error

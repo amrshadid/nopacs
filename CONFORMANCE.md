@@ -819,6 +819,41 @@ ever. An SCU that needs to know asks for Storage Commitment, which never
 commits such an instance: it is reported failed with 0112 once
 `commitment.timeout` passes. Checked with dcmtk's storescu and pynetdicom.
 
+###### Studies prepared before their files
+
+A platform may prepare a study through nopacs' own API before any file of it
+exists: a patient label, a study label and a Study Instance UID. Until a file
+of it is archived, no DICOM service shows it: C-FIND, C-MOVE, C-GET, QIDO-RS
+and WADO-RS answer as for a study the archive does not hold, the counts they
+answer do not include it, and it makes no worklist step.
+
+The UID is the platform's own, or one the server makes: `2.25.` and a
+UUID-derived number (PS3.5 9.1 and B.2), from a keyed hash of the record's
+id. The made UID is answered to the request that prepares the study, and to
+that request sent again as a repeat of itself; no list or record shows it.
+Files are matched to the study by their Study Instance UID alone, at a
+receiver that de-identifies as at one that does not.
+
+At a receiver told to accept prepared labels, the files are archived under
+them; at one that is not, they are answered as any file and then held in
+quarantine. At a receiver that de-identifies:
+
+- the Study Instance UID, given or made by the server, is remapped as every
+  UID is (`2.25.` UIDs), unless the profile retains UIDs: a query answers the
+  remapped UID, not the prepared one;
+- Patient ID (0010,0020) of the file is the patient label where the profile
+  left it empty, removed it or wrote a dummy (a label past 64 characters in a
+  short form of 64, PS3.5 6.2); a value a rule of the profile chose stays;
+- the study label is written into an attribute only where a text of the
+  profile's own rules names it;
+- a file whose identity is not that of the patient's first files, or in which
+  a value the profile removed is found in a prepared label, is held in
+  quarantine.
+
+A receiver that archives as received keeps the file, Study Instance UID and
+Patient ID as sent. At either, C-FIND and QIDO-RS answer the patient label as
+Patient ID.
+
 ###### Results joined to their archived study
 
 A receiver that de-identifies may join an application's result (a
@@ -905,7 +940,8 @@ Root models (both when neither is named), for the callers it lists.
 Matching is hierarchical (PS3.4 C.4.1.3.1.1), and relational (C.4.1.3.2.2) for
 a requestor that proposes it by Extended Negotiation. A relational query may
 hold keys of any level of its model and needs no unique key of the levels
-above. A key of a level above is matched and answered from that level's
+above. A study prepared before its files is not matched until one is
+archived. A key of a level above is matched and answered from that level's
 values; a key of a level below selects the rows with one series, and one
 image of that series, that holds for all of them, and is answered with no
 value.
@@ -1101,7 +1137,9 @@ instances.
 Off until the receiver's worklist block turns it on (PS3.4 Annex K). Steps
 are given through the API by a platform, kept sealed, and answered only to
 the callers the block lists, and of those only the steps of the scheduled
-stations each caller's rule names.
+stations each caller's rule names. A study prepared before its files
+([Storage](#studies-prepared-before-their-files)) is not a step and is not
+answered here.
 
 | Keys matched | How |
 |---|---|
@@ -1446,7 +1484,9 @@ A request whose labels cannot be read is answered 400; one with a masked key,
 another study is in the way of, 409. Each of these is a JSON message in place of
 the Store Instances Response Module, and no instance of the request is stored.
 An answer to a request whose labels were taken has the header `Nopacs-Labels`
-with the value `accepted`.
+with the value `accepted`. The labels are kept as a prepared study
+([Storage](#studies-prepared-before-their-files)), which no search or
+retrieve answers until a file of it is archived.
 
 A key that holds the uploader role (a key that can only upload) is answered
 without Retrieve URL (0008,1190), in the answer and in each Referenced SOP

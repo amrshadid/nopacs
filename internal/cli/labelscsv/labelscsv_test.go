@@ -42,7 +42,7 @@ func TestRead(t *testing.T) {
 func TestReadRefusals(t *testing.T) {
 	row := func(i int) string { return fmt.Sprintf("1.2.%d,Quince-01,\n", i) }
 	var many strings.Builder
-	for i := range tenant.MaxRetrieveStudies + 1 {
+	for i := range tenant.MaxRetrieveLabels + 1 {
 		many.WriteString(row(i))
 	}
 	for _, tt := range []struct{ what, text, want string }{
@@ -59,7 +59,7 @@ func TestReadRefusals(t *testing.T) {
 		{"a study twice", header + row(3) + row(4) + row(3), "line 4, column study_instance_uid: names the study of labels.csv line 2 again"},
 		{"a study label twice", header + "1.2.3,Quince-01,Mango-1\n1.2.4,quince-01,mango-1\n", "line 3, column study_label: is the label labels.csv line 2 gives another study"},
 		{"not UTF-8", header + "1.2.3,Qu\xefnce,\n", "is not UTF-8"},
-		{"too many", header + many.String(), "holds more than 1000 studies"},
+		{"too many", header + many.String(), "holds more than 200 studies, the most one retrieve gives labels: split the file"},
 		{"too large", header + strings.Repeat("\n", 1<<20), "is larger than 1 MiB"},
 	} {
 		_, err := labelscsv.Read(strings.NewReader(tt.text), "labels.csv")

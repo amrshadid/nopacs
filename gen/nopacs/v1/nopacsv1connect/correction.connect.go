@@ -308,7 +308,9 @@ type CorrectionServiceClient interface {
 	// holds no such patient, study or series; a tenant that does not exist,
 	// for a caller who may list every tenant), conflict (the new label is
 	// held at that level, or differs from one held there only in the case of
-	// its letters), precondition (the target is deleted, or a correction on
+	// its letters; or a prepared patient or study waiting for its files has
+	// it: change that one's label or remove it, by PreparedService, or choose
+	// another), precondition (the target is deleted, or a correction on
 	// it is prepared or not yet purged and conflicts with this one; a
 	// reception of it is in progress; a rebuild of the tenant is running;
 	// the tenant is moved or fenced, with the reason TENANT_MOVED or
@@ -425,7 +427,8 @@ type CorrectionServiceClient interface {
 	// found (the tenant holds no such patient, study or destination; a
 	// tenant that does not exist, for a caller who may list every tenant),
 	// conflict (the destination holds a study of the same label, compared
-	// case folded: relabel one first), precondition (the confirm token is
+	// case folded, or one prepared under it waits by that label: relabel one
+	// first), precondition (the confirm token is
 	// not this server's preview of the same move, what it moves changed
 	// since, or it is more than an hour old; the study is its patient's
 	// last, which is a merge; a hold covers the study or the destination,
@@ -451,7 +454,8 @@ type CorrectionServiceClient interface {
 	// label and the destination in details.
 	// Errors: those of Move, but for a study: invalid (also a destination
 	// that is the patient itself), conflict (the destination holds a study
-	// of the label of one of the patient's), precondition (a hold covers the
+	// of the label of one of the patient's, or one prepared under it waits by
+	// that label), precondition (a hold covers the
 	// patient or the destination; a correction on either is prepared or not
 	// yet purged; a reception of the patient is in progress).
 	Merge(context.Context, *v1.MergeRequest) (*v1.MergeResponse, error)
@@ -723,7 +727,9 @@ type CorrectionServiceHandler interface {
 	// holds no such patient, study or series; a tenant that does not exist,
 	// for a caller who may list every tenant), conflict (the new label is
 	// held at that level, or differs from one held there only in the case of
-	// its letters), precondition (the target is deleted, or a correction on
+	// its letters; or a prepared patient or study waiting for its files has
+	// it: change that one's label or remove it, by PreparedService, or choose
+	// another), precondition (the target is deleted, or a correction on
 	// it is prepared or not yet purged and conflicts with this one; a
 	// reception of it is in progress; a rebuild of the tenant is running;
 	// the tenant is moved or fenced, with the reason TENANT_MOVED or
@@ -840,7 +846,8 @@ type CorrectionServiceHandler interface {
 	// found (the tenant holds no such patient, study or destination; a
 	// tenant that does not exist, for a caller who may list every tenant),
 	// conflict (the destination holds a study of the same label, compared
-	// case folded: relabel one first), precondition (the confirm token is
+	// case folded, or one prepared under it waits by that label: relabel one
+	// first), precondition (the confirm token is
 	// not this server's preview of the same move, what it moves changed
 	// since, or it is more than an hour old; the study is its patient's
 	// last, which is a merge; a hold covers the study or the destination,
@@ -866,7 +873,8 @@ type CorrectionServiceHandler interface {
 	// label and the destination in details.
 	// Errors: those of Move, but for a study: invalid (also a destination
 	// that is the patient itself), conflict (the destination holds a study
-	// of the label of one of the patient's), precondition (a hold covers the
+	// of the label of one of the patient's, or one prepared under it waits by
+	// that label), precondition (a hold covers the
 	// patient or the destination; a correction on either is prepared or not
 	// yet purged; a reception of the patient is in progress).
 	Merge(context.Context, *v1.MergeRequest) (*v1.MergeResponse, error)

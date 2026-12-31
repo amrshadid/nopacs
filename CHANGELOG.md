@@ -77,7 +77,8 @@ All notable changes to nopacs are written here. The form is
   the program's form takes one study's; the API takes `labels` in
   `RetrieveRequest` and answers how many studies are `labeled`. The labels are
   kept as prepared studies in the step that makes the job, or none is and there
-  is no job; a refusal names the line, never its values. No list of the node's
+  is no job; a refusal names the line, never its values. One pull gives labels to
+  at most 200 studies, and they last as long as it waits. No list of the node's
   Study Instance UIDs beside labels is kept. The node's receiver must accept
   given labels.
 - A node can have pull windows, the days and hours studies may be pulled from

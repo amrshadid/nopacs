@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
+	corr "github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -201,8 +202,7 @@ func (k Sending) preparedStudyFacts(ctx context.Context, tx SendingTx, s tenant.
 	}
 	fp, fs := label.Fold(s.PatientLabel), label.Fold(s.Label)
 	if fs != "" {
-		if _, err := tx.QueryRow(ctx, `SELECT label FROM prepared_studies WHERE patient_folded = ? AND folded = ? AND state = 'waiting' AND folded <> ''`,
-			[]any{fp, fs}, &f.PreparedStudy); err != nil {
+		if f.PreparedStudy, err = waitingStudyLabel(ctx, tx, s.PatientLabel, s.Label, ""); err != nil {
 			return "", f, err
 		}
 		if f.LabelsArriving, err = exists(ctx, tx, ArrivingLabelsSQL, fp, fs); err != nil {
@@ -273,11 +273,17 @@ func (k Sending) preparedUIDFacts(ctx context.Context, tx SendingTx, f *tenant.P
 	if f.UIDArriving, err = k.uidArriving(ctx, tx, uid); err != nil {
 		return err
 	}
-	for _, u := range []string{remapped, asReceived} {
-		if f.Hold.Correction == "" {
-			if f.Hold, err = correctionHold(ctx, tx, p, u, "", nil); err != nil {
-				return err
-			}
+	if f.Hold, err = correctionHold(ctx, tx, p, remapped, "", nil); err != nil {
+		return err
+	}
+	if f.Hold.Correction == "" {
+		// The labels were looked for above; the UID's other form is left.
+		hidden, err := tx.QueryRow(ctx, `SELECT correction_id FROM hidden_studies WHERE study_uid = ? LIMIT 1`, []any{asReceived}, &f.Hold.Correction)
+		if err != nil {
+			return err
+		}
+		if hidden {
+			f.Hold.Level = corr.LevelStudy
 		}
 	}
 	found, err := tx.QueryRow(ctx, deletedTargetSQL+`d.kind = 'study' AND d.value IN (?, ?) ORDER BY d.correction_id LIMIT 1`,
@@ -293,23 +299,22 @@ func (k Sending) preparedUIDFacts(ctx context.Context, tx SendingTx, f *tenant.P
 }
 
 // preparedIDFree refuses an id the tenant holds already, prepared, in the
-// catalog, or hidden by a delete that can be undone: a stable id names one row for good. An empty id is not looked for.
-func preparedIDFree(ctx context.Context, tx SendingTx, ids ...string) error {
-	for _, id := range ids {
-		for _, q := range []string{`SELECT 1 FROM prepared_patients WHERE id = ?`, `SELECT 1 FROM prepared_studies WHERE id = ?`,
-			`SELECT 1 FROM patients WHERE ref = ?`, `SELECT 1 FROM studies WHERE ref = ?`,
-			`SELECT 1 FROM hidden_patients WHERE ref = ? LIMIT 1`, `SELECT 1 FROM hidden_studies WHERE ref = ? LIMIT 1`} {
-			if id == "" {
-				continue
-			}
-			taken, err := exists(ctx, tx, q, id)
-			if err != nil {
-				return err
-			}
-			if taken {
-				return tenant.PreparedIDTaken()
-			}
-		}
+// catalog, or hidden by a delete that can be undone: a stable id names one row
+// for good. An empty other is not looked for. It is one statement, since each
+// label of a retrieve asks it.
+func preparedIDFree(ctx context.Context, tx SendingTx, id, other string) error {
+	if other == "" {
+		other = id
+	}
+	taken, err := exists(ctx, tx, `SELECT 1 FROM prepared_patients WHERE id IN (?, ?) UNION ALL SELECT 1 FROM prepared_studies WHERE id IN (?, ?)
+		UNION ALL SELECT 1 FROM patients WHERE ref IN (?, ?) UNION ALL SELECT 1 FROM studies WHERE ref IN (?, ?)
+		UNION ALL SELECT 1 FROM hidden_patients WHERE ref IN (?, ?) UNION ALL SELECT 1 FROM hidden_studies WHERE ref IN (?, ?) LIMIT 1`,
+		id, other, id, other, id, other, id, other, id, other, id, other)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return tenant.PreparedIDTaken()
 	}
 	return nil
 }
