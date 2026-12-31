@@ -7,12 +7,10 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"strings"
-	"unicode"
+	"slices"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/naming"
-	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -49,6 +47,45 @@ type givenLabels struct {
 // byRecord says the files are the patient's by the identity its record keeps
 // or takes from them, and not by the label the naming rule makes.
 func (g givenLabels) byRecord() bool { return g.patient && (g.first || g.identity != "") }
+
+// made returns the labels of path the naming rule made, the others empty.
+func (g givenLabels) made(path label.Path) label.Path {
+	if g.patient {
+		path.Patient = ""
+	}
+	if g.study {
+		path.Study = ""
+	}
+	return path
+}
+
+// givenRecords is what tells whether a person gave the labels of an archived
+// study; tenant.Pipeline is one.
+type givenRecords interface {
+	catalogStudies
+	PreparedStudy(ctx context.Context, id string) (tenant.PreparedStudy, error)
+	PreparedPatientIdentity(ctx context.Context, id string) (string, bool, error)
+}
+
+// GivenLabelsAt reports which labels of the archived study at path a person
+// gave, for a job over its files (TightenOptions.GivenPatient): none for a
+// study the catalog no longer holds.
+func GivenLabelsAt(ctx context.Context, reads givenRecords, path label.Path) (patient, study bool, err error) {
+	se, err := reads.CatalogStudy(ctx, path.Patient, path.Study)
+	if err != nil {
+		if fault.KindOf(err) == fault.NotFound {
+			err = nil
+		}
+		return false, false, err
+	}
+	rec, err := reads.PreparedStudy(ctx, se.ID)
+	if err != nil && fault.KindOf(err) != fault.NotFound {
+		return false, false, err
+	}
+	study = err == nil && rec.Label != ""
+	_, patient, err = reads.PreparedPatientIdentity(ctx, se.PatientID)
+	return patient, study, err
+}
 
 // givenLabelsOf reads what the prepared records say of the labels at path, for
 // the files of reception r. It asks nothing for files archived as received.
@@ -97,6 +134,22 @@ func (p *Pipeline) givenLabelsOf(ctx context.Context, r tenant.Reception, path l
 		g.patientID, g.first = patientID, !known
 	}
 	return g, nil
+}
+
+// deidentifiedPatient reports whether files archived as received would go
+// under a prepared patient whose files were de-identified
+// (tenant.JudgeAsReceivedPatient): looked for before anything is put on the
+// storage, where the commit, which decides, would come after.
+func (p *Pipeline) deidentifiedPatient(ctx context.Context, c seriesCatalog, prep tenant.PreparedIDs, files []written) (bool, error) {
+	id := c.patientID
+	if id == "" {
+		id = prep.Patient
+	}
+	if id == "" || !slices.ContainsFunc(files, func(wr written) bool { return !wr.f.Deidentified }) {
+		return false, nil
+	}
+	kept, _, err := p.store.PreparedPatientIdentity(ctx, id)
+	return tenant.JudgeAsReceivedPatient(kept) != nil, err
 }
 
 // identityDigest is the digest a prepared patient's record keeps of a patient
@@ -217,72 +270,4 @@ func (p *Pipeline) givenPatientTaken(ctx context.Context, g givenLabels, id tena
 	}
 	now, _, err := p.store.PreparedPatientIdentity(ctx, g.patientID)
 	return err == nil && now != "" && now != id.Patient, err
-}
-
-// givenResidual is labelResidual for the labels a person gave, whatever the
-// receiver's rule: the search labelsHold does, and one for what a person does
-// to a value when writing it into a label. A name, an identifier or a date is
-// found without its separators and theirs ("19700131" in "1970-01-31"), and a
-// label that stands as a word in a removed name or identifier is found too
-// ("0042" of "HOSP-0042"). A UID is looked for as it is.
-func givenResidual(g givenLabels, path label.Path, needles engine.Needles) (level, kind string) {
-	var given label.Path
-	if g.patient {
-		given.Patient = path.Patient
-	}
-	if g.study {
-		given.Study = path.Study
-	}
-	if given == (label.Path{}) {
-		return "", ""
-	}
-	if level, kind = labelsHold(given, needles); level != "" {
-		return level, kind
-	}
-	for _, l := range []struct{ level, label string }{{"patient", given.Patient}, {"study", given.Study}} {
-		if l.label == "" {
-			continue
-		}
-		bare, low := squeezed(l.label), strings.ToLower(l.label)
-		for _, n := range needles {
-			if n.Kind == engine.NeedleList || n.Kind == engine.NeedleUID {
-				continue
-			}
-			if v := squeezed(n.Value); len(v) >= minLabelNeedle && strings.Contains(bare, v) {
-				return l.level, residualKindOf(n.Kind)
-			}
-			if n.Kind != engine.NeedleDate && len(low) >= minLabelNeedle && standsIn(strings.ToLower(n.Value), low) {
-				return l.level, residualKindOf(n.Kind)
-			}
-		}
-	}
-	return "", ""
-}
-
-// squeezed returns the letters and digits of v, in lower case.
-func squeezed(v string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return unicode.ToLower(r)
-		}
-		return -1
-	}, v)
-}
-
-// standsIn reports whether word is in v with neither a letter nor a digit
-// beside it.
-func standsIn(v, word string) bool {
-	part := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
-	for from := 0; ; {
-		i := strings.Index(v[from:], word)
-		if i < 0 {
-			return false
-		}
-		at := from + i
-		before, after := []rune(v[:at]), []rune(v[at+len(word):])
-		if (len(before) == 0 || !part(before[len(before)-1])) && (len(after) == 0 || !part(after[0])) {
-			return true
-		}
-		from = at + 1
-	}
 }

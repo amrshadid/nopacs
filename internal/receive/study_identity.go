@@ -158,10 +158,20 @@ func (p *Pipeline) studyIdentity(ctx context.Context, r tenant.Reception, rcv te
 // keep the label they had (tenant.RelabelPointers, which follows only
 // patient relabels for a patient's labels).
 func (p *Pipeline) patientOf(ctx context.Context, own string, path label.Path) (bool, error) {
+	return isPatientOf(ctx, p.store, own, path)
+}
+
+// relabels follows a label a committed relabel renamed.
+type relabels interface {
+	RelabeledTo(ctx context.Context, p label.Path) (tenant.Relabeled, bool, error)
+}
+
+// isPatientOf is patientOf over what it reads.
+func isPatientOf(ctx context.Context, s relabels, own string, path label.Path) (bool, error) {
 	if own == path.Patient {
 		return true, nil
 	}
-	moved, ok, err := p.store.RelabeledTo(ctx, label.Path{Patient: own})
+	moved, ok, err := s.RelabeledTo(ctx, label.Path{Patient: own})
 	if err != nil {
 		return false, err
 	}

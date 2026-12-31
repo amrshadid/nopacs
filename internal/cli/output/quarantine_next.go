@@ -101,6 +101,8 @@ func (n nextSteps) words() (string, bool) {
 		switch n.detail("fault") {
 		case "patient_relabeled":
 			return "The patient of the prepared study this file is of was given another label, or merged into another patient, while the file was being archived. Release it (" + n.release() + "): it is then archived under the patient's label of now. If the file should not be archived, reject it (" + n.reject() + ").", true
+		case "patient_deidentified":
+			return "The patient this file would be archived under was prepared, and the patient's files were de-identified, while the receiver " + n.receiver + " archives as received: beside them the file would show the name and dates the others no longer carry. Release it through a receiver that de-identifies (" + n.release() + " --receiver NAME), or prepare its study under another patient. " + n.afterMend(), true
 		case "two_prepared_studies":
 			return "Two prepared studies match this file's Study Instance UID, one as received and one as a de-identifying receiver archives it, so neither is chosen. Remove the one that is wrong. " + n.afterMend(), true
 		case "held_by_prepared_study":
@@ -239,7 +241,9 @@ func (n nextSteps) deidFailed() (string, bool) {
 	case "no_pixel_template":
 		return head + "A pixel rule fills by the tenant's template for the device and size, and none fits" + n.deviceText() + ". Add one with " + n.templateCommand() + ". " + n.afterMend(), true
 	case "patient_mismatch":
-		return head + "Its patient label differs from the one its study is filed under, because one file of the study carries another Patient ID or Issuer of Patient ID; or its study was prepared under a patient whose files are of another person, compared by Patient ID and issuer. Have the sender send it again with the issuer the study's files carry; a release holds it again unless it now agrees. " + n.afterMend(), true
+		return head + "Its patient label differs from the one its study is filed under, because one file of the study carries another Patient ID or Issuer of Patient ID; or its study was prepared under a patient whose files are of another person, compared by Patient ID and issuer, and by the receiver's namespace when the file names no issuer. Have the sender send it again with the issuer the study's files carry; a release holds it again unless it now agrees. " +
+			"Two causes are not the sender's. The same person's files that came through a receiver of another namespace count as another person's: send it through a receiver of the namespace the first files came through. " +
+			"And a study prepared under a patient merged into another since is compared with the patient it was merged into: if it is still of the person of its own files, remove the prepared study, prepare it again under a patient of its own, and release the file; the two can be merged once it is archived. " + n.afterMend(), true
 	case "pixels_unsupported", "pixels_undecodable", "frames_mismatch", "unreadable", "unwritable":
 		return head + "The file itself cannot be read or its pixels cannot be worked on (" + cause + "), and a release reads the same bytes again. Have the sender send a corrected file, or change the profile (" +
 			"`nopacs profile create " + n.tenant + " NAME ...`, then release with `--profile NAME@VERSION`). To discard it, reject it (" + n.reject() + ").", true

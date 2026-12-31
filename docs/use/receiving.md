@@ -485,7 +485,27 @@ is archived under the study's patient when its Patient ID matches. Every other
 mismatch (another Patient ID, or another issuer) is held, `deid_failed`, cause
 `patient_mismatch`, so one patient never holds dates moved by two offsets; a
 release holds it again unless it now agrees. Under a patient prepared before its
-files arrived, the Patient ID and issuer must both be those of its first files. A file the catalog refuses for good,
+files arrived, the Patient ID and issuer must both be those of its first files
+(for files with no issuer, the receiver's namespace too).
+
+**Labels given in advance name no patient.** A receiver takes the labels a study
+was prepared with only when its `accept_given_labels` is on. Whoever types them
+must not use the patient's name, numbers or dates. At a receiver that
+de-identifies, the labels are searched for the patient's names, identifiers,
+birth date and study dates that the profile removes from the file, in the ways
+people write them (`obrien-1` for O'BRIEN, `wu-li` for LI^WU, `31-01-1970`,
+the number `0042` of `HOSP-0042`), and a file whose label holds one is held as
+`residual_value`. The search finds only what the file itself carries: not a
+nickname, initials, a married or misspelled name, a relative, or a number from
+another system. A station's name, a Study ID or a physician's name in a label
+does not hold the file.
+
+Files archived as received are not put under a prepared patient whose files were
+de-identified, which would show the name again beside them: they are held as
+`label_conflict`, `patient_deidentified`. Release them through a receiver that
+de-identifies, or prepare their study under another patient.
+
+A file the catalog refuses for good,
 or whose row the database refused, is held as `record_refused`
 ([Who a patient is](../concepts/deidentification.md#who-a-patient-is)).
 

@@ -17,10 +17,8 @@ import (
 	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/tag"
 
-	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/record"
-	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -469,37 +467,6 @@ func TestAGivenLabelThatNamesThePatientIsHeld(t *testing.T) {
 	}
 }
 
-// TestGivenLabelsAreSearched guards what is found in a label a person gave and
-// what is not: the levels given are searched, and no other; a value is found in
-// any case and without its separators, and a label that is a word of a removed
-// identifier is found; a UID, a short value and a piece of a word are not.
-func TestGivenLabelsAreSearched(t *testing.T) {
-	both := givenLabels{patient: true, study: true}
-	needle := func(k engine.NeedleKind, v string) engine.Needles { return engine.Needles{{Kind: k, Value: v}} }
-	for _, c := range []struct {
-		what   string
-		given  givenLabels
-		path   label.Path
-		needle engine.Needles
-		level  string
-	}{
-		{"a family name", both, label.Path{Patient: "smith-01", Study: "v1"}, needle(engine.NeedleName, "SMITH^JOHN"), "patient"},
-		{"a whole name run together", both, label.Path{Patient: "smithjohn", Study: "v1"}, needle(engine.NeedleName, "SMITH^JOHN"), "patient"},
-		{"a birth date with separators", both, label.Path{Patient: "s-1970-01-31", Study: "v1"}, needle(engine.NeedleDate, "19700131"), "patient"},
-		{"an identifier without its separators", both, label.Path{Patient: "c", Study: "x99887766"}, needle(engine.NeedleText, "99-88-77 66"), "study"},
-		{"a word of an identifier", both, label.Path{Patient: "0042", Study: "v1"}, needle(engine.NeedleText, "HOSP-0042"), "patient"},
-		{"a piece of a word", both, label.Path{Patient: "0042", Study: "v1"}, needle(engine.NeedleText, "HOSP100427"), ""},
-		{"a short value", both, label.Path{Patient: "s-m1", Study: "v1"}, needle(engine.NeedleText, "M-1"), ""},
-		{"a UID by its digits alone", both, label.Path{Patient: "s-22510", Study: "v1"}, needle(engine.NeedleUID, "2.25.10"), ""},
-		{"a study label the rule made", givenLabels{patient: true}, label.Path{Patient: "c", Study: "smith-01"}, needle(engine.NeedleName, "SMITH^JOHN"), ""},
-		{"labels the rule made", givenLabels{}, label.Path{Patient: "smith-01", Study: "smith-01"}, needle(engine.NeedleName, "SMITH^JOHN"), ""},
-	} {
-		if level, kind := labelResidual(tenant.Receiver{}, c.path, c.given, c.needle); level != c.level || (kind == "") != (c.level == "") {
-			t.Errorf("%s: found at %q (%s), want %q", c.what, level, kind, c.level)
-		}
-	}
-}
-
 // TestAFileThatNamesNoPatientIsHeldUnderAGivenLabel guards a file with no
 // Patient ID: it cannot be compared with anyone, so it neither makes a prepared
 // patient nor joins one.
@@ -513,5 +480,92 @@ func TestAFileThatNamesNoPatientIsHeldUnderAGivenLabel(t *testing.T) {
 	e.otherPersonHeld(1)
 	if got := e.patientDigest(s.PatientID); got != "" {
 		t.Errorf("the patient has the identity %q", got)
+	}
+}
+
+// receiveAs has the receiver archive as received, or de-identify again, still
+// accepting given labels.
+func (e *env) receiveAs(deidentify bool) {
+	e.t.Helper()
+	rcv := tenant.Receiver{Name: "dimse", AcceptGivenLabels: true}
+	if deidentify {
+		rcv.Profile = testProfile
+	} else {
+		rcv.Naming = preparedNaming
+	}
+	if _, err := e.store.UpdateReceiver(e.ctx, rcv, []tenant.ReceiverField{tenant.FieldNaming, tenant.FieldDeidentification, tenant.FieldAcceptGivenLabels},
+		t0, e.audit(), nil); err != nil {
+		e.t.Fatal(err)
+	}
+	e.clock.Advance(2 * time.Second)
+}
+
+// TestADeidentifiedPatientTakesNoFileAsReceived guards a prepared patient whose
+// first files were de-identified against files archived as they came, which
+// would put the name and the dates back beside them: another study prepared
+// under the patient, and one the naming rule gives the patient's label, are
+// held with a fault of their own before anything is put on the storage. Files
+// of a patient with no identity are archived as received as before.
+func TestADeidentifiedPatientTakesNoFileAsReceived(t *testing.T) {
+	var puts atomic.Int32
+	e := newGivenEnv(t, envOptions{hook: func(p string) {
+		if p == "archive.before-put" {
+			puts.Add(1)
+		}
+	}})
+	s := e.prepare("Pat-4MR1", "visit-1", "2.25.10")
+	e.prepare("Pat-4MR1", "visit-2", "2.25.20")
+	e.prepare("cohort-9", "visit-1", "2.25.40")
+	e.sendBytes(identifiedAs(t, "2.25.10", "2.25.11", "2.25.111", "PID-1", ""), Received)
+	e.settle(1)
+	e.archivedAt("Pat-4MR1", "visit-1", remapped("2.25.10"), s.PatientID, s.ID)
+	digest := e.patientDigest(s.PatientID)
+	e.receiveAs(false)
+	for i, study := range []string{"2.25.20", "2.25.30"} {
+		e.sendBytes(withUIDs(t, study, study+"1", study+"2", "20250101"), Received)
+		e.settle(i + 2)
+	}
+	held := e.held()
+	if len(held) != 2 {
+		t.Fatalf("held %+v, want the prepared study's file and the rule's", held)
+	}
+	for _, q := range held {
+		if q.Reason != tenant.QuarantineLabelConflict || q.Details["fault"] != tenant.FaultPatientDeidentified || q.Details["label"] != "patient" || !q.ContentKept {
+			t.Errorf("held as %s %v, want label_conflict for %s, its bytes kept", q.Reason, q.Details, tenant.FaultPatientDeidentified)
+		}
+	}
+	if got := puts.Load(); got != 1 {
+		t.Errorf("%d files put, want the de-identified one alone", got)
+	}
+	if got := e.patientDigest(s.PatientID); got != digest || digest == "" {
+		t.Errorf("the patient's identity went from %q to %q", digest, got)
+	}
+	e.sendBytes(withUIDs(t, "2.25.40", "2.25.41", "2.25.411", "20250101"), Received)
+	e.settle(4)
+	e.archivedAt("cohort-9", "visit-1", "2.25.40", "", "")
+}
+
+// TestStudiesWaitingUnderAPurgedPatientArrive guards the studies still waiting
+// under a prepared patient whose archived studies were deleted for good: their
+// files are archived under the patient, by its id, and make it the patient of
+// their person, whoever the ones deleted were of.
+func TestStudiesWaitingUnderAPurgedPatientArrive(t *testing.T) {
+	e := newGivenEnv(t, envOptions{})
+	s := e.prepare("cohort-7", "visit-1", "2.25.10")
+	second, third := e.prepare("cohort-7", "visit-2", "2.25.20"), e.prepare("cohort-7", "visit-3", "2.25.30")
+	e.sendBytes(identifiedAs(t, "2.25.10", "2.25.11", "2.25.111", "PID-1", ""), Received)
+	e.settle(1)
+	e.purge(e.correct(record.KindDelete, "cohort-7/visit-1", ""))
+	if got := e.patientDigest(s.PatientID); got != "" {
+		t.Errorf("the patient left with no file keeps the identity %q", got)
+	}
+	e.sendBytes(identifiedAs(t, "2.25.20", "2.25.21", "2.25.211", "PID-2", ""), Received)
+	e.settle(2)
+	e.archivedAt("cohort-7", "visit-2", remapped("2.25.20"), s.PatientID, second.ID)
+	e.sendBytes(identifiedAs(t, "2.25.30", "2.25.31", "2.25.311", "PID-1", ""), Received)
+	e.settle(3)
+	e.otherPersonHeld(1)
+	if got := e.stateOfPrepared(third.ID); got != tenant.PreparedWaiting {
+		t.Errorf("the study of another person's file is %s, want it waiting", got)
 	}
 }

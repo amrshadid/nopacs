@@ -5,6 +5,7 @@ package receive
 import (
 	"bytes"
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/amrshadid/nopacs/internal/core/naming"
@@ -79,16 +80,20 @@ func TestATrialAnswersThePreparedStudysHold(t *testing.T) {
 }
 
 // TestATrialJudgesGivenLabelsByIdentity guards a trial at a receiver that
-// de-identifies and accepts given labels: a file of the person the prepared
-// patient's files are of passes, one of another person is held as the
-// reception holds it, and so is one whose given label names its patient.
+// accepts given labels against what the reception does with the same file: one
+// of the person the patient's files are of passes, whether its record says so or
+// the naming rule named the patient; one of another person, one under a patient
+// first archived as received and a first file that names no patient are held as
+// another's, one that would be archived as received beside de-identified files
+// for that, and one whose given label names its patient for the label. Each
+// answer is then the reception's own, of the same file sent.
 func TestATrialJudgesGivenLabelsByIdentity(t *testing.T) {
 	e := newGivenEnv(t, envOptions{})
-	look := &TrialPrepared{Store: e.store, Now: e.clock.Now(), UIDKey: func(context.Context) ([]byte, error) {
+	look := &TrialPrepared{Store: e.store, UIDKey: func(context.Context) ([]byte, error) {
 		return append([]byte(nil), testDeidKeys.UID...), nil
-	}}
+	}, Hasher: func(context.Context) (naming.Hasher, error) { return e.p.cfg.Hasher, nil }}
 	own := testDeidKeys
-	own.UID = bytes.Repeat([]byte{7}, len(testDeidKeys.UID))
+	own.UID, own.Hash = bytes.Repeat([]byte{7}, len(testDeidKeys.UID)), bytes.Repeat([]byte{8}, len(testDeidKeys.Hash))
 	v, err := profile.New(testProfile.Name, testProfile.Version, basicProfile(), profile.Shipped())
 	if err != nil {
 		t.Fatal(err)
@@ -97,22 +102,58 @@ func TestATrialJudgesGivenLabelsByIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	settled := 0
+	send := func(b []byte) {
+		t.Helper()
+		e.sendBytes(b, Received)
+		settled++
+		e.settle(settled)
+	}
+	file := func(study, patientID string) []byte {
+		return identifiedAs(t, study, study+"1", study+"2", patientID, "")
+	}
 	e.prepare("cohort-7", "visit-1", "2.25.10")
-	e.prepare("cohort-7", "visit-2", "2.25.20")
-	e.prepare("v-88775566", "visit-1", "2.25.30")
-	e.sendBytes(identifiedAs(t, "2.25.10", "2.25.11", "2.25.111", "PID-1", ""), Received)
-	e.settle(1)
+	send(file("2.25.10", "PID-1"))
+	send(file("2.25.60", "PID-3"))
+	l, err := e.store.CatalogLabels(e.ctx, remapped("2.25.60"), nil)
+	if err != nil || l.Study == nil {
+		t.Fatalf("the rule's study: %+v, %v", l, err)
+	}
+	made := l.Study.PatientLabel
+	e.receiveAs(false)
+	e.prepare("cohort-9", "visit-1", "2.25.70")
+	send(withUIDs(t, "2.25.70", "2.25.71", "2.25.711", "20250101"))
+	e.receiveAs(true)
+	for study, labels := range map[string][2]string{"2.25.20": {"cohort-7", "visit-2"}, "2.25.21": {"cohort-7", "visit-3"}, "2.25.22": {"cohort-7", "visit-4"},
+		"2.25.30": {"v-88775566", "visit-1"}, "2.25.40": {made, "visit-2"}, "2.25.41": {made, "visit-3"}, "2.25.42": {"cohort-9", "visit-2"},
+		"2.25.43": {"cohort-10", "visit-1"}} {
+		e.prepare(labels[0], labels[1], study)
+	}
+	look.Now = e.clock.Now()
 	for _, c := range []struct {
-		what, study, patientID string
-		reason                 tenant.QuarantineReason
-		detail, word           string
+		what         string
+		file         []byte
+		study        string
+		asReceived   bool
+		reason       tenant.QuarantineReason
+		detail, word string
 	}{
-		{"the same person", "2.25.20", "PID-1", "", "", ""},
-		{"another person", "2.25.20", "PID-2", tenant.QuarantineDeidFailed, "cause", patientMismatch},
-		{"a label that names the patient", "2.25.30", "88775566", tenant.QuarantineResidualValue, "path", "patient"},
+		{"the same person", file("2.25.20", "PID-1"), "2.25.20", false, "", "", ""},
+		{"another person", file("2.25.21", "PID-2"), "2.25.21", false, tenant.QuarantineDeidFailed, "cause", patientMismatch},
+		{"a label that names the patient", file("2.25.30", "88775566"), "2.25.30", false, tenant.QuarantineResidualValue, "path", "patient"},
+		{"the person the rule named", file("2.25.40", "PID-3"), "2.25.40", false, "", "", ""},
+		{"another than the rule named", file("2.25.41", "PID-4"), "2.25.41", false, tenant.QuarantineDeidFailed, "cause", patientMismatch},
+		{"a patient first archived as received", file("2.25.42", "4MR1"), "2.25.42", false, tenant.QuarantineDeidFailed, "cause", patientMismatch},
+		{"a first file that names no patient", withoutPatientID(t, file("2.25.43", "PID-5")), "2.25.43", false, tenant.QuarantineDeidFailed, "cause", patientMismatch},
+		{"as received beside de-identified files", withUIDs(t, "2.25.22", "2.25.221", "2.25.222", "20250101"), "2.25.22", true,
+			tenant.QuarantineLabelConflict, "fault", tenant.FaultPatientDeidentified},
 	} {
 		rcv := tenant.Receiver{Name: "dimse", MaxFileBytes: 1 << 30, AcceptGivenLabels: true, Profile: testProfile}
-		tr, err := TryFile(t.Context(), en, identifiedAs(t, c.study, c.study+"1", c.study+"2", c.patientID, ""), engine.Reception{},
+		if c.asReceived {
+			rcv.Profile, rcv.Naming = tenant.ProfileRef{}, preparedNaming
+			e.receiveAs(false)
+		}
+		tr, err := TryFile(t.Context(), en, c.file, engine.Reception{},
 			TrialOptions{Keys: own, HeaderLimit: header.MaxHeader, Receiver: &rcv, Prepared: look,
 				Check: func(int64) Checker { return &recordingCheck{} }})
 		switch {
@@ -120,6 +161,18 @@ func TestATrialJudgesGivenLabelsByIdentity(t *testing.T) {
 			t.Errorf("%s: %v", c.what, err)
 		case c.reason == "" && tr.Hold != nil, c.reason != "" && (tr.Hold == nil || tr.Hold.Reason != c.reason || tr.Hold.Details[c.detail] != c.word):
 			t.Errorf("%s: %+v, want %q for %s", c.what, tr.Hold, c.reason, c.word)
+		}
+		before := len(e.held())
+		send(c.file)
+		held := e.held()
+		if len(held)-before != map[bool]int{true: 0, false: 1}[c.reason == ""] {
+			t.Errorf("%s: the reception held %d files, want what the trial said", c.what, len(held)-before)
+			continue
+		}
+		if c.reason != "" && !slices.ContainsFunc(held, func(q tenant.QuarantinedFile) bool {
+			return q.Reason == c.reason && q.Details[c.detail] == c.word && (q.StudyUID == c.study || q.StudyUID == remapped(c.study))
+		}) {
+			t.Errorf("%s: the reception held %+v, want %q for %s", c.what, held, c.reason, c.word)
 		}
 	}
 }

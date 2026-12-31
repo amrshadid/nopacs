@@ -391,6 +391,12 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 		}
 		return res, p.holdWritten(ctx, w, r, puts, tenant.QuarantineDeidFailed, otherPatient)
 	}
+	if named, err := p.deidentifiedPatient(ctx, cat, r.Prepared, puts); err != nil || named {
+		if err != nil {
+			return res, err
+		}
+		return res, p.holdWritten(ctx, w, r, puts, tenant.QuarantineLabelConflict, map[string]string{"label": "patient", "fault": tenant.FaultPatientDeidentified})
+	}
 
 	// Each instance has a key of its own, so its put waits on no other's;
 	// one after another, a series of hundreds of slices took that many

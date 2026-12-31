@@ -4,6 +4,7 @@ package receive
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -34,14 +35,15 @@ func (e *env) corrections() corrector {
 
 // correct prepares and commits a correction of the patient: a relabel to the
 // label to, a merge into the patient to, or a delete.
-func (e *env) correct(kind record.Kind, patient, to string) string {
+func (e *env) correct(kind record.Kind, target, to string) string {
 	e.t.Helper()
+	patient, study, _ := strings.Cut(target, "/")
 	c, now := e.corrections(), e.clock.Now()
 	id, err := tenant.NewCorrectionID(now)
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	prep := tenant.CorrectionPrepare{ID: id, Kind: kind, Target: tenant.CorrectionTarget{Patient: patient}, ToLabel: to, Reason: "a test's correction", Now: now}
+	prep := tenant.CorrectionPrepare{ID: id, Kind: kind, Target: tenant.CorrectionTarget{Patient: patient, Study: study}, ToLabel: to, Reason: "a test's correction", Now: now}
 	switch kind {
 	case record.KindMove:
 		p, err := c.PreviewMove(e.ctx, prep.Target, to, now)

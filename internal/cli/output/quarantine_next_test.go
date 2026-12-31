@@ -175,6 +175,7 @@ func TestQuarantineNextExplainsPreparedStudies(t *testing.T) {
 		"given_labels_not_accepted": {v1.QuarantineReason_QUARANTINE_REASON_BAD_LABEL, "accept_given_labels is off"},
 		"two_prepared_studies":      {v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT, "Two prepared studies"},
 		"held_by_prepared_study":    {v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT, "still waiting for its files"},
+		"patient_deidentified":      {v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT, "a receiver that de-identifies"},
 		"patient_relabeled":         {v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT, "patient's label of now"},
 	} {
 		got := step(c.reason, map[string]string{"label": "study", "fault": faultWord})

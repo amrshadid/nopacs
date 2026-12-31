@@ -146,10 +146,6 @@ func TryFile(ctx context.Context, en *engine.Engine, file []byte, rec engine.Rec
 		if prep.hold != nil {
 			return held(prep.hold.Reason, prep.hold.Details())
 		}
-		given = prep.given
-		if prep.otherPatient {
-			return held(tenant.QuarantineDeidFailed, map[string]string{"cause": patientMismatch})
-		}
 		if path, err = trialLabels(*rcv, h, o.Keys, prep.under); err != nil {
 			return t, err
 		}
@@ -162,6 +158,13 @@ func TryFile(ctx context.Context, en *engine.Engine, file []byte, rec engine.Rec
 		}
 		if beside != nil {
 			return held(beside.Reason, beside.Details())
+		}
+		var other *TrialHold
+		if given, other, err = o.Prepared.whose(ctx, *rcv, h, prep, path.path); err != nil {
+			return t, fault.New(fault.KindOf(err), "the prepared studies cannot be read now")
+		}
+		if other != nil {
+			return held(other.Reason, other.Details)
 		}
 		// The labels the receiver's rule makes, which a template's label
 		// placeholders write in place of any the caller gave; a trial

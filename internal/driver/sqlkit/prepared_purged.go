@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package sqlkit
+
+import (
+	"context"
+	"time"
+
+	"github.com/amrshadid/nopacs/internal/core/label"
+	corr "github.com/amrshadid/nopacs/internal/core/record"
+	"github.com/amrshadid/nopacs/internal/tenant"
+)
+
+// purgedPatientsSQL finds the prepared patients whose files are gone for good
+// while studies still wait under them: filled, and neither in the catalog, nor
+// hidden by another delete, nor absorbed by a merge, whose studies follow the
+// patient it was merged into (preparedStudiesMerged). One whose label another
+// prepared patient waits by is left: the label is that one's now.
+const purgedPatientsSQL = `state = 'filled'
+	AND EXISTS (SELECT 1 FROM prepared_studies AS w WHERE w.patient_id = prepared_patients.id AND w.state = 'waiting')
+	AND NOT EXISTS (SELECT 1 FROM patients AS s WHERE s.ref = prepared_patients.id)
+	AND NOT EXISTS (SELECT 1 FROM hidden_patients AS h WHERE h.ref = prepared_patients.id AND h.correction_id <> ?)
+	AND NOT EXISTS (SELECT 1 FROM merged_refs AS m WHERE m.ref = prepared_patients.id)
+	AND NOT EXISTS (SELECT 1 FROM prepared_studies AS w JOIN prepared_patients AS o ON o.folded = w.patient_folded AND o.state = 'waiting'
+		WHERE w.patient_id = prepared_patients.id AND w.state = 'waiting' AND o.id <> prepared_patients.id)
+	ORDER BY id`
+
+// waitAgain sets back to waiting, in the end of the purge of the correction
+// ending, the prepared patients it left with no files and studies that still
+// wait. The patient would otherwise be neither archived nor waiting: the
+// studies' files would make a new patient the record says nothing of, and at a
+// receiver that de-identifies nobody could say whose they are, so all would be
+// held. Its identity goes with the files it was read from, so the next files
+// say who the patient is. It takes the label its studies have now, and waits
+// as long as the last of them. When the patient itself was what the correction
+// deleted, its id names it for good and is not given to the one that comes: the
+// studies then wait under a new record.
+func (k Sending) waitAgain(ctx context.Context, tx SendingTx, ending tenant.Correction, now time.Time) error {
+	left, err := preparedPatients(ctx, tx, purgedPatientsSQL, ending.ID)
+	if err != nil || len(left) == 0 {
+		return err
+	}
+	if err := lockPrepared(ctx, tx); err != nil {
+		return err
+	}
+	// Read again under the lock: a study may have been removed, or a patient
+	// prepared by the label, since.
+	if left, err = preparedPatients(ctx, tx, purgedPatientsSQL+k.D.Lock, ending.ID); err != nil {
+		return err
+	}
+	var events []tenant.EventRecord
+	for _, p := range left {
+		waiting, err := preparedStudies(ctx, tx, `patient_id = ? AND state = 'waiting' ORDER BY expires DESC, id`, p.ID)
+		if err != nil {
+			return err
+		}
+		if len(waiting) == 0 {
+			continue
+		}
+		p.State, p.Label, p.Updated = tenant.PreparedWaiting, waiting[0].PatientLabel, tenant.NextUpdated(p.Updated, now)
+		if p.Expires.Before(waiting[0].Expires) {
+			p.Expires = waiting[0].Expires
+		}
+		if ending.Kind == corr.KindDelete && ending.Target.Study == "" {
+			old := p.ID
+			if p, err = k.insertPreparedPatient(ctx, tx, tenant.NewPreparedPatient{ID: tenant.NewPatientID(), Label: p.Label, Source: p.Source, KeyID: p.KeyID,
+				Expires: p.Expires, Now: now}); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE prepared_studies SET patient_id = ?, updated = ? WHERE patient_id = ? AND state = 'waiting'`, p.ID,
+				k.D.Time(p.Updated), old); err != nil {
+				return err
+			}
+		} else if _, err := tx.Exec(ctx, `UPDATE prepared_patients SET state = 'waiting', identity = NULL, filled = NULL, label = ?, folded = ?, expires = ?,
+			updated = ? WHERE id = ?`, p.Label, label.Fold(p.Label), k.D.Time(p.Expires.UTC()), k.D.Time(p.Updated), p.ID); err != nil {
+			return err
+		}
+		e, err := tenant.NewPreparedPatientEvent(tenant.EventPreparedChanged, p, "", now)
+		if err != nil {
+			return err
+		}
+		events = append(events, e)
+	}
+	if len(events) == 0 {
+		return nil
+	}
+	return tx.WriteEvents(ctx, events...)
+}

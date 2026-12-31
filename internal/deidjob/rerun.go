@@ -117,6 +117,10 @@ type rerunState struct {
 	jobID        string
 	keyID        string
 	series       label.Path
+	// givenPatient and givenStudy say which labels of the series a person
+	// gave (receive.GivenLabelsAt), read once for the series givenFor names.
+	givenPatient, givenStudy bool
+	givenFor                 label.Path
 	// loosening caches, by the pair of versions, the problem code that
 	// refuses the newer over the older, "" for none.
 	loosening map[[2]tenant.ProfileRef]string
@@ -198,9 +202,16 @@ func (j *judge) rerun(ctx context.Context, in tenant.SeriesInstance, file []byte
 		refuse(code, "layer", code)
 		return nil
 	}
+	if j.rr.givenFor != j.rr.series {
+		if j.rr.givenPatient, j.rr.givenStudy, err = receive.GivenLabelsAt(ctx, j.p, j.rr.series); err != nil {
+			return err
+		}
+		j.rr.givenFor = j.rr.series
+	}
 	newCheck := func(maxFileBytes int64) receive.Checker { return check.New(check.Options{MaxFileBytes: maxFileBytes}) }
 	t, err := receive.TightenFile(ctx, newEn, oldEn, file, facts.rec, receive.TightenOptions{HeaderLimit: j.headerLimit, Check: newCheck,
 		Memory: j.memory, Keyed: j.keyed, PatientLabel: j.patient, StudyLabel: j.rr.series.Study, SeriesLabel: j.rr.series.Series,
+		GivenPatient: j.rr.givenPatient, GivenStudy: j.rr.givenStudy,
 		Rules: j.rules[newer], OlderRules: j.rules[older], PixelLimit: j.pixelLimit,
 		PixelsAsReceived: func(ctx context.Context, a receive.ArchivedImage) (string, error) {
 			return j.pixelsAsReceived(ctx, in, older, newer, facts, a)

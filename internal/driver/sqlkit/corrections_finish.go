@@ -102,6 +102,9 @@ func (k Sending) FinishPurge(ctx context.Context, f tenant.PurgeFinish) (tenant.
 		if err := k.oweAllRecords(ctx, tx, c.ID, f.Now); err != nil {
 			return err
 		}
+		if err := k.waitAgain(ctx, tx, *c, f.Now); err != nil {
+			return err
+		}
 		if err := changedEvent(ctx, tx, *c, f.Now); err != nil {
 			return err
 		}

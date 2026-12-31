@@ -2189,8 +2189,15 @@ derived from the tenant's UID key, of the patient identity the first files were 
 writes it, so of two at once one wins, and files of any other identity are held as
 `patient_mismatch`, one with the same Patient ID and no issuer included. It is emptied when the
 patient's data is purged. A patient whose first files were archived as received has none, and takes
-no file a person's label alone would put there. The given labels are also searched for every value
-the profile removed from the file, which holds it as `residual_value`.
+no de-identified file a person's label alone would put there; one that has an identity takes no file
+archived as received, held as `patient_deidentified`. The given labels are also searched for the
+patient's names, identifiers and dates the profile removed from the file, as people write them,
+which holds it as `residual_value`.
+
+When a purge leaves a prepared patient with no archived study while others still wait under it, its
+record goes back to `waiting`, with no identity, and the feed says it changed: the files that come
+next say who the patient is. When the patient itself was deleted its id is not used again, and the
+studies wait under a new record.
 
 A record waits until `expires`. From then on it is matched to no file, and within minutes it is
 removed with an audit entry, unless its files are being archived by a reception that has not ended.

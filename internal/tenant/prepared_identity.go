@@ -46,6 +46,19 @@ func (i CommitIdentity) Validate(studyUID string) error {
 // are of another person than the prepared patient they would be archived under.
 var ErrPatientIdentity = errors.New("the files are of another person than their prepared patient")
 
+// JudgeAsReceivedPatient returns the refusal of files archived as received
+// under a prepared patient whose record keeps the identity kept, nil when it
+// keeps none. The identity says the patient's files were de-identified: one as
+// received beside them would show under the same label the name they no longer
+// carry, and its own dates beside the ones moved. Nor is it compared with the
+// patient's, since a person's label alone says it is the same one.
+func JudgeAsReceivedPatient(kept string) error {
+	if kept == "" {
+		return nil
+	}
+	return LabelConflictError("patient", FaultPatientDeidentified)
+}
+
 // JudgePatientIdentity decides a commit whose files were found to be a
 // prepared patient's by the identity's digest given: found says the patient has
 // a record, kept is the digest the record has, empty for none, and made that

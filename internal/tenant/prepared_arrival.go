@@ -34,6 +34,10 @@ const (
 	// given its labels (QuarantineLabelConflict): archived under them it would
 	// make a second patient. A release gives it the patient's label of then.
 	FaultPatientRelabeled = "patient_relabeled"
+	// FaultPatientDeidentified is a file to be archived as received under a
+	// prepared patient whose files were de-identified (QuarantineLabelConflict,
+	// JudgeAsReceivedPatient).
+	FaultPatientDeidentified = "patient_deidentified"
 )
 
 // PreparedIDs are the stable ids a reception's commit gives the patient and

@@ -430,21 +430,18 @@ const minLabelNeedle = 3
 
 // labelResidual returns the level of the first label of path that holds a
 // value the profile removed, and the kind of that value, or "" when none
-// does. A label a person gave (g) is always searched, for more than the value
-// as it stood (givenResidual). One the naming rule made is searched only at a
-// receiver whose rule puts a value into a label as received
-// (tenant.Receiver.PlainPlaceholders): a hashed label is base32 of a keyed
-// hash and holds no value, and a chance match in it would hold a file for
-// nothing. Letters are compared in any case, and a person's name by each of
-// its parts too.
+// does. A label a person gave (g) is always searched, for the patient's values
+// alone and as a person writes them (givenResidual). One the naming rule made
+// is searched only at a receiver whose rule puts a value into a label as
+// received (tenant.Receiver.PlainPlaceholders): a hashed label is base32 of a
+// keyed hash and holds no value, and a chance match in it would hold a file
+// for nothing. Letters are compared in any case, and a person's name by each
+// of its parts too.
 func labelResidual(rcv tenant.Receiver, path label.Path, g givenLabels, needles engine.Needles) (level, kind string) {
-	if level, kind = givenResidual(g, path, needles); level != "" {
+	if level, kind = givenResidual(g, path, needles); level != "" || len(rcv.PlainPlaceholders()) == 0 {
 		return level, kind
 	}
-	if len(rcv.PlainPlaceholders()) == 0 {
-		return "", ""
-	}
-	return labelsHold(path, needles)
+	return labelsHold(g.made(path), needles)
 }
 
 // labelsHold returns the level of the first label of path that holds one of

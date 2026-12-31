@@ -89,16 +89,26 @@ func testStudyIdentityGoesWithThePurge(e *cenv) {
 
 // testRebuildDropsGoneIdentities guards a rebuild's activation: a study
 // the new catalog does not show (its files were not found) loses its
-// sealed identities, and a study it shows keeps them.
+// sealed identities, and a study it shows keeps them; so does a prepared
+// patient the identity its record keeps.
 func testRebuildDropsGoneIdentities(e *renv) {
 	e.rebuildSetup()
 	s1, s2 := uidOf(1, 1), uidOf(1, 2)
 	keepIdentity(e.penv, s1, tenant.StudyIdentityNamed, "kept seal")
 	keepIdentity(e.penv, s2, tenant.StudyIdentityNamed, "gone seal")
 	keepIdentity(e.penv, s2, tenant.StudyIdentityJoined, "gone joined")
+	e.createReceiver("recv-a", "store", 11113)
+	gone, stays := e.prepare(newPreparedStudy("pat-50", "stu-1", 50, 10)), e.prepare(newPreparedStudy("pat-60", "stu-1", 60, 11))
+	for n, p := range map[int]tenant.PreparedStudy{50: gone, 60: stays} {
+		r, ins, path := e.openForIDs(n, 1, p.PatientLabel, p.Label)
+		c := commitOf(r, n, path, tenant.CatalogIDs{Patient: p.PatientID, Study: p.ID, Series: tenant.NewSeriesID()}, ins)
+		c.Identity.Patient = joinDigest(900 + n)
+		_, err := e.p.CommitSeries(e.ctx, c)
+		e.ok("CommitSeries", err)
+	}
 	var found []liveSeries
 	for _, s := range e.liveSeries() {
-		if s.series.StudyUID != s2 {
+		if s.series.StudyUID != s2 && s.series.StudyUID != uidOf(1, 50) {
 			found = append(found, s)
 		}
 	}
@@ -110,4 +120,6 @@ func testRebuildDropsGoneIdentities(e *renv) {
 	wantIdentity(e.penv, "after the activation", s1, tenant.StudyIdentityNamed, "kept seal")
 	wantIdentity(e.penv, "after the activation", s2, tenant.StudyIdentityNamed, "")
 	wantIdentity(e.penv, "after the activation", s2, tenant.StudyIdentityJoined, "")
+	e.wantPatientIdentity("after the activation, of a patient with no file left", gone.PatientID, "")
+	e.wantPatientIdentity("after the activation, of a patient found", stays.PatientID, joinDigest(960))
 }

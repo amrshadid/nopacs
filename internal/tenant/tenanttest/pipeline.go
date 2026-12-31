@@ -138,6 +138,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"PreparedRepeats", testPreparedRepeats},
 		{"PreparedFilled", testPreparedFilled},
 		{"PreparedIdentity", testPreparedIdentity},
+		{"PreparedIdentityAsReceived", testPreparedIdentityAsReceived},
 		{"PreparedArchivedElsewhere", testPreparedArchivedElsewhere},
 		{"PreparedExpires", testPreparedExpires},
 		{"PreparedLabelsArchived", testPreparedLabelsArchived},

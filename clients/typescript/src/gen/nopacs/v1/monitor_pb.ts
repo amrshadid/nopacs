@@ -5023,7 +5023,9 @@ export enum EventType {
    * A waiting prepared patient or study was given another label or expiry, or
    * a study the Study Instance UID its files came with
    * (PreparedRecordChanged). A patient's new label is that of every study
-   * waiting under it, told by this one event.
+   * waiting under it, told by this one event. A patient whose archived studies
+   * were all deleted for good while others still wait under it waits again,
+   * which this tells too.
    *
    * @generated from enum value: EVENT_TYPE_PREPARED_CHANGED = 59;
    */

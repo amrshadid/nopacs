@@ -111,6 +111,8 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"PreparedDeleted", testPreparedDeleted},
 		{"PreparedChangeHeld", testPreparedChangeHeld},
 		{"PreparedIdentityGoesWithThePurge", testPreparedIdentityGoesWithThePurge},
+		{"PreparedIdentityThroughAMerge", testPreparedIdentityThroughAMerge},
+		{"PreparedPatientWaitsAgain", testPreparedPatientWaitsAgain},
 		{"StudyLinksStored", testStudyLinksStored},
 		{"StudyLinkLists", testStudyLinkLists},
 		{"StudyLinkLife", testStudyLinkLife},

@@ -4,6 +4,7 @@ package sqlkit
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/master"
@@ -91,7 +92,11 @@ func patientIdentityIn(ctx context.Context, tx SendingTx, id string) (string, bo
 // prepared patient of the stable id patientRef, when the files were found to
 // be the patient's by it. The commit that makes the patient (newPatient) writes
 // the patient's; of two at once, the second waits for the first to make the
-// catalog's row, so the read here sees the first one's.
+// catalog's row, so the read here sees the first one's. A commit of
+// de-identified files that says no identity is of a study whose own says whose
+// they are (a merged patient's), and is taken; one of files as received is
+// never taken into a patient that has an identity
+// (tenant.JudgeAsReceivedPatient).
 func (k Sending) KeepCommitIdentity(ctx context.Context, tx SendingTx, c tenant.SeriesCommit, patientRef string, newPatient bool) error {
 	if len(c.Identity.Study) > 0 {
 		if _, err := tx.Exec(ctx, `INSERT INTO study_identities (study_uid, kind, sealed, made) VALUES (?, ?, ?, ?)
@@ -99,12 +104,16 @@ func (k Sending) KeepCommitIdentity(ctx context.Context, tx SendingTx, c tenant.
 			return err
 		}
 	}
-	if c.Identity.Patient == "" {
+	asReceived := c.Identity.Patient == "" && slices.ContainsFunc(c.Instances, func(in tenant.ConfirmedInstance) bool { return in.Profile.IsZero() })
+	if c.Identity.Patient == "" && !asReceived {
 		return nil
 	}
 	kept, found, err := patientIdentityIn(ctx, tx, patientRef)
 	if err != nil {
 		return err
+	}
+	if asReceived {
+		return tenant.JudgeAsReceivedPatient(kept)
 	}
 	takes, err := tenant.JudgePatientIdentity(c.Identity.Patient, kept, found, newPatient)
 	if err != nil || !takes {

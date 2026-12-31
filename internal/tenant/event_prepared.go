@@ -13,7 +13,8 @@ const (
 	// EventStudyPrepared is a study prepared.
 	EventStudyPrepared EventType = "study_prepared"
 	// EventPreparedChanged is a waiting patient or study given another label or
-	// expiry, or a study the Study Instance UID its files came with.
+	// expiry, a study the Study Instance UID its files came with, or a patient
+	// that waits again, its archived studies purged while others wait under it.
 	EventPreparedChanged EventType = "prepared_changed"
 	// EventStudyFilled is a prepared study whose first files were archived.
 	EventStudyFilled EventType = "study_filled"

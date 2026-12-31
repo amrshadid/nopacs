@@ -103,6 +103,10 @@ type TightenOptions struct {
 	// as a reception searches the labels it makes (labelResidual): one that
 	// holds such a value holds the file.
 	StudyLabel, SeriesLabel string
+	// GivenPatient and GivenStudy say which of the labels a person gave
+	// (GivenLabelsAt): those are searched as a reception searches them, for
+	// the patient's values as a person writes them.
+	GivenPatient, GivenStudy bool
 	// Rules are newer's expanded rules, in the order engine.Entry.Rule
 	// counts them, so a replace, set or create of a template is told from
 	// one of a constant. A template's placeholders are keyed hashes of
@@ -563,9 +567,14 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	// under the newer version searches the labels it makes before it writes
 	// the patient label into the file (labelResidual): a label that holds
 	// one would carry it into every path, answer and Patient ID. The
-	// re-run does not know the naming rule the labels were made by, so they
+	// re-run does not know the naming rule the others were made by, so they
 	// are searched whatever it was.
-	if level, kind := labelsHold(label.Path{Patient: o.PatientLabel, Study: o.StudyLabel, Series: o.SeriesLabel}, needles); level != "" {
+	path, given := label.Path{Patient: o.PatientLabel, Study: o.StudyLabel, Series: o.SeriesLabel}, givenLabels{patient: o.GivenPatient, study: o.GivenStudy}
+	level, kind := givenResidual(given, path, needles)
+	if level == "" {
+		level, kind = labelsHold(given.made(path), needles)
+	}
+	if level != "" {
 		return held(tenant.QuarantineResidualValue, map[string]string{"path": level, "kind": kind})
 	}
 	grow := px.grown()

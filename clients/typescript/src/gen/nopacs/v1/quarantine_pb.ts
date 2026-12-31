@@ -1059,9 +1059,11 @@ export enum QuarantineReason {
    * "instance"), "two_prepared_studies" (the study's UID matches two prepared
    * studies, one as received and one as remapped), "held_by_prepared_study" (a
    * study label the naming rule made is kept for another study, prepared and
-   * waiting for its files), or "patient_relabeled" (the patient of the prepared
+   * waiting for its files), "patient_relabeled" (the patient of the prepared
    * study was given another label, or merged into another patient, while the
-   * file was being archived; a release archives it under the label of then).
+   * file was being archived; a release archives it under the label of then), or
+   * "patient_deidentified" (the file would be archived as received under a
+   * prepared patient whose files were de-identified).
    *
    * @generated from enum value: QUARANTINE_REASON_LABEL_CONFLICT = 6;
    */
