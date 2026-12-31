@@ -102,6 +102,8 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"TopicsBatchMasked", testTopicsBatchMasked},
 		{"TopicsBatchSearchMoves", testTopicsBatchSearchMoves},
 		{"JobsHideUnmaskedTopics", testJobsHideUnmaskedTopics},
+		{"PreparedFilledThroughCorrections", testPreparedFilledThroughCorrections},
+		{"PreparedExpiredThroughCorrections", testPreparedExpiredThroughCorrections},
 		{"PreparedHeld", testPreparedHeld},
 		{"PreparedFollowsRelabel", testPreparedFollowsRelabel},
 		{"PreparedFollowsMerge", testPreparedFollowsMerge},

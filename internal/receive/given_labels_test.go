@@ -4,6 +4,7 @@ package receive
 
 import (
 	"bytes"
+	"context"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/record"
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -435,6 +437,47 @@ func TestAPatientArchivedAsReceivedTakesNoDeidentifiedFile(t *testing.T) {
 	e.sendBytes(withUIDs(t, "2.25.20", "2.25.21", "2.25.211", "20250101"), Received)
 	e.settle(2)
 	e.otherPersonHeld(1)
+}
+
+// recordsLost is the tenant's database once its prepared records, and the
+// identities its studies were sealed with, are gone: as one rebuilt from the
+// storages alone, which hold neither.
+type recordsLost struct {
+	tenant.Pipeline
+	lost atomic.Bool
+}
+
+func (d *recordsLost) PreparedStudy(ctx context.Context, id string) (tenant.PreparedStudy, error) {
+	if d.lost.Load() {
+		return tenant.PreparedStudy{}, fault.New(fault.NotFound, "no such prepared study")
+	}
+	return d.Pipeline.PreparedStudy(ctx, id)
+}
+
+func (d *recordsLost) PreparedPatientIdentity(ctx context.Context, id string) (string, bool, error) {
+	if d.lost.Load() {
+		return "", false, nil
+	}
+	return d.Pipeline.PreparedPatientIdentity(ctx, id)
+}
+
+// TestALaterFileWithoutTheRecordsIsHeld guards a study archived under given
+// labels whose records are lost: nothing then says whose it is, so a later
+// file, of the same patient even, is held and not put under the label on the
+// label's word.
+func TestALaterFileWithoutTheRecordsIsHeld(t *testing.T) {
+	db := &recordsLost{}
+	e := newGivenEnv(t, envOptions{db: func(p tenant.Pipeline) tenant.Pipeline { db.Pipeline = p; return db }})
+	s := e.prepare("cohort-7", "visit-1", "2.25.10")
+	e.sendBytes(identifiedAs(t, "2.25.10", "2.25.11", "2.25.111", "PID-1", ""), Received)
+	e.settle(1)
+	db.lost.Store(true)
+	e.sendBytes(identifiedAs(t, "2.25.10", "2.25.12", "2.25.121", "PID-1", ""), Received)
+	e.settle(2)
+	e.otherPersonHeld(1)
+	if got := e.archivedAt("cohort-7", "visit-1", remapped("2.25.10"), s.PatientID, s.ID); got.Instances != 1 {
+		t.Errorf("%d instances, want the first alone", got.Instances)
+	}
 }
 
 // TestAGivenLabelThatNamesThePatientIsHeld guards the labels a person typed:
