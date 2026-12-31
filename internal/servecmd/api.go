@@ -329,11 +329,12 @@ func APIServices(d Deps) (Built, error) {
 		Reads: reads, ReadCounts: readCounts, SenderHealths: senderHealths{s: senders, deid: deids, scrub: scrubs, imports: imports, rebuilds: rebuilds, work: work}, SenderTests: senderTests{senders}, DeidMemory: deidMemory,
 		Installation: installationID, ImportGuarded: importGuarded(d.DataDir), Corrections: engines, ReplaceSources: pipes,
 		Handoffs: handoffs{sup: sup, engines: engines, owners: ownerCheck, locks: owners, work: work, sealer: sealer}, StorageCleanups: cleanups, SealPause: sealer.Pause, BackupSlot: slot,
-		Holds:    work.HoldWriter,
-		Webhooks: webhookDeliveries{hooks},
-		Nodes:    nodeClients{s: senders, keys: d.Keys, log: d.Log},
-		Blocks:   apiBlocks(d.Blocks),
-		TLSDir:   func(tenantName string) string { return installation.TLSDir(d.DataDir, tenantName) },
+		Holds:      work.HoldWriter,
+		BackupRuns: scheduled,
+		Webhooks:   webhookDeliveries{hooks},
+		Nodes:      nodeClients{s: senders, keys: d.Keys, log: d.Log},
+		Blocks:     apiBlocks(d.Blocks),
+		TLSDir:     func(tenantName string) string { return installation.TLSDir(d.DataDir, tenantName) },
 		// A switch request runs through the tenant's switcher, made when
 		// its reception pipeline starts; none yet is answered as the
 		// server not ready for it, never as a nil switcher.

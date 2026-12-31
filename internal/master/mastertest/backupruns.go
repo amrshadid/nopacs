@@ -10,6 +10,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // backupRun returns a new valid run due at slot and begun a minute later.
@@ -89,6 +90,18 @@ func testBackupRuns(e *env) {
 		if !ids[a.ID] {
 			e.Errorf("the %s wrote no audit entry", what)
 		}
+	}
+	// Each end was told in the installation's feed with the run's own words,
+	// and no directory or file.
+	told := map[string]*tenant.BackupEnded{}
+	for _, ev := range e.readAll("") {
+		if p, ok := ev.Payload.(*tenant.BackupEnded); ok {
+			told[p.Run] = p
+		}
+	}
+	if len(told) != 3 || told[r.ID].State != master.BackupWhole || told[r.ID].Size != end.Size ||
+		told[failed.ID].State != master.BackupFailed || told[failed.ID].Reason != "the disk is full" {
+		e.Errorf("the feed tells of %d ended runs: %+v %+v", len(told), told[r.ID], told[failed.ID])
 	}
 	manual := e.backupRun(T0)
 	manual.Slot = time.Time{}

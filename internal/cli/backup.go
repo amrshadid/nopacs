@@ -24,10 +24,14 @@ func (a *app) newBackup() *cobra.Command {
 	return group("backup", "Back up the installation while the server runs",
 		`Back up what the archive cannot make again from its storages, while the
 server runs: the master database and each tenant's, without the catalog,
-encrypted on the server with the installation key file. Checking a backup and
+encrypted on the server with the installation key file.
+
+A backup is either written where you are (create), or written by the server
+into its backup directory, on a schedule (the settings backup.directory and
+backup.interval) or when asked (run); runs lists those. Checking a backup and
 restoring one are commands of nopacs-server (backup verify, backup restore),
 run on the machine that holds the data directory and the key file.`,
-		a.newBackupCreate(), moved("verify", "nopacs-server backup verify"), moved("restore", "nopacs-server backup restore"))
+		a.newBackupCreate(), a.newBackupRun(), a.newBackupRuns(), moved("verify", "nopacs-server backup verify"), moved("restore", "nopacs-server backup restore"))
 }
 
 // newBackupCreate builds "backup create".

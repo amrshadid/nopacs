@@ -135,6 +135,9 @@ type core struct {
 	// switches finds a tenant's switch runner (Config.Switches); nil for
 	// none.
 	switches Switches
+	// backupRuns begins the backups asked for (Config.BackupRuns); nil for
+	// none.
+	backupRuns BackupStarter
 	// storageReports answers a storage's encryption and coverage
 	// (Config.StorageReports); nil for none.
 	storageReports StorageReports

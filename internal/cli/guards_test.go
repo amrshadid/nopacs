@@ -482,7 +482,7 @@ func TestGrammar(t *testing.T) {
 		"dataset snapshot create": true, "dataset snapshot show": true, "dataset snapshot list": true, "dataset snapshot members": true,
 		"dataset snapshot resolve": true, "dataset snapshot delete": true,
 		"study link create": true, "study link show": true, "study link list": true, "study link revoke": true,
-		"tenant watch": true, "backup create": true,
+		"tenant watch": true, "backup create": true, "backup run": true, "backup runs": true,
 		"storage status": true,
 		"replica list":   true, "replica attach": true, "replica detach": true, "replica backfill": true, "replica verify": true,
 		"replica repair": true, "replica recall": true, "replica switch": true,

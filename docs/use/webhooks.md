@@ -259,7 +259,10 @@ The feed holds:
   every tenant's own `config-changed` (a receiver, a sender, a storage, a node,
   a webhook, a route, a retention rule, a profile, a pixel template or a
   setting made, changed or removed), whose body's `data.tenant` names the
-  tenant.
+  tenant;
+- `backup-ended`: a backup into `backup.directory` ended, whole, failed or
+  interrupted, scheduled or asked for, with the run's id, its times, its size
+  and the reason of one that is not whole. It names no file and no directory.
 
 Each event names ids (the key's, the tenant's), the acting key and the audit
 entry that records the change, so the platform can read the entry itself;

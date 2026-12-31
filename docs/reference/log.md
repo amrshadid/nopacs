@@ -61,8 +61,8 @@ down before a line can carry it. The kinds are below the table.
 | `audit_failed` | count | Audit entries that could not be written. |
 | `audit_id` | id | The identifier of an audit entry. |
 | `audit_written` | count | Audit entries written during the server's life. |
-| `backup_file` | id | The name of a scheduled backup's file, which holds the installation's id and the time; never its directory. |
-| `backup_run` | id | The identifier of a scheduled backup's run, made from the time it was due. |
+| `backup_file` | id | The name of a backup's file in the backup directory, which holds the installation's id and the time; never its directory. |
+| `backup_run` | id | The identifier of a backup's run into the backup directory: made from the time a scheduled one was due, or one of its own for a backup asked for. |
 | `bytes` | count | The encoded size of a message, or the size of a scheduled backup, in bytes. |
 | `bytes_passed` | boolean | Whether the bytes held passed their warning size. |
 | `caller` | id | Who made a request: the local operator or a key (local:USER or key:ID). |
@@ -188,7 +188,7 @@ down before a line can carry it. The kinds are below the table.
 | `signal` | state | The operating system signal that stops the server. |
 | `sop_classes` | peer uid | The SOP classes a caller turned away for having no acceptable context proposed, the first 16, separated by commas; empty for any other failure. |
 | `stack` | program text | The stack of a goroutine that panicked. |
-| `state` | state | A state: of a job, a receiver, a sender, a webhook or a scheduled backup's run. |
+| `state` | state | A state: of a job, a receiver, a sender, a webhook or a backup's run into the backup directory. |
 | `status` | count | The status number a node answered with. |
 | `step` | program text | The database step that failed. |
 | `storage` | label | The name of a storage. |
@@ -241,7 +241,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 643 events.
+Every line the server can write, by message, with its level and the package that writes it. 644 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -403,6 +403,7 @@ Every line the server can write, by message, with its level and the package that
 | `backups: how a backup ended could not be recorded; it is settled at the next look` | error | `internal/servecmd` |
 | `backups: how many backups are kept could not be read; none is removed now` | warn | `internal/servecmd` |
 | `backups: that a missing backup is there again could not be recorded; it is recorded after the next backup` | warn | `internal/servecmd` |
+| `backups: the backup asked for was not made; it is not tried again by itself` | error | `internal/servecmd` |
 | `backups: the backup that is due cannot begin; it is tried again` | warn | `internal/servecmd` |
 | `backups: the backup that was due was not made; it is tried again up to three times, an hour apart, and the next is made at its time` | error | `internal/servecmd` |
 | `backups: the backups made could not be listed; none is removed now` | warn | `internal/servecmd` |

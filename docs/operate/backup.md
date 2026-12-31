@@ -177,13 +177,93 @@ machine.
 
 ## Backup on a schedule
 
-The server never makes a backup by itself: something outside it has to ask, on a
-timer. The command is `nopacs backup create --out FILE` (above). It never replaces a
-file, so each run needs a new name, and the date is the usual one. On the server's
-machine it runs on the local socket as the user that runs the server, which is the
-local operator and an admin, so it needs no key; give it `--data-dir` (or
-`NOPACS_DATA_DIR`). Any other user, or any other machine, needs an admin key
-(`--server`, `--key-file`, `--ca-file`).
+There are two ways: [the server makes the backups itself](#let-the-server-make-them),
+into a directory on its own disks, or [your own timer](#from-your-own-timer) asks for
+them and writes them where it runs.
+
+### Let the server make them
+
+Name a directory, then how often. Both are settings of the installation, set by an
+admin of the installation with a key that is not masked:
+
+```sh
+nopacs setting set backup.directory /var/backups/nopacs
+nopacs setting set backup.interval 1d          # 0, the default, is never
+nopacs setting set backup.time 02:00           # the time of day, in backup.zone
+nopacs setting set backup.zone Europe/Paris    # UTC by default
+nopacs setting set backup.keep 14              # whole backups kept; 7 by default
+```
+
+The directory is on the server's machine, not on yours: an absolute path apart from
+the data directory, the key file and every storage and import root. The server makes
+its last part when it is missing. In a container it is a volume of its own, writable
+by the user the server runs as (65532 in the image).
+
+Each backup is the same file `backup create` writes, named
+`nopacs-<installation id>-<time>.backup`. It is written under a partial name, read
+back and proven whole, and only then given its name. The newest `backup.keep` whole
+ones stay; an older one is removed only once a newer one was proven whole, so a
+backup that fails leaves the older ones as they are. One that fails is tried again up
+to three times, an hour apart. One backup or export runs at a time: a scheduled
+backup that falls during another waits for it.
+
+#### See them
+
+```sh
+nopacs backup runs                  # the newest first: when, state, size, file, reason
+nopacs backup runs --state failed
+```
+
+The terminal program has the same list under `backup runs` (press `/` and type it).
+Each backup that ends also sends the event `backup-ended` to the installation's
+[webhooks](../use/webhooks.md), with the run's id, state, times, size and, for one
+that is not whole, the reason; it names no file and no directory. The metrics
+`nopacs_last_backup_timestamp_seconds` and `nopacs_backup_failures_total`
+([Signals](signals.md)) say when the last whole one began and how many were not made.
+
+#### Make one now
+
+```sh
+nopacs backup run --wait            # exits 1 unless the file was proven whole
+```
+
+It needs `backup.directory`, not `backup.interval`: it works while nothing is
+scheduled. It is written, proven and recorded as a scheduled one is, and counts among
+the `backup.keep` kept, so asking for several removes older scheduled ones. It takes
+no time of the schedule: the next scheduled backup is made at its time all the same,
+and one asked for that fails is not tried again.
+
+#### Restore one, and keep the key elsewhere
+
+The files restore as any backup does ([Restore](#restore)):
+
+```sh
+nopacs-server backup verify /var/backups/nopacs/nopacs-...backup --data-dir /var/lib/nopacs
+nopacs-server backup restore /var/backups/nopacs/nopacs-...backup --key-file KEY --data-dir /new/dir
+```
+
+- **The key file is never beside the backup.** The server refuses a backup directory
+  that holds it, and a backup opens with the key file alone: keep a copy of it
+  somewhere else than the backups, or they open for nobody.
+- **A backup on the server's disk is lost with that disk.** Name a directory on
+  another machine or disk, or copy the files off.
+- **A restore turns the schedule off** (`backup.interval` becomes `0`), and says so:
+  a copy restored beside the installation it came from would remove that one's
+  backups as its own. Turn it on again once the copy is the only one, or name another
+  directory.
+- **A data directory copied by hand** (a snapshot of the disk, a clone of the
+  machine) is not a restore, and nothing turns its schedule off. Before the copy is
+  served where it can reach the same directory, or at once after, run
+  `nopacs setting set backup.interval 0` on it.
+
+### From your own timer
+
+Something outside the server asks on a timer, with `nopacs backup create --out FILE`
+(above). It never replaces a file, so each run needs a new name, and the date is the
+usual one. On the server's machine it runs on the local socket as the user that runs
+the server, which is the local operator and an admin, so it needs no key; give it
+`--data-dir` (or `NOPACS_DATA_DIR`). Any other user, or any other machine, needs an
+admin key (`--server`, `--key-file`, `--ca-file`).
 
 A script, `/usr/local/bin/nopacs-backup.sh`, makes the file, checks it, and removes
 files older than 14 days. It stops at the first failure, so a failed backup never

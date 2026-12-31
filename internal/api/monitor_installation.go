@@ -116,5 +116,8 @@ func installationEventMessage(m *v1.Event, p tenant.EventPayload) {
 			Name:   p.Name,
 			Change: v1.ConfigChange(word("CONFIG_CHANGE_", string(p.Change), v1.ConfigChange_value)),
 			Fields: p.Fields, ActorKey: p.Actor, AuditEntry: p.AuditEntry}}
+	case *tenant.BackupEnded:
+		m.Payload = &v1.Event_BackupEnded{BackupEnded: &v1.BackupEnded{Run: p.Run, State: backupRunState(p.State),
+			StartTime: timestamp(p.Started), EndTime: timestamp(p.Ended), SizeBytes: p.Size, Reason: p.Reason}}
 	}
 }

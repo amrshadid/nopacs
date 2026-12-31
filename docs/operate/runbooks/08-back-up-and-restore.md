@@ -38,7 +38,8 @@ nopacs-server backup verify "$BACKUP" --key-file /safe/nopacs.key
 ```
 
 Then let a timer do it every night: [the script and the unit
-files](../backup.md#backup-on-a-schedule). Keep the files on another machine, and
+files](../backup.md#backup-on-a-schedule), or have the server make them itself
+([how](../backup.md#let-the-server-make-them)). Keep the files on another machine, and
 the key file in a third place.
 
 **2. Write down what you expect**: a list of all files with their checksums,

@@ -59,8 +59,10 @@ var auditMethods = map[string]methodWords{
 	"AuditSealService/GetAuditPublicKey":    {"read the audit public key", true},
 
 	// Backup and export.
-	"BackupService/CreateBackup": {"made a backup", false},
-	"BackupService/ExportTenant": {"exported a tenant", false},
+	"BackupService/CreateBackup":   {"made a backup", false},
+	"BackupService/RunBackup":      {"began a backup", false},
+	"BackupService/ListBackupRuns": {"listed the backups", true},
+	"BackupService/ExportTenant":   {"exported a tenant", false},
 
 	// The catalog and its files.
 	"CatalogService/ListPatients":         {"listed patients", true},

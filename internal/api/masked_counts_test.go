@@ -37,6 +37,7 @@ const (
 	ofJobs         = "a count of jobs a change meets, not of data held"
 	ofJobReport    = "of a job's report, which withholds a study archived as received (GetJobReport)"
 	neverCarried   = "of a rejection, never carried to a masked key (maskedNever)"
+	ofBackup       = "of a backup's end, never carried to a masked key (maskedNever), as the backups' methods refuse one"
 	ofOneDueStudy  = "of one due study the key may read: ListDueStudies leaves out a study the catalog withholds"
 	ofRulesAndHold = "of the tenant's retention rules and holds: its decisions, not data held"
 	ofOneChange    = "of one transfer, or a target's place in a batch of deletes: a change of one row, whose ids the key's reads answer (withholderFor)"
@@ -103,6 +104,8 @@ var maskedNumbers = map[string]string{
 	"Patient.study_count": ofOneRow, "RetentionStudyChange.bytes": ofOneRow, "RetentionStudyChange.instances": ofOneRow,
 	"SampledObject.size_bytes": ofOneRow, "Series.instance_count": ofOneRow, "Series.size_bytes": ofOneRow, "Study.instance_count": ofOneRow,
 	"Study.series_count": ofOneRow, "Study.size_bytes": ofOneRow,
+	// ofBackup.
+	"BackupEnded.size_bytes": ofBackup,
 	// judgedEvent.
 	"CatalogChanged.instances": judgedEvent, "CatalogChanged.revision": judgedEvent, "FramesAdded.instances": judgedEvent,
 	"FramesAdded.instances_done": judgedEvent, "FramesAdded.series_done": judgedEvent, "MppsChanged.instances": judgedEvent,
@@ -250,7 +253,7 @@ var maskedRolePattern = regexp.MustCompile(`(?s)// Role: (.*?)\n\s*// (?:Audit|E
 // the server's own table (Methods), which refuses them as answering
 // original values or as a person's decision.
 var refusedToMasked = []string{
-	"BackupService.CreateBackup", "BackupService.ExportTenant", "TenantService.RestoreTenant",
+	"BackupService.CreateBackup", "BackupService.ExportTenant", "BackupService.RunBackup", "BackupService.ListBackupRuns", "TenantService.RestoreTenant",
 	"DeidService.ImportLookupCodes", "DeidService.CreatePixelTemplates",
 }
 

@@ -32,6 +32,11 @@ const (
 	BackupServiceCreateBackupProcedure = "/nopacs.v1.BackupService/CreateBackup"
 	// BackupServiceExportTenantProcedure is the procedure name of the BackupService's ExportTenant RPC.
 	BackupServiceExportTenantProcedure = "/nopacs.v1.BackupService/ExportTenant"
+	// BackupServiceListBackupRunsProcedure is the procedure name of the BackupService's ListBackupRuns
+	// RPC.
+	BackupServiceListBackupRunsProcedure = "/nopacs.v1.BackupService/ListBackupRuns"
+	// BackupServiceRunBackupProcedure is the procedure name of the BackupService's RunBackup RPC.
+	BackupServiceRunBackupProcedure = "/nopacs.v1.BackupService/RunBackup"
 )
 
 var (
@@ -48,6 +53,21 @@ var (
 			StreamType: connect.StreamTypeServer,
 			Schema:     v1.File_nopacs_v1_backup_proto.Services().ByName("BackupService").Methods().ByName("ExportTenant"),
 			Procedure:  BackupServiceExportTenantProcedure,
+		}
+	})
+	backupServiceListBackupRunsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_backup_proto.Services().ByName("BackupService").Methods().ByName("ListBackupRuns"),
+			Procedure:        BackupServiceListBackupRunsProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	backupServiceRunBackupSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_backup_proto.Services().ByName("BackupService").Methods().ByName("RunBackup"),
+			Procedure:  BackupServiceRunBackupProcedure,
 		}
 	})
 )
@@ -126,6 +146,41 @@ type BackupServiceClient interface {
 	// backup or export runs at a time on a server; another is answered
 	// resource exhausted.
 	ExportTenant(context.Context, *v1.ExportTenantRequest) (BackupServiceExportTenantClientStream, error)
+	// ListBackupRuns answers the backups the server made, or tried to make,
+	// into its backup directory (the setting backup.directory), the one begun
+	// last first: those of the schedule and those asked for by RunBackup. A
+	// backup streamed by CreateBackup is not among them: it is in the client's
+	// file, and in the installation's audit log.
+	//
+	// Role: admin on the installation.
+	// Audit: one entry in the installation's log.
+	// Errors: unauthenticated, permission denied, invalid (also a page_token
+	// made with another state filter), unavailable (the master database does
+	// not answer).
+	ListBackupRuns(context.Context, *v1.ListBackupRunsRequest) (*v1.ListBackupRunsResponse, error)
+	// RunBackup begins a backup into the installation's backup directory now,
+	// without waiting for the schedule, and answers once the run is on record
+	// as running; the backup goes on whatever becomes of the call. Follow it
+	// with ListBackupRuns, or by the event EVENT_TYPE_BACKUP_ENDED of the
+	// installation's feed. It is written, read back, named and recorded as a
+	// scheduled backup is, and the older ones past backup.keep are removed
+	// once it is whole, so it counts among those kept. It takes no time of the
+	// schedule: the next scheduled backup is made at its time all the same,
+	// and one that fails is not tried again. It needs backup.directory, and no
+	// backup.interval: it works while nothing is scheduled.
+	//
+	// Role: admin on the installation.
+	// Audit: one entry in the installation's log when the run begins, naming
+	// the run, its file and the tenants it holds, written with the run's
+	// record; one by the server when it ends.
+	// Errors: unauthenticated, permission denied, precondition (no
+	// backup.directory is set; the directory cannot be used; a backup a stop
+	// left is not settled yet), resource exhausted (a backup or an export is
+	// running on this server; the directory's disk has not the room),
+	// conflict (a backup was made in this same second; try again),
+	// unavailable (a database or the directory does not answer, or the server
+	// is stopping or makes no backups).
+	RunBackup(context.Context, *v1.RunBackupRequest) (*v1.RunBackupResponse, error)
 }
 
 // NewBackupServiceClient constructs a client for the nopacs.v1.BackupService service. Multiple
@@ -250,6 +305,41 @@ type BackupServiceHandler interface {
 	// backup or export runs at a time on a server; another is answered
 	// resource exhausted.
 	ExportTenant(context.Context, *v1.ExportTenantRequest, BackupServiceExportTenantServerStream) error
+	// ListBackupRuns answers the backups the server made, or tried to make,
+	// into its backup directory (the setting backup.directory), the one begun
+	// last first: those of the schedule and those asked for by RunBackup. A
+	// backup streamed by CreateBackup is not among them: it is in the client's
+	// file, and in the installation's audit log.
+	//
+	// Role: admin on the installation.
+	// Audit: one entry in the installation's log.
+	// Errors: unauthenticated, permission denied, invalid (also a page_token
+	// made with another state filter), unavailable (the master database does
+	// not answer).
+	ListBackupRuns(context.Context, *v1.ListBackupRunsRequest) (*v1.ListBackupRunsResponse, error)
+	// RunBackup begins a backup into the installation's backup directory now,
+	// without waiting for the schedule, and answers once the run is on record
+	// as running; the backup goes on whatever becomes of the call. Follow it
+	// with ListBackupRuns, or by the event EVENT_TYPE_BACKUP_ENDED of the
+	// installation's feed. It is written, read back, named and recorded as a
+	// scheduled backup is, and the older ones past backup.keep are removed
+	// once it is whole, so it counts among those kept. It takes no time of the
+	// schedule: the next scheduled backup is made at its time all the same,
+	// and one that fails is not tried again. It needs backup.directory, and no
+	// backup.interval: it works while nothing is scheduled.
+	//
+	// Role: admin on the installation.
+	// Audit: one entry in the installation's log when the run begins, naming
+	// the run, its file and the tenants it holds, written with the run's
+	// record; one by the server when it ends.
+	// Errors: unauthenticated, permission denied, precondition (no
+	// backup.directory is set; the directory cannot be used; a backup a stop
+	// left is not settled yet), resource exhausted (a backup or an export is
+	// running on this server; the directory's disk has not the room),
+	// conflict (a backup was made in this same second; try again),
+	// unavailable (a database or the directory does not answer, or the server
+	// is stopping or makes no backups).
+	RunBackup(context.Context, *v1.RunBackupRequest) (*v1.RunBackupResponse, error)
 }
 
 // RegisterBackupServiceHandler registers svc as the nopacs.v1.BackupService implementation on
@@ -259,6 +349,8 @@ func RegisterBackupServiceHandler(server *connect.Server, svc BackupServiceHandl
 	server.Register(
 		connect.Method{Spec: backupServiceCreateBackupSpec(), Handler: adapter.createBackup},
 		connect.Method{Spec: backupServiceExportTenantSpec(), Handler: adapter.exportTenant},
+		connect.Method{Spec: backupServiceListBackupRunsSpec(), Handler: adapter.listBackupRuns},
+		connect.Method{Spec: backupServiceRunBackupSpec(), Handler: adapter.runBackup},
 	)
 }
 
@@ -305,6 +397,14 @@ func (UnimplementedBackupServiceHandler) ExportTenant(context.Context, *v1.Expor
 	return connect.NewError(connect.CodeUnimplemented, "nopacs.v1.BackupService.ExportTenant is not implemented")
 }
 
+func (UnimplementedBackupServiceHandler) ListBackupRuns(context.Context, *v1.ListBackupRunsRequest) (*v1.ListBackupRunsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.BackupService.ListBackupRuns is not implemented")
+}
+
+func (UnimplementedBackupServiceHandler) RunBackup(context.Context, *v1.RunBackupRequest) (*v1.RunBackupResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.BackupService.RunBackup is not implemented")
+}
+
 type backupServiceClient struct {
 	client *connect.Client
 }
@@ -325,6 +425,22 @@ func (c *backupServiceClient) ExportTenant(ctx context.Context, req *v1.ExportTe
 	return BackupServiceExportTenantClientStream{stream: stream}, nil
 }
 
+func (c *backupServiceClient) ListBackupRuns(ctx context.Context, req *v1.ListBackupRunsRequest) (*v1.ListBackupRunsResponse, error) {
+	var res v1.ListBackupRunsResponse
+	if err := c.client.CallUnary(ctx, backupServiceListBackupRunsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *backupServiceClient) RunBackup(ctx context.Context, req *v1.RunBackupRequest) (*v1.RunBackupResponse, error) {
+	var res v1.RunBackupResponse
+	if err := c.client.CallUnary(ctx, backupServiceRunBackupSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
 type backupServiceHandler struct{ svc BackupServiceHandler }
 
 func (h backupServiceHandler) createBackup(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -341,4 +457,28 @@ func (h backupServiceHandler) exportTenant(ctx context.Context, _ connect.Spec, 
 		return err
 	}
 	return h.svc.ExportTenant(ctx, &req, BackupServiceExportTenantServerStream{stream: stream})
+}
+
+func (h backupServiceHandler) listBackupRuns(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListBackupRunsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListBackupRuns(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h backupServiceHandler) runBackup(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RunBackupRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RunBackup(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
 }

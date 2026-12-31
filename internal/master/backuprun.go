@@ -29,7 +29,8 @@ type BackupRuns interface {
 	// State, Seq and the fields of its end are not read.
 	BeginBackupRun(ctx context.Context, r BackupRun, audit AuditEntry, by Actor) error
 	// EndBackupRun ends the running run id as end says, with its audit
-	// entry. An unknown run is NotFound; one that ended already is
+	// entry and, in the installation's event feed, the event that tells of
+	// it. An unknown run is NotFound; one that ended already is
 	// Precondition, and writes nothing.
 	EndBackupRun(ctx context.Context, id string, end BackupRunEnd, audit AuditEntry) error
 	// BackupRun returns the run with this id, or NotFound.

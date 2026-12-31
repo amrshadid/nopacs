@@ -148,6 +148,9 @@ type Config struct {
 	// with the backups the server makes by itself. Nil gives the API one of
 	// its own, for a server that makes none.
 	BackupSlot *backup.Slot
+	// BackupRuns begins the backups RunBackup asks for into the backup
+	// directory. Nil answers each unavailable.
+	BackupRuns BackupStarter
 	// Switches finds the switch runner of a tenant (storageswitch.Switcher),
 	// which SwitchStorage previews, starts and waits for. Nil answers every
 	// switch unavailable.
@@ -270,7 +273,7 @@ func New(cfg Config) (Handlers, error) {
 		reads: cfg.Reads, readCounts: cfg.ReadCounts, heldFiles: cfg.HeldFiles, trials: make(chan struct{}, MaxTrialsAtOnce), deidMemory: cfg.DeidMemory,
 		installation: cfg.Installation, importGuarded: cfg.ImportGuarded, corrections: cfg.Corrections, replaceSources: cfg.ReplaceSources,
 		handoffs: cfg.Handoffs, cleanups: cfg.StorageCleanups, sealPause: cfg.SealPause, exports: cfg.BackupSlot,
-		switches: cfg.Switches, storageReports: cfg.StorageReports, holds: cfg.Holds, webhooks: cfg.Webhooks,
+		switches: cfg.Switches, backupRuns: cfg.BackupRuns, storageReports: cfg.StorageReports, holds: cfg.Holds, webhooks: cfg.Webhooks,
 		nodes: cfg.Nodes, tlsDir: cfg.TLSDir, blocks: cfg.Blocks,
 		plans: &checkedread.Slots{Limits: func() (int, int) { return maxPlansPerCaller, maxPlansAtOnce }},
 	}

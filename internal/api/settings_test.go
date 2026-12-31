@@ -317,14 +317,13 @@ func testListSettings(t *testing.T) {
 		{name: "installation, a page of 15", as: f.instReader, call: list(installation(), 15, ""),
 			check: func(t *testing.T, o outcome) {
 				token = o.res.(*v1.ListSettingsResponse).GetNextPageToken()
-				if got := names(o); !strings.HasPrefix(got, "access.allowed-networks=") || !strings.HasSuffix(got, "correction.batch-max=10000@/BUILT_IN") || token == "" {
+				if got := names(o); !strings.HasPrefix(got, "access.allowed-networks=") || !strings.HasSuffix(got, "backup.keep=7@/BUILT_IN") || token == "" {
 					t.Errorf("got %q, token %q", got, token)
 				}
 			}},
 		{name: "installation, the next page", as: f.instReader, call: func(c clients) outcome { return list(installation(), 15, token)(c) },
 			check: func(t *testing.T, o outcome) {
-				if got, next := names(o), o.res.(*v1.ListSettingsResponse).GetNextPageToken(); got != "dataset.members=200000@/BUILT_IN,dataset.snapshots=1000@/BUILT_IN,deface=off@/BUILT_IN,deface.masked-pictures=false@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN,deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,"+
-					"delete.grace=7d@/BUILT_IN,download.direct=false@/BUILT_IN,download.link-lifetime=15m@/BUILT_IN,download.package-bytes=1TiB@/BUILT_IN,download.package-lifetime=7d@/BUILT_IN,download.packages-per-key=100@/BUILT_IN" || next == "" {
+				if got, next := names(o), o.res.(*v1.ListSettingsResponse).GetNextPageToken(); got != "backup.max-duration=6h@/BUILT_IN,backup.time=02:00@/BUILT_IN,backup.zone=UTC@/BUILT_IN,commitment.timeout=1h@/BUILT_IN,correction.batch-max=10000@/BUILT_IN,dataset.members=200000@/BUILT_IN,dataset.snapshots=1000@/BUILT_IN,deface=off@/BUILT_IN,deface.masked-pictures=false@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN,deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,delete.grace=7d@/BUILT_IN" || next == "" {
 					t.Errorf("got %q, token %q", got, next)
 				}
 			}},

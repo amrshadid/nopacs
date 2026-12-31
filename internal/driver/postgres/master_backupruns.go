@@ -13,6 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // listBackupRuns names the list of backup runs in its cursors.
@@ -124,7 +125,13 @@ func (m *Master) EndBackupRun(ctx context.Context, id string, end master.BackupR
 			string(end.State), micros(end.Time), size, digest, end.Reason, id); err != nil {
 			return err
 		}
-		return insertAudit(ctx, tx, m.red, audit)
+		// The event of the end is told with it: a platform learns of a backup
+		// that was not made as its record says so.
+		e, err := tenant.BackupEndedEvent(audit, r, end)
+		if err != nil {
+			return err
+		}
+		return m.auditWithEvent(ctx, tx, audit, e)
 	})
 }
 

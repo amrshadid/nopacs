@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 	// The zones backup.zone names, for a machine or a container that holds
@@ -47,11 +48,13 @@ const (
 	// backupRecordTimeout bounds the record of a run's end, which is
 	// written even as the server stops.
 	backupRecordTimeout = 10 * time.Second
-	// metricBackupFailures is the name of the counter of scheduled backups
-	// not made.
+	// metricBackupFailures is the name of the counter of backups into the
+	// directory not made.
 	metricBackupFailures = "nopacs_backup_failures_total"
-	// backupScheduleMethod is what the audit entries of a scheduled backup
-	// name, in place of an API method: the server's own act, on no request.
+	// backupScheduleMethod is what the audit entries the server writes of a
+	// backup into its directory name, in place of an API method: the server's
+	// own act, on no request. A backup asked for is opened by its request's
+	// entry and ended by one of these.
 	backupScheduleMethod = "backup.schedule"
 	// backupRemoveMethod is what the audit entry of a scheduled backup's
 	// removal names.
@@ -76,9 +79,10 @@ const (
 // after a newer one was recorded whole (backup_retention.go).
 //
 // While another backup or an export runs, it waits and looks again at the
-// next look: a backup that must wait has not failed. A runner: Start begins
-// its looks, Stop ends them and the backup being made, which is recorded
-// interrupted.
+// next look: a backup that must wait has not failed. A backup a person asks
+// for (backup_now.go) is made by the same steps, one of the two at a time. A
+// runner: Start begins its looks, Stop ends them and the backup being made,
+// which is recorded interrupted.
 type backupSchedule struct {
 	master master.Store
 	values settingvalue.Reader
@@ -96,10 +100,17 @@ type backupSchedule struct {
 
 	// failures counts the runs that ended failed or interrupted.
 	failures atomic.Uint64
-	// settled is set once no run a stop left running is on record: a run is
-	// begun only then. Only the runner's goroutine uses it, as the four
-	// below.
-	settled bool
+	// busy is held by whoever writes into the backup directory or judges what
+	// lies in it: the schedule while it settles or makes a backup, and a
+	// backup asked for until it ends. Without it one would remove the other's
+	// unfinished file, or settle as left by a stop a run that is being made.
+	busy sync.Mutex
+	// asked are the backups asked for.
+	asked askedRuns
+	// settled is set once no run a stop left running is on record: a backup
+	// of the schedule is begun only then. The four below are the runner's
+	// goroutine's alone.
+	settled atomic.Bool
 	// waiting is the run that could not begin, and since when.
 	waiting      string
 	waitingSince time.Time
@@ -126,8 +137,11 @@ type backupSchedule struct {
 func (s *backupSchedule) Start(ctx context.Context) error {
 	ctx, s.cancel = context.WithCancel(context.WithoutCancel(ctx))
 	s.done = make(chan struct{})
+	s.asked.open(ctx)
 	go func() {
 		defer close(s.done)
+		// Closed to new backups first, then those being made are waited for.
+		defer s.asked.closeAndWait()
 		every := s.interval
 		if every == 0 {
 			every = backupScheduleInterval
@@ -166,17 +180,30 @@ func (s *backupSchedule) Stop(ctx context.Context) error {
 // look settles what a stop left and makes the backup that is due now, if
 // one is.
 func (s *backupSchedule) look(ctx context.Context) error {
-	if !s.settled {
+	if !s.settled.Load() {
+		if !s.busy.TryLock() {
+			return nil // a backup asked for is being made
+		}
 		settled, err := s.settle(ctx)
+		if err == nil && settled {
+			s.settled.Store(true)
+		}
+		s.busy.Unlock()
 		if err != nil || !settled {
 			return err
 		}
-		s.settled = true
 	}
 	slot, try, err := s.dueNow(ctx)
 	if err != nil || slot.IsZero() {
 		return err
 	}
+	if !s.busy.TryLock() {
+		// A backup asked for is being made: the one that is due waits, and
+		// waiting is not the failure backupGrace counts.
+		s.waitingSince = s.now()
+		return nil
+	}
+	defer s.busy.Unlock()
 	return s.make(ctx, slot, try)
 }
 
@@ -306,7 +333,7 @@ func (s *backupSchedule) begin(ctx context.Context, run master.BackupRun, held m
 	err := s.master.BeginBackupRun(ctx, run, s.entry(backupScheduleMethod, run, held, map[string]string{"stream": "opened"}), master.Server())
 	if fault.KindOf(err) == fault.Precondition {
 		// A run whose end could not be recorded: settled at the next look.
-		s.settled = false
+		s.settled.Store(false)
 	}
 	return err
 }
@@ -435,7 +462,7 @@ func (s *backupSchedule) finish(ctx context.Context, run master.BackupRun, held 
 		end = master.BackupRunEnd{State: master.BackupFailed, Time: s.now(), Reason: clipReason(fault.Message(err))}
 	}
 	if rerr := s.end(ctx, run, held, end); rerr != nil {
-		s.settled = false
+		s.settled.Store(false)
 		s.log.Error("backups: how a backup ended could not be recorded; it is settled at the next look", "backup_run", run.ID, "reason", fault.Message(rerr))
 		return false
 	}
@@ -463,7 +490,13 @@ func (s *backupSchedule) end(ctx context.Context, run master.BackupRun, held map
 		return nil
 	}
 	s.failures.Add(1)
-	s.log.Error("backups: the backup that was due was not made; it is tried again up to three times, an hour apart, and the next is made at its time", "backup_run", run.ID, "state", string(end.State), "reason", end.Reason)
+	if run.Slot.IsZero() {
+		s.log.Error("backups: the backup asked for was not made; it is not tried again by itself",
+			"backup_run", run.ID, "state", string(end.State), "reason", end.Reason)
+		return nil
+	}
+	s.log.Error("backups: the backup that was due was not made; it is tried again up to three times, an hour apart, and the next is made at its time",
+		"backup_run", run.ID, "state", string(end.State), "reason", end.Reason)
 	return nil
 }
 
@@ -493,8 +526,8 @@ func clipReason(reason string) string {
 	return reason[:cut]
 }
 
-// counters returns the count of scheduled backups not made.
+// counters returns the count of backups into the directory not made.
 func (s *backupSchedule) counters() []obs.Counter {
 	return []obs.Counter{{Name: metricBackupFailures, Value: s.failures.Load(),
-		Help: "Scheduled backups that were not made since the server started: failed, not whole when read back, or interrupted by a stop, the one a stop before this start left unfinished among them. Alert on any increase."}}
+		Help: "Backups into the backup directory, scheduled or asked for, that were not made since the server started: failed, not whole when read back, or interrupted by a stop, the one a stop before this start left unfinished among them. Alert on any increase."}}
 }
