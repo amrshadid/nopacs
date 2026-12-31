@@ -41,7 +41,7 @@ the few that explain the table, not all of them.
 
 ## The master database
 
-Nineteen tables. The diagram draws the ten that hold the installation's access, settings,
+Twenty tables. The diagram draws the eleven that hold the installation's access, settings,
 audit log and backups; the other nine are the installation's event feed and its webhooks, described
 [after it](#the-installation-feed-and-webhooks). The only foreign keys in either kind of
 database are the two of `grants`: a grant refers to a key, and, for a grant on one tenant,
@@ -145,6 +145,18 @@ erDiagram
         int removed_at
         int missing
     }
+    backup_bucket {
+        text name PK "always backup: one row at most"
+        text endpoint
+        text region
+        text bucket
+        text prefix
+        int path_style
+        text access_key_id
+        blob secret "sealed"
+        int created
+        int updated
+    }
     api_keys ||--o{ grants : "key_id"
     tenants |o--o{ grants : "tenant_id"
     api_keys ||..o{ audit : "key_id, no foreign key"
@@ -176,11 +188,13 @@ inherits requests, and an approval finds the tenant gone. The role is never admi
 keeps `decided_at` null exactly while the state is pending. A decided or expired request is
 removed an hour after.
 
-`backup_runs` holds the backups the server makes into `backup.directory`, scheduled or
-asked for: the slot a scheduled one was due at (none for one asked for), where it stands,
-and its file's name, size and checksum. At most one runs at a time and a slot has one
+`backup_runs` holds the backups the server makes into `backup.directory` or the backup
+bucket, scheduled or asked for: the slot a scheduled one was due at (none for one asked
+for), where it stands, the directory, or the bucket's place as a URL (`directory`), and its
+file's name, size and checksum. At most one runs at a time and a slot has one
 whole backup at most, each held by a unique index. The server reads it to know which
 backup is due and which files are its own to remove past `backup.keep`.
+`backup_bucket` holds that bucket, one row at most, with its secret access key sealed.
 
 ### The installation feed and webhooks
 

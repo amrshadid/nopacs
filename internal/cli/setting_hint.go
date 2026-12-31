@@ -201,12 +201,7 @@ func fixHint(cmd *cobra.Command, ce *client.CallError) string {
 }
 
 // shellQuote quotes a word for a shell when it needs it.
-func shellQuote(s string) string {
-	if regexp.MustCompile(`^[A-Za-z0-9._:/@%+=-]+$`).MatchString(s) {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
+func shellQuote(s string) string { return output.ShellQuote(s) }
 
 var (
 	baseListRE  = regexp.MustCompile(`ListProfileBases names them`)

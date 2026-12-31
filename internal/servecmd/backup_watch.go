@@ -191,7 +191,7 @@ func (b *backupWatch) endedWhole(ctx context.Context, since time.Time) (time.Tim
 // gauges returns the time the last whole backup ended, in seconds since 1970,
 // or the metric described with no sample while none is known.
 func (b *backupWatch) gauges() []obs.Gauge {
-	const help = "When the last backup that ended whole started, made through the API or into the backup directory, scheduled or asked for, in seconds since 1970; absent when the server made none and the master's audit log holds none in the last 40 days. Alert on time() less this."
+	const help = "When the last backup that ended whole started, made through the API or into the backup directory or bucket, scheduled or asked for, in seconds since 1970; absent when the server made none and the master's audit log holds none in the last 40 days. Alert on time() less this."
 	b.mu.Lock()
 	last := b.last
 	if b.run.After(last) {

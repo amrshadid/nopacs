@@ -173,10 +173,13 @@ func Contract() Table {
 		// "Role: admin on the installation."
 		nopacsv1connect.TenantServiceRestoreTenantProcedure: admin,
 		// BackupService: "Role: admin on the installation."
-		nopacsv1connect.BackupServiceExportTenantProcedure:   admin,
-		nopacsv1connect.BackupServiceCreateBackupProcedure:   admin,
-		nopacsv1connect.BackupServiceRunBackupProcedure:      admin,
-		nopacsv1connect.BackupServiceListBackupRunsProcedure: admin,
+		nopacsv1connect.BackupServiceExportTenantProcedure:       admin,
+		nopacsv1connect.BackupServiceCreateBackupProcedure:       admin,
+		nopacsv1connect.BackupServiceRunBackupProcedure:          admin,
+		nopacsv1connect.BackupServiceListBackupRunsProcedure:     admin,
+		nopacsv1connect.BackupServiceGetBackupBucketProcedure:    admin,
+		nopacsv1connect.BackupServiceSetBackupBucketProcedure:    admin,
+		nopacsv1connect.BackupServiceDeleteBackupBucketProcedure: admin,
 
 		nopacsv1connect.SettingsServiceGetSettingProcedure: byMessage(
 			func() *nopacsv1.GetSettingRequest { return &nopacsv1.GetSettingRequest{} },

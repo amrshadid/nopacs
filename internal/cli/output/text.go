@@ -5,6 +5,7 @@ package output
 import (
 	"io"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -18,6 +19,17 @@ import (
 // offset from UTC, so a reader in one zone can compare with a log from
 // another.
 const TimeLayout = "2006-01-02 15:04:05 -07:00"
+
+// plainWord is a word a shell takes as it is.
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9._:/@%+=-]+$`)
+
+// ShellQuote quotes a word for a shell when it needs it.
+func ShellQuote(s string) string {
+	if plainWord.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
 
 // Clean returns s with every control character, a newline and an escape
 // among them, and every format character (the zero-width and the right-to-left

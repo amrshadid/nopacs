@@ -46,7 +46,7 @@ they are set:
   directory storages may lie under. No two roots may lead to one directory once their
   symbolic links are followed. A caller who is not an admin on the installation reads
   the names only.
-- `storage.s3-endpoints`: the S3 endpoints storages may use. An endpoint at a
+- `storage.s3-endpoints`: the S3 endpoints storages and the backup bucket may use. An endpoint at a
   `private-address` needs the storage to use path-style requests.
 - `receiver.ports`: the ports a tenant's DICOM receivers may listen on, set on each tenant
   by the installation's admin only.

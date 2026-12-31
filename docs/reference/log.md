@@ -61,8 +61,8 @@ down before a line can carry it. The kinds are below the table.
 | `audit_failed` | count | Audit entries that could not be written. |
 | `audit_id` | id | The identifier of an audit entry. |
 | `audit_written` | count | Audit entries written during the server's life. |
-| `backup_file` | id | The name of a backup's file in the backup directory, which holds the installation's id and the time; never its directory. |
-| `backup_run` | id | The identifier of a backup's run into the backup directory: made from the time a scheduled one was due, or one of its own for a backup asked for. |
+| `backup_file` | id | The name of a backup's file in the backup directory or bucket, which holds the installation's id and the time; never its directory or bucket. |
+| `backup_run` | id | The identifier of a backup's run into the backup directory or bucket: made from the time a scheduled one was due, or one of its own for a backup asked for. |
 | `bytes` | count | The encoded size of a message, or the size of a scheduled backup, in bytes. |
 | `bytes_passed` | boolean | Whether the bytes held passed their warning size. |
 | `caller` | id | Who made a request: the local operator or a key (local:USER or key:ID). |
@@ -188,7 +188,7 @@ down before a line can carry it. The kinds are below the table.
 | `signal` | state | The operating system signal that stops the server. |
 | `sop_classes` | peer uid | The SOP classes a caller turned away for having no acceptable context proposed, the first 16, separated by commas; empty for any other failure. |
 | `stack` | program text | The stack of a goroutine that panicked. |
-| `state` | state | A state: of a job, a receiver, a sender, a webhook or a backup's run into the backup directory. |
+| `state` | state | A state: of a job, a receiver, a sender, a webhook or a backup's run into the backup directory or bucket. |
 | `status` | count | The status number a node answered with. |
 | `step` | program text | The database step that failed. |
 | `storage` | label | The name of a storage. |
@@ -241,7 +241,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 643 events.
+Every line the server can write, by message, with its level and the package that writes it. 648 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -389,14 +389,18 @@ Every line the server can write, by message, with its level and the package that
 | `auditseal: the log could not be pruned; it is tried again next pass` | warn | `internal/auditseal` |
 | `auditseal: the log could not be sealed; it is tried again next pass` | warn | `internal/auditseal` |
 | `auditseal: the tenants could not be listed; only the installation's log was sealed` | warn | `internal/auditseal` |
-| `backups: a backup recorded missing is in the directory again` | info | `internal/servecmd` |
+| `backups: a backup recorded missing is there again` | info | `internal/servecmd` |
 | `backups: a backup was made and proven whole` | info | `internal/servecmd` |
-| `backups: a backup's file lies in the backup directory and is not proven whole; it is kept, and never removed by the server: check it with nopacs-server backup verify, and remove it by hand` | error | `internal/servecmd` |
+| `backups: a backup's file lies in the backup directory or bucket and is not proven whole; it is kept, and never removed by the server: check it with nopacs-server backup verify, and remove it by hand` | error | `internal/servecmd` |
+| `backups: an old backup could not be looked at, so none is removed now; they are looked at again after the next backup` | warn | `internal/servecmd` |
 | `backups: an old backup could not be read, so it is not removed; it is tried again after the next backup` | warn | `internal/servecmd` |
-| `backups: an old backup could not be removed; it is tried again after the next backup` | warn | `internal/servecmd` |
-| `backups: an old backup was found gone from the directory` | info | `internal/servecmd` |
+| `backups: an old backup could not be removed, so no other is removed now; they are tried again after the next backup` | warn | `internal/servecmd` |
+| `backups: an old backup was found gone from the backup directory or bucket` | info | `internal/servecmd` |
 | `backups: an old backup was removed` | info | `internal/servecmd` |
+| `backups: an unfinished backup's file could not be removed from the server's data directory; the next backup removes it` | warn | `internal/servecmd` |
 | `backups: an unfinished backup's file could not be removed; the next backup removes it` | warn | `internal/servecmd` |
+| `backups: an uploaded backup could not be read back from the backup bucket; it is read again` | warn | `internal/servecmd` |
+| `backups: an uploaded backup's file could not be removed from the server's data directory; the next backup removes it` | warn | `internal/servecmd` |
 | `backups: how a backup ended could not be recorded; it is recorded at the next look` | error | `internal/servecmd` |
 | `backups: how many backups are kept could not be read; none is removed now` | warn | `internal/servecmd` |
 | `backups: that a missing backup is there again could not be recorded; it is recorded after the next backup` | warn | `internal/servecmd` |
@@ -407,6 +411,7 @@ Every line the server can write, by message, with its level and the package that
 | `backups: the backups made could not be listed; none is removed now` | warn | `internal/servecmd` |
 | `backups: the removal of an old backup could not be recorded; it is recorded at the next look` | warn | `internal/servecmd` |
 | `backups: the time of the last backup could not be read; it is read again` | warn | `internal/servecmd` |
+| `backups: unfinished uploads of before could not be looked for or aborted in the backup bucket; they are tried again at the next backup` | warn | `internal/servecmd` |
 | `backups: what lies under a backup's name is not the backup recorded; it is left as it is` | warn | `internal/servecmd` |
 | `backups: whether a backup is due could not be looked up; it is looked up again` | warn | `internal/servecmd` |
 | `backups: whether the backup a stop left is whole cannot be told now; it is looked at again` | warn | `internal/servecmd` |

@@ -89,10 +89,13 @@ var surfaces = map[string]surface{
 	"AuditSealService.ExportAudit":          {Command: "audit export", Screen: "audit/export"},
 	"AuditSealService.GetAuditPublicKey":    {Command: "audit public-key", Screen: "audit/keys"},
 	// BackupService.
-	"BackupService.CreateBackup":   {Command: "backup create", Screen: "backup"},
-	"BackupService.ExportTenant":   {Command: "tenant export", Screen: "tenant/export", Reason: "the program explains the hand-off and shows the command but does not run it: the transfer key is answered once and kept by nobody, and the command writes it to a file of its own that travels apart from the export"},
-	"BackupService.ListBackupRuns": {Command: "backup runs", Screen: "backup/runs"},
-	"BackupService.RunBackup":      {Command: "backup run", Screen: "backup/run"},
+	"BackupService.CreateBackup":       {Command: "backup create", Screen: "backup"},
+	"BackupService.ExportTenant":       {Command: "tenant export", Screen: "tenant/export", Reason: "the program explains the hand-off and shows the command but does not run it: the transfer key is answered once and kept by nobody, and the command writes it to a file of its own that travels apart from the export"},
+	"BackupService.ListBackupRuns":     {Command: "backup runs", Screen: "backup/runs"},
+	"BackupService.GetBackupBucket":    {Command: "backup bucket show", Screen: "backup/bucket"},
+	"BackupService.SetBackupBucket":    {Command: "backup bucket set", Screen: "backup/bucket/set"},
+	"BackupService.DeleteBackupBucket": {Command: "backup bucket delete", Screen: "backup/bucket/remove"},
+	"BackupService.RunBackup":          {Command: "backup run", Screen: "backup/run"},
 	// CatalogService.
 	"CatalogService.ListPatients":     {Command: "catalog patients", Screen: "tenant/catalog", MCPTool: "list_patients"},
 	"CatalogService.GetPatient":       {Command: "patient show", Screen: "tenant/hold/place"},

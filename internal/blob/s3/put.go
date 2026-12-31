@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"net/http"
 	"slices"
 	"sort"
 	"strings"
@@ -46,12 +47,46 @@ type putJob struct {
 	// the one of those parts in order, which confirms the object part by
 	// part. A HEAD's size and ETag alone confirm nothing.
 	confirmed bool
+	// onlyNew puts the object only if its key holds nothing (PutNew).
+	onlyNew bool
+}
+
+// ifNew makes request with the condition of PutNew, and again without it when
+// the server answers that it does not implement it. A refusal by the condition
+// is the Conflict of blob.NewPutter.
+func ifNew[T any](onlyNew bool, request func(condition *string) (T, error)) (T, error) {
+	if !onlyNew {
+		return request(nil)
+	}
+	out, err := request(aws.String("*"))
+	switch code, status := apiError(err); {
+	case err == nil:
+	case code == "NotImplemented" || status == http.StatusNotImplemented:
+		return request(nil)
+	case conditionRefused(err):
+		return out, fault.Wrap(fault.Conflict, blob.ErrKeyTaken, "the put failed: the key holds an object already")
+	}
+	return out, err
 }
 
 // Put writes r to key whole or not at all; see blob.Store. An object of at
 // most one part is one PutObject request, a larger one a multipart upload
 // that is completed, or aborted on every failure.
 func (s *Store) Put(ctx context.Context, key string, r io.Reader) (blob.Written, error) {
+	return s.put(ctx, key, r, false)
+}
+
+// PutNew implements blob.NewPutter: the request that shows the object, the
+// PutObject or the completion of the multipart upload, carries
+// If-None-Match: * (RFC 9110 13.1.2). A server that answers 501, that it does
+// not implement the header, is asked again without it; one that ignores it
+// writes as Put does.
+func (s *Store) PutNew(ctx context.Context, key string, r io.Reader) (blob.Written, error) {
+	return s.put(ctx, key, r, true)
+}
+
+// put is Put, and PutNew when onlyNew is set.
+func (s *Store) put(ctx context.Context, key string, r io.Reader, onlyNew bool) (blob.Written, error) {
 	if err := s.beginWrite(ctx, "the put"); err != nil {
 		return blob.Written{}, err
 	}
@@ -61,7 +96,7 @@ func (s *Store) Put(ctx context.Context, key string, r io.Reader) (blob.Written,
 	if !s.fits(key) {
 		return blob.Written{}, fault.New(fault.Invalid, "storage key is too long for this storage's prefix: the name in the bucket would pass 1024 bytes")
 	}
-	j := &putJob{s: s, key: s.object(key), hash: sha256.New()}
+	j := &putJob{s: s, key: s.object(key), hash: sha256.New(), onlyNew: onlyNew}
 
 	// The Put's memory comes from the store's budget, shared by every Put:
 	// one part before a byte is read, taken by waiting, and then more only
@@ -153,13 +188,16 @@ func (j *putJob) putObject(ctx context.Context, b []byte) error {
 	ctx, cancel := context.WithTimeout(ctx, j.s.set.dataTimeout)
 	defer cancel()
 	sum := checksum(b)
-	out, err := j.s.client.PutObject(ctx, &awss3.PutObjectInput{
-		Bucket:            aws.String(j.s.set.bucket),
-		Key:               j.key,
-		Body:              bytes.NewReader(b),
-		ContentLength:     aws.Int64(int64(len(b))),
-		ChecksumAlgorithm: types.ChecksumAlgorithmSha256,
-		ChecksumSHA256:    aws.String(sum),
+	out, err := ifNew(j.onlyNew, func(condition *string) (*awss3.PutObjectOutput, error) {
+		return j.s.client.PutObject(ctx, &awss3.PutObjectInput{
+			Bucket:            aws.String(j.s.set.bucket),
+			Key:               j.key,
+			Body:              bytes.NewReader(b),
+			ContentLength:     aws.Int64(int64(len(b))),
+			ChecksumAlgorithm: types.ChecksumAlgorithmSha256,
+			ChecksumSHA256:    aws.String(sum),
+			IfNoneMatch:       condition,
+		})
 	})
 	if err != nil {
 		return fail(ctx, err, "the put")
@@ -340,12 +378,15 @@ func (j *putJob) multipart(ctx context.Context, r io.Reader, first []byte) (err 
 	// success is answered "no such upload", which would report a failure for
 	// an object that is in place. The port allows a failure after the object
 	// is in place; it does not allow a success that is not true.
-	done, cerr := s.client.CompleteMultipartUpload(cctx, &awss3.CompleteMultipartUploadInput{
-		Bucket:          aws.String(s.set.bucket),
-		Key:             j.key,
-		UploadId:        uploadID,
-		MultipartUpload: &types.CompletedMultipartUpload{Parts: parts},
-	}, func(o *awss3.Options) { o.Retryer = aws.NopRetryer{} })
+	done, cerr := ifNew(j.onlyNew, func(condition *string) (*awss3.CompleteMultipartUploadOutput, error) {
+		return s.client.CompleteMultipartUpload(cctx, &awss3.CompleteMultipartUploadInput{
+			Bucket:          aws.String(s.set.bucket),
+			Key:             j.key,
+			UploadId:        uploadID,
+			MultipartUpload: &types.CompletedMultipartUpload{Parts: parts},
+			IfNoneMatch:     condition,
+		}, func(o *awss3.Options) { o.Retryer = aws.NopRetryer{} })
+	})
 	if cerr != nil {
 		return fail(cctx, cerr, "the put")
 	}

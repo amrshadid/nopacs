@@ -101,6 +101,10 @@ func newRig(t testing.TB, postgres bool, names ...string) *rig {
 	_, err = feed.AddInstallationWebhook(r.ctx, tenant.NewWebhook{Name: "ops", URL: "https://hooks.example/ops", Cursor: cursor,
 		Sealed: r.webhookSecret(keys, "", "ops", 1), Now: instant}, r.audit(), master.LocalOperator())
 	r.ok("the installation's webhook", err)
+	sealed, err := place.SealBackupSecret(keys, marker+"backup")
+	r.ok("sealing the backup bucket's secret", err)
+	r.ok("the backup bucket", r.cfg.Master.SetBackupBucket(r.ctx, master.BackupBucket{Endpoint: "https://s3.example", Region: "eu-central-1", Bucket: "backups",
+		AccessKeyID: "AKIDEXAMPLE", SealedSecret: sealed, Updated: instant}, r.audit(), master.LocalOperator()))
 	for i, name := range names {
 		row := master.Tenant{ID: fmt.Sprintf("T%013d", i+1), Name: name, Driver: master.SQLiteDriver, State: master.StateReady, Created: instant}
 		plain := ""
@@ -280,6 +284,10 @@ func (r *rig) opensAll(skip ...string) {
 		same("webhook "+name+"'s secret", s.Bytes(), err, string(webhookBytes(name, 1)))
 	}
 	hook(r.cfg.Master.(tenant.InstallationFeed), "", "ops")
+	sealed, err := place.BackupOwner(r.cfg.Master).Secrets.StorageSecret(r.ctx, master.BackupBucketName)
+	r.ok("reading the backup bucket's secret", err)
+	plain, err := keys.Open(place.SecretContext("", master.BackupBucketName), sealed)
+	same("the backup bucket's secret", plain, err, marker+"backup")
 	for name, row := range r.tenants {
 		if len(skip) > 0 && skip[0] == name {
 			continue

@@ -21,12 +21,10 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/backup"
 	"github.com/amrshadid/nopacs/internal/blob"
-	blobdir "github.com/amrshadid/nopacs/internal/blob/dir"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
-	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 )
 
@@ -49,7 +47,7 @@ const (
 	// written even as the server stops.
 	backupRecordTimeout = 10 * time.Second
 	// metricBackupFailures is the name of the counter of backups into the
-	// directory not made.
+	// directory or the bucket not made.
 	metricBackupFailures = "nopacs_backup_failures_total"
 	// backupScheduleMethod is what the audit entries the server writes of a
 	// backup into its directory name, in place of an API method: the server's
@@ -65,7 +63,8 @@ const (
 )
 
 // backupSchedule makes the installation's backups by itself, into the
-// directory backup.directory names, when backup.interval, backup.time and
+// directory backup.directory names or into the backup bucket (backupTarget),
+// when backup.interval, backup.time and
 // backup.zone have one due (backupPlan). Each is recorded as a run in the
 // master database, whose id is made from its slot and which try of it this
 // is, so a restart neither makes a slot's backup twice nor forgets one. One
@@ -92,6 +91,9 @@ type backupSchedule struct {
 	// guarded are the server's own directories the backups may not lie in
 	// (place.CheckBackupDirectory).
 	guarded []string
+	// staging is the directory a backup for a bucket is made in, in the
+	// server's data directory.
+	staging string
 	log     *slog.Logger
 	now     func() time.Time
 	newID   func() string
@@ -100,8 +102,8 @@ type backupSchedule struct {
 
 	// failures counts the runs that ended failed or interrupted.
 	failures atomic.Uint64
-	// busy is held by whoever writes into the backup directory or judges what
-	// lies in it: the schedule while it settles or makes a backup, and a
+	// busy is held by whoever writes to the backup target or judges what
+	// lies there: the schedule while it settles or makes a backup, and a
 	// backup asked for until it ends. Without it one would remove the other's
 	// unfinished file, or settle as left by a stop a run that is being made.
 	busy sync.Mutex
@@ -125,6 +127,10 @@ type backupSchedule struct {
 	// under busy.
 	unrecorded   *unrecordedEnd
 	removedFiles map[string]master.BackupRun
+
+	// readBackWait is the wait before a backup the bucket did not give back is
+	// read again; 0 is backupReadBackWait.
+	readBackWait time.Duration
 
 	// usage reads the space of the disk a directory is on; nil is
 	// diskUsage.
@@ -274,25 +280,23 @@ func (s *backupSchedule) make(ctx context.Context, slot time.Time, try int) erro
 	if s.waiting != id {
 		s.waiting, s.waitingSince = id, s.now()
 	}
-	path, err := s.values.BackupDirectory(ctx)
+	at, err := s.backupPlace(ctx)
 	if err != nil {
 		return err
 	}
-	if path == "" {
-		return fault.New(fault.Precondition, settings.BackupDirectory+" names no directory, so no backup is made")
-	}
 	started := s.now()
-	run := master.BackupRun{ID: id, Slot: slot, Started: started, Directory: path, File: s.names().file(started)}
-	dir, err := s.openDirectory(ctx, path)
+	run := master.BackupRun{ID: id, Slot: slot, Started: started, Directory: at.where(), File: s.names().file(started)}
+	// What a crash left goes first: it can be what fills the disk.
+	s.cleanStaging()
+	t, err := s.open(ctx, at)
 	if err != nil {
 		return s.notBegun(ctx, run, err)
 	}
-	defer func() { _ = dir.Close() }()
-	// What a crash left goes first: it can be what fills the disk.
-	if err := s.names().removePartials(dir); err != nil {
+	defer t.close()
+	if err := t.clean(ctx); err != nil {
 		return s.notBegun(ctx, run, err)
 	}
-	if err := s.checkRoom(ctx, path); err != nil {
+	if err := s.checkRoom(ctx, t.disk()); err != nil {
 		return s.notBegun(ctx, run, err)
 	}
 	session, err := s.maker.Begin(ctx)
@@ -304,9 +308,9 @@ func (s *backupSchedule) make(ctx context.Context, slot time.Time, try int) erro
 	if err := s.begin(ctx, run, held); err != nil {
 		return err
 	}
-	proven, err := s.produce(ctx, session, dir, run.File)
+	proven, err := s.produce(ctx, session, t, run.File)
 	if whole := s.finish(ctx, run, held, proven, err); whole {
-		s.retain(ctx, dir, path)
+		s.retain(ctx, t)
 	}
 	return nil
 }
@@ -362,89 +366,16 @@ func (s *backupSchedule) notRecorded(run master.BackupRun, held map[string]strin
 	s.settled.Store(false)
 }
 
-// openDirectory returns the directory backups go to, checked as it is now:
-// the roots, a link or a mount can have changed since the setting was made.
-// It is made, for its owner alone, when only it is missing.
-func (s *backupSchedule) openDirectory(ctx context.Context, path string) (*os.Root, error) {
-	storage, err := s.values.DirectoryRoots(ctx)
-	if err != nil {
-		return nil, err
-	}
-	imports, err := s.values.ImportRoots(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err := place.CheckBackupDirectory(path, storage, imports, s.guarded); err != nil {
-		return nil, fault.Wrap(fault.Precondition, err, "the directory "+settings.BackupDirectory+" names "+fault.Message(err))
-	}
-	if err := os.Mkdir(path, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-		return nil, fault.Wrap(fault.Unavailable, err, "the backup directory cannot be made"+whyFile(err))
-	}
-	dir, err := os.OpenRoot(path)
-	if err != nil {
-		return nil, fault.Wrap(fault.Unavailable, err, "the backup directory cannot be opened"+whyFile(err))
-	}
-	return dir, nil
-}
-
-// checkRoom refuses to begin a backup on a disk with less free space than
-// the last whole backup took and the reserve of storage.reserve: it would
-// fill the disk, for whatever else is on it, and fail at its end. A disk
-// whose space cannot be told is written to: the write says if it is full.
-func (s *backupSchedule) checkRoom(ctx context.Context, path string) error {
-	reserve, err := s.values.Reserve(ctx)
-	if err != nil {
-		return err
-	}
-	last, _, err := s.master.ListBackupRuns(ctx, master.BackupRunFilter{State: master.BackupWhole}, master.Page{Limit: 1})
-	if err != nil {
-		return err
-	}
-	usage := s.usage
-	if usage == nil {
-		usage = diskUsage
-	}
-	u, err := usage(ctx, path)
-	if err != nil || !u.Known {
-		return nil //nolint:nilerr // Space that is not known refuses nothing.
-	}
-	need := reserve.Of(u.Total)
-	if len(last) > 0 {
-		need += last[0].Size
-	}
-	if u.Free >= need {
-		return nil
-	}
-	if len(last) == 0 {
-		return fault.New(fault.Exhausted, "the backup directory's disk has "+strconv.FormatInt(u.Free, 10)+" bytes free, and "+
-			strconv.FormatInt(need, 10)+" must stay free, the reserve of "+settings.StorageReserve+", beside the backup, whose size is not known before the first: "+
-			"free space there or name a larger disk")
-	}
-	return fault.New(fault.Exhausted, "the backup directory's disk has "+strconv.FormatInt(u.Free, 10)+" bytes free, and a backup needs "+
-		strconv.FormatInt(need, 10)+", the size of the last whole one and the reserve of "+settings.StorageReserve+": free space there or name a larger disk; "+
-		settings.BackupKeep+" says how many backups are kept, and a lower one takes effect after the next whole backup")
-}
-
-// diskUsage reads the space of the disk the directory at path is on.
-func diskUsage(ctx context.Context, path string) (blob.Usage, error) {
-	st, err := blobdir.OpenForReading(path)
-	if err != nil {
-		return blob.Usage{}, err
-	}
-	defer func() { _ = st.Close() }()
-	return st.Usage(ctx)
-}
-
 // prove is proveBackup of a backup of this installation.
-func (s *backupSchedule) prove(ctx context.Context, dir *os.Root, file string) (provenBackup, error) {
-	return proveBackup(ctx, dir, file, s.maker.Installation, s.maker.Keys)
+func (s *backupSchedule) prove(ctx context.Context, in backupReader, file string) (provenBackup, error) {
+	return proveBackup(ctx, in, file, s.maker.Installation, s.maker.Keys)
 }
 
-// produce writes the backup, proves it and gives it its name. On an error
-// nothing of it is left, but for a partial file that could not be removed,
-// which the next backup removes.
-func (s *backupSchedule) produce(ctx context.Context, session *backup.Session, dir *os.Root, file string) (proven provenBackup, err error) {
-	partial := s.names().partial(file)
+// produce writes the backup, proves it and publishes it under its name. On an
+// error nothing of it is left, but for a partial file that could not be
+// removed, which the next backup removes, and what publish says.
+func (s *backupSchedule) produce(ctx context.Context, session *backup.Session, t backupTarget, file string) (proven provenBackup, err error) {
+	dir, partial := t.staged(), s.names().partial(file)
 	defer func() {
 		if err != nil {
 			if rerr := dir.Remove(partial); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
@@ -465,13 +396,13 @@ func (s *backupSchedule) produce(ctx context.Context, session *backup.Session, d
 	if s.written != nil {
 		s.written(dir, partial)
 	}
-	if proven, err = s.prove(ctx, dir, partial); err != nil {
+	if proven, err = s.prove(ctx, directoryTarget{dir: dir}, partial); err != nil {
 		return provenBackup{}, err
 	}
 	if err := proven.same(sum); err != nil {
 		return provenBackup{}, err
 	}
-	return proven, placeBackup(dir, partial, file)
+	return proven, t.publish(ctx, partial, file, proven)
 }
 
 // errScheduledPastLimit is the failure of a scheduled backup that ran past
@@ -488,6 +419,9 @@ func (s *backupSchedule) finish(ctx context.Context, run master.BackupRun, held 
 	switch {
 	case err != nil && ctx.Err() != nil:
 		end = master.BackupRunEnd{State: master.BackupInterrupted, Time: s.now(), Reason: "the server stopped before the backup was whole"}
+		if left := leftBehind(""); errors.As(err, &left) {
+			end.Reason = clipReason(end.Reason + "; " + string(left))
+		}
 	case err != nil:
 		end = master.BackupRunEnd{State: master.BackupFailed, Time: s.now(), Reason: clipReason(fault.Message(err))}
 	}
@@ -560,5 +494,5 @@ func clipReason(reason string) string {
 // counters returns the count of backups into the directory not made.
 func (s *backupSchedule) counters() []obs.Counter {
 	return []obs.Counter{{Name: metricBackupFailures, Value: s.failures.Load(),
-		Help: "Backups into the backup directory, scheduled or asked for, that were not made since the server started: failed, not whole when read back, or interrupted by a stop, the one a stop before this start left unfinished among them. Alert on any increase."}}
+		Help: "Backups into the backup directory or bucket, scheduled or asked for, that were not made since the server started: failed, not whole when read back, or interrupted by a stop, the one a stop before this start left unfinished among them. Alert on any increase."}}
 }

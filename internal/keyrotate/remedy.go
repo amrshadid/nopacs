@@ -24,6 +24,8 @@ var remedies = map[master.SealedKind]string{ //nolint:gosec // G101: command lin
 		"or nopacs webhook delete TENANT NAME",
 	master.SealedWebhookSecret: "webhook secret: nopacs webhook rotate TENANT NAME --overlap 0s, and give its receiver the new secret, " +
 		"or nopacs webhook delete TENANT NAME (@installation for TENANT when it is the installation's)",
+	master.SealedBackupSecret: "backup secret: nopacs backup bucket set --access-key-id ID --credential-file FILE, " +
+		"or nopacs backup bucket delete once backup.interval is 0",
 	master.SealedRetrieveSelection: "retrieve selection: nopacs job cancel TENANT JOB; nothing to do when the server, once started, has ended the job by itself",
 	master.SealedCommitmentRequest: "commitment request: nothing to do; the server ends it as undelivered when its report is due, or a day later when its receiver is disabled",
 	master.SealedWorklistStep: "worklist step: nopacs worklist update TENANT STEP --file STEP.json, " +

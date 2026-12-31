@@ -15,13 +15,13 @@ import (
 )
 
 // This file is the backups the server makes itself, into its backup
-// directory: the list of them, what each came to, and asking for one now.
+// directory or bucket: the list of them, what each came to, and asking for one now.
 
 // backupRunColumns are the columns of the backups.
 var backupRunColumns = []column{{"STARTED", 16, 19}, {"STATE", 8, 12}, {"BY", 8, 8}, {"SIZE", 6, 10}, {"NOTE", 8, 0}}
 
 // backupRunsEmpty says what would be listed, for a server with none.
-const backupRunsEmpty = "no backup is on record. The server writes one into its backup directory when backup.directory is set: on a schedule with backup.interval, or when you ask (tab, then back up now)."
+const backupRunsEmpty = "no backup is on record. The server writes one when backup.directory or a backup bucket is set: on a schedule with backup.interval, or when you ask (tab, then back up now)."
 
 // backupRunCommand is the command that asks for the same backup.
 const backupRunCommand = "nopacs backup run"
@@ -47,6 +47,29 @@ func backupAskedBy(r *v1.BackupRun) string {
 		return "schedule"
 	}
 	return "request"
+}
+
+// inBucket says a run's file went to the backup bucket.
+func inBucket(r *v1.BackupRun) bool {
+	return r.GetTargetType() == v1.BackupTargetType_BACKUP_TARGET_TYPE_BUCKET
+}
+
+// backupPlacePair says where a run's file is: a directory of the server's
+// disks, or a bucket.
+func backupPlacePair(r *v1.BackupRun) pair {
+	if inBucket(r) {
+		return pair{"Bucket", clean(r.GetDirectory())}
+	}
+	return pair{"Directory", clean(r.GetDirectory()) + " (on the server)"}
+}
+
+// backupRestoreWords say how a run's file is restored.
+func backupRestoreWords(r *v1.BackupRun) string {
+	const restore = "nopacs-server backup restore, on the server's machine, with the key file"
+	if inBucket(r) {
+		return "fetch the file with any S3 tool, then " + restore
+	}
+	return restore
 }
 
 // backupNote is why a run is not whole, or what became of a whole one's file.
@@ -80,10 +103,10 @@ func backupRunsPage(c *ctx, owner, gen int, token string) tea.Cmd {
 }
 
 // newBackupRunList makes the list of the backups in the server's backup
-// directory, with the selected one's file under the table and the key that
+// directory or bucket, with the selected one's file under the table and the key that
 // asks for one now.
 func newBackupRunList(c *ctx) (screen, tea.Cmd) {
-	l := newList(c, topicBackup, "Backups in the server's directory", backupRunColumns, backupRunsEmpty)
+	l := newList(c, topicBackup, "The server's own backups", backupRunColumns, backupRunsEmpty)
 	l.cmd = "nopacs backup runs"
 	l.live = true
 	l.paneRows, l.pane = 8, func(c *ctx, l listScreen, sel *row) []string {
@@ -93,12 +116,12 @@ func newBackupRunList(c *ctx) (screen, tea.Cmd) {
 		r, _ := sel.ref.(*v1.BackupRun)
 		rows := []pair{
 			{"File", clean(r.GetFile())},
-			{"Directory", clean(r.GetDirectory()) + " (on the server)"},
+			backupPlacePair(r),
 			{"Ended", output.Dash(whenText(c, r.GetEndTime()))},
 		}
 		if r.GetState() == v1.BackupRunState_BACKUP_RUN_STATE_WHOLE {
 			rows = append(rows, pair{"SHA-256", hex.EncodeToString(r.GetSha256())},
-				pair{"Restore", "nopacs-server backup restore, on the server's machine, with the key file"})
+				pair{"Restore", backupRestoreWords(r)})
 		}
 		if note := backupNote(c, r); note != "" {
 			rows = append(rows, pair{"Note", note})
@@ -108,6 +131,8 @@ func newBackupRunList(c *ctx) (screen, tea.Cmd) {
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return backupRunsPage(c, l.id, l.gen, token) }
 	l.actions = allowed(c, "", []action{{key: "n", help: "back up now", plain: true, do: func(c *ctx, _ screen, _ any) tea.Cmd {
 		return push(newBackupRunForm(c), nil)
+	}}, {key: "b", help: "backup bucket", plain: true, do: func(c *ctx, _ screen, _ any) tea.Cmd {
+		return push(newBackupBucket(c))
 	}}})
 	nl, cmd := l.start(c)
 	return nl, cmd
@@ -120,9 +145,9 @@ const lblBackupNow = "Back up"
 func newBackupRunForm(c *ctx) screen {
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Back up into the server's directory",
+		heading: "Back up on the server",
 		intro: []string{
-			"The server writes a backup of the installation into its backup directory now, without waiting for the schedule, reads it back and proves it whole. It needs the setting backup.directory, and goes on if you leave the program.",
+			"The server writes a backup of the installation into its backup directory or bucket now, without waiting for the schedule, reads it back and proves it whole. It needs the setting backup.directory or a backup bucket, and goes on if you leave the program.",
 			"It takes no time of the schedule. Once it is whole, the older backups past backup.keep are removed, the schedule's and those asked for counted apart. Keep the installation key file somewhere else than the backups: a backup opens with it alone.",
 		},
 		fields:  []formField{{label: lblBackupNow, choices: []string{"now"}, hint: "enter makes it; esc asks for nothing"}},

@@ -280,8 +280,8 @@ const (
 	// A study link reached its expiry without being revoked, told once
 	// (StudyLinkChanged).
 	EventType_EVENT_TYPE_STUDY_LINK_EXPIRED EventType = 57
-	// A backup into the installation's backup directory ended, scheduled or
-	// asked for (BackupEnded). Only in the installation's feed.
+	// A backup into the installation's backup directory or bucket ended,
+	// scheduled or asked for (BackupEnded). Only in the installation's feed.
 	EventType_EVENT_TYPE_BACKUP_ENDED EventType = 58
 	// A study was prepared before its files arrive (PreparedRecordChanged). A
 	// patient prepared alone has no event.
@@ -1313,6 +1313,9 @@ const (
 	ConfigKind_CONFIG_KIND_PIXEL_TEMPLATE ConfigKind = 9
 	// A setting (SettingsService), set or unset on the scope of the feed.
 	ConfigKind_CONFIG_KIND_SETTING ConfigKind = 10
+	// The bucket the installation's backups go to (BackupService), set or
+	// removed; on the installation's feed only.
+	ConfigKind_CONFIG_KIND_BACKUP_BUCKET ConfigKind = 11
 )
 
 // Enum value maps for ConfigKind.
@@ -1329,6 +1332,7 @@ var (
 		8:  "CONFIG_KIND_PROFILE",
 		9:  "CONFIG_KIND_PIXEL_TEMPLATE",
 		10: "CONFIG_KIND_SETTING",
+		11: "CONFIG_KIND_BACKUP_BUCKET",
 	}
 	ConfigKind_value = map[string]int32{
 		"CONFIG_KIND_UNSPECIFIED":    0,
@@ -1342,6 +1346,7 @@ var (
 		"CONFIG_KIND_PROFILE":        8,
 		"CONFIG_KIND_PIXEL_TEMPLATE": 9,
 		"CONFIG_KIND_SETTING":        10,
+		"CONFIG_KIND_BACKUP_BUCKET":  11,
 	}
 )
 
@@ -6855,7 +6860,7 @@ type Event_StudyLinkExpired struct {
 }
 
 type Event_BackupEnded struct {
-	// A backup into the backup directory ended.
+	// A backup into the backup directory or bucket ended.
 	BackupEnded *BackupEnded `protobuf:"bytes,62,opt,name=backup_ended,json=backupEnded,proto3,oneof"`
 }
 
@@ -7346,8 +7351,8 @@ func (x *TenantChanged) GetAuditEntry() string {
 	return ""
 }
 
-// BackupEnded is a backup into the installation's backup directory that
-// ended: never the directory, a file's name or a key.
+// BackupEnded is a backup into the installation's backup directory or bucket
+// that ended: never the directory or the bucket, a file's name or a key.
 type BackupEnded struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The run's id (BackupService.ListBackupRuns).
@@ -9607,7 +9612,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x19TENANT_CHANGE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15TENANT_CHANGE_CREATED\x10\x01\x12\x19\n" +
 	"\x15TENANT_CHANGE_REMOVED\x10\x02\x12\x1f\n" +
-	"\x1bTENANT_CHANGE_STATE_CHANGED\x10\x03*\xac\x02\n" +
+	"\x1bTENANT_CHANGE_STATE_CHANGED\x10\x03*\xcb\x02\n" +
 	"\n" +
 	"ConfigKind\x12\x1b\n" +
 	"\x17CONFIG_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
@@ -9621,7 +9626,8 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x13CONFIG_KIND_PROFILE\x10\b\x12\x1e\n" +
 	"\x1aCONFIG_KIND_PIXEL_TEMPLATE\x10\t\x12\x17\n" +
 	"\x13CONFIG_KIND_SETTING\x10\n" +
-	"*~\n" +
+	"\x12\x1d\n" +
+	"\x19CONFIG_KIND_BACKUP_BUCKET\x10\v*~\n" +
 	"\fConfigChange\x12\x1d\n" +
 	"\x19CONFIG_CHANGE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15CONFIG_CHANGE_CREATED\x10\x01\x12\x19\n" +
