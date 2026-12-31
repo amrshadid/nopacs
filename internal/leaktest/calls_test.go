@@ -106,6 +106,8 @@ func apiCalls(w *world) []apiCall {
 		{method: "GetAuditPublicKey", body: `{}`},
 		{method: "ExportTenant", body: `{"tenant":"lab1"}`},
 		{method: "CreateBackup", body: `{}`},
+		{method: "RunBackup", body: `{}`},
+		{method: "ListBackupRuns", body: `{}`},
 		{method: "ReclaimTenant", body: `{"name":"lab1"}`},
 
 		{method: "CreateStorage", body: `{` + tn + `,"storage":{"name":"extra","directory":{"root":"fast","path":"extra"}}}`},

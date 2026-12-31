@@ -66,6 +66,10 @@ var maskedRules = map[tenant.EventType]maskedRule{
 	// A hold names what it covers by labels alone, which cannot be judged.
 	tenant.EventHoldChanged: maskedNever,
 
+	// A masked key is refused the backups' methods, and their size says how
+	// much the whole installation holds.
+	tenant.EventBackupEnded: maskedNever,
+
 	// The tenant's own state: names of its configuration, words and totals.
 	tenant.EventAssociationFailed:     maskedPlain,
 	tenant.EventReceiverHealth:        maskedPlain,

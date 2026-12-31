@@ -175,8 +175,8 @@ func TestReconcileRefusesBeforeWritingAnything(t *testing.T) {
 
 	_, err := ReconcileOnly(r.ctx, r.reconcileConfig())
 	if fault.KindOf(err) != fault.Conflict || !strings.Contains(fault.Message(err), "--take-over") ||
-		!strings.Contains(fault.Message(err), "owner generation 5") {
-		t.Fatalf("the reconcile answered %v, want a conflict naming the generation and --take-over", err)
+		!strings.Contains(fault.Message(err), "owner generation 5") || !strings.Contains(fault.Message(err), "do not start a server on this copy") {
+		t.Fatalf("the reconcile answered %v, want a conflict naming the generation and --take-over, and no server to be started", err)
 	}
 	if strings.Count(err.Error(), "owner generation 5") != 1 {
 		t.Fatalf("the error's text repeats its message: %s", err.Error())

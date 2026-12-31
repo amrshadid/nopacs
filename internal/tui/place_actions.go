@@ -31,6 +31,7 @@ func screenActions(s screen) []string {
 var placeKeyTable = map[string][]string{
 	"tenants":                  {"a new", "d remove"},
 	"keys":                     {"a make a key", "renew", "extend", "revoke", "reinstate", "pending key requests", "blocked addresses and keys"},
+	"backup/runs":              {"back up now"},
 	"keys/blocks":              {"lift the block"},
 	"keys/requests":            {"approve", "refuse", "refuse every pending request"},
 	"keys/key/grants":          {"a add a role", "d remove"},

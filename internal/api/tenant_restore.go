@@ -170,10 +170,10 @@ func (s tenantService) serveRestoreTenant(ctx context.Context, req *v1.RestoreTe
 	if c.handoffs == nil {
 		return nil, c.failWith(d, nil, facts, fault.New(fault.Unavailable, "this server restores no tenant"))
 	}
-	if err := c.exports.takeRestore(name); err != nil {
+	if err := c.exports.TakeRestore(name); err != nil {
 		return nil, c.failWith(d, nil, facts, err)
 	}
-	defer c.exports.endRestore(name)
+	defer c.exports.EndRestore(name)
 
 	// A name taken is said as such, before the log is read: a tenant of that
 	// name may have been removed and made again since.

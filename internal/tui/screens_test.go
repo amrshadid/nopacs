@@ -228,14 +228,17 @@ func TestGrantsOfATenantSetByKeyID(t *testing.T) {
 // TestSettingsSetAndUnset guards the settings screens: the installation's
 // list with where each value comes from, a tenant's overrides, set with a
 // name and a value, and unset with the name typed, on a tenant and on the
-// installation. Each row is found by the list's filter, so the test holds
-// whatever the number of settings and the height of the screen.
+// installation. Each row is found by the list's filter, after "end" has had
+// every page loaded, so the test holds whatever the number of settings and
+// the height of the screen.
 func TestSettingsSetAndUnset(t *testing.T) {
 	r := newRig(t, 100, 32, func(f *fakeserver.Server) { addTenants(f, 1) })
 	r.key("3")
 	// The installation's settings open in areas too; l opens the plain list.
 	r.expect("Settings of the installation", "Receiving", "receiver.header-limit")
 	r.key("l")
+	// The list is past one page: the filter sees only what is loaded.
+	r.key("end")
 	for _, row := range [][]string{{"key.default-lifetime", "90d"}, {"test.retention", "365d"}} {
 		r.key("/")
 		r.typeText(row[0])

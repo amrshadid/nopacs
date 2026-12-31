@@ -1187,6 +1187,20 @@ var textFields = []string{
 	"nopacs.v1.ExportTenantResponse.data",
 	"nopacs.v1.StorageOwner.storage",
 	"nopacs.v1.BackupSection.event_history",
+	// backup.proto and monitor.proto, the backups into the server's
+	// directory: ids, a page token, the directory the setting
+	// backup.directory holds (an administrator's alone), the file's name of
+	// the installation's id and a time, its checksum, and a fixed phrase
+	// for why a run is not whole, which names no path.
+	"nopacs.v1.BackupRun.id",
+	"nopacs.v1.BackupRun.directory",
+	"nopacs.v1.BackupRun.file",
+	"nopacs.v1.BackupRun.sha256",
+	"nopacs.v1.BackupRun.reason",
+	"nopacs.v1.ListBackupRunsRequest.page_token",
+	"nopacs.v1.ListBackupRunsResponse.next_page_token",
+	"nopacs.v1.BackupEnded.run",
+	"nopacs.v1.BackupEnded.reason",
 	"nopacs.v1.BackupSection.last_correction",
 	"nopacs.v1.BackupSection.last_reception",
 	"nopacs.v1.ReclaimTenantRequest.name",

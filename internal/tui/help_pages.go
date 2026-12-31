@@ -230,13 +230,17 @@ func pagesGeneral() map[topic]helpPage {
 			name: "backup",
 			what: []string{
 				"A backup is a copy of what the archive cannot make again from its storages: the master database and each tenant's, without the catalog, which a restore rebuilds from the files. The server makes it while it goes on working and encrypts it with the installation key file before it leaves.",
+				"The server can also make backups by itself, into a directory on its own disks: set backup.directory, and backup.interval for a schedule. The backup runs screen lists them and makes one now; each is read back and proven whole, and the newest backup.keep of the schedule's are kept, and as many again of those you ask for. Keep the installation key file somewhere else than the backups. A restore turns the schedule off.",
 				"The program writes it to a new file you name, readable by you alone. It gives the file its name only when the server's summary has come and describes exactly the bytes written, so a backup cut short leaves nothing. A file already at the name is never replaced. Check a backup with nopacs-server backup verify, and restore it with nopacs-server backup restore, on the machine that holds the key file.",
 			},
 			keys: []keyHelp{
 				{"enter", "on the form: writes the backup to the file named, and shows its size and SHA-256 when it is whole; esc stops it and leaves no file"},
+				{"n", "on the backup runs: asks the server for a backup into its backup directory now"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs backup create --out FILE", "the same backup"),
+				cmd("nopacs backup runs", "the backups the server made into its backup directory"),
+				cmd("nopacs backup run", "one of them now; --wait follows it"),
 			},
 			more: "docs/operate/backup.md",
 		},

@@ -81,6 +81,8 @@ var placePurposes = map[string]string{
 	"tenants":           "Each tenant is one independent archive. Open one to see what it holds and what may be done to it, or make a new one.",
 	"keys":              "A key is what a person or a system shows the API. Open one to see its grants, renew or revoke it, or make a new one.",
 	"keys/requests":     "Requests from people who hold no key, waiting for you. What the asker wrote is their claim. Approve with the code they read out, or refuse with a reason.",
+	"backup/run":        "Ask the server for a backup into its backup directory now; it goes on in the server and is listed with the others.",
+	"backup/runs":       "The backups the server made into its backup directory, newest first, each proven whole or saying why not. One can be asked for now.",
 	"keys/blocks":       "The addresses and keys refused for a while because they kept failing. Lift one when its cause is fixed; a caller that keeps failing is blocked again.",
 	"keys/key":          "One key: who holds it, when it ends and what it may do. Renew, extend, revoke or reinstate it from here.",
 	"keys/key/grants":   "What this key may do: a role on a tenant or on the installation. A key with no grant is refused everything.",

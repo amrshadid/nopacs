@@ -11,6 +11,7 @@ import (
 
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/backup"
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/correct"
@@ -143,6 +144,13 @@ type Config struct {
 	// again, or an error when ctx ends before a running pass does
 	// (auditseal.Sealer.Pause). Nil for a server that seals nothing.
 	SealPause func(ctx context.Context) (resume func(), err error)
+	// BackupSlot is the server's one place for a backup or an export, shared
+	// with the backups the server makes by itself. Nil gives the API one of
+	// its own, for a server that makes none.
+	BackupSlot *backup.Slot
+	// BackupRuns begins the backups RunBackup asks for into the backup
+	// directory. Nil answers each unavailable.
+	BackupRuns BackupStarter
 	// Switches finds the switch runner of a tenant (storageswitch.Switcher),
 	// which SwitchStorage previews, starts and waits for. Nil answers every
 	// switch unavailable.
@@ -264,10 +272,13 @@ func New(cfg Config) (Handlers, error) {
 		live: cfg.Live, feeds: cfg.Feeds, stowReceivers: cfg.STOW, senders: cfg.SenderHealths, senderTests: cfg.SenderTests,
 		reads: cfg.Reads, readCounts: cfg.ReadCounts, heldFiles: cfg.HeldFiles, trials: make(chan struct{}, MaxTrialsAtOnce), deidMemory: cfg.DeidMemory,
 		installation: cfg.Installation, importGuarded: cfg.ImportGuarded, corrections: cfg.Corrections, replaceSources: cfg.ReplaceSources,
-		handoffs: cfg.Handoffs, cleanups: cfg.StorageCleanups, sealPause: cfg.SealPause,
-		switches: cfg.Switches, storageReports: cfg.StorageReports, holds: cfg.Holds, webhooks: cfg.Webhooks,
+		handoffs: cfg.Handoffs, cleanups: cfg.StorageCleanups, sealPause: cfg.SealPause, exports: cfg.BackupSlot,
+		switches: cfg.Switches, backupRuns: cfg.BackupRuns, storageReports: cfg.StorageReports, holds: cfg.Holds, webhooks: cfg.Webhooks,
 		nodes: cfg.Nodes, tlsDir: cfg.TLSDir, blocks: cfg.Blocks,
 		plans: &checkedread.Slots{Limits: func() (int, int) { return maxPlansPerCaller, maxPlansAtOnce }},
+	}
+	if c.exports == nil {
+		c.exports = &backup.Slot{}
 	}
 	if c.webhooks == nil {
 		c.webhooks = noWebhooks{}

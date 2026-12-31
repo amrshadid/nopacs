@@ -380,6 +380,7 @@ nothing when it is run alone.
 | `NOPACS_E2E_ARGS` | The arguments of a command the end-to-end test runs as one of the two programs | `cmd/nopacs-server` |
 | `NOPACS_INTERRUPT_AT` | The durable step (`scope:kind:step`, listed in `internal/interrupt/on.go`) at which a server built with `-tags interrupt` exits with status 86, as a crash there would; a name it does not know stops it at its start. A normal build never reads it | `internal/interrupt` (`TestStopsAtStep`, `TestRefusesUnknownStep`); set by `scripts/prove/interrupt.py` for the server it starts |
 | `NOPACS_TEST_CRASH_DIR` | Set only by a crash test (`testkit.Crash`, built with `-tags interrupt`) for the copy of its own test binary it starts: the directory that copy works in, so the test reopens the same stores after the copy exits at its step. Never set by hand. |
+| `NOPACS_SERVECMD_BACKUP_CRASH` | The directory in which the child makes a scheduled backup and exits before it is read back | `internal/servecmd` (`TestBackupCrash`) |
 | `NOPACS_HEADER_QUIET_CHILD` | Makes the child read damaged files so the test can check nothing reaches standard error | `internal/receive/header` |
 | `NOPACS_INCOMING_CRASH_ROOT`, `NOPACS_INCOMING_CRASH_POINT`, `NOPACS_INCOMING_CRASH_HIT` | The area's root, the step to stop at and on which hit | `internal/receive/incoming` |
 | `NOPACS_KILL_CHILD_DB` | The database the child makes changes to until it is killed | `internal/driver/sqlite` |

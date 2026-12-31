@@ -105,11 +105,16 @@ func settingMessage(name string, scope access.Scope, value string, source v1.Set
 // server never shows one (an error, a log line, an audit entry). So a caller
 // who is not an admin on the installation is answered the roots' names
 // alone, one per line, which is all a storage names; the installation's
-// admin, who sets them, reads them whole.
+// admin, who sets them, reads them whole. backup.directory has no name to
+// answer in its place, so anyone else is answered nothing.
 func shownValue(d access.Decision, name, value string) string {
 	// import.roots is the same: a tenant's roles see its roots' names only.
-	if (name != settings.StorageDirectoryRoots && name != settings.ImportRoots) || d.Principal().Role(master.Installation).Includes(master.RoleAdmin) {
+	if (name != settings.StorageDirectoryRoots && name != settings.ImportRoots && name != settings.BackupDirectory) ||
+		d.Principal().Role(master.Installation).Includes(master.RoleAdmin) {
 		return value
+	}
+	if name == settings.BackupDirectory {
+		return ""
 	}
 	roots, err := settings.ParseDirectoryRoots(value)
 	if err != nil {
@@ -246,6 +251,9 @@ func (s settingsService) SetSetting(ctx context.Context, req *v1.SetSettingReque
 		// import.roots is stored resolved, so a link changed later is
 		// told at the root's use.
 		if value, err = c.checkImportPlace(ctx, name, value); err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
+		if err := c.checkBackupPlace(ctx, name, value); err != nil {
 			return nil, c.failWith(d, st, facts, err)
 		}
 		if err := c.takenAway(ctx, scope, name, value); err != nil {
@@ -424,6 +432,9 @@ func (s settingsService) UnsetSetting(ctx context.Context, req *v1.UnsetSettingR
 			if after, err = c.installationValue(ctx, name); err != nil {
 				return nil, c.failWith(d, st, facts, err)
 			}
+		}
+		if err := c.checkBackupPlace(ctx, name, after); err != nil {
+			return nil, c.failWith(d, st, facts, err)
 		}
 		if err := c.takenAway(ctx, scope, name, after); err != nil {
 			return nil, c.failWith(d, st, facts, err)

@@ -291,6 +291,13 @@ func InstallationEventLineIn(e *v1.Event, loc *time.Location) string {
 			line += ": " + spacedWord(t.GetPreviousState().String(), "TENANT_STATE_") + " to " + spacedWord(t.GetState().String(), "TENANT_STATE_")
 		}
 		return line + by(t.GetActorKey(), t.GetAuditEntry())
+	case *v1.Event_BackupEnded:
+		b := p.BackupEnded
+		line := "backup " + b.GetRun() + " " + spacedWord(b.GetState().String(), "BACKUP_RUN_STATE_")
+		if b.GetState() == v1.BackupRunState_BACKUP_RUN_STATE_WHOLE {
+			return line + ", " + Bytes(b.GetSizeBytes())
+		}
+		return line + ": " + Clean(b.GetReason())
 	case *v1.Event_ConfigChanged:
 		c := p.ConfigChanged
 		where := "the installation"

@@ -36,6 +36,9 @@ type Plan struct {
 	// instead of the place the backup names, as a restore's report names
 	// them.
 	Relocated []Relocated
+	// ScheduleOff is the backup.interval the restore would set to 0, "" when
+	// no backup is scheduled.
+	ScheduleOff string
 	// Tenants are each tenant's storages, in the backup's order.
 	Tenants []TenantPlan
 	// Refusal is why the restore would refuse, the error it would answer,
@@ -208,6 +211,9 @@ func DryRun(ctx context.Context, cfg RestoreConfig) (Plan, error) {
 	}
 	wasRoots, _ := settings.ParseDirectoryRoots(v.places.roots)
 	plan := Plan{Installation: v.Header.Installation, BackupTime: v.Header.Time}
+	if v.places.interval != "0" {
+		plan.ScheduleOff = v.places.interval
+	}
 	if !cfg.Relocation.IsZero() {
 		for _, mv := range cfg.Relocation.Roots {
 			old, _ := wasRoots.Lookup(mv.Name)

@@ -136,7 +136,7 @@ type Definition struct {
 	// never enters an audit entry, an event or a log line: the entry of a
 	// change says the value changed, not what it was or became. It marks
 	// the paths of the installation's own disks (storage.directory-roots,
-	// import.roots), which no tenant is told and which the hash-chained,
+	// import.roots, backup.directory), which no tenant is told and which the hash-chained,
 	// exported log would otherwise keep for good. No setting holds a
 	// password or a key: those are sealed with the installation key file
 	// where they belong (a storage's or a sender's credentials).

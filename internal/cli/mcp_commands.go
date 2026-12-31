@@ -331,6 +331,8 @@ var mcpCommands = map[string]mcpCover{
 	"search export":            {why: whyData, note: "export_search answers the same rows"},
 	"dataset check":            {why: whyLocal, note: "reads a manifest on this computer"},
 	"backup create":            {why: whyLocal, note: "writes a backup to a file on this computer"},
+	"backup run":               {why: whyMasked, note: "the server refuses a masked key: a backup is of every tenant, original values with it, and its answer names a directory on the server"},
+	"backup runs":              {why: whyMasked, note: "listed to an installation's administrator, never to a masked key: the runs name a directory on the server"},
 	"catalog patients":         {tool: "list_patients", reads: true},
 	"catalog studies":          {tool: "list_studies", reads: true},
 	"catalog series":           {tool: "list_series", reads: true},
