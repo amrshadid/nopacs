@@ -236,6 +236,8 @@ type Handlers struct {
 	Nodes nopacsv1connect.NodeServiceHandler
 	// Worklist is WorklistService.
 	Worklist nopacsv1connect.WorklistServiceHandler
+	// Prepared is PreparedService.
+	Prepared nopacsv1connect.PreparedServiceHandler
 	// Topics is TopicService.
 	Topics nopacsv1connect.TopicServiceHandler
 	// Rejections is RejectionService.
@@ -353,6 +355,7 @@ func New(cfg Config) (Handlers, error) {
 		Webhooks:    webhookService{c},
 		Nodes:       nodeService{c},
 		Worklist:    worklistService{c},
+		Prepared:    preparedService{c},
 		Topics:      topicService{c},
 		Rejections:  rejectionService{c},
 		Downloads:   downloadService{c},
@@ -391,6 +394,7 @@ func (h Handlers) Register(srv *connect.Server) {
 	nopacsv1connect.RegisterWebhookServiceHandler(srv, h.Webhooks)
 	nopacsv1connect.RegisterNodeServiceHandler(srv, h.Nodes)
 	nopacsv1connect.RegisterWorklistServiceHandler(srv, h.Worklist)
+	nopacsv1connect.RegisterPreparedServiceHandler(srv, h.Prepared)
 	nopacsv1connect.RegisterTopicServiceHandler(srv, h.Topics)
 	nopacsv1connect.RegisterRejectionServiceHandler(srv, h.Rejections)
 	nopacsv1connect.RegisterDownloadServiceHandler(srv, h.Downloads)

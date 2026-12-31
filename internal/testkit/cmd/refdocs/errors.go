@@ -39,6 +39,7 @@ var reasonMeanings = map[string]string{
 	fault.ReasonRetentionMinimum:     "A person's delete of data a retention rule keeps at least until a time to come.",
 	fault.ReasonNotDue:               "A retention disposal that chooses a study not due under its rule now; the message names the study.",
 	fault.ReasonRelabeled:            "A patient, study or series asked for by a label a relabel moved, asked by a caller who may read the tenant's corrections.",
+	fault.ReasonPrepared:             "A patient or a study asked for by the stable id it was prepared with (PreparedService), while no file of it is archived yet.",
 	fault.ReasonMerged:               "A patient asked for by the stable id of a patient a merge absorbed; into_id is the id of the patient that holds its data now.",
 	fault.ReasonStaleETag:            "An update that named an etag the resource no longer has: another change came between the read and the write. Read the resource again and make the change on what it holds now.",
 	fault.ReasonIdempotencyKeyReused: "A create whose idempotency key the same caller gave the same method with another request within the last day; answering the first request's result would tell the caller a request was made that was not. Send the request with a key of its own.",

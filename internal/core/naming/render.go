@@ -63,16 +63,27 @@ func (r *Rule) LabelsWithParts(a Attributes, given map[string]string, h Hasher) 
 // *Error with the fault NoCounter; a failed call of c is a *CounterError,
 // never an *Error, since it is no fault of the file.
 func (r *Rule) LabelsCounted(a Attributes, given map[string]string, h Hasher, c Counters) (label.Path, error) {
+	return r.LabelsUnder(label.Path{}, a, given, h, c)
+}
+
+// LabelsUnder is LabelsCounted for a study whose patient label, or whose
+// patient and study labels, are under's and not the rule's to make: a label
+// under holds is taken as it is, and its template is not run, so a file that
+// lacks what the template reads is still named. A visit is then counted for
+// under's patient. The series label is always the rule's.
+func (r *Rule) LabelsUnder(under label.Path, a Attributes, given map[string]string, h Hasher, c Counters) (label.Path, error) {
 	st := renderState{counters: c}
-	var out [3]string
+	out := [3]string{under.Patient, under.Study}
 	for i, t := range r.templates {
-		v, err := r.render(t, a, given, h, &st)
-		if err != nil {
-			return label.Path{}, err
+		if out[i] == "" {
+			v, err := r.render(t, a, given, h, &st)
+			if err != nil {
+				return label.Path{}, err
+			}
+			out[i] = v
 		}
-		out[i] = v
 		if i == 0 {
-			st.patient = v
+			st.patient = out[0]
 		}
 	}
 	return label.Path{Patient: out[0], Study: out[1], Series: out[2]}, nil

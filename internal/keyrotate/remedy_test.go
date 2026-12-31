@@ -241,9 +241,50 @@ func TestEveryKindHasARemedy(t *testing.T) {
 		if !strings.HasPrefix(remedies[k], sealedplace.Name(k, nil)[:len(sealedplace.Name(k, nil))-1]+": ") {
 			t.Errorf("the kind %s has no remedy that begins with its name: %q", k, remedies[k])
 		}
-		tried := slices.ContainsFunc(givenAgain, func(m remedy) bool { return m.kind == k })
+		// The backup bucket's is the master's: TestABackupSecretThatDoesNotOpen.
+		tried := k == master.SealedBackupSecret || slices.ContainsFunc(givenAgain, func(m remedy) bool { return m.kind == k })
 		if !tried && !strings.Contains(remedies[k], "nothing gives it again") {
 			t.Errorf("the remedy of %s is tried by no test", k)
 		}
+	}
+}
+
+// TestABackupSecretThatDoesNotOpen guards the way out of a backup bucket's
+// secret of another key file: the rotation is refused naming the
+// installation's value and what to do, and giving the secret again, or
+// removing the bucket, lets the next one through.
+func TestABackupSecretThatDoesNotOpen(t *testing.T) {
+	for name, do := range map[string]func(r *rig) error{
+		"given again": func(r *rig) error {
+			sealed, err := place.SealBackupSecret(r.keys(), marker+"backup")
+			r.ok("sealing", err)
+			b, err := r.cfg.Master.BackupBucket(r.ctx)
+			r.ok("reading the bucket", err)
+			b.SealedSecret = sealed
+			return r.cfg.Master.SetBackupBucket(r.ctx, b, r.audit(), master.LocalOperator())
+		},
+		"removed": func(r *rig) error { return r.cfg.Master.DeleteBackupBucket(r.ctx, r.audit(), master.LocalOperator()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, false)
+			_, foreign, err := secret.NewTransferKey()
+			r.ok("another key", err)
+			_, err = r.cfg.Master.(master.SealedStore).ResealValues(r.ctx, func(v master.SealedValue) ([]byte, error) {
+				if v.Kind != master.SealedBackupSecret {
+					return nil, nil
+				}
+				return foreign.Seal("another place", []byte(marker))
+			}, r.audit())
+			r.ok("spoiling the value", err)
+			said, rep := r.refusal()
+			if !strings.Contains(said, sealedplace.Name(master.SealedBackupSecret, nil)) || !slices.ContainsFunc(rep.WhatToDo(), func(s string) bool {
+				return strings.Contains(s, remedies[master.SealedBackupSecret])
+			}) {
+				t.Errorf("the refusal says %q and %v", said, rep.WhatToDo())
+			}
+			r.noSecret("the refusal", said)
+			r.ok("the remedy", do(r))
+			wantVersions(t, mustRotate(r).After, 2)
+		})
 	}
 }

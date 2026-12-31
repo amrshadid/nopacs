@@ -85,7 +85,12 @@ it is ready or failed, for the change of state), and the status shows it unreach
 | `STUDY_LINK_MADE` | 55 | [StudyLinkChanged](#studylinkchanged) | A study link was made (StudyLinkChanged). |
 | `STUDY_LINK_REVOKED` | 56 | [StudyLinkChanged](#studylinkchanged) | A study link was revoked, told once (StudyLinkChanged). |
 | `STUDY_LINK_EXPIRED` | 57 | [StudyLinkChanged](#studylinkchanged) | A study link reached its expiry without being revoked, told once (StudyLinkChanged). |
-| `BACKUP_ENDED` | 58 | [BackupEnded](#backupended) | A backup into the installation's backup directory ended, scheduled or asked for (BackupEnded). Only in the installation's feed. |
+| `BACKUP_ENDED` | 58 | [BackupEnded](#backupended) | A backup into the installation's backup directory or bucket ended, scheduled or asked for (BackupEnded). Only in the installation's feed. |
+| `STUDY_PREPARED` | 59 | [PreparedRecordChanged](#preparedrecordchanged) | A study was prepared before its files arrive (PreparedRecordChanged). A patient prepared alone has no event. |
+| `PREPARED_CHANGED` | 60 | [PreparedRecordChanged](#preparedrecordchanged) | A waiting prepared patient or study was given another label or expiry, or a study the Study Instance UID its files came with (PreparedRecordChanged). A patient's new label is that of every study waiting under it, told by this one event. A patient whose archived studies were all deleted for good while others still wait under it waits again, which this tells too. |
+| `STUDY_FILLED` | 61 | [PreparedRecordChanged](#preparedrecordchanged) | The first files of a prepared study were archived: the catalog has it under the id it was prepared with (PreparedRecordChanged). |
+| `PREPARED_EXPIRED` | 62 | [PreparedRecordChanged](#preparedrecordchanged) | A prepared patient or study ended with no file archived for it (PreparedRecordChanged; cause says why). |
+| `PREPARED_REMOVED` | 63 | [PreparedRecordChanged](#preparedrecordchanged) | A waiting prepared patient or study was removed by a request (PreparedRecordChanged). |
 
 ## Payloads
 
@@ -680,7 +685,7 @@ Carried by `STUDY_LINK_EXPIRED`, `STUDY_LINK_MADE`, `STUDY_LINK_REVOKED`. StudyL
 
 ### BackupEnded
 
-Carried by `BACKUP_ENDED`. BackupEnded is a backup into the installation's backup directory that ended: never the directory, a file's name or a key.
+Carried by `BACKUP_ENDED`. BackupEnded is a backup into the installation's backup directory or bucket that ended: never the directory or the bucket, a file's name or a key.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -690,3 +695,18 @@ Carried by `BACKUP_ENDED`. BackupEnded is a backup into the installation's backu
 | `end_time` | `google.protobuf.Timestamp` | When it ended. |
 | `size_bytes` | `int64` | The file's size in bytes, for a whole run; 0 otherwise. |
 | `reason` | `string` | Why the run is not whole; empty for one that is. |
+
+### PreparedRecordChanged
+
+Carried by `PREPARED_CHANGED`, `PREPARED_EXPIRED`, `PREPARED_REMOVED`, `STUDY_FILLED`, `STUDY_PREPARED`. PreparedRecordChanged is a prepared patient or study made, changed, filled, ended or removed, written with the change: its ids, labels and expiry, and never a Study Instance UID. The type of its event says which.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `patient_id` | `string` | The patient's stable id. |
+| `study_id` | `string` | The study's stable id; empty when it happened to a patient alone. It is the prepared study's, and the archived study's once it is filled. |
+| `patient_label` | `string` | The patient's label. |
+| `study_label` | `string` | The study's label; empty when it happened to a patient alone, or while the naming rule is to make it. |
+| `source` | `PreparedSource` | What prepared it. |
+| `uid_given` | `bool` | Whether a study's Study Instance UID was given. |
+| `expire_time` | `google.protobuf.Timestamp` | When it is, or was to be, removed if nothing arrived. |
+| `cause` | `PreparedCause` | Why it ended unfilled; unspecified unless the event is prepared_expired. |

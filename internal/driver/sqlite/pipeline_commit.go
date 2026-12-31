@@ -273,6 +273,16 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		if err := sqlkit.CheckCommitIDs(ctx, sendingTx{tx: tx}, c, study.patientID, study.id, seriesID); err != nil {
 			return err
 		}
+		// The study and patient this commit made fill the records prepared
+		// under their ids, in the transaction that makes them.
+		filled, err := (sqlkit.Sending{D: sendingDialect}).FillPrepared(ctx, sendingTx{tx: tx}, label.Path{Patient: c.PatientLabel, Study: c.StudyLabel}, study.ref, study.patientRef, study.newStudies > 0,
+			study.newPatients > 0, c.At)
+		if err != nil {
+			return err
+		}
+		if err := (sqlkit.Sending{D: sendingDialect}).KeepCommitIdentity(ctx, sendingTx{tx: tx}, c, study.patientRef, study.newPatients > 0); err != nil {
+			return err
+		}
 		if newSeries && study.newStudies == 0 {
 			if err := sqlkit.FillVisit(ctx, sendingTx{tx: tx}, c, study.id); err != nil {
 				return err
@@ -374,7 +384,7 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		if err != nil {
 			return err
 		}
-		importEvents = append(importEvents, notes...)
+		importEvents = append(append(importEvents, notes...), filled...)
 		// What defacing did to the series, with the instances it did it to.
 		if err := (sqlkit.Sending{D: sendingDialect}).KeepSeriesDefacingInTx(ctx, sendingTx{tx: tx}, c); err != nil {
 			return err

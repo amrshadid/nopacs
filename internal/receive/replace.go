@@ -135,7 +135,12 @@ func (p *Pipeline) replaceSource(ctx context.Context, q tenant.QuarantinedFile) 
 		if err != nil {
 			return ReplaceFile{}, fault.New(fault.Precondition, "the quarantined file's header cannot be read, so it cannot be de-identified")
 		}
-		made, hold, err := p.deidentify(ctx, tenant.Reception{ID: q.ReceptionID, Receiver: q.Receiver}, rcv, path, wr, in, h)
+		r := tenant.Reception{ID: q.ReceptionID, Receiver: q.Receiver}
+		g, err := p.givenLabelsOf(ctx, r, path, []tenant.ReceivedFile{wr.f})
+		if err != nil {
+			return ReplaceFile{}, err
+		}
+		made, hold, err := p.deidentify(ctx, r, rcv, path, g, wr, in, h)
 		if err != nil {
 			return ReplaceFile{}, err
 		}

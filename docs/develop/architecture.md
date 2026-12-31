@@ -198,6 +198,8 @@ Each part is documented where it lives:
   [qr](../../internal/qr/doc.go) (answers C-FIND, C-MOVE and C-GET from the catalog),
   [commitment](../../internal/commitment/doc.go) (Storage Commitment) and
   [worklist](../../internal/worklist/doc.go) (Modality Worklist and MPPS).
+- **Before the files arrive**:
+  [prepared](../../internal/prepared/doc.go) (patients and studies prepared for files to come: how one is found by its UID, and its end).
 - **Small shared rules**:
   [localsock](../../internal/localsock/localsock.go) (the rule about the path of the server's local socket),
   [notices](../../internal/notices/notices.go) (the third-party notices of the two binaries),

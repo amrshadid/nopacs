@@ -466,5 +466,6 @@ type PipelineParts interface {
 	MaskedSeen
 	Packages
 	StudyLinks
+	Prepared
 	Datasets
 }

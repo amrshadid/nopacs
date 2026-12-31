@@ -38,6 +38,12 @@ func TestEveryExampleRuns(t *testing.T) {
 	walk(cli.Command(cli.Env{}))
 	for _, words := range lines {
 		r := newArchiveRig(t)
+		if len(words) > 2 && words[1] == "backup" && words[2] == "bucket" {
+			// Its examples change one thing of the bucket that is set.
+			r.env["BACKUP_S3_SECRET"] = "example-secret"
+			r.must("backup", "bucket", "set", "--endpoint", "https://s3.example.org", "--region", "eu-central-1", "--bucket", "held",
+				"--access-key-id", "AKIAHELD", "--credential-env", "BACKUP_S3_SECRET")
+		}
 		dir := t.TempDir()
 		for _, name := range []string{"research.json", "rules.json", "patients.csv", "doc.json", "template.json"} {
 			_ = os.WriteFile(filepath.Join(dir, name), []byte("{}"), 0o600)

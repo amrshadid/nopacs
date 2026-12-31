@@ -5549,8 +5549,8 @@ type TrialResult struct {
 	// For a held file, the quarantine reason it would be held with, as
 	// Quarantine's reasons are written: "deid_failed", "residual_value",
 	// "profile_refused", "burned_in_risk", and with a receiver "not_dicom",
-	// "header_too_large", "bad_uid", "sop_class_not_accepted", "bad_label"
-	// and "unrouted".
+	// "header_too_large", "bad_uid", "sop_class_not_accepted", "bad_label",
+	// "label_conflict" (a prepared study's labels) and "unrouted".
 	Reason string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
 	// For a held file, the fixed cause: the engine's (such as "bad_value",
 	// "lookup_missing", "too_large", "no_patient", "uid_not_remapped",
@@ -5560,8 +5560,10 @@ type TrialResult struct {
 	// causes of the work on pixels), for burned_in_risk why the image is at
 	// risk ("burned_in_annotation", "secondary_capture", "modality"), the
 	// check's ("check_unreadable", "check_too_large"), for residual_value the kind
-	// of value found ("name", "identifier", "date", "uid"), for bad_uid and
-	// bad_label the fault ("missing", "empty", "bad_uid", ...), and
+	// of value found ("name", "identifier", "date", "uid"), for bad_uid,
+	// bad_label and label_conflict the fault ("missing", "empty", "bad_uid",
+	// "given_labels_not_accepted", ...; QuarantineReason explains
+	// each), and
 	// "lookup_table" for an undecided verdict. Never a value.
 	Cause string `protobuf:"bytes,5,opt,name=cause,proto3" json:"cause,omitempty"`
 	// The element the cause names, as a path; empty when none does.

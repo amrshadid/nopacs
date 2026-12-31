@@ -29,9 +29,9 @@ func TestBackupRunsAreListedAndOneIsAskedFor(t *testing.T) {
 			SlotTime: timestamppb.Now(), StartTime: timestamppb.Now(), Reason: "the disk is full", File: "one.backup", Directory: "/var/backups"})
 	})
 	openBackupRuns(r)
-	r.expect("Backups in the server's directory", "failed", "schedule", "the disk is full", "one.backup", "$ nopacs backup runs")
+	r.expect("The server's own backups", "failed", "schedule", "the disk is full", "one.backup", "$ nopacs backup runs")
 	r.chooseAction("n")
-	r.expect("Back up into the server's directory", "Keep the installation key", "$ nopacs backup run")
+	r.expect("Back up on the server", "Keep the installation key", "$ nopacs backup run")
 	if got := r.calls("RunBackup"); got != 0 {
 		t.Fatalf("RunBackup was called %d times before the form was sent", got)
 	}

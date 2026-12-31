@@ -555,6 +555,8 @@ func TestSettingCommands(t *testing.T) {
 			"mask.searches-per-hour          600              built-in default\n"+
 			"mask.send-to                                     built-in default\n"+
 			"mpps.keep                       30d              built-in default\n"+
+			"prepared.expire                 180d             built-in default\n"+
+			"prepared.max-waiting            10000            built-in default\n"+
 			"qr.caller-associations          8                built-in default\n"+
 			"qr.caller-finds-per-minute      600              built-in default\n"+
 			"qr.max-matches                  10000            built-in default\n"+

@@ -352,7 +352,7 @@ func TestBackupNeedsRoom(t *testing.T) {
 	s.usage = func(context.Context, string) (blob.Usage, error) {
 		return blob.Usage{Known: true, Total: 1 << 40, Free: 1<<30 - 1}, nil
 	}
-	if err := s.checkRoom(context.Background(), b.dir); fault.KindOf(err) != fault.Exhausted ||
+	if err := s.checkRoom(context.Background(), directoryTarget{path: b.dir}.disk()); fault.KindOf(err) != fault.Exhausted ||
 		strings.Contains(err.Error(), "last whole") || !strings.Contains(err.Error(), "storage.reserve") {
 		t.Errorf("no room for the first backup: %v", err)
 	}
@@ -445,16 +445,25 @@ func TestBackupDirectoryIsCheckedAgain(t *testing.T) {
 }
 
 // TestRestoreSaysHowToScheduleAgain guards the last lines of a restore or a
-// reconcile that leaves the scheduled backups off: the interval it turned
-// off, a day when they were off already, and nothing where none was set.
+// reconcile that leaves the installation without backups of its own: the
+// commands that set the place and the interval it took again, a day and any
+// directory when an earlier run took them, and nothing where none was set.
 func TestRestoreSaysHowToScheduleAgain(t *testing.T) {
-	for was, want := range map[string]string{"7d": "backup.interval 7d\n", "0": "backup.interval 1d\n", "": ""} {
+	for _, c := range []struct {
+		was  backup.BackupsStopped
+		want string
+	}{
+		{backup.BackupsStopped{Interval: "7d", Directory: "/srv/my backups"},
+			"  nopacs setting set backup.directory '/srv/my backups'\n  nopacs setting set backup.interval 7d\n"},
+		{backup.BackupsStopped{Interval: "0"}, "\n  nopacs setting set backup.interval 1d\n"},
+		{backup.BackupsStopped{}, ""},
+	} {
 		var out bytes.Buffer
-		if err := printRestore(Options{Stdout: &out}, "dir", backup.Report{Installation: "a", ScheduleOff: was}, nil); err != nil {
+		if err := printRestore(Options{Stdout: &out}, "dir", backup.Report{Installation: "a", BackupsStopped: c.was}, nil); err != nil {
 			t.Fatal(err)
 		}
-		if got := out.String(); !strings.Contains(got, want) || strings.Contains(got, "backup.interval") != (want != "") {
-			t.Errorf("off from %q, want %q:\n%s", was, want, got)
+		if got := out.String(); !strings.Contains(got, c.want) || strings.Contains(got, "backup.interval") != (c.want != "") {
+			t.Errorf("%+v, want %q:\n%s", c.was, c.want, got)
 		}
 	}
 }

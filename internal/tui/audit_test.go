@@ -37,7 +37,7 @@ var serverMethods = []string{
 	"GET /tenants/{tenant}/wado", "GET /study-links/{tenant}/{token}/wado",
 	"dimse.CFind", "dimse.CMove", "dimse.CGet", "dimse.NCreate", "dimse.NSet", "dimse.NAction", "dimse.NEventReport", "dimse.Associate",
 	"dimse.Rejection", "stow.Rejection", "correction.rejection", "correction.rejection_withdrawn", "correction.rejection_narrowed",
-	"scrub.schedule", "backup.schedule", "backup.remove", "backup.found", "reception.ended", "server/started", "server/stopped", "scrub.request", "correction.profile_rerun", "correction.delete_batch", "transfer.delete_source", "send.masked_stopped",
+	"scrub.schedule", "backup.schedule", "backup.remove", "backup.found", "reception.ended", "prepared.end", "server/started", "server/stopped", "scrub.request", "correction.profile_rerun", "correction.delete_batch", "transfer.delete_source", "send.masked_stopped",
 	"retention.dispose", "hold.adopt", "storage.switch", "repair.object", "repair.automatic", "search.backfill_automatic", "AuditRetention",
 	"access.AuditWriter", "nopacs init", "nopacs tenant import", "nopacs backup restore", "nopacs-server key rotate",
 	"nopacs backup restore --reconcile-only", "nopacs.registry/CreateTenantStarted", "nopacs.registry/CreateTenantDiscarded", "nopacs.registry/SetTenantState",

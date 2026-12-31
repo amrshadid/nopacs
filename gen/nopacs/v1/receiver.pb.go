@@ -699,9 +699,22 @@ type Receiver struct {
 	// its study is not archived, holds data archived as received, or the
 	// file's own SOP Instance UID is held. Unspecified is REFUSE. Ignored
 	// while join_archived is false.
-	JoinUnknown   JoinUnknown `protobuf:"varint,25,opt,name=join_unknown,json=joinUnknown,proto3,enum=nopacs.v1.JoinUnknown" json:"join_unknown,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	JoinUnknown JoinUnknown `protobuf:"varint,25,opt,name=join_unknown,json=joinUnknown,proto3,enum=nopacs.v1.JoinUnknown" json:"join_unknown,omitempty"`
+	// Whether files of a study prepared in advance (PreparedService) are
+	// archived here under its given labels and ids. False, the default, holds
+	// such a file (given_labels_not_accepted) until it is turned on, so no file
+	// is quietly filed under other labels than those prepared. A given label is
+	// a person's or a platform's words, archived as they are: on a receiver that
+	// de-identifies, a file whose given labels repeat a patient's value it
+	// carries is held, but a value the file does not carry cannot be found (a
+	// nickname, initials, a married name, a name in another alphabet, a year
+	// alone, a number from another system), so whoever gives labels keeps every
+	// value of a patient out of them. A change that makes the receiver
+	// de-identify and does not name this field turns it off.
+	// Turning it on is a person's decision, never a masked key's.
+	AcceptGivenLabels bool `protobuf:"varint,26,opt,name=accept_given_labels,json=acceptGivenLabels,proto3" json:"accept_given_labels,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Receiver) Reset() {
@@ -934,6 +947,13 @@ func (x *Receiver) GetJoinUnknown() JoinUnknown {
 		return x.JoinUnknown
 	}
 	return JoinUnknown_JOIN_UNKNOWN_UNSPECIFIED
+}
+
+func (x *Receiver) GetAcceptGivenLabels() bool {
+	if x != nil {
+		return x.AcceptGivenLabels
+	}
+	return false
 }
 
 type isReceiver_Type interface {
@@ -4873,7 +4893,7 @@ var File_nopacs_v1_receiver_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\n" +
-	"\x18nopacs/v1/receiver.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17nopacs/v1/profile.proto\x1a\x19nopacs/v1/rejection.proto\x1a\x16nopacs/v1/sender.proto\"\xac\t\n" +
+	"\x18nopacs/v1/receiver.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17nopacs/v1/profile.proto\x1a\x19nopacs/v1/rejection.proto\x1a\x16nopacs/v1/sender.proto\"\xdc\t\n" +
 	"\bReceiver\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x120\n" +
 	"\x05dimse\x18\x02 \x01(\v2\x18.nopacs.v1.DimseReceiverH\x00R\x05dimse\x12-\n" +
@@ -4904,7 +4924,8 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\x10rule_set_version\x18\x13 \x01(\x05R\x0eruleSetVersion\x12-\n" +
 	"\x06deface\x18\x17 \x01(\x0e2\x15.nopacs.v1.DefaceModeR\x06deface\x12#\n" +
 	"\rjoin_archived\x18\x18 \x01(\bR\fjoinArchived\x129\n" +
-	"\fjoin_unknown\x18\x19 \x01(\x0e2\x16.nopacs.v1.JoinUnknownR\vjoinUnknownB\x06\n" +
+	"\fjoin_unknown\x18\x19 \x01(\x0e2\x16.nopacs.v1.JoinUnknownR\vjoinUnknown\x12.\n" +
+	"\x13accept_given_labels\x18\x1a \x01(\bR\x11acceptGivenLabelsB\x06\n" +
 	"\x04typeB\x12\n" +
 	"\x10deidentification\"r\n" +
 	"\x0fReceiverRouting\x12(\n" +

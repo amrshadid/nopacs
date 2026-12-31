@@ -34,6 +34,7 @@ var secretFields = []string{
 	"nopacs.v1.RestoreTenantRequest.database_address",
 	"nopacs.v1.RotateKeyResponse.secret",
 	"nopacs.v1.S3Storage.secret_access_key",
+	"nopacs.v1.BackupBucket.secret_access_key",
 	"nopacs.v1.StowSender.credential",
 	"nopacs.v1.TenantExportSummary.transfer_key",
 	"nopacs.v1.CreateWebhookResponse.secret",
@@ -143,6 +144,11 @@ var patientDataFields = []string{
 	"nopacs.v1.CreateStepRequest.attributes",
 	"nopacs.v1.CreateStepResponse.study_instance_uid",
 	"nopacs.v1.UpdateStepRequest.attributes",
+	// A prepared study's own UID is what its files will carry, before any
+	// de-identification: kept as digests, answered to its maker alone and
+	// only when the server made it, never logged or recorded.
+	"nopacs.v1.CreatePreparedStudyRequest.study_instance_uid",
+	"nopacs.v1.CreatePreparedStudyResponse.study_instance_uid",
 }
 
 // textFields lists every field of the contract that carries free text: each
@@ -1192,6 +1198,12 @@ var textFields = []string{
 	// backup.directory holds (an administrator's alone), the file's name of
 	// the installation's id and a time, its checksum, and a fixed phrase
 	// for why a run is not whole, which names no path.
+	"nopacs.v1.BackupBucket.endpoint",
+	"nopacs.v1.BackupBucket.region",
+	"nopacs.v1.BackupBucket.bucket",
+	"nopacs.v1.BackupBucket.prefix",
+	"nopacs.v1.BackupBucket.access_key_id",
+	"nopacs.v1.BackupBucket.secret_access_key",
 	"nopacs.v1.BackupRun.id",
 	"nopacs.v1.BackupRun.directory",
 	"nopacs.v1.BackupRun.file",
@@ -2002,6 +2014,58 @@ var textFields = []string{
 	"nopacs.v1.StudyCompleted.mpps",
 	"nopacs.v1.StudyCompleted.patient_label",
 	"nopacs.v1.StudyCompleted.study_label",
+
+	// prepared.proto and its events. The Study Instance UIDs are
+	// patientDataFields; the labels are what a caller chose, which the
+	// contract asks to keep free of a patient's values, and a reason is a
+	// person's words for the log.
+	"nopacs.v1.PreparedPatient.id",
+	"nopacs.v1.PreparedPatient.label",
+	"nopacs.v1.PreparedPatient.etag",
+	"nopacs.v1.PreparedStudy.id",
+	"nopacs.v1.PreparedStudy.patient_id",
+	"nopacs.v1.PreparedStudy.patient_label",
+	"nopacs.v1.PreparedStudy.study_label",
+	"nopacs.v1.PreparedStudy.etag",
+	"nopacs.v1.CreatePreparedPatientRequest.tenant",
+	"nopacs.v1.CreatePreparedPatientRequest.label",
+	"nopacs.v1.CreatePreparedPatientRequest.idempotency_key",
+	"nopacs.v1.CreatePreparedStudyRequest.tenant",
+	"nopacs.v1.CreatePreparedStudyRequest.patient_label",
+	"nopacs.v1.CreatePreparedStudyRequest.study_label",
+	"nopacs.v1.CreatePreparedStudyRequest.study_instance_uid",
+	"nopacs.v1.CreatePreparedStudyRequest.idempotency_key",
+	"nopacs.v1.CreatePreparedStudyResponse.study_instance_uid",
+	"nopacs.v1.GetPreparedPatientRequest.tenant",
+	"nopacs.v1.GetPreparedPatientRequest.id",
+	"nopacs.v1.GetPreparedStudyRequest.tenant",
+	"nopacs.v1.GetPreparedStudyRequest.id",
+	"nopacs.v1.ListPreparedPatientsRequest.tenant",
+	"nopacs.v1.ListPreparedPatientsRequest.patient_label",
+	"nopacs.v1.ListPreparedPatientsRequest.page_token",
+	"nopacs.v1.ListPreparedPatientsResponse.next_page_token",
+	"nopacs.v1.ListPreparedStudiesRequest.tenant",
+	"nopacs.v1.ListPreparedStudiesRequest.patient_label",
+	"nopacs.v1.ListPreparedStudiesRequest.page_token",
+	"nopacs.v1.ListPreparedStudiesResponse.next_page_token",
+	"nopacs.v1.UpdatePreparedPatientRequest.tenant",
+	"nopacs.v1.UpdatePreparedPatientRequest.id",
+	"nopacs.v1.UpdatePreparedPatientRequest.label",
+	"nopacs.v1.UpdatePreparedPatientRequest.etag",
+	"nopacs.v1.UpdatePreparedStudyRequest.tenant",
+	"nopacs.v1.UpdatePreparedStudyRequest.id",
+	"nopacs.v1.UpdatePreparedStudyRequest.study_label",
+	"nopacs.v1.UpdatePreparedStudyRequest.etag",
+	"nopacs.v1.RemovePreparedPatientRequest.tenant",
+	"nopacs.v1.RemovePreparedPatientRequest.id",
+	"nopacs.v1.RemovePreparedPatientRequest.reason",
+	"nopacs.v1.RemovePreparedStudyRequest.tenant",
+	"nopacs.v1.RemovePreparedStudyRequest.id",
+	"nopacs.v1.RemovePreparedStudyRequest.reason",
+	"nopacs.v1.PreparedRecordChanged.patient_id",
+	"nopacs.v1.PreparedRecordChanged.study_id",
+	"nopacs.v1.PreparedRecordChanged.patient_label",
+	"nopacs.v1.PreparedRecordChanged.study_label",
 
 	// The idempotency key a client chooses for a create, which its rule
 	// keeps to A-Z, a-z, 0-9 and ". _ : -", and the etag the server answers

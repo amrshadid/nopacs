@@ -72,6 +72,9 @@ var methodTests = map[string]func(t *testing.T){
 	nopacsv1connect.BackupServiceCreateBackupProcedure:             testCreateBackup,
 	nopacsv1connect.BackupServiceRunBackupProcedure:                testRunBackup,
 	nopacsv1connect.BackupServiceListBackupRunsProcedure:           testListBackupRuns,
+	nopacsv1connect.BackupServiceGetBackupBucketProcedure:          testGetBackupBucket,
+	nopacsv1connect.BackupServiceSetBackupBucketProcedure:          testSetBackupBucket,
+	nopacsv1connect.BackupServiceDeleteBackupBucketProcedure:       testDeleteBackupBucket,
 	nopacsv1connect.SettingsServiceGetSettingProcedure:             testGetSetting,
 	nopacsv1connect.SettingsServiceSetSettingProcedure:             testSetSetting,
 	nopacsv1connect.SettingsServiceUnsetSettingProcedure:           testUnsetSetting,
@@ -190,6 +193,16 @@ var methodTests = map[string]func(t *testing.T){
 	nopacsv1connect.WorklistServiceCancelStepProcedure:               testCancelStep,
 	nopacsv1connect.WorklistServiceGetStepProcedure:                  testGetStep,
 	nopacsv1connect.WorklistServiceListStepsProcedure:                testListSteps,
+	nopacsv1connect.PreparedServiceCreatePreparedPatientProcedure:    testCreatePreparedPatient,
+	nopacsv1connect.PreparedServiceCreatePreparedStudyProcedure:      testCreatePreparedStudy,
+	nopacsv1connect.PreparedServiceGetPreparedPatientProcedure:       testGetPreparedPatient,
+	nopacsv1connect.PreparedServiceGetPreparedStudyProcedure:         testGetPreparedStudy,
+	nopacsv1connect.PreparedServiceListPreparedPatientsProcedure:     testListPreparedPatients,
+	nopacsv1connect.PreparedServiceListPreparedStudiesProcedure:      testListPreparedStudies,
+	nopacsv1connect.PreparedServiceUpdatePreparedPatientProcedure:    testUpdatePreparedPatient,
+	nopacsv1connect.PreparedServiceUpdatePreparedStudyProcedure:      testUpdatePreparedStudy,
+	nopacsv1connect.PreparedServiceRemovePreparedPatientProcedure:    testRemovePreparedPatient,
+	nopacsv1connect.PreparedServiceRemovePreparedStudyProcedure:      testRemovePreparedStudy,
 	nopacsv1connect.ProfileServiceCreateProfileVersionProcedure:      testCreateProfileVersion,
 	nopacsv1connect.ProfileServiceGetProfileVersionProcedure:         testGetProfileVersion,
 	nopacsv1connect.ProfileServiceListProfilesProcedure:              testListProfiles,
@@ -280,6 +293,7 @@ func contractMethods() map[string]protoreflect.MethodDescriptor {
 		v1.File_nopacs_v1_webhook_proto,
 		v1.File_nopacs_v1_node_proto,
 		v1.File_nopacs_v1_worklist_proto,
+		v1.File_nopacs_v1_prepared_proto,
 		v1.File_nopacs_v1_topic_proto,
 		v1.File_nopacs_v1_rejection_proto,
 		v1.File_nopacs_v1_download_proto,
@@ -307,8 +321,8 @@ func contractMethods() map[string]protoreflect.MethodDescriptor {
 // here names a method the contract does not have.
 func TestEveryMethod(t *testing.T) {
 	methods := contractMethods()
-	if len(methods) != 213 {
-		t.Errorf("the contract has %d methods; this test was written for 213, so look at what changed", len(methods))
+	if len(methods) != 226 {
+		t.Errorf("the contract has %d methods; this test was written for 226, so look at what changed", len(methods))
 	}
 	var table api.Methods
 	for proc, md := range methods {

@@ -108,8 +108,8 @@ type places struct {
 	// check, which a dry run of a restore checks the key file against as
 	// the restore does once the master is loaded.
 	installation, keyCheck string
-	// interval is the master's backup.interval, which a restore turns off.
-	interval string
+	// backups are the installation's own, which a restore stops.
+	backups BackupsStopped
 	// storages are each tenant's storages, by the tenant's name: only the
 	// fields that say where it is, how an S3 storage is reached, and
 	// whether it is a replica's or a primary's are kept.
@@ -172,12 +172,17 @@ func (c *placesRows) row(table string, cols []snapshot.Column, values []any) {
 		case settings.StorageS3Endpoints:
 			c.p.endpoints = at("value")
 		case settings.BackupInterval:
-			c.p.interval = at("value")
+			c.p.backups.Interval = at("value")
+		case settings.BackupDirectory:
+			c.p.backups.Directory = at("value")
 		case installation.InstallationIDSetting:
 			c.p.installation = at("value")
 		case installation.KeyCheckSetting:
 			c.p.keyCheck = at("value")
 		}
+	case c.tenant == "" && table == "backup_bucket":
+		b := &c.p.backups
+		b.Endpoint, b.Region, b.Bucket, b.Prefix, b.PathStyle = at("endpoint"), at("region"), at("bucket"), at("prefix"), intOf(value("path_style")) != 0
 	case c.tenant != "" && table == "storages":
 		s := tenant.Storage{Name: at("name"), Type: tenant.StorageType(at("type")), ReplicaOf: at("replica_of")}
 		s.Directory.Root, s.Directory.Path = at("dir_root"), at("dir_path")

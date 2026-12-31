@@ -56,7 +56,7 @@ func TestProveBackup(t *testing.T) {
 		want string
 	}{"mine": {mine, ""}, "another": {other, "another installation"}, "later": {later, "schema version 9999"}} {
 		writeBackup(t, c.by, dir, name)
-		_, err := proveBackup(context.Background(), dir, name, backupInstallation, b.keys)
+		_, err := proveBackup(context.Background(), directoryTarget{dir: dir}, name, backupInstallation, b.keys)
 		if c.want == "" {
 			if err != nil {
 				t.Errorf("%s: %v", name, err)

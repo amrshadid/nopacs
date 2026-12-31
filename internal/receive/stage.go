@@ -51,7 +51,11 @@ const checkHeadroom = 1 << 20
 // step is tried again, and runs the files again from their originals,
 // writing the same bytes, since the engine reads no clock and no random
 // source.
-func (p *Pipeline) prepare(ctx context.Context, r tenant.Reception, path label.Path, files []written) ([]written, []tenant.QuarantinedFile, error) {
+//
+// g is what the prepared records say of the labels at path (givenLabelsOf).
+// Files that would give a prepared patient two identities are held but for the
+// first file's (firstOf).
+func (p *Pipeline) prepare(ctx context.Context, r tenant.Reception, path label.Path, g givenLabels, files []written) ([]written, []tenant.QuarantinedFile, error) {
 	rcv, err := p.receiverFor(ctx, r)
 	if err != nil {
 		return nil, nil, err
@@ -59,7 +63,7 @@ func (p *Pipeline) prepare(ctx context.Context, r tenant.Reception, path label.P
 	out := make([]written, len(files))
 	holds := make([]*tenant.QuarantinedFile, len(files))
 	if err := parallel(ctx, len(files), func(ctx context.Context, i int) error {
-		wr, q, err := p.prepareOne(ctx, r, rcv, path, files[i])
+		wr, q, err := p.prepareOne(ctx, r, rcv, path, g, files[i])
 		out[i], holds[i] = wr, q
 		return err
 	}); err != nil {
@@ -75,11 +79,16 @@ func (p *Pipeline) prepare(ctx context.Context, r tenant.Reception, path label.P
 		}
 		ready = append(ready, out[i])
 	}
+	ready, others := firstOf(g, ready)
+	p.dropMade(others)
+	for _, wr := range others {
+		held = append(held, p.holdRecord(r, wr.f, tenant.QuarantineDeidFailed, map[string]string{"cause": patientMismatch}))
+	}
 	return ready, held, nil
 }
 
 // prepareOne makes one file ready (prepare).
-func (p *Pipeline) prepareOne(ctx context.Context, r tenant.Reception, rcv tenant.Receiver, path label.Path, wr written) (written, *tenant.QuarantinedFile, error) {
+func (p *Pipeline) prepareOne(ctx context.Context, r tenant.Reception, rcv tenant.Receiver, path label.Path, g givenLabels, wr written) (written, *tenant.QuarantinedFile, error) {
 	wr.size, wr.sum = wr.f.Size, wr.f.SHA256
 	hold := func(cause string) (written, *tenant.QuarantinedFile, error) {
 		q := p.holdRecord(r, wr.f, tenant.QuarantineDeidFailed, map[string]string{"cause": cause})
@@ -134,7 +143,7 @@ func (p *Pipeline) prepareOne(ctx context.Context, r tenant.Reception, rcv tenan
 	if err != nil {
 		return wr, nil, fault.Wrap(fault.Internal, err, "a recorded file's header cannot be read")
 	}
-	return p.deidentify(ctx, r, rcv, path, wr, in, h)
+	return p.deidentify(ctx, r, rcv, path, g, wr, in, h)
 }
 
 // sumAt returns the SHA-256 and the length of size bytes of r, read from its
@@ -170,10 +179,10 @@ func sumAt(r io.ReaderAt, size int64) (tenant.SHA256, int64, error) {
 //     filled and decoded a frame at a time when a pixel rule fills it; a
 //     frame that does not decode then holds it (deid_failed,
 //     pixels_undecodable).
-//  3. A label the receiver's naming rule makes from a value as received,
-//     not hashed, is searched for the needles: such a rule is refused for a
-//     receiver that de-identifies, so this holds only one stored past that
-//     refusal (residual_value, the label's level as its path).
+//  3. A label a person gave is searched for the needles, and so is one the
+//     receiver's naming rule makes from a value as received, not hashed: such
+//     a rule is refused for a receiver that de-identifies, so only one stored
+//     past that refusal is met (residual_value, the label's level as its path).
 //  4. The check after reads the written file, a read of its own, with the
 //     engine's needles; a value found is held (residual_value), with the
 //     element and the kind of value, never the value, and a file it cannot
@@ -182,7 +191,7 @@ func sumAt(r io.ReaderAt, size int64) (tenant.SHA256, int64, error) {
 // The file it returns is ready to put: its size and checksum are the
 // written file's, and it records ref. Nothing of a value of the file
 // reaches a log line, an error or a record.
-func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenant.Receiver, path label.Path, wr written, in *os.File, h *header.Header) (written, *tenant.QuarantinedFile, error) {
+func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenant.Receiver, path label.Path, g givenLabels, wr written, in *os.File, h *header.Header) (written, *tenant.QuarantinedFile, error) {
 	ref := rcv.Profile
 	hold := func(reason tenant.QuarantineReason, details map[string]string) (written, *tenant.QuarantinedFile, error) {
 		q := p.holdRecord(r, wr.f, reason, details)
@@ -203,7 +212,7 @@ func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenan
 		var reason tenant.QuarantineReason
 		var details map[string]string
 		var err error
-		if ident, reason, details, err = p.studyIdentity(ctx, r, rcv, path, wr.f, h); err != nil {
+		if ident, reason, details, err = p.studyIdentity(ctx, r, rcv, path, g, wr.f, h); err != nil {
 			return wr, nil, err
 		}
 		if reason != "" {
@@ -285,7 +294,7 @@ func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenan
 		rec.Needles = withoutValues(rec.Needles, put)
 		wr.kept = len(jn.kept)
 	}
-	if level, kind := labelResidual(rcv, path, rec.Needles); level != "" {
+	if level, kind := labelResidual(rcv, path, g, rec.Needles); level != "" {
 		return hold(tenant.QuarantineResidualValue, map[string]string{"path": level, "kind": kind})
 	}
 	labelPatientID(ds, rec.Written.Dummies, path.Patient)
@@ -421,16 +430,18 @@ const minLabelNeedle = 3
 
 // labelResidual returns the level of the first label of path that holds a
 // value the profile removed, and the kind of that value, or "" when none
-// does. Only a receiver whose naming rule puts a value into a label as
-// received is searched (tenant.Receiver.PlainPlaceholders): a hashed label
-// is base32 of a keyed hash and holds no value, and a chance match in it
-// would hold a file for nothing. Letters are compared in any case, and a
-// person's name by each of its parts too.
-func labelResidual(rcv tenant.Receiver, path label.Path, needles engine.Needles) (level, kind string) {
-	if len(rcv.PlainPlaceholders()) == 0 {
-		return "", ""
+// does. A label a person gave (g) is always searched, for the patient's values
+// alone and as a person writes them (givenResidual). One the naming rule made
+// is searched only at a receiver whose rule puts a value into a label as
+// received (tenant.Receiver.PlainPlaceholders): a hashed label is base32 of a
+// keyed hash and holds no value, and a chance match in it would hold a file
+// for nothing. Letters are compared in any case, and a person's name by each
+// of its parts too.
+func labelResidual(rcv tenant.Receiver, path label.Path, g givenLabels, needles engine.Needles) (level, kind string) {
+	if level, kind = givenResidual(g, path, needles); level != "" || len(rcv.PlainPlaceholders()) == 0 {
+		return level, kind
 	}
-	return labelsHold(path, needles)
+	return labelsHold(g.made(path), needles)
 }
 
 // labelsHold returns the level of the first label of path that holds one of

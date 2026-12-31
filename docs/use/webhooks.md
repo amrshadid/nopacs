@@ -255,13 +255,13 @@ The feed holds:
   key created;
 - `grant-changed`: a grant set or removed, with the role before and after;
 - `tenant-changed`: a tenant created, removed, or its state changed;
-- `config-changed`: an installation setting or webhook changed, and a copy of
-  every tenant's own `config-changed` (a receiver, a sender, a storage, a node,
+- `config-changed`: an installation setting, webhook or the backup bucket
+  changed, and a copy of every tenant's own `config-changed` (a receiver, a sender, a storage, a node,
   a webhook, a route, a retention rule, a profile, a pixel template or a
   setting made, changed or removed), whose body's `data.tenant` names the
   tenant;
-- `backup-ended`: a backup into `backup.directory` ended, whole, failed or
-  interrupted, scheduled or asked for, with the run's id, its times, its size
+- `backup-ended`: a backup into `backup.directory` or the backup bucket ended, whole,
+  failed or interrupted, scheduled or asked for, with the run's id, its times, its size
   and the reason of one that is not whole. It names no file and no directory.
 
 Each event names ids (the key's, the tenant's), the acting key and the audit

@@ -11,13 +11,22 @@ All notable changes to nopacs are written here. The form is
 - Scheduled backups: the server makes a backup of the installation into
   `backup.directory` every `backup.interval`, at `backup.time` in
   `backup.zone`, reads it back to prove it whole, and keeps the newest
-  `backup.keep`, those made by hand counted apart. One that fails is tried again up to three times, an hour
-  apart. A restore turns the schedule off.
+  `backup.keep`, those made by hand counted apart. One that fails is tried
+  again up to three times, an hour apart. A restore, and a reconcile, turn the
+  schedule off, remove the directory or bucket from the configuration, and
+  print the commands that set them again.
 - `nopacs backup runs` lists those backups and `nopacs backup run [--wait]`
   makes one at once; the terminal program has both, and the API
   `BackupService.ListBackupRuns` and `RunBackup`. The installation's feed and
   webhooks tell each one's end (`backup-ended`), and
   `nopacs_backup_failures_total` counts those not made.
+- The server's own backups can go to a bucket of an S3 object store in place
+  of a directory: `nopacs backup bucket set`, `show`, `test` and `delete`, the
+  same in the program, and `GetBackupBucket`, `SetBackupBucket` and
+  `DeleteBackupBucket` in the API. Each backup is proven on the server's disk,
+  uploaded, and read back whole from the bucket before it is recorded whole.
+  The bucket's secret is sealed and never shown, and the bucket must lie apart
+  from every tenant's storages.
 - A de-identification profile that takes the Clean Structured Content option
   without the basic profile says, when it is checked, stored or described,
   that text typed into a structured report stays (warning
@@ -25,6 +34,28 @@ All notable changes to nopacs are written here. The form is
 - The report of a restore, and of a reconcile, lists for each tenant the
   receivers whose naming rule puts identifying values into labels, with the
   commands that show and change it. Nothing is changed.
+- Patients and studies can be prepared through the API before their files
+  arrive (`PreparedService`): create, get, list, change and remove, with a
+  writer's or reader's key of the one tenant, at most 1000 studies waiting
+  under one patient. Files that arrive are archived
+  under the prepared labels and ids. A Study Instance UID given with a study is
+  never stored in clear, answered or logged.
+- A receiver takes prepared labels only when its `accept_given_labels` is on.
+  At a receiver that de-identifies, files are compared with the prepared
+  patient by identity, and the labels are searched for the patient's names,
+  identifiers and dates in the ways people write them; a file whose label holds
+  one is held. Files archived as received are not put under a prepared patient
+  whose files were de-identified. Files are held, with their bytes, while a
+  merge or a delete of the study's patient can still be undone.
+- The events `study_prepared`, `prepared_changed`, `study_filled`,
+  `prepared_expired` and `prepared_removed`, in the feed and webhooks. A
+  catalog lookup by the id of a prepared study still waiting answers not found
+  with the reason `PREPARED`.
+
+### Fixed
+
+- A profile trial names the fault as the cause of a file held for a UID or a
+  label, as its contract says, instead of `rule`.
 
 ## [1.1.1] - 2026-12-30
 

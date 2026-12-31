@@ -95,13 +95,17 @@ func pixels(w *engine.PixelWork) *v1.TrialPixels {
 }
 
 // HoldCause is the fixed cause of a hold: the record's cause, or for a
-// value found the kind of value, or for a rule's refusal "rule".
+// value found the kind of value, for a UID or a label the fault, or for a
+// rule's refusal "rule".
 func HoldCause(h *receive.TrialHold) string {
 	if c := h.Details["cause"]; c != "" {
 		return c
 	}
 	if k := h.Details["kind"]; k != "" {
 		return k
+	}
+	if f := h.Details["fault"]; f != "" {
+		return f
 	}
 	return "rule"
 }

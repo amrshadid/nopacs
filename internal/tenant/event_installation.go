@@ -108,7 +108,7 @@ const (
 	// tenant's feed, the tenant's own; in the installation's, the
 	// installation's settings and webhooks, and a copy of every tenant's.
 	EventConfigChanged EventType = "config_changed"
-	// EventBackupEnded is a backup into the installation's backup directory
+	// EventBackupEnded is a backup into the installation's backup directory or bucket
 	// that ended (BackupEnded). Written only in the installation's feed.
 	EventBackupEnded EventType = "backup_ended"
 )
@@ -381,7 +381,7 @@ func (p *LifecycleChanged) validate() error {
 	return validateEventRefs(p.Actor, p.AuditEntry)
 }
 
-// BackupEnded is a backup into the installation's backup directory that
+// BackupEnded is a backup into the installation's backup directory or bucket that
 // ended, the contract's message of that name. It holds neither the directory
 // nor the file's name: a platform learns that the installation was backed up,
 // or was not, and why, and asks ListBackupRuns for the rest.
@@ -446,11 +446,12 @@ const (
 	ConfigProfile       ConfigKind = "profile"
 	ConfigPixelTemplate ConfigKind = "pixel_template"
 	ConfigSetting       ConfigKind = "setting"
+	ConfigBackupBucket  ConfigKind = "backup_bucket"
 )
 
 // configKinds is the closed list of ConfigKind, in the contract's order.
 var configKinds = []ConfigKind{ConfigStorage, ConfigReceiver, ConfigSender, ConfigNode, ConfigWebhook, ConfigRoute,
-	ConfigRetentionRule, ConfigProfile, ConfigPixelTemplate, ConfigSetting}
+	ConfigRetentionRule, ConfigProfile, ConfigPixelTemplate, ConfigSetting, ConfigBackupBucket}
 
 // ConfigChange is whether a configuration was made, changed or removed.
 type ConfigChange string
@@ -570,6 +571,8 @@ var configMethods = map[string]ConfigKind{
 	"/nopacs.v1.DeidService/CreatePixelTemplates":     ConfigPixelTemplate,
 	"/nopacs.v1.DeidService/DeletePixelTemplate":      ConfigPixelTemplate,
 	"/nopacs.v1.DeidService/UpdatePixelTemplate":      ConfigPixelTemplate,
+	"/nopacs.v1.BackupService/SetBackupBucket":        ConfigBackupBucket,
+	"/nopacs.v1.BackupService/DeleteBackupBucket":     ConfigBackupBucket,
 }
 
 // ConfigMethods returns the procedures ConfigEvent writes an event for,

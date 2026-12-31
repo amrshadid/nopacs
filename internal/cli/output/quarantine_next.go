@@ -88,11 +88,25 @@ func (n nextSteps) words() (string, bool) {
 		return n.onlyReject("A UID the archive needs (" + orWord(n.detail("attribute"), "one of its UIDs") + ", " + orWord(n.detail("fault"), "faulty") +
 			") is not valid, and a release reads the same bytes again. The sender has to send a corrected file."), false
 	case v1.QuarantineReason_QUARANTINE_REASON_BAD_LABEL:
+		switch n.detail("fault") {
+		case "given_labels_not_accepted":
+			return "The file is of a study prepared with labels a caller gave, and the receiver " + n.receiver + " does not accept given labels (its accept_given_labels is off). Turn that on for the receiver if it should file prepared studies; at one that de-identifies the labels are kept as they were typed, so none may name a patient. Or remove the prepared study, whose files the naming rule then names. " + n.afterMend(), true
+		}
 		return "The receiver's naming rule could not make a " + orWord(n.detail("label"), "patient, study or series") + " label from this file (" + orWord(n.detail("fault"), "no label") +
 			"). Change the rule with `nopacs receiver update " + n.tenant + " " + n.receiver + " --naming-patient ...` (or --naming-study, --naming-series, --naming-extract; try it first with `nopacs receiver naming test`), or have the sender fix the file. " + n.afterMend(), true
 	case v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT:
 		if c := n.detail("correction"); c != "" {
 			return "A correction that has not ended holds the label or UID this file needs. Wait for it to end (`nopacs correction show " + n.tenant + " " + c + "`). " + n.afterMend(), true
+		}
+		switch n.detail("fault") {
+		case "patient_relabeled":
+			return "The patient of the prepared study this file is of was given another label, or merged into another patient, while the file was being archived. Release it (" + n.release() + "): it is then archived under the patient's label of now. If the file should not be archived, reject it (" + n.reject() + ").", true
+		case "patient_deidentified":
+			return "The patient this file would be archived under was prepared, and the patient's files were de-identified, while the receiver " + n.receiver + " archives as received: beside them the file would show the name and dates the others no longer carry. Release it through a receiver that de-identifies (" + n.release() + " --receiver NAME), or prepare its study under another patient. " + n.afterMend(), true
+		case "two_prepared_studies":
+			return "Two prepared studies match this file's Study Instance UID, one as received and one as a de-identifying receiver archives it, so neither is chosen. Remove the one that is wrong. " + n.afterMend(), true
+		case "held_by_prepared_study":
+			return "The study label the naming rule made for this file is kept for another study, prepared and still waiting for its files. Remove that prepared study, wait until it expires, or change the receiver's naming rule so the labels differ. " + n.afterMend(), true
 		}
 		return "The label made for this file (" + orWord(n.detail("fault"), "a conflict") + ") is held by another " + orWord(n.detail("label"), "patient, study or series") +
 			". Relabel the one that holds it with `nopacs correction relabel " + n.tenant + " <patient>[/<study>[/<series>]] --label LABEL --reason TEXT`, or change the receiver's naming rule so the labels differ. " + n.afterMend(), true
@@ -118,6 +132,9 @@ func (n nextSteps) words() (string, bool) {
 	case v1.QuarantineReason_QUARANTINE_REASON_DEID_FAILED:
 		return n.deidFailed()
 	case v1.QuarantineReason_QUARANTINE_REASON_RESIDUAL_VALUE:
+		if p := n.detail("path"); p == "patient" || p == "study" {
+			return "The " + p + " label holds " + withArticle(orWord(n.detail("kind"), "value")) + " the profile removes from the file, so the file was never archived under it. If its study was prepared with that label, remove the prepared study and prepare it again with a label that names nobody. If the receiver's naming rule made the label, change the rule. " + n.afterMend(), true
+		}
 		return "The check after de-identification found " + withArticle(orWord(n.detail("kind"), "value")) + " the profile removes still in the file" + at(n.detail("path")) + ", so it was never archived. " + n.profileFix(), true
 	case v1.QuarantineReason_QUARANTINE_REASON_PROFILE_REFUSED:
 		return "A rule of the receiver's profile" + rule(n.detail("rule")) + " says to quarantine a file like this one. If that is wanted, reject it (" + n.reject() + "). If not, " + lowerFirst(n.profileFix()), true
@@ -126,6 +143,10 @@ func (n nextSteps) words() (string, bool) {
 	case v1.QuarantineReason_QUARANTINE_REASON_BURNED_IN_RISK:
 		return n.burnedIn(), true
 	case v1.QuarantineReason_QUARANTINE_REASON_WAS_DELETED:
+		if n.f.GetContentKept() {
+			return "The patient label its study was prepared with is one a person deleted (correction " + orWord(n.detail("correction"), "of the record") + "). A label alone does not prove the file is of that patient, so its bytes were kept. If the label may be used again, an admin allows it with `nopacs correction allow " +
+				n.tenant + " " + orWord(n.detail("correction"), "<correction>") + ` --patient LABEL --reason "why"` + "` (after the delete is purged). " + n.afterMend(), true
+		}
 		return "It matches data a person deleted (correction " + orWord(n.detail("correction"), "of the record") + "), so it was held and its bytes were not kept; it cannot be released. If the deleted value may arrive again, an admin allows it with `nopacs correction allow " +
 			n.tenant + " " + orWord(n.detail("correction"), "<correction>") + ` (--patient LABEL | --study UID | --series UID | --instance UID) --reason "why"` +
 			"` (after the delete is purged) and the sender sends the file again. Close this record with `" + n.reject() + "`.", false
@@ -220,7 +241,9 @@ func (n nextSteps) deidFailed() (string, bool) {
 	case "no_pixel_template":
 		return head + "A pixel rule fills by the tenant's template for the device and size, and none fits" + n.deviceText() + ". Add one with " + n.templateCommand() + ". " + n.afterMend(), true
 	case "patient_mismatch":
-		return head + "Its patient label differs from the one its study is filed under, because one file of the study carries another Patient ID or Issuer of Patient ID. Have the sender send it again with the issuer the study's files carry; a release holds it again unless it now agrees. " + n.afterMend(), true
+		return head + "Its patient label differs from the one its study is filed under, because one file of the study carries another Patient ID or Issuer of Patient ID; or its study was prepared under a patient whose files are of another person, compared by Patient ID and issuer, and by the receiver's namespace when the file names no issuer. Have the sender send it again with the issuer the study's files carry; a release holds it again unless it now agrees. " +
+			"Two causes are not the sender's. The same person's files that came through a receiver of another namespace count as another person's: send it through a receiver of the namespace the first files came through. " +
+			"And a study prepared under a patient merged into another since is compared with the patient it was merged into: if it is still of the person of its own files, remove the prepared study, prepare it again under a patient of its own, and release the file; the two can be merged once it is archived. " + n.afterMend(), true
 	case "pixels_unsupported", "pixels_undecodable", "frames_mismatch", "unreadable", "unwritable":
 		return head + "The file itself cannot be read or its pixels cannot be worked on (" + cause + "), and a release reads the same bytes again. Have the sender send a corrected file, or change the profile (" +
 			"`nopacs profile create " + n.tenant + " NAME ...`, then release with `--profile NAME@VERSION`). To discard it, reject it (" + n.reject() + ").", true

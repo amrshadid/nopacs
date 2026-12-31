@@ -50,6 +50,9 @@ const (
 	surfacesNeedMCPTool = true
 )
 
+// noPreparedSurface is why the calls of PreparedService have no surface.
+const noPreparedSurface = "nopacs has no command, screen or assistant tool for prepared patients and studies yet; a platform calls the API"
+
 // surfaces is every method of every service of the API, by "Service.Method",
 // and what serves it. TestSurfacesServeEveryMethod fails when the contract
 // gains a method this table lacks, or loses one it names.
@@ -86,10 +89,13 @@ var surfaces = map[string]surface{
 	"AuditSealService.ExportAudit":          {Command: "audit export", Screen: "audit/export"},
 	"AuditSealService.GetAuditPublicKey":    {Command: "audit public-key", Screen: "audit/keys"},
 	// BackupService.
-	"BackupService.CreateBackup":   {Command: "backup create", Screen: "backup"},
-	"BackupService.ExportTenant":   {Command: "tenant export", Screen: "tenant/export", Reason: "the program explains the hand-off and shows the command but does not run it: the transfer key is answered once and kept by nobody, and the command writes it to a file of its own that travels apart from the export"},
-	"BackupService.ListBackupRuns": {Command: "backup runs", Screen: "backup/runs"},
-	"BackupService.RunBackup":      {Command: "backup run", Screen: "backup/run"},
+	"BackupService.CreateBackup":       {Command: "backup create", Screen: "backup"},
+	"BackupService.ExportTenant":       {Command: "tenant export", Screen: "tenant/export", Reason: "the program explains the hand-off and shows the command but does not run it: the transfer key is answered once and kept by nobody, and the command writes it to a file of its own that travels apart from the export"},
+	"BackupService.ListBackupRuns":     {Command: "backup runs", Screen: "backup/runs"},
+	"BackupService.GetBackupBucket":    {Command: "backup bucket show", Screen: "backup/bucket"},
+	"BackupService.SetBackupBucket":    {Command: "backup bucket set", Screen: "backup/bucket/set"},
+	"BackupService.DeleteBackupBucket": {Command: "backup bucket delete", Screen: "backup/bucket/remove"},
+	"BackupService.RunBackup":          {Command: "backup run", Screen: "backup/run"},
 	// CatalogService.
 	"CatalogService.ListPatients":     {Command: "catalog patients", Screen: "tenant/catalog", MCPTool: "list_patients"},
 	"CatalogService.GetPatient":       {Command: "patient show", Screen: "tenant/hold/place"},
@@ -304,6 +310,18 @@ var surfaces = map[string]surface{
 	"WebhookService.SkipWebhookEvent":      {Command: "webhook skip", Screen: "tenant/webhook/skip"},
 	"WebhookService.TestWebhook":           {Command: "webhook test", Screen: "tenant/webhook/test"},
 	"WebhookService.ListWebhookDeliveries": {Command: "webhook deliveries", Screen: "tenant/webhook/deliveries"},
+	// PreparedService: the calls are served and no command, screen or tool
+	// uses them yet.
+	"PreparedService.CreatePreparedPatient": {Reason: noPreparedSurface},
+	"PreparedService.CreatePreparedStudy":   {Reason: noPreparedSurface},
+	"PreparedService.GetPreparedPatient":    {Reason: noPreparedSurface},
+	"PreparedService.GetPreparedStudy":      {Reason: noPreparedSurface},
+	"PreparedService.ListPreparedPatients":  {Reason: noPreparedSurface},
+	"PreparedService.ListPreparedStudies":   {Reason: noPreparedSurface},
+	"PreparedService.UpdatePreparedPatient": {Reason: noPreparedSurface},
+	"PreparedService.UpdatePreparedStudy":   {Reason: noPreparedSurface},
+	"PreparedService.RemovePreparedPatient": {Reason: noPreparedSurface},
+	"PreparedService.RemovePreparedStudy":   {Reason: noPreparedSurface},
 	// WorklistService.
 	"WorklistService.CreateStep": {Command: "worklist create", Screen: "tenant/worklist/add"},
 	"WorklistService.UpdateStep": {Command: "worklist update", Screen: "tenant/worklist/add"},

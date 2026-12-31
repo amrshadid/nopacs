@@ -15,6 +15,7 @@ import "nopacs/v1/backup.proto";
 import "nopacs/v1/correction.proto";
 import "nopacs/v1/download.proto";
 import "nopacs/v1/job.proto";
+import "nopacs/v1/prepared.proto";
 import "nopacs/v1/quarantine.proto";
 import "nopacs/v1/reception.proto";
 import "nopacs/v1/receiver.proto";
@@ -903,9 +904,33 @@ enum EventType {
   // (StudyLinkChanged).
   EVENT_TYPE_STUDY_LINK_EXPIRED = 57;
 
-  // A backup into the installation's backup directory ended, scheduled or
-  // asked for (BackupEnded). Only in the installation's feed.
+  // A backup into the installation's backup directory or bucket ended,
+  // scheduled or asked for (BackupEnded). Only in the installation's feed.
   EVENT_TYPE_BACKUP_ENDED = 58;
+
+  // A study was prepared before its files arrive (PreparedRecordChanged). A
+  // patient prepared alone has no event.
+  EVENT_TYPE_STUDY_PREPARED = 59;
+
+  // A waiting prepared patient or study was given another label or expiry, or
+  // a study the Study Instance UID its files came with
+  // (PreparedRecordChanged). A patient's new label is that of every study
+  // waiting under it, told by this one event. A patient whose archived studies
+  // were all deleted for good while others still wait under it waits again,
+  // which this tells too.
+  EVENT_TYPE_PREPARED_CHANGED = 60;
+
+  // The first files of a prepared study were archived: the catalog has it
+  // under the id it was prepared with (PreparedRecordChanged).
+  EVENT_TYPE_STUDY_FILLED = 61;
+
+  // A prepared patient or study ended with no file archived for it
+  // (PreparedRecordChanged; cause says why).
+  EVENT_TYPE_PREPARED_EXPIRED = 62;
+
+  // A waiting prepared patient or study was removed by a request
+  // (PreparedRecordChanged).
+  EVENT_TYPE_PREPARED_REMOVED = 63;
 }
 
 // WorklistOperation is what a refused worklist caller asked for. A value
@@ -2060,8 +2085,23 @@ message Event {
     // A study link expired.
     StudyLinkChanged study_link_expired = 61;
 
-    // A backup into the backup directory ended.
+    // A backup into the backup directory or bucket ended.
     BackupEnded backup_ended = 62;
+
+    // A study was prepared.
+    PreparedRecordChanged study_prepared = 63;
+
+    // A waiting prepared patient or study was changed.
+    PreparedRecordChanged prepared_changed = 64;
+
+    // The first files of a prepared study were archived.
+    PreparedRecordChanged study_filled = 65;
+
+    // A prepared patient or study ended unfilled.
+    PreparedRecordChanged prepared_expired = 66;
+
+    // A waiting prepared patient or study was removed.
+    PreparedRecordChanged prepared_removed = 67;
   }
 }
 
@@ -2233,8 +2273,8 @@ message TenantChanged {
   string audit_entry = 7;
 }
 
-// BackupEnded is a backup into the installation's backup directory that
-// ended: never the directory, a file's name or a key.
+// BackupEnded is a backup into the installation's backup directory or bucket
+// that ended: never the directory or the bucket, a file's name or a key.
 message BackupEnded {
   // The run's id (BackupService.ListBackupRuns).
   string run = 1;
@@ -2294,6 +2334,10 @@ enum ConfigKind {
 
   // A setting (SettingsService), set or unset on the scope of the feed.
   CONFIG_KIND_SETTING = 10;
+
+  // The bucket the installation's backups go to (BackupService), set or
+  // removed; on the installation's feed only.
+  CONFIG_KIND_BACKUP_BUCKET = 11;
 }
 
 // ConfigChange is whether a configuration was made, changed or removed. A

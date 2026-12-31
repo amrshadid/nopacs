@@ -1,0 +1,625 @@
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+// Package nopacs.v1: what holds for the whole package (callers, roles, error
+// kinds, limits, paging, secrets, partial updates) is said on the package in
+// access.proto.
+package nopacs.v1;
+
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// PreparedService prepares patients and studies before any of their files
+// arrive: a label and a stable id set aside, so a platform knows where the
+// images will be, and by which id, before the exam is done.
+//
+// A prepared study is found by its Study Instance UID. The caller gives the
+// UID its files will carry, or leaves it empty and is answered one to write
+// into them. Files with it that arrive at a receiver of the tenant with
+// accept_given_labels (Receiver), by any route, are archived under the
+// prepared labels, and the patient and the study in the catalog have the
+// prepared ids. The series' labels are the naming rule's, as always. A
+// receiver without accept_given_labels holds such files
+// (given_labels_not_accepted).
+//
+// A prepared record is in no catalog: CatalogService, DICOMweb and C-FIND
+// answer it only once its first files are archived, and CatalogService's Get
+// methods answer its id not found until then, with the reason PREPARED. Its
+// state says where it stands (PreparedState), and the events study_prepared,
+// prepared_changed, study_filled, prepared_expired and prepared_removed tell
+// a platform of each change. A record nothing arrived for is removed at its
+// expire_time.
+//
+// A label chosen by a caller is written into storage keys, lists, events and
+// webhooks as it is given, so it must not hold a patient's name, identifier
+// or birth date; a receiver that de-identifies holds files whose given labels
+// repeat such a value of theirs. A Study Instance UID given by a caller is
+// kept as keyed digests alone: no answer, event, audit entry, log line or
+// error holds it.
+//
+// A masked key (Key.masked) prepares records whose UID the server makes, and
+// reads, lists, changes and removes only those it made: another's id is
+// answered not found. A study it prepares under a patient another prepared
+// does not move that patient's expiry.
+//
+// Every method acts inside one tenant, named by the request's tenant field,
+// so a request into a tenant that is not ready is answered UNAVAILABLE. No
+// method needs a grant on the installation.
+service PreparedService {
+  // CreatePreparedPatient prepares a patient of the tenant: its label and the stable
+  // id its row of the catalog will have. A study can be prepared under it, or
+  // files the naming rule puts under its label are archived with its id. An
+  // idempotency_key sent again with the same request by the same caller within
+  // 24 hours answers the patient the first request made.
+  //
+  // Role: writer on the tenant.
+  // Audit: one entry in the tenant's log, with the patient's id as its object
+  // and its source in details, and the idempotency_key; never its label. A
+  // repeat answered with the first patient writes its own entry, naming it,
+  // with repeated in details.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (a
+  // label that breaks the rule of labels; an expire_time out of its bounds;
+  // an idempotency_key that breaks its rule), already exists (the tenant has
+  // an archived or a waiting patient of the label, whatever the case of its
+  // letters; a correction not ended holds the label), not found (a tenant that
+  // does not exist, for a caller who may list every tenant; the patient a
+  // repeated idempotency_key made, removed since), precondition (a delete
+  // names the label and its arrivals are not allowed; prepared.max-waiting is
+  // reached; also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with
+  // another request within the last day), unavailable (the tenant's database
+  // does not answer, or the tenant is not ready). A masked key is answered
+  // already exists, with one message, for every refusal that depends on what
+  // the tenant holds.
+  rpc CreatePreparedPatient(CreatePreparedPatientRequest) returns (CreatePreparedPatientResponse);
+
+  // CreatePreparedStudy prepares a study, and its patient when the tenant has neither
+  // an archived nor a prepared one of the label; the study joins the one it
+  // has. With no study_instance_uid the server makes one and answers it: write
+  // it into the files. With no study_label the naming rule makes the study's
+  // label when its files arrive. An idempotency_key sent again with the same
+  // request by the same caller within 24 hours answers the study the first
+  // request made.
+  //
+  // Role: writer on the tenant.
+  // Audit: one entry in the tenant's log, with the study's id as its object,
+  // its source and whether a UID was given in details, and the
+  // idempotency_key; never a label or a UID. A repeat answered with the first
+  // study writes its own entry, naming it, with repeated in details.
+  // Errors: as CreatePreparedPatient's, and permission denied (a study_instance_uid
+  // from a masked key), invalid (a study_instance_uid that is not a UID, which
+  // the message does not repeat), already exists (the tenant has an archived
+  // or a waiting study of the labels, or of the UID; a patient whose label
+  // differs from patient_label only in the case of its letters), precondition
+  // (no enabled receiver of the tenant accepts given labels; files of the UID,
+  // or of another study under the labels, are arriving now; 1000 studies wait
+  // under the patient; for a masked key, an expire_time later than that of a
+  // patient it did not prepare).
+  rpc CreatePreparedStudy(CreatePreparedStudyRequest) returns (CreatePreparedStudyResponse);
+
+  // GetPreparedPatient answers one prepared patient, whatever its state.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the patient's id as its object.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (an
+  // id that is not a patient's), not found (the tenant has no prepared patient
+  // of the id, or it expired and was removed; for a masked key, one it did not
+  // make; a tenant that does not exist, for a caller who may list every
+  // tenant), unavailable (the tenant's database does not answer, or the tenant
+  // is not ready).
+  rpc GetPreparedPatient(GetPreparedPatientRequest) returns (GetPreparedPatientResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GetPreparedStudy answers one prepared study, whatever its state, without its
+  // Study Instance UID.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the study's id as its object.
+  // Errors: as GetPreparedPatient's, of a study.
+  rpc GetPreparedStudy(GetPreparedStudyRequest) returns (GetPreparedStudyResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListPreparedPatients answers a page of the tenant's prepared patients, newest
+  // first; to a masked key, those it made.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (a
+  // state the contract does not define, a label that breaks the rule of
+  // labels, a page size, a page token this list did not return for these
+  // arguments), not found (a tenant that does not exist, for a caller who may
+  // list every tenant), unavailable (the tenant's database does not answer, or
+  // the tenant is not ready).
+  rpc ListPreparedPatients(ListPreparedPatientsRequest) returns (ListPreparedPatientsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListPreparedStudies answers a page of the tenant's prepared studies, newest
+  // first, without their Study Instance UIDs; to a masked key, those it made.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log.
+  // Errors: as ListPreparedPatients'.
+  rpc ListPreparedStudies(ListPreparedStudiesRequest) returns (ListPreparedStudiesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // UpdatePreparedPatient changes the label and the expiry of a waiting prepared
+  // patient. Its id never changes. Its new label is that of every study
+  // waiting under it. Its expiry cannot be before one of theirs. A patient of
+  // the catalog is relabeled by CorrectionService instead.
+  //
+  // Role: writer on the tenant.
+  // Audit: one entry in the tenant's log, with the patient's id as its object
+  // and update_mask in details; never a label.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (no
+  // update_mask, or one that names another field; no etag, or one this archive
+  // did not give; a label that breaks the rule of labels; an expire_time out
+  // of its bounds), already exists (the new label, as CreatePreparedPatient's), not
+  // found (as GetPreparedPatient's), precondition (the patient is not waiting, or its
+  // expire_time passed; its files are arriving now; a study waiting under it
+  // expires later than the new expire_time; the new label, as CreatePreparedPatient's;
+  // for a masked key, a study waiting under it that the key did not make),
+  // aborted (STALE_ETAG: etag is not the patient's), unavailable (the tenant's
+  // database does not answer, or the tenant is not ready). A masked key is
+  // answered precondition, with one message, for every refusal that depends on
+  // what the tenant holds.
+  rpc UpdatePreparedPatient(UpdatePreparedPatientRequest) returns (UpdatePreparedPatientResponse);
+
+  // UpdatePreparedStudy changes the label and the expiry of a waiting prepared study.
+  // Its id, its Study Instance UID and its patient never change: remove it and
+  // prepare another for those. A study's label is given or replaced, never
+  // taken back. An expiry later than its patient's moves the patient's too.
+  //
+  // Role: writer on the tenant.
+  // Audit: one entry in the tenant's log, with the study's id as its object
+  // and update_mask in details; never a label.
+  // Errors: as UpdatePreparedPatient's, of a study; and precondition, for a
+  // masked key, an expire_time later than that of a patient it did not prepare.
+  rpc UpdatePreparedStudy(UpdatePreparedStudyRequest) returns (UpdatePreparedStudyResponse);
+
+  // RemovePreparedPatient removes a waiting prepared patient: its label is free again,
+  // and files that arrive later are named by the naming rule. One under which
+  // a study waits is refused; remove the study first.
+  //
+  // Role: writer on the tenant.
+  // Audit: one entry in the tenant's log, with the patient's id as its object
+  // and reason in details; never its label.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (an
+  // id that is not a patient's, a reason that breaks its rule), not found (as
+  // GetPreparedPatient's), precondition (the patient is not waiting, a study waits
+  // under it, or its files are arriving now; one message for them all to a
+  // masked key), unavailable (the tenant's database does not answer, or the
+  // tenant is not ready).
+  rpc RemovePreparedPatient(RemovePreparedPatientRequest) returns (RemovePreparedPatientResponse);
+
+  // RemovePreparedStudy removes a waiting prepared study: its labels and its Study
+  // Instance UID are free again. The patient prepared with it stays.
+  //
+  // Role: writer on the tenant.
+  // Audit: one entry in the tenant's log, with the study's id as its object
+  // and reason in details; never a label.
+  // Errors: as RemovePreparedPatient's, of a study.
+  rpc RemovePreparedStudy(RemovePreparedStudyRequest) returns (RemovePreparedStudyResponse);
+}
+
+// PreparedState is where a prepared patient or study stands. A value added in
+// a later version is a new value.
+enum PreparedState {
+  // Never answered by the server; in a list, every state.
+  PREPARED_STATE_UNSPECIFIED = 0;
+
+  // No file has been archived for it yet.
+  PREPARED_STATE_WAITING = 1;
+
+  // Its first files were archived: the catalog has it under its id.
+  PREPARED_STATE_FILLED = 2;
+
+  // It can no longer be filled (PreparedCause). It is kept until its
+  // expire_time, so a caller can read why.
+  PREPARED_STATE_EXPIRED = 3;
+}
+
+// PreparedCause is why a prepared record ended unfilled. A value added in a
+// later version is a new value.
+enum PreparedCause {
+  // It did not end unfilled.
+  PREPARED_CAUSE_UNSPECIFIED = 0;
+
+  // Its expire_time passed and no file had arrived: it was removed, so only
+  // its event says so.
+  PREPARED_CAUSE_NOTHING_ARRIVED = 1;
+
+  // Files of its study, or of its patient's label, were archived under other
+  // labels or another id: they were on their way when it was prepared.
+  PREPARED_CAUSE_ARCHIVED_UNDER_OTHER_LABELS = 2;
+}
+
+// PreparedSource is what prepared a record. A value added in a later version
+// is a new value.
+enum PreparedSource {
+  // Never answered by the server.
+  PREPARED_SOURCE_UNSPECIFIED = 0;
+
+  // A request of PreparedService.
+  PREPARED_SOURCE_API = 1;
+
+  // An upload that gave labels with its files.
+  PREPARED_SOURCE_UPLOAD = 2;
+
+  // A retrieve from a node that gave labels.
+  PREPARED_SOURCE_RETRIEVE = 3;
+}
+
+// PreparedPatient is a patient prepared before its files arrive.
+message PreparedPatient {
+  // Its stable id, "pat_" and 16 characters of a-z and 2-7: the one its row
+  // of the catalog has once its first files are archived.
+  string id = 1;
+
+  // Its label.
+  string label = 2;
+
+  // Where it stands.
+  PreparedState state = 3;
+
+  // Why it ended unfilled; unspecified unless its state is expired.
+  PreparedCause cause = 4;
+
+  // What prepared it.
+  PreparedSource source = 5;
+
+  // When it was prepared.
+  google.protobuf.Timestamp create_time = 6;
+
+  // When it last changed.
+  google.protobuf.Timestamp update_time = 7;
+
+  // When it is removed if nothing arrived; at least as late as that of every
+  // study waiting under it.
+  google.protobuf.Timestamp expire_time = 8;
+
+  // When its first files were archived; absent before.
+  google.protobuf.Timestamp fill_time = 9;
+
+  // The etag of the patient as stored (AIP-154): it changes with every change
+  // of it and stays the same while nothing changes it. UpdatePreparedPatient needs it.
+  // Output only.
+  string etag = 10;
+}
+
+// PreparedStudy is a study prepared before its files arrive. It never carries
+// its Study Instance UID.
+message PreparedStudy {
+  // Its stable id, "stu_" and 16 characters of a-z and 2-7: the one its row
+  // of the catalog has once its first files are archived.
+  string id = 1;
+
+  // The stable id of its patient, prepared or archived. Empty for a masked key
+  // (Key.masked): the patient may be another's, and it finds one it prepared
+  // itself by ListPreparedPatients. An empty list for the label it prepared a
+  // study under then tells it that the patient is another's or is archived,
+  // though not whose.
+  string patient_id = 2;
+
+  // Its patient's label.
+  string patient_label = 3;
+
+  // Its label; empty while the naming rule is to make it.
+  string study_label = 4;
+
+  // Where it stands.
+  PreparedState state = 5;
+
+  // Why it ended unfilled; unspecified unless its state is expired.
+  PreparedCause cause = 6;
+
+  // What prepared it.
+  PreparedSource source = 7;
+
+  // Whether its Study Instance UID was given; false for one the server made.
+  bool uid_given = 8;
+
+  // When it was prepared.
+  google.protobuf.Timestamp create_time = 9;
+
+  // When it last changed.
+  google.protobuf.Timestamp update_time = 10;
+
+  // When it is removed if nothing arrived.
+  google.protobuf.Timestamp expire_time = 11;
+
+  // When its first files were archived; absent before.
+  google.protobuf.Timestamp fill_time = 12;
+
+  // The etag of the study as stored (AIP-154): it changes with every change of
+  // it and stays the same while nothing changes it. UpdatePreparedStudy needs it.
+  // Output only.
+  string etag = 13;
+}
+
+// CreatePreparedPatientRequest is the request of CreatePreparedPatient.
+message CreatePreparedPatientRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The patient's label, by the rule of labels (CatalogService). Never a
+  // patient's name, identifier or birth date: it is written into storage keys,
+  // events and webhooks as given. Required.
+  string label = 2;
+
+  // When the patient is removed if nothing arrived, from 1 day to 3650 days
+  // from now; absent for the tenant's prepared.expire from now.
+  google.protobuf.Timestamp expire_time = 3;
+
+  // A key the caller chooses for the request so it may send it again after a
+  // lost answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for
+  // none. The same key from the same key within 24 hours answers the patient
+  // the first request made instead of making a second; the key is kept with
+  // the audit entry, so it is never a value of a patient. The same key with
+  // another request (one whose fields, the key aside, differ) is refused as
+  // FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED; two requests
+  // with the key at once are each answered what the first made.
+  string idempotency_key = 4;
+}
+
+// CreatePreparedPatientResponse is the response of CreatePreparedPatient.
+message CreatePreparedPatientResponse {
+  // The patient, waiting.
+  PreparedPatient patient = 1;
+}
+
+// CreatePreparedStudyRequest is the request of CreatePreparedStudy.
+message CreatePreparedStudyRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The label of the study's patient, as CreatePreparedPatientRequest's. Required.
+  string patient_label = 2;
+
+  // The study's label, by the same rule and with the same care; empty to let
+  // the naming rule make it when files arrive.
+  string study_label = 3;
+
+  // The Study Instance UID its files will carry (0020,000D; PS3.5 9.1: digits
+  // and dots, 1 to 64 characters), as they are sent, before any
+  // de-identification; empty to be answered one. It is kept as keyed digests
+  // alone and never answered again. Refused a masked key.
+  string study_instance_uid = 4 [debug_redact = true];
+
+  // When the study is removed if nothing arrived, from 1 day to 3650 days
+  // from now; absent for the tenant's prepared.expire from now. A patient that
+  // would expire before is kept as long.
+  google.protobuf.Timestamp expire_time = 5;
+
+  // As CreatePreparedPatientRequest's, of a study.
+  string idempotency_key = 6;
+}
+
+// CreatePreparedStudyResponse is the response of CreatePreparedStudy.
+message CreatePreparedStudyResponse {
+  // The study, waiting.
+  PreparedStudy study = 1;
+
+  // The Study Instance UID the server made for it, to write into its files;
+  // empty when the request gave one. No other method answers it: the same
+  // request with its idempotency_key does, within 24 hours, until files with
+  // another UID took its place.
+  string study_instance_uid = 2 [debug_redact = true];
+}
+
+// GetPreparedPatientRequest is the request of GetPreparedPatient.
+message GetPreparedPatientRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The patient's id. Required.
+  string id = 2;
+}
+
+// GetPreparedPatientResponse is the response of GetPreparedPatient.
+message GetPreparedPatientResponse {
+  // The patient.
+  PreparedPatient patient = 1;
+}
+
+// GetPreparedStudyRequest is the request of GetPreparedStudy.
+message GetPreparedStudyRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The study's id. Required.
+  string id = 2;
+}
+
+// GetPreparedStudyResponse is the response of GetPreparedStudy.
+message GetPreparedStudyResponse {
+  // The study.
+  PreparedStudy study = 1;
+}
+
+// ListPreparedPatientsRequest is the request of ListPreparedPatients.
+message ListPreparedPatientsRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // Only the patients at this state; unspecified lists every one.
+  PreparedState state = 2;
+
+  // Only the patient of this label, whatever the case of its letters; empty
+  // for every one.
+  string patient_label = 3;
+
+  // How many patients a page holds, 1 to 1000; 0 is 100.
+  int32 page_size = 4;
+
+  // The next_page_token of the page before, or empty for the first.
+  string page_token = 5;
+}
+
+// ListPreparedPatientsResponse is the response of ListPreparedPatients.
+message ListPreparedPatientsResponse {
+  // The patients, newest first.
+  repeated PreparedPatient patients = 1;
+
+  // The token of the next page, empty after the last.
+  string next_page_token = 2;
+}
+
+// ListPreparedStudiesRequest is the request of ListPreparedStudies.
+message ListPreparedStudiesRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // Only the studies at this state; unspecified lists every one.
+  PreparedState state = 2;
+
+  // Only the studies of the patient of this label, whatever the case of its
+  // letters; empty for every one.
+  string patient_label = 3;
+
+  // How many studies a page holds, 1 to 1000; 0 is 100.
+  int32 page_size = 4;
+
+  // The next_page_token of the page before, or empty for the first.
+  string page_token = 5;
+}
+
+// ListPreparedStudiesResponse is the response of ListPreparedStudies.
+message ListPreparedStudiesResponse {
+  // The studies, newest first.
+  repeated PreparedStudy studies = 1;
+
+  // The token of the next page, empty after the last.
+  string next_page_token = 2;
+}
+
+// UpdatePreparedPatientRequest is the request of UpdatePreparedPatient.
+message UpdatePreparedPatientRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The patient's id. Required.
+  string id = 2;
+
+  // Its new label, when update_mask names it.
+  string label = 3;
+
+  // Its new expiry, when update_mask names it: from 1 day to 3650 days from
+  // now; absent for the tenant's prepared.expire from now.
+  google.protobuf.Timestamp expire_time = 4;
+
+  // The fields to change: "label", "expire_time". Required, not empty; each
+  // once.
+  google.protobuf.FieldMask update_mask = 5;
+
+  // The patient's etag as the caller read it: the change is made only while
+  // the stored patient still has it, and is otherwise refused as ABORTED with
+  // the reason STALE_ETAG. Required, so two people who correct one record do
+  // not overwrite each other.
+  string etag = 6;
+}
+
+// UpdatePreparedPatientResponse is the response of UpdatePreparedPatient.
+message UpdatePreparedPatientResponse {
+  // The patient as changed.
+  PreparedPatient patient = 1;
+}
+
+// UpdatePreparedStudyRequest is the request of UpdatePreparedStudy.
+message UpdatePreparedStudyRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The study's id. Required.
+  string id = 2;
+
+  // Its new label, when update_mask names it; never empty then.
+  string study_label = 3;
+
+  // Its new expiry, as UpdatePreparedPatientRequest's.
+  google.protobuf.Timestamp expire_time = 4;
+
+  // The fields to change: "study_label", "expire_time". Required, not empty;
+  // each once.
+  google.protobuf.FieldMask update_mask = 5;
+
+  // The study's etag as the caller read it, as UpdatePreparedPatientRequest's.
+  // Required.
+  string etag = 6;
+}
+
+// UpdatePreparedStudyResponse is the response of UpdatePreparedStudy.
+message UpdatePreparedStudyResponse {
+  // The study as changed.
+  PreparedStudy study = 1;
+}
+
+// RemovePreparedPatientRequest is the request of RemovePreparedPatient.
+message RemovePreparedPatientRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The patient's id. Required.
+  string id = 2;
+
+  // Why, for the audit log: 1 to 500 bytes of UTF-8. Never a value of a
+  // patient. Required.
+  string reason = 3;
+}
+
+// RemovePreparedPatientResponse is the response of RemovePreparedPatient.
+message RemovePreparedPatientResponse {}
+
+// RemovePreparedStudyRequest is the request of RemovePreparedStudy.
+message RemovePreparedStudyRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The study's id. Required.
+  string id = 2;
+
+  // Why, as RemovePreparedPatientRequest's. Required.
+  string reason = 3;
+}
+
+// RemovePreparedStudyResponse is the response of RemovePreparedStudy.
+message RemovePreparedStudyResponse {}
+
+// PreparedRecordChanged is a prepared patient or study made, changed, filled,
+// ended or removed, written with the change: its ids, labels and expiry, and
+// never a Study Instance UID. The type of its event says which.
+message PreparedRecordChanged {
+  // The patient's stable id.
+  string patient_id = 1;
+
+  // The study's stable id; empty when it happened to a patient alone. It is
+  // the prepared study's, and the archived study's once it is filled.
+  string study_id = 2;
+
+  // The patient's label.
+  string patient_label = 3;
+
+  // The study's label; empty when it happened to a patient alone, or while
+  // the naming rule is to make it.
+  string study_label = 4;
+
+  // What prepared it.
+  PreparedSource source = 5;
+
+  // Whether a study's Study Instance UID was given.
+  bool uid_given = 6;
+
+  // When it is, or was to be, removed if nothing arrived.
+  google.protobuf.Timestamp expire_time = 7;
+
+  // Why it ended unfilled; unspecified unless the event is prepared_expired.
+  PreparedCause cause = 8;
+}

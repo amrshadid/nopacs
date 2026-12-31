@@ -89,10 +89,11 @@ func TestEnumComments(t *testing.T) {
 // TestMessageFieldComments guards the payload sections of the events page: a
 // top-level message's own comment and each field's comment are read, a blank
 // line ends a comment, and a nested message's fields and a reserved number are
-// left out, so the page cannot name a field the payload does not have.
+// left out, so the page cannot name a field the payload does not have; and an
+// empty message on one line does not take the fields of the one after it.
 func TestMessageFieldComments(t *testing.T) {
 	t.Parallel()
-	proto := "// Unrelated is not asked for.\nmessage Unrelated {\n  int32 x = 1;\n}\n\n" +
+	proto := "// Unrelated is not asked for.\nmessage Unrelated {\n  int32 x = 1;\n}\n\n// Empty is none.\nmessage Empty {}\n\n" +
 		"// Settled is a thing that\n// ended.\nmessage Settled {\n  // The id.\n  string id = 1;\n\n  // Lost: a blank line follows.\n\n" +
 		"  // The counts.\n  repeated int64 counts = 2;\n  message Inner {\n    string hidden = 1;\n  }\n  reserved 3;\n" +
 		"  oneof kind {\n    // Either.\n    bool either = 4;\n  }\n}\n"

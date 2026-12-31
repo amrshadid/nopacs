@@ -59,10 +59,13 @@ var auditMethods = map[string]methodWords{
 	"AuditSealService/GetAuditPublicKey":    {"read the audit public key", true},
 
 	// Backup and export.
-	"BackupService/CreateBackup":   {"made a backup", false},
-	"BackupService/RunBackup":      {"began a backup", false},
-	"BackupService/ListBackupRuns": {"listed the backups", true},
-	"BackupService/ExportTenant":   {"exported a tenant", false},
+	"BackupService/CreateBackup":       {"made a backup", false},
+	"BackupService/RunBackup":          {"began a backup", false},
+	"BackupService/ListBackupRuns":     {"listed the backups", true},
+	"BackupService/GetBackupBucket":    {"read the backup bucket", true},
+	"BackupService/SetBackupBucket":    {"set the backup bucket", false},
+	"BackupService/DeleteBackupBucket": {"removed the backup bucket", false},
+	"BackupService/ExportTenant":       {"exported a tenant", false},
 
 	// The catalog and its files.
 	"CatalogService/ListPatients":         {"listed patients", true},
@@ -278,6 +281,19 @@ var auditMethods = map[string]methodWords{
 	"WorklistService/GetStep":    {"read a worklist step's values", true},
 	"WorklistService/ListSteps":  {"listed the worklist", true},
 
+	// The patients and studies prepared before their files arrive: the
+	// record's id, never a label or a UID.
+	"PreparedService/CreatePreparedPatient": {"prepared a patient before its files arrive", false},
+	"PreparedService/CreatePreparedStudy":   {"prepared a study before its files arrive", false},
+	"PreparedService/GetPreparedPatient":    {"read a prepared patient", true},
+	"PreparedService/GetPreparedStudy":      {"read a prepared study", true},
+	"PreparedService/ListPreparedPatients":  {"listed the prepared patients", true},
+	"PreparedService/ListPreparedStudies":   {"listed the prepared studies", true},
+	"PreparedService/UpdatePreparedPatient": {"changed a prepared patient", false},
+	"PreparedService/UpdatePreparedStudy":   {"changed a prepared study", false},
+	"PreparedService/RemovePreparedPatient": {"removed a prepared patient", false},
+	"PreparedService/RemovePreparedStudy":   {"removed a prepared study", false},
+
 	// HTTP routes, by their pattern.
 	"GET /metrics": {"read the metrics", true},
 	"GET /tenants/{tenant}/instances/{patient}/{study}/{series}/{instance}": {"downloaded a file", true},
@@ -325,6 +341,7 @@ var auditMethods = map[string]methodWords{
 	"repair.object":                          {"repaired an object", false},
 	"repair.automatic":                       {"started a repair on its own", false},
 	"search.backfill_automatic":              {"started a search backfill on its own, after an upgrade", false},
+	"prepared.end":                           {"ended a prepared patient or study that was not filled", false},
 	"AuditRetention":                         {"pruned the audit log (retention)", false},
 	"access.AuditWriter":                     {"dropped audit entries under load", false},
 	"nopacs init":                            {"set the installation up", false},

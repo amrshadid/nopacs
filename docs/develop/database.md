@@ -41,7 +41,7 @@ the few that explain the table, not all of them.
 
 ## The master database
 
-Nineteen tables. The diagram draws the ten that hold the installation's access, settings,
+Twenty tables. The diagram draws the eleven that hold the installation's access, settings,
 audit log and backups; the other nine are the installation's event feed and its webhooks, described
 [after it](#the-installation-feed-and-webhooks). The only foreign keys in either kind of
 database are the two of `grants`: a grant refers to a key, and, for a grant on one tenant,
@@ -145,6 +145,18 @@ erDiagram
         int removed_at
         int missing
     }
+    backup_bucket {
+        text name PK "always backup: one row at most"
+        text endpoint
+        text region
+        text bucket
+        text prefix
+        int path_style
+        text access_key_id
+        blob secret "sealed"
+        int created
+        int updated
+    }
     api_keys ||--o{ grants : "key_id"
     tenants |o--o{ grants : "tenant_id"
     api_keys ||..o{ audit : "key_id, no foreign key"
@@ -176,11 +188,13 @@ inherits requests, and an approval finds the tenant gone. The role is never admi
 keeps `decided_at` null exactly while the state is pending. A decided or expired request is
 removed an hour after.
 
-`backup_runs` holds the backups the server makes into `backup.directory`, scheduled or
-asked for: the slot a scheduled one was due at (none for one asked for), where it stands,
-and its file's name, size and checksum. At most one runs at a time and a slot has one
+`backup_runs` holds the backups the server makes into `backup.directory` or the backup
+bucket, scheduled or asked for: the slot a scheduled one was due at (none for one asked
+for), where it stands, the directory, or the bucket's place as a URL (`directory`), and its
+file's name, size and checksum. At most one runs at a time and a slot has one
 whole backup at most, each held by a unique index. The server reads it to know which
 backup is due and which files are its own to remove past `backup.keep`.
+`backup_bucket` holds that bucket, one row at most, with its secret access key sealed.
 
 ### The installation feed and webhooks
 
@@ -232,6 +246,7 @@ The tenant's tables are drawn in twenty-two areas. Every table is in exactly one
 | [Topics](#topics) | 7 |
 | [Download packages](#download-packages) | 3 |
 | [Study links](#study-links) | 1 |
+| [Prepared patients and studies](#prepared-patients-and-studies) | 2 |
 | [Dataset snapshots](#dataset-snapshots) | 2 |
 
 ### Identity, settings and audit
@@ -394,6 +409,8 @@ erDiagram
         text failure
         text retry_of "names receptions.id"
         text route
+        text prepared_patient_id "the id its commit gives a new patient, or empty"
+        text prepared_study_id "the id its commit gives a new study, or empty"
     }
     reception_steps {
         text state PK "SQLite only"
@@ -747,7 +764,8 @@ text by manufacturer, model, size and SOP class. A coverage job is a kind of job
 tenant's report. `study_identities` holds the sealed patient identity of a study, one row per
 kind: `named` is the identity the study was first committed by, and `joined` is the first
 issuer to join a study named with none. It is sealed with AES-256-GCM under a key derived from
-the tenant's UID key, so it never holds a readable identifier, and the first writer wins. Rows
+the tenant's UID key, so it never holds a readable identifier, and the first writer wins. The
+`named` row is written by the commit of the study's first files, in its transaction. Rows
 are removed by a delete's purge and by a rebuild's activation, for studies it no longer holds.
 `series_devices` holds the device a de-identified series named as received (Manufacturer,
 Manufacturer's Model Name, Station Name), keyed by its archived Series Instance UID and sealed
@@ -2140,6 +2158,98 @@ anew, and a link whose id has come to name another study opens nothing. No forei
 it again. `expiry_noted` makes the event of an expiry be written once. A link is made and revoked
 in one transaction with its audit entry and its event, and a day after its end it is deleted. It is
 in no storage, so a rebuild neither makes nor removes one.
+
+## Prepared patients and studies
+
+```mermaid
+erDiagram
+    prepared_patients {
+        text id PK "the id the patient's row takes"
+        text label
+        text folded "unique among those waiting"
+        text state "waiting, filled or expired"
+        text cause "why it expired, else empty"
+        text source "api, upload or retrieve"
+        text key_id "a key of the master, empty for the local operator"
+        int created
+        int updated
+        int expires
+        int filled "null until its files are archived"
+        text identity "a keyed digest of its first files' patient, or null"
+    }
+    prepared_studies {
+        text id PK "the id the study's row takes"
+        text patient_id "a prepared patient's or an archived one's"
+        text patient_label
+        text patient_folded "with folded, unique among those waiting"
+        text label "empty: the naming rule makes it"
+        text folded
+        text join_key "a keyed digest, unique among those waiting"
+        text join_key_as_received "the same, of the UID as received"
+        int uid_given
+        text state
+        text cause
+        text source
+        text key_id
+        int created
+        int updated
+        int expires
+        int filled
+    }
+    patients
+    studies
+    prepared_patients ||..o{ prepared_studies : "patient_id"
+    patients |o..o| prepared_patients : "ref = id"
+    studies |o..o| prepared_studies : "ref = id"
+```
+
+A patient or a study prepared before its files arrive is a record beside the catalog, never a row
+of it: `patients` and `studies` hold only what files are archived for. The commit that archives a
+prepared study's first files makes the catalog's rows with the prepared ids and sets both records
+to `filled`, in one transaction. No Study Instance UID is in these tables: a study is found by two
+digests of it under the tenant's own key, one of the UID a receiver that de-identifies archives it
+under and one of the UID as received, and both are emptied once the study no longer waits. Unique
+indexes over the waiting records hold a label and a digest once, whatever writes at the same time.
+
+A reception looks for its prepared study when it is given its labels, and keeps the ids it found
+(`receptions.prepared_patient_id` and `prepared_study_id`), so its commit gives the same ones after
+a crash, or once the record is gone. A study's record removed before the reception has them sends
+the step back to look again. A receiver takes given labels only when its
+`accept_given_labels` is on, one of the settings in `receivers.config`. Without it the files are
+held. A change that makes a receiver de-identify turns the setting off, unless it names it.
+
+At a receiver that de-identifies, a label a person gave does not say whose files are under it, as
+the hash the naming rule makes does. `prepared_patients.identity` says it: a digest, under a key
+derived from the tenant's UID key, of the patient identity the first files were de-identified by
+(Patient ID, issuer and qualifiers, or the receiver's namespace). The commit that makes the patient
+writes it, so of two at once one wins, and files of any other identity are held as
+`patient_mismatch`, one with the same Patient ID and no issuer included. It is emptied when the
+patient's data is purged. A patient whose first files were archived as received has none, and takes
+no de-identified file a person's label alone would put there; one that has an identity takes no file
+archived as received, held as `patient_deidentified`. The given labels are also searched for the
+patient's names, identifiers and dates the profile removed from the file, as people write them,
+which holds it as `residual_value`.
+
+When a purge leaves a prepared patient with no archived study while others still wait under it, its
+record goes back to `waiting`, with no identity, and the feed says it changed: the files that come
+next say who the patient is. When the patient itself was deleted its id is not used again, and the
+studies wait under a new record. When every one of them has passed its expiry, the record expires
+just after the purge, and the next sweep removes them together.
+
+At most 1000 studies wait under one patient, since a new label for the patient changes them all in
+one transaction.
+
+A record waits until `expires`. From then on it is matched to no file, and within minutes it is
+removed with an audit entry, unless its files are being archived by a reception that has not ended.
+Retention's clock decides the expiry: while it is paused, or reads further ahead than
+`retention.max-clock-step`, no record ends. A waiting study follows its patient through a relabel,
+and through a merge once it is purged; files that come while the merge, or a delete of the patient,
+can still be undone are held for that correction. A record is not removed by hand while a reception
+that has not ended has its id. A record whose study or labels were archived with another id
+becomes `expired`, with its `cause`, and is removed at its expiry. The records are in the tenant database,
+so in its backups. A rebuild leaves them as they are; a restore of a backup older than the files
+finds a record still waiting beside the catalog's row of its id, and the server sets it to
+`filled`. They are in no storage, so an archive rebuilt without a database has none.
 
 ## Dataset snapshots
 

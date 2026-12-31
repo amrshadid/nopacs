@@ -78,8 +78,12 @@ var errNoSecrets = errors.New("the tenant's store cannot hand back an S3 storage
 // SecretContext is what an S3 storage's sealed secret is bound to: the
 // tenant's id and the storage's name, so a sealed secret copied to another
 // storage's row, or another tenant's, does not open there (package secret:
-// the context is part of what the seal authenticates).
+// the context is part of what the seal authenticates). An empty tenantID is
+// the installation's own, the bucket its backups go to.
 func SecretContext(tenantID, storage string) string {
+	if tenantID == "" {
+		return "installation/storage/" + storage + "/s3-secret"
+	}
 	return "tenant/" + tenantID + "/storage/" + storage + "/s3-secret"
 }
 
@@ -165,6 +169,12 @@ type Opener struct {
 	// value for none, as a test of a storage, which touches nothing but its
 	// own object, asks.
 	StaleUploadAge time.Duration
+	// NoProbe opens an S3 storage for writing without putting and deleting
+	// the driver's probe object (s3.Config.NoProbe).
+	NoProbe bool
+	// PartSize is the size of an S3 upload's parts, 0 for the driver's
+	// (s3.Config.PartSize).
+	PartSize int64
 	// Cleanups, when set, is the process's record of the storages whose
 	// crash leftovers have been removed: Open removes them only at the
 	// first open of a storage in the process and opens beside it after
@@ -277,6 +287,7 @@ func (o Opener) openAt(ctx context.Context, t Tenant, s tenant.Storage, at resol
 		AccessKeyID: s3.NewSecret(s.S3.AccessKeyID), SecretAccessKey: s3.NewSecret(string(plain)),
 		AllowHTTP: ep.Entry.PlainHTTP, AllowAddress: ep.AllowAddress(),
 		StaleUploadAge: stale, ForReading: forReading, KeepVersions: s.S3.KeepVersions,
+		NoProbe: o.NoProbe, PartSize: o.PartSize,
 	})
 }
 

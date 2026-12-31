@@ -81,6 +81,9 @@ type dimseConfig struct {
 	// off and for refuse, so every row written before them reads as before.
 	JoinArchived bool   `json:"join_archived,omitempty"`
 	JoinUnknown  string `json:"join_unknown,omitempty"`
+	// AcceptGivenLabels is absent when off, so every row written before it
+	// reads as off.
+	AcceptGivenLabels bool `json:"accept_given_labels,omitempty"`
 }
 
 // qrConfig is a DIMSE receiver's Query/Retrieve block
@@ -499,7 +502,7 @@ func ReceiverConfigText(r tenant.Receiver) (config, namingText string, err error
 		RuleSet: ruleSetConfigOf(r.Routing), Namespace: r.Namespace, QueryRetrieve: qrConfigOf(r.DIMSE.QueryRetrieve),
 		Commitment: commitmentConfigOf(r.DIMSE.Commitment), Worklist: worklistConfigOf(r.DIMSE.Worklist),
 		Rejections: rejectionConfigOf(r), Deface: string(r.Deface), DefaceByInstallation: r.DefaceByInstallation,
-		JoinArchived: r.JoinArchived, JoinUnknown: string(r.JoinUnknown)}
+		JoinArchived: r.JoinArchived, JoinUnknown: string(r.JoinUnknown), AcceptGivenLabels: r.AcceptGivenLabels}
 	for _, cr := range r.DIMSE.Callers {
 		c.Callers = append(c.Callers, callerRuleConfig(cr))
 	}
@@ -555,6 +558,7 @@ func ReadReceiverConfig(r *tenant.Receiver, config, namingText string) error {
 	setRejections(r, c.Rejections)
 	r.Deface, r.DefaceByInstallation = tenant.DefaceMode(c.Deface), c.DefaceByInstallation
 	r.JoinArchived, r.JoinUnknown = c.JoinArchived, tenant.JoinUnknownMode(c.JoinUnknown)
+	r.AcceptGivenLabels = c.AcceptGivenLabels
 	r.Import = tenant.ImportReceiver{}
 	if c.Import != nil {
 		r.Import = importReceiverOf(c.Import)

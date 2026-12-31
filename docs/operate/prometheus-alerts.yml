@@ -106,4 +106,4 @@ groups:
         expr: increase(nopacs_backup_failures_total[1h]) > 0
         labels: {severity: warn}
         annotations:
-          summary: "A backup into the backup directory was not made; nopacs backup runs says why"
+          summary: "A backup of the server's own was not made; nopacs backup runs says why"

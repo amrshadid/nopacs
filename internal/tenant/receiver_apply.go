@@ -142,6 +142,8 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 			out.JoinArchived = change.JoinArchived
 		case FieldJoinUnknown:
 			out.JoinUnknown = change.JoinUnknown
+		case FieldAcceptGivenLabels:
+			out.AcceptGivenLabels = change.AcceptGivenLabels
 		case FieldImporter:
 			if stored.Type != ReceiverImport {
 				return stored, invalid("a change of a " + string(stored.Type) + " receiver names a field of another type: " + strconv.Quote(string(f)))
@@ -150,6 +152,11 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 		default:
 			return stored, invalid("a change of a receiver names a field it does not have: " + strconv.Quote(string(f)))
 		}
+	}
+	if out.Deidentifies() && !stored.Deidentifies() && !slices.Contains(fields, FieldAcceptGivenLabels) {
+		// Turned on for files whose identity is kept anyway, it says nothing of
+		// files whose identity is to be removed.
+		out.AcceptGivenLabels = false
 	}
 	if err := out.Validate(); err != nil {
 		return stored, err

@@ -38,6 +38,9 @@ type Reception struct {
 	// Route is what its receiver's routing chose when it was identified,
 	// or, before, the storage a release into it named.
 	Route ReceptionRoute
+	// Prepared are the ids its commit gives the patient and study it makes,
+	// kept when it is identified; empty for new ones.
+	Prepared PreparedIDs
 	// Failure is why it failed, a phrase for a person; empty unless failed.
 	Failure string
 	// Started is when its first file arrived; LastFile when its latest
@@ -143,6 +146,9 @@ type ReceptionStep struct {
 	// release named (ReceptionRoute.ReleasedStorage) is kept whatever the
 	// step gives.
 	Route ReceptionRoute
+	// Prepared are the ids of the prepared records its labels are of, kept
+	// with Identify and ignored otherwise.
+	Prepared PreparedIDs
 	// Failure is required with Fail, a phrase for a person of at most
 	// MaxFailureLength bytes, and ignored otherwise.
 	Failure string
@@ -180,6 +186,9 @@ func (s ReceptionStep) Validate() error {
 			return err
 		}
 		if err := s.Route.Validate(); err != nil {
+			return err
+		}
+		if err := s.Prepared.Validate(); err != nil {
 			return err
 		}
 	case reception.Fail:

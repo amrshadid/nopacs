@@ -107,7 +107,7 @@ RECEIVER_CHECK_OUTCOME_FAILED: ReceiverCheckOutcome
 RECEIVER_CHECK_OUTCOME_SKIPPED: ReceiverCheckOutcome
 
 class Receiver(_message.Message):
-    __slots__ = ("name", "dimse", "stow", "importer", "job", "enabled", "storage", "naming", "namespace", "quiet_period", "max_open_time", "max_file_bytes", "health", "refused_lately", "create_time", "update_time", "etag", "forward_to", "as_received", "profile", "routing", "rule_set_version", "deface", "join_archived", "join_unknown")
+    __slots__ = ("name", "dimse", "stow", "importer", "job", "enabled", "storage", "naming", "namespace", "quiet_period", "max_open_time", "max_file_bytes", "health", "refused_lately", "create_time", "update_time", "etag", "forward_to", "as_received", "profile", "routing", "rule_set_version", "deface", "join_archived", "join_unknown", "accept_given_labels")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DIMSE_FIELD_NUMBER: _ClassVar[int]
     STOW_FIELD_NUMBER: _ClassVar[int]
@@ -133,6 +133,7 @@ class Receiver(_message.Message):
     DEFACE_FIELD_NUMBER: _ClassVar[int]
     JOIN_ARCHIVED_FIELD_NUMBER: _ClassVar[int]
     JOIN_UNKNOWN_FIELD_NUMBER: _ClassVar[int]
+    ACCEPT_GIVEN_LABELS_FIELD_NUMBER: _ClassVar[int]
     name: str
     dimse: DimseReceiver
     stow: StowReceiver
@@ -158,7 +159,8 @@ class Receiver(_message.Message):
     deface: DefaceMode
     join_archived: bool
     join_unknown: JoinUnknown
-    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseReceiver, _Mapping]] = ..., stow: _Optional[_Union[StowReceiver, _Mapping]] = ..., importer: _Optional[_Union[ImportReceiver, _Mapping]] = ..., job: _Optional[_Union[JobReceiver, _Mapping]] = ..., enabled: _Optional[bool] = ..., storage: _Optional[str] = ..., naming: _Optional[_Union[NamingRule, _Mapping]] = ..., namespace: _Optional[str] = ..., quiet_period: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_open_time: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_file_bytes: _Optional[int] = ..., health: _Optional[_Union[ReceiverHealth, _Mapping]] = ..., refused_lately: _Optional[_Union[RefusedCaller, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., forward_to: _Optional[_Iterable[str]] = ..., as_received: _Optional[_Union[AsReceived, _Mapping]] = ..., profile: _Optional[_Union[ProfileVersionRef, _Mapping]] = ..., routing: _Optional[_Union[ReceiverRouting, _Mapping]] = ..., rule_set_version: _Optional[int] = ..., deface: _Optional[_Union[DefaceMode, str]] = ..., join_archived: _Optional[bool] = ..., join_unknown: _Optional[_Union[JoinUnknown, str]] = ...) -> None: ...
+    accept_given_labels: bool
+    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseReceiver, _Mapping]] = ..., stow: _Optional[_Union[StowReceiver, _Mapping]] = ..., importer: _Optional[_Union[ImportReceiver, _Mapping]] = ..., job: _Optional[_Union[JobReceiver, _Mapping]] = ..., enabled: _Optional[bool] = ..., storage: _Optional[str] = ..., naming: _Optional[_Union[NamingRule, _Mapping]] = ..., namespace: _Optional[str] = ..., quiet_period: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_open_time: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_file_bytes: _Optional[int] = ..., health: _Optional[_Union[ReceiverHealth, _Mapping]] = ..., refused_lately: _Optional[_Union[RefusedCaller, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., forward_to: _Optional[_Iterable[str]] = ..., as_received: _Optional[_Union[AsReceived, _Mapping]] = ..., profile: _Optional[_Union[ProfileVersionRef, _Mapping]] = ..., routing: _Optional[_Union[ReceiverRouting, _Mapping]] = ..., rule_set_version: _Optional[int] = ..., deface: _Optional[_Union[DefaceMode, str]] = ..., join_archived: _Optional[bool] = ..., join_unknown: _Optional[_Union[JoinUnknown, str]] = ..., accept_given_labels: _Optional[bool] = ...) -> None: ...
 
 class ReceiverRouting(_message.Message):
     __slots__ = ("routes", "quarantine_unmatched")

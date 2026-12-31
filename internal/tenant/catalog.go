@@ -122,6 +122,9 @@ type SeriesCommit struct {
 	// the commit's transaction in place of what the series had (a later
 	// part of it defaced again); nil leaves the series' record as it is.
 	Defacing *SeriesDefacing
+	// Identity is the patient identity the files were de-identified by, zero
+	// for files archived as received.
+	Identity CommitIdentity
 	// At is when the commit is made.
 	At time.Time
 	// Fence, when not nil, is the lease of the worker committing: the
@@ -152,6 +155,9 @@ func (c SeriesCommit) Validate() error {
 		return err
 	}
 	if err := c.Values.Validate(); err != nil {
+		return err
+	}
+	if err := c.Identity.Validate(c.StudyUID); err != nil {
 		return err
 	}
 	if len(c.Instances) == 0 {

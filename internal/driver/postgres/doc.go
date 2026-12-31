@@ -105,7 +105,9 @@
 //     transaction), taken only by changes of storages, receivers and
 //     senders, and by the creation of a profile version; or an owner's lock
 //     (an advisory lock too), taken only by the making of a study link or a
-//     download package, so the bound per key counts what was made before;
+//     download package, so the bound per key counts what was made before,
+//     and by the changes of a tenant's prepared patients and studies but a
+//     commit's, which it lets run one at a time;
 //  2. a unit of work's row, the fence of a worker's write;
 //  3. a quarantine record's row;
 //  4. receptions' rows, several in order of id;
@@ -133,6 +135,12 @@
 // in 5's order, and judges the job's state again once it holds them. Every
 // change of an import job's state holds its import job's row first, so a
 // file handed in reads its job's state after locking that row.
+//
+// A commit that makes a study or a patient marks the prepared records of
+// their ids filled after the catalog's rows, the study's record before the
+// patient's. The changes of prepared records lock those rows in the same
+// order and read the catalog without a lock, so neither waits for the other in
+// a cycle; a commit they did not see is found by the next sweep.
 //
 // A cancel of a job (CancelJob, DeleteSender) holds the job's row and then
 // ends the job's queued units with SKIP LOCKED: it never waits for a

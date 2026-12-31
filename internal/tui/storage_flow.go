@@ -237,26 +237,34 @@ func storageFields(set choiceSet, typ string, st *v1.Storage) []formField {
 		fs = append(fs, pickerField(lblRoot, "a root the installation names (storage.directory-roots)", "root", roots, d.GetRoot()),
 			text(lblPath, "optional: the folder under the root, such as lab1/main", d.GetPath()))
 	} else {
-		s3 := st.GetS3()
-		endpoint := text(lblEndpoint, "such as https://s3.example.org", s3.GetEndpoint())
-		if len(set.endpoints) > 0 {
-			endpoint = pickerField(lblEndpoint, "one the installation lists (storage.s3-endpoints)", "endpoint", set.endpoints, s3.GetEndpoint())
-		}
-		style := 0
-		if s3.GetPathStyle() {
-			style = 1
-		}
-		fs = append(fs, endpoint, text(lblRegion, "optional, such as us-east-1", s3.GetRegion()), text(lblBucket, "its name", s3.GetBucket()),
-			text(lblPrefix, "optional, such as lab1/", s3.GetPrefix()),
-			formField{label: lblPathStyle, choices: []string{"no", "yes"}, sel: style, hint: "yes for a store that needs the bucket in the path"},
-			text(lblAccessKey, "the access key id", s3.GetAccessKeyId()),
-			formField{label: lblSecretKey, hidden: true, hint: "drawn as stars, kept sealed on the server; the command line reads it from a file"})
+		fs = append(fs, s3Fields(set, st.GetS3())...)
 	}
 	capacity := ""
 	if st.GetCapacityBytes() > 0 {
 		capacity = settings.FormatSize(st.GetCapacityBytes())
 	}
 	return append(fs, text(lblCapacity, "optional: the most it may hold, such as 2TiB", capacity))
+}
+
+// s3Fields are the fields that say where a bucket is and which credentials
+// reach it, filled from s3 when it is a change.
+func s3Fields(set choiceSet, s3 *v1.S3Storage) []formField {
+	text := func(label, hint, value string) formField {
+		return formField{label: label, hint: hint, in: field{}.set(value)}
+	}
+	endpoint := text(lblEndpoint, "such as https://s3.example.org", s3.GetEndpoint())
+	if len(set.endpoints) > 0 {
+		endpoint = pickerField(lblEndpoint, "one the installation lists (storage.s3-endpoints)", "endpoint", set.endpoints, s3.GetEndpoint())
+	}
+	style := 0
+	if s3.GetPathStyle() {
+		style = 1
+	}
+	return []formField{endpoint, text(lblRegion, "optional, such as us-east-1", s3.GetRegion()), text(lblBucket, "its name", s3.GetBucket()),
+		text(lblPrefix, "optional, such as lab1/", s3.GetPrefix()),
+		{label: lblPathStyle, choices: []string{"no", "yes"}, sel: style, hint: "yes for a store that needs the bucket in the path"},
+		text(lblAccessKey, "the access key id", s3.GetAccessKeyId()),
+		{label: lblSecretKey, hidden: true, hint: "drawn as stars, kept sealed on the server; the command line reads it from a file"}}
 }
 
 // storageFromValues is the storage a form's values describe and, for a change,

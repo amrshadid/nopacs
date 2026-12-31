@@ -24,10 +24,10 @@ func TestLabelHoldingAListTermIsAResidual(t *testing.T) {
 	}
 	needles := engine.Needles{{Kind: engine.NeedleList, Lists: l}}
 	rcv := tenant.Receiver{Naming: &naming.Spec{Patient: "{(0010,4000)}", Study: "stu-{#StudyInstanceUID}", Series: "ser-{#SeriesInstanceUID}"}}
-	if level, kind := labelResidual(rcv, label.Path{Patient: "Zebulonquist-01", Study: "stu-x", Series: "ser-y"}, needles); level != "patient" || kind != "list_term" {
+	if level, kind := labelResidual(rcv, label.Path{Patient: "Zebulonquist-01", Study: "stu-x", Series: "ser-y"}, givenLabels{}, needles); level != "patient" || kind != "list_term" {
 		t.Errorf("a label holding a list term: %q %q", level, kind)
 	}
-	if level, _ := labelResidual(rcv, label.Path{Patient: "Zebulonquists01", Study: "stu-x", Series: "ser-y"}, needles); level != "" {
+	if level, _ := labelResidual(rcv, label.Path{Patient: "Zebulonquists01", Study: "stu-x", Series: "ser-y"}, givenLabels{}, needles); level != "" {
 		t.Errorf("a label holding the term inside a word: %q", level)
 	}
 }

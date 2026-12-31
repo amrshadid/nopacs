@@ -280,9 +280,28 @@ const (
 	// A study link reached its expiry without being revoked, told once
 	// (StudyLinkChanged).
 	EventType_EVENT_TYPE_STUDY_LINK_EXPIRED EventType = 57
-	// A backup into the installation's backup directory ended, scheduled or
-	// asked for (BackupEnded). Only in the installation's feed.
+	// A backup into the installation's backup directory or bucket ended,
+	// scheduled or asked for (BackupEnded). Only in the installation's feed.
 	EventType_EVENT_TYPE_BACKUP_ENDED EventType = 58
+	// A study was prepared before its files arrive (PreparedRecordChanged). A
+	// patient prepared alone has no event.
+	EventType_EVENT_TYPE_STUDY_PREPARED EventType = 59
+	// A waiting prepared patient or study was given another label or expiry, or
+	// a study the Study Instance UID its files came with
+	// (PreparedRecordChanged). A patient's new label is that of every study
+	// waiting under it, told by this one event. A patient whose archived studies
+	// were all deleted for good while others still wait under it waits again,
+	// which this tells too.
+	EventType_EVENT_TYPE_PREPARED_CHANGED EventType = 60
+	// The first files of a prepared study were archived: the catalog has it
+	// under the id it was prepared with (PreparedRecordChanged).
+	EventType_EVENT_TYPE_STUDY_FILLED EventType = 61
+	// A prepared patient or study ended with no file archived for it
+	// (PreparedRecordChanged; cause says why).
+	EventType_EVENT_TYPE_PREPARED_EXPIRED EventType = 62
+	// A waiting prepared patient or study was removed by a request
+	// (PreparedRecordChanged).
+	EventType_EVENT_TYPE_PREPARED_REMOVED EventType = 63
 )
 
 // Enum value maps for EventType.
@@ -347,6 +366,11 @@ var (
 		56: "EVENT_TYPE_STUDY_LINK_REVOKED",
 		57: "EVENT_TYPE_STUDY_LINK_EXPIRED",
 		58: "EVENT_TYPE_BACKUP_ENDED",
+		59: "EVENT_TYPE_STUDY_PREPARED",
+		60: "EVENT_TYPE_PREPARED_CHANGED",
+		61: "EVENT_TYPE_STUDY_FILLED",
+		62: "EVENT_TYPE_PREPARED_EXPIRED",
+		63: "EVENT_TYPE_PREPARED_REMOVED",
 	}
 	EventType_value = map[string]int32{
 		"EVENT_TYPE_UNSPECIFIED":             0,
@@ -408,6 +432,11 @@ var (
 		"EVENT_TYPE_STUDY_LINK_REVOKED":      56,
 		"EVENT_TYPE_STUDY_LINK_EXPIRED":      57,
 		"EVENT_TYPE_BACKUP_ENDED":            58,
+		"EVENT_TYPE_STUDY_PREPARED":          59,
+		"EVENT_TYPE_PREPARED_CHANGED":        60,
+		"EVENT_TYPE_STUDY_FILLED":            61,
+		"EVENT_TYPE_PREPARED_EXPIRED":        62,
+		"EVENT_TYPE_PREPARED_REMOVED":        63,
 	}
 )
 
@@ -1284,6 +1313,9 @@ const (
 	ConfigKind_CONFIG_KIND_PIXEL_TEMPLATE ConfigKind = 9
 	// A setting (SettingsService), set or unset on the scope of the feed.
 	ConfigKind_CONFIG_KIND_SETTING ConfigKind = 10
+	// The bucket the installation's backups go to (BackupService), set or
+	// removed; on the installation's feed only.
+	ConfigKind_CONFIG_KIND_BACKUP_BUCKET ConfigKind = 11
 )
 
 // Enum value maps for ConfigKind.
@@ -1300,6 +1332,7 @@ var (
 		8:  "CONFIG_KIND_PROFILE",
 		9:  "CONFIG_KIND_PIXEL_TEMPLATE",
 		10: "CONFIG_KIND_SETTING",
+		11: "CONFIG_KIND_BACKUP_BUCKET",
 	}
 	ConfigKind_value = map[string]int32{
 		"CONFIG_KIND_UNSPECIFIED":    0,
@@ -1313,6 +1346,7 @@ var (
 		"CONFIG_KIND_PROFILE":        8,
 		"CONFIG_KIND_PIXEL_TEMPLATE": 9,
 		"CONFIG_KIND_SETTING":        10,
+		"CONFIG_KIND_BACKUP_BUCKET":  11,
 	}
 )
 
@@ -5891,6 +5925,11 @@ type Event struct {
 	//	*Event_StudyLinkRevoked
 	//	*Event_StudyLinkExpired
 	//	*Event_BackupEnded
+	//	*Event_StudyPrepared
+	//	*Event_PreparedChanged
+	//	*Event_StudyFilled
+	//	*Event_PreparedExpired
+	//	*Event_PreparedRemoved
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6483,6 +6522,51 @@ func (x *Event) GetBackupEnded() *BackupEnded {
 	return nil
 }
 
+func (x *Event) GetStudyPrepared() *PreparedRecordChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_StudyPrepared); ok {
+			return x.StudyPrepared
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetPreparedChanged() *PreparedRecordChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_PreparedChanged); ok {
+			return x.PreparedChanged
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetStudyFilled() *PreparedRecordChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_StudyFilled); ok {
+			return x.StudyFilled
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetPreparedExpired() *PreparedRecordChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_PreparedExpired); ok {
+			return x.PreparedExpired
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetPreparedRemoved() *PreparedRecordChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_PreparedRemoved); ok {
+			return x.PreparedRemoved
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -6776,8 +6860,33 @@ type Event_StudyLinkExpired struct {
 }
 
 type Event_BackupEnded struct {
-	// A backup into the backup directory ended.
+	// A backup into the backup directory or bucket ended.
 	BackupEnded *BackupEnded `protobuf:"bytes,62,opt,name=backup_ended,json=backupEnded,proto3,oneof"`
+}
+
+type Event_StudyPrepared struct {
+	// A study was prepared.
+	StudyPrepared *PreparedRecordChanged `protobuf:"bytes,63,opt,name=study_prepared,json=studyPrepared,proto3,oneof"`
+}
+
+type Event_PreparedChanged struct {
+	// A waiting prepared patient or study was changed.
+	PreparedChanged *PreparedRecordChanged `protobuf:"bytes,64,opt,name=prepared_changed,json=preparedChanged,proto3,oneof"`
+}
+
+type Event_StudyFilled struct {
+	// The first files of a prepared study were archived.
+	StudyFilled *PreparedRecordChanged `protobuf:"bytes,65,opt,name=study_filled,json=studyFilled,proto3,oneof"`
+}
+
+type Event_PreparedExpired struct {
+	// A prepared patient or study ended unfilled.
+	PreparedExpired *PreparedRecordChanged `protobuf:"bytes,66,opt,name=prepared_expired,json=preparedExpired,proto3,oneof"`
+}
+
+type Event_PreparedRemoved struct {
+	// A waiting prepared patient or study was removed.
+	PreparedRemoved *PreparedRecordChanged `protobuf:"bytes,67,opt,name=prepared_removed,json=preparedRemoved,proto3,oneof"`
 }
 
 func (*Event_AssociationFailed) isEvent_Payload() {}
@@ -6895,6 +7004,16 @@ func (*Event_StudyLinkRevoked) isEvent_Payload() {}
 func (*Event_StudyLinkExpired) isEvent_Payload() {}
 
 func (*Event_BackupEnded) isEvent_Payload() {}
+
+func (*Event_StudyPrepared) isEvent_Payload() {}
+
+func (*Event_PreparedChanged) isEvent_Payload() {}
+
+func (*Event_StudyFilled) isEvent_Payload() {}
+
+func (*Event_PreparedExpired) isEvent_Payload() {}
+
+func (*Event_PreparedRemoved) isEvent_Payload() {}
 
 // KeyChanged is a change of a key: its id, never its value or its hash.
 type KeyChanged struct {
@@ -7232,8 +7351,8 @@ func (x *TenantChanged) GetAuditEntry() string {
 	return ""
 }
 
-// BackupEnded is a backup into the installation's backup directory that
-// ended: never the directory, a file's name or a key.
+// BackupEnded is a backup into the installation's backup directory or bucket
+// that ended: never the directory or the bucket, a file's name or a key.
 type BackupEnded struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The run's id (BackupService.ListBackupRuns).
@@ -8715,7 +8834,7 @@ var File_nopacs_v1_monitor_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\n" +
-	"\x17nopacs/v1/monitor.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16nopacs/v1/access.proto\x1a\x1anopacs/v1/audit_seal.proto\x1a\x16nopacs/v1/backup.proto\x1a\x1anopacs/v1/correction.proto\x1a\x18nopacs/v1/download.proto\x1a\x13nopacs/v1/job.proto\x1a\x1anopacs/v1/quarantine.proto\x1a\x19nopacs/v1/reception.proto\x1a\x18nopacs/v1/receiver.proto\x1a\x19nopacs/v1/rejection.proto\x1a\x19nopacs/v1/retention.proto\x1a\x15nopacs/v1/scope.proto\x1a\x16nopacs/v1/sender.proto\x1a\x17nopacs/v1/storage.proto\x1a\x1anopacs/v1/study_link.proto\x1a\x16nopacs/v1/tenant.proto\x1a\x15nopacs/v1/topic.proto\x1a\x18nopacs/v1/worklist.proto\"b\n" +
+	"\x17nopacs/v1/monitor.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16nopacs/v1/access.proto\x1a\x1anopacs/v1/audit_seal.proto\x1a\x16nopacs/v1/backup.proto\x1a\x1anopacs/v1/correction.proto\x1a\x18nopacs/v1/download.proto\x1a\x13nopacs/v1/job.proto\x1a\x18nopacs/v1/prepared.proto\x1a\x1anopacs/v1/quarantine.proto\x1a\x19nopacs/v1/reception.proto\x1a\x18nopacs/v1/receiver.proto\x1a\x19nopacs/v1/rejection.proto\x1a\x19nopacs/v1/retention.proto\x1a\x15nopacs/v1/scope.proto\x1a\x16nopacs/v1/sender.proto\x1a\x17nopacs/v1/storage.proto\x1a\x1anopacs/v1/study_link.proto\x1a\x16nopacs/v1/tenant.proto\x1a\x15nopacs/v1/topic.proto\x1a\x18nopacs/v1/worklist.proto\"b\n" +
 	"\x12ReceptionStepCount\x12,\n" +
 	"\x04step\x18\x01 \x01(\x0e2\x18.nopacs.v1.ReceptionStepR\x04step\x12\x1e\n" +
 	"\n" +
@@ -9107,7 +9226,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\tinstances\x18\x02 \x01(\x03R\tinstances\x12\x1f\n" +
 	"\vnew_history\x18\x03 \x01(\bR\n" +
 	"newHistory\x12'\n" +
-	"\x0fcounts_withheld\x18\x04 \x01(\bR\x0ecountsWithheld\"\xcf!\n" +
+	"\x0fcounts_withheld\x18\x04 \x01(\bR\x0ecountsWithheld\"\xce$\n" +
 	"\x05Event\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x16\n" +
@@ -9174,7 +9293,12 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x0fstudy_link_made\x18; \x01(\v2\x1b.nopacs.v1.StudyLinkChangedH\x00R\rstudyLinkMade\x12K\n" +
 	"\x12study_link_revoked\x18< \x01(\v2\x1b.nopacs.v1.StudyLinkChangedH\x00R\x10studyLinkRevoked\x12K\n" +
 	"\x12study_link_expired\x18= \x01(\v2\x1b.nopacs.v1.StudyLinkChangedH\x00R\x10studyLinkExpired\x12;\n" +
-	"\fbackup_ended\x18> \x01(\v2\x16.nopacs.v1.BackupEndedH\x00R\vbackupEndedB\t\n" +
+	"\fbackup_ended\x18> \x01(\v2\x16.nopacs.v1.BackupEndedH\x00R\vbackupEnded\x12I\n" +
+	"\x0estudy_prepared\x18? \x01(\v2 .nopacs.v1.PreparedRecordChangedH\x00R\rstudyPrepared\x12M\n" +
+	"\x10prepared_changed\x18@ \x01(\v2 .nopacs.v1.PreparedRecordChangedH\x00R\x0fpreparedChanged\x12E\n" +
+	"\fstudy_filled\x18A \x01(\v2 .nopacs.v1.PreparedRecordChangedH\x00R\vstudyFilled\x12M\n" +
+	"\x10prepared_expired\x18B \x01(\v2 .nopacs.v1.PreparedRecordChangedH\x00R\x0fpreparedExpired\x12M\n" +
+	"\x10prepared_removed\x18C \x01(\v2 .nopacs.v1.PreparedRecordChangedH\x00R\x0fpreparedRemovedB\t\n" +
 	"\apayload\"\xaf\x02\n" +
 	"\n" +
 	"KeyChanged\x12\x10\n" +
@@ -9342,7 +9466,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x16STORAGE_VERSIONING_OFF\x10\x02\x12\x1e\n" +
 	"\x1aSTORAGE_VERSIONING_ENABLED\x10\x03\x12 \n" +
 	"\x1cSTORAGE_VERSIONING_SUSPENDED\x10\x04\x12\x1e\n" +
-	"\x1aSTORAGE_VERSIONING_UNKNOWN\x10\x05*\xf5\x0e\n" +
+	"\x1aSTORAGE_VERSIONING_UNKNOWN\x10\x05*\x94\x10\n" +
 	"\tEventType\x12\x1a\n" +
 	"\x16EVENT_TYPE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dEVENT_TYPE_ASSOCIATION_FAILED\x10\x01\x12\x1d\n" +
@@ -9403,7 +9527,12 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x1aEVENT_TYPE_STUDY_LINK_MADE\x107\x12!\n" +
 	"\x1dEVENT_TYPE_STUDY_LINK_REVOKED\x108\x12!\n" +
 	"\x1dEVENT_TYPE_STUDY_LINK_EXPIRED\x109\x12\x1b\n" +
-	"\x17EVENT_TYPE_BACKUP_ENDED\x10:*\x93\x01\n" +
+	"\x17EVENT_TYPE_BACKUP_ENDED\x10:\x12\x1d\n" +
+	"\x19EVENT_TYPE_STUDY_PREPARED\x10;\x12\x1f\n" +
+	"\x1bEVENT_TYPE_PREPARED_CHANGED\x10<\x12\x1b\n" +
+	"\x17EVENT_TYPE_STUDY_FILLED\x10=\x12\x1f\n" +
+	"\x1bEVENT_TYPE_PREPARED_EXPIRED\x10>\x12\x1f\n" +
+	"\x1bEVENT_TYPE_PREPARED_REMOVED\x10?*\x93\x01\n" +
 	"\x11WorklistOperation\x12\"\n" +
 	"\x1eWORKLIST_OPERATION_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cWORKLIST_OPERATION_ASSOCIATE\x10\x01\x12\x1b\n" +
@@ -9483,7 +9612,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x19TENANT_CHANGE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15TENANT_CHANGE_CREATED\x10\x01\x12\x19\n" +
 	"\x15TENANT_CHANGE_REMOVED\x10\x02\x12\x1f\n" +
-	"\x1bTENANT_CHANGE_STATE_CHANGED\x10\x03*\xac\x02\n" +
+	"\x1bTENANT_CHANGE_STATE_CHANGED\x10\x03*\xcb\x02\n" +
 	"\n" +
 	"ConfigKind\x12\x1b\n" +
 	"\x17CONFIG_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
@@ -9497,7 +9626,8 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x13CONFIG_KIND_PROFILE\x10\b\x12\x1e\n" +
 	"\x1aCONFIG_KIND_PIXEL_TEMPLATE\x10\t\x12\x17\n" +
 	"\x13CONFIG_KIND_SETTING\x10\n" +
-	"*~\n" +
+	"\x12\x1d\n" +
+	"\x19CONFIG_KIND_BACKUP_BUCKET\x10\v*~\n" +
 	"\fConfigChange\x12\x1d\n" +
 	"\x19CONFIG_CHANGE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15CONFIG_CHANGE_CREATED\x10\x01\x12\x19\n" +
@@ -9651,10 +9781,11 @@ var file_nopacs_v1_monitor_proto_goTypes = []any{
 	(*RejectionChanged)(nil),             // 110: nopacs.v1.RejectionChanged
 	(*DownloadChanged)(nil),              // 111: nopacs.v1.DownloadChanged
 	(*StudyLinkChanged)(nil),             // 112: nopacs.v1.StudyLinkChanged
-	(Role)(0),                            // 113: nopacs.v1.Role
-	(BackupRunState)(0),                  // 114: nopacs.v1.BackupRunState
-	(WorklistStepStatus)(0),              // 115: nopacs.v1.WorklistStepStatus
-	(*IngestQuarantine)(nil),             // 116: nopacs.v1.IngestQuarantine
+	(*PreparedRecordChanged)(nil),        // 113: nopacs.v1.PreparedRecordChanged
+	(Role)(0),                            // 114: nopacs.v1.Role
+	(BackupRunState)(0),                  // 115: nopacs.v1.BackupRunState
+	(WorklistStepStatus)(0),              // 116: nopacs.v1.WorklistStepStatus
+	(*IngestQuarantine)(nil),             // 117: nopacs.v1.IngestQuarantine
 }
 var file_nopacs_v1_monitor_proto_depIdxs = []int32{
 	81,  // 0: nopacs.v1.ReceptionStepCount.step:type_name -> nopacs.v1.ReceptionStep
@@ -9789,54 +9920,59 @@ var file_nopacs_v1_monitor_proto_depIdxs = []int32{
 	112, // 129: nopacs.v1.Event.study_link_revoked:type_name -> nopacs.v1.StudyLinkChanged
 	112, // 130: nopacs.v1.Event.study_link_expired:type_name -> nopacs.v1.StudyLinkChanged
 	63,  // 131: nopacs.v1.Event.backup_ended:type_name -> nopacs.v1.BackupEnded
-	11,  // 132: nopacs.v1.KeyChanged.change:type_name -> nopacs.v1.KeyChange
-	85,  // 133: nopacs.v1.KeyChanged.until:type_name -> google.protobuf.Timestamp
-	113, // 134: nopacs.v1.KeyChanged.role:type_name -> nopacs.v1.Role
-	12,  // 135: nopacs.v1.GrantChanged.change:type_name -> nopacs.v1.GrantChange
-	113, // 136: nopacs.v1.GrantChanged.role:type_name -> nopacs.v1.Role
-	113, // 137: nopacs.v1.GrantChanged.previous_role:type_name -> nopacs.v1.Role
-	13,  // 138: nopacs.v1.TenantChanged.change:type_name -> nopacs.v1.TenantChange
-	89,  // 139: nopacs.v1.TenantChanged.state:type_name -> nopacs.v1.TenantState
-	89,  // 140: nopacs.v1.TenantChanged.previous_state:type_name -> nopacs.v1.TenantState
-	114, // 141: nopacs.v1.BackupEnded.state:type_name -> nopacs.v1.BackupRunState
-	85,  // 142: nopacs.v1.BackupEnded.start_time:type_name -> google.protobuf.Timestamp
-	85,  // 143: nopacs.v1.BackupEnded.end_time:type_name -> google.protobuf.Timestamp
-	14,  // 144: nopacs.v1.ConfigChanged.kind:type_name -> nopacs.v1.ConfigKind
-	15,  // 145: nopacs.v1.ConfigChanged.change:type_name -> nopacs.v1.ConfigChange
-	16,  // 146: nopacs.v1.WebhookHealthChanged.state:type_name -> nopacs.v1.WebhookState
-	17,  // 147: nopacs.v1.WebhookHealthChanged.reason:type_name -> nopacs.v1.WebhookReason
-	97,  // 148: nopacs.v1.QrRefused.caller:type_name -> nopacs.v1.Caller
-	8,   // 149: nopacs.v1.QrRefused.operation:type_name -> nopacs.v1.QrOperation
-	7,   // 150: nopacs.v1.QrRefused.refusal:type_name -> nopacs.v1.QrRefusal
-	97,  // 151: nopacs.v1.CommitmentRequested.caller:type_name -> nopacs.v1.Caller
-	5,   // 152: nopacs.v1.CommitmentAnswered.outcome:type_name -> nopacs.v1.CommitmentOutcome
-	97,  // 153: nopacs.v1.CommitmentRefused.caller:type_name -> nopacs.v1.Caller
-	6,   // 154: nopacs.v1.CommitmentRefused.refusal:type_name -> nopacs.v1.CommitmentRefusal
-	115, // 155: nopacs.v1.WorklistStepChanged.status:type_name -> nopacs.v1.WorklistStepStatus
-	115, // 156: nopacs.v1.WorklistStepRemoved.status:type_name -> nopacs.v1.WorklistStepStatus
-	4,   // 157: nopacs.v1.WorklistStepRemoved.reason:type_name -> nopacs.v1.WorklistRemoval
-	97,  // 158: nopacs.v1.WorklistRefused.caller:type_name -> nopacs.v1.Caller
-	2,   // 159: nopacs.v1.WorklistRefused.operation:type_name -> nopacs.v1.WorklistOperation
-	3,   // 160: nopacs.v1.WorklistRefused.refusal:type_name -> nopacs.v1.WorklistRefusal
-	97,  // 161: nopacs.v1.MppsChanged.caller:type_name -> nopacs.v1.Caller
-	116, // 162: nopacs.v1.StudyCompleted.quarantined:type_name -> nopacs.v1.IngestQuarantine
-	85,  // 163: nopacs.v1.WatchKeepAlive.time:type_name -> google.protobuf.Timestamp
-	78,  // 164: nopacs.v1.WatchKeepAlive.tenant_cursors:type_name -> nopacs.v1.WatchKeepAlive.TenantCursorsEntry
-	79,  // 165: nopacs.v1.WatchKeepAlive.tenant_event_histories:type_name -> nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
-	95,  // 166: nopacs.v1.WatchRequest.scope:type_name -> nopacs.v1.Scope
-	1,   // 167: nopacs.v1.WatchRequest.types:type_name -> nopacs.v1.EventType
-	80,  // 168: nopacs.v1.WatchRequest.tenant_cursors:type_name -> nopacs.v1.WatchRequest.TenantCursorsEntry
-	59,  // 169: nopacs.v1.WatchResponse.event:type_name -> nopacs.v1.Event
-	75,  // 170: nopacs.v1.WatchResponse.keep_alive:type_name -> nopacs.v1.WatchKeepAlive
-	31,  // 171: nopacs.v1.MonitorService.GetStatus:input_type -> nopacs.v1.GetStatusRequest
-	76,  // 172: nopacs.v1.MonitorService.Watch:input_type -> nopacs.v1.WatchRequest
-	32,  // 173: nopacs.v1.MonitorService.GetStatus:output_type -> nopacs.v1.GetStatusResponse
-	77,  // 174: nopacs.v1.MonitorService.Watch:output_type -> nopacs.v1.WatchResponse
-	173, // [173:175] is the sub-list for method output_type
-	171, // [171:173] is the sub-list for method input_type
-	171, // [171:171] is the sub-list for extension type_name
-	171, // [171:171] is the sub-list for extension extendee
-	0,   // [0:171] is the sub-list for field type_name
+	113, // 132: nopacs.v1.Event.study_prepared:type_name -> nopacs.v1.PreparedRecordChanged
+	113, // 133: nopacs.v1.Event.prepared_changed:type_name -> nopacs.v1.PreparedRecordChanged
+	113, // 134: nopacs.v1.Event.study_filled:type_name -> nopacs.v1.PreparedRecordChanged
+	113, // 135: nopacs.v1.Event.prepared_expired:type_name -> nopacs.v1.PreparedRecordChanged
+	113, // 136: nopacs.v1.Event.prepared_removed:type_name -> nopacs.v1.PreparedRecordChanged
+	11,  // 137: nopacs.v1.KeyChanged.change:type_name -> nopacs.v1.KeyChange
+	85,  // 138: nopacs.v1.KeyChanged.until:type_name -> google.protobuf.Timestamp
+	114, // 139: nopacs.v1.KeyChanged.role:type_name -> nopacs.v1.Role
+	12,  // 140: nopacs.v1.GrantChanged.change:type_name -> nopacs.v1.GrantChange
+	114, // 141: nopacs.v1.GrantChanged.role:type_name -> nopacs.v1.Role
+	114, // 142: nopacs.v1.GrantChanged.previous_role:type_name -> nopacs.v1.Role
+	13,  // 143: nopacs.v1.TenantChanged.change:type_name -> nopacs.v1.TenantChange
+	89,  // 144: nopacs.v1.TenantChanged.state:type_name -> nopacs.v1.TenantState
+	89,  // 145: nopacs.v1.TenantChanged.previous_state:type_name -> nopacs.v1.TenantState
+	115, // 146: nopacs.v1.BackupEnded.state:type_name -> nopacs.v1.BackupRunState
+	85,  // 147: nopacs.v1.BackupEnded.start_time:type_name -> google.protobuf.Timestamp
+	85,  // 148: nopacs.v1.BackupEnded.end_time:type_name -> google.protobuf.Timestamp
+	14,  // 149: nopacs.v1.ConfigChanged.kind:type_name -> nopacs.v1.ConfigKind
+	15,  // 150: nopacs.v1.ConfigChanged.change:type_name -> nopacs.v1.ConfigChange
+	16,  // 151: nopacs.v1.WebhookHealthChanged.state:type_name -> nopacs.v1.WebhookState
+	17,  // 152: nopacs.v1.WebhookHealthChanged.reason:type_name -> nopacs.v1.WebhookReason
+	97,  // 153: nopacs.v1.QrRefused.caller:type_name -> nopacs.v1.Caller
+	8,   // 154: nopacs.v1.QrRefused.operation:type_name -> nopacs.v1.QrOperation
+	7,   // 155: nopacs.v1.QrRefused.refusal:type_name -> nopacs.v1.QrRefusal
+	97,  // 156: nopacs.v1.CommitmentRequested.caller:type_name -> nopacs.v1.Caller
+	5,   // 157: nopacs.v1.CommitmentAnswered.outcome:type_name -> nopacs.v1.CommitmentOutcome
+	97,  // 158: nopacs.v1.CommitmentRefused.caller:type_name -> nopacs.v1.Caller
+	6,   // 159: nopacs.v1.CommitmentRefused.refusal:type_name -> nopacs.v1.CommitmentRefusal
+	116, // 160: nopacs.v1.WorklistStepChanged.status:type_name -> nopacs.v1.WorklistStepStatus
+	116, // 161: nopacs.v1.WorklistStepRemoved.status:type_name -> nopacs.v1.WorklistStepStatus
+	4,   // 162: nopacs.v1.WorklistStepRemoved.reason:type_name -> nopacs.v1.WorklistRemoval
+	97,  // 163: nopacs.v1.WorklistRefused.caller:type_name -> nopacs.v1.Caller
+	2,   // 164: nopacs.v1.WorklistRefused.operation:type_name -> nopacs.v1.WorklistOperation
+	3,   // 165: nopacs.v1.WorklistRefused.refusal:type_name -> nopacs.v1.WorklistRefusal
+	97,  // 166: nopacs.v1.MppsChanged.caller:type_name -> nopacs.v1.Caller
+	117, // 167: nopacs.v1.StudyCompleted.quarantined:type_name -> nopacs.v1.IngestQuarantine
+	85,  // 168: nopacs.v1.WatchKeepAlive.time:type_name -> google.protobuf.Timestamp
+	78,  // 169: nopacs.v1.WatchKeepAlive.tenant_cursors:type_name -> nopacs.v1.WatchKeepAlive.TenantCursorsEntry
+	79,  // 170: nopacs.v1.WatchKeepAlive.tenant_event_histories:type_name -> nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
+	95,  // 171: nopacs.v1.WatchRequest.scope:type_name -> nopacs.v1.Scope
+	1,   // 172: nopacs.v1.WatchRequest.types:type_name -> nopacs.v1.EventType
+	80,  // 173: nopacs.v1.WatchRequest.tenant_cursors:type_name -> nopacs.v1.WatchRequest.TenantCursorsEntry
+	59,  // 174: nopacs.v1.WatchResponse.event:type_name -> nopacs.v1.Event
+	75,  // 175: nopacs.v1.WatchResponse.keep_alive:type_name -> nopacs.v1.WatchKeepAlive
+	31,  // 176: nopacs.v1.MonitorService.GetStatus:input_type -> nopacs.v1.GetStatusRequest
+	76,  // 177: nopacs.v1.MonitorService.Watch:input_type -> nopacs.v1.WatchRequest
+	32,  // 178: nopacs.v1.MonitorService.GetStatus:output_type -> nopacs.v1.GetStatusResponse
+	77,  // 179: nopacs.v1.MonitorService.Watch:output_type -> nopacs.v1.WatchResponse
+	178, // [178:180] is the sub-list for method output_type
+	176, // [176:178] is the sub-list for method input_type
+	176, // [176:176] is the sub-list for extension type_name
+	176, // [176:176] is the sub-list for extension extendee
+	0,   // [0:176] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_monitor_proto_init() }
@@ -9850,6 +9986,7 @@ func file_nopacs_v1_monitor_proto_init() {
 	file_nopacs_v1_correction_proto_init()
 	file_nopacs_v1_download_proto_init()
 	file_nopacs_v1_job_proto_init()
+	file_nopacs_v1_prepared_proto_init()
 	file_nopacs_v1_quarantine_proto_init()
 	file_nopacs_v1_reception_proto_init()
 	file_nopacs_v1_receiver_proto_init()
@@ -9923,6 +10060,11 @@ func file_nopacs_v1_monitor_proto_init() {
 		(*Event_StudyLinkRevoked)(nil),
 		(*Event_StudyLinkExpired)(nil),
 		(*Event_BackupEnded)(nil),
+		(*Event_StudyPrepared)(nil),
+		(*Event_PreparedChanged)(nil),
+		(*Event_StudyFilled)(nil),
+		(*Event_PreparedExpired)(nil),
+		(*Event_PreparedRemoved)(nil),
 	}
 	file_nopacs_v1_monitor_proto_msgTypes[59].OneofWrappers = []any{
 		(*WatchResponse_Event)(nil),

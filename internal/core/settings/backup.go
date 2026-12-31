@@ -35,9 +35,9 @@ const (
 	BackupZone = "backup.zone"
 	// BackupDirectory is the absolute path of the directory scheduled
 	// backups are written in (ParseBackupDirectory); empty when there is
-	// none, and then none is scheduled.
+	// none, and then none is scheduled unless a backup bucket is set.
 	BackupDirectory = "backup.directory"
-	// BackupKeep is how many whole backups are kept in the directory of each
+	// BackupKeep is how many whole backups are kept in the directory or bucket of each
 	// kind, the schedule's and those asked for; an older one is removed once
 	// a newer one is proven whole (ParseBackupKeep).
 	BackupKeep = "backup.keep"

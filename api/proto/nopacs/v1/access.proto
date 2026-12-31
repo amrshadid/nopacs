@@ -88,7 +88,10 @@ syntax = "proto3";
 //     may read the tenant, with the reason MERGED, its metadata "into_id"
 //     (the id of the patient that holds the data now) and "correction"
 //     (the merge's id): an id is never a value of the data, so it tells
-//     nothing identifying.
+//     nothing identifying. The stable id of a patient or a study prepared
+//     before its files arrive (PreparedService) is answered so by
+//     CatalogService.GetPatient and GetStudy, with the reason PREPARED, while
+//     it waits: the id is right and nothing is archived for it yet.
 //   - conflict: ALREADY_EXISTS (HTTP 409). The change would collide with what
 //     exists, such as a second tenant with the same name.
 //   - precondition: FAILED_PRECONDITION (HTTP 400). What the request names
