@@ -37,10 +37,13 @@ func (k Sending) CreatePreparedPatient(ctx context.Context, p tenant.NewPrepared
 		}
 		var facts tenant.PreparedFacts
 		var err error
-		if _, facts, err = preparedPatientFacts(ctx, tx, p.Label); err != nil {
+		if _, err = waitingPatientFacts(ctx, tx, &facts, p.Label); err != nil {
 			return err
 		}
 		if facts.Hold, err = correctionHold(ctx, tx, label.Path{Patient: p.Label}, "", "", nil); err != nil {
+			return err
+		}
+		if _, err = archivedPatientFacts(ctx, tx, &facts, p.Label); err != nil {
 			return err
 		}
 		if err := tenant.JudgePreparedPatient(p, facts); err != nil {
@@ -123,22 +126,67 @@ func (k Sending) CreatePreparedStudy(ctx context.Context, s tenant.NewPreparedSt
 	return out, nil
 }
 
-// preparedPatientFacts reads what holds a patient's label, archived or
-// waiting, and how many patients wait; it returns too the id of the patient a
-// study of the label joins, the archived one's before a prepared one's.
-func preparedPatientFacts(ctx context.Context, tx SendingTx, patientLabel string) (string, tenant.PreparedFacts, error) {
+// What a new record could clash with is read in one order: the waiting
+// records, then the receptions not ended and the corrections, then the
+// catalog. On a database that reads each statement as of its own moment, a
+// commit can land between two of them. It moves what it holds only that way (a
+// waiting record filled, a reception ended, each once the catalog has the
+// row), so read in this order it is met before it moved, after, or both; read
+// the other way round it could be met in neither place.
+
+// waitingPatientFacts reads into f the waiting patient of the label and how
+// many wait, and returns the patient's id, empty for none.
+func waitingPatientFacts(ctx context.Context, tx SendingTx, f *tenant.PreparedFacts, patientLabel string) (string, error) {
+	var id string
+	if _, err := tx.QueryRow(ctx, `SELECT label, id FROM prepared_patients WHERE folded = ? AND state = 'waiting'`, []any{label.Fold(patientLabel)},
+		&f.PreparedPatient, &id); err != nil {
+		return "", err
+	}
+	_, err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM prepared_patients WHERE state = 'waiting'`, nil, &f.WaitingPatients)
+	return id, err
+}
+
+// archivedPatientFacts reads into f the catalog's patient of the label, and
+// returns its id, empty for none.
+func archivedPatientFacts(ctx context.Context, tx SendingTx, f *tenant.PreparedFacts, patientLabel string) (string, error) {
+	var ref string
+	_, err := tx.QueryRow(ctx, `SELECT label, ref FROM patients WHERE folded = ?`, []any{label.Fold(patientLabel)}, &f.ArchivedPatient, &ref)
+	return ref, err
+}
+
+// preparedStudyFacts reads what a new prepared study could clash with, and
+// the id of the patient it joins, the archived one's before a prepared one's,
+// empty when the tenant has none.
+func (k Sending) preparedStudyFacts(ctx context.Context, tx SendingTx, s tenant.NewPreparedStudy) (string, tenant.PreparedFacts, error) {
 	var f tenant.PreparedFacts
-	var archived, prepared string
-	folded := label.Fold(patientLabel)
-	if _, err := tx.QueryRow(ctx, `SELECT label, ref FROM patients WHERE folded = ?`, []any{folded}, &f.ArchivedPatient, &archived); err != nil {
+	prepared, err := waitingPatientFacts(ctx, tx, &f, s.PatientLabel)
+	if err != nil {
 		return "", f, err
 	}
-	if _, err := tx.QueryRow(ctx, `SELECT label, id FROM prepared_patients WHERE folded = ? AND state = 'waiting'`, []any{folded},
-		&f.PreparedPatient, &prepared); err != nil {
+	fp, fs := label.Fold(s.PatientLabel), label.Fold(s.Label)
+	if fs != "" {
+		if _, err := tx.QueryRow(ctx, `SELECT label FROM prepared_studies WHERE patient_folded = ? AND folded = ? AND state = 'waiting' AND folded <> ''`,
+			[]any{fp, fs}, &f.PreparedStudy); err != nil {
+			return "", f, err
+		}
+		if f.LabelsArriving, err = exists(ctx, tx, ArrivingLabelsSQL, fp, fs); err != nil {
+			return "", f, err
+		}
+	}
+	if _, err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM prepared_studies WHERE state = 'waiting'`, nil, &f.WaitingStudies); err != nil {
 		return "", f, err
 	}
-	if _, err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM prepared_patients WHERE state = 'waiting'`, nil, &f.WaitingPatients); err != nil {
+	if err := k.preparedUIDFacts(ctx, tx, &f, s.UID, label.Path{Patient: s.PatientLabel, Study: s.Label}, ""); err != nil {
 		return "", f, err
+	}
+	archived, err := archivedPatientFacts(ctx, tx, &f, s.PatientLabel)
+	if err != nil {
+		return "", f, err
+	}
+	if fs != "" {
+		if _, err := tx.QueryRow(ctx, `SELECT label FROM studies WHERE patient_folded = ? AND folded = ?`, []any{fp, fs}, &f.ArchivedStudy); err != nil {
+			return "", f, err
+		}
 	}
 	if archived != "" {
 		return archived, f, nil
@@ -146,33 +194,13 @@ func preparedPatientFacts(ctx context.Context, tx SendingTx, patientLabel string
 	return prepared, f, nil
 }
 
-// preparedStudyFacts reads what a new prepared study could clash with, and
-// the id of the patient it joins, empty when the tenant has none.
-func (k Sending) preparedStudyFacts(ctx context.Context, tx SendingTx, s tenant.NewPreparedStudy) (string, tenant.PreparedFacts, error) {
-	patient, f, err := preparedPatientFacts(ctx, tx, s.PatientLabel)
-	if err != nil {
-		return "", f, err
-	}
-	fp, fs := label.Fold(s.PatientLabel), label.Fold(s.Label)
-	if fs != "" {
-		if _, err := tx.QueryRow(ctx, `SELECT label FROM studies WHERE patient_folded = ? AND folded = ?`, []any{fp, fs}, &f.ArchivedStudy); err != nil {
-			return "", f, err
-		}
-		if _, err := tx.QueryRow(ctx, `SELECT label FROM prepared_studies WHERE patient_folded = ? AND folded = ? AND state = 'waiting' AND folded <> ''`,
-			[]any{fp, fs}, &f.PreparedStudy); err != nil {
-			return "", f, err
-		}
-	}
-	if _, err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM prepared_studies WHERE state = 'waiting'`, nil, &f.WaitingStudies); err != nil {
-		return "", f, err
-	}
-	err = k.preparedUIDFacts(ctx, tx, &f, s.UID, label.Path{Patient: s.PatientLabel, Study: s.Label}, "")
-	return patient, f, err
-}
+// ArrivingLabelsSQL finds a reception not ended that was given the labels, both
+// folded, by the index receptions_arriving_labels, whose conditions it repeats.
+const ArrivingLabelsSQL = `SELECT 1 FROM receptions WHERE lower(patient_label) = ? AND lower(study_label) = ? AND NOT ended AND study_label <> '' LIMIT 1`
 
 // preparedUIDFacts reads into f what has the UID, but the prepared study
-// except: a waiting record by its digests, and the catalog, a reception not
-// ended and a correction by the two UIDs it could be archived under, which
+// except: a waiting record by its digests, then a reception not ended, a
+// correction and the catalog by the two UIDs it could be archived under, which
 // are parameters of these reads and are written nowhere. A given UID is
 // looked for as remapped at every receiver and as received at every receiver,
 // since which one its files come to is not known yet.
@@ -191,9 +219,6 @@ func (k Sending) preparedUIDFacts(ctx context.Context, tx SendingTx, f *tenant.P
 			}
 		}
 	}
-	if f.UIDArchived, err = exists(ctx, tx, `SELECT 1 FROM studies WHERE study_uid IN (?, ?) LIMIT 1`, remapped, asReceived); err != nil {
-		return err
-	}
 	if f.UIDArriving, err = exists(ctx, tx, `SELECT 1 FROM receptions WHERE study_uid IN (?, ?) AND ended = ? LIMIT 1`, remapped, asReceived,
 		k.D.Bool(false)); err != nil {
 		return err
@@ -205,7 +230,8 @@ func (k Sending) preparedUIDFacts(ctx context.Context, tx SendingTx, f *tenant.P
 			}
 		}
 	}
-	return nil
+	f.UIDArchived, err = exists(ctx, tx, `SELECT 1 FROM studies WHERE study_uid IN (?, ?) LIMIT 1`, remapped, asReceived)
+	return err
 }
 
 // preparedIDFree refuses an id the tenant holds already, prepared or in the

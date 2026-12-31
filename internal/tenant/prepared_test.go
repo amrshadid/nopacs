@@ -68,6 +68,7 @@ func TestJudgePreparedStudy(t *testing.T) {
 		{"the UID prepared", tenant.PreparedFacts{UIDPrepared: true, UIDArchived: true}, fault.Conflict, "prepared study with this"},
 		{"the UID archived", tenant.PreparedFacts{UIDArchived: true, WaitingStudies: 3}, fault.Conflict, "already archived"},
 		{"the UID arriving", tenant.PreparedFacts{UIDArriving: true}, fault.Precondition, "arriving"},
+		{"the labels arriving for another UID", tenant.PreparedFacts{LabelsArriving: true, WaitingStudies: 3}, fault.Precondition, "under these labels"},
 		{"the bound reached", full, fault.Precondition, "prepared.max-waiting"},
 		{"the bound of patients reached", tenant.PreparedFacts{WaitingPatients: 3}, fault.Precondition, "patients"},
 	} {

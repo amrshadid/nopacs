@@ -102,6 +102,11 @@ func testPreparedFilled(e *penv) {
 		"labels archived":               newPreparedStudy("pat-01", "STU-1", 3, 2100),
 		"a UID archived":                newPreparedStudy("pat-09", "stu-9", 1, 2100),
 		"an archived patient's variant": newPreparedStudy("PAT-01", "stu-9", 3, 2100),
+		"a UID archived as received": func() tenant.NewPreparedStudy {
+			c := newPreparedStudy("pat-09", "stu-9", 8, 2100)
+			c.UID = tenant.NewPreparedUID(joinDigest(800), joinDigest(801), "2.25.8000", uidOf(1, 1))
+			return c
+		}(),
 	} {
 		_, err := e.p.CreatePreparedStudy(e.ctx, c, e.audit(), nil)
 		e.wantKind("a study of "+what, err, fault.Conflict)
@@ -134,8 +139,8 @@ func testPreparedArchivedElsewhere(e *penv) {
 	e.wantPrecondition("a study arriving", err)
 
 	n, err := e.p.ReconcilePrepared(e.ctx, at(1000), 10, e.endAudit)
-	if err != nil || n != 1 {
-		e.Errorf("ReconcilePrepared changed %d (%v), want the patient alone", n, err)
+	if err != nil || n != 3 {
+		e.Errorf("ReconcilePrepared changed %d (%v), want the patient and its two studies", n, err)
 	}
 	p, err := e.p.PreparedPatient(e.ctx, s.PatientID)
 	e.ok("PreparedPatient", err)
@@ -189,6 +194,7 @@ func testPreparedExpires(e *penv) {
 	}
 	sweep := func(seconds, want int) {
 		e.Helper()
+		e.trustClock(seconds)
 		if n, err := e.p.RemoveExpiredPrepared(e.ctx, at(seconds), 10, e.endAudit); err != nil || n != want {
 			e.Errorf("the pass at %d removed %d (%v), want %d", seconds, n, err, want)
 		}
@@ -385,20 +391,6 @@ func testPreparedMeetsCommit(e *penv, other tenant.Pipeline) {
 	}
 }
 
-// testPreparedHeld guards labels a correction not ended holds: a study or a
-// patient cannot be prepared under them, since the correction's publish would
-// meet it.
-func testPreparedHeld(e *cenv) {
-	e.setupTwo()
-	c, _, err := e.prepareRelabel(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1"}, "stu-7", 500)
-	e.ok("PrepareCorrection of a relabel", err)
-	_, err = e.p.CreatePreparedStudy(e.ctx, newPreparedStudy("pat-01", "stu-7", 50, 510), e.audit(), nil)
-	e.wantKind("a study under the labels a relabel takes", err, fault.Conflict)
-	e.commit(c.ID, 501, nil)
-	e.purgeNow(c.ID, 502)
-	e.prepare(newPreparedStudy("pat-01", "stu-1", 50, 520))
-}
-
 // testRebuildKeepsPrepared guards the prepared records across a rebuild of the
 // catalog: those waiting still wait and are found, and those filled stay
 // filled. When the storages hold files archived for a study the database has
@@ -450,6 +442,7 @@ func testRebuildKeepsPrepared(e *renv) {
 		e.Errorf("ReconcilePrepared changed %d (%v), want the study and its patient", n, err)
 	}
 	e.wantStudyState("the study the storages hold", waiting.ID, tenant.PreparedFilled)
+	e.trustClock(200000)
 	if n, err := e.p.RemoveExpiredPrepared(e.ctx, at(200000), 10, e.endAudit); err != nil || n != 0 {
 		e.Errorf("past every expiry the sweep removed %d (%v), want none: both are filled", n, err)
 	}

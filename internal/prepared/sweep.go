@@ -31,17 +31,26 @@ type Store interface {
 }
 
 // Sweep brings a tenant's prepared records up to date, once, in this order:
-// those whose rows the catalog holds are marked filled (a backup older than
-// their files was restored); those whose study a reception settled since the
-// cursor archived under other labels are ended (its commit was on its way when
-// the study was prepared); then those whose expiry passed are removed, last,
-// so a record that was filled is never taken for one nothing arrived for.
+// those out of step with the catalog are brought in step (a row holds their
+// id, their patient was relabeled, or their labels were taken); those whose
+// study a reception settled since the cursor archived under other labels are
+// ended (its commit was on its way when the study was prepared); then those
+// whose expiry passed are removed, last, so a record that was filled is never
+// taken for one nothing arrived for.
 // uidKey is the tenant's UID key, and audit makes the entry of each record
 // ended.
 //
 // It answers the cursor to start from next time. The zero cursor starts at
 // the oldest study waiting: a study is prepared only while the catalog does
 // not hold it, so no earlier reception archived it.
+//
+// A study the catalog gained with no reception that settled is not looked
+// for: one a rebuild read from the storages after an older backup was
+// restored, or one of a reception that failed after a first commit. The
+// records keep no UID, so finding it would mean making the digest of every
+// archived study each time. Its later files join it by the catalog, whatever
+// the record says; the record ends at its expiry, or before it once its
+// labels are archived, or once the failed reception is tried again.
 func Sweep(ctx context.Context, st Store, uidKey []byte, now time.Time, after tenant.SettledCursor, audit tenant.PreparedAudit) (tenant.SettledCursor, error) {
 	behind := true
 	for range sweepPages {
@@ -85,6 +94,11 @@ func endElsewhere(ctx context.Context, st Store, uidKey []byte, now time.Time, a
 	}
 	if start := oldest.Add(-overlap); after.At.Before(start) {
 		after = tenant.SettledCursor{At: start}
+	}
+	if again := now.Add(-overlap); after.At.After(again) {
+		// A cursor or a record of before the clock was set back: the receptions
+		// that settle meanwhile have earlier times, and would not be read.
+		after = tenant.SettledCursor{At: again}
 	}
 	for range sweepPages {
 		studyUIDs, next, err := st.SettledReceptionsSince(ctx, after, sweepPage)

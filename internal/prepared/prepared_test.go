@@ -158,6 +158,17 @@ func TestSweepOrder(t *testing.T) {
 	if next, err = prepared.Sweep(context.Background(), late, uidKey, now, tenant.SettledCursor{At: now, ID: "r9"}, nil); err != nil || !next.At.Before(now) {
 		t.Errorf("once caught up the next sweep starts at %+v (%v), want back of now", next, err)
 	}
+	// The clock was set back since the last sweep: what settles now is before
+	// the cursor kept.
+	for _, oldest := range []time.Time{now.Add(-time.Hour), now.Add(47 * time.Hour)} {
+		back := &sweepStore{oldest: oldest}
+		if _, err = prepared.Sweep(context.Background(), back, uidKey, now, tenant.SettledCursor{At: now.Add(48 * time.Hour), ID: "r9"}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if len(back.asked) == 0 || !back.asked[0].At.Before(now) || back.asked[0].ID != "" {
+			t.Errorf("after the clock was set back the receptions are read from %+v, want back of now", back.asked)
+		}
+	}
 	none := &sweepStore{}
 	if next, err = prepared.Sweep(context.Background(), none, uidKey, now, tenant.SettledCursor{At: now}, nil); err != nil || next != (tenant.SettledCursor{}) || len(none.asked) != 0 {
 		t.Errorf("with no study waiting the sweep read %v and answers %+v (%v)", none.asked, next, err)

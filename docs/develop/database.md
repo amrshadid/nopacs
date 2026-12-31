@@ -2181,8 +2181,11 @@ a crash, or once the record is gone. A receiver takes given labels only when its
 held, and so are they at a receiver that de-identifies.
 
 A record waits until `expires`. From then on it is matched to no file, and within minutes it is
-removed with an audit entry. A record whose study or label was archived with another id becomes
-`expired`, with its `cause`, and is removed at its expiry. The records are in the tenant database,
+removed with an audit entry, unless its files are being archived by a reception that has not ended.
+Retention's clock decides the expiry: while it is paused, or reads further ahead than
+`retention.max-clock-step`, no record ends. A waiting study follows its patient through a relabel,
+and through a merge once it is purged. A record whose study or labels were archived with another id
+becomes `expired`, with its `cause`, and is removed at its expiry. The records are in the tenant database,
 so in its backups. A rebuild leaves them as they are; a restore of a backup older than the files
 finds a record still waiting beside the catalog's row of its id, and the server sets it to
 `filled`. They are in no storage, so an archive rebuilt without a database has none.

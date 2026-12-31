@@ -172,6 +172,9 @@ func TestPipelinePlans(t *testing.T) {
 		{"the feed's place", "event_marks", eventHighSQL, nil},
 		{"the pruning", "INTEGER PRIMARY KEY", pruneSQL, []any{100}},
 		{"the incoming bytes", "receptions_holding", incomingBytesSQL, nil},
+		{"the labels of a study to prepare, among the arriving", "receptions_arriving_labels", sqlkit.ArrivingLabelsSQL, []any{"pat-5", "stu-5"}},
+		{"the prepared studies due, but those arriving", "receptions_of_prepared_study", `SELECT id FROM prepared_studies WHERE ` + sqlkit.PreparedStudiesDueSQL, []any{5000, 100}},
+		{"the prepared patients due, but those arriving", "receptions_of_prepared_patient", `SELECT id FROM prepared_patients WHERE ` + sqlkit.PreparedPatientsDueSQL, []any{5000, 5000, 100}},
 		{"the oldest file held", "quarantine_by_state", sqlkit.QuarantineOldestSQL, nil},
 	}
 	for _, c := range []struct {

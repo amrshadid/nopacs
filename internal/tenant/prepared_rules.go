@@ -131,6 +131,9 @@ type PreparedFacts struct {
 	// UIDPrepared, UIDArchived and UIDArriving say a waiting record, the
 	// catalog, or a reception not ended has the study's UID.
 	UIDPrepared, UIDArchived, UIDArriving bool
+	// LabelsArriving says a reception not ended was given the study's labels,
+	// for another Study Instance UID: its commit takes them.
+	LabelsArriving bool
 	// Hold is the correction not ended that holds the labels or the UID.
 	Hold CorrectionHold
 	// WaitingPatients and WaitingStudies count the records waiting.
@@ -211,6 +214,9 @@ func JudgePreparedStudy(s NewPreparedStudy, f PreparedFacts) error {
 	}
 	if err := JudgePreparedUID(f); err != nil {
 		return err
+	}
+	if f.LabelsArriving {
+		return Precondition("files of another study are being archived under these labels now")
 	}
 	if err := atPreparedBound("studies", f.WaitingStudies, s.MaxWaiting); err != nil {
 		return err

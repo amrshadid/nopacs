@@ -33,6 +33,11 @@ func TestAnExpiredPreparedStudyIsRemovedAndAudited(t *testing.T) {
 		t.Fatal(err)
 	}
 	end := now.Add(2 * time.Hour)
+	// The clock as retention's own check, which the server makes as a tenant's
+	// work starts and then hourly, trusts it: without one no record ends.
+	if _, err := r.db.CheckRetentionClock(r.ctx, tenant.RetentionClockCheck{Now: now, MaxStep: tenant.DefaultMaxClockStep, Notice: 24 * time.Hour}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := prepared.Sweep(r.ctx, r.db, key, end, tenant.SettledCursor{}, endPreparedAudit("lab", end)); err != nil {
 		t.Fatal(err)
 	}

@@ -18,6 +18,7 @@ import (
 // caller's certificate, then the trigger, which names the order's columns,
 // and those.
 var undoTraceOrder = []string{`DROP TABLE prepared_studies`, `DROP TABLE prepared_patients`,
+	`DROP INDEX receptions_arriving_labels`, `DROP INDEX receptions_of_prepared_study`, `DROP INDEX receptions_of_prepared_patient`,
 	`ALTER TABLE receptions DROP COLUMN prepared_patient_id`, `ALTER TABLE receptions DROP COLUMN prepared_study_id`,
 	`DROP TABLE corrected_instances`,
 	`ALTER TABLE receptions DROP COLUMN files_joined`, `ALTER TABLE receptions DROP COLUMN uids_kept`,

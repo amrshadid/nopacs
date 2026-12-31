@@ -61,9 +61,41 @@ func (p *Pipeline) preparationOf(ctx context.Context, r tenant.Reception, rcv te
 		return out, nil
 	}
 	s := found[0]
-	out.under = label.Path{Patient: s.PatientLabel, Study: s.Label}
-	out.ids = tenant.PreparedIDs{Patient: s.PatientID, Study: s.ID}
+	patient, id, err := p.preparedPatientOf(ctx, s)
+	if err != nil {
+		return out, err
+	}
+	out.under = label.Path{Patient: patient, Study: s.Label}
+	out.ids = tenant.PreparedIDs{Patient: id, Study: s.ID}
 	return out, nil
+}
+
+// preparedPatientOf returns the label and the id of the patient a prepared study is
+// of now. The record says them as they were when it was made or last brought
+// in step; an archived patient may have been relabeled or merged a moment ago,
+// and files archived under its old label would make a second patient. A
+// patient the catalog no longer has gives its label alone, unless it waits
+// itself: the id of one deleted is not given to another.
+func (p *Pipeline) preparedPatientOf(ctx context.Context, s tenant.PreparedStudy) (patient, id string, err error) {
+	ref, err := p.store.ResolveCatalogID(ctx, s.PatientID)
+	var merged *tenant.Merged
+	if errors.As(err, &merged) {
+		ref, err = p.store.ResolveCatalogID(ctx, merged.Into)
+	}
+	switch {
+	case err == nil:
+		return ref.Path.Patient, ref.IDs.Patient, nil
+	case fault.KindOf(err) != fault.NotFound:
+		return "", "", err
+	}
+	rec, err := p.store.PreparedPatient(ctx, s.PatientID)
+	switch {
+	case err == nil && rec.State == tenant.PreparedWaiting:
+		return s.PatientLabel, s.PatientID, nil
+	case err != nil && fault.KindOf(err) != fault.NotFound:
+		return "", "", err
+	}
+	return s.PatientLabel, tenant.NewPatientID(), nil
 }
 
 // anyDeidentified reports whether a file was recorded at a receiver that

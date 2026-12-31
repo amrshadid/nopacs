@@ -72,6 +72,10 @@ The server refuses a master that is not the one the installation was made with (
 mistyped address to an empty database, or to another installation's), and changes
 nothing.
 
+A Postgres server set to log the parameters of statements (`log_statement`, or
+`log_min_duration_statement`, with `log_parameter_max_length` not 0) writes to its own log what
+nopacs never stores: among them the Study Instance UID given when a study is prepared.
+
 Use TLS to the database (`sslmode=verify-full` in the address) when it is not on the
 same host.
 

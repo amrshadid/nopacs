@@ -19,6 +19,7 @@ func TestCorrectedBackfill(t *testing.T) {
 		return openTenantAt(tb, address, id)
 	}, func(tb testing.TB, _ tenant.Pipeline) {
 		mustExec(tb, admin(tb, address), `DROP TABLE prepared_studies`, `DROP TABLE prepared_patients`,
+			`DROP INDEX receptions_arriving_labels`, `DROP INDEX receptions_of_prepared_study`, `DROP INDEX receptions_of_prepared_patient`,
 			`ALTER TABLE receptions DROP COLUMN prepared_patient_id, DROP COLUMN prepared_study_id`,
 			`DROP TABLE corrected_instances`,
 			`DELETE FROM schema_migrations WHERE version >= 25`)

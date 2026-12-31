@@ -74,3 +74,9 @@ CREATE INDEX prepared_studies_by_expiry ON prepared_studies (expires) WHERE stat
 -- the ids whoever prepared the study was told.
 ALTER TABLE receptions ADD COLUMN prepared_patient_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE receptions ADD COLUMN prepared_study_id TEXT NOT NULL DEFAULT '';
+-- The receptions not ended by their labels, folded, and by the prepared records they were given the ids
+-- of: a study is not prepared under labels files are being archived under, and a record whose files are
+-- being archived is not removed at its expiry. Both hold only what is on its way.
+CREATE INDEX receptions_arriving_labels ON receptions (lower(patient_label), lower(study_label)) WHERE NOT ended AND study_label <> '';
+CREATE INDEX receptions_of_prepared_study ON receptions (prepared_study_id) WHERE NOT ended AND prepared_study_id <> '';
+CREATE INDEX receptions_of_prepared_patient ON receptions (prepared_patient_id) WHERE NOT ended AND prepared_patient_id <> '';

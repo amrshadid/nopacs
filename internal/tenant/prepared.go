@@ -246,8 +246,9 @@ type PreparedAudit func(e PreparedEnd) master.AuditEntry
 // none.
 //
 // A label, a digest or an id is held by at most one waiting record. A record
-// past its expiry is matched to no file from that moment, and keeps holding
-// its labels until the sweep removes it.
+// past its expiry, by the clock retention trusts (RetentionClock.PreparedNow),
+// is matched to no file from that moment, and keeps holding its labels until
+// the sweep removes it.
 type Prepared interface {
 	// CreatePreparedPatient stores p with its audit entry, then runs guard,
 	// in one transaction, and returns it as stored. A label a patient of the
@@ -308,15 +309,20 @@ type Prepared interface {
 	// id, each with its audit entry, and returns how many it ended.
 	EndPreparedStudies(ctx context.Context, archived []ArchivedElsewhere, now time.Time, audit PreparedAudit) (int, error)
 	// ReconcilePrepared brings the waiting records in step with the catalog,
-	// at most limit of each kind (1 to MaxPreparedSweep), and returns how many
-	// it changed: one whose id a row of the catalog holds is filled, as when a
-	// backup older than its files was restored; a patient whose label the
-	// catalog gave another id is ended as PreparedArchivedElsewhere, and its
-	// waiting studies follow the archived patient.
+	// at most limit of each way out of it (1 to MaxPreparedSweep), and returns
+	// how many it changed. One whose id a row of the catalog holds is filled,
+	// as when a backup older than its files was restored. A study follows its
+	// patient: the archived one with its label, one a merge that can no longer
+	// be undone absorbed it into, and the label either has now. Ended as
+	// PreparedArchivedElsewhere are a study whose labels are another study's by
+	// then, archived or prepared, and a patient whose label the catalog gave
+	// another id.
 	ReconcilePrepared(ctx context.Context, now time.Time, limit int, audit PreparedAudit) (int, error)
 	// RemoveExpiredPrepared removes at most limit records of each kind (1 to
 	// MaxPreparedSweep) not filled whose expiry is at or before now, and
 	// returns how many: one that waited with its audit entry, one ended before
-	// without a second. A patient stays while a study of it waits.
+	// without a second. A patient stays while a study of it waits, and either
+	// stays while a reception not ended has its id. None is removed while the
+	// clock is not trusted (RetentionClock.PreparedNow).
 	RemoveExpiredPrepared(ctx context.Context, now time.Time, limit int, audit PreparedAudit) (int, error)
 }

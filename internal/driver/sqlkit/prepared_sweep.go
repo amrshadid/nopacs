@@ -4,8 +4,10 @@ package sqlkit
 
 import (
 	"context"
+	"slices"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -100,22 +102,54 @@ func (k Sending) EndPreparedStudies(ctx context.Context, archived []tenant.Archi
 	return ended, nil
 }
 
-// The records out of step with the catalog: waiting while a row holds their
-// id, and patients waiting while a row holds their label under another id.
+// The records out of step with the catalog. A study is out of step while a row
+// holds its id, or while its labels are another study's; its patient, while
+// the catalog has the patient under another id or another label. merged and
+// moved say which patient of the catalog the study is of now:
+//
+//   - merged: a patient absorbed by a merge that can no longer be undone. One
+//     that can is not followed here, since the undo would leave the study with
+//     the other patient; an arrival meanwhile finds the merged patient by the
+//     id (CatalogIDReads.ResolveCatalogID).
+//   - moved: the patient of the catalog with its label, when its own id is
+//     neither there, nor hidden by a delete that can be undone, nor merged: a
+//     patient archived under an id of its own, or purged and made again.
+//
+// renamed is a study whose patient has another label now, by a relabel, a
+// move followed, or the letters' case.
 const (
 	preparedStudiesArchived = `SELECT p.id FROM prepared_studies AS p JOIN studies AS s ON s.ref = p.id
 		WHERE p.state = 'waiting' ORDER BY p.id LIMIT ?`
 	preparedPatientsArchived = `SELECT p.id FROM prepared_patients AS p JOIN patients AS s ON s.ref = p.id
 		WHERE p.state = 'waiting' ORDER BY p.id LIMIT ?`
-	preparedPatientsElsewhere = `SELECT p.id, p.source, s.ref FROM prepared_patients AS p JOIN patients AS s ON s.folded = p.folded
+	preparedPatientsElsewhere = `SELECT p.id, p.source FROM prepared_patients AS p JOIN patients AS s ON s.folded = p.folded
 		WHERE p.state = 'waiting' AND s.ref <> p.id ORDER BY p.id LIMIT ?`
+	preparedStudiesMerged = `SELECT p.id, m.into_ref FROM prepared_studies AS p JOIN merged_refs AS m ON m.ref = p.patient_id
+		JOIN corrections AS c ON c.id = m.correction_id AND c.state = 'purged'
+		WHERE p.state = 'waiting' AND NOT EXISTS (SELECT 1 FROM patients AS s WHERE s.ref = p.patient_id) ORDER BY p.id LIMIT ?`
+	preparedStudiesMoved = `SELECT p.id, s.ref FROM prepared_studies AS p JOIN patients AS s ON s.folded = p.patient_folded
+		WHERE p.state = 'waiting' AND s.ref <> p.patient_id AND NOT EXISTS (SELECT 1 FROM patients AS o WHERE o.ref = p.patient_id)
+		AND NOT EXISTS (SELECT 1 FROM hidden_patients AS h WHERE h.ref = p.patient_id)
+		AND NOT EXISTS (SELECT 1 FROM merged_refs AS m WHERE m.ref = p.patient_id) ORDER BY p.id LIMIT ?`
+	preparedStudiesRenamed = `SELECT p.id, s.label FROM prepared_studies AS p JOIN patients AS s ON s.ref = p.patient_id
+		WHERE p.state = 'waiting' AND s.label <> p.patient_label ORDER BY p.id LIMIT ?`
+	preparedStudiesTaken = `state = 'waiting' AND folded <> '' AND EXISTS (SELECT 1 FROM studies AS s WHERE s.patient_folded = prepared_studies.patient_folded
+		AND s.folded = prepared_studies.folded AND s.ref <> prepared_studies.id) ORDER BY id LIMIT ?`
 )
 
-// preparedElsewhere is a waiting patient whose label the catalog's patient ref
-// has.
-type preparedElsewhere struct {
-	id, ref string
-	source  tenant.PreparedSource
+// preparedOutOfStep reports whether a record is out of step with the catalog.
+func preparedOutOfStep(ctx context.Context, tx SendingTx) (bool, error) {
+	out := false
+	for _, q := range []string{preparedStudiesArchived, preparedPatientsArchived, preparedPatientsElsewhere, preparedStudiesMerged, preparedStudiesMoved,
+		preparedStudiesRenamed, `SELECT id FROM prepared_studies WHERE ` + preparedStudiesTaken} {
+		if err := tx.Query(ctx, q, []any{1}, func(Row) error {
+			out = true
+			return nil
+		}); err != nil || out {
+			return out, err
+		}
+	}
+	return false, nil
 }
 
 // ReconcilePrepared implements tenant.Prepared. The look comes first, in a
@@ -127,72 +161,25 @@ func (k Sending) ReconcilePrepared(ctx context.Context, now time.Time, limit int
 	}
 	out := false
 	if err := k.Host.Read(ctx, "the prepared records cannot be compared with the catalog", func(tx SendingTx) error {
-		out = false
-		for _, q := range []string{preparedStudiesArchived, preparedPatientsArchived, preparedPatientsElsewhere} {
-			if err := tx.Query(ctx, q, []any{1}, func(Row) error {
-				out = true
-				return nil
-			}); err != nil {
-				return err
-			}
-		}
-		return nil
+		var err error
+		out, err = preparedOutOfStep(ctx, tx)
+		return err
 	}); err != nil || !out {
 		return 0, err
 	}
 	changed := 0
 	err := k.Host.Write(ctx, "the prepared records cannot be brought in step with the catalog", func(tx SendingTx) error {
-		changed = 0
 		if err := lockPrepared(ctx, tx); err != nil {
 			return err
 		}
-		t := k.D.Time(now.UTC())
-		// #nosec G202 -- both statements are constants of this file; values are parameters.
-		n, err := tx.Exec(ctx, `UPDATE prepared_studies SET state = 'filled', join_key = '', join_key_as_received = '', updated = ?,
-			filled = (SELECT s.created FROM studies AS s WHERE s.ref = prepared_studies.id)
-			WHERE state = 'waiting' AND id IN (`+preparedStudiesArchived+`)`, t, limit)
-		if err != nil {
-			return err
-		}
-		var elsewhere []preparedElsewhere
-		if err := tx.Query(ctx, preparedPatientsElsewhere, []any{limit}, func(r Row) error {
-			var e preparedElsewhere
-			err := r.Scan(&e.id, &e.source, &e.ref)
-			elsewhere = append(elsewhere, e)
-			return err
-		}); err != nil {
-			return err
-		}
 		// Every study before any patient, the order a commit writes them in.
-		for _, e := range elsewhere {
-			if _, err := tx.Exec(ctx, `UPDATE prepared_studies SET patient_id = ?, updated = ? WHERE patient_id = ? AND state = 'waiting'`, e.ref, t,
-				e.id); err != nil {
-				return err
-			}
-		}
-		// #nosec G202 -- both statements are constants of this file; values are parameters.
-		m, err := tx.Exec(ctx, `UPDATE prepared_patients SET state = 'filled', updated = ?,
-			filled = (SELECT s.created FROM patients AS s WHERE s.ref = prepared_patients.id)
-			WHERE state = 'waiting' AND id IN (`+preparedPatientsArchived+`)`, t, limit)
-		if err != nil {
+		var err error
+		if changed, err = k.reconcileStudies(ctx, tx, now, limit, audit); err != nil {
 			return err
 		}
-		changed = int(n + m)
-		for _, e := range elsewhere {
-			did, err := tx.Exec(ctx, `UPDATE prepared_patients SET state = 'expired', cause = ?, updated = ? WHERE id = ? AND state = 'waiting'`,
-				string(tenant.PreparedArchivedElsewhere), t, e.id)
-			if err != nil {
-				return err
-			}
-			if did == 0 {
-				continue
-			}
-			changed++
-			if err := auditPreparedEnd(ctx, tx, audit, tenant.PreparedEnd{ID: e.id, Cause: tenant.PreparedArchivedElsewhere, Source: e.source}); err != nil {
-				return err
-			}
-		}
-		return nil
+		n, err := k.reconcilePatients(ctx, tx, now, limit, audit)
+		changed += n
+		return err
 	})
 	if err != nil {
 		return 0, err
@@ -200,17 +187,156 @@ func (k Sending) ReconcilePrepared(ctx context.Context, now time.Time, limit int
 	return changed, nil
 }
 
-// The records that reached their expiry unfilled, of each kind; a patient
-// only once no study waits under it.
+// reconcileStudies fills the waiting studies the catalog holds, has the rest
+// follow their patients, and ends those whose labels are another study's.
+func (k Sending) reconcileStudies(ctx context.Context, tx SendingTx, now time.Time, limit int, audit tenant.PreparedAudit) (int, error) {
+	t := k.D.Time(now.UTC())
+	// #nosec G202 -- both statements are constants of this file; values are parameters.
+	filled, err := tx.Exec(ctx, `UPDATE prepared_studies SET state = 'filled', join_key = '', join_key_as_received = '', updated = ?,
+		filled = (SELECT s.created FROM studies AS s WHERE s.ref = prepared_studies.id)
+		WHERE state = 'waiting' AND id IN (`+preparedStudiesArchived+`)`, t, limit)
+	if err != nil {
+		return 0, err
+	}
+	changed := int(filled)
+	// Each merge followed may lead to a patient another absorbed.
+	follow := slices.Repeat([]string{preparedStudiesMerged}, tenant.MaxMergeSteps)
+	for _, q := range append(follow, preparedStudiesMoved) {
+		of, err := idPairs(ctx, tx, q, limit)
+		if err != nil {
+			return changed, err
+		}
+		for _, p := range of {
+			if _, err := tx.Exec(ctx, `UPDATE prepared_studies SET patient_id = ?, updated = ? WHERE id = ? AND state = 'waiting'`, p[1], t, p[0]); err != nil {
+				return changed, err
+			}
+		}
+		changed += len(of)
+	}
+	n, err := k.renamePrepared(ctx, tx, now, limit, audit)
+	if err != nil {
+		return changed, err
+	}
+	changed += n
+	taken, err := preparedStudies(ctx, tx, preparedStudiesTaken, limit)
+	if err != nil {
+		return changed, err
+	}
+	for _, s := range taken {
+		if _, err := k.endPreparedStudy(ctx, tx, s, now, audit); err != nil {
+			return changed, err
+		}
+	}
+	return changed + len(taken), nil
+}
+
+// renamePrepared gives the waiting studies whose patient has another label
+// that label. The study that holds its new labels may be about to move too, so
+// one that meets another is tried again once the others moved, and is ended
+// when that study stays.
+func (k Sending) renamePrepared(ctx context.Context, tx SendingTx, now time.Time, limit int, audit tenant.PreparedAudit) (int, error) {
+	left, err := idPairs(ctx, tx, preparedStudiesRenamed, limit)
+	if err != nil {
+		return 0, err
+	}
+	n := len(left)
+	for moved := true; moved && len(left) > 0; {
+		moved = false
+		var held [][2]string
+		for _, p := range left {
+			folded := label.Fold(p[1])
+			clash, err := exists(ctx, tx, `SELECT 1 FROM prepared_studies AS o JOIN prepared_studies AS p ON p.id = ? AND o.folded = p.folded
+				WHERE o.state = 'waiting' AND o.folded <> '' AND o.patient_folded = ? AND o.id <> p.id LIMIT 1`, p[0], folded)
+			if err != nil {
+				return 0, err
+			}
+			if clash {
+				held = append(held, p)
+				continue
+			}
+			if _, err := tx.Exec(ctx, `UPDATE prepared_studies SET patient_label = ?, patient_folded = ?, updated = ? WHERE id = ? AND state = 'waiting'`,
+				p[1], folded, k.D.Time(now.UTC()), p[0]); err != nil {
+				return 0, err
+			}
+			moved = true
+		}
+		left = held
+	}
+	for _, p := range left {
+		s, err := preparedStudyInTx(ctx, tx, p[0], k.D.Lock)
+		if err != nil {
+			return 0, err
+		}
+		if _, err := k.endPreparedStudy(ctx, tx, s, now, audit); err != nil {
+			return 0, err
+		}
+	}
+	return n, nil
+}
+
+// reconcilePatients fills the waiting patients the catalog holds, and ends
+// those whose label it gave another id.
+func (k Sending) reconcilePatients(ctx context.Context, tx SendingTx, now time.Time, limit int, audit tenant.PreparedAudit) (int, error) {
+	t := k.D.Time(now.UTC())
+	// #nosec G202 -- both statements are constants of this file; values are parameters.
+	filled, err := tx.Exec(ctx, `UPDATE prepared_patients SET state = 'filled', updated = ?,
+		filled = (SELECT s.created FROM patients AS s WHERE s.ref = prepared_patients.id)
+		WHERE state = 'waiting' AND id IN (`+preparedPatientsArchived+`)`, t, limit)
+	if err != nil {
+		return 0, err
+	}
+	changed := int(filled)
+	elsewhere, err := idPairs(ctx, tx, preparedPatientsElsewhere, limit)
+	if err != nil {
+		return changed, err
+	}
+	for _, p := range elsewhere {
+		did, err := tx.Exec(ctx, `UPDATE prepared_patients SET state = 'expired', cause = ?, updated = ? WHERE id = ? AND state = 'waiting'`,
+			string(tenant.PreparedArchivedElsewhere), t, p[0])
+		if err != nil {
+			return changed, err
+		}
+		if did == 0 {
+			continue
+		}
+		changed++
+		if err := auditPreparedEnd(ctx, tx, audit, tenant.PreparedEnd{ID: p[0], Cause: tenant.PreparedArchivedElsewhere,
+			Source: tenant.PreparedSource(p[1])}); err != nil {
+			return changed, err
+		}
+	}
+	return changed, nil
+}
+
+// idPairs reads at most limit rows of q, a constant of this file: a prepared
+// record's id and what goes with it.
+func idPairs(ctx context.Context, tx SendingTx, q string, limit int) ([][2]string, error) {
+	var out [][2]string
+	err := tx.Query(ctx, q, []any{limit}, func(r Row) error {
+		var p [2]string
+		err := r.Scan(&p[0], &p[1])
+		out = append(out, p)
+		return err
+	})
+	return out, err
+}
+
+// PreparedStudiesDueSQL and PreparedPatientsDueSQL are the conditions, order
+// and bound of the records that reached their expiry unfilled, but those a
+// reception not ended was given the ids of, whose files its commit will fill
+// them with; a patient only once no study waits under it.
 const (
-	preparedStudiesDue  = `state <> 'filled' AND expires <= ? ORDER BY expires, id LIMIT ?`
-	preparedPatientsDue = `state <> 'filled' AND expires <= ? AND NOT EXISTS (SELECT 1 FROM prepared_studies AS s
-		WHERE s.patient_id = prepared_patients.id AND s.state = 'waiting' AND s.expires > ?) ORDER BY expires, id LIMIT ?`
+	PreparedStudiesDueSQL = `state <> 'filled' AND expires <= ? AND NOT EXISTS (SELECT 1 FROM receptions AS r
+		WHERE r.prepared_study_id = prepared_studies.id AND NOT r.ended AND r.prepared_study_id <> '') ORDER BY expires, id LIMIT ?`
+	PreparedPatientsDueSQL = `state <> 'filled' AND expires <= ? AND NOT EXISTS (SELECT 1 FROM prepared_studies AS s
+		WHERE s.patient_id = prepared_patients.id AND s.state = 'waiting' AND s.expires > ?) AND NOT EXISTS (SELECT 1 FROM receptions AS r
+		WHERE r.prepared_patient_id = prepared_patients.id AND NOT r.ended AND r.prepared_patient_id <> '') ORDER BY expires, id LIMIT ?`
 )
 
 // RemoveExpiredPrepared implements tenant.Prepared, looking first in a read as
 // ReconcilePrepared does. A record filled meanwhile by a commit stays: each is
-// removed only while its state is the one read.
+// removed only while its state is the one read. None is removed while the
+// clock is not trusted (tenant.RetentionClock.PreparedNow).
 func (k Sending) RemoveExpiredPrepared(ctx context.Context, now time.Time, limit int, audit tenant.PreparedAudit) (int, error) {
 	if err := tenant.ValidatePreparedSweep(now, limit); err != nil {
 		return 0, err
@@ -219,11 +345,18 @@ func (k Sending) RemoveExpiredPrepared(ctx context.Context, now time.Time, limit
 	var studies []tenant.PreparedStudy
 	var patients []tenant.PreparedPatient
 	look := func(tx SendingTx) error {
-		var err error
-		if studies, err = preparedStudies(ctx, tx, preparedStudiesDue, t, limit); err != nil {
+		studies, patients = nil, nil
+		clock, err := retentionClockIn(ctx, tx, "")
+		if err != nil {
 			return err
 		}
-		patients, err = preparedPatients(ctx, tx, preparedPatientsDue, t, t, limit)
+		if _, ends := clock.PreparedNow(now); !ends {
+			return nil
+		}
+		if studies, err = preparedStudies(ctx, tx, PreparedStudiesDueSQL, t, limit); err != nil {
+			return err
+		}
+		patients, err = preparedPatients(ctx, tx, PreparedPatientsDueSQL, t, t, limit)
 		return err
 	}
 	if err := k.Host.Read(ctx, "the expired prepared records cannot be looked for", look); err != nil || len(studies)+len(patients) == 0 {

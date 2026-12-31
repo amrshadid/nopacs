@@ -4,6 +4,7 @@ package sqlkit
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"time"
 
@@ -122,6 +123,21 @@ func (k Sending) PreparedStudy(ctx context.Context, id string) (tenant.PreparedS
 	return out, err
 }
 
+// unexpired returns the waiting records of found not past their expiry at now,
+// by the clock retention trusts (tenant.RetentionClock.PreparedNow), which is
+// read only when one was found.
+func unexpired[T any](ctx context.Context, tx SendingTx, found []T, now time.Time, expires func(T) time.Time) ([]T, error) {
+	if len(found) == 0 {
+		return nil, nil
+	}
+	clock, err := retentionClockIn(ctx, tx, "")
+	if err != nil {
+		return nil, err
+	}
+	at, _ := clock.PreparedNow(now)
+	return slices.DeleteFunc(found, func(r T) bool { return !expires(r).After(at) }), nil
+}
+
 // WaitingPreparedStudies implements tenant.Prepared: one search of each
 // digest's index.
 func (k Sending) WaitingPreparedStudies(ctx context.Context, joinKey string, now time.Time) ([]tenant.PreparedStudy, error) {
@@ -134,16 +150,19 @@ func (k Sending) WaitingPreparedStudies(ctx context.Context, joinKey string, now
 	var out []tenant.PreparedStudy
 	err := k.Host.Read(ctx, "the prepared studies cannot be looked for", func(tx SendingTx) error {
 		var err error
-		at := k.D.Time(now.UTC())
-		if out, err = preparedStudies(ctx, tx, `state = 'waiting' AND join_key = ? AND expires > ?`, joinKey, at); err != nil {
+		if out, err = preparedStudies(ctx, tx, `state = 'waiting' AND join_key = ?`, joinKey); err != nil {
 			return err
 		}
-		more, err := preparedStudies(ctx, tx, `state = 'waiting' AND join_key_as_received = ? AND expires > ?`, joinKey, at)
+		more, err := preparedStudies(ctx, tx, `state = 'waiting' AND join_key_as_received = ?`, joinKey)
+		if err != nil {
+			return err
+		}
 		for _, s := range more {
 			if len(out) == 0 || out[0].ID != s.ID {
 				out = append(out, s)
 			}
 		}
+		out, err = unexpired(ctx, tx, out, now, func(s tenant.PreparedStudy) time.Time { return s.Expires })
 		return err
 	})
 	return out, err
@@ -160,7 +179,10 @@ func (k Sending) WaitingPreparedPatient(ctx context.Context, patientLabel string
 	var got []tenant.PreparedPatient
 	err := k.Host.Read(ctx, "the prepared patient cannot be looked for", func(tx SendingTx) error {
 		var err error
-		got, err = preparedPatients(ctx, tx, `state = 'waiting' AND folded = ? AND expires > ?`, label.Fold(patientLabel), k.D.Time(now.UTC()))
+		if got, err = preparedPatients(ctx, tx, `state = 'waiting' AND folded = ?`, label.Fold(patientLabel)); err != nil {
+			return err
+		}
+		got, err = unexpired(ctx, tx, got, now, func(p tenant.PreparedPatient) time.Time { return p.Expires })
 		return err
 	})
 	if err != nil || len(got) == 0 {
@@ -183,8 +205,11 @@ func (k Sending) WaitingPreparedStudyOf(ctx context.Context, patientLabel, study
 	var got []tenant.PreparedStudy
 	err := k.Host.Read(ctx, "the prepared study cannot be looked for", func(tx SendingTx) error {
 		var err error
-		got, err = preparedStudies(ctx, tx, `state = 'waiting' AND folded <> '' AND patient_folded = ? AND folded = ? AND expires > ?`,
-			label.Fold(patientLabel), label.Fold(studyLabel), k.D.Time(now.UTC()))
+		if got, err = preparedStudies(ctx, tx, `state = 'waiting' AND folded <> '' AND patient_folded = ? AND folded = ?`,
+			label.Fold(patientLabel), label.Fold(studyLabel)); err != nil {
+			return err
+		}
+		got, err = unexpired(ctx, tx, got, now, func(s tenant.PreparedStudy) time.Time { return s.Expires })
 		return err
 	})
 	if err != nil || len(got) == 0 {

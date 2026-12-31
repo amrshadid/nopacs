@@ -477,3 +477,80 @@ func TestAHoldForPreparedLabelsNamesNoUID(t *testing.T) {
 		}
 	}
 }
+
+// movedPatient is the tenant's database once the patient of a prepared study
+// was relabeled, merged into another or removed: ResolveCatalogID answers of
+// its id as of a catalog changed since the record was last brought in step.
+type movedPatient struct {
+	tenant.Pipeline
+	id, into string
+	ref      tenant.CatalogRef
+}
+
+func (m *movedPatient) ResolveCatalogID(ctx context.Context, id string) (tenant.CatalogRef, error) {
+	switch {
+	case m.id == "":
+	case id == m.into:
+		return m.ref, nil
+	case id == m.id && m.into != "":
+		return tenant.CatalogRef{}, tenant.MergedError(m.into, corrDelete)
+	case id == m.id:
+		return m.ref, nil
+	}
+	return m.Pipeline.ResolveCatalogID(ctx, id)
+}
+
+// TestAPreparedStudyFollowsItsPatient guards files that arrive before the
+// sweep brought their record in step: the patient's label and id are the
+// catalog's of now, through a relabel and a merge, so no second patient is made
+// under the old label; and a patient purged since does not have its id given
+// again.
+func TestAPreparedStudyFollowsItsPatient(t *testing.T) {
+	db := &movedPatient{}
+	e := newPreparedEnv(t, true, envOptions{db: func(p tenant.Pipeline) tenant.Pipeline { db.Pipeline = p; return db }})
+	s := e.prepare("cohort-7", "visit-1", "2.25.10")
+	of := func() (string, string) {
+		t.Helper()
+		patient, id, err := e.p.preparedPatientOf(e.ctx, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return patient, id
+	}
+	if patient, id := of(); patient != "cohort-7" || id != s.PatientID {
+		t.Errorf("a patient that waits is %s (%s), want cohort-7 (%s)", patient, id, s.PatientID)
+	}
+	db.id = s.PatientID
+	db.ref = tenant.CatalogRef{Level: "patient", Path: label.Path{Patient: "cohort-8"}, IDs: tenant.CatalogIDs{Patient: s.PatientID}}
+	if patient, id := of(); patient != "cohort-8" || id != s.PatientID {
+		t.Errorf("a patient relabeled is %s (%s), want cohort-8 (%s)", patient, id, s.PatientID)
+	}
+	db.into = tenant.NewPatientID()
+	db.ref.IDs.Patient = db.into
+	if patient, id := of(); patient != "cohort-8" || id != db.into {
+		t.Errorf("a patient merged is %s (%s), want cohort-8 (%s)", patient, id, db.into)
+	}
+	db.id, db.into = "", ""
+	gone := s
+	gone.PatientID = tenant.NewPatientID() // Neither archived, nor waiting, as after a purge.
+	if patient, id, err := e.p.preparedPatientOf(e.ctx, gone); err != nil || patient != "cohort-7" || id == gone.PatientID || id == "" {
+		t.Errorf("a patient purged is %s (%s, %v), want cohort-7 with a new id", patient, id, err)
+	}
+}
+
+// TestAStudyPreparedUnderARelabeledPatientArrives guards the same through the
+// pipeline: a study prepared under an archived patient that is relabeled
+// before its files come is archived under the patient's new label and id.
+func TestAStudyPreparedUnderARelabeledPatientArrives(t *testing.T) {
+	db := &movedPatient{}
+	e := newPreparedEnv(t, true, envOptions{db: func(p tenant.Pipeline) tenant.Pipeline { db.Pipeline = p; return db }})
+	s := e.prepare("cohort-7", "visit-1", "2.25.10")
+	db.ref = tenant.CatalogRef{Level: "patient", Path: label.Path{Patient: "cohort-8"}, IDs: tenant.CatalogIDs{Patient: tenant.NewPatientID()}}
+	db.into, db.id = db.ref.IDs.Patient, s.PatientID
+	e.sendBytes(withUIDs(t, "2.25.10", "2.25.11", "2.25.111", "20250101"), Received)
+	rs := e.settle(1)
+	if rs[0].Prepared.Patient != db.into || rs[0].PatientLabel != "cohort-8" {
+		t.Errorf("the reception was given %s (%s), want cohort-8 (%s)", rs[0].PatientLabel, rs[0].Prepared.Patient, db.into)
+	}
+	e.archivedAt("cohort-8", "visit-1", "2.25.10", "", s.ID)
+}
