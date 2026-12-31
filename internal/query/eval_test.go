@@ -199,7 +199,7 @@ func TestEvalSynthetic(t *testing.T) {
 	runEval(t, "little", synthetic(false), []evalCase{
 		{`Manufacturer == "SIEMENS"`, True},
 		{`(0011,"ACME 1",01) == "abc"`, True},
-		{`(0011,"ACME 1",02) present`, False},
+		{`(0011,"ACME 1",02) present`, True}, // Bytes of no text, and there all the same.
 		{`Rows = 256`, True},
 		{`ReferencedSeriesSequence present`, False},
 		{`ReferencedSeriesSequence absent`, True},

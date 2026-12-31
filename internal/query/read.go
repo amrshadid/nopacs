@@ -62,9 +62,13 @@ type reading struct {
 	whole bool
 	// strict refuses what cannot be read for certain, where it is no value
 	// otherwise (Input.Strict, strict.go).
-	strict  bool
-	values  []string
-	present bool
+	strict bool
+	// file reads a field that says how the file was written as the file
+	// declared it (asWritten), and asked says that only whether there is a
+	// value is asked, not which: both for a condition.
+	file, asked bool
+	values      []string
+	present     bool
 	// guessed says a value was read as text though its element's VR is not
 	// known (UN), and items that the field names a sequence with items: what
 	// a strict comparison refuses (sureOf).
@@ -75,6 +79,12 @@ type reading struct {
 // of its items. declared is the character set in force around ds, which a
 // strict reading alone asks.
 func (r *reading) collect(ds *dataset.Dataset, path []Step, declared []string) error {
+	if len(path) == 1 {
+		if vals, ok := r.asWritten(ds); ok {
+			r.keep(vals, "UI")
+			return nil
+		}
+	}
 	elem := find(ds, path[0])
 	if r.strict {
 		declared = declaredIn(ds, declared)
@@ -110,6 +120,10 @@ func (r *reading) collect(ds *dataset.Dataset, path []Step, declared []string) e
 		r.items = r.items || seq.Length() > 0
 		return nil
 	}
+	if r.asked && !r.f.Indexed && holds(elem, path[0]) {
+		r.present = true
+		return nil
+	}
 	vals, vr, err := r.elementValues(elem, path[0])
 	if err != nil {
 		return err
@@ -119,9 +133,15 @@ func (r *reading) collect(ds *dataset.Dataset, path []Step, declared []string) e
 			return err
 		}
 	}
+	r.keep(vals, vr)
+	return nil
+}
+
+// keep adds the values of one element of the VR, those the field asks for.
+func (r *reading) keep(vals []string, vr string) {
 	if r.f.Indexed {
 		if r.f.Index >= len(vals) {
-			return nil
+			return
 		}
 		vals = vals[r.f.Index : r.f.Index+1]
 	}
@@ -143,7 +163,6 @@ func (r *reading) collect(ds *dataset.Dataset, path []Step, declared []string) e
 			r.present = true
 		}
 	}
-	return nil
 }
 
 // addGroups adds the component groups of a person's name that are not
@@ -228,14 +247,7 @@ func (r *reading) elementValues(elem *dataelem.DataElement, s Step) ([]string, s
 	if len(b) > MaxReadLength {
 		return nil, "", &ReadError{Field: FieldString(r.f), Why: "the value is longer than " + strconv.Itoa(MaxReadLength) + " bytes"}
 	}
-	vr := string(elem.GetVR())
-	if (vr == "UN" || vr == "") && s.Creator == "" && (s.Tag>>16)%2 == 0 {
-		// PS3.5 6.2.2: UN is a VR the writer did not know, not the
-		// attribute's; the dictionary knows it.
-		if d := tag.Tag(s.Tag).GetVR(); d != "" && !strings.Contains(d, " or ") {
-			vr = d
-		}
-	}
+	vr := vrOf(elem, s)
 	switch {
 	case splitVRs[vr]:
 		parts := strings.Split(string(b), `\`)
@@ -253,6 +265,19 @@ func (r *reading) elementValues(elem *dataelem.DataElement, s Step) ([]string, s
 		return []string{strings.TrimLeft(t, " ")}, vr, nil
 	}
 	return r.binary(vr, b), vr, nil
+}
+
+// vrOf returns the VR an element's value is read by.
+func vrOf(elem *dataelem.DataElement, s Step) string {
+	vr := string(elem.GetVR())
+	if (vr == "UN" || vr == "") && s.Creator == "" && (s.Tag>>16)%2 == 0 {
+		// PS3.5 6.2.2: UN is a VR the writer did not know, not the
+		// attribute's; the dictionary knows it.
+		if d := tag.Tag(s.Tag).GetVR(); d != "" && !strings.Contains(d, " or ") {
+			vr = d
+		}
+	}
+	return vr
 }
 
 // binary returns the values of a binary VR in decimal (US, SS, UL, SL, UV,

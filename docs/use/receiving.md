@@ -362,7 +362,7 @@ instance by the SOP Instance UID you sent:
   Failure Reason (0008,1197) says what to do. A700H: keep it and send it
   again later. 0111H: the archive holds another file under that UID and
   keeps this one in quarantine for a person; sending it again changes
-  nothing. D001H: a rule of the receiver drops such files; nothing of it is kept,
+  nothing. D001H: a rule of the receiver drops such files; keep it if you need it,
   and sending it again changes nothing. A900H, C000H, 0110H: nothing of it is kept; keep it and fix the
   request or the file before sending again;
 - in neither sequence (the request was answered in plain text, 400, 408,

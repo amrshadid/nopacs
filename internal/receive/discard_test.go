@@ -606,7 +606,7 @@ func bigEndianFile(uid string, after ...byte) []byte {
 
 // TestARuleReadsNumbersAsTheFileWritesThem guards a number of a big endian
 // file: 512 rows are 512, and not 2, which the bytes are the other way round;
-// and a file that writes an attribute twice, of which a reader keeps the last,
+// the transfer syntax, which is beside the data set and not in it; and a file that writes an attribute twice, of which a reader keeps the last,
 // which no rule judges.
 func TestARuleReadsNumbersAsTheFileWritesThem(t *testing.T) {
 	const uid = "1.2.826.0.1.3680043.10.999.70"
@@ -617,6 +617,8 @@ func TestARuleReadsNumbersAsTheFileWritesThem(t *testing.T) {
 	}{
 		{`Rows = 2`, nil, Received},
 		{`Rows = 512`, nil, Dropped},
+		{`TransferSyntaxUID == "1.2.840.10008.1.2.2"`, nil, Dropped},
+		{`not (TransferSyntaxUID prefix "1.2.840.10008.1.2")`, nil, Received},
 		{`Rows = 64`, []byte{0, 0x28, 0, 0x10, 'U', 'S', 0, 2, 0, 64}, Received},
 	} {
 		e := newEnv(t, envOptions{routing: &tenant.RuleSet{Discard: []tenant.DiscardRule{{Name: "rows", When: c.when, Reason: "of this size"}}}})

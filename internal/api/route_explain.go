@@ -202,7 +202,7 @@ func ruleResult(o tenant.RuleOutcome, s query.Input, show bool) *v1.RuleResult {
 			}
 		}
 	} else {
-		values, _ = query.Values(s.Dataset, l.Field, s.BigEndian)
+		values = s.Read(l.Field)
 	}
 	dc.Present = len(values) > 0
 	if l.Field.Catalog == "" && s.Removed != nil && s.Removed(l.Field) {

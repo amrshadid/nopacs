@@ -163,6 +163,13 @@ func (e *evaluator) leaf(l *Leaf) (Truth, error) {
 	if l.Field.Catalog == "" && e.s.Removed != nil && e.s.Removed(l.Field) {
 		return Unknown, nil
 	}
+	if e.s.Values == nil && e.s.Dataset != nil && ofTheFile(l.Field) {
+		if _, read := e.s.Dataset.SourceEncoding(); !read {
+			// Metadata kept of the file, which does not say how the file
+			// was written.
+			return Unknown, nil
+		}
+	}
 	vals, present, err := e.read(l)
 	if err != nil {
 		return False, err
@@ -228,7 +235,7 @@ func (e *evaluator) read(l *Leaf) ([]string, bool, error) {
 		}
 		return vals, len(vals) > 0, nil
 	}
-	r := reading{f: f, bigEndian: e.s.BigEndian, strict: e.s.Strict}
+	r := reading{f: f, bigEndian: e.s.BigEndian, strict: e.s.Strict, file: true, asked: l.Op == OpPresent || l.Op == OpAbsent}
 	if err := r.collect(e.s.Dataset, f.Path, nil); err != nil {
 		return nil, false, err
 	}

@@ -85,14 +85,14 @@ and holds. A file whose header cannot be read is held or kept, never dropped. An
 attribute that is there but cannot be read for certain keeps the file, whatever the
 condition asks of it, `absent` and `not` too:
 
-- bytes that give no value: a representation (VR) that holds no text or number,
-  a wrong length, only blanks;
+- bytes that give no value: only blanks or, in a comparison, a representation (VR)
+  that holds no text or number, or a wrong length;
 - text that does not decode in the character set the file declares, or past ASCII
   when it declares none;
 - a number, date or time that is not one. One bad value of several is enough;
 - a private attribute whose representation the file does not say (UN, as every one
-  in an implicit VR file may be), when it is not plain text, or when it is compared
-  with a number. A private attribute whose creator is missing is not read either;
+  in an implicit VR file may be), when it is compared and is not plain text, or is
+  compared with a number. A private attribute whose creator is missing is not read either;
 - something else in a sequence's place, or a file that writes an attribute twice.
 
 Such a file is counted as not judged, and `nopacs route hits` shows how many each
@@ -170,8 +170,13 @@ without `--show-values`, which a masked key may not use. A field is a keyword, a
 a value index, a sequence path (any item), a private tag by its creator, or
 the catalog fields `calling_ae` and `called_ae` (absent for a file not
 received by DIMSE; a discard rule that reads one keeps a file the server finds
-again after a crash, whose caller is no longer known). **An attribute the file does not hold makes a comparison
-false, never an error.** A value longer than 1024 bytes cannot be evaluated: an
+again after a crash, whose caller is no longer known). `TransferSyntaxUID` and
+`SpecificCharacterSet` are read as the file declared them; `route dry-run` and
+`route explain` cannot tell them of an archived instance. No other field of the
+file meta information (group 0002) is read: a discard rule that names one is
+refused, and in an archive or a forward rule it is absent. **An attribute the file does not hold makes a comparison
+false, never an error.** `present` holds for any attribute with bytes that are more than blanks, binary and
+long ones too. A value longer than 1024 bytes cannot be compared: an
 archive rule that reads one holds the study as `unrouted` (`route_unusable`),
 whatever rules come after it; a forward rule that reads one forwards nothing.
 In a discard rule such a value leaves the file kept.

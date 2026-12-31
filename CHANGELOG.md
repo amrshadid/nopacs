@@ -132,6 +132,11 @@ All notable changes to nopacs are written here. The form is
 - A routing rule that compares a number of a file in Explicit VR Big Endian reads
   it as the file means it. `Rows = 512` was compared with 2, so the rule did not
   hold for such a file, or held for a wrong one.
+- A routing rule can read a file's `TransferSyntaxUID`, which was always absent,
+  and its `SpecificCharacterSet` as the file declared it, which was always
+  `ISO_IR 192`. `present` holds for a binary attribute, such as a maker's private
+  header, and for one longer than 1024 bytes: it was false, or held the study.
+  Check the archive and forward rules that use one of these before you upgrade.
 
 ## [1.1.1] - 2026-12-30
 

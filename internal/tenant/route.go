@@ -251,6 +251,9 @@ func (r RuleSet) Validate() error {
 		if err := condition(at, "when", d.When); err != nil {
 			return err
 		}
+		if err := d.readable(at); err != nil {
+			return err
+		}
 	}
 	for i, a := range r.Archive {
 		at := "archive rule " + strconv.Itoa(i+1)

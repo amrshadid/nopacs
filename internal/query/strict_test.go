@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,8 +66,9 @@ func readRaw(t *testing.T, syntax string, elements ...[]byte) *dataset.Dataset {
 // TestStrictKeepsWhatCannotBeRead guards that no strict condition answers
 // over a value that is there and cannot be read for certain, whatever the
 // form and whatever the condition asks: "not", absent, present, != and in
-// are each an error, so a rule that drops files keeps the file. The plain
-// reading, which routing and searches use, refuses none of them.
+// are each an error, so a rule that drops files keeps the file; but bytes
+// that are there, whatever they mean, are present, and not absent. The plain
+// reading, which routing uses, refuses none of them.
 func TestStrictKeepsWhatCannotBeRead(t *testing.T) {
 	creator := func(vr string) []byte { return rawElement(0x00110010, vr, "ACME") }
 	const private = `(0011,"ACME",01)`
@@ -101,9 +103,21 @@ func TestStrictKeepsWhatCannotBeRead(t *testing.T) {
 		"a private attribute whose creator is missing": {private, `"A"`, readRaw(t, explicitLittle, rawElement(0x00111001, "LO", "A"))},
 		"a private attribute twice": {private, `"A"`, readRaw(t, explicitLittle, creator("LO"), rawElement(0x00110011, "LO", "ACME"),
 			rawElement(0x00111001, "LO", "A"), rawElement(0x00111101, "LO", "B"))},
+		"a creator that does not decode": {private, `"A"`,
+			readRaw(t, explicitLittle, charset("ISO_IR 192"), rawElement(0x00110010, "LO", "AC\xffME"), rawElement(0x00111001, "LO", "A"))},
+		"the file meta information": {`MediaStorageSOPClassUID`, `"1.2"`, readRaw(t, explicitLittle, rawElement(0x00080060, "CS", "CT"))},
 	} {
+		there := slices.Contains([]string{"a private number of an implicit file", "UN bytes that are not text", "UN bytes with a backslash",
+			"bytes of VR OB", "a number of a wrong length"}, name)
+		for cond, want := range map[string]Truth{c.field + ` present`: True, c.field + ` absent`: False, `not (` + c.field + ` present)`: False} {
+			r, err := Eval(mustParse(t, cond), Input{Dataset: c.ds, Strict: true})
+			var re *ReadError
+			if there && (err != nil || r.Truth != want) || !there && !errors.As(err, &re) {
+				t.Errorf("%s: %s: %v (%v), want it refused, or %v: %v", name, cond, r.Truth, err, want, there)
+			}
+		}
 		for _, cond := range []string{
-			c.field + ` present`, c.field + ` absent`, `not (` + c.field + ` present)`, `not (` + c.field + ` == ` + c.value + `)`,
+			`not (` + c.field + ` == ` + c.value + `)`,
 			c.field + ` != ` + c.value, c.field + ` in (` + c.value + `, ` + c.value[:1] + strings.Repeat("1", 2) + c.value[len(c.value)-1:] + `)`,
 		} {
 			n := mustParse(t, cond)
@@ -176,6 +190,56 @@ func TestStrictReadsWhatCanBeRead(t *testing.T) {
 	} {
 		if r, err := Eval(mustParse(t, c.cond), Input{Dataset: c.ds, Strict: true}); err != nil || r.Truth != True {
 			t.Errorf("%s: %v (%v), want it to hold", c.cond, r.Truth, err)
+		}
+	}
+}
+
+// TestConditionsReadWhatTheFileDeclared guards the two fields that say how a
+// file was written, in both readings: its transfer syntax, which no data set
+// holds, and its character set, which the data set gives as the UTF-8 its text
+// was decoded into. Taken for absent, or for UTF-8, "not" over either would
+// hold for every file. Of metadata kept without the file neither is known.
+func TestConditionsReadWhatTheFileDeclared(t *testing.T) {
+	latin := readRaw(t, explicitLittle, rawElement(0x00080005, "CS", "ISO_IR 100"), rawElement(0x00081030, "LO", "Kopf schr\xe4g"))
+	none := readRaw(t, implicitLittle, rawElement(0x00080060, "", "CT"))
+	kept := dataset.NewDataset()
+	for _, c := range []struct {
+		cond string
+		ds   *dataset.Dataset
+		want Truth
+	}{
+		{`TransferSyntaxUID == "1.2.840.10008.1.2.1"`, latin, True},
+		{`TransferSyntaxUID == "1.2.840.10008.1.2.1"`, none, False},
+		{`not (TransferSyntaxUID prefix "1.2.840.10008.1.2")`, none, False},
+		{`TransferSyntaxUID absent`, latin, False},
+		{`SpecificCharacterSet == "ISO_IR 100"`, latin, True},
+		{`SpecificCharacterSet == "ISO_IR 192"`, latin, False},
+		{`SpecificCharacterSet absent`, none, True},
+		{`TransferSyntaxUID present`, kept, Unknown},
+		{`not (SpecificCharacterSet == "ISO_IR 100")`, kept, Unknown},
+	} {
+		for _, strict := range []bool{false, true} {
+			if r, err := Eval(mustParse(t, c.cond), Input{Dataset: c.ds, Strict: strict}); err != nil || r.Truth != c.want {
+				t.Errorf("%s, strict %v: %v (%v), want %v", c.cond, strict, r.Truth, err, c.want)
+			}
+		}
+	}
+}
+
+// TestPresentOfAValueTooLongToCompare guards that "present" is answered for
+// a value longer than a comparison reads, such as a maker's private header,
+// where a comparison of it is refused.
+func TestPresentOfAValueTooLongToCompare(t *testing.T) {
+	ds := readRaw(t, explicitLittle, rawElement(0x00290010, "LO", "SIEMENS CSA HEADER"), rawElement(0x00291010, "OB", strings.Repeat("\x01", 3000)),
+		rawElement(0x00081030, "LO", strings.Repeat("a", 3000)))
+	for _, strict := range []bool{false, true} {
+		for _, cond := range []string{`(0029,"SIEMENS CSA HEADER",10) present`, `StudyDescription present`} {
+			if r, err := Eval(mustParse(t, cond), Input{Dataset: ds, Strict: strict}); err != nil || r.Truth != True {
+				t.Errorf("%s, strict %v: %v (%v), want it to hold", cond, strict, r.Truth, err)
+			}
+		}
+		if _, err := Eval(mustParse(t, `StudyDescription = "a"`), Input{Dataset: ds, Strict: strict}); err == nil {
+			t.Errorf("a comparison with 3000 bytes is answered, strict %v", strict)
 		}
 	}
 }

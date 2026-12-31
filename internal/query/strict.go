@@ -62,6 +62,9 @@ const firstBlock, lastBlock = 0x10, 0xFF
 // first, and one in a block nobody is said to reserve is refused: it may be
 // the creator's.
 func (r *reading) findSurely(ds *dataset.Dataset, s Step) (*dataelem.DataElement, error) {
+	if FileMeta(r.f) {
+		return nil, r.unreadable("it is in the file meta information, of which a condition reads the transfer syntax alone")
+	}
 	if s.Creator == "" {
 		return find(ds, s), nil
 	}
@@ -75,7 +78,9 @@ func (r *reading) findSurely(ds *dataset.Dataset, s Step) (*dataelem.DataElement
 		creator := ""
 		if c, ok := ds.Get(tag.New(group, uint16(block))); ok { // #nosec G115 -- a block.
 			b, ok := c.Bytes()
-			if !ok || !utf8.Valid(b) {
+			// The library puts a mark in the place of what does not
+			// decode, so what the file wrote is asked.
+			if raw, _, _, read := c.Original(); !ok || !plain(b) || read && !plain(raw) {
 				return nil, r.unreadable("the creator of its private block cannot be read")
 			}
 			creator = strings.Trim(string(b), " \x00")

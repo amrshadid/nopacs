@@ -62,6 +62,23 @@ func (d DiscardRule) validate(at string) error {
 	return nil
 }
 
+// readable returns an Invalid error when the condition, which parses, names a
+// field of the file meta information (PS3.10 7.1) other than the transfer
+// syntax: rules read none, so the rule would never judge a file.
+func (d DiscardRule) readable(at string) error {
+	n, err := query.Parse(d.When)
+	if err != nil {
+		return invalid(at + ": its condition cannot be read")
+	}
+	return walkRouteLeaves(n, func(l *query.Leaf) error {
+		if query.FileMeta(l.Field) && !query.TransferSyntax(l.Field) {
+			return invalid(at + ": the field " + query.FieldString(l.Field) +
+				" is in the file meta information, of which a rule reads TransferSyntaxUID alone")
+		}
+		return nil
+	})
+}
+
 // DiscardEvaluation is what a rule set's discard rules gave over one file.
 type DiscardEvaluation struct {
 	// Rule is the place of the first discard rule that holds, from 0; -1

@@ -51,6 +51,7 @@ func TestADiscardRuleIsCheckedWhenItIsMade(t *testing.T) {
 		"a name used twice":   {twice, "names each rule once"},
 		"not a condition":     {with(func(d *DiscardRule) { d.When = "ImageType ==" }), "localizers"},
 		"the patient's name":  {with(func(d *DiscardRule) { d.When = `PatientName == "DOE^JANE"` }), "PatientName"},
+		"a file meta field":   {with(func(d *DiscardRule) { d.When = `not (MediaStorageSOPClassUID prefix "1.2")` }), "TransferSyntaxUID alone"},
 		"too many":            {many, "at most 64"},
 	} {
 		if err := c.set.Validate(); fault.KindOf(err) != fault.Invalid || !strings.Contains(fmt.Sprint(err), c.want) {
@@ -59,6 +60,7 @@ func TestADiscardRuleIsCheckedWhenItIsMade(t *testing.T) {
 	}
 	for name, s := range map[string]RuleSet{
 		"a rule":             with(func(*DiscardRule) {}),
+		"a transfer syntax":  with(func(d *DiscardRule) { d.When = `TransferSyntaxUID == "1.2.840.10008.1.2.2"` }),
 		"the longest reason": with(func(d *DiscardRule) { d.Reason = strings.Repeat("é", MaxDiscardRuleReason) }),
 		"the most rules":     {Receiver: "recv", Discard: many.Discard[:MaxDiscardRules]},
 	} {
