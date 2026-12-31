@@ -399,6 +399,7 @@
    "internal/receive/dimse TestUnknownSyntaxesAreTakenOnlyWhereAsked",
    "internal/remote TestFindOneStudyAgainstDcmqrscp",
    "internal/send TestStowSendsJPEGXLLosslessToAPeerThatTakesOnlyIt",
+   "internal/servecmd TestADiscardRuleOverDIMSE",
    "internal/servecmd TestAMovedTenantReleasesItsPort",
    "internal/servecmd TestAReceiverRefusesAssociationsWhileItsStorageSwitches",
    "internal/servecmd TestAReplicaIsFilledThroughServe",
