@@ -924,6 +924,10 @@ that correction.
 
 At a receiver that de-identifies, the note's references are mapped as its
 files' UIDs are, and the note is de-identified and stored as any instance.
+A document whose title is one of these codes but which cannot be read as a
+Key Object Selection (PS3.3 A.35.4), or names more instances than the archive
+applies, is stored and changes nothing; the archive records that it was not
+applied, as it does for one whose title cannot be read.
 A reference not yet stored waits up to the policy's before-storage time
 (1 hour by default, at most 24 hours). Held data and retention minimums
 are never hidden by a note. Rejected instances stay hidden; no AE reads them

@@ -172,9 +172,15 @@ type TransferTargets interface {
 	// series' labels; a UID it does not hold is absent from the answer.
 	FindTransferred(ctx context.Context, uids []string) (map[string]TransferFound, error)
 	// RecordTransferProvenance records where each instance came from, keyed
-	// by the target's SOP Instance UID; a row held already stays as it is,
-	// so recording again changes nothing and the first source an instance
+	// by the target's SOP Instance UID; a row of the copy held stays as it
+	// is, so recording again changes nothing and the first source an instance
 	// came from is never overwritten by a later transfer that found it held.
+	// A row lasts as long as the copy it is about: it stays while a delete of
+	// the instance can be undone and goes with the end of the delete's purge,
+	// or with the activation of a rebuilt catalog that did not find the
+	// instance. One an earlier version left behind is written over here, and
+	// answered by none of the reads below. A row is recorded at the time the
+	// copy was archived when Recorded is before it (a clock set back).
 	RecordTransferProvenance(ctx context.Context, rows []TransferProvenance) error
 	// TransferProvenanceOf answers the provenance of the instance with that
 	// UID, and false when it has none.
@@ -488,7 +494,8 @@ type TransferProvenance struct {
 	Revision int
 	// JobID is the source's transfer job.
 	JobID string
-	// Recorded is when the row was written.
+	// Recorded is when the row was written, never before the instance was
+	// archived.
 	Recorded time.Time
 }
 

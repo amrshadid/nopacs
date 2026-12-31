@@ -69,7 +69,10 @@ func (p *Pipeline) toldKept(rcv tenant.Receiver, l landed) bool {
 
 // appliedNote reports whether the data set, a file of the SOP Class class, is
 // a rejection note the receiver's policy applies (IHE RAD-66): no discard rule
-// judges it, since dropped it would leave the images it rejects in use. The
+// judges it, since dropped it would leave the images it rejects in use. So is
+// one that cannot be read whole but whose title says it is one, or whose title
+// cannot be told (noteTitle) at a receiver that applies any note of the caller:
+// it is archived, and recorded as not applied. The
 // caller of a file a start found is not known, so its title alone says so.
 func appliedNote(rcv tenant.Receiver, l landed, class string, ds *dataset.Dataset) bool {
 	policy := rcv.RejectionsOf()
@@ -77,11 +80,16 @@ func appliedNote(rcv tenant.Receiver, l landed, class string, ds *dataset.Datase
 		return false
 	}
 	kos, err := sr.ReadKeyObjectSelection(ds, sr.KeyObjectSelectionOptions{MaxReferences: tenant.MaxRejectionTargets})
-	if err != nil || !sr.IsRejection(kos.Title) && !sr.IsRejectionWithdrawal(kos.Title) {
-		return false
+	allowed := func(title tenant.RejectionTitle) bool {
+		return policy.Allows(rcv.Type, l.caller, title) == "" || l.found && slices.Contains(policy.Titles, title)
 	}
-	title := tenant.RejectionTitle(kos.Title.Value)
-	return policy.Allows(rcv.Type, l.caller, title) == "" || l.found && slices.Contains(policy.Titles, title)
+	var code *sr.Code
+	if err == nil {
+		code = kos.Title
+	} else if code = noteTitle(ds); code == nil {
+		return slices.ContainsFunc(policy.Titles, allowed)
+	}
+	return isNoteTitle(code) && allowed(tenant.RejectionTitle(code.Value))
 }
 
 // judgeDiscard evaluates the receiver's discard rules over the landed file

@@ -4,14 +4,18 @@ package receive
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/amrshadid/go-dicom/dataelem"
 	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/sr"
+	"github.com/amrshadid/go-dicom/tag"
 
+	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -85,6 +89,13 @@ func (p *Pipeline) arrivedForRejections() {
 // notes, and remembers the reception when one of them is to be applied, so
 // its end tells the runner again (endedForRejections).
 func (p *Pipeline) notedForRejections(receptionID string, notes []tenant.RejectionNote) {
+	for _, n := range notes {
+		if n.Title == "" {
+			// It makes no rejection and no event, which name a title.
+			p.log.Warn("receive: a key object selection was archived whose title cannot be read; if it is a rejection note, it was not applied",
+				"reception", receptionID)
+		}
+	}
 	if len(notes) == 0 || p.cfg.Rejections == nil {
 		return
 	}
@@ -156,37 +167,112 @@ func (p *Pipeline) rejectionTargets(ctx context.Context) int64 {
 	return l.n
 }
 
+// isNoteTitle reports whether code is the title of a rejection note: one of
+// PS3.16 CID 7010's rejections, or the withdrawal of one.
+func isNoteTitle(code *sr.Code) bool { return sr.IsRejection(code) || sr.IsRejectionWithdrawal(code) }
+
+// noteTitle returns the title of a Key Object Selection that cannot be read
+// whole, or nil when it cannot be told: its Concept Name Code Sequence
+// (0040,A043) alone (PS3.3 C.17.3), read by the library as the title of a
+// document that holds nothing else, whatever is wrong with the rest.
+func noteTitle(ds *dataset.Dataset) *sr.Code {
+	name, ok := ds.Get(tag.Tag(tagConceptName))
+	if !ok {
+		return nil
+	}
+	alone := dataset.NewDataset()
+	if alone.SetTextValue(tag.New(0x0008, 0x0016), dataelem.UI, sr.KeyObjectSelectionSOPClassUID) != nil ||
+		alone.SetTextValue(tag.New(0x0040, 0xA040), dataelem.CS, sr.ValueTypeContainer) != nil || alone.Add(name) != nil {
+		return nil
+	}
+	kos, err := sr.ReadKeyObjectSelection(alone)
+	if err != nil {
+		return nil
+	}
+	return kos.Title
+}
+
+// newNote returns the note of file f, titled title, under its receiver's
+// policy, naming nothing yet.
+func (p *Pipeline) newNote(rcv tenant.Receiver, f tenant.ReceivedFile, title tenant.RejectionTitle) (*tenant.RejectionNote, error) {
+	id, err := tenant.NewCorrectionID(p.now())
+	if err != nil {
+		return nil, err
+	}
+	policy := rcv.RejectionsOf()
+	n := &tenant.RejectionNote{ID: id, SOPInstanceUID: f.SOPInstanceUID, Title: title, Caller: f.Caller,
+		Scope: policy.ScopeOrDefault(), BeforeStorage: tenant.DefaultBeforeStorage}
+	if policy != nil {
+		n.BeforeStorage = policy.BeforeStorage
+	}
+	return n, nil
+}
+
+// ignore makes n a note that is not applied, for why, one of the tenant
+// package's Ignored phrases, with its audit entry. It keeps no targets:
+// nothing it names is acted on.
+func (p *Pipeline) ignore(n *tenant.RejectionNote, rcv tenant.Receiver, f tenant.ReceivedFile, why string) *tenant.RejectionNote {
+	n.Ignored, n.Targets = why, nil
+	audit := noteAudit(p.cfg.Tenant, rcv, *n, f.ReceptionID, p.now())
+	n.Audit = &audit
+	return n
+}
+
+// untitledNote returns the note of a Key Object Selection whose title cannot
+// be told: archived, with an entry in the audit that it was not acted on, for
+// if it is a rejection note the images it names stay shown.
+func (p *Pipeline) untitledNote(rcv tenant.Receiver, f tenant.ReceivedFile) (*tenant.RejectionNote, error) {
+	n, err := p.newNote(rcv, f, "")
+	if err != nil {
+		return nil, err
+	}
+	return p.ignore(n, rcv, f, tenant.IgnoredUntitled), nil
+}
+
 // noteOf reads the rejection note a file holds, from its data set as
-// received, or nil when it holds none: another SOP class, a title outside
-// CID 7010's rejection codes, or a document go-dicom cannot read as a Key
-// Object Selection (archived as any document). The note's UIDs are mapped
-// with keys when the file was recorded de-identified, and the original
-// values go no further than this function's memory.
+// received, or nil when it holds none: another SOP class, or a title outside
+// CID 7010's rejection codes. A Key Object Selection the library cannot read
+// (PS3.3 A.35.4), or one of more references than any note may have, is a note
+// not applied, with the reason, when its title is a rejection's or cannot be
+// told: it is archived as any document, and the archive says that what it
+// names was not acted on. The note's UIDs are mapped with keys when the file
+// was recorded de-identified, and the original values go no further than this
+// function's memory.
 func (p *Pipeline) noteOf(ctx context.Context, rcv tenant.Receiver, f tenant.ReceivedFile, ds *dataset.Dataset, keys engine.Keys) (*tenant.RejectionNote, error) {
 	kos, err := sr.ReadKeyObjectSelection(ds, sr.KeyObjectSelectionOptions{MaxReferences: tenant.MaxRejectionTargets})
 	if err != nil {
-		// A malformed or oversized document is not a note this archive can
-		// act on: it is archived as a document, as any other.
-		return nil, nil
+		if errors.Is(err, sr.ErrNotKeyObjectSelection) {
+			return nil, nil
+		}
+		// The error's text may quote the file: only its kind is kept.
+		title := noteTitle(ds)
+		if title == nil {
+			return p.untitledNote(rcv, f)
+		}
+		if !isNoteTitle(title) {
+			return nil, nil
+		}
+		n, noteErr := p.newNote(rcv, f, tenant.RejectionTitle(title.Value))
+		if noteErr != nil {
+			return nil, noteErr
+		}
+		if errors.Is(err, sr.ErrTooManyReferences) {
+			return p.ignore(n, rcv, f, tenant.IgnoredTooMany), nil
+		}
+		return p.ignore(n, rcv, f, tenant.IgnoredUnreadable), nil
 	}
-	if !sr.IsRejection(kos.Title) && !sr.IsRejectionWithdrawal(kos.Title) {
+	if !isNoteTitle(kos.Title) {
 		return nil, nil
 	}
 	mapUID := func(u string) string { return u }
 	if f.Deidentified {
 		mapUID = func(u string) string { return remapPlacingUID(keys, u) }
 	}
-	id, err := tenant.NewCorrectionID(p.now())
+	n, err := p.newNote(rcv, f, tenant.RejectionTitle(kos.Title.Value))
 	if err != nil {
 		return nil, err
 	}
-	policy := rcv.RejectionsOf()
-	n := &tenant.RejectionNote{ID: id, SOPInstanceUID: f.SOPInstanceUID, Title: tenant.RejectionTitle(kos.Title.Value),
-		Modifiers: modifiersOf(kos.TitleModifiers), Caller: f.Caller, Scope: policy.ScopeOrDefault(),
-		BeforeStorage: tenant.DefaultBeforeStorage}
-	if policy != nil {
-		n.BeforeStorage = policy.BeforeStorage
-	}
+	n.Modifiers = modifiersOf(kos.TitleModifiers)
 	seen := map[string]bool{f.SOPInstanceUID: true}
 	for _, e := range kos.Evidence {
 		ref := tenant.RejectionRef{StudyUID: mapUID(e.StudyInstanceUID), SeriesUID: mapUID(e.SeriesInstanceUID), InstanceUID: mapUID(e.SOPInstanceUID)}
@@ -196,19 +282,17 @@ func (p *Pipeline) noteOf(ctx context.Context, rcv tenant.Receiver, f tenant.Rec
 		seen[ref.InstanceUID] = true
 		n.Targets = append(n.Targets, ref)
 	}
+	why := ""
 	switch {
 	case int64(len(n.Targets)) > p.rejectionTargets(ctx):
-		n.Ignored, n.Targets = tenant.IgnoredTooMany, nil
+		why = tenant.IgnoredTooMany
 	case len(n.Targets) == 0:
-		n.Ignored = tenant.IgnoredNoReferences
+		why = tenant.IgnoredNoReferences
 	default:
-		n.Ignored = policy.Allows(rcv.Type, f.Caller, n.Title)
+		why = rcv.RejectionsOf().Allows(rcv.Type, f.Caller, n.Title)
 	}
-	if n.Ignored != "" {
-		// A note not applied keeps no targets: nothing it names is acted on.
-		n.Targets = nil
-		audit := noteAudit(p.cfg.Tenant, rcv, *n, p.now())
-		n.Audit = &audit
+	if why != "" {
+		return p.ignore(n, rcv, f, why), nil
 	}
 	return n, nil
 }
@@ -241,7 +325,8 @@ func shortCode(s string) bool {
 }
 
 // noteAsReceived reads the note of a file archived as it was received:
-// only a file whose recorded SOP class is Key Object Selection is opened.
+// only a file whose recorded SOP class is Key Object Selection is opened. One
+// whose header is not read is one whose title cannot be told.
 func (p *Pipeline) noteAsReceived(ctx context.Context, rcv tenant.Receiver, f tenant.ReceivedFile) (*tenant.RejectionNote, error) {
 	if f.SOPClassUID != sr.KeyObjectSelectionSOPClassUID {
 		return nil, nil
@@ -252,21 +337,37 @@ func (p *Pipeline) noteAsReceived(ctx context.Context, rcv tenant.Receiver, f te
 	}
 	defer func() { _ = in.Close() }()
 	h, err := header.ReadWithin(in, size, p.headerLimit(ctx))
-	if err != nil {
-		return nil, nil
+	var notDICOM *header.NotDICOMError
+	var tooLarge *header.TooLargeError
+	switch {
+	case errors.As(err, &notDICOM), errors.As(err, &tooLarge):
+		return p.untitledNote(rcv, f)
+	case err != nil:
+		// The disk did not answer, which says nothing of the document.
+		return nil, fault.Wrap(fault.Unavailable, err, "an incoming file cannot be read")
 	}
 	ds, _, _, err := h.Dataset(in)
 	if err != nil {
-		return nil, nil
+		return p.untitledNote(rcv, f)
 	}
 	return p.noteOf(ctx, rcv, f, ds, engine.Keys{})
 }
 
 // noteAudit is the durable audit entry of a note archived but not applied:
 // refused, its caller and the reason, written by the commit that records
-// the note. Its id comes from the note's archived UID, one per note.
-func noteAudit(tenantName string, rcv tenant.Receiver, n tenant.RejectionNote, now time.Time) master.AuditEntry {
-	d := map[string]string{"title": string(n.Title), "receiver": rcv.Name}
+// the note. Its id comes from the note's archived UID, one per note. A
+// document with no title to tell has no rejection to look up, so its entry
+// names the reception that brought it, and its id is its own: the same
+// document archived again after a purge is told of again.
+func noteAudit(tenantName string, rcv tenant.Receiver, n tenant.RejectionNote, receptionID string, now time.Time) master.AuditEntry {
+	d := map[string]string{"receiver": rcv.Name}
+	id := endedAuditID("rejection:" + n.SOPInstanceUID)
+	if n.Title != "" {
+		d["title"] = string(n.Title)
+	} else {
+		d[reception.AuditDetailReception] = receptionID
+		id = endedAuditID("rejection:" + n.ID)
+	}
 	if n.Caller.CallingAETitle != "" {
 		d["calling_ae_title"] = n.Caller.CallingAETitle
 	}
@@ -278,7 +379,7 @@ func noteAudit(tenantName string, rcv tenant.Receiver, n tenant.RejectionNote, n
 		// listed caller, or which stranger, sent the note.
 		d["caller_certificate_sha256"] = n.Caller.CertificateSHA256
 	}
-	return master.AuditEntry{ID: endedAuditID("rejection:" + n.SOPInstanceUID), Time: now, LocalUser: "server",
+	return master.AuditEntry{ID: id, Time: now, LocalUser: "server",
 		Method: tenant.RejectionAuditMethod(rcv.Type), TenantName: tenantName, Object: "receiver/" + rcv.Name,
 		Outcome: master.OutcomeRefused, Reason: n.Ignored, RemoteAddress: n.Caller.Address, Details: d}
 }

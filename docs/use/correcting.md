@@ -309,13 +309,23 @@ that note stays its own.
 
 The note's own instance is archived as evidence (but for 113039), whatever
 the outcome. A [discard rule](routing.md#drop-files-with-a-rule) of the receiver
-never drops a note the policy applies; any other note is a document to it, and is
+never drops a note the policy applies, nor one of its callers' notes that cannot
+be read; any other note is a document to it, and is
 dropped when a rule holds for it. A named instance that has not arrived yet waits for it (`pending`)
 for `--rejection-before-storage` (1h by default, at most 24h) and is hidden
 when it arrives; one held or kept by a retention minimum is left and reported
 so. A note may name at most `rejection.max-targets` instances (10,000 by
 default); a longer one is archived as a document and its rejection is ignored.
-Each tenant runs one rejection at a time, as a job of kind `rejection`.
+So is one whose title says it is a rejection or a withdrawal but whose content
+cannot be read. A Key Object Selection whose title itself cannot be read may be
+a rejection note: it is archived, and because a rejection is listed by its
+title it is not in `rejection list` and makes no event; an audit entry (method
+`dimse.Rejection` or `stow.Rejection`, outcome refused) names the reception that
+brought it, and the server's log has a warning. In each case nothing is hidden:
+look at the document, and delete what it meant with `correction delete`, or have
+the note sent again.
+Each tenant runs one rejection at a time, as a job of kind `rejection`. A note
+whose instances have not arrived does not hold back a newer one.
 
 ```
 nopacs rejection list lab1

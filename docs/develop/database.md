@@ -1279,7 +1279,9 @@ quarantined, lost, failed, discarded or still processing, on the job and on each
 path an index holds is at most 2048 bytes in both drivers. A transfer job copies a series list
 into another tenant: `target_tenant` and the receiver it names there are named, not enforced,
 and the runner reads them again at each step. `transfer_provenance` records, on the target,
-where a copied instance came from, and holds no UID of the source.
+where a copied instance came from, and holds no UID of the source; a row goes with the purge
+of its instance, and a row recorded before the copy the catalog holds was archived is not
+answered.
 
 ### Scrub and rebuild
 
