@@ -258,3 +258,34 @@ func TestReceiverAllowAETFromSplitsOnTheLastAt(t *testing.T) {
 		t.Errorf("the rule sent: %v", rules)
 	}
 }
+
+// TestReceiversThatShareAPort guards what the commands say of receivers on one
+// port: the one shown, and the one just added, name the others with the AE
+// title each is told apart by, a receiver alone on its port has no such line,
+// and a test of one that would share a port says so and passes.
+func TestReceiversThatShareAPort(t *testing.T) {
+	r := newRig(t)
+	r.must("tenant", "create", "lab1")
+	r.must("storage", "add", "lab1", "main", "--type", "dir", "--root", "fast")
+	r.must("receiver", "add", "lab1", "alone", "--storage", "main", "--port", "11113", "--aet", "ALONE", "--enabled")
+	r.must("receiver", "add", "lab1", "ct", "--storage", "main", "--port", "11112", "--aet", "CTIN", "--enabled")
+	second := []string{"receiver", "add", "lab1", "mr", "--storage", "main", "--port", "11112", "--aet", "MRIN"}
+	if res := r.run(append(second, "--test-only")...); res.code != 0 || !strings.Contains(res.stdout, "the port is shared with the receiver ct") {
+		t.Errorf("a test of a receiver that would share a port:\n%+v", res)
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{second, "Shares port with:  ct (AE title CTIN)\n"},
+		{[]string{"receiver", "show", "lab1", "ct"}, "Shares port with:  mr (AE title MRIN, disabled)\n"},
+		{[]string{"receiver", "set", "lab1", "mr", "--enabled"}, "Shares port with:  ct (AE title CTIN)\n"},
+	} {
+		if res := r.run(c.args...); res.code != 0 || !strings.Contains(res.stdout, c.want) {
+			t.Errorf("%v does not say %q:\n%s%s", c.args, c.want, res.stdout, res.stderr)
+		}
+	}
+	if res := r.run("receiver", "show", "lab1", "alone"); res.code != 0 || strings.Contains(res.stdout, "Shares port") {
+		t.Errorf("a receiver alone on its port:\n%s", res.stdout)
+	}
+}

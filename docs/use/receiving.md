@@ -47,9 +47,9 @@ In the interactive program, a receiver is added from the tenant's DICOM nodes
 calls the server and puts the cursor on the first wrong field. The profile is
 picked first (archiving as received is a choice only where the tenant allows it).
 The port of a DICOM receiver is a list of the ports the installation allotted to
-the tenant that no receiver holds yet; another allotted port can be typed, and
-when none is free the form names the setting (`receiver.ports`) an administrator
-changes. Esc asks before it drops typed values. After the save the program says
+the tenant: those no receiver holds yet, then those it can share, each with the
+receivers on it. Another allotted port can be typed, and when none is left the
+form names the setting (`receiver.ports`) an administrator changes. Esc asks before it drops typed values. After the save the program says
 what the sender must set. See [the interactive
 program](command-line.md#the-interactive-program).
 
@@ -61,6 +61,64 @@ client certificate the receiver verified, never a title alone; key ids for
 STOW-RS). From anyone else the
 note is archived as an ordinary document. See [Rejection notes from a
 sender](correcting.md#rejection-notes-from-a-sender).
+
+## Several receivers on one port
+
+A site often opens one port in its firewall and wants more than one receiver
+behind it: one profile for research and another for a trial, say. Receivers of
+one tenant may listen on the same port when their AE titles differ:
+
+```sh
+nopacs receiver create lab1 research --storage main --port 11112 --aet RESEARCH \
+    --allow-aet-from CT1@10.20.0.0/24 --profile research@3 --enabled
+nopacs receiver create lab1 trial --storage main --port 11112 --aet TRIAL \
+    --allow-aet-from CT1@10.20.0.0/24 --profile trial@1 --enabled
+```
+
+The Called AE Title a sender sets names the receiver, and that receiver alone
+handles the association: its callers, SOP classes, transfer syntaxes, limits,
+profile, naming, storage, Query/Retrieve, commitment and worklist. A caller one
+receiver admits cannot reach another that does not list it. `receiver show`
+names the receivers that share the port, and `receiver list` shows each one's
+port and AE title.
+
+What a caller is told does not say which titles exist. A caller some receiver
+of the port admits is refused with "called AE title not recognized", both for a
+title nobody has and for the title of a receiver that does not admit it; a
+caller no receiver admits is refused with "calling AE title not recognized"
+whatever it calls. On your side the refusal is an event of the receiver whose
+title was called. When no receiver has that title, or the TLS handshake failed,
+the event names the port and no receiver.
+
+What must be the same:
+
+- **The AE title must differ**, compared exactly, whether the receivers are
+  enabled or not.
+- **The bind address and the TLS files** (certificate, key and client CA) must
+  be the same for every receiver enabled on the port, since the port is opened
+  once and the TLS handshake comes before any title is read. One that differs
+  is refused, with the setting and the other receiver named. A disabled
+  receiver may differ until it is enabled.
+- Receivers of two tenants never share a port.
+
+To change the bind address or the TLS files of a shared port, either move one
+receiver to a port of its own (`--port`), or disable all but one, change that
+one, and give each of the others the same files as you enable it:
+
+```sh
+nopacs receiver update lab1 trial --enabled=false
+nopacs receiver update lab1 research --tls-certificate-file new.pem --tls-private-key-file new.key
+nopacs receiver update lab1 trial --tls-certificate-file new.pem --tls-private-key-file new.key --enabled
+```
+
+A certificate renewed in the same files needs none of that: the port serves it
+for every receiver from the next time one of them starts.
+
+Adding, changing, disabling or removing one receiver leaves the associations of
+the others alone, and the port stays open while one of them uses it. A sender
+that calls the receiver being changed, in the moment it is not listening, is
+refused as for a title that does not exist. If the port cannot be opened, each
+of its receivers is shown down with the reason.
 
 ## What a receiver takes
 

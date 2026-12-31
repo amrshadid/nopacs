@@ -82,6 +82,7 @@ func pagesData() map[topic]helpPage {
 			name: "receivers",
 			what: []string{
 				"A receiver is how data comes in: a DICOM listener (a port and an AE title), a DICOMweb endpoint, or an import from a folder. Each lists who may send (closed by default), the storage it writes to, and its de-identification.",
+				"Several DICOM receivers of the tenant may listen on one port, each under its own AE title: the title a sender calls names the receiver, and only that receiver's callers, profile and services apply. Those switched on share the address and TLS files too. A receiver's screen names who shares its port.",
 				"Health says whether it is up. When it is down the pane under the table says why and what to do.",
 				"A DICOM receiver may also answer Query/Retrieve (C-FIND, C-MOVE, C-GET) on its own AE title and port, to the callers its block lists by address range or client certificate (never by AE title alone), with what the archive holds, de-identified. A C-MOVE sends only to the tenant's DICOM senders the block names. Its screen counts the callers it refused while the screen is open; each refusal is also in the audit log.",
 			},

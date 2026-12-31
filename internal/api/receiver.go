@@ -215,7 +215,11 @@ func (s receiverService) serveCreateReceiver(ctx context.Context, req *v1.Create
 		if err = checked(err); err != nil {
 			return nil, c.failIn(d, st, fieldOf("receiver", err))
 		}
-		checks := c.receiverChecks(req.GetTenant(), in, !chosen, phrasePortChosen)
+		probe, why, err := portProbe(ctx, p, in, !chosen, phrasePortChosen)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		checks := c.receiverChecks(req.GetTenant(), in, probe, why)
 		c.recordValidated(d, st, validatedFacts(details, checks.GetPassed()))
 		return &v1.CreateReceiverResponse{Receiver: candidateReceiver(d, in), Checks: checks}, nil
 	}
@@ -521,7 +525,11 @@ func (s receiverService) UpdateReceiver(ctx context.Context, req *v1.UpdateRecei
 		// the values and not the mask, is bound for the check. A new bind
 		// address on the same port would find the receiver's own listener.
 		moves := result.Type == tenant.ReceiverDIMSE && result.DIMSE.Port != stored.DIMSE.Port
-		checks := c.receiverChecks(req.GetTenant(), result, moves, phrasePortKept)
+		probe, why, err := portProbe(ctx, p, result, moves, phrasePortKept)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		checks := c.receiverChecks(req.GetTenant(), result, probe, why)
 		c.recordValidated(d, st, validatedFacts(maskDetails(req.GetUpdateMask().GetPaths()), checks.GetPassed()))
 		return &v1.UpdateReceiverResponse{Receiver: candidateReceiver(d, result), Checks: checks}, nil
 	}

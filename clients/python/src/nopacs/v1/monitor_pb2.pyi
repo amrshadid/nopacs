@@ -669,20 +669,22 @@ class GetStatusResponse(_message.Message):
     def __init__(self, tenants: _Optional[_Iterable[_Union[TenantStatus, _Mapping]]] = ..., next_page_token: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., expiring_keys: _Optional[_Iterable[_Union[_access_pb2.Key, _Mapping]]] = ..., installation_audit_seal: _Optional[_Union[_audit_seal_pb2.AuditSealStatus, _Mapping]] = ...) -> None: ...
 
 class AssociationFailed(_message.Message):
-    __slots__ = ("receiver", "caller", "failure", "count", "hosts", "sop_classes")
+    __slots__ = ("receiver", "caller", "failure", "count", "hosts", "sop_classes", "port")
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     CALLER_FIELD_NUMBER: _ClassVar[int]
     FAILURE_FIELD_NUMBER: _ClassVar[int]
     COUNT_FIELD_NUMBER: _ClassVar[int]
     HOSTS_FIELD_NUMBER: _ClassVar[int]
     SOP_CLASSES_FIELD_NUMBER: _ClassVar[int]
+    PORT_FIELD_NUMBER: _ClassVar[int]
     receiver: str
     caller: _quarantine_pb2.Caller
     failure: AssociationFailure
     count: int
     hosts: int
     sop_classes: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, receiver: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., failure: _Optional[_Union[AssociationFailure, str]] = ..., count: _Optional[int] = ..., hosts: _Optional[int] = ..., sop_classes: _Optional[_Iterable[str]] = ...) -> None: ...
+    port: int
+    def __init__(self, receiver: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., failure: _Optional[_Union[AssociationFailure, str]] = ..., count: _Optional[int] = ..., hosts: _Optional[int] = ..., sop_classes: _Optional[_Iterable[str]] = ..., port: _Optional[int] = ...) -> None: ...
 
 class ReceptionStepReached(_message.Message):
     __slots__ = ("reception", "receiver", "arrival", "step", "previous_step", "counts", "patient_label", "study_label", "retry_of", "patient_id", "study_id", "series_defaced")

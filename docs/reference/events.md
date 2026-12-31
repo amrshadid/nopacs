@@ -100,16 +100,17 @@ fields as the contract does; the JSON encoding of a webhook body writes them in 
 
 ### AssociationFailed
 
-Carried by `ASSOCIATION_FAILED`. AssociationFailed is a receiver turning callers away. Failures are grouped by receiver, failure and the caller's host address (without its port): the first failure of a group makes an event at once, and further ones in the minute after it are counted and make one event at the end of that minute. When more than 64 distinct hosts fail at one receiver within a minute, the failures of the hosts beyond those 64 are folded into one event at the end of the minute, with caller empty. So a caller trying again and again, or many callers at once, cannot flood the feed.
+Carried by `ASSOCIATION_FAILED`. AssociationFailed is a receiver turning callers away. Failures are grouped by receiver (or port, when set), failure and the caller's host address (without its port): the first failure of a group makes an event at once, and further ones in the minute after it are counted and make one event at the end of that minute. When more than 64 distinct hosts fail at one receiver within a minute, the failures of the hosts beyond those 64 are folded into one event at the end of the minute, with caller empty. So a caller trying again and again, or many callers at once, cannot flood the feed.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `receiver` | `string` | The receiver's name. |
+| `receiver` | `string` | The receiver's name. Empty when port is set. |
 | `caller` | `Caller` | Who called, as far as it is known: the host's address without its port, and the AE titles when they were read. Absent for the event that folds the failures of many hosts together. |
 | `failure` | `AssociationFailure` | Why the caller was turned away. |
 | `count` | `int64` | How many failures the event stands for: 1 for the first of a group, more for an event at the end of a minute. |
 | `hosts` | `int64` | How many distinct hosts the event stands for: 1, or more for the event that folds many hosts together. |
 | `sop_classes` | `repeated string` | The SOP classes the caller proposed, when none of its presentation contexts was acceptable: the first 16 that are written as UIDs. Empty for any other failure. |
+| `port` | `int32` | The port, when the caller was turned away at a port several receivers share and at none of them: it called an AE title none of them has, or its TLS handshake failed. 0 for a caller turned away at a receiver. |
 
 ### ReceptionStepReached
 

@@ -53,7 +53,11 @@ func EventSummaryIn(e *v1.Event, loc *time.Location) string {
 	switch p := e.GetPayload().(type) {
 	case *v1.Event_AssociationFailed:
 		f := p.AssociationFailed
-		line := fmt.Sprintf("receiver %s refused %d association(s): %s", f.GetReceiver(), f.GetCount(), spacedWord(f.GetFailure().String(), "ASSOCIATION_FAILURE_"))
+		where := "receiver " + f.GetReceiver()
+		if f.GetPort() != 0 {
+			where = fmt.Sprintf("port %d, for none of the receivers that share it,", f.GetPort())
+		}
+		line := fmt.Sprintf("%s refused %d association(s): %s", where, f.GetCount(), spacedWord(f.GetFailure().String(), "ASSOCIATION_FAILURE_"))
 		if c := f.GetSopClasses(); len(c) > 0 {
 			line += ", it proposed " + Clean(strings.Join(c, ", "))
 		}

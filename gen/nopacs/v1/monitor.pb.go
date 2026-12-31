@@ -3133,7 +3133,7 @@ func (x *GetStatusResponse) GetInstallationAuditSeal() *AuditSealStatus {
 }
 
 // AssociationFailed is a receiver turning callers away. Failures are grouped
-// by receiver, failure and the caller's host address (without its port):
+// by receiver (or port, when set), failure and the caller's host address (without its port):
 // the first failure of a group makes an event at once, and further ones in
 // the minute after it are counted and make one event at the end of that
 // minute. When more than 64 distinct hosts fail at one receiver within a
@@ -3142,7 +3142,7 @@ func (x *GetStatusResponse) GetInstallationAuditSeal() *AuditSealStatus {
 // again and again, or many callers at once, cannot flood the feed.
 type AssociationFailed struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The receiver's name.
+	// The receiver's name. Empty when port is set.
 	Receiver string `protobuf:"bytes,1,opt,name=receiver,proto3" json:"receiver,omitempty"`
 	// Who called, as far as it is known: the host's address without its port,
 	// and the AE titles when they were read. Absent for the event that folds
@@ -3159,7 +3159,11 @@ type AssociationFailed struct {
 	// The SOP classes the caller proposed, when none of its presentation
 	// contexts was acceptable: the first 16 that are written as UIDs. Empty
 	// for any other failure.
-	SopClasses    []string `protobuf:"bytes,6,rep,name=sop_classes,json=sopClasses,proto3" json:"sop_classes,omitempty"`
+	SopClasses []string `protobuf:"bytes,6,rep,name=sop_classes,json=sopClasses,proto3" json:"sop_classes,omitempty"`
+	// The port, when the caller was turned away at a port several receivers
+	// share and at none of them: it called an AE title none of them has, or its
+	// TLS handshake failed. 0 for a caller turned away at a receiver.
+	Port          int32 `protobuf:"varint,7,opt,name=port,proto3" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3234,6 +3238,13 @@ func (x *AssociationFailed) GetSopClasses() []string {
 		return x.SopClasses
 	}
 	return nil
+}
+
+func (x *AssociationFailed) GetPort() int32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
 }
 
 // ReceptionStepReached is a reception reaching a step.
@@ -8974,7 +8985,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12.\n" +
 	"\x04time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x123\n" +
 	"\rexpiring_keys\x18\x04 \x03(\v2\x0e.nopacs.v1.KeyR\fexpiringKeys\x12R\n" +
-	"\x17installation_audit_seal\x18\x05 \x01(\v2\x1a.nopacs.v1.AuditSealStatusR\x15installationAuditSeal\"\xe0\x01\n" +
+	"\x17installation_audit_seal\x18\x05 \x01(\v2\x1a.nopacs.v1.AuditSealStatusR\x15installationAuditSeal\"\xf4\x01\n" +
 	"\x11AssociationFailed\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x12)\n" +
 	"\x06caller\x18\x02 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x127\n" +
@@ -8982,7 +8993,8 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x05count\x18\x04 \x01(\x03R\x05count\x12\x14\n" +
 	"\x05hosts\x18\x05 \x01(\x03R\x05hosts\x12\x1f\n" +
 	"\vsop_classes\x18\x06 \x03(\tR\n" +
-	"sopClasses\"\xcd\x03\n" +
+	"sopClasses\x12\x12\n" +
+	"\x04port\x18\a \x01(\x05R\x04port\"\xcd\x03\n" +
 	"\x14ReceptionStepReached\x12\x1c\n" +
 	"\treception\x18\x01 \x01(\tR\treception\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +

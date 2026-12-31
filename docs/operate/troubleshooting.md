@@ -96,11 +96,19 @@ and `nopacs receiver show <tenant> <name>`.
 - **Health is down with a port reason.** The port is used by another program, or not
   allotted: `the port 11112 is not among the ports the installation allotted to this
   tenant` is answered when the receiver is made. Set `receiver.ports` on the tenant.
+  Receivers that share the port are all down with it.
+- **A receiver is refused beside another on its port.** The answer names the other
+  receiver and what they do not agree on: the AE title must differ, and the bind
+  address and TLS files of enabled receivers must be the same
+  ([several receivers on one port](../use/receiving.md#several-receivers-on-one-port)).
 - **The sender is rejected.** A receiver admits only the callers it lists, by
   Calling AE title, by address range, or both. The tenant's events say why
   (`nopacs tenant watch <tenant> --type association-failed`): caller not allowed, called AE
   title not recognized, no acceptable presentation context, nearly full, or the
-  incoming limit. A sender told "rejected, no reason given" is listed but asked only
+  incoming limit. On a port that receivers share, an event with a port and no receiver
+  is a caller of an AE title none of them has, or a failed TLS handshake; "called AE
+  title not recognized" is also what a sender is told when it calls a receiver of the
+  port that does not list it and another one does. A sender told "rejected, no reason given" is listed but asked only
   for SOP classes the receiver does not take, or does not let that caller use.
   The server's log line `receiver: a caller was turned away` names the classes it
   proposed (`sop_classes`).

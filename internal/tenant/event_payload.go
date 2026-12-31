@@ -356,8 +356,12 @@ type GroupCaller struct {
 // receiver, failure and host as the contract's message of that name says;
 // the grouping is the server's, which appends the events.
 type AssociationFailed struct {
-	// Receiver names the receiver.
+	// Receiver names the receiver, empty when Port is set.
 	Receiver string `json:"receiver"`
+	// Port is the port of a caller turned away at a port several receivers
+	// share and at none of them (it called a title none has, or its TLS
+	// handshake failed), 0 for one turned away at a receiver.
+	Port int `json:"port,omitempty"`
 	// Caller is who called; nil for the event that folds the failures of
 	// many hosts together.
 	Caller *GroupCaller `json:"caller,omitempty"`
@@ -385,7 +389,11 @@ func (*AssociationFailed) EventType() EventType { return EventAssociationFailed 
 
 // validate implements EventPayload.
 func (p *AssociationFailed) validate() error {
-	if err := ValidateName("receiver", p.Receiver); err != nil {
+	if p.Port != 0 {
+		if p.Receiver != "" || p.Port < 1 || p.Port > 65535 || len(p.SOPClasses) > 0 {
+			return invalid("a caller turned away at a port, 1 to 65535, is of no receiver and proposed no SOP class")
+		}
+	} else if err := ValidateName("receiver", p.Receiver); err != nil {
 		return err
 	}
 	if !slices.Contains(associationFailures, p.Failure) {

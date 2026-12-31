@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
@@ -27,11 +28,33 @@ const (
 	phrasePortChosen  = "the server chose a port it could bind now"
 	phrasePortHeld    = "the port is not free on the receiver's address now"
 	phrasePortKept    = "the change does not move the port"
+	phrasePortShared  = "the port is shared with the receiver "
 	phraseNoTLSDir    = "this server cannot read its TLS directory to check the files"
 	phraseAsReceived  = "the receiver archives as received"
 	phraseNotDIMSE    = "the receiver does not listen for DICOM"
 	phraseProfileUsed = "the profile version loads and can de-identify a receiver's files"
 )
+
+// portProbe says whether the check of a receiver not saved binds the port of
+// r for a moment, and, when it does not, why: probe is false with why when
+// the caller of it knows a reason already, and a port that another receiver
+// of the tenant is enabled on is not bound, since that receiver may hold it
+// and r would share it.
+func portProbe(ctx context.Context, p tenant.Pipeline, r tenant.Receiver, probe bool, why string) (bool, string, error) {
+	if !probe || r.Type != tenant.ReceiverDIMSE {
+		return false, why, nil
+	}
+	receivers, err := allReceivers(ctx, p)
+	if err != nil {
+		return false, "", err
+	}
+	for _, o := range receivers {
+		if o.Type == tenant.ReceiverDIMSE && o.Enabled && o.Name != r.Name && o.DIMSE.Port == r.DIMSE.Port && o.DIMSE.BindAddress == r.DIMSE.BindAddress {
+			return false, phrasePortShared + o.Name, nil
+		}
+	}
+	return true, "", nil
+}
 
 // receiverChecks makes the checks of a receiver not saved that need no
 // listening (receiver.proto, CreateReceiver's validate_only): r as an add or a

@@ -136,9 +136,14 @@ func (t *tenantRun) start(run *receiverRun) {
 			Refused: func(service tenant.RefusedService, c tenant.GroupCaller) {
 				t.sup.refused.add(t.name, r.Name, service, c, t.sup.cfg.Now())
 			},
-			Report: func(f tenant.AssociationFailure, c tenant.GroupCaller) { t.turnedAway(r.Name, f, c, nil) },
+			Report: func(f tenant.AssociationFailure, c tenant.GroupCaller) {
+				t.turnedAway(place{receiver: r.Name}, f, c, nil)
+			},
+			ReportPort: func(port int, f tenant.AssociationFailure, c tenant.GroupCaller) {
+				t.turnedAway(place{port: port}, f, c, nil)
+			},
 			NoContext: func(c tenant.GroupCaller, classes []string) {
-				t.turnedAway(r.Name, tenant.FailureNoAcceptableContext, c, classes)
+				t.turnedAway(place{receiver: r.Name}, tenant.FailureNoAcceptableContext, c, classes)
 			},
 		})
 		if err == nil {

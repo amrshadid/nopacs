@@ -241,7 +241,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 649 events.
+Every line the server can write, by message, with its level and the package that writes it. 651 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -625,7 +625,9 @@ Every line the server can write, by message, with its level and the package that
 | `received files could not be held; they are kept and tried again` | warn | `internal/receive` |
 | `received files could not be recorded; they are kept and tried again` | warn | `internal/receive` |
 | `receiver: a caller was turned away` | info | `internal/receive/supervise` |
+| `receiver: a caller was turned away at a port that receivers share` | info | `internal/receive/supervise` |
 | `receiver: a store panicked; it is answered out of resources` | error | `internal/receive/dimse` |
+| `receiver: an association was aborted because the server failed while refusing it` | error | `internal/receive/dimse` |
 | `receiver: an association was aborted because the server failed while serving it` | error | `internal/receive/dimse` |
 | `receiver: could not start; it is tried again` | warn | `internal/receive/supervise` |
 | `receiver: health changed` | info | `internal/receive/supervise` |

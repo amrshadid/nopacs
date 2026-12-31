@@ -57,6 +57,12 @@ anywhere and anyone from 10.20.0.0/24, not PRISMA1 only from there; to require
 both, give --allow-aet-from PRISMA1@10.20.0.0/24. An AE title is what a caller
 says it is, so alone it identifies a caller only on a network the site trusts.
 
+Several receivers of a tenant may listen on one port, so that a site opens one
+port in its firewall: give each its own --aet. The title a sender calls names
+the receiver, whose callers, profile, naming and services alone apply. Those
+enabled on a port need the same --bind-address and TLS files; a receiver that
+differs, or has another's title, is refused.
+
 What arrives is archived to the tenant's storage named by --storage, under
 labels the naming rule makes. Without --naming-* the default rule is used, which
 carries no value the sender gave: its patient label is the keyed hash of the
@@ -160,7 +166,9 @@ with the reason, such as a port the server could not take.`,
 			if testOnly {
 				return a.receiverTestOnlyOut(res, res.GetReceiver(), res.GetChecks(), args[0])
 			}
-			if err := messageOut(a, res, func(w io.Writer) error { return a.receiverDetails(w, res.GetReceiver()) }); err != nil {
+			if err := messageOut(a, res, func(w io.Writer) error {
+				return a.receiverDetails(w, res.GetReceiver(), portSharers(ctx, c, cmd, args[0], res.GetReceiver())...)
+			}); err != nil {
 				return err
 			}
 			a.next(nextAfterReceiver(args[0], res.GetReceiver()))
@@ -384,8 +392,8 @@ func (a *app) newReceiverList() *cobra.Command {
 		Short: "List a tenant's receivers with their health",
 		Long: `List a tenant's receivers ordered by name, each with whether it accepts data
 now: up, or down with the reason (disabled, a port in use, a certificate that
-cannot be read, too little free space, and so on). A removed receiver is not
-listed.`,
+cannot be read, too little free space, and so on). Receivers of one port share
+it, told apart by their AE titles. A removed receiver is not listed.`,
 		Example: `  nopacs receiver list lab1
   nopacs receiver list lab1 --json`,
 		Args: exactArgs(1),
@@ -443,9 +451,9 @@ func (a *app) newReceiverShow() *cobra.Command {
 		Use:   "show <tenant> <name>",
 		Short: "Show one receiver with its health now",
 		Long: `Show one receiver of a tenant: its port, AE title, the callers it admits, its
-TLS files, its naming rule and limits, and whether it accepts data now. "Used
-by" names the nodes that pull studies in through it; a transfer into the
-tenant lands through a receiver of type job, which the server checks.`,
+TLS files, its naming rule and limits, and whether it accepts data now. "Shares
+port with" names the receivers on the same port. "Used by" names the nodes that
+pull studies in through it; a transfer into the tenant lands through a receiver of type job, which the server checks.`,
 		Example: `  nopacs receiver show lab1 scanner1`,
 		Args:    exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -460,7 +468,7 @@ tenant lands through a receiver of type job, which the server checks.`,
 			if err != nil {
 				return err
 			}
-			used := receiverUsedBy(ctx, c, cmd, args[0], args[1])
+			used := append(portSharers(ctx, c, cmd, args[0], res.GetReceiver()), receiverUsedBy(ctx, c, cmd, args[0], args[1])...)
 			if rc := res.GetReceiver().GetRefusedLately(); rc != nil {
 				used = append(used, output.Pair{Label: "Refused lately", Value: a.refusedText(args[0], args[1], rc)})
 			}
@@ -481,8 +489,10 @@ func (a *app) newReceiverUpdate() *cobra.Command {
 		Short:   "Change some fields of a receiver",
 		Long: `Change the fields of a receiver that the flags name, and no other. A change of
 the port, address, AE title, TLS, callers, SOP classes or transfer syntaxes
-restarts the listener after the stores in flight finish; a change of the storage,
-naming rule, quiet period, longest open time or size bound applies to what
+restarts the listener after the stores in flight finish, and no other receiver
+of its port. To change the address or TLS files of a shared port, disable its
+other receivers, change this one, then give each of the others the same as it
+is enabled again. A change of the storage, naming rule, quiet period, longest open time or size bound applies to what
 arrives from then on.
 
 Callers are replaced whole: --allow-aet, --allow-from and --allow-aet-from set
@@ -544,7 +554,9 @@ running.`,
 			if testOnly {
 				return a.receiverTestOnlyOut(res, res.GetReceiver(), res.GetChecks(), args[0])
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.receiverDetails(w, res.GetReceiver()) })
+			return messageOut(a, res, func(w io.Writer) error {
+				return a.receiverDetails(w, res.GetReceiver(), portSharers(ctx, c, cmd, args[0], res.GetReceiver())...)
+			})
 		}),
 	}
 	f.add(cmd, true)

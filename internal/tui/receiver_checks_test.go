@@ -4,6 +4,7 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"slices"
 	"strings"
 	"testing"
 
@@ -94,9 +95,11 @@ func TestAddReceiverPresetsTheOnlyProfile(t *testing.T) {
 }
 
 // TestAddReceiverOffersTheFreeAllottedPorts guards the port of a DICOM
-// receiver: the free allotted ports are listed (a port a receiver holds is
-// not), the first is picked, and when none is free the form says so before
-// anything is typed, naming the setting receiver.ports.
+// receiver: the free allotted ports are listed and the first is picked; a port
+// a receiver holds is listed after them, as one to share under another AE
+// title, and not when that receiver has TLS files, which the form does not
+// ask for; and when none is free or shared the form says so before anything is
+// typed, naming the setting receiver.ports.
 func TestAddReceiverOffersTheFreeAllottedPorts(t *testing.T) {
 	r := newRig(t, 100, 30, func(f *fakeserver.Server) {
 		addPeers(f)
@@ -106,14 +109,23 @@ func TestAddReceiverOffersTheFreeAllottedPorts(t *testing.T) {
 	r.key("1", "enter", "r", "a")
 	f := r.formOnTop()
 	port := f.fields[f.index(lblPort)]
-	if port.pick == nil || len(port.choices) == 0 || port.choices[0] != "11121" || slicesHas(port.choices, "11120") || f.valueOf(lblPort) != "11121" {
-		t.Errorf("the port field is %v picked %q, want the free allotted ports from 11121", port.choices, f.valueOf(lblPort))
+	if port.pick == nil || len(port.choices) < 3 || port.choices[0] != "11121" || f.valueOf(lblPort) != "11121" {
+		t.Fatalf("the port field is %v picked %q, want the free allotted ports from 11121", port.choices, f.valueOf(lblPort))
+	}
+	if at := slices.Index(port.choices, "11120"); at < 0 || at < slices.Index(port.choices, "11122") {
+		t.Errorf("the port to share is not offered after the free ones: %v", port.choices)
+	}
+	for _, i := range port.items() {
+		if i.word == "11120" && i.desc != "shared with held (AE title HELD, disabled): the AE title must differ" {
+			t.Errorf("the port to share is described %q", i.desc)
+		}
 	}
 
 	none := newRig(t, 100, 30, func(f *fakeserver.Server) {
 		addPeers(f)
 		f.CreateReceiver("lab1", &v1.Receiver{Name: "held", Storage: "main",
-			Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 11300, AeTitle: "HELD"}}})
+			Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 11300, AeTitle: "HELD",
+				Tls: &v1.ReceiverTls{CertificateFile: "rx.pem", PrivateKeyFile: "rx.key"}}}})
 	})
 	if _, err := none.m.c.client.Settings.SetSetting(t.Context(), &v1.SetSettingRequest{Setting: &v1.Setting{Name: "receiver.ports",
 		Scope: tenantScope("lab1"), Value: "11300"}}); err != nil {
@@ -128,16 +140,6 @@ func TestAddReceiverOffersTheFreeAllottedPorts(t *testing.T) {
 	if n := none.calls("CreateReceiver"); n != 0 {
 		t.Errorf("%d CreateReceiver calls with no port free", n)
 	}
-}
-
-// slicesHas says whether words holds word.
-func slicesHas(words []string, word string) bool {
-	for _, w := range words {
-		if w == word {
-			return true
-		}
-	}
-	return false
 }
 
 // TestAddReceiverFormAsksBeforeDroppingWhatWasTyped guards esc on a form that

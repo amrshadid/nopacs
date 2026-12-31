@@ -154,7 +154,7 @@ var maskedNumbers = map[string]string{
 	"QuarantinedFile.size_bytes": notArchived, "ReceptionStepCount.receptions": notArchived, "TenantCounts.incoming_bytes": notArchived,
 	"TenantCounts.quarantined_bytes": notArchived, "TenantCounts.quarantined_files": notArchived,
 	// notCount.
-	"Correction.new_revision": notCount, "Correction.old_revision": notCount, "Defacing.head_overlap": notCount,
+	"AssociationFailed.port": notCount, "Correction.new_revision": notCount, "Correction.old_revision": notCount, "Defacing.head_overlap": notCount,
 	"Defacing.mask_in_view": notCount, "Defacing.voxels_changed": notCount, "DeidJob.profile_version": notCount,
 	"DiffProfileVersionsResponse.date_shift_days_from": notCount, "DiffProfileVersionsResponse.date_shift_days_to": notCount,
 	"DiffProfileVersionsResponse.effects_omitted": notCount, "DiffProfileVersionsResponse.pixel_rules_changed": notCount,

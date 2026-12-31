@@ -380,7 +380,7 @@ erDiagram
     receptions ||..o{ route_matches : "reception_id"
 ```
 
-A receiver is of type `dimse` on a port of its own, or of type `stow`, `import` or `job` on
+A receiver is of type `dimse` on a port, which receivers of other AE titles may share, or of type `stow`, `import` or `job` on
 no port; a check holds that. `replica_of` makes a storage a replica of another
 ([replicas and repair](#replicas-and-repair)). `route_rule_sets` holds each version of a
 receiver's routing rules, and two triggers (SQLite) or one trigger (Postgres) refuse any

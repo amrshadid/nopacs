@@ -853,8 +853,9 @@ Help: `?` on any screen opens a page about it, with its keys and the commands th
   digits and hyphens, starting with a letter), the AE title and the other fields
   are checked here first, and the cursor moves to the first wrong field with what is
   allowed. A DICOM receiver's port is picked from the ports the installation
-  allotted to the tenant that no receiver holds (the first 50 are listed; another
-  allotted port can be typed); with none free the form says so and names the setting,
+  allotted to the tenant: those no receiver holds (the first 50 are listed), then
+  those it can share with the receivers named beside them; another allotted port can
+  be typed; with none left the form says so and names the setting,
   `receiver.ports`, an administrator changes. The command line shown is quoted
   for the shell. Esc asks before it drops typed values.
 - **Receivers, senders, nodes and storages** are added as trials: a receiver,
