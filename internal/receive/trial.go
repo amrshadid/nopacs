@@ -84,6 +84,9 @@ type TrialOptions struct {
 	// naming rule and the label check run as at reception, and the check
 	// after reads within its bound. Nil tries de-identification alone.
 	Receiver *tenant.Receiver
+	// Prepared, when not nil beside a Receiver, has the trial hold a file as
+	// the reception would for a prepared study's sake.
+	Prepared *TrialPrepared
 	// Check makes the check after for a file bound, as Config.Check does.
 	// Its checker takes nothing from Memory: the trial takes what the
 	// check holds with its own copies, at once, so a trial never holds
@@ -135,11 +138,25 @@ func TryFile(ctx context.Context, en *engine.Engine, file []byte, rec engine.Rec
 		if reason, details := classHold(*rcv, h); reason != "" {
 			return held(reason, details)
 		}
-		if path, err = trialLabels(*rcv, h, o.Keys); err != nil {
+		prep, err := o.Prepared.of(ctx, *rcv, h)
+		if err != nil {
+			return t, fault.New(fault.KindOf(err), "the prepared studies cannot be read now")
+		}
+		if prep.hold != nil {
+			return held(prep.hold.Reason, prep.hold.Details())
+		}
+		if path, err = trialLabels(*rcv, h, o.Keys, prep.under); err != nil {
 			return t, err
 		}
 		if path.fault != nil {
 			return held(tenant.QuarantineBadLabel, path.fault.details())
+		}
+		beside, err := o.Prepared.beside(ctx, prep, path.path)
+		if err != nil {
+			return t, fault.New(fault.KindOf(err), "the prepared studies cannot be read now")
+		}
+		if beside != nil {
+			return held(beside.Reason, beside.Details())
 		}
 		// The labels the receiver's rule makes, which a template's label
 		// placeholders write in place of any the caller gave; a trial
@@ -271,8 +288,9 @@ type labelsFor struct {
 }
 
 // trialLabels runs the receiver's naming rule over the header, its hashed
-// placeholders under the trial's own hash key.
-func trialLabels(rcv tenant.Receiver, h *header.Header, keys engine.Keys) (labelsFor, error) {
+// placeholders under the trial's own hash key; a label under holds is a
+// prepared study's, not the rule's to make.
+func trialLabels(rcv tenant.Receiver, h *header.Header, keys engine.Keys, under label.Path) (labelsFor, error) {
 	rule, err := ruleOf(rcv)
 	if err != nil {
 		return labelsFor{}, fault.New(fault.Internal, "the receiver's naming rule does not parse")
@@ -282,7 +300,7 @@ func trialLabels(rcv tenant.Receiver, h *header.Header, keys engine.Keys) (label
 		return labelsFor{}, fault.New(fault.Internal, "a trial's hash key is not a key")
 	}
 	// A trial writes nothing, so its counters reserve no number.
-	path, err := rule.LabelsCounted(h, nil, hasher, naming.FixedCounters{})
+	path, err := rule.LabelsUnder(under, h, nil, hasher, naming.FixedCounters{})
 	if err == nil {
 		return labelsFor{path: path}, nil
 	}

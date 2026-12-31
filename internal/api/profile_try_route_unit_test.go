@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/amrshadid/nopacs/internal/deid/engine"
+	"github.com/amrshadid/nopacs/internal/receive"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -103,6 +104,25 @@ func TestATrialAtAnAsReceivedReceiverUsesNoRouteProfile(t *testing.T) {
 		if got.profile != nil || got.en != asked || got.routeName != "lab-a" {
 			t.Errorf("%s at a receiver that archives as received: profile %v, the engine asked for %v, route %q",
 				what, got.profile, got.en == asked, got.routeName)
+		}
+	}
+}
+
+// TestATrialsLabelsAreJudgedBeforeItsRoute guards the order of a trial's holds
+// for a file no route takes: one held for its labels, or for the prepared
+// study that keeps them, stays held for that, as at reception; one held by
+// de-identification is unrouted, since it would never have been de-identified.
+func TestATrialsLabelsAreJudgedBeforeItsRoute(t *testing.T) {
+	t.Parallel()
+	for reason, want := range map[tenant.QuarantineReason]tenant.QuarantineReason{
+		tenant.QuarantineBadLabel:      tenant.QuarantineBadLabel,
+		tenant.QuarantineLabelConflict: tenant.QuarantineLabelConflict,
+		tenant.QuarantineDeidFailed:    tenant.QuarantineUnrouted,
+	} {
+		tr := receive.Trial{Hold: &receive.TrialHold{Reason: reason}}
+		trialFile{unrouted: map[string]string{"cause": "no_match"}}.hold(&tr)
+		if tr.Hold.Reason != want {
+			t.Errorf("a file held as %s that no route takes is held as %s, want %s", reason, tr.Hold.Reason, want)
 		}
 	}
 }

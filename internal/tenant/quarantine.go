@@ -73,7 +73,9 @@ const (
 	// delete named, or its patient label is one a patient's delete named
 	// (Corrections.DeletedMatches). It is held, not archived, so a consent
 	// withdrawn is not undone by the next send; "correction" names the
-	// delete it matched.
+	// delete it matched. Its bytes are not kept, but for a file that only the
+	// patient label its study was prepared with matches: a label given does
+	// not prove whose file it is.
 	QuarantineWasDeleted QuarantineReason = "was_deleted"
 	// QuarantineWasRejected is a file of data a rejection note hid
 	// (Rejections), sent again: matched as was_deleted is, by a delete a

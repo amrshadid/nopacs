@@ -125,10 +125,12 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 	// only after the labels, so a file of data a delete removed is still
 	// held as was_deleted first.
 	var way routed
+	var sibling tenant.Reception
 	if s := catalog.Study; s != nil {
 		way = routed{choice: s.Route.Archived(), storage: s.Storage}
 	} else {
-		sibling, found, err := p.routedInFlight(ctx, r, arrivals)
+		var found bool
+		sibling, found, err = p.routedInFlight(ctx, r, arrivals)
 		switch {
 		case err != nil:
 			return err
@@ -149,7 +151,7 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 	var prep preparation
 	if s := catalog.Study; s != nil {
 		patient, study, storage = s.PatientLabel, s.StudyLabel, s.Storage
-	} else if prep, err = p.preparationOf(ctx, r, rcv, groups); err != nil {
+	} else if prep, err = p.preparationOf(ctx, r, rcv, groups, sibling); err != nil {
 		return err
 	} else if prep.hold == nil {
 		// The patient and study labels come from the first series whose

@@ -185,7 +185,9 @@ type RouteServiceClient interface {
 	// de-identified, so a comparison on an attribute its profile removes or
 	// replaces is unknown, and so is a rule it decides. The values the
 	// comparison saw are left out unless show_values is set, which the audit
-	// entry records.
+	// entry records. It answers for the rules alone: a file they route may still
+	// be held for its labels, a prepared study's among them, or by its
+	// de-identification.
 	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log, with the receiver as its object,
@@ -322,7 +324,9 @@ type RouteServiceHandler interface {
 	// de-identified, so a comparison on an attribute its profile removes or
 	// replaces is unknown, and so is a rule it decides. The values the
 	// comparison saw are left out unless show_values is set, which the audit
-	// entry records.
+	// entry records. It answers for the rules alone: a file they route may still
+	// be held for its labels, a prepared study's among them, or by its
+	// de-identification.
 	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log, with the receiver as its object,

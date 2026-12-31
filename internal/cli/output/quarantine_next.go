@@ -88,11 +88,25 @@ func (n nextSteps) words() (string, bool) {
 		return n.onlyReject("A UID the archive needs (" + orWord(n.detail("attribute"), "one of its UIDs") + ", " + orWord(n.detail("fault"), "faulty") +
 			") is not valid, and a release reads the same bytes again. The sender has to send a corrected file."), false
 	case v1.QuarantineReason_QUARANTINE_REASON_BAD_LABEL:
+		switch n.detail("fault") {
+		case "given_labels_not_accepted":
+			return "The file is of a study prepared with labels a caller gave, and the receiver " + n.receiver + " does not accept given labels (its accept_given_labels is off). Turn that on for the receiver if it should file prepared studies, or remove the prepared study, whose files the naming rule then names. " + n.afterMend(), true
+		case "given_labels_at_deidentifying_receiver":
+			return "The file is of a study prepared with labels a caller gave, and it is de-identified: such a label may name the patient, so files that are de-identified never take one. Remove the prepared study, whose files the naming rule then names, or have the study sent to a receiver that archives as received. " + n.afterMend(), true
+		}
 		return "The receiver's naming rule could not make a " + orWord(n.detail("label"), "patient, study or series") + " label from this file (" + orWord(n.detail("fault"), "no label") +
 			"). Change the rule with `nopacs receiver update " + n.tenant + " " + n.receiver + " --naming-patient ...` (or --naming-study, --naming-series, --naming-extract; try it first with `nopacs receiver naming test`), or have the sender fix the file. " + n.afterMend(), true
 	case v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT:
 		if c := n.detail("correction"); c != "" {
 			return "A correction that has not ended holds the label or UID this file needs. Wait for it to end (`nopacs correction show " + n.tenant + " " + c + "`). " + n.afterMend(), true
+		}
+		switch n.detail("fault") {
+		case "patient_relabeled":
+			return "The patient of the prepared study this file is of was given another label, or merged into another patient, while the file was being archived. Release it (" + n.release() + "): it is then archived under the patient's label of now. If the file should not be archived, reject it (" + n.reject() + ").", true
+		case "two_prepared_studies":
+			return "Two prepared studies match this file's Study Instance UID, one as received and one as a de-identifying receiver archives it, so neither is chosen. Remove the one that is wrong. " + n.afterMend(), true
+		case "held_by_prepared_study":
+			return "The study label the naming rule made for this file is kept for another study, prepared and still waiting for its files. Remove that prepared study, wait until it expires, or change the receiver's naming rule so the labels differ. " + n.afterMend(), true
 		}
 		return "The label made for this file (" + orWord(n.detail("fault"), "a conflict") + ") is held by another " + orWord(n.detail("label"), "patient, study or series") +
 			". Relabel the one that holds it with `nopacs correction relabel " + n.tenant + " <patient>[/<study>[/<series>]] --label LABEL --reason TEXT`, or change the receiver's naming rule so the labels differ. " + n.afterMend(), true
@@ -126,6 +140,10 @@ func (n nextSteps) words() (string, bool) {
 	case v1.QuarantineReason_QUARANTINE_REASON_BURNED_IN_RISK:
 		return n.burnedIn(), true
 	case v1.QuarantineReason_QUARANTINE_REASON_WAS_DELETED:
+		if n.f.GetContentKept() {
+			return "The patient label its study was prepared with is one a person deleted (correction " + orWord(n.detail("correction"), "of the record") + "). A label alone does not prove the file is of that patient, so its bytes were kept. If the label may be used again, an admin allows it with `nopacs correction allow " +
+				n.tenant + " " + orWord(n.detail("correction"), "<correction>") + ` --patient LABEL --reason "why"` + "` (after the delete is purged). " + n.afterMend(), true
+		}
 		return "It matches data a person deleted (correction " + orWord(n.detail("correction"), "of the record") + "), so it was held and its bytes were not kept; it cannot be released. If the deleted value may arrive again, an admin allows it with `nopacs correction allow " +
 			n.tenant + " " + orWord(n.detail("correction"), "<correction>") + ` (--patient LABEL | --study UID | --series UID | --instance UID) --reason "why"` +
 			"` (after the delete is purged) and the sender sends the file again. Close this record with `" + n.reject() + "`.", false

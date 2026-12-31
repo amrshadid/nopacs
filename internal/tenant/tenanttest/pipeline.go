@@ -143,6 +143,8 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"PreparedPatientsCase", testPreparedPatientsCase},
 		{"PreparedArriving", testPreparedArriving},
 		{"PreparedClock", testPreparedClock},
+		{"PreparedRemovalWhileArriving", testPreparedRemovalWhileArriving},
+		{"PreparedEndedThenFilled", testPreparedEndedThenFilled},
 		{"CatalogLists", testCatalogLists},
 		{"CatalogListTopics", testCatalogListTopics},
 		{"CatalogRefusals", testCatalogRefusals},

@@ -463,9 +463,12 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 	// line written for it.
 	instanceRows := make([]search.InstanceRow, len(puts))
 	drop := func(u string) bool { return !inManifest[u] || ours[u] }
-	ids, err := p.idsFor(ctx, cat, r.Prepared)
+	ids, moved, err := p.idsFor(ctx, cat, r.Prepared)
 	if err != nil {
 		return res, err
+	}
+	if moved != nil {
+		return res, p.holdWritten(ctx, w, r, puts, moved.Reason, moved.Details())
 	}
 	var sidecarSum tenant.SHA256
 	vouch := p.metadataVouch(ctx, store, manifestKey, cat, &sidecarSum)
@@ -498,7 +501,7 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 		return res, err
 	}
 
-	moved, sealed, deviceKept := 0, false, false
+	retries, sealed, deviceKept := 0, false, false
 	for start := 0; start < len(puts); start += tenant.MaxSeriesCommit {
 		part := puts[start:min(start+tenant.MaxSeriesCommit, len(puts))]
 		c := tenant.SeriesCommit{
@@ -521,13 +524,13 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 		}
 		p.at("archive.before-commit")
 		_, err := p.store.CommitSeries(ctx, c)
-		if errors.Is(err, tenant.ErrCatalogIDsMoved) && start == 0 && moved < maxIDRetries {
+		if errors.Is(err, tenant.ErrCatalogIDsMoved) && start == 0 && retries < maxIDRetries {
 			// Another reception of this process or another made the series'
 			// patient or study after the catalog was read, with ids of its
 			// own. The catalog is read again under the same lock, and the
 			// metadata written again with the ids it holds, before the commit
 			// is tried again: no metadata file names an id the catalog lacks.
-			moved++
+			retries++
 			if cat, err = p.catalogAt(ctx, path, g.uid, study); err != nil {
 				return res, err
 			}
@@ -535,8 +538,11 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 				return res, p.holdWritten(ctx, w, r, puts, tenant.QuarantineLabelConflict, details)
 			}
 			cat.defacing = keptDefacing
-			if ids, err = p.idsFor(ctx, cat, r.Prepared); err != nil {
+			if ids, moved, err = p.idsFor(ctx, cat, r.Prepared); err != nil {
 				return res, err
+			}
+			if moved != nil {
+				return res, p.holdWritten(ctx, w, r, puts, moved.Reason, moved.Details())
 			}
 			if sidecarSum, err = p.putSidecar(ctx, store, metadataKey, cat, g.uid, r, at, puts, drop, ids, &values, &searched, instanceRows, vouch); err != nil {
 				return res, err

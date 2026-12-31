@@ -192,7 +192,9 @@ later purges do; `nopacs storage show` says which applies.
 - **What names the deleted data**: the patient's label, each study's, series'
   and instance's UID. A file that matches one later is quarantined as
   `was_deleted`, with none of its bytes kept, rather than archived: a withdrawal
-  holds against the next re-send.
+  holds against the next re-send. A file that matches only by the patient label
+  its study was prepared with keeps its bytes: a label somebody typed does not
+  prove whose file it is.
 - **The correction and its records**, for as long as the tenant is, so a
   restore from an older backup applies the delete again.
 
@@ -249,7 +251,10 @@ lifted wider than meant. A person does it: a masked key is refused, whatever
 its role. A file matches a delete while any value it holds
 matches the file, so a whole patient arrives again once each of its values is
 allowed. Files quarantined as `was_deleted` before kept no bytes: the sender
-sends them again.
+sends them again. The few that say their content was kept, those of a study
+prepared under the deleted patient's label, are released instead. Until its
+label is allowed no patient or study can be prepared under it, nor a study with
+a deleted study's Study Instance UID.
 
 ## Rejection notes from a sender
 

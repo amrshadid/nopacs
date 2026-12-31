@@ -381,13 +381,16 @@ func (c *core) tryProfile(ctx context.Context, req *v1.TryProfileRequest, pipe t
 	newCheck := func(maxFileBytes int64) receive.Checker { return check.New(check.Options{MaxFileBytes: maxFileBytes}) }
 	routes := &trialRouting{p: p, catalog: pipe, target: target, en: en, keys: keys, unassigned: &unassigned, limit: limit,
 		templates: templates, routed: map[tenant.ProfileRef]routedEngine{}}
+	prepared := &receive.TrialPrepared{Store: pipe, Now: c.now(),
+		UIDKey: func(ctx context.Context) ([]byte, error) { return c.reg.UIDKey(ctx, req.GetTenant()) }}
 	try := func(in trialInput) error {
 		unassigned = 0
 		use, err := routes.of(ctx, in)
 		if err != nil {
 			return err
 		}
-		t, err := receive.TryFile(ctx, use.en, in.file, in.received, receive.TrialOptions{Keys: use.keys, HeaderLimit: limit, PixelLimit: pixelLimit, Receiver: in.receiver, Check: newCheck, Memory: c.deidMemory})
+		t, err := receive.TryFile(ctx, use.en, in.file, in.received, receive.TrialOptions{Keys: use.keys, HeaderLimit: limit, PixelLimit: pixelLimit, Receiver: in.receiver, Prepared: prepared,
+			Check: newCheck, Memory: c.deidMemory})
 		if err != nil {
 			return err
 		}

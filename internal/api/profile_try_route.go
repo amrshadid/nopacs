@@ -146,7 +146,7 @@ func (f trialFile) hold(t *receive.Trial) {
 // beforeRouting are the reasons a file is held for before its study is
 // routed at reception: when it lands, and when its labels are made.
 var beforeRouting = []tenant.QuarantineReason{tenant.QuarantineNotDICOM, tenant.QuarantineHeaderTooLarge,
-	tenant.QuarantineBadUID, tenant.QuarantineSOPClassNotAccepted, tenant.QuarantineBadLabel}
+	tenant.QuarantineBadUID, tenant.QuarantineSOPClassNotAccepted, tenant.QuarantineBadLabel, tenant.QuarantineLabelConflict}
 
 // mark writes on r the route chosen and the version the file was tried
 // with when it is not the one asked for.

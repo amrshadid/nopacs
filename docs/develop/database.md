@@ -2184,7 +2184,9 @@ A record waits until `expires`. From then on it is matched to no file, and withi
 removed with an audit entry, unless its files are being archived by a reception that has not ended.
 Retention's clock decides the expiry: while it is paused, or reads further ahead than
 `retention.max-clock-step`, no record ends. A waiting study follows its patient through a relabel,
-and through a merge once it is purged. A record whose study or labels were archived with another id
+and through a merge once it is purged; files that come while the merge, or a delete of the patient,
+can still be undone are held for that correction. A record is not removed by hand while a reception
+that has not ended has its id. A record whose study or labels were archived with another id
 becomes `expired`, with its `cause`, and is removed at its expiry. The records are in the tenant database,
 so in its backups. A rebuild leaves them as they are; a restore of a backup older than the files
 finds a record still waiting beside the catalog's row of its id, and the server sets it to

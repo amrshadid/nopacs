@@ -304,7 +304,12 @@ enum QuarantineReason {
   // when the fault is in the label as a whole; and "fault": "missing",
   // "empty", "too_long", "bad_character", "bad_uid", "no_match",
   // "bad_label" or "not_a_date" (a date filter given a value that does not
-  // begin with a date's digits).
+  // begin with a date's digits). A file of a study prepared before it arrived
+  // is held here too, its "label" "study" and no "attribute", when it cannot
+  // take the labels the study was prepared with: "given_labels_not_accepted"
+  // (its receiver does not accept given labels; the naming rule's would file
+  // it where nobody looks for it), or "given_labels_at_deidentifying_receiver"
+  // (it is de-identified, and a label a person gave may name the patient).
   QUARANTINE_REASON_BAD_LABEL = 5;
 
   // The label made for a new patient, study or series is held by another
@@ -315,9 +320,15 @@ enum QuarantineReason {
   // study gave two patient labels), or "case_collision" (a label that
   // differs from one held at the same level only in the case of its
   // letters, which a file system that ignores case would make one
-  // directory), or "held_by_correction" (a label or UID a correction not
-  // yet ended holds; the details then also carry "correction", its id, and
-  // "label" may be "instance").
+  // directory), "held_by_correction" (a label or UID a correction not
+  // yet ended holds, or the patient of a study prepared before it arrived; the
+  // details then also carry "correction", its id, and "label" may be
+  // "instance"), "two_prepared_studies" (the study's UID matches two prepared
+  // studies, one as received and one as remapped), "held_by_prepared_study" (a
+  // study label the naming rule made is kept for another study, prepared and
+  // waiting for its files), or "patient_relabeled" (the patient of the prepared
+  // study was given another label, or merged into another patient, while the
+  // file was being archived; a release archives it under the label of then).
   QUARANTINE_REASON_LABEL_CONFLICT = 6;
 
   // The tenant holds a different file under the same SOP Instance UID: the
@@ -481,8 +492,12 @@ enum QuarantineReason {
   // archived, so that a consent withdrawn
   // is not undone by the next time a scanner or a peer sends the study
   // again. The C-STORE was answered success, so the sender does not send it
-  // again and again. It is released only once an admin allows the deleted
-  // target to arrive again. Details: "correction", the id of the deletion
+  // again and again. None of its bytes are kept, and the sender sends it again
+  // once an admin allows the deleted target to arrive. The one exception is a
+  // file of a study prepared under the label of a deleted patient when nothing
+  // else of the file matches: a label a caller gave does not prove whose file
+  // it is, so its bytes are kept (content_kept), and it can be released once
+  // the label is allowed. Details: "correction", the id of the deletion
   // it matched.
   QUARANTINE_REASON_WAS_DELETED = 19;
 

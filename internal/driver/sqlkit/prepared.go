@@ -43,6 +43,9 @@ func (k Sending) CreatePreparedPatient(ctx context.Context, p tenant.NewPrepared
 		if facts.Hold, err = correctionHold(ctx, tx, label.Path{Patient: p.Label}, "", "", nil); err != nil {
 			return err
 		}
+		if err = k.deletedPatientFacts(ctx, tx, &facts, p.Label); err != nil {
+			return err
+		}
 		if _, err = archivedPatientFacts(ctx, tx, &facts, p.Label); err != nil {
 			return err
 		}
@@ -154,6 +157,26 @@ func archivedPatientFacts(ctx context.Context, tx SendingTx, f *tenant.PreparedF
 	return ref, err
 }
 
+// deletedTargetSQL is the start of the reads of deleted_targets: the smallest
+// id of the deletes that name a value, but a rejection's purged by itself,
+// which names its data no more, as Corrections.DeletedMatches has it.
+const deletedTargetSQL = `SELECT d.correction_id FROM deleted_targets AS d JOIN corrections AS c ON c.id = d.correction_id
+	WHERE NOT (c.rejection_id <> '' AND c.manual_purge = ? AND c.state = 'purged') AND `
+
+// deletedPatientFacts reads into f the delete that names the patient's label,
+// whatever the case of its letters.
+func (k Sending) deletedPatientFacts(ctx context.Context, tx SendingTx, f *tenant.PreparedFacts, patientLabel string) error {
+	if f.Deleted.Correction != "" {
+		return nil
+	}
+	found, err := tx.QueryRow(ctx, deletedTargetSQL+`d.kind = 'patient' AND lower(d.value) = ? ORDER BY d.correction_id LIMIT 1`,
+		[]any{k.D.Bool(false), label.Fold(patientLabel)}, &f.Deleted.Correction)
+	if found {
+		f.Deleted.Level = "patient"
+	}
+	return err
+}
+
 // preparedStudyFacts reads what a new prepared study could clash with, and
 // the id of the patient it joins, the archived one's before a prepared one's,
 // empty when the tenant has none.
@@ -179,6 +202,9 @@ func (k Sending) preparedStudyFacts(ctx context.Context, tx SendingTx, s tenant.
 	if err := k.preparedUIDFacts(ctx, tx, &f, s.UID, label.Path{Patient: s.PatientLabel, Study: s.Label}, ""); err != nil {
 		return "", f, err
 	}
+	if err := k.deletedPatientFacts(ctx, tx, &f, s.PatientLabel); err != nil {
+		return "", f, err
+	}
 	archived, err := archivedPatientFacts(ctx, tx, &f, s.PatientLabel)
 	if err != nil {
 		return "", f, err
@@ -200,7 +226,7 @@ const ArrivingLabelsSQL = `SELECT 1 FROM receptions WHERE lower(patient_label) =
 
 // preparedUIDFacts reads into f what has the UID, but the prepared study
 // except: a waiting record by its digests, then a reception not ended, a
-// correction and the catalog by the two UIDs it could be archived under, which
+// correction, a delete and the catalog by the two UIDs it could be archived under, which
 // are parameters of these reads and are written nowhere. A given UID is
 // looked for as remapped at every receiver and as received at every receiver,
 // since which one its files come to is not known yet.
@@ -230,16 +256,25 @@ func (k Sending) preparedUIDFacts(ctx context.Context, tx SendingTx, f *tenant.P
 			}
 		}
 	}
+	found, err := tx.QueryRow(ctx, deletedTargetSQL+`d.kind = 'study' AND d.value IN (?, ?) ORDER BY d.correction_id LIMIT 1`,
+		[]any{k.D.Bool(false), remapped, asReceived}, &f.Deleted.Correction)
+	if err != nil {
+		return err
+	}
+	if found {
+		f.Deleted.Level = "study"
+	}
 	f.UIDArchived, err = exists(ctx, tx, `SELECT 1 FROM studies WHERE study_uid IN (?, ?) LIMIT 1`, remapped, asReceived)
 	return err
 }
 
-// preparedIDFree refuses an id the tenant holds already, prepared or in the
-// catalog: a stable id names one row for good. An empty id is not looked for.
+// preparedIDFree refuses an id the tenant holds already, prepared, in the
+// catalog, or hidden by a delete that can be undone: a stable id names one row for good. An empty id is not looked for.
 func preparedIDFree(ctx context.Context, tx SendingTx, ids ...string) error {
 	for _, id := range ids {
 		for _, q := range []string{`SELECT 1 FROM prepared_patients WHERE id = ?`, `SELECT 1 FROM prepared_studies WHERE id = ?`,
-			`SELECT 1 FROM patients WHERE ref = ?`, `SELECT 1 FROM studies WHERE ref = ?`} {
+			`SELECT 1 FROM patients WHERE ref = ?`, `SELECT 1 FROM studies WHERE ref = ?`,
+			`SELECT 1 FROM hidden_patients WHERE ref = ? LIMIT 1`, `SELECT 1 FROM hidden_studies WHERE ref = ? LIMIT 1`} {
 			if id == "" {
 				continue
 			}
@@ -334,6 +369,13 @@ func (k Sending) RemovePreparedPatient(ctx context.Context, id string, audit mas
 		if used {
 			return tenant.PreparedPatientInUse()
 		}
+		arriving, err := exists(ctx, tx, `SELECT 1 FROM receptions WHERE prepared_patient_id = ? AND NOT ended AND prepared_patient_id <> '' LIMIT 1`, id)
+		if err != nil {
+			return err
+		}
+		if arriving {
+			return tenant.PreparedArriving("patient")
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM prepared_patients WHERE id = ?`, id); err != nil {
 			return err
 		}
@@ -364,6 +406,13 @@ func (k Sending) RemovePreparedStudy(ctx context.Context, id string, audit maste
 		}
 		if out.State != tenant.PreparedWaiting {
 			return tenant.PreparedNotWaiting("study", out.State)
+		}
+		arriving, err := exists(ctx, tx, `SELECT 1 FROM receptions WHERE prepared_study_id = ? AND NOT ended AND prepared_study_id <> '' LIMIT 1`, id)
+		if err != nil {
+			return err
+		}
+		if arriving {
+			return tenant.PreparedArriving("study")
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM prepared_studies WHERE id = ?`, id); err != nil {
 			return err

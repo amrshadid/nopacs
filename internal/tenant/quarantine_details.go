@@ -90,7 +90,7 @@ var reasonDetails = map[QuarantineReason]map[string]func(string) bool{
 	QuarantineLabelConflict: {
 		"label": oneOf("patient", "study", "series", "instance"),
 		"fault": oneOf(FaultHeldByAnotherStudy, FaultTwoPatientsForOneStudy, FaultHeldByAnotherSeries, FaultCaseCollision, FaultHeldByCorrection,
-			FaultTwoPreparedStudies, FaultHeldByPrepared),
+			FaultTwoPreparedStudies, FaultHeldByPrepared, FaultPatientRelabeled),
 		"correction": func(v string) bool { return ValidateCorrectionID(v) == nil },
 	},
 	QuarantineDifferentFile:     {},

@@ -2952,8 +2952,8 @@ export type TrialResult = Message<"nopacs.v1.TrialResult"> & {
    * For a held file, the quarantine reason it would be held with, as
    * Quarantine's reasons are written: "deid_failed", "residual_value",
    * "profile_refused", "burned_in_risk", and with a receiver "not_dicom",
-   * "header_too_large", "bad_uid", "sop_class_not_accepted", "bad_label"
-   * and "unrouted".
+   * "header_too_large", "bad_uid", "sop_class_not_accepted", "bad_label",
+   * "label_conflict" (a prepared study's labels) and "unrouted".
    *
    * @generated from field: string reason = 4;
    */
@@ -2968,8 +2968,10 @@ export type TrialResult = Message<"nopacs.v1.TrialResult"> & {
    * causes of the work on pixels), for burned_in_risk why the image is at
    * risk ("burned_in_annotation", "secondary_capture", "modality"), the
    * check's ("check_unreadable", "check_too_large"), for residual_value the kind
-   * of value found ("name", "identifier", "date", "uid"), for bad_uid and
-   * bad_label the fault ("missing", "empty", "bad_uid", ...), and
+   * of value found ("name", "identifier", "date", "uid"), for bad_uid,
+   * bad_label and label_conflict the fault ("missing", "empty", "bad_uid",
+   * "given_labels_at_deidentifying_receiver", ...; QuarantineReason explains
+   * each), and
    * "lookup_table" for an undecided verdict. Never a value.
    *
    * @generated from field: string cause = 5;

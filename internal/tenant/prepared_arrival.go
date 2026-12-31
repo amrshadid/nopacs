@@ -34,6 +34,11 @@ const (
 	// prepared for another Study Instance UID holds in the same patient
 	// (QuarantineLabelConflict).
 	FaultHeldByPrepared = "held_by_prepared_study"
+	// FaultPatientRelabeled is a file of a prepared study whose patient was
+	// given another label, or merged into another patient, after the file was
+	// given its labels (QuarantineLabelConflict): archived under them it would
+	// make a second patient. A release gives it the patient's label of then.
+	FaultPatientRelabeled = "patient_relabeled"
 )
 
 // PreparedIDs are the stable ids a reception's commit gives the patient and
@@ -65,16 +70,56 @@ func (p PreparedIDs) Validate() error {
 	return ValidateCatalogID("study", p.Study)
 }
 
+// PreparedPatientNow is where the patient of a prepared record is in the
+// catalog now (Prepared.PreparedPatientNow). The zero value is one the catalog
+// has no trace of: it waits for its first files, or was purged.
+type PreparedPatientNow struct {
+	// Label and ID are the catalog's patient: the one of the id asked, or the
+	// one it was merged into for good, whose id is then another.
+	Label, ID string
+	// Hold is the correction that has the patient while it can still be
+	// undone: a delete, or a merge into another patient. Label and ID are then
+	// empty, since neither the patient there was nor the one it was merged
+	// into is certain to be the study's.
+	Hold CorrectionHold
+}
+
 // PreparedHold is why files wait in quarantine instead of being archived:
-// the reason, the level of the label and the fault.
+// the reason, the level of the label, the fault, and the correction when one
+// holds them.
 type PreparedHold struct {
 	Reason       QuarantineReason
 	Label, Fault string
+	Correction   string
 }
 
 // Details returns the details of the files' quarantine records.
 func (h PreparedHold) Details() map[string]string {
-	return map[string]string{"label": h.Label, "fault": h.Fault}
+	d := map[string]string{"label": h.Label, "fault": h.Fault}
+	if h.Correction != "" {
+		d["correction"] = h.Correction
+	}
+	return d
+}
+
+// HeldByCorrection returns the hold of files whose labels or UIDs the
+// correction h holds.
+func HeldByCorrection(h CorrectionHold) *PreparedHold {
+	return &PreparedHold{Reason: QuarantineLabelConflict, Label: h.Level, Fault: FaultHeldByCorrection, Correction: h.Correction}
+}
+
+// JudgePreparedPatientNow returns why files given the patient label cannot be
+// archived under it, now being where their prepared patient is; nil when they
+// can. A patient merged or relabeled for good since is not followed here: the
+// files were named, and what names them again is the identify step.
+func JudgePreparedPatientNow(patientLabel string, now PreparedPatientNow) *PreparedHold {
+	switch {
+	case now.Hold.Correction != "":
+		return HeldByCorrection(now.Hold)
+	case now.Label != "" && now.Label != patientLabel:
+		return &PreparedHold{Reason: QuarantineLabelConflict, Label: "patient", Fault: FaultPatientRelabeled}
+	}
+	return nil
 }
 
 // JudgePreparedArrival returns why files the prepared studies found match
@@ -87,11 +132,11 @@ func JudgePreparedArrival(found []PreparedStudy, accepts, deidentifies bool) *Pr
 	case len(found) == 0:
 		return nil
 	case deidentifies:
-		return &PreparedHold{QuarantineBadLabel, "study", FaultGivenLabelsDeidentified}
+		return &PreparedHold{Reason: QuarantineBadLabel, Label: "study", Fault: FaultGivenLabelsDeidentified}
 	case len(found) > 1:
-		return &PreparedHold{QuarantineLabelConflict, "study", FaultTwoPreparedStudies}
+		return &PreparedHold{Reason: QuarantineLabelConflict, Label: "study", Fault: FaultTwoPreparedStudies}
 	case !accepts:
-		return &PreparedHold{QuarantineBadLabel, "study", FaultGivenLabelsNotAccepted}
+		return &PreparedHold{Reason: QuarantineBadLabel, Label: "study", Fault: FaultGivenLabelsNotAccepted}
 	}
 	return nil
 }
@@ -104,14 +149,14 @@ func JudgePreparedPatientLabel(made string, holds PreparedPatient) *PreparedHold
 	if holds.Label == made {
 		return nil
 	}
-	return &PreparedHold{QuarantineLabelConflict, "patient", FaultCaseCollision}
+	return &PreparedHold{Reason: QuarantineLabelConflict, Label: "patient", Fault: FaultCaseCollision}
 }
 
 // JudgePreparedStudyLabel returns why a study label the naming rule made
 // cannot be used: the prepared study holds it, or one that differs only in
 // the case of its letters, for another Study Instance UID.
 func JudgePreparedStudyLabel(made string, holds PreparedStudy) *PreparedHold {
-	h := &PreparedHold{QuarantineLabelConflict, "study", FaultHeldByPrepared}
+	h := &PreparedHold{Reason: QuarantineLabelConflict, Label: "study", Fault: FaultHeldByPrepared}
 	if holds.Label != made && label.Fold(holds.Label) == label.Fold(made) {
 		h.Fault = FaultCaseCollision
 	}

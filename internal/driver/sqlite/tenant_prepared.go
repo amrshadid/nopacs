@@ -34,6 +34,16 @@ func (t *Tenant) PreparedStudy(ctx context.Context, id string) (tenant.PreparedS
 	return t.sending().PreparedStudy(ctx, id)
 }
 
+// PreparedPatientNow implements tenant.Prepared.
+func (t *Tenant) PreparedPatientNow(ctx context.Context, id string) (tenant.PreparedPatientNow, error) {
+	return t.sending().PreparedPatientNow(ctx, id)
+}
+
+// StudyIDTaken implements tenant.Prepared.
+func (t *Tenant) StudyIDTaken(ctx context.Context, id string) (bool, error) {
+	return t.sending().StudyIDTaken(ctx, id)
+}
+
 // ListPreparedPatients implements tenant.Prepared.
 func (t *Tenant) ListPreparedPatients(ctx context.Context, f tenant.PreparedFilter, page master.Page) ([]tenant.PreparedPatient, string, error) {
 	return t.sending().ListPreparedPatients(ctx, f, page)

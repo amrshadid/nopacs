@@ -136,6 +136,9 @@ type PreparedFacts struct {
 	LabelsArriving bool
 	// Hold is the correction not ended that holds the labels or the UID.
 	Hold CorrectionHold
+	// Deleted is the delete that still names the patient's label or the
+	// study's UID, and the level it names.
+	Deleted CorrectionHold
 	// WaitingPatients and WaitingStudies count the records waiting.
 	WaitingPatients, WaitingStudies int64
 }
@@ -176,6 +179,9 @@ func JudgePreparedPatient(p NewPreparedPatient, f PreparedFacts) error {
 	if f.Hold.Correction != "" {
 		return HeldError(f.Hold)
 	}
+	if f.Deleted.Correction != "" {
+		return PreparedDeleted(f.Deleted)
+	}
 	return atPreparedBound("patients", f.WaitingPatients, p.MaxWaiting)
 }
 
@@ -189,6 +195,8 @@ func JudgePreparedUID(f PreparedFacts) error {
 		return fault.New(fault.Conflict, "the study with this Study Instance UID is already archived")
 	case f.Hold.Correction != "":
 		return HeldError(f.Hold)
+	case f.Deleted.Correction != "":
+		return PreparedDeleted(f.Deleted)
 	case f.UIDArriving:
 		return Precondition("files of the study with this Study Instance UID are arriving now; its labels are the naming rule's")
 	}
@@ -254,6 +262,25 @@ func PreparedNotWaiting(level string, s PreparedState) error {
 // study waits under.
 func PreparedPatientInUse() error {
 	return Precondition("studies are prepared under this patient; remove them first")
+}
+
+// PreparedArriving is the precondition failure of removing a record whose id a
+// reception not ended was given: the rest of the study's files would then be
+// named by the naming rule, and one study would have two names.
+func PreparedArriving(level string) error {
+	return Precondition("files of this prepared " + level + " are being archived now; it cannot be removed")
+}
+
+// PreparedDeleted is the precondition failure of preparing what the delete d
+// still names. It names the correction and the level, never the label or the
+// UID.
+func PreparedDeleted(d CorrectionHold) error {
+	what := "this patient label"
+	if d.Level != "patient" {
+		what = "this Study Instance UID"
+	}
+	return Precondition("the correction " + d.Correction + " deleted data of " + what +
+		", and what it names may not arrive; allow it to arrive again (AllowArrivals), then prepare it")
 }
 
 // PreparedNotFound is the answer for a prepared record the tenant does not

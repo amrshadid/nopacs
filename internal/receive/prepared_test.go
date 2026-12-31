@@ -12,6 +12,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/reception"
+	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -288,44 +289,48 @@ func TestAnExpiredPreparedStudyIsTheRules(t *testing.T) {
 	}
 }
 
-// deletedPatient is the tenant's database with a patient deleted since.
-type deletedPatient struct {
+// deletedData is the tenant's database with a patient, or a study, deleted
+// since.
+type deletedData struct {
 	tenant.Pipeline
-	label string
+	label, study string
 }
 
-func (d deletedPatient) DeletedMatches(_ context.Context, p tenant.DeletedProbe) (tenant.DeletedMatch, error) {
+func (d deletedData) DeletedMatches(_ context.Context, p tenant.DeletedProbe) (tenant.DeletedMatch, error) {
 	m := tenant.DeletedMatch{Series: map[string]string{}, Instances: map[string]string{}, Rejected: map[string]bool{}}
-	if p.Patient == d.label {
+	if p.Patient != "" && p.Patient == d.label {
 		m.Patient = corrDelete
+	}
+	if p.StudyUID != "" && p.StudyUID == d.study {
+		m.Study = corrDelete
 	}
 	return m, nil
 }
 
 // TestPreparingDoesNotBringBackDeletedData guards a delete against a prepared
-// study: files of a patient deleted under the label the rule makes, or under
-// the label given, are held as was_deleted with nothing of them kept, also
+// study: files of a patient deleted under the label the rule makes, or of a
+// deleted study, are held as was_deleted with nothing of them kept, also
 // where the receiver would hold them for the labels.
 func TestPreparingDoesNotBringBackDeletedData(t *testing.T) {
 	for _, accepts := range []bool{true, false} {
-		for _, deleted := range []string{"Pat-4MR1", "cohort-7"} {
-			if !accepts && deleted == "cohort-7" {
-				continue // Not archived under it, so not looked for there.
-			}
-			e := newPreparedEnv(t, accepts, envOptions{db: func(p tenant.Pipeline) tenant.Pipeline { return deletedPatient{p, deleted} }})
+		for _, deleted := range []deletedData{{label: "Pat-4MR1"}, {study: "2.25.10"}} {
+			e := newPreparedEnv(t, accepts, envOptions{db: func(p tenant.Pipeline) tenant.Pipeline {
+				return deletedData{p, deleted.label, deleted.study}
+			}})
 			e.prepare("cohort-7", "visit-1", "2.25.10")
 			e.sendBytes(withUIDs(t, "2.25.10", "2.25.11", "2.25.111", "20250101"), Received)
 			e.settle(1)
 			held := e.held()
 			if len(held) != 1 || held[0].Reason != tenant.QuarantineWasDeleted || held[0].ContentKept {
-				t.Errorf("%s deleted, accepts %v: held %+v, want was_deleted with no bytes kept", deleted, accepts, held)
+				t.Errorf("%s%s deleted, accepts %v: held %+v, want was_deleted with no bytes kept", deleted.label, deleted.study, accepts, held)
 			}
 		}
 	}
 }
 
-// TestIDsOfAPreparedStudyOutliveItsRecord guards the ids between the identify
-// step and the commit: the record is removed there and the commit refused
+// TestIDsOfAPreparedStudyOutliveItsRecord guards the ids once a reception was
+// given them: the record is removed just before the identify step keeps them,
+// when no reception has them to refuse the removal for, and the commit refused
 // once, and the study is archived with the labels and ids it was identified
 // with all the same.
 func TestIDsOfAPreparedStudyOutliveItsRecord(t *testing.T) {
@@ -335,7 +340,7 @@ func TestIDsOfAPreparedStudyOutliveItsRecord(t *testing.T) {
 	var s tenant.PreparedStudy
 	removed := make(chan error, 1)
 	hook := func(point string) {
-		if point == "identify.after-step" {
+		if point == "identify.before-step" {
 			_, err := e.store.RemovePreparedStudy(e.ctx, s.ID, e.audit(), nil)
 			removed <- err
 		}
@@ -387,20 +392,45 @@ func TestAStudyPreparedAfterItsIdentifyStepEnds(t *testing.T) {
 }
 
 // TestAnIDTakenIsNotGivenAgain guards the ids a reception keeps against rows
-// made since: a prepared id a row of the catalog holds is not given to
-// another row.
+// made since: a prepared id a row of the catalog holds, or one a delete that
+// can be undone hides, is not given to another row. The patient found under its
+// own label is the exception: another reception made it a moment ago.
 func TestAnIDTakenIsNotGivenAgain(t *testing.T) {
 	e := newPreparedEnv(t, true, envOptions{})
 	s := e.prepare("cohort-7", "visit-1", "2.25.10")
-	prep := tenant.PreparedIDs{Patient: s.PatientID, Study: s.ID}
-	if ids, err := e.p.idsFor(e.ctx, seriesCatalog{}, prep); err != nil || ids.Patient != s.PatientID || ids.Study != s.ID {
-		t.Fatalf("free ids: %+v, %v", ids, err)
+	prep, patientOnly := tenant.PreparedIDs{Patient: s.PatientID, Study: s.ID}, tenant.PreparedIDs{Patient: s.PatientID}
+	own, other := seriesCatalog{path: label.Path{Patient: "cohort-7"}}, seriesCatalog{path: label.Path{Patient: "Pat-4MR1"}}
+	ids := func(c seriesCatalog, prep tenant.PreparedIDs) (tenant.CatalogIDs, *tenant.PreparedHold) {
+		t.Helper()
+		ids, hold, err := e.p.idsFor(e.ctx, c, prep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ids, hold
+	}
+	if got, hold := ids(own, prep); hold != nil || got.Patient != s.PatientID || got.Study != s.ID {
+		t.Fatalf("free ids: %+v, %+v", got, hold)
 	}
 	e.sendBytes(withUIDs(t, "2.25.10", "2.25.11", "2.25.111", "20250101"), Received)
 	e.settle(1)
-	ids, err := e.p.idsFor(e.ctx, seriesCatalog{}, prep)
-	if err != nil || ids.Patient == s.PatientID || ids.Study == s.ID || ids.Patient == "" || ids.Study == "" {
-		t.Errorf("ids a row holds were given again: %+v, %v", ids, err)
+	if got, hold := ids(own, prep); hold != nil || got.Patient != s.PatientID || got.Study == s.ID || got.Study == "" {
+		t.Errorf("beside the patient another reception made: %+v, %+v; want its id and a new one for the study", got, hold)
+	}
+	if got, hold := ids(other, patientOnly); hold != nil || got.Patient == s.PatientID || got.Patient == "" {
+		t.Errorf("a patient of another label: %+v, %+v; want a new id", got, hold)
+	}
+	if _, hold := ids(other, prep); hold == nil || hold.Fault != tenant.FaultPatientRelabeled {
+		t.Errorf("a prepared study whose patient has another label: %+v, want it held", hold)
+	}
+	del := e.correct(record.KindDelete, "cohort-7", "")
+	if got, hold := ids(other, patientOnly); hold != nil || got.Patient == s.PatientID || got.Patient == "" {
+		t.Errorf("a patient a delete hides: %+v, %+v; want a new id", got, hold)
+	}
+	if _, hold := ids(own, prep); hold == nil || hold.Fault != tenant.FaultHeldByCorrection || hold.Correction != del {
+		t.Errorf("a prepared study whose patient a delete hides: %+v, want it held for %s", hold, del)
+	}
+	if taken, err := e.store.StudyIDTaken(e.ctx, s.ID); err != nil || !taken {
+		t.Errorf("the study a delete hides: taken %v, %v", taken, err)
 	}
 }
 
@@ -478,79 +508,31 @@ func TestAHoldForPreparedLabelsNamesNoUID(t *testing.T) {
 	}
 }
 
-// movedPatient is the tenant's database once the patient of a prepared study
-// was relabeled, merged into another or removed: ResolveCatalogID answers of
-// its id as of a catalog changed since the record was last brought in step.
-type movedPatient struct {
-	tenant.Pipeline
-	id, into string
-	ref      tenant.CatalogRef
-}
-
-func (m *movedPatient) ResolveCatalogID(ctx context.Context, id string) (tenant.CatalogRef, error) {
-	switch {
-	case m.id == "":
-	case id == m.into:
-		return m.ref, nil
-	case id == m.id && m.into != "":
-		return tenant.CatalogRef{}, tenant.MergedError(m.into, corrDelete)
-	case id == m.id:
-		return m.ref, nil
-	}
-	return m.Pipeline.ResolveCatalogID(ctx, id)
-}
-
 // TestAPreparedStudyFollowsItsPatient guards files that arrive before the
 // sweep brought their record in step: the patient's label and id are the
-// catalog's of now, through a relabel and a merge, so no second patient is made
-// under the old label; and a patient purged since does not have its id given
-// again.
+// catalog's of now, so no second patient is made under the old label; and a
+// patient purged since does not have its id given again.
 func TestAPreparedStudyFollowsItsPatient(t *testing.T) {
-	db := &movedPatient{}
-	e := newPreparedEnv(t, true, envOptions{db: func(p tenant.Pipeline) tenant.Pipeline { db.Pipeline = p; return db }})
-	s := e.prepare("cohort-7", "visit-1", "2.25.10")
-	of := func() (string, string) {
+	e := newPreparedEnv(t, true, envOptions{})
+	want := func(what string, s tenant.PreparedStudy, patient, id string) {
 		t.Helper()
-		patient, id, err := e.p.preparedPatientOf(e.ctx, s)
-		if err != nil {
-			t.Fatal(err)
+		if now, err := e.p.preparedPatientOf(e.ctx, s); err != nil || now != (tenant.PreparedPatientNow{Label: patient, ID: id}) {
+			t.Errorf("%s: %+v (%v), want %s (%s)", what, now, err, patient, id)
 		}
-		return patient, id
 	}
-	if patient, id := of(); patient != "cohort-7" || id != s.PatientID {
-		t.Errorf("a patient that waits is %s (%s), want cohort-7 (%s)", patient, id, s.PatientID)
-	}
-	db.id = s.PatientID
-	db.ref = tenant.CatalogRef{Level: "patient", Path: label.Path{Patient: "cohort-8"}, IDs: tenant.CatalogIDs{Patient: s.PatientID}}
-	if patient, id := of(); patient != "cohort-8" || id != s.PatientID {
-		t.Errorf("a patient relabeled is %s (%s), want cohort-8 (%s)", patient, id, s.PatientID)
-	}
-	db.into = tenant.NewPatientID()
-	db.ref.IDs.Patient = db.into
-	if patient, id := of(); patient != "cohort-8" || id != db.into {
-		t.Errorf("a patient merged is %s (%s), want cohort-8 (%s)", patient, id, db.into)
-	}
-	db.id, db.into = "", ""
+	waiting := e.prepare("cohort-6", "visit-1", "2.25.60")
+	want("a patient that waits", waiting, "cohort-6", waiting.PatientID)
+	own := e.archivePatient(t, "cohort-7", "71", 1)
+	s := e.prepare("cohort-7", "visit-1", "2.25.10")
+	e.purge(e.correct(record.KindRelabel, "cohort-7", "cohort-8"))
+	want("a patient relabeled", s, "cohort-8", own.PatientID)
+	e.sendBytes(withUIDs(t, "2.25.10", "2.25.11", "2.25.111", "20250101"), Received)
+	e.settle(2)
+	e.archivedAt("cohort-8", "visit-1", "2.25.10", own.PatientID, s.ID)
+
 	gone := s
 	gone.PatientID = tenant.NewPatientID() // Neither archived, nor waiting, as after a purge.
-	if patient, id, err := e.p.preparedPatientOf(e.ctx, gone); err != nil || patient != "cohort-7" || id == gone.PatientID || id == "" {
-		t.Errorf("a patient purged is %s (%s, %v), want cohort-7 with a new id", patient, id, err)
+	if now, err := e.p.preparedPatientOf(e.ctx, gone); err != nil || now.Label != "cohort-7" || now.ID == gone.PatientID || now.ID == "" {
+		t.Errorf("a patient purged is %+v (%v), want cohort-7 with a new id", now, err)
 	}
-}
-
-// TestAStudyPreparedUnderARelabeledPatientArrives guards the same through the
-// pipeline: a study prepared under an archived patient that is relabeled
-// before its files come is archived under the patient's new label and id.
-func TestAStudyPreparedUnderARelabeledPatientArrives(t *testing.T) {
-	db := &movedPatient{}
-	e := newPreparedEnv(t, true, envOptions{db: func(p tenant.Pipeline) tenant.Pipeline { db.Pipeline = p; return db }})
-	s := e.prepare("cohort-7", "visit-1", "2.25.10")
-	db.ref = tenant.CatalogRef{Level: "patient", Path: label.Path{Patient: "cohort-8"}, IDs: tenant.CatalogIDs{Patient: tenant.NewPatientID()}}
-	db.into, db.id = db.ref.IDs.Patient, s.PatientID
-	e.sendBytes(withUIDs(t, "2.25.10", "2.25.11", "2.25.111", "20250101"), Received)
-	rs := e.settle(1)
-	if rs[0].Prepared.Patient != db.into || rs[0].PatientLabel != "cohort-8" {
-		t.Errorf("the reception was given %s (%s), want cohort-8 (%s)", rs[0].PatientLabel, rs[0].Prepared.Patient, db.into)
-	}
-	e.archivedAt("cohort-8", "visit-1", "2.25.10", "", s.ID)
 }

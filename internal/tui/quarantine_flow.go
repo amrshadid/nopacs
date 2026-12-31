@@ -23,9 +23,9 @@ func quarantineWhy(r v1.QuarantineReason) string {
 	case v1.QuarantineReason_QUARANTINE_REASON_BAD_UID:
 		return "a UID the archive needs is missing or malformed; the sender has to fix the file"
 	case v1.QuarantineReason_QUARANTINE_REASON_BAD_LABEL:
-		return "the receiver's naming rule could not make a label from it; change the rule or fix the file"
+		return "it could not be given a label: the receiver's naming rule makes none from it, or the receiver does not take the labels its study was prepared with; change the receiver or fix the file"
 	case v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT:
-		return "the label it needs is held by another patient, study or series; relabel one, then release it"
+		return "the label it needs is held by another patient, study or series, by a correction not ended or by a prepared study; relabel one, or wait for what holds it, then release it"
 	case v1.QuarantineReason_QUARANTINE_REASON_DIFFERENT_FILE:
 		return "the archive already holds a different file under this SOP Instance UID; it can only be rejected"
 	case v1.QuarantineReason_QUARANTINE_REASON_UID_ELSEWHERE:

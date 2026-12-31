@@ -218,6 +218,80 @@ func (k Sending) WaitingPreparedStudyOf(ctx context.Context, patientLabel, study
 	return got[0], true, nil
 }
 
+// PreparedPatientNow implements tenant.Prepared. The catalog's row is read
+// first and again last: a delete or a merge moves the row out of the catalog,
+// and an undo moves it back, so on a database that reads each statement as of
+// its own moment one of the reads meets it.
+func (k Sending) PreparedPatientNow(ctx context.Context, id string) (tenant.PreparedPatientNow, error) {
+	var out tenant.PreparedPatientNow
+	if err := tenant.ValidateCatalogID("patient", id); err != nil {
+		return out, err
+	}
+	err := k.Host.Read(ctx, "the prepared record's patient cannot be read", func(tx SendingTx) error {
+		out = tenant.PreparedPatientNow{}
+		archived := func(at string) (bool, error) {
+			found, err := tx.QueryRow(ctx, `SELECT label FROM patients WHERE ref = ?`, []any{at}, &out.Label)
+			if found {
+				out.ID = at
+			}
+			return found, err
+		}
+		at := id
+		// Each merge followed may lead to a patient another absorbed.
+		for range tenant.MaxMergeSteps + 1 {
+			if found, err := archived(at); err != nil || found {
+				return err
+			}
+			var by, into, state string
+			hidden, err := tx.QueryRow(ctx, `SELECT correction_id FROM hidden_patients WHERE ref = ? LIMIT 1`, []any{at}, &by)
+			if err != nil {
+				return err
+			}
+			if hidden {
+				out.Hold = tenant.CorrectionHold{Correction: by, Level: "patient"}
+				return nil
+			}
+			merged, err := tx.QueryRow(ctx, `SELECT m.into_ref, m.correction_id, c.state FROM merged_refs AS m JOIN corrections AS c ON c.id = m.correction_id
+				WHERE m.ref = ?`, []any{at}, &into, &by, &state)
+			if err != nil {
+				return err
+			}
+			if !merged {
+				_, err := archived(at)
+				return err
+			}
+			if state != "purged" {
+				// Its undo brings the patient back.
+				out.Hold = tenant.CorrectionHold{Correction: by, Level: "patient"}
+				return nil
+			}
+			at = into
+		}
+		return nil
+	})
+	if err != nil {
+		return tenant.PreparedPatientNow{}, err
+	}
+	return out, nil
+}
+
+// StudyIDTaken implements tenant.Prepared.
+func (k Sending) StudyIDTaken(ctx context.Context, id string) (bool, error) {
+	if err := tenant.ValidateCatalogID("study", id); err != nil {
+		return false, err
+	}
+	taken := false
+	err := k.Host.Read(ctx, "the prepared study's id cannot be looked for", func(tx SendingTx) error {
+		var err error
+		if taken, err = exists(ctx, tx, `SELECT 1 FROM studies WHERE ref = ?`, id); err != nil || taken {
+			return err
+		}
+		taken, err = exists(ctx, tx, `SELECT 1 FROM hidden_studies WHERE ref = ? LIMIT 1`, id)
+		return err
+	})
+	return taken, err
+}
+
 // OldestWaitingPreparedStudy implements tenant.Prepared.
 func (k Sending) OldestWaitingPreparedStudy(ctx context.Context) (time.Time, bool, error) {
 	var at DBTime

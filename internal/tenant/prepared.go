@@ -254,20 +254,29 @@ type Prepared interface {
 	// in one transaction, and returns it as stored. A label a patient of the
 	// catalog or a waiting record holds is a Conflict (a LabelConflict of
 	// FaultCaseCollision when only the case of its letters differs); one a
-	// correction not ended holds is the Conflict of HeldError; the bound
+	// correction not ended holds is the Conflict of HeldError; one a delete
+	// still names (Corrections.DeletedMatches), whatever the case of its
+	// letters, is a precondition failure until its arrivals are allowed, since
+	// files archived under it would bring the deleted patient back; the bound
 	// reached is a precondition failure. A request sent again with its claim
 	// (master.DetailClientRequestID) is a Conflict as every other change's is.
 	CreatePreparedPatient(ctx context.Context, p NewPreparedPatient, audit master.AuditEntry, guard Guard) (PreparedPatient, error)
 	// CreatePreparedStudy stores s, and its prepared patient when the tenant
 	// has none of the label, as CreatePreparedPatient does. A UID the catalog
 	// holds, or a waiting record does, is a Conflict; one a reception not
-	// ended brings is a precondition failure. JudgePreparedStudy says what is
+	// ended brings, or a delete still names, is a precondition failure. JudgePreparedStudy says what is
 	// refused, in which order.
 	CreatePreparedStudy(ctx context.Context, s NewPreparedStudy, audit master.AuditEntry, guard Guard) (PreparedStudy, error)
 	// PreparedPatient and PreparedStudy return the record of the id, or
 	// NotFound.
 	PreparedPatient(ctx context.Context, id string) (PreparedPatient, error)
 	PreparedStudy(ctx context.Context, id string) (PreparedStudy, error)
+	// PreparedPatientNow returns where the patient of the stable id is in the
+	// catalog now, a merge followed only once it can no longer be undone.
+	PreparedPatientNow(ctx context.Context, id string) (PreparedPatientNow, error)
+	// StudyIDTaken reports whether a study of the catalog has the stable id, or
+	// one a delete that can be undone hides: the undo brings it back with it.
+	StudyIDTaken(ctx context.Context, id string) (bool, error)
 	// ListPreparedPatients and ListPreparedStudies return a page of the
 	// records f keeps, newest first, and the cursor of the next page, empty
 	// after the last.
@@ -296,8 +305,9 @@ type Prepared interface {
 	BindPreparedStudy(ctx context.Context, id string, uid PreparedUID, now time.Time, audit master.AuditEntry, guard Guard) (PreparedStudy, error)
 	// RemovePreparedPatient and RemovePreparedStudy remove a waiting record
 	// with the audit entry and guard, and return it as it was. One not waiting
-	// is a precondition failure, as is a patient with a study waiting; one not
-	// there is NotFound. Removing a study leaves the patient prepared for it.
+	// is a precondition failure, as is a patient with a study waiting, and one
+	// whose id a reception not ended was given, whose files are being archived
+	// with it; one not there is NotFound. Removing a study leaves the patient prepared for it.
 	RemovePreparedPatient(ctx context.Context, id string, audit master.AuditEntry, guard Guard) (PreparedPatient, error)
 	RemovePreparedStudy(ctx context.Context, id string, audit master.AuditEntry, guard Guard) (PreparedStudy, error)
 	// OldestWaitingPreparedStudy returns when the oldest study waiting was

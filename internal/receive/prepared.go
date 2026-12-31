@@ -4,7 +4,6 @@ package receive
 
 import (
 	"context"
-	"errors"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/naming"
@@ -40,8 +39,22 @@ type preparation struct {
 // by the digest of the Study Instance UID they are archived under. The digest
 // needs the tenant's UID key, read only once some study waits: a tenant that
 // prepares none pays one read of an index, and does not depend on the key.
-func (p *Pipeline) preparationOf(ctx context.Context, r tenant.Reception, rcv tenant.Receiver, groups []seriesUID) (preparation, error) {
+//
+// sibling is the reception in flight the study was named by, the zero value
+// for none. Given the ids of a prepared study, it was given the study's labels
+// too, and this reception takes both from it: the record may have ended since,
+// and the naming rule would give the rest of the study another name.
+func (p *Pipeline) preparationOf(ctx context.Context, r tenant.Reception, rcv tenant.Receiver, groups []seriesUID, sibling tenant.Reception) (preparation, error) {
 	var out preparation
+	deidentified := rcv.Deidentifies() || anyDeidentified(groups)
+	if sibling.Prepared.Study != "" {
+		out.hold = tenant.JudgePreparedArrival([]tenant.PreparedStudy{{ID: sibling.Prepared.Study}}, rcv.AcceptGivenLabels, deidentified)
+		if out.hold == nil {
+			out.under = label.Path{Patient: sibling.PatientLabel, Study: sibling.StudyLabel}
+			out.ids = sibling.Prepared
+		}
+		return out, nil
+	}
 	_, waits, err := p.store.OldestWaitingPreparedStudy(ctx)
 	if err != nil || !waits {
 		return out, err
@@ -57,45 +70,49 @@ func (p *Pipeline) preparationOf(ctx context.Context, r tenant.Reception, rcv te
 	if err != nil || len(found) == 0 {
 		return out, err
 	}
-	if out.hold = tenant.JudgePreparedArrival(found, rcv.AcceptGivenLabels, rcv.Deidentifies() || anyDeidentified(groups)); out.hold != nil {
+	if out.hold = tenant.JudgePreparedArrival(found, rcv.AcceptGivenLabels, deidentified); out.hold != nil {
 		return out, nil
 	}
 	s := found[0]
-	patient, id, err := p.preparedPatientOf(ctx, s)
+	now, err := p.preparedPatientOf(ctx, s)
 	if err != nil {
 		return out, err
 	}
-	out.under = label.Path{Patient: patient, Study: s.Label}
-	out.ids = tenant.PreparedIDs{Patient: id, Study: s.ID}
+	if now.Hold.Correction != "" {
+		// The label the record says is still looked for among the deletes.
+		out.hold, out.under.Patient = tenant.HeldByCorrection(now.Hold), s.PatientLabel
+		return out, nil
+	}
+	out.under = label.Path{Patient: now.Label, Study: s.Label}
+	out.ids = tenant.PreparedIDs{Patient: now.ID, Study: s.ID}
 	return out, nil
 }
 
-// preparedPatientOf returns the label and the id of the patient a prepared study is
-// of now. The record says them as they were when it was made or last brought
-// in step; an archived patient may have been relabeled or merged a moment ago,
-// and files archived under its old label would make a second patient. A
-// patient the catalog no longer has gives its label alone, unless it waits
-// itself: the id of one deleted is not given to another.
-func (p *Pipeline) preparedPatientOf(ctx context.Context, s tenant.PreparedStudy) (patient, id string, err error) {
-	ref, err := p.store.ResolveCatalogID(ctx, s.PatientID)
-	var merged *tenant.Merged
-	if errors.As(err, &merged) {
-		ref, err = p.store.ResolveCatalogID(ctx, merged.Into)
+// preparedPatientOf returns where the patient a prepared study is of is now.
+// The record says it as it was when it was made or last brought in step; an
+// archived patient may have been relabeled or merged a moment ago, and files
+// archived under its old label would make a second patient. While a merge or a
+// delete can be undone the answer is the correction alone: archived under the
+// patient that absorbed it, the study would stay there when the undo brings
+// its own patient back. A patient the catalog no longer has gives its label,
+// with a new id unless it waits itself: the id of one deleted is not given to
+// another.
+func (p *Pipeline) preparedPatientOf(ctx context.Context, s tenant.PreparedStudy) (tenant.PreparedPatientNow, error) {
+	now, err := p.store.PreparedPatientNow(ctx, s.PatientID)
+	if err != nil || now.Hold.Correction != "" || now.ID != "" {
+		return now, err
 	}
-	switch {
-	case err == nil:
-		return ref.Path.Patient, ref.IDs.Patient, nil
-	case fault.KindOf(err) != fault.NotFound:
-		return "", "", err
-	}
+	now.Label = s.PatientLabel
 	rec, err := p.store.PreparedPatient(ctx, s.PatientID)
 	switch {
 	case err == nil && rec.State == tenant.PreparedWaiting:
-		return s.PatientLabel, s.PatientID, nil
+		now.ID = s.PatientID
 	case err != nil && fault.KindOf(err) != fault.NotFound:
-		return "", "", err
+		return tenant.PreparedPatientNow{}, err
+	default:
+		now.ID = tenant.NewPatientID()
 	}
-	return s.PatientLabel, tenant.NewPatientID(), nil
+	return now, nil
 }
 
 // anyDeidentified reports whether a file was recorded at a receiver that
@@ -120,30 +137,20 @@ func anyDeidentified(groups []seriesUID) bool {
 // other. A label prepared itself is not looked for.
 func (p *Pipeline) besidePrepared(ctx context.Context, prep *preparation, patient, study string) error {
 	if prep.under.Patient == "" {
-		rec, found, err := p.store.WaitingPreparedPatient(ctx, patient, p.now())
-		if err != nil {
+		id, hold, err := patientBesidePrepared(ctx, p.store, patient, p.now())
+		if err != nil || hold != nil {
+			prep.hold = hold
 			return err
 		}
-		if found {
-			_, err := p.store.CatalogPatient(ctx, patient)
-			switch {
-			case fault.KindOf(err) == fault.NotFound:
-				if prep.hold = tenant.JudgePreparedPatientLabel(patient, rec); prep.hold != nil {
-					return nil
-				}
-				prep.ids.Patient = rec.ID
-			case err != nil:
-				return err
-			}
+		if id != "" {
+			prep.ids.Patient = id
 		}
 	}
 	if prep.under.Study != "" || !prep.studies {
 		return nil
 	}
-	rec, found, err := p.store.WaitingPreparedStudyOf(ctx, patient, study, p.now())
-	if err == nil && found {
-		prep.hold = tenant.JudgePreparedStudyLabel(study, rec)
-	}
+	hold, err := studyBesidePrepared(ctx, p.store, patient, study, p.now())
+	prep.hold = hold
 	return err
 }
 
@@ -170,32 +177,45 @@ func (p *Pipeline) rulePatient(ctx context.Context, rule *naming.Rule, groups []
 
 // holdDeletedPrepared is holdDeleted for a reception a prepared study is
 // found for. Preparing a study does not bring back data a delete removed: a
-// file whose patient was deleted under the label the rule makes for it stays
-// held, whatever label was given.
+// file whose UIDs, or whose patient by the label the rule makes for it, a
+// delete names stays held with nothing of it kept, whatever label was given.
+//
+// The label given matching a delete proves less: a person typed it, and the
+// file may be of a patient never deleted. The delete still stands, so the file
+// is not archived under it; but it is held with its bytes, which are lost for
+// good if the label alone could drop them.
 func (p *Pipeline) holdDeletedPrepared(ctx context.Context, w tenant.Work, r tenant.Reception, groups []seriesUID, rule *naming.Rule, given string) ([]seriesUID, error) {
 	made, err := p.rulePatient(ctx, rule, groups)
 	if err != nil {
 		return nil, err
 	}
-	if given != "" {
-		if groups, err = p.holdDeleted(ctx, w, r, groups, given); err != nil || len(groups) == 0 || made == "" || made == given {
-			return groups, err
+	if groups, err = p.holdDeleted(ctx, w, r, groups, made); err != nil || len(groups) == 0 || given == "" || given == made {
+		return groups, err
+	}
+	m, err := p.store.DeletedMatches(ctx, tenant.DeletedProbe{Patient: given})
+	if err != nil || m.Patient == "" {
+		return groups, err
+	}
+	return nil, p.hold(ctx, w, p.holdRecords(r, groups, tenant.QuarantineWasDeleted, map[string]string{"correction": m.Patient}))
+}
+
+// holdRecords returns the record of every file of the groups, held with its
+// bytes for the reason and the details.
+func (p *Pipeline) holdRecords(r tenant.Reception, groups []seriesUID, reason tenant.QuarantineReason, details map[string]string) []tenant.QuarantinedFile {
+	var records []tenant.QuarantinedFile
+	for _, g := range groups {
+		for _, f := range g.files {
+			records = append(records, p.holdRecord(r, f, reason, details))
 		}
 	}
-	return p.holdDeleted(ctx, w, r, groups, made)
+	return records
 }
 
 // holdPrepared holds every file of the reception for the prepared record's
 // sake, then ends it as quarantined.
 func (p *Pipeline) holdPrepared(ctx context.Context, w tenant.Work, r tenant.Reception, groups []seriesUID, h tenant.PreparedHold) error {
-	var records []tenant.QuarantinedFile
-	for _, g := range groups {
-		for _, f := range g.files {
-			records = append(records, p.holdRecord(r, f, h.Reason, h.Details()))
-		}
-	}
 	p.at("identify.before-hold-prepared")
-	if err := p.hold(ctx, w, records); err != nil {
+	if err := p.hold(ctx, w, p.holdRecords(r, groups, h.Reason, h.Details())); err != nil {
 		return err
 	}
 	return p.quarantineAll(ctx, w, r)
@@ -230,43 +250,42 @@ func (p *Pipeline) seriesLabelOf(ctx context.Context, rule *naming.Rule, g serie
 }
 
 // idsFor returns the ids the series' metadata names and its commit gives
-// (seriesCatalog.ids), the prepared records' in place of new ones. An id a
-// row of the catalog has taken since it was kept (the prepared patient's
-// first study filled it, and the patient was then given another label) is not
-// given again: the row made here is another, with an id of its own.
-func (p *Pipeline) idsFor(ctx context.Context, c seriesCatalog, prep tenant.PreparedIDs) (tenant.CatalogIDs, error) {
-	if c.patientID == "" && prep.Patient != "" {
-		free, err := p.idFree(ctx, prep.Patient)
+// (seriesCatalog.ids), the prepared records' in place of new ones, or why the
+// files cannot be archived under the labels they were given.
+//
+// Between the identify step and here a prepared study's patient may have been
+// relabeled, merged or deleted: under the old label the commit would make a
+// second patient, so the files are held, and named again when released. One the
+// naming rule named has the rule's label whatever became of the patient it was
+// given the id of. An id the catalog has a row of, or a delete that can be
+// undone hides, is not given again: the row made here is another, with an id of
+// its own.
+func (p *Pipeline) idsFor(ctx context.Context, c seriesCatalog, prep tenant.PreparedIDs) (tenant.CatalogIDs, *tenant.PreparedHold, error) {
+	if !c.hasStudy && prep.Patient != "" && c.patientID != prep.Patient {
+		now, err := p.store.PreparedPatientNow(ctx, prep.Patient)
 		if err != nil {
-			return tenant.CatalogIDs{}, err
+			return tenant.CatalogIDs{}, nil, err
 		}
-		if free {
+		if prep.Study != "" {
+			if hold := tenant.JudgePreparedPatientNow(c.path.Patient, now); hold != nil {
+				return tenant.CatalogIDs{}, hold, nil
+			}
+		}
+		// A patient found under this label was made a moment ago, by another
+		// reception of the same prepared patient.
+		if free := now == (tenant.PreparedPatientNow{}); c.patientID == "" && (free || now.Label == c.path.Patient && now.ID == prep.Patient) {
 			c.patientID = prep.Patient
 		}
 	}
 	ids := c.ids()
 	if !c.hasStudy && prep.Study != "" {
-		free, err := p.idFree(ctx, prep.Study)
+		taken, err := p.store.StudyIDTaken(ctx, prep.Study)
 		if err != nil {
-			return tenant.CatalogIDs{}, err
+			return tenant.CatalogIDs{}, nil, err
 		}
-		if free {
+		if !taken {
 			ids.Study = prep.Study
 		}
 	}
-	return ids, nil
-}
-
-// idFree reports whether the id names no row of the catalog, nor one a merge
-// absorbed.
-func (p *Pipeline) idFree(ctx context.Context, id string) (bool, error) {
-	_, err := p.store.ResolveCatalogID(ctx, id)
-	var merged *tenant.Merged
-	if errors.As(err, &merged) {
-		return false, nil
-	}
-	if fault.KindOf(err) == fault.NotFound {
-		return true, nil
-	}
-	return false, err
+	return ids, nil, nil
 }
