@@ -204,7 +204,9 @@ func testPreparedPatientWaitsPastExpiry(e *cenv) {
 	e.setupTwo()
 	e.createReceiver("recv-a", "store", 11113)
 	purged := map[string]string{}
-	for n, target := range map[int]tenant.CorrectionTarget{5: {Patient: "pat-07", Study: "stu-1"}, 7: {Patient: "pat-08"}} {
+	// In this order: the clock of the corrections only moves forward.
+	for i, target := range []tenant.CorrectionTarget{{Patient: "pat-07", Study: "stu-1"}, {Patient: "pat-08"}} {
+		n := 5 + 2*i
 		first, late := newPreparedStudy(target.Patient, "stu-1", n, 200), newPreparedStudy(target.Patient, "stu-2", n+1, 201)
 		first.Expires, late.Expires = at(1900), at(1900)
 		s := e.prepare(first)
