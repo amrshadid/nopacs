@@ -4,6 +4,7 @@ package check
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
@@ -61,7 +62,7 @@ func TestReportTextStaysWithoutTheBasicProfile(t *testing.T) {
 	}
 
 	written, err = run(nil, named)
-	if _, held := err.(*Residual); !held {
+	if _, held := errors.AsType[*Residual](err); !held {
 		t.Errorf("a report holding the patient's name gave %v, want the file held", err)
 	}
 	if !strings.Contains(string(written), "Robert Reader") {

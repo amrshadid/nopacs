@@ -6,9 +6,9 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 )
 
-// CodeKeepsReportText: the version takes the Clean Structured Content
-// Option without the basic profile, and keeps the text typed into a
-// structured report.
+// CodeKeepsReportText is the warning on a version that takes the Clean
+// Structured Content Option without the basic profile, and keeps the text
+// typed into a structured report.
 const CodeKeepsReportText Code = "keeps_report_text"
 
 // reportTextMessage is what such a version's author is told. Only over the
