@@ -103,7 +103,7 @@ type RetrieveQueue struct {
 	// needed with Labels: a study waiting for that UID may take one of theirs
 	// instead. It is made with the tenant's key and kept nowhere, so the caller
 	// that has the key supplies it, and it is called while the job is made.
-	Minted func(id string) (PreparedUID, error)
+	Minted MintedUID
 	// Now is when.
 	Now time.Time
 }

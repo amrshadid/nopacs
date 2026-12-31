@@ -44,7 +44,7 @@ func (k Sending) giveRetrieveLabels(ctx context.Context, tx SendingTx, q tenant.
 	held := &heldEvents{SendingTx: tx}
 	k.Host = inTx{SendingHost: k.Host, tx: held}
 	for i, l := range q.Labels {
-		if err := k.GiveStudyLabels(ctx, l.Study, !q.AsReceived, l.Audit, nil); err != nil {
+		if err := k.GiveStudyLabels(ctx, l.Study, !q.AsReceived, q.Minted, l.Audit, nil); err != nil {
 			return nil, tenant.RetrieveLabelsRefused(i, err)
 		}
 	}
