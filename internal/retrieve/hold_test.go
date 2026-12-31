@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,11 +22,17 @@ var nightly = []tenant.PullWindow{{Days: []time.Weekday{0, 1, 2, 3, 4, 5, 6}, St
 
 // refusingNode returns the maker of a client whose node answers no
 // connection, counting what is made of it: clients and connections. Before
-// each connection it calls dialed, when not nil.
+// each connection it calls dialed, when not nil. A job asks for several
+// studies at once, so what they share is counted one at a time.
 func refusingNode(clients, dials *int, dialed func()) func(context.Context, tenant.Node) (*remote.Client, error) {
+	var mu sync.Mutex
 	return func(_ context.Context, n tenant.Node) (*remote.Client, error) {
+		mu.Lock()
 		*clients++
+		mu.Unlock()
 		return remote.New(remote.Config{Node: n, Dial: func(context.Context) (net.Conn, error) {
+			mu.Lock()
+			defer mu.Unlock()
 			*dials++
 			if dialed != nil {
 				dialed()
