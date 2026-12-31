@@ -287,7 +287,8 @@ func (r *rig) rejectRun() RejectRun {
 }
 
 // passes works every rejection to apply, oldest first, as the server's
-// runner does (a busy one stops the pass), n times; it answers the
+// runner does (a busy one keeps the later ones from starting), then those
+// whose targets wait, n times; it answers the
 // rejections found busy in the last pass.
 func (r *rig) passes(e *Engine, run RejectRun, n int) []string {
 	r.t.Helper()
@@ -298,14 +299,20 @@ func (r *rig) passes(e *Engine, run RejectRun, n int) []string {
 		if err != nil {
 			r.t.Fatal(err)
 		}
-		for _, x := range list {
+		waiting, err := r.p.(tenant.Rejections).RejectionsWaiting(r.ctx, "", 100)
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		for _, x := range append(list, waiting...) {
+			if len(busy) > 0 && x.State == tenant.RejectionApplying && x.JobID == "" {
+				continue
+			}
 			res, err := e.RunRejection(r.ctx, run, x)
 			if err != nil {
 				r.t.Fatalf("a pass over rejection %s: %v", x.ID, err)
 			}
 			if res.Busy {
 				busy = append(busy, x.ID)
-				break
 			}
 		}
 	}
