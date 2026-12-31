@@ -100,3 +100,51 @@ func (k Sending) waitAgain(ctx context.Context, tx SendingTx, ending tenant.Corr
 	}
 	return tx.WriteEvents(ctx, events...)
 }
+
+// dropPurgedStudies removes, at the end of the purge of the delete id and
+// before its hidden rows go, the records of the prepared studies it takes
+// whole, whose labels outlive the data otherwise. It returns the ids of the
+// studies' patients, for dropPurgedPatients. A record that still waits is no
+// purge's to remove: it says that files are to come.
+func dropPurgedStudies(ctx context.Context, tx SendingTx, id string) ([]string, error) {
+	var patients []string
+	err := tx.Query(ctx, `SELECT DISTINCT patient_ref FROM hidden_studies WHERE correction_id = ? ORDER BY patient_ref`, []any{id}, func(r Row) error {
+		var ref string
+		err := r.Scan(&ref)
+		patients = append(patients, ref)
+		return err
+	})
+	if err != nil || len(patients) == 0 {
+		return nil, err
+	}
+	if err := lockPrepared(ctx, tx); err != nil {
+		return nil, err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM prepared_studies WHERE state = 'filled' AND id IN (SELECT ref FROM hidden_studies WHERE correction_id = ?)`, id)
+	return patients, err
+}
+
+// dropPurgedPatients removes the records of the prepared patients among ids
+// that a purge left with nothing, and of the patients merged into them for
+// good, once its hidden rows are gone and waitAgain set back to waiting those
+// studies wait under. A patient stays while the catalog has it, while the undo
+// of another correction can bring it or a study of it back, while a study
+// waits under its record, and while a reception not ended was given its id:
+// the commit compares its files with the record (KeepCommitIdentity).
+func dropPurgedPatients(ctx context.Context, tx SendingTx, ids []string) error {
+	for _, id := range ids {
+		if _, err := tx.Exec(ctx, `DELETE FROM prepared_patients WHERE state = 'filled'
+			AND id IN (WITH RECURSIVE same (ref) AS (SELECT CAST(? AS TEXT) UNION
+				SELECT m.ref FROM merged_refs AS m JOIN same ON m.into_ref = same.ref) SELECT ref FROM same)
+			AND NOT EXISTS (SELECT 1 FROM patients WHERE ref = ?)
+			AND NOT EXISTS (SELECT 1 FROM hidden_patients WHERE ref = ?)
+			AND NOT EXISTS (SELECT 1 FROM hidden_studies WHERE patient_ref = ?)
+			AND NOT EXISTS (SELECT 1 FROM merged_refs WHERE ref = ?)
+			AND NOT EXISTS (SELECT 1 FROM prepared_studies AS w WHERE w.patient_id = prepared_patients.id AND w.state = 'waiting')
+			AND NOT EXISTS (SELECT 1 FROM receptions AS r WHERE r.prepared_patient_id = prepared_patients.id AND NOT r.ended
+				AND r.prepared_patient_id <> '')`, id, id, id, id, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}

@@ -97,9 +97,10 @@ once; the old objects stay until the correction is purged after the grace
 period, and "correction undo" files the study back until then. A lookup by
 the old labels answers where the study is now.
 
-Refused: a study label the other patient holds (relabel one first), a hold on
-either patient, a correction on either not ended, a reception of the study in
-progress, a patient's last study (use "correction merge"), and a masked key.
+Refused: a study label the other patient holds, archived or prepared (change one
+first), a hold on either patient, a correction on either not ended, a reception
+of the study in progress, a patient's last study (use "correction merge"), and a
+masked key.
 
 With --rewrite-identity, once the move is published, every moved instance is
 given the other patient's archived Patient ID and Issuer of Patient ID by an
@@ -171,9 +172,9 @@ held for arrivals until the merge is purged, and a lookup by it answers where it
 studies are now. "correction undo" makes the patient again with every study
 until the purge.
 
-Refused as a move is: a study label the other patient holds, a hold on
-either patient, a correction on either not ended, a reception of the patient in
-progress, and a masked key. --rewrite-identity and --preview are a move's.`,
+Refused as a move is: a study label the other patient holds, archived or
+prepared, a hold on either patient, a correction on either not ended, a reception
+of the patient in progress, and a masked key. --rewrite-identity and --preview are a move's.`,
 		Example: `  nopacs correction merge lab1 pat-3f9a --into pat-77c0 --reason "one patient under two ids" --preview
   nopacs correction merge lab1 pat-3f9a --into pat-77c0 --reason "one patient under two ids" --json`,
 		Args: exactArgs(2),

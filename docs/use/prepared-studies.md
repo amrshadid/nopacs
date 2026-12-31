@@ -140,13 +140,20 @@ in one of three states:
 | State | Meaning |
 |---|---|
 | `waiting` | No file of it is archived yet. It can be changed or removed. |
-| `filled` | Its first files are archived; the catalog has it under the same id. |
+| `filled` | Its first files are archived; the catalog has it under the same id. When the study is [deleted](correcting.md), the purge removes the record with it. |
 | `expired` | Nothing arrived in time, or its files were archived under other labels because they were already on their way. |
 
 A record that waits is removed after the tenant's `prepared.expire` setting
 (180 days unless changed), or after `--expires` given when it was made. A tenant
 holds at most `prepared.max-waiting` waiting records, and one patient at most
 1000 waiting studies.
+
+While a record waits, its label is kept for its files. A [relabel](correcting.md#relabel)
+of archived data to that label is refused, and so is a
+[move or a merge](correcting.md#move-a-study-merge-two-patients) that would put another
+study of that label under the same patient. To let one through, change the label of the
+prepared record or remove it. When you relabel a patient, the studies that wait under it
+follow it to its new label.
 
 In the [interactive program](command-line.md) the screen **prepared studies** is
 in a tenant's "Data in" group: add, change and remove are on the list, and

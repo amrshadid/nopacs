@@ -318,6 +318,9 @@ func (e *Engine) commit(ctx context.Context, cc tenant.CorrectionCommit) (tenant
 		if errors.Is(err, tenant.ErrTargetChanged) {
 			why = reasonChanged
 		}
+		if lc := (*tenant.LabelConflict)(nil); errors.As(err, &lc) && lc.Fault == tenant.FaultHeldByPrepared {
+			why = reasonPrepared
+		}
 		return pc, why, err
 	}
 	return pc, "", nil

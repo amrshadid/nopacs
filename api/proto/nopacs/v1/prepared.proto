@@ -219,7 +219,9 @@ enum PreparedState {
   // No file has been archived for it yet.
   PREPARED_STATE_WAITING = 1;
 
-  // Its first files were archived: the catalog has it under its id.
+  // Its first files were archived: the catalog has it under its id. The
+  // record goes with the data: the purge of a study's delete removes the
+  // study's, and the patient's when nothing is left of the patient.
   PREPARED_STATE_FILLED = 2;
 
   // It can no longer be filled (PreparedCause). It is kept until its

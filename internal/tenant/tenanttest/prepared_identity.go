@@ -111,9 +111,15 @@ func testPreparedIdentityAsReceived(e *penv) {
 // its patient the person of joinDigest(900 + n), and ends the reception.
 func (e *cenv) archiveIdentified(n int, s tenant.PreparedStudy) {
 	e.Helper()
+	e.archiveOf(n, s, joinDigest(900+n))
+}
+
+// archiveOf is archiveIdentified for the files of the person of the digest.
+func (e *cenv) archiveOf(n int, s tenant.PreparedStudy, person string) {
+	e.Helper()
 	r, ins, path := e.openForIDs(n, 1, s.PatientLabel, s.Label)
 	c := commitOf(r, n, path, tenant.CatalogIDs{Patient: s.PatientID, Study: s.ID, Series: tenant.NewSeriesID()}, ins)
-	c.Identity = tenant.CommitIdentity{Patient: joinDigest(900 + n)}
+	c.Identity = tenant.CommitIdentity{Patient: person}
 	_, err := e.p.CommitSeries(e.ctx, c)
 	e.ok("CommitSeries", err)
 	r, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Identified, Event: reception.Archive, At: at(1000)}, nil)
@@ -125,9 +131,9 @@ func (e *cenv) archiveIdentified(n int, s tenant.PreparedStudy) {
 // study was purged while another still waits under it: it waits again, with its
 // id, the label and expiry of what waits and no identity, and the feed says so
 // once; the files that come next make it the patient of their person. A
-// patient with a study left, and one nothing waits under, stay as they are, and
-// so does the first while its delete can be undone. One deleted itself keeps
-// its id to itself: what waited under it waits under a new record.
+// patient with a study left stays as it is, and so does the first while its
+// delete can be undone; the record of one nothing waits under goes. One deleted
+// itself keeps its id to itself: what waited under it waits under a new record.
 func testPreparedPatientWaitsAgain(e *cenv) {
 	e.setupTwo()
 	e.createReceiver("recv-a", "store", 11113)
@@ -157,11 +163,10 @@ func testPreparedPatientWaitsAgain(e *cenv) {
 		e.Errorf("the patient left with a study that waits is %+v, want it waiting until that study's expiry", got)
 	}
 	e.wantPatientIdentity("waiting again", gone.PatientID, "")
-	for what, p := range map[string]tenant.PreparedStudy{"a patient with a study left": has, "a patient nothing waits under": none} {
-		if got, err := e.p.PreparedPatient(e.ctx, p.PatientID); err != nil || got.State != tenant.PreparedFilled {
-			e.Errorf("%s is %+v, %v, want it filled", what, got, err)
-		}
+	if got, err := e.p.PreparedPatient(e.ctx, has.PatientID); err != nil || got.State != tenant.PreparedFilled {
+		e.Errorf("a patient with a study left is %+v, %v, want it filled", got, err)
 	}
+	e.wantPreparedPatient("a patient nothing waits under", none.PatientID, false)
 	e.wantPatientIdentity("a patient with a study left", has.PatientID, joinDigest(907))
 	names, _ := e.preparedEvents()
 	var told []string
@@ -192,7 +197,7 @@ func testPreparedPatientWaitsAgain(e *cenv) {
 		got.KeyID != preparedKey || !got.Expires.Equal(kept.Expires) {
 		e.Errorf("what waited under a deleted patient waits under %+v, %v", got, err)
 	}
-	e.wantPatientIdentity("a patient deleted for good", has.PatientID, "")
+	e.wantPreparedPatient("a patient deleted for good", has.PatientID, false)
 	e.wantPatientIdentity("the one that is to come", kept.PatientID, "")
 }
 
@@ -204,7 +209,8 @@ func testPreparedPatientWaitsPastExpiry(e *cenv) {
 	e.setupTwo()
 	e.createReceiver("recv-a", "store", 11113)
 	purged := map[string]string{}
-	for n, target := range map[int]tenant.CorrectionTarget{5: {Patient: "pat-07", Study: "stu-1"}, 7: {Patient: "pat-08"}} {
+	for i, target := range []tenant.CorrectionTarget{{Patient: "pat-07", Study: "stu-1"}, {Patient: "pat-08"}} {
+		n := 5 + 2*i
 		first, late := newPreparedStudy(target.Patient, "stu-1", n, 200), newPreparedStudy(target.Patient, "stu-2", n+1, 201)
 		first.Expires, late.Expires = at(1900), at(1900)
 		s := e.prepare(first)
@@ -315,6 +321,8 @@ func testPreparedIdentityGoesWithThePurge(e *cenv) {
 	e.ok("StartPurge", err)
 	_, err = e.p.FinishPurge(e.ctx, tenant.PurgeFinish{ID: c.ID, Now: c.PurgeAfter})
 	e.ok("FinishPurge", err)
-	e.wantPatientIdentity("after the purge", s.PatientID, "")
+	if got, found, err := e.p.PreparedPatientIdentity(e.ctx, s.PatientID); err != nil || found || got != "" {
+		e.Errorf("after the purge the patient's identity is %q (a record: %v), %v, want none", got, found, err)
+	}
 	e.wantPatientIdentity("another patient, after the purge", stays.PatientID, joinDigest(906))
 }

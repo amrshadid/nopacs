@@ -377,6 +377,7 @@ const (
 	reasonStopped    = "the server stopped before it was published"
 	reasonUnreadable = "an object could not be read whole"
 	reasonChanged    = "the target changed while it was prepared"
+	reasonPrepared   = "a prepared patient or study was given the label meanwhile"
 	reasonStorage    = "storage does not answer"
 	reasonPublish    = "its publishing transaction could not be committed"
 )

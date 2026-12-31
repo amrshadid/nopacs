@@ -103,11 +103,10 @@ func (k Sending) UpdatePreparedStudy(ctx context.Context, c tenant.PreparedChang
 func (k Sending) studyLabelFacts(ctx context.Context, tx SendingTx, s tenant.PreparedStudy, made string) (tenant.PreparedFacts, error) {
 	var f tenant.PreparedFacts
 	fp, fs := label.Fold(s.PatientLabel), label.Fold(made)
-	if _, err := tx.QueryRow(ctx, `SELECT label FROM prepared_studies WHERE patient_folded = ? AND folded = ? AND state = 'waiting' AND folded <> '' AND id <> ?`,
-		[]any{fp, fs, s.ID}, &f.PreparedStudy); err != nil {
+	var err error
+	if f.PreparedStudy, err = waitingStudyLabel(ctx, tx, s.PatientLabel, made, s.ID); err != nil {
 		return f, err
 	}
-	var err error
 	if f.LabelsArriving, err = exists(ctx, tx, ArrivingLabelsSQL, fp, fs); err != nil {
 		return f, err
 	}

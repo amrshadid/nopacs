@@ -293,7 +293,9 @@ type Prepared interface {
 	// (master.DetailClientRequestID) is a Conflict as every other change's is.
 	CreatePreparedPatient(ctx context.Context, p NewPreparedPatient, audit master.AuditEntry, guard Guard) (PreparedPatient, error)
 	// CreatePreparedStudy stores s, and its prepared patient when the tenant
-	// has none of the label, as CreatePreparedPatient does. A UID the catalog
+	// has none of the label, as CreatePreparedPatient does. A label held by a
+	// study that waits under the patient, by the patient's label or by one the
+	// patient had before a relabel or a merge, is a Conflict. A UID the catalog
 	// holds, or a waiting record does, is a Conflict; one a reception not
 	// ended brings, or a delete still names, is a precondition failure. JudgePreparedStudy says what is
 	// refused, in which order.

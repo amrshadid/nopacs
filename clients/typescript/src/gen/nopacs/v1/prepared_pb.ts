@@ -999,7 +999,9 @@ export enum PreparedState {
   WAITING = 1,
 
   /**
-   * Its first files were archived: the catalog has it under its id.
+   * Its first files were archived: the catalog has it under its id. The
+   * record goes with the data: the purge of a study's delete removes the
+   * study's, and the patient's when nothing is left of the patient.
    *
    * @generated from enum value: PREPARED_STATE_FILLED = 2;
    */

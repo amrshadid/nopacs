@@ -201,8 +201,7 @@ func (k Sending) preparedStudyFacts(ctx context.Context, tx SendingTx, s tenant.
 	}
 	fp, fs := label.Fold(s.PatientLabel), label.Fold(s.Label)
 	if fs != "" {
-		if _, err := tx.QueryRow(ctx, `SELECT label FROM prepared_studies WHERE patient_folded = ? AND folded = ? AND state = 'waiting' AND folded <> ''`,
-			[]any{fp, fs}, &f.PreparedStudy); err != nil {
+		if f.PreparedStudy, err = waitingStudyLabel(ctx, tx, s.PatientLabel, s.Label, ""); err != nil {
 			return "", f, err
 		}
 		if f.LabelsArriving, err = exists(ctx, tx, ArrivingLabelsSQL, fp, fs); err != nil {
