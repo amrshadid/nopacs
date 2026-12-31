@@ -28,7 +28,7 @@ nopacs setting set deface required --tenant lab1
 |---|---|
 | `off` (the default) | archived as it came |
 | `on` | its face removed; a series that cannot be defaced is archived as it came, with the reason recorded |
-| `required` | its face removed; a series that cannot be defaced is held in quarantine as `deface_failed`, never archived with a face |
+| `required` | its face removed; a series that cannot be defaced is held in quarantine as `deface_failed`. A series judged not to be a head is archived as it came, [with a face if it shows one](#what-is-judged-not-to-be-a-head) |
 
 A receiver may name its own mode in place of the tenant's:
 
@@ -85,9 +85,25 @@ geometry, up to 32 degrees; beyond that, or when Gantry/Detector Tilt
 slices' positions disagree, it is refused. For an enhanced image's frames that
 includes the sign of the tilt, where Patient Position says how the patient lay;
 the standard gives the sign no meaning in an ordinary CT image. The frames of an
-enhanced image may each have their own rescale. A series that is not a head is left alone and
-gets no record: a localizer, a Body Part Examined that names another part of
-the body, or a field of view larger than a head and neck.
+enhanced image may each have their own rescale.
+
+### What is judged not to be a head
+
+Such a series is archived as it came and gets no record, **under `required`
+too**. It is judged by these, before its pixels are looked at, so a series that
+does show a face can be among them:
+
+- one of its images is a localizer (Image Type `LOCALIZER`): the whole series is
+  left alone, a head scan that holds its own scout image included;
+- its Body Part Examined names another part of the body, such as `CSPINE` or
+  `WHOLEBODY`;
+- its field of view is larger than 450 mm along any axis, as a CT for planning
+  radiotherapy often is;
+- its modality is neither MR nor CT, such as PET.
+
+So do not rely on `required` alone for such scans. Look for the MR and CT series
+with no defacing record (`nopacs catalog series` shows it in its `DEFACED`
+column), and keep them from people who may not see a face.
 
 A single image, fewer than 20 slices, slices too far apart, or a series that
 mixes MR and CT is not a volume (`not_a_volume`). It may be only the first
@@ -186,7 +202,7 @@ field of view. The series' answer in the API carries it as `defacing`;
 `nopacs series show` shows it, `nopacs catalog series` adds a `DEFACED`
 column when any series has a record, and the program's series page has a
 **Defacing** panel. A series with no record was not looked at: defacing was
-off, or it is not a head.
+off, or it was [judged not to be a head](#what-is-judged-not-to-be-a-head).
 
 A series' record says defaced only while none of its instances is archived
 with its face. Under `on`, a part defaced into a series that already holds
