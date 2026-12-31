@@ -140,7 +140,7 @@ func TestRetrieveDryRunShowsLabelsByLine(t *testing.T) {
 	file := writeFile(t, t.TempDir(), "labels.csv", labelsHeader+"1.2.840.77.3,P-001,V1\n1.2.840.77.4,P-002,\n")
 	before := len(r.fake.SeenRequests())
 	res := retrieve("--labels", file, "--study", "1.2.840.77.3,1.2.840.77.4,1.2.840.77.5", "--dry-run")
-	for _, want := range []string{"would pull 3 studies from node pacs; nothing was sent", "2 would be archived under the labels given", "P-001", "V1", "P-002", "(the naming rule's)"} {
+	for _, want := range []string{"would pull 3 studies from node pacs; nothing was sent", "2 would be archived under the labels given", "P-001", "V1", "P-002", "(the one it has, or the naming rule's)"} {
 		if res.code != 0 || !strings.Contains(res.stdout, want) {
 			t.Errorf("the preview lacks %q: %+v", want, res)
 		}

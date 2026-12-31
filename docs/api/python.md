@@ -271,6 +271,10 @@ answer that does not say the labels were taken (an older server, or a proxy that
 drops the headers) raises `FAILED_PRECONDITION` after the first request, whose files
 may be under the naming rule's labels.
 
+A pull from a node gives labels too, in the field `labels` of
+`node_pb2.RetrieveRequest`, for at most 200 studies: split more over several
+requests ([say which labels the studies get](../use/pulling.md#say-which-labels-the-studies-get)).
+
 Give each sending system its own key and its own receiver: files of one study
 sent by two keys to one receiver can arrive in one reception, whose counts
 hold both keys' files.

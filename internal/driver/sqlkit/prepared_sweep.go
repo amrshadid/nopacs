@@ -405,17 +405,37 @@ func idPairs(ctx context.Context, tx SendingTx, q string, limit int) ([][2]strin
 	return out, err
 }
 
-// PreparedStudiesDueSQL and PreparedPatientsDueSQL are the conditions, order
-// and bound of the records that reached their expiry unfilled, but those a
-// reception not ended was given the ids of, whose files its commit will fill
-// them with; a patient only once no study waits under it.
-const (
-	PreparedStudiesDueSQL = `state <> 'filled' AND expires <= ? AND NOT EXISTS (SELECT 1 FROM receptions AS r
-		WHERE r.prepared_study_id = prepared_studies.id AND NOT r.ended AND r.prepared_study_id <> '') ORDER BY expires, id LIMIT ?`
-	PreparedPatientsDueSQL = `state <> 'filled' AND expires <= ? AND NOT EXISTS (SELECT 1 FROM prepared_studies AS s
-		WHERE s.patient_id = prepared_patients.id AND s.state = 'waiting' AND s.expires > ?) AND NOT EXISTS (SELECT 1 FROM receptions AS r
+// pulledStudySQL is the condition of a prepared study, a row of the table
+// named, that a retrieve keeps past its expiry: it was given its UID, and a
+// retrieve asked for before that expiry has not ended. A pull can wait longer
+// than its labels, for its node's pull window, its rate or a try again, and how
+// long is not known when it is asked for; were the record gone by then, the
+// naming rule would make other labels and nobody would be told. Nothing kept
+// ties a job to its records, so any such retrieve keeps every one of them. It
+// must be older than the expiry, or a tenant that always pulls would keep them
+// for good. notEnded is the driver's condition of a job not ended.
+func pulledStudySQL(study, notEnded string) string {
+	return study + `.uid_given AND EXISTS (SELECT 1 FROM jobs WHERE jobs.kind = 'retrieve' AND ` + notEnded + ` AND jobs.created <= ` + study + `.expires)`
+}
+
+// PreparedStudiesDueSQL returns the condition, order and bound of the studies
+// that reached their expiry unfilled, but those a reception not ended was given
+// the ids of, whose files its commit will fill them with, and those a retrieve
+// keeps (pulledStudySQL).
+func PreparedStudiesDueSQL(notEnded string) string {
+	return `state <> 'filled' AND expires <= ? AND NOT EXISTS (SELECT 1 FROM receptions AS r
+		WHERE r.prepared_study_id = prepared_studies.id AND NOT r.ended AND r.prepared_study_id <> '')
+		AND NOT (state = 'waiting' AND ` + pulledStudySQL("prepared_studies", notEnded) + `) ORDER BY expires, id LIMIT ?`
+}
+
+// PreparedPatientsDueSQL is PreparedStudiesDueSQL of the patients: one is due
+// only once no study waits under it.
+func PreparedPatientsDueSQL(notEnded string) string {
+	return `state <> 'filled' AND expires <= ? AND NOT EXISTS (SELECT 1 FROM prepared_studies AS s
+		WHERE s.patient_id = prepared_patients.id AND s.state = 'waiting' AND (s.expires > ? OR ` + pulledStudySQL("s", notEnded) + `))
+		AND NOT EXISTS (SELECT 1 FROM receptions AS r
 		WHERE r.prepared_patient_id = prepared_patients.id AND NOT r.ended AND r.prepared_patient_id <> '') ORDER BY expires, id LIMIT ?`
-)
+}
 
 // RemoveExpiredPrepared implements tenant.Prepared, looking first in a read as
 // ReconcilePrepared does. A record filled meanwhile by a commit stays: each is
@@ -437,10 +457,10 @@ func (k Sending) RemoveExpiredPrepared(ctx context.Context, now time.Time, limit
 		if _, ends := clock.PreparedNow(now); !ends {
 			return nil
 		}
-		if studies, err = preparedStudies(ctx, tx, PreparedStudiesDueSQL, t, limit); err != nil {
+		if studies, err = preparedStudies(ctx, tx, PreparedStudiesDueSQL(k.D.NotEnded), t, limit); err != nil {
 			return err
 		}
-		patients, err = preparedPatients(ctx, tx, PreparedPatientsDueSQL, t, t, limit)
+		patients, err = preparedPatients(ctx, tx, PreparedPatientsDueSQL(k.D.NotEnded), t, t, limit)
 		return err
 	}
 	if err := k.Host.Read(ctx, "the expired prepared records cannot be looked for", look); err != nil || len(studies)+len(patients) == 0 {

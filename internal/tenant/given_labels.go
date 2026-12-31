@@ -15,7 +15,8 @@ type GivenLabels struct {
 	// StudyUID is the Study Instance UID the study's files carry.
 	StudyUID string
 	// Patient is the patient's label, and Study the study's, empty for the
-	// receiver's naming rule to make it.
+	// receiver's naming rule to make it, but for a study that has one already,
+	// waiting or archived: it keeps that.
 	Patient, Study string
 }
 
@@ -27,16 +28,21 @@ const (
 	GivenLabelsStudy   = "study_label"
 )
 
+// tooManyLabels is the refusal of more labels than one retrieve gives.
+func tooManyLabels() error {
+	return invalid("a retrieve gives at most " + strconv.Itoa(MaxRetrieveLabels) + " studies their labels: split them over several retrieves")
+}
+
 // CheckGivenLabels returns an Invalid error unless labels can be given to the
-// studies of one retrieve: at most MaxRetrieveStudies of them, each value well
+// studies of one retrieve: at most MaxRetrieveLabels of them, each value well
 // formed, a study named once, and a study label given to one study of its
 // patient, compared as a file system that ignores case would, where the two
 // would be one directory. place names the field of the entry i, or the entry
 // when the field is empty: a refusal says where it is and never the value,
 // which may be an original UID or a name written there by mistake.
 func CheckGivenLabels(labels []GivenLabels, place func(i int, field string) string) error {
-	if len(labels) > MaxRetrieveStudies {
-		return invalid("a retrieve gives at most " + strconv.Itoa(MaxRetrieveStudies) + " studies their labels")
+	if len(labels) > MaxRetrieveLabels {
+		return tooManyLabels()
 	}
 	studies, names := make(map[string]int, len(labels)), make(map[label.Path]int, len(labels))
 	for i, l := range labels {
