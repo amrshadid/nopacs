@@ -337,11 +337,14 @@ type Prepared interface {
 	// UID again is answered as it stands with no entry; another UID than the
 	// one given is a Conflict; a record not waiting, or past its expiry, is a
 	// precondition failure; a UID archived, arriving or prepared elsewhere is
-	// refused as CreatePreparedStudy refuses it. While a reception not ended was
-	// given the study's id, or brings the UID made for it (minted) in either
-	// form it could be archived under, the bind is a precondition failure:
-	// those files would lose the labels they were sent for, and be archived
-	// under the naming rule's.
+	// refused as CreatePreparedStudy refuses it. While files sent with the UID
+	// made for it (minted), in either form they could be archived under, can
+	// still be archived, the bind is a precondition failure that says what to
+	// do about them (MintedFiles): they would lose the labels they were sent
+	// for, and be archived under the naming rule's. Such files are in a
+	// reception not ended (or one given the study's id), in one that failed and
+	// was neither retried nor discarded, or held in quarantine with their
+	// bytes.
 	BindPreparedStudy(ctx context.Context, id string, uid PreparedUID, minted MintedUID, now time.Time, audit master.AuditEntry, guard Guard) (PreparedStudy, error)
 	// GiveStudyLabels takes the labels an upload gives the study of the UID of
 	// s, before its first file is kept, in one transaction: two uploads of one
@@ -354,7 +357,7 @@ type Prepared interface {
 	// a new one, so that it does not end between the answer and the archiving.
 	// A study waiting under these labels for a minted UID is given this one, as
 	// BindPreparedStudy does, and refused as it refuses it while files of the
-	// minted UID are on their way. Otherwise s is stored as CreatePreparedStudy
+	// minted UID can still be archived. Otherwise s is stored as CreatePreparedStudy
 	// stores it, and refused as it refuses it. What changes a record writes the
 	// audit entry with the record's id as its object, and runs guard.
 	GiveStudyLabels(ctx context.Context, s NewPreparedStudy, remapped bool, minted MintedUID, audit master.AuditEntry, guard Guard) error

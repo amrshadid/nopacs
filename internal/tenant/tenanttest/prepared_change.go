@@ -74,8 +74,22 @@ func (e *penv) arrive(n int, patient, study string, ids tenant.PreparedIDs) (str
 	r, err := e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Quiet, At: at(20 + n)}, nil)
 	e.ok("StepReception quiet", err)
 	_, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Identify, At: at(30 + n),
-		PatientLabel: patient, StudyLabel: study, Storage: "store", Prepared: ids}, nil)
+		PatientLabel: patient, StudyLabel: study, Storage: "store", Prepared: ids, PreparedUIDGiven: e.uidGiven(ids)}, nil)
 	return r.ID, err
+}
+
+// uidGiven answers what an identify step says of the record it matched, as the
+// record is now; false when there is none.
+func (e *penv) uidGiven(ids tenant.PreparedIDs) bool {
+	e.Helper()
+	if ids.Study == "" {
+		return false
+	}
+	s, err := e.p.PreparedStudy(e.ctx, ids.Study)
+	if err != nil && fault.KindOf(err) != fault.NotFound {
+		e.Fatalf("PreparedStudy: %v", err)
+	}
+	return s.UIDGiven
 }
 
 // testPreparedChanged guards a change that is taken: the label, the expiry or
@@ -425,7 +439,7 @@ func testPreparedChangeAtOnce(e *penv, other tenant.Pipeline) {
 		wg.Go(func() {
 			named = whileBusy(func() error {
 				_, err := e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Identify, At: at(30 + n),
-					PatientLabel: s.PatientLabel, StudyLabel: s.Label, Storage: "store", Prepared: tenant.PreparedIDs{Patient: s.PatientID, Study: s.ID}}, nil)
+					PatientLabel: s.PatientLabel, StudyLabel: s.Label, Storage: "store", Prepared: tenant.PreparedIDs{Patient: s.PatientID, Study: s.ID}, PreparedUIDGiven: s.UIDGiven}, nil)
 				return err
 			})
 		})

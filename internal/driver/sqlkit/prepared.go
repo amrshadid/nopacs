@@ -359,10 +359,8 @@ func (k Sending) bindPreparedStudyInTx(ctx context.Context, tx SendingTx, out te
 	if err != nil || !takes {
 		return out, err
 	}
-	if arriving, err := k.mintedArriving(ctx, tx, out.ID, minted); err != nil {
+	if err := k.mintedFilesGone(ctx, tx, out.ID, minted); err != nil {
 		return out, err
-	} else if arriving {
-		return out, tenant.PreparedMintedArriving()
 	}
 	var f tenant.PreparedFacts
 	if err := k.preparedUIDFacts(ctx, tx, &f, uid, label.Path{Patient: out.PatientLabel, Study: out.Label}, out.ID); err != nil {
@@ -383,21 +381,33 @@ func (k Sending) bindPreparedStudyInTx(ctx context.Context, tx SendingTx, out te
 	return out, tx.Audited(ctx, audit.WithDetails(tenant.DetailPreparedSource, string(out.Source), tenant.DetailPreparedUIDGiven, "true"), guard)
 }
 
-// mintedArriving reports whether files of the UID made for the study of the id
-// are on their way: a reception not ended was given the id, or brings the UID
-// in a form it could be archived under and has not been given it yet.
-func (k Sending) mintedArriving(ctx context.Context, tx SendingTx, id string, minted tenant.MintedUID) (bool, error) {
+// mintedFilesSQL answers where files of a made UID are (tenant.MintedFiles).
+// It is one statement, so one snapshot: a release, a retry or the end of a
+// reception moves files from one of these places to another in one
+// transaction, and two reads could each miss them.
+const mintedFilesSQL = `SELECT CASE
+	WHEN EXISTS (SELECT 1 FROM receptions WHERE prepared_study_id = ? AND NOT ended AND prepared_study_id <> '') THEN 1
+	WHEN EXISTS (SELECT 1 FROM receptions WHERE study_uid IN (?, ?) AND NOT ended) THEN 1
+	WHEN EXISTS (SELECT 1 FROM receptions WHERE study_uid IN (?, ?) AND state = 'failed' AND retry_reception = '' AND discard_reason = '') THEN 2
+	WHEN EXISTS (SELECT 1 FROM quarantine WHERE study_uid IN (?, ?) AND state = 'held' AND content_kept = ?) THEN 3
+	ELSE 0 END`
+
+// mintedFilesGone refuses while files of the UID made for the study of the id
+// can still be archived (tenant.MintedFiles.Refusal).
+func (k Sending) mintedFilesGone(ctx context.Context, tx SendingTx, id string, minted tenant.MintedUID) error {
 	if minted == nil {
-		return false, fault.New(fault.Internal, "a prepared study is given a UID without the one made for it")
+		return fault.New(fault.Internal, "a prepared study is given a UID without the one made for it")
 	}
 	uid, err := minted(id)
 	if err != nil {
-		return false, err
+		return err
 	}
-	if given, err := exists(ctx, tx, arrivingStudySQL, id); err != nil || given {
-		return given, err
+	a, b := uid.ArchivedForms()
+	var at int64
+	if _, err := tx.QueryRow(ctx, mintedFilesSQL, []any{id, a, b, a, b, a, b, k.D.Bool(true)}, &at); err != nil {
+		return err
 	}
-	return k.uidArriving(ctx, tx, uid)
+	return tenant.MintedFiles(at).Refusal()
 }
 
 // uidArriving reports whether a reception not ended brings the UID in either

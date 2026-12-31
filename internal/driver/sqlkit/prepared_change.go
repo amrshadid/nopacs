@@ -261,12 +261,27 @@ func (k Sending) patientLabelFacts(ctx context.Context, tx SendingTx, id, made s
 // another reception not ended has its id: files named then keep their name.
 // The patient's record is not asked for: a patient deleted leaves its waiting
 // studies an id no record has.
-func (k Sending) KeepPreparedLabels(ctx context.Context, tx SendingTx, ids tenant.PreparedIDs, patient, study string) error {
+//
+// A study given its UID since the step matched it is refused too, whatever its
+// state now: the files were matched by the UID made for it, which is no longer
+// its own, and one record would otherwise name two studies.
+func (k Sending) KeepPreparedLabels(ctx context.Context, tx SendingTx, step tenant.ReceptionStep) error {
+	ids := step.Prepared
+	if ids.Study != "" {
+		var given bool
+		found, err := tx.QueryRow(ctx, `SELECT uid_given FROM prepared_studies WHERE id = ?`+k.D.ShareAll, []any{ids.Study}, &given)
+		if err != nil {
+			return err
+		}
+		if found && given != step.PreparedUIDGiven {
+			return tenant.PreparedMoved()
+		}
+	}
 	for _, r := range []struct{ query, id, given string }{
 		{`SELECT label FROM prepared_studies WHERE id = ? AND state = 'waiting' AND folded <> ''
-			AND NOT EXISTS (SELECT 1 FROM studies AS s WHERE s.ref = prepared_studies.id)`, ids.Study, study},
+			AND NOT EXISTS (SELECT 1 FROM studies AS s WHERE s.ref = prepared_studies.id)`, ids.Study, step.StudyLabel},
 		{`SELECT label FROM prepared_patients WHERE id = ? AND state = 'waiting'
-			AND NOT EXISTS (SELECT 1 FROM patients AS s WHERE s.ref = prepared_patients.id)`, ids.Patient, patient},
+			AND NOT EXISTS (SELECT 1 FROM patients AS s WHERE s.ref = prepared_patients.id)`, ids.Patient, step.PatientLabel},
 	} {
 		if r.id == "" {
 			continue

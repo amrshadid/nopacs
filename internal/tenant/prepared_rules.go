@@ -321,10 +321,39 @@ func PreparedArriving(level string) error {
 	return Precondition("files of this prepared " + level + " are being archived now; it cannot be removed")
 }
 
-// PreparedMintedArriving is the precondition failure of giving a prepared study
-// another UID while files of the one made for it are on their way.
-func PreparedMintedArriving() error {
-	return Precondition("files sent with the Study Instance UID made for this prepared study are arriving now, so it does not take another")
+// MintedFiles is where files sent with the UID made for a prepared study are,
+// not archived yet and still to be archived by a step or a person.
+type MintedFiles int
+
+const (
+	// MintedNone is no such file.
+	MintedNone MintedFiles = iota
+	// MintedArriving is a reception not ended.
+	MintedArriving
+	// MintedFailed is a reception that failed and was neither retried nor
+	// discarded: a retry archives its files.
+	MintedFailed
+	// MintedHeld is a file held in quarantine with its bytes: a release
+	// archives it.
+	MintedHeld
+)
+
+// Refusal is the precondition failure of giving the study another UID while
+// its files are at f, with what a person does about them, and nil for none:
+// archived after it, they would be under the naming rule's labels.
+func (f MintedFiles) Refusal() error {
+	const files = "files sent with the Study Instance UID made for this prepared study are "
+	switch f {
+	case MintedNone:
+		return nil
+	case MintedArriving:
+		return Precondition(files + "arriving now, so it does not take another")
+	case MintedFailed:
+		return Precondition(files + "in a reception that failed, so it does not take another; retry or discard that reception first")
+	case MintedHeld:
+		return Precondition(files + "held in quarantine, so it does not take another; release them to a receiver that accepts given labels, or reject them, first")
+	}
+	return fault.New(fault.Internal, "the files of a prepared study are at a place that has no name")
 }
 
 // PreparedDeleted is the precondition failure of preparing what the delete d

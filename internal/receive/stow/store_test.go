@@ -451,5 +451,10 @@ func TestServeRunsNoBeforeForWhatIsNotKept(t *testing.T) {
 		if w.Code != c.status || res.Stored != 0 || runs != 0 {
 			t.Errorf("%s: %d %+v, want %d, and Before ran %d times", c.what, w.Code, res, c.status, runs)
 		}
+		// Nothing was read of a request refused by its length: the answer
+		// speaks of no instances kept.
+		if c.status == http.StatusRequestEntityTooLarge && (res.Reason != phraseTooLong || w.Body.String() != phraseTooLong+"\n") {
+			t.Errorf("%s: answered %q", c.what, w.Body)
+		}
 	}
 }

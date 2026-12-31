@@ -57,6 +57,7 @@ const (
 	phraseMalformed  = "the request body is not well-formed multipart"
 	phraseNoParts    = "the request holds no instances"
 	phraseTooLarge   = "the request is larger than the receiver's largest request; the instances it held whole before that are kept"
+	phraseTooLong    = "the request's Content-Length is larger than the receiver's largest request; nothing of it was read or kept"
 	phraseTooMany    = "the request holds more than 10000 parts; the instances before that are kept, and the rest are sent in another request"
 	phrasePartHeader = "a part's header is larger than 16 KiB"
 	phraseCutPart    = "the request body ended inside a part; that part is not kept, and the instances held whole before it are"
@@ -262,7 +263,7 @@ func (e *Endpoint) Serve(ctx context.Context, w http.ResponseWriter, r *http.Req
 			// Cut at the bound, it would be refused whole after Before ran.
 			unread = true
 			w.Header().Set("Connection", "close")
-			return plain(w, http.StatusRequestEntityTooLarge, phraseTooLarge)
+			return plain(w, http.StatusRequestEntityTooLarge, phraseTooLong)
 		}
 		run := req.Before
 		// Once, whichever part comes first; a part beside it waits for it.

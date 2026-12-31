@@ -29,6 +29,9 @@ type preparation struct {
 	under label.Path
 	// ids are the ids the commit gives the patient and the study it makes.
 	ids tenant.PreparedIDs
+	// uidGiven is whether the study of ids had its UID given when it was
+	// matched (tenant.ReceptionStep.PreparedUIDGiven).
+	uidGiven bool
 	// hold, when not nil, is why every file of the reception is held.
 	hold *tenant.PreparedHold
 	// studies says some study waits, so a label the rule makes may be held.
@@ -51,6 +54,13 @@ func (p *Pipeline) preparationOf(ctx context.Context, r tenant.Reception, rcv te
 		if out.hold == nil {
 			out.under = label.Path{Patient: sibling.PatientLabel, Study: sibling.StudyLabel}
 			out.ids = sibling.Prepared
+			// The record takes no other UID while this reception is open, so
+			// what it says now is what it said when the sibling matched it.
+			s, err := p.store.PreparedStudy(ctx, sibling.Prepared.Study)
+			if err != nil && fault.KindOf(err) != fault.NotFound {
+				return out, err
+			}
+			out.uidGiven = s.UIDGiven
 		}
 		return out, nil
 	}
@@ -83,7 +93,7 @@ func (p *Pipeline) preparationOf(ctx context.Context, r tenant.Reception, rcv te
 		return out, nil
 	}
 	out.under = label.Path{Patient: now.Label, Study: s.Label}
-	out.ids = tenant.PreparedIDs{Patient: now.ID, Study: s.ID}
+	out.ids, out.uidGiven = tenant.PreparedIDs{Patient: now.ID, Study: s.ID}, s.UIDGiven
 	return out, nil
 }
 
