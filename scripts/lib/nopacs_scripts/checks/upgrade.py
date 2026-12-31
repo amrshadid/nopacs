@@ -347,6 +347,28 @@ def put_back(p, version):
     p.use(version)
 
 
+# Files of Postgres that alter a table after a statement of their own, by the
+# version before each and the table: 0009, 0019 and 0026. A server can be
+# stopped half way in one, by a session that reads the table.
+STOPPED_FILES = ((8, "corrections"), (18, "quarantine"), (25, "receptions"))
+
+
+def stopped_file(old):
+    """The first of STOPPED_FILES an upgrade from tenant version old applies,
+    as kill_in_migration takes it."""
+    for before, table in STOPPED_FILES:
+        if old <= before:
+            return before, table, "tenant"
+    raise Failure("no migration of the tenant after %d is known to alter a table half way: add one to STOPPED_FILES" % old)
+
+
+def refused_as_newer(code, said):
+    """Whether a program refused a database because a newer one upgraded it:
+    exit 8 is that refusal. Up to v1.1.1 only "the master database cannot be
+    migrated" is printed with it, without the line that says why."""
+    return code == 8 or (code not in (None, 0) and "newer" in said)
+
+
 def killed(p):
     """The new server killed while it migrates, then started again."""
     if p.old_versions == p.new_versions:
@@ -363,9 +385,7 @@ def killed(p):
         # Only the master migrates: 0003 alters grants first.
         targets = [(p.old_versions[0], "grants", "master")]
     else:
-        # A file that alters a table after a statement of its own, among those
-        # the upgrade applies: 0009 alters corrections, 0019 quarantine.
-        targets = [(8, "corrections", "tenant")] if old < 8 else [(18, "quarantine", "tenant")]
+        targets = [stopped_file(old)]
     for target, table, which in targets:
         put_back(p, "new")
         seen = p.db.kill_in_migration(target, table, which)
@@ -489,7 +509,7 @@ def refused(p):
         # The new server applied what it could before the failure: the
         # master's migrations, or the tenant's files before the blocked one.
         code, said = p.refused()
-        p.result("the old program then refuses, since the master and the files before are applied", code not in (None, 0) and "newer" in said, "exit %s: %s" % (code, said))
+        p.result("the old program then refuses, since the master and the files before are applied", refused_as_newer(code, said), "exit %s: %s" % (code, said))
         p.db.execute("tenant", take)
         base = p.before
     else:
@@ -536,11 +556,8 @@ def back(p):
     at = p.versions()
     p.use("old")
     if p.old_versions[0] < p.new_versions[0]:
-        # Exit 8 is the refusal of a database a newer program has upgraded;
-        # v1.0.0 prints only "the master database cannot be migrated" with
-        # it, without the line that says why.
         code, said = p.refused()
-        p.result("the old program refuses the upgraded databases and changes nothing", (code == 8 or (code not in (None, 0) and "newer" in said)) and p.versions() == at,
+        p.result("the old program refuses the upgraded databases and changes nothing", refused_as_newer(code, said) and p.versions() == at,
                  "exit %s: %s; versions %s" % (code, said, p.versions()))
     elif p.old_versions == p.new_versions:
         p.serve()
