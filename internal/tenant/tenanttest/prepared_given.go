@@ -3,10 +3,12 @@
 package tenanttest
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -139,7 +141,9 @@ func testPreparedGivenToMinted(e *penv) {
 // a study: while a reception not ended brings that UID, in either form it could
 // be archived under, or was given the study's id, neither a bind nor an
 // upload's labels give the study another UID, which would leave those files to
-// the naming rule's labels; the study stays as it was.
+// the naming rule's labels; the study stays as it was. So it is once that
+// reception ended with files that can still be archived: held in quarantine,
+// until each is rejected, or in a reception that failed, until it is discarded.
 func testPreparedMintedArriving(e *penv) {
 	e.createReceiver("recv-a", "store", 11112)
 	made := func(study string, n int) tenant.PreparedStudy {
@@ -169,6 +173,91 @@ func testPreparedMintedArriving(e *penv) {
 			e.Errorf("%s: the study is %+v, want it as it was, %+v", c.what, got, c.study)
 		}
 	}
+	e.mintedEnded(made)
+}
+
+// mintedEnded is testPreparedMintedArriving for receptions that ended: refused
+// with what to do about their files, then, those let go, given another UID.
+func (e *penv) mintedEnded(made func(string, int) tenant.PreparedStudy) {
+	e.Helper()
+	for i, form := range []string{"remapped", "as received"} {
+		n := 50 + 2*i
+		uidForm := func(n int) string {
+			a, b := preparedUID(n).ArchivedForms()
+			return []string{a, b}[i]
+		}
+		end := func(n int, event reception.Event) tenant.Reception {
+			r, _, err := e.p.OpenReception(e.ctx, "recv-a", uidForm(n), e.id("rc"), at(60))
+			e.ok("OpenReception", err)
+			step := tenant.ReceptionStep{ID: r.ID, From: r.State, Event: event, At: at(61)}
+			if event == reception.Fail {
+				step.Failure = "storage unreachable"
+			}
+			r, err = e.p.StepReception(e.ctx, step, nil)
+			e.ok("StepReception "+string(event), err)
+			return r
+		}
+		// refusedThen asks for another UID while the files are there, and
+		// again once letGo let them go.
+		refusedThen := func(what string, n int, says string, files func(), letGo func()) {
+			s := made(fmt.Sprintf("stu-%d", n), n)
+			files()
+			_, err := e.p.BindPreparedStudy(e.ctx, s.ID, preparedUID(20+n), mintedAs(n), at(70), e.audit(), nil)
+			e.wantPrecondition(what+", a bind", err)
+			up := newPreparedStudy("pat-01", s.Label, 20+n, 70)
+			up.Source = tenant.PreparedByUpload
+			given := e.p.GiveStudyLabels(e.ctx, up, true, mintedAs(n), e.audit(), nil)
+			e.wantPrecondition(what+", an upload's labels", given)
+			if err != nil && !strings.Contains(fault.Message(err), says) || given != nil && !strings.Contains(fault.Message(given), says) {
+				e.Errorf("%s: refused with %v and %v, want what to do: %q", what, err, given, says)
+			}
+			letGo()
+			e.ok(what+", let go, a bind", second(e.p.BindPreparedStudy(e.ctx, s.ID, preparedUID(20+n), mintedAs(n), at(80), e.audit(), nil)))
+		}
+		var held tenant.QuarantinedFile
+		refusedThen("a file held, "+form, n, "release them to a receiver that accepts given labels, or reject them", func() {
+			held = e.differentFile("recv-a", end(n, reception.Quarantine).ID, 100+n)
+			held.StudyUID = uidForm(n)
+			gone := tenant.QuarantinedFile{ID: e.id("q"), Reason: tenant.QuarantineTooLarge, Receiver: "recv-a", Size: 9000, StudyUID: uidForm(n), Quarantined: at(62)}
+			_, err := e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{held, gone}, nil)
+			e.ok("HoldFiles", err)
+		}, func() {
+			// The record left holds no bytes, so nothing of it can be archived.
+			_, err := e.p.RejectQuarantined(e.ctx, held.ID, "not wanted", at(75), e.audit(), nil)
+			e.ok("RejectQuarantined", err)
+		})
+		var failed tenant.Reception
+		refusedThen("a reception that failed, "+form, n+1, "retry or discard", func() { failed = end(n+1, reception.Fail) }, func() {
+			_, err := e.p.DiscardReception(e.ctx, failed.ID, "not wanted", at(75), e.audit(), nil)
+			e.ok("DiscardReception", err)
+		})
+	}
+}
+
+// second returns the error of a call whose answer a test does not read.
+func second[T any](_ T, err error) error { return err }
+
+// testPreparedBoundWhileNamed guards files matched by the UID made for a study
+// that was given another before their identify step: the step is refused, to be
+// run again, so one record never names two studies; and with what the record
+// says now it is taken.
+func testPreparedBoundWhileNamed(e *penv) {
+	e.createReceiver("recv-a", "store", 11112)
+	n := newPreparedStudy("pat-01", "stu-1", 1, 10)
+	n.UIDGiven = false
+	s := e.prepare(n)
+	matched := tenant.PreparedIDs{Patient: s.PatientID, Study: s.ID}
+	e.ok("the bind", second(e.p.BindPreparedStudy(e.ctx, s.ID, preparedUID(2), mintedAs(1), at(11), e.audit(), nil)))
+	r := e.stepTo(e.openReception("recv-a", 1, at(12)), reception.Complete, "store")
+	step := tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Identify, At: at(400),
+		PatientLabel: "pat-01", StudyLabel: "stu-1", Storage: "store", Prepared: matched, PreparedUIDGiven: s.UIDGiven}
+	_, err := e.p.StepReception(e.ctx, step, nil)
+	e.wantPrecondition("the step of files matched before the bind", err)
+	if got, _, err := e.p.Reception(e.ctx, r.ID); err != nil || got.State != reception.Complete || got.Prepared != (tenant.PreparedIDs{}) {
+		e.Errorf("the refused step left the reception %s with %+v (%v)", got.State, got.Prepared, err)
+	}
+	_, err = e.arrive(2, "pat-01", "stu-1", matched)
+	e.ok("the step of files of the UID given", err)
 }
 
 // testPreparedOfOneMaker guards the bound of the studies one maker prepares:

@@ -96,8 +96,15 @@ labels, the labels are searched for the patient's own values, and the record is
 in `nopacs prepared study list` until the files are archived. An upload also
 fills a study you prepared without giving a UID, when it names exactly its
 patient and study labels: the study then takes the upload's Study Instance UID, and
-the one the server made is no longer its own. While files sent with the made UID are
-arriving, the upload is refused, so that they keep the labels they were sent for.
+the one the server made is no longer its own. While files sent with the made UID can
+still be archived, the upload is refused, so that they keep the labels they were
+sent for:
+
+- files arriving now: wait until they are archived;
+- files held in quarantine: release them, to a receiver that accepts given labels,
+  or reject them (`nopacs quarantine release`, `nopacs quarantine reject`);
+- a reception that failed: retry or discard it (`nopacs reception retry`,
+  `nopacs reception discard`).
 
 A key that can only upload has at most 1000 studies waiting, those of the keys it
 was rotated from included, so it cannot use up the tenant's `prepared.max-waiting`.

@@ -227,7 +227,7 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 	}
 	p.at("identify.before-step")
 	if _, err := p.step(ctx, w, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify,
-		PatientLabel: patient, StudyLabel: study, Storage: storage, Route: way.choice, Prepared: prep.ids}); err != nil {
+		PatientLabel: patient, StudyLabel: study, Storage: storage, Route: way.choice, Prepared: prep.ids, PreparedUIDGiven: prep.uidGiven}); err != nil {
 		return err
 	}
 	p.at("identify.after-step")

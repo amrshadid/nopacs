@@ -149,6 +149,11 @@ type ReceptionStep struct {
 	// Prepared are the ids of the prepared records its labels are of, kept
 	// with Identify and ignored otherwise.
 	Prepared PreparedIDs
+	// PreparedUIDGiven is whether the prepared study of Prepared had its UID
+	// given, not made, when its files were matched to it. A step whose record
+	// was given a UID since is refused (PreparedMoved). Not kept with the
+	// reception, and ignored without a study's id.
+	PreparedUIDGiven bool
 	// Failure is required with Fail, a phrase for a person of at most
 	// MaxFailureLength bytes, and ignored otherwise.
 	Failure string
