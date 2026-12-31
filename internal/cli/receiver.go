@@ -368,6 +368,7 @@ func (a *app) receiverDetails(w io.Writer, r *v1.Receiver, extra ...output.Pair)
 	case r.GetAsReceived() != nil:
 		pairs = append(pairs, output.Pair{Label: "De-identification", Value: "none: archived as received"})
 	}
+	pairs = append(pairs, output.Pair{Label: "Given labels", Value: output.GivenLabels(r.GetAcceptGivenLabels())})
 	pairs = append(pairs, extra...)
 	pairs = append(pairs,
 		output.Pair{Label: "Created", Value: a.when(r.GetCreateTime())},

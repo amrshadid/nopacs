@@ -25,7 +25,7 @@ import (
 // says of what: the one count every test of the list shares.
 const (
 	mcpToolCount      = 55
-	mcpToolCountParts = "13 that read the archive by rows, 11 read tools that run commands, read_topics, view_images, 2 of this computer's files, 2 that read and upload a disc, upload_files, download_data, send_data, 21 that run commands, command_help"
+	mcpToolCountParts = "13 that read the archive by rows, 11 read tools that run commands, read_topics, view_images, 2 of this computer's files, 2 that read and upload a disc, upload_files, download_data, send_data, 22 that run commands, command_help"
 )
 
 // lockedBuffer is a buffer two goroutines may use.

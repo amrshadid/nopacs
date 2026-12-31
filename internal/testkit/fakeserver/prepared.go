@@ -56,6 +56,21 @@ func (s *Server) expiry(given *timestamppb.Timestamp) *timestamppb.Timestamp {
 	return timestamppb.New(s.now().Add(180 * 24 * time.Hour))
 }
 
+// AddPreparedStudy puts a study, as given, among a tenant's prepared records.
+func (s *Server) AddPreparedStudy(tenant string, st *v1.PreparedStudy) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prep.studies = append(s.prep.studies, preparedOf[*v1.PreparedStudy]{tenant, st})
+}
+
+// AddPreparedPatient puts a patient, as given, among a tenant's prepared
+// records.
+func (s *Server) AddPreparedPatient(tenant string, p *v1.PreparedPatient) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prep.patients = append(s.prep.patients, preparedOf[*v1.PreparedPatient]{tenant, p})
+}
+
 // patientOf and studyOf return the tenant's record of an id. The caller holds
 // s.mu.
 func (p *preparedRecords) patientOf(tenant, id string) (*v1.PreparedPatient, error) {

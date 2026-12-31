@@ -149,7 +149,7 @@ func intoPairs(rc *v1.Receiver) []pair {
 		rules = "version " + itoa(int64(v)) + " (choose versions to list them)"
 	}
 	return []pair{{"Storage", rc.GetStorage()}, {"Naming", naming}, {"Naming warning", output.IdentifyingWords(rc)}, {"Namespace", rc.GetNamespace()},
-		{"De-identify", deid}, {"Deface", defaceWords(rc.GetDeface())}, {"Rule set", rules}}
+		{"De-identify", deid}, {"Given labels", output.GivenLabels(rc.GetAcceptGivenLabels())}, {"Deface", defaceWords(rc.GetDeface())}, {"Rule set", rules}}
 }
 
 // receiverLimits are a receiver's bounds: how long a study stays open, the

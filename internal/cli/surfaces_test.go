@@ -50,9 +50,6 @@ const (
 	surfacesNeedMCPTool = true
 )
 
-// noPreparedSurface is why the calls of PreparedService have no surface.
-const noPreparedSurface = "nopacs has no command, screen or assistant tool for prepared patients and studies yet; a platform calls the API"
-
 // surfaces is every method of every service of the API, by "Service.Method",
 // and what serves it. TestSurfacesServeEveryMethod fails when the contract
 // gains a method this table lacks, or loses one it names.
@@ -307,18 +304,17 @@ var surfaces = map[string]surface{
 	"WebhookService.SkipWebhookEvent":      {Command: "webhook skip", Screen: "tenant/webhook/skip"},
 	"WebhookService.TestWebhook":           {Command: "webhook test", Screen: "tenant/webhook/test"},
 	"WebhookService.ListWebhookDeliveries": {Command: "webhook deliveries", Screen: "tenant/webhook/deliveries"},
-	// PreparedService: the calls are served and no command, screen or tool
-	// uses them yet.
-	"PreparedService.CreatePreparedPatient": {Reason: noPreparedSurface},
-	"PreparedService.CreatePreparedStudy":   {Reason: noPreparedSurface},
-	"PreparedService.GetPreparedPatient":    {Reason: noPreparedSurface},
-	"PreparedService.GetPreparedStudy":      {Reason: noPreparedSurface},
-	"PreparedService.ListPreparedPatients":  {Reason: noPreparedSurface},
-	"PreparedService.ListPreparedStudies":   {Reason: noPreparedSurface},
-	"PreparedService.UpdatePreparedPatient": {Reason: noPreparedSurface},
-	"PreparedService.UpdatePreparedStudy":   {Reason: noPreparedSurface},
-	"PreparedService.RemovePreparedPatient": {Reason: noPreparedSurface},
-	"PreparedService.RemovePreparedStudy":   {Reason: noPreparedSurface},
+	// PreparedService.
+	"PreparedService.CreatePreparedPatient": {Command: "prepared patient create", Screen: "tenant/prepared/patient/add", MCPTool: "manage_prepared"},
+	"PreparedService.CreatePreparedStudy":   {Command: "prepared study create", Screen: "tenant/prepared/add", MCPTool: "manage_prepared"},
+	"PreparedService.GetPreparedPatient":    {Command: "prepared patient show", Screen: "tenant/prepared/patient", MCPTool: "manage_prepared"},
+	"PreparedService.GetPreparedStudy":      {Command: "prepared study show", Screen: "tenant/prepared/study", MCPTool: "manage_prepared"},
+	"PreparedService.ListPreparedPatients":  {Command: "prepared patient list", Screen: "tenant/prepared/patients", MCPTool: "manage_prepared"},
+	"PreparedService.ListPreparedStudies":   {Command: "prepared study list", Screen: "tenant/prepared", MCPTool: "manage_prepared"},
+	"PreparedService.UpdatePreparedPatient": {Command: "prepared patient update", Screen: "tenant/prepared/patient/change", MCPTool: "manage_prepared"},
+	"PreparedService.UpdatePreparedStudy":   {Command: "prepared study update", Screen: "tenant/prepared/change", MCPTool: "manage_prepared"},
+	"PreparedService.RemovePreparedPatient": {Command: "prepared patient remove", Screen: "tenant/prepared/patient/remove", MCPTool: "manage_prepared"},
+	"PreparedService.RemovePreparedStudy":   {Command: "prepared study remove", Screen: "tenant/prepared/remove", MCPTool: "manage_prepared"},
 	// WorklistService.
 	"WorklistService.CreateStep": {Command: "worklist create", Screen: "tenant/worklist/add"},
 	"WorklistService.UpdateStep": {Command: "worklist update", Screen: "tenant/worklist/add"},

@@ -21,7 +21,7 @@ var reservedLetters = map[string]string{
 // verb, or the word a screen uses for that verb on what it shows (a step is
 // scheduled, a webhook deleted, headers edited).
 var reservedWords = map[string][]string{
-	"a": {"add", "new", "make", "schedule", "place", "attach"},
+	"a": {"add", "new", "make", "schedule", "place", "attach", "prepare"},
 	"e": {"change", "edit"},
 	"d": {"remove", "delete", "reject", "discard", "detach"},
 	"t": {"test", "try"},

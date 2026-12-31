@@ -67,6 +67,11 @@ type choiceWant struct {
 	ports bool
 	// heldFiles, when set, asks for the tenant's held files that match it.
 	heldFiles *heldFilter
+	// preparedPatients asks for the tenant's prepared patients that still
+	// wait; preparedStudy and preparedPatient, when set, ask for the record
+	// of that id.
+	preparedPatients               bool
+	preparedStudy, preparedPatient string
 	// resolveMarks asks that a selection that leaves parts out be written as
 	// the references that remain (expandSelection) and put in place of the
 	// selection before the form is built, for a flow that cannot say "except".
@@ -122,6 +127,11 @@ type choiceSet struct {
 	// status is the tenant's status when the flow asked for it and it could
 	// be read; nil otherwise.
 	status *v1.TenantStatus
+	// preparedPatients are the patients that wait; preparedStudy and
+	// preparedPatient the records asked for by id.
+	preparedPatients []*v1.PreparedPatient
+	preparedStudy    *v1.PreparedStudy
+	preparedPatient  *v1.PreparedPatient
 	// storageList and receiverList are the tenant's storages and receivers
 	// as read, for a picker that offers only some of them.
 	storageList  []*v1.Storage
@@ -226,6 +236,9 @@ func readChoices(ctx context.Context, cl *client.Client, tenant string, want cho
 				break
 			}
 		}
+	}
+	if err := readPrepared(ctx, cl, tenant, want, &set); err != nil {
+		return set, err
 	}
 	if want.tenantStatus {
 		if st, err := client.Call(ctx, cl, "status", func(ctx context.Context) (*v1.GetStatusResponse, error) {

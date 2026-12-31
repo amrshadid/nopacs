@@ -1649,6 +1649,153 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `show_record`.
 |---|---|---|---|
 | `--ids` | stringSlice |  | show the patients of these stable ids (pat_...), comma-separated, at most 100 |
 
+### `nopacs prepared`
+
+Prepare a patient or a study before its files arrive
+
+Usage: `nopacs prepared`
+
+#### `nopacs prepared patient`
+
+Prepare, list, change and remove patients that wait for their files
+
+Usage: `nopacs prepared patient`
+
+##### `nopacs prepared patient create`
+
+Prepare a patient: set a label and a patient id aside
+
+Usage: `nopacs prepared patient create <tenant> <patient> [--expires 90d] [--idempotency-key KEY] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--expires` | string |  | remove it if nothing arrived within this long from now, such as 30d, from 1d to 3650d (default: the tenant's setting prepared.expire) |
+| `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
+
+##### `nopacs prepared patient list`
+
+List a tenant's prepared patients, newest first, with their state
+
+Usage: `nopacs prepared patient list <tenant> [--state waiting|filled|expired] [--patient LABEL] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--patient` | string |  | only those of the patient of this label |
+| `--state` | string |  | only those waiting, filled or expired (default: every state) |
+
+##### `nopacs prepared patient remove`
+
+Remove a waiting prepared patient: its label is free again
+
+Usage: `nopacs prepared patient remove <tenant> <id> --reason TEXT [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--reason` | string |  | why, for the audit log, in words that hold no patient's value |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+##### `nopacs prepared patient show`
+
+Show one prepared patient: where it stands and when it is removed
+
+Usage: `nopacs prepared patient show <tenant> <id>`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+##### `nopacs prepared patient update`
+
+Change the label or the expiry of a waiting prepared patient
+
+Usage: `nopacs prepared patient update <tenant> <id> [--label LABEL] [--expires 90d] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--expires` | string |  | remove it if nothing arrived within this long from now, such as 30d, from 1d to 3650d (default: the tenant's setting prepared.expire) |
+| `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
+| `--label` | string |  | the new label; never a patient's name, identifier or birth date |
+
+#### `nopacs prepared study`
+
+Prepare, list, change and remove studies that wait for their files
+
+Usage: `nopacs prepared study`
+
+##### `nopacs prepared study create`
+
+Prepare a study, and print the Study Instance UID to write into its files
+
+Usage: `nopacs prepared study create <tenant> <patient>[/<study>] [--study-uid UID] [--expires 90d] [--idempotency-key KEY] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--expires` | string |  | remove it if nothing arrived within this long from now, such as 30d, from 1d to 3650d (default: the tenant's setting prepared.expire) |
+| `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
+| `--study-uid` | string |  | the Study Instance UID the files will carry (default: the server makes one and it is printed) |
+
+##### `nopacs prepared study list`
+
+List a tenant's prepared studies, newest first, with their state
+
+Usage: `nopacs prepared study list <tenant> [--state waiting|filled|expired] [--patient LABEL] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--patient` | string |  | only those of the patient of this label |
+| `--state` | string |  | only those waiting, filled or expired (default: every state) |
+
+##### `nopacs prepared study remove`
+
+Remove a waiting prepared study: its labels and UID are free again
+
+Usage: `nopacs prepared study remove <tenant> <id> --reason TEXT [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--reason` | string |  | why, for the audit log, in words that hold no patient's value |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+##### `nopacs prepared study show`
+
+Show one prepared study: where it stands and when it is removed
+
+Usage: `nopacs prepared study show <tenant> <id>`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+##### `nopacs prepared study update`
+
+Change the label or the expiry of a waiting prepared study
+
+Usage: `nopacs prepared study update <tenant> <id> [--label LABEL] [--expires 90d] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--expires` | string |  | remove it if nothing arrived within this long from now, such as 30d, from 1d to 3650d (default: the tenant's setting prepared.expire) |
+| `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
+| `--label` | string |  | the study's new label; never a patient's name, identifier or birth date |
+
 ### `nopacs profile`
 
 Make, read, try, explain and compare a tenant's de-identification profiles
@@ -2010,6 +2157,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--accept-given-labels` | bool |  | archive the files of a study prepared in advance ("prepared study create") under its labels and ids; off by default, and such a file is then held. A given label is typed by a person: at a receiver that de-identifies, it is searched for the patient's names, numbers and dates the file carries, and a file whose label holds one is held. A change from --as-received to --profile turns it off unless it is given too |
 | `--allow-identifying-labels` | bool |  | keep a naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them |
 | `--as-received` | bool |  | archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it |
 | `--deface` | string |  | whether the face and ears of head MR and CT series it archives are removed: off; on, a series that cannot be is archived as it came with the reason; required, such a series is held (deface_failed), and so is an RT Structure Set drawn on a defaced series; follow, the default, takes the tenant's setting deface. Off or on where the tenant requires defacing is the installation's admin's to set |
@@ -2228,6 +2376,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--accept-given-labels` | bool |  | archive the files of a study prepared in advance ("prepared study create") under its labels and ids; off by default, and such a file is then held. A given label is typed by a person: at a receiver that de-identifies, it is searched for the patient's names, numbers and dates the file carries, and a file whose label holds one is held. A change from --as-received to --profile turns it off unless it is given too |
 | `--allow-identifying-labels` | bool |  | keep a naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them |
 | `--as-received` | bool |  | archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it |
 | `--deface` | string |  | whether the face and ears of head MR and CT series it archives are removed: off; on, a series that cannot be is archived as it came with the reason; required, such a series is held (deface_failed), and so is an RT Structure Set drawn on a defaced series; follow, the default, takes the tenant's setting deface. Off or on where the tenant requires defacing is the installation's admin's to set |

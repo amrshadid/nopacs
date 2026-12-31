@@ -59,6 +59,7 @@ const groups = [
       'use/by-role',
       'use/command-line',
       'use/receiving',
+      'use/prepared-studies',
       'use/uploading',
       'use/searching',
       'use/reading',

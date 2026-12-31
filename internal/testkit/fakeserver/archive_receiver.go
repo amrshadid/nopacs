@@ -271,6 +271,8 @@ func (h receiverHandler) UpdateReceiver(_ context.Context, req *v1.UpdateReceive
 			next.MaxFileBytes = in.GetMaxFileBytes()
 		case "deface":
 			next.Deface = in.GetDeface()
+		case "accept_given_labels":
+			next.AcceptGivenLabels = in.GetAcceptGivenLabels()
 		case "deidentification":
 			if err := s.checkTrial(req); err != nil {
 				return nil, err

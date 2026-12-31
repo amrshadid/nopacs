@@ -1,0 +1,128 @@
+# Prepared studies
+
+<!-- description: Prepare a patient or a study before its files arrive, so its labels and ids are known early, and see what happens when the files come in. -->
+
+[Documentation index](../README.md) · [A reception, end to end](receiving.md) · [Worklist](worklist.md) · [The security model](../concepts/security.md)
+
+A platform often needs to know where images will be before they exist: a scan is
+ordered today and made tomorrow. A **prepared study** is a record made before any
+of its files arrive. It sets aside a patient label, a study label and a stable id
+for each, and it is found again by its **Study Instance UID** (the number every
+file of one DICOM study carries). When files with that UID arrive, they are
+archived under the labels and ids you were given.
+
+A prepared **patient** is the same for a patient alone. Preparing a study makes
+its patient too, so you prepare a patient on its own only to have its id before
+a study is known.
+
+## Before you start
+
+The receiver the files will arrive at must be told to take prepared labels:
+
+```sh
+nopacs receiver update lab1 scanner1 --accept-given-labels
+```
+
+Without it, files of a prepared study are **held**, not archived, and preparing
+a study in a tenant where no enabled receiver accepts given labels is refused.
+The switch is a person's decision: a masked key cannot turn it on. A change of a
+receiver from "as received" to a de-identification profile turns it off again
+unless the same change names it.
+
+Making, changing and removing prepared records takes the writer role on the
+tenant; reading them takes the reader role.
+
+## Prepare a study
+
+```sh
+nopacs prepared study create lab1 S-001/S-001-MR1
+```
+
+The answer ends with the Study Instance UID the server made. Put it at the
+modality, or in the software that writes the files. **It is printed once**: no
+list and no record shows it again. In the interactive program it is drawn on a
+screen of its own; over the API it is in the answer to the create call alone.
+
+A script that may have to repeat a create after a lost answer gives
+`--idempotency-key`: the same command, run again within a day, prints the same
+UID instead of preparing a second study. Leave `--expires` out of such a
+command: it counts from the moment the command runs, so a second run is another
+request and is refused.
+
+If your system already has the UID, give it instead:
+
+```sh
+nopacs prepared study create lab1 S-002/S-002-CT1 --study-uid 2.25.1234567890
+```
+
+Give it as the files carry it when they are sent, before any de-identification.
+It is kept only as keyed digests (a fingerprint that cannot be turned back into
+the UID), so it is never shown, logged or put in an error. A masked key cannot
+give a UID of its own, and an assistant connected over MCP gives none, so that
+a UID you hold is not shown in its conversation.
+
+Leave out the study label (`lab1 S-003`) to let the receiver's naming rule make
+it when the files arrive. The series' labels are always the naming rule's.
+
+**A label must never hold a patient's name, identifier or birth date.** It is
+written into storage keys, lists, events and webhooks as it is given.
+
+## See what waits, change it, remove it
+
+```sh
+nopacs prepared study list lab1 --state waiting
+nopacs prepared study show lab1 stu_aaaaaaaaaaaaaaaa
+nopacs prepared study update lab1 stu_aaaaaaaaaaaaaaaa --label S-001-MR2
+nopacs prepared study remove lab1 stu_aaaaaaaaaaaaaaaa --reason "exam canceled"
+```
+
+`nopacs prepared patient` has the same five commands for patients. A record is
+in one of three states:
+
+| State | Meaning |
+|---|---|
+| `waiting` | No file of it is archived yet. It can be changed or removed. |
+| `filled` | Its first files are archived; the catalog has it under the same id. |
+| `expired` | Nothing arrived in time, or its files were archived under other labels because they were already on their way. |
+
+A record that waits is removed after the tenant's `prepared.expire` setting
+(180 days unless changed), or after `--expires` given when it was made. A tenant
+holds at most `prepared.max-waiting` waiting records, and one patient at most
+1000 waiting studies.
+
+In the [interactive program](command-line.md) the screen **prepared studies** is
+in a tenant's "Data in" group: add, change and remove are on the list, and
+"prepared patients" leads to the patients. An assistant connected
+[over MCP](mcp.md) has the same calls in the tool `manage_prepared`.
+
+## What happens when the files arrive
+
+The files are received, de-identified and checked like any others (see
+[A reception, end to end](receiving.md)). Then, because their Study Instance UID
+is one a study was prepared with:
+
+- At a receiver that accepts given labels, they are archived under the prepared
+  patient and study labels and ids, and the record becomes `filled`.
+- At a receiver that de-identifies, the prepared labels are first searched for
+  the patient's names, identifiers and dates. A file whose label holds one is
+  held: change the label and release the file.
+- At a receiver that does not accept given labels, they are held.
+
+Files can also be held because the archive must not put them there, for
+example files kept as received under a patient whose other files were
+de-identified. [A reception, end to end](receiving.md) lists those cases and what the
+search of labels cannot find.
+
+The events `study_prepared`, `prepared_changed`, `study_filled`,
+`prepared_expired` and `prepared_removed` tell a platform each step, in the
+event feed and in [webhooks](webhooks.md).
+
+## What a prepared study is not
+
+- **It is not in the archive yet.** Until its first file is archived, a prepared
+  study is not in `nopacs catalog`, and neither DICOMweb nor C-FIND finds it.
+  Only the `prepared` commands, screens and calls list it.
+- **It is not a worklist entry.** It does not tell a modality what to scan; for
+  that, schedule a step on the [worklist](worklist.md).
+- **A series cannot be prepared**, and neither can a study with no patient
+  label. An empty series has no place to be: series appear with their files.

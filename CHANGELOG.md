@@ -35,6 +35,13 @@ All notable changes to nopacs are written here. The form is
   `prepared_expired` and `prepared_removed`, in the feed and webhooks. A
   catalog lookup by the id of a prepared study still waiting answers not found
   with the reason `PREPARED`.
+- `nopacs prepared patient` and `nopacs prepared study` (`create`, `show`,
+  `list`, `update`, `remove`), screens of the same in the terminal program, and
+  the assistant tool `manage_prepared`. The Study Instance UID the server makes
+  is shown once. `receiver add` and `receiver update` take
+  `--accept-given-labels`, the program's receiver forms have the same switch,
+  and `receiver show` says which it is. A prepared study is not in DICOMweb or
+  C-FIND before its first file, and an empty series cannot be prepared.
 
 ### Fixed
 
