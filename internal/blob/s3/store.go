@@ -459,7 +459,7 @@ func (b *body) read(p []byte) (int, error) {
 	case stalled:
 		return n, fault.Wrap(fault.Unavailable, errTimedOut, "the read failed: the storage stopped sending the object")
 	}
-	return n, fault.Wrap(fault.Unavailable, errUnreachable, "the read failed: the storage could not be reached")
+	return n, fault.Wrap(fault.Unavailable, errUnreachable, "the read failed: the connection to the storage was cut before the object was whole")
 }
 
 func (b *body) Close() error {

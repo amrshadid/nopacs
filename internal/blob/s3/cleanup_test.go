@@ -14,6 +14,8 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
+
+	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // TestCleanupNeverFailsOpen guards that Open succeeds whatever the cleanup of
@@ -366,5 +368,28 @@ func TestAbortUploadsTouchesOnlyWhatIsNamed(t *testing.T) {
 	})
 	if err := s.AbortUploads(context.Background(), mine); err == nil {
 		t.Error("an abort that was refused is no error")
+	}
+}
+
+// TestAbortUploadsSaysWhatItDidNotSee guards the cleanup by name in a bucket
+// that lists more unfinished uploads than one call reads: that is an error,
+// since those named may be among the ones not looked at.
+func TestAbortUploadsSaysWhatItDidNotSee(t *testing.T) {
+	f := newFakeS3(t)
+	f.listMode = "paging-only"
+	f.stale = append(uploadsFor("a/", sweepPages*sweepPageSize+500, time.Now()), fakeUpload{"t/obj/mine", "u1", time.Now()})
+	cfg := f.config()
+	cfg.Prefix, cfg.NoProbe, cfg.StaleUploadAge = "t", true, -1
+	s, err := Open(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	all := func(string) bool { return true }
+	if err := s.AbortUploads(context.Background(), all); fault.KindOf(err) != fault.Unavailable || len(f.abortedIDs) != 0 {
+		t.Errorf("a listing cut short: %v, aborted %v; want an error", err, f.abortedIDs)
+	}
+	if err := s.AbortUploads(context.Background(), all); err != nil || !slices.Equal(f.abortedIDs, []string{"u1"}) {
+		t.Errorf("the next call: %v, aborted %v; want it to go on to the end", err, f.abortedIDs)
 	}
 }

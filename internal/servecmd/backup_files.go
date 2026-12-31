@@ -164,6 +164,11 @@ func proveRead(ctx context.Context, in io.Reader, size int64, installation strin
 	h := sha256.New()
 	r := &countedReader{r: io.TeeReader(in, h), ctx: ctx}
 	v, err := backup.Verify(r, keys)
+	if r.failed != nil {
+		// What gave the bytes, and why it stopped, which Verify, meant for a
+		// file on a disk, does not say.
+		return provenBackup{}, r.failed
+	}
 	if err != nil && !secret.BackupDamaged(err) {
 		return provenBackup{}, err
 	}
@@ -200,6 +205,8 @@ type countedReader struct {
 	r   io.Reader
 	ctx context.Context //nolint:containedctx // The reader lives for one read of one file, under the caller's context.
 	n   int64
+	// failed is why a read failed, nil for none.
+	failed error
 }
 
 // Read implements io.Reader.
@@ -211,6 +218,7 @@ func (c *countedReader) Read(p []byte) (int, error) {
 	c.n += int64(n)
 	if err != nil && !errors.Is(err, io.EOF) {
 		err = fault.Wrap(fault.Unavailable, err, "the backup's file cannot be read back"+whyRead(err))
+		c.failed = err
 	}
 	return n, err
 }
@@ -245,8 +253,7 @@ func placeBackup(dir *os.Root, partial, name string) error {
 // run is then recorded failed with a file no later backup removes.
 func withdrawBackup(dir *os.Root, name string, err error) error {
 	if rerr := dir.Remove(name); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
-		return fault.Wrap(fault.KindOf(err), errors.Join(err, rerr), fault.Message(err)+
-			"; its file "+name+" could not be removed either"+whyFile(rerr)+": remove it by hand")
+		return failedLeaving(err, rerr, "its file "+name+" could not be removed either"+whyFile(rerr)+": remove it by hand")
 	}
 	return err
 }

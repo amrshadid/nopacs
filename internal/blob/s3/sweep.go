@@ -139,6 +139,9 @@ func (s *Store) AbortUploads(ctx context.Context, mine func(key string) bool) er
 	if rep.Err == nil && rep.Failed > 0 {
 		return fault.New(fault.Unavailable, "an unfinished upload could not be aborted")
 	}
+	if rep.Err == nil && rep.More {
+		return fault.New(fault.Unavailable, "the bucket lists more unfinished uploads than one cleanup reads, so some were not looked at")
+	}
 	return rep.Err
 }
 

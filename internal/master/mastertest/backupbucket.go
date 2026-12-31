@@ -23,6 +23,37 @@ func isBackupBucketSet(ev tenant.Event) bool {
 	return ok && p.Kind == tenant.ConfigBackupBucket && p.Change == tenant.ConfigUpdated
 }
 
+// testConcurrentBackupBucket guards that a change of the backup bucket that
+// keeps its secret and its removal, made at one moment, are ordered: whichever
+// the feed tells last is what is set after, and a change that found no bucket
+// to change is refused and tells nothing.
+func testConcurrentBackupBucket(e *env) {
+	for round := range 15 {
+		e.ok("SetBackupBucket", e.s.SetBackupBucket(e.ctx, backupBucketAt(T0), e.audit(), master.Server()))
+		start, err := e.feed().EventCursor(e.ctx)
+		e.ok("EventCursor", err)
+		kept := backupBucketAt(T0)
+		kept.Prefix, kept.SealedSecret = "other/", nil
+		a, b := e.audit(), e.audit()
+		a.Method, a.Object = "/nopacs.v1.BackupService/SetBackupBucket", master.BackupBucketName
+		b.Method, b.Object = "/nopacs.v1.BackupService/DeleteBackupBucket", master.BackupBucketName
+		var set, removed error
+		race(func() { set = e.s.SetBackupBucket(e.ctx, kept, a, master.Server()) },
+			func() { removed = e.s.DeleteBackupBucket(e.ctx, b, master.Server()) })
+		if removed != nil || set != nil && fault.KindOf(set) != fault.Precondition {
+			e.Fatalf("round %d: the change: %v, the removal: %v", round, set, removed)
+		}
+		told := e.readAll(start)
+		if want := map[bool]int{true: 2, false: 1}[set == nil]; len(told) != want {
+			e.Fatalf("round %d: %d changes told, want %d", round, len(told), want)
+		}
+		_, err = e.s.BackupBucket(e.ctx)
+		if there := err == nil; there || isBackupBucketSet(told[len(told)-1]) {
+			e.Errorf("round %d: a bucket is set after: %v; the feed tells last of a change: %v; want the removal last", round, there, isBackupBucketSet(told[len(told)-1]))
+		}
+	}
+}
+
 // testBackupBucket guards the one backup bucket: read back exactly without
 // its secret, which only its own call answers; the secret kept by a change
 // that gives none, and only at the endpoint and for the access key it was

@@ -280,9 +280,10 @@ section's SHA-256 against the footer, every schema version one this nopacs
 knows); nothing is written if any of it fails. Then each database is loaded
 and brought to this version's schema, and every key is suspended: a key
 revoked after the backup would otherwise work again. The scheduled backups
-are turned off (backup.interval 0): a copy running beside the installation it
-was made from would remove that one's backups from the directory both name.
-To give a holder a
+are turned off (backup.interval 0), and backup.directory or the backup bucket
+is removed from the configuration: a copy running beside the installation it
+was made from would remove that one's backups from the place both name. The
+last lines say what it was and how to set it again. To give a holder a
 working key, the local operator rotates it on this machine's socket (nopacs key
 rotate ID); the successor holds the same grants and is not suspended.
 
@@ -325,8 +326,8 @@ place: its key file in the data directory (or --key-file), the master where
 the data directory or --master-env says, each tenant's database at the
 address the master holds. Each is brought to this version's schema, and the
 same reconcile as after a restore runs: every key suspended, the scheduled backups
-turned off, each tenant's
-storages taken over, the correction records newer than the restored rows
+turned off and their directory or bucket removed from the settings, each
+tenant's storages taken over, the correction records newer than the restored rows
 applied, the catalog rebuilt from the storages, a new event history begun.
 It refuses a data directory a server or a restore runs on (the lock), an
 empty database, a master with no installation id or whose key check the key
@@ -586,12 +587,9 @@ func printRestore(opts Options, dir string, rep backup.Report, err error) error 
 	if _, perr := fmt.Fprintf(opts.Stdout, "\nStart the server with:\n  nopacs-server serve --data-dir %s\n", dir); perr != nil {
 		return perr
 	}
-	if every := rep.ScheduleOff; every != "" {
-		if every == "0" {
-			every = "1d" // what it was, only the audit log of the run that turned it off says
-		}
-		if _, perr := fmt.Fprintf(opts.Stdout, "\nScheduled backups are off. Once the installation this one was restored from no longer runs, or with\n"+
-			"another directory in backup.directory or another backup bucket, turn them on again with:\n  nopacs setting set backup.interval %s\n", output.Clean(every)); perr != nil {
+	if again := rep.BackupsStopped.Commands(); again != "" {
+		if _, perr := fmt.Fprintf(opts.Stdout, "\nThis installation makes no backups of its own now. Once the one it was restored from no longer runs, or with\n"+
+			"another place for them, set them up again with:\n%s", again); perr != nil {
 			return perr
 		}
 	}

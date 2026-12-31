@@ -22,6 +22,9 @@ import (
 // readable, is looked at again for backupGrace, and then recorded as not
 // known, with whatever lies there kept.
 func (s *backupSchedule) settle(ctx context.Context) (bool, error) {
+	// Not left to the run on record: it can be ended already, by a restore,
+	// and its bucket set no more.
+	s.cleanStaging()
 	for _, run := range s.removedFiles {
 		if !s.removed(ctx, run, false) {
 			return false, nil
@@ -79,7 +82,7 @@ func (s *backupSchedule) settle(ctx context.Context) (bool, error) {
 			"check it with nopacs-server backup verify, and remove it by hand", "backup_run", run.ID, "backup_file", run.File, "reason", end.Reason)
 	}
 	if t != nil {
-		if err := s.clean(ctx, t); err != nil {
+		if err := t.clean(ctx); err != nil {
 			s.log.Warn("backups: an unfinished backup's file could not be removed; the next backup removes it", "reason", fault.Message(err))
 		}
 	}
@@ -130,7 +133,9 @@ func (s *backupSchedule) leftOf(ctx context.Context, t backupTarget, file string
 // server removed itself and a person put back is theirs.
 //
 // A target that does not answer ends it: nothing it does not answer for is
-// gone, damaged or counted. A failure is told in the log and is not the
+// gone, damaged or counted. So does the first removal it refuses: credentials
+// with no right to delete refuse every one, and each file is read back whole
+// before it is tried. A failure is told in the log and is not the
 // backup's, which is whole.
 func (s *backupSchedule) retain(ctx context.Context, t backupTarget) {
 	keep, err := s.values.BackupKeep(ctx)
@@ -197,8 +202,8 @@ func (s *backupSchedule) retain(ctx context.Context, t backupTarget) {
 				continue
 			}
 			if err := t.remove(ctx, run.File); err != nil {
-				s.log.Warn("backups: an old backup could not be removed; it is tried again after the next backup", "backup_run", run.ID, "backup_file", run.File, "reason", fault.Message(err))
-				continue
+				s.log.Warn("backups: an old backup could not be removed, so no other is removed now; they are tried again after the next backup", "backup_run", run.ID, "backup_file", run.File, "reason", fault.Message(err))
+				return
 			}
 			s.removed(ctx, run, false)
 		}

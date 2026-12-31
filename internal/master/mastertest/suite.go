@@ -107,6 +107,7 @@ func Run(t *testing.T, open Open) {
 		{"BackupRunsListed", testBackupRunsListed},
 		{"BackupRunRace", testBackupRunRace},
 		{"BackupBucket", testBackupBucket},
+		{"ConcurrentBackupBucket", testConcurrentBackupBucket},
 		{"InstallationEvents", testInstallationEvents},
 		{"InstallationAppends", testInstallationAppends},
 		{"InstallationRotatedGrants", testInstallationRotatedGrants},

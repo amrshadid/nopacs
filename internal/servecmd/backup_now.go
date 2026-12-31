@@ -122,6 +122,7 @@ func (s *backupSchedule) beginAsked(ctx, life context.Context, by master.Actor,
 	started := s.now()
 	b := askedBackup{run: master.BackupRun{ID: "backup-now-" + s.newID(), State: master.BackupRunning, Started: started,
 		Directory: at.where(), File: s.names().file(started)}}
+	s.cleanStaging()
 	if b.target, err = s.open(ctx, at); err != nil {
 		return askedBackup{}, err
 	}
@@ -130,7 +131,7 @@ func (s *backupSchedule) beginAsked(ctx, life context.Context, by master.Actor,
 			b.target.close()
 		}
 	}()
-	if err := s.clean(ctx, b.target); err != nil {
+	if err := b.target.clean(ctx); err != nil {
 		return askedBackup{}, err
 	}
 	// Names are told apart to the second.

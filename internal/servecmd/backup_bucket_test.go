@@ -39,7 +39,8 @@ const bucketSecret = "the-bucket-secret" //nolint:gosec // G101: a made-up secre
 
 // backupS3 is the least of an S3 server a backup needs: objects in memory,
 // listings, and unfinished uploads to list and abort. refuse, when set,
-// answers a request 403 when it returns true; rot changes a byte of every
+// answers a request 403 when it returns true, and hook answers it itself when
+// it returns true; unconditional ignores If-None-Match; rot changes a byte of every
 // object as it is kept, after its checksum was answered.
 type backupS3 struct {
 	mu      sync.Mutex
@@ -47,7 +48,10 @@ type backupS3 struct {
 	uploads []string
 	aborted []string
 	refuse  func(r *http.Request, key string) bool
+	hook    func(w http.ResponseWriter, r *http.Request, key string, body []byte) bool
 	rot     bool
+	// unconditional is a server that does not know a conditional put.
+	unconditional bool
 }
 
 func (f *backupS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -63,6 +67,9 @@ func (f *backupS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	_, key, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 	q := r.URL.Query()
+	if f.hook != nil && f.hook(w, r, key, body) {
+		return
+	}
 	held, there := f.objects[key]
 	switch {
 	case f.refuse != nil && f.refuse(r, key):
@@ -78,6 +85,8 @@ func (f *backupS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodDelete && q.Has("uploadId"):
 		f.aborted = append(f.aborted, key)
 		w.WriteHeader(http.StatusNoContent)
+	case r.Method == http.MethodPut && there && r.Header.Get("If-None-Match") == "*" && !f.unconditional:
+		answer(http.StatusPreconditionFailed, "PreconditionFailed")
 	case r.Method == http.MethodPut:
 		sum := sha256.Sum256(body)
 		if f.rot {
@@ -166,6 +175,7 @@ func bucketBenchOn(t *testing.T, bucket master.BackupBucket, secret string) *buc
 // reads.
 func (b *bucketBench) start() *backupSchedule {
 	s := b.backupBench.start()
+	s.readBackWait = time.Millisecond
 	s.staging, s.log = b.staging, slog.New(slog.NewTextHandler(b.log, nil))
 	return s
 }

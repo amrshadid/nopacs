@@ -8,7 +8,9 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -25,6 +27,15 @@ const backupStagingDir = "backup-staging"
 // upload takes, so a size rounded up to a whole MiB a part always fits.
 const uploadParts = 9000
 
+const (
+	// backupReadBacks is how often an uploaded backup is read back while the
+	// bucket does not answer, and backupReadBackWait the wait before each time
+	// after the first: a connection cut near the end of a large object must not
+	// throw away an upload of hours.
+	backupReadBacks    = 3
+	backupReadBackWait = 10 * time.Second
+)
+
 // bucketTarget is the backup bucket. A backup is made in the server's data
 // directory, proven there, and uploaded under its final key in one atomic
 // put, a multipart upload past one part; then the object is read back whole.
@@ -39,13 +50,12 @@ type bucketTarget struct {
 	stage  *os.Root
 	path   string
 	names  backupNames
-	log    warner
+	log    *slog.Logger
 	reopen func(ctx context.Context, partSize int64) (blob.Store, error)
 	proves func(ctx context.Context, t backupReader, file string) (provenBackup, error)
+	// wait is the wait before a read back is tried again.
+	wait time.Duration
 }
-
-// warner is the part of the log a target writes to.
-type warner interface{ Warn(msg string, args ...any) }
 
 // bucketApart refuses a backup bucket that shares keys with a tenant's
 // storage: a tenant brought in by an import, or a change made by another
@@ -113,7 +123,11 @@ func (s *backupSchedule) openBucket(ctx context.Context, b master.BackupBucket) 
 		_ = st.Close()
 		return nil, err
 	}
-	return &bucketTarget{Store: st, url: b.Where(), stage: stage, path: s.staging, names: s.names(), log: s.log, reopen: open, proves: s.prove}, nil
+	wait := s.readBackWait
+	if wait == 0 {
+		wait = backupReadBackWait
+	}
+	return &bucketTarget{Store: st, url: b.Where(), stage: stage, path: s.staging, names: s.names(), log: s.log, reopen: open, proves: s.prove, wait: wait}, nil
 }
 
 func (t *bucketTarget) where() string    { return t.url }
@@ -174,12 +188,20 @@ func (t *bucketTarget) publish(ctx context.Context, partial, file string, proven
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := t.upload(ctx, partial, file, proven); err != nil {
+	err := t.upload(ctx, partial, file, proven)
+	// Another writer's object, or this very one, when the answer to a first
+	// request was lost and the request repeated: the read back tells.
+	taken := errors.Is(err, blob.ErrKeyTaken)
+	if err != nil && !taken {
 		return t.withdraw(ctx, file, err)
 	}
-	back, err := t.proves(ctx, t, file)
+	back, err := t.readBack(ctx, file)
 	if err == nil && (back.size != proven.size || !bytes.Equal(back.sha256, proven.sha256)) {
 		err = fault.New(fault.DataLoss, "the backup read back from the backup bucket is not what was uploaded")
+	}
+	if err != nil && taken {
+		return failedLeaving(fault.New(fault.Conflict, "something came to lie under the backup's name in the backup bucket while it was uploaded"), err,
+			"the object "+file+" is left there, and is not known to be this backup: "+fault.Message(err)+": look at it by hand")
 	}
 	if err != nil {
 		return t.withdraw(ctx, file, err)
@@ -191,7 +213,26 @@ func (t *bucketTarget) publish(ctx context.Context, partial, file string, proven
 	return nil
 }
 
-// upload puts the staged file under its final key.
+// readBack proves the object uploaded, again while the bucket does not give
+// it back whole. One proven damaged is not read again: it was given back, and
+// is not what was uploaded.
+func (t *bucketTarget) readBack(ctx context.Context, file string) (provenBackup, error) {
+	for try := 1; ; try++ {
+		back, err := t.proves(ctx, t, file)
+		if fault.KindOf(err) != fault.Unavailable || try == backupReadBacks || ctx.Err() != nil {
+			return back, err
+		}
+		t.log.Warn("backups: an uploaded backup could not be read back from the backup bucket; it is read again", "backup_file", file, "reason", fault.Message(err))
+		select {
+		case <-ctx.Done():
+			return back, err
+		case <-time.After(t.wait):
+		}
+	}
+}
+
+// upload puts the staged file under its final key, only if nothing lies
+// there where the store can hold the put to it.
 func (t *bucketTarget) upload(ctx context.Context, partial, file string, proven provenBackup) error {
 	st := t.Store
 	if size := partSizeOf(proven.size); size > 0 {
@@ -207,7 +248,11 @@ func (t *bucketTarget) upload(ctx context.Context, partial, file string, proven 
 		return fault.Wrap(fault.Unavailable, err, "the backup's file cannot be read back"+whyFile(err))
 	}
 	defer func() { _ = f.Close() }()
-	w, err := st.Put(ctx, file, f)
+	put := st.Put
+	if n, ok := st.(blob.NewPutter); ok {
+		put = n.PutNew
+	}
+	w, err := put(ctx, file, f)
 	if err != nil {
 		return fault.Wrap(fault.KindOf(err), err, "the backup could not be uploaded to the backup bucket: "+fault.Message(err))
 	}
@@ -243,8 +288,7 @@ func (t *bucketTarget) withdraw(ctx context.Context, file string, err error) err
 			return err
 		}
 	}
-	return fault.Wrap(fault.KindOf(err), errors.Join(err, rerr), fault.Message(err)+
-		"; the object "+file+" could not be removed from the backup bucket, if it is there: "+fault.Message(rerr)+": remove it by hand")
+	return failedLeaving(err, rerr, "the object "+file+" could not be removed from the backup bucket, if it is there: "+fault.Message(rerr)+": remove it by hand")
 }
 
 // remove deletes the object. On a versioned bucket that leaves a delete

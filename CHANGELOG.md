@@ -11,8 +11,10 @@ All notable changes to nopacs are written here. The form is
 - Scheduled backups: the server makes a backup of the installation into
   `backup.directory` every `backup.interval`, at `backup.time` in
   `backup.zone`, reads it back to prove it whole, and keeps the newest
-  `backup.keep`, those made by hand counted apart. One that fails is tried again up to three times, an hour
-  apart. A restore turns the schedule off.
+  `backup.keep`, those made by hand counted apart. One that fails is tried
+  again up to three times, an hour apart. A restore, and a reconcile, turn the
+  schedule off, remove the directory or bucket from the configuration, and
+  print the commands that set them again.
 - `nopacs backup runs` lists those backups and `nopacs backup run [--wait]`
   makes one at once; the terminal program has both, and the API
   `BackupService.ListBackupRuns` and `RunBackup`. The installation's feed and

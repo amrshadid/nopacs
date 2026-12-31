@@ -128,6 +128,10 @@ type backupSchedule struct {
 	unrecorded   *unrecordedEnd
 	removedFiles map[string]master.BackupRun
 
+	// readBackWait is the wait before a backup the bucket did not give back is
+	// read again; 0 is backupReadBackWait.
+	readBackWait time.Duration
+
 	// usage reads the space of the disk a directory is on; nil is
 	// diskUsage.
 	usage func(ctx context.Context, path string) (blob.Usage, error)
@@ -282,13 +286,14 @@ func (s *backupSchedule) make(ctx context.Context, slot time.Time, try int) erro
 	}
 	started := s.now()
 	run := master.BackupRun{ID: id, Slot: slot, Started: started, Directory: at.where(), File: s.names().file(started)}
+	// What a crash left goes first: it can be what fills the disk.
+	s.cleanStaging()
 	t, err := s.open(ctx, at)
 	if err != nil {
 		return s.notBegun(ctx, run, err)
 	}
 	defer t.close()
-	// What a crash left goes first: it can be what fills the disk.
-	if err := s.clean(ctx, t); err != nil {
+	if err := t.clean(ctx); err != nil {
 		return s.notBegun(ctx, run, err)
 	}
 	if err := s.checkRoom(ctx, t.disk()); err != nil {
@@ -414,6 +419,9 @@ func (s *backupSchedule) finish(ctx context.Context, run master.BackupRun, held 
 	switch {
 	case err != nil && ctx.Err() != nil:
 		end = master.BackupRunEnd{State: master.BackupInterrupted, Time: s.now(), Reason: "the server stopped before the backup was whole"}
+		if left := leftBehind(""); errors.As(err, &left) {
+			end.Reason = clipReason(end.Reason + "; " + string(left))
+		}
 	case err != nil:
 		end = master.BackupRunEnd{State: master.BackupFailed, Time: s.now(), Reason: clipReason(fault.Message(err))}
 	}

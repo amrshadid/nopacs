@@ -241,7 +241,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 646 events.
+Every line the server can write, by message, with its level and the package that writes it. 650 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -397,10 +397,13 @@ Every line the server can write, by message, with its level and the package that
 | `backups: a backup's file lies in the backup directory or bucket and is not proven whole; it is kept, and never removed by the server: check it with nopacs-server backup verify, and remove it by hand` | error | `internal/servecmd` |
 | `backups: an old backup could not be looked at, so none is removed now; they are looked at again after the next backup` | warn | `internal/servecmd` |
 | `backups: an old backup could not be read, so it is not removed; it is tried again after the next backup` | warn | `internal/servecmd` |
-| `backups: an old backup could not be removed; it is tried again after the next backup` | warn | `internal/servecmd` |
+| `backups: an old backup could not be removed, so no other is removed now; they are tried again after the next backup` | warn | `internal/servecmd` |
 | `backups: an old backup was found gone from the backup directory or bucket` | info | `internal/servecmd` |
 | `backups: an old backup was removed` | info | `internal/servecmd` |
+| `backups: an unfinished backup's file could not be removed from the server's data directory; the next backup removes it` | warn | `internal/servecmd` |
 | `backups: an unfinished backup's file could not be removed; the next backup removes it` | warn | `internal/servecmd` |
+| `backups: an uploaded backup could not be read back from the backup bucket; it is read again` | warn | `internal/servecmd` |
+| `backups: an uploaded backup's file could not be removed from the server's data directory; the next backup removes it` | warn | `internal/servecmd` |
 | `backups: how a backup ended could not be recorded; it is recorded at the next look` | error | `internal/servecmd` |
 | `backups: how many backups are kept could not be read; none is removed now` | warn | `internal/servecmd` |
 | `backups: that a missing backup is there again could not be recorded; it is recorded after the next backup` | warn | `internal/servecmd` |
@@ -411,6 +414,7 @@ Every line the server can write, by message, with its level and the package that
 | `backups: the backups made could not be listed; none is removed now` | warn | `internal/servecmd` |
 | `backups: the removal of an old backup could not be recorded; it is recorded at the next look` | warn | `internal/servecmd` |
 | `backups: the time of the last backup could not be read; it is read again` | warn | `internal/servecmd` |
+| `backups: unfinished uploads of before could not be looked for or aborted in the backup bucket; they are tried again at the next backup` | warn | `internal/servecmd` |
 | `backups: what lies under a backup's name is not the backup recorded; it is left as it is` | warn | `internal/servecmd` |
 | `backups: whether a backup is due could not be looked up; it is looked up again` | warn | `internal/servecmd` |
 | `backups: whether the backup a stop left is whole cannot be told now; it is looked at again` | warn | `internal/servecmd` |

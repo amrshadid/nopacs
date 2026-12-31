@@ -247,10 +247,14 @@ directory. What differs:
   it is removed as an old one: a store that charges for reads or traffic out charges for
   both.
 - **A store that does not answer is not a lost backup.** The run fails and is tried again; no
-  backup on record is called missing or damaged for it.
+  backup on record is called missing or damaged for it. An upload it does not give back
+  whole is read again, twice at most, before it is removed.
+- **Nothing in the bucket is replaced.** The server looks whether the name is free, and asks
+  the store to refuse the upload if something came to lie there since (`If-None-Match`). A
+  store that does not know that condition has the look alone.
 - **A backup the store will not let go is kept.** Where the store refuses the delete, the
-  log says so, and the server tries again after the next backup. On a bucket
-  that keeps versions a removal leaves a delete marker, and the older version stays until
+  log says so once, and the server tries again after the next backup, one old backup
+  at a time. On a bucket that keeps versions a removal leaves a delete marker, and the older version stays until
   the bucket's own rules remove it.
 
 **Choose the bucket so that what ruins the archive cannot reach it:**
@@ -323,16 +327,19 @@ nopacs-server backup restore /safe/nopacs-...backup --key-file KEY --data-dir /n
   somewhere else than the backups, or they open for nobody.
 - **A backup on the server's disk is lost with that disk.** Name a directory on
   another machine or disk or [a bucket](#into-a-bucket), or copy the files off.
-- **A restore turns the schedule off** (`backup.interval` becomes `0`), and says so:
-  a copy restored beside the installation it came from would remove that one's
-  backups as its own. Turn it on again once the copy is the only one, or name another
-  directory or bucket. A restore or a reconcile that finds it off already, with a place
-  for backups set, says that too. The restored copy holds the bucket's credentials: do not
-  ask it for a backup (`nopacs backup run`) before that either.
+- **A restore, and a reconcile, leave no backups of their own**: `backup.interval`
+  becomes `0`, and `backup.directory` or the backup bucket is removed from the
+  configuration, its credentials with it. A copy that still named the place would, at its
+  first backup, remove the backups of the installation it came from as its own old ones.
+  Nothing in the directory or bucket is touched. The report names what was removed, and
+  the last lines print the commands that set it again; the bucket's credentials you give
+  yourself. Run them once the copy is the only one, or name another directory or bucket.
+  Until then `nopacs backup run` is refused. A second run says that no place is set.
 - **A data directory copied by hand** (a snapshot of the disk, a clone of the
-  machine) is not a restore, and nothing turns its schedule off. Before the copy is
-  served where it can reach the same directory or bucket, or at once after, run
-  `nopacs setting set backup.interval 0` on it.
+  machine) is not a restore, and nothing stops its backups. Before the copy is
+  served where it can reach the same directory or bucket, or at once after, run on it
+  `nopacs setting set backup.interval 0`, then `nopacs setting unset backup.directory` or
+  `nopacs backup bucket delete`, and ask it for no backup before.
 
 ### From your own timer
 

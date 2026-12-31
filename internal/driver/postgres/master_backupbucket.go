@@ -37,6 +37,13 @@ func scanBackupBucket(row scanner) (master.BackupBucket, error) {
 // errNoBackupBucket is what is answered when no bucket is set.
 func errNoBackupBucket() error { return fault.New(fault.NotFound, "no backup bucket is set") }
 
+// errBackupBucketMoved is what a change of the bucket answers when the row it
+// read is no longer there to be changed: nothing was set, and nothing is told
+// as set.
+func errBackupBucketMoved() error {
+	return fault.New(fault.Conflict, "the backup bucket was removed while it was being changed; look at it and set it again")
+}
+
 // BackupBucket implements master.BackupBuckets.
 func (m *Master) BackupBucket(ctx context.Context) (master.BackupBucket, error) {
 	if err := m.open(); err != nil {
@@ -102,22 +109,31 @@ func (m *Master) SetBackupBucket(ctx context.Context, b master.BackupBucket, aud
 		if len(b.SealedSecret) > 0 {
 			secret = b.SealedSecret
 		}
-		if _, err := tx.Exec(ctx, `UPDATE backup_bucket SET endpoint = $1, region = $2, bucket = $3, prefix = $4, path_style = $5, access_key_id = $6,
+		tag, err := tx.Exec(ctx, `UPDATE backup_bucket SET endpoint = $1, region = $2, bucket = $3, prefix = $4, path_style = $5, access_key_id = $6,
 			secret = coalesce($7, secret), updated = $8`,
-			b.Endpoint, b.Region, b.Bucket, b.Prefix, b.PathStyle, b.AccessKeyID, secret, micros(b.Updated)); err != nil {
+			b.Endpoint, b.Region, b.Bucket, b.Prefix, b.PathStyle, b.AccessKeyID, secret, micros(b.Updated))
+		if err != nil {
 			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return errBackupBucketMoved()
 		}
 		return m.auditConfig(ctx, tx, audit)
 	})
 }
 
-// DeleteBackupBucket implements master.BackupBuckets.
+// DeleteBackupBucket implements master.BackupBuckets under
+// backupBucketLockKey: a set that had read the row would otherwise change
+// none, once this one committed, and be told and audited as done.
 func (m *Master) DeleteBackupBucket(ctx context.Context, audit master.AuditEntry, by master.Actor) error {
 	if err := audit.Validate(); err != nil {
 		return err
 	}
 	return m.write(ctx, "the backup bucket cannot be removed", func(tx pgx.Tx) error {
 		if err := checkActor(ctx, tx, by, tenantLock{}); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(`+backupBucketLockKey+`)`); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `DELETE FROM backup_bucket`)

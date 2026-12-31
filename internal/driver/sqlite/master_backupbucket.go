@@ -30,6 +30,13 @@ func scanBackupBucket(row interface{ Scan(...any) error }) (master.BackupBucket,
 // errNoBackupBucket is what is answered when no bucket is set.
 func errNoBackupBucket() error { return fault.New(fault.NotFound, "no backup bucket is set") }
 
+// errBackupBucketMoved is what a change of the bucket answers when the row it
+// read is no longer there to be changed: nothing was set, and nothing is told
+// as set.
+func errBackupBucketMoved() error {
+	return fault.New(fault.Conflict, "the backup bucket was removed while it was being changed; look at it and set it again")
+}
+
 // BackupBucket implements master.BackupBuckets.
 func (m *Master) BackupBucket(ctx context.Context) (master.BackupBucket, error) {
 	if _, err := m.ready(ctx); err != nil {
@@ -92,10 +99,14 @@ func (m *Master) SetBackupBucket(ctx context.Context, b master.BackupBucket, aud
 		if len(b.SealedSecret) > 0 {
 			secret = b.SealedSecret
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE backup_bucket SET endpoint = ?, region = ?, bucket = ?, prefix = ?, path_style = ?, access_key_id = ?,
+		res, err := tx.ExecContext(ctx, `UPDATE backup_bucket SET endpoint = ?, region = ?, bucket = ?, prefix = ?, path_style = ?, access_key_id = ?,
 			secret = coalesce(?, secret), updated = ?`,
-			b.Endpoint, b.Region, b.Bucket, b.Prefix, b.PathStyle, b.AccessKeyID, secret, micros(b.Updated)); err != nil {
+			b.Endpoint, b.Region, b.Bucket, b.Prefix, b.PathStyle, b.AccessKeyID, secret, micros(b.Updated))
+		if err != nil {
 			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return errors.Join(err, errBackupBucketMoved())
 		}
 		return auditConfig(ctx, tx, s, audit)
 	})

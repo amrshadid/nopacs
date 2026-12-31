@@ -47,12 +47,28 @@ type backupTarget interface {
 	// publish gives the file partial in staged, proven as proven says, its
 	// final name, under which nothing may lie yet. When it returns nil the
 	// backup is whole under that name and survives a crash; on an error
-	// nothing is left under it, or the error says to remove it by hand.
+	// nothing is left under it, or the error says to remove it by hand, and
+	// holds a leftBehind that says it alone.
 	publish(ctx context.Context, partial, file string, proven provenBackup) error
 	// remove removes the file.
 	remove(ctx context.Context, file string) error
 	// close lets go of it.
 	close()
+}
+
+// leftBehind says that a backup that failed left a file or an object under its
+// final name, which no later backup removes, and names it. It is in the chain
+// of the error, so that a run recorded interrupted, which gives the stop as
+// its reason and not the error, still tells a person what to remove.
+type leftBehind string
+
+// Error implements error.
+func (l leftBehind) Error() string { return string(l) }
+
+// failedLeaving is err, the failure of a backup, saying what it left and why
+// that stays.
+func failedLeaving(err, why error, left string) error {
+	return fault.Wrap(fault.KindOf(err), errors.Join(err, why, leftBehind(left)), fault.Message(err)+"; "+left)
 }
 
 // backupReader reads what lies under a backup's name.
@@ -147,21 +163,29 @@ func (s *backupSchedule) openRecorded(ctx context.Context, run master.BackupRun)
 	return s.openBucket(ctx, b)
 }
 
-// clean removes what a backup never finished left, at the target and in the
-// directory a backup for a bucket is made in, whichever is the target now.
-// Unfinished uploads it may not list or abort cost space in the bucket and
-// stop no backup.
-func (s *backupSchedule) clean(ctx context.Context, t backupTarget) error {
-	if s.staging != "" {
-		if dir, err := os.OpenRoot(s.staging); err == nil {
-			err = s.names().removePartials(dir)
-			_ = dir.Close()
-			if err != nil {
-				return err
-			}
-		}
+// cleanStaging removes what a backup never finished left in the directory a
+// backup for a bucket is made in, whether or not a bucket is still the target
+// or answers: the file is as large as the archive's databases and on the
+// server's own disk. It is called under busy, before a target is opened, and
+// decides nothing about a run left by a stop, which is judged by its bucket.
+// What it cannot remove is told, and stops no backup.
+func (s *backupSchedule) cleanStaging() {
+	if s.staging == "" {
+		return
 	}
-	return t.clean(ctx)
+	dir, err := os.OpenRoot(s.staging)
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	if err != nil {
+		err = fault.Wrap(fault.Unavailable, err, "the directory cannot be opened"+whyFile(err))
+	} else {
+		err = s.names().removePartials(dir)
+		_ = dir.Close()
+	}
+	if err != nil {
+		s.log.Warn("backups: an unfinished backup's file could not be removed from the server's data directory; the next backup removes it", "reason", fault.Message(err))
+	}
 }
 
 // checkRoom refuses to begin a backup on a disk with less free space than

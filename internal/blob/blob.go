@@ -199,6 +199,23 @@ type Presigner interface {
 	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
 }
 
+// ErrKeyTaken is in the chain of the Conflict error PutNew returns when the
+// key holds an object already.
+var ErrKeyTaken = errors.New("the key holds an object already")
+
+// NewPutter is a Store that can put an object of any size only when its key
+// holds nothing, for a key another writer may take between a look at it and
+// the put (an S3 server that knows If-None-Match). It is best effort, unlike
+// Conditional: a server that does not know the condition writes all the same,
+// so the caller looks at the key first too.
+type NewPutter interface {
+	// PutNew is Put, but for a key that holds an object: that is a Conflict
+	// with ErrKeyTaken in its chain, and nothing is replaced. The object there
+	// can be the very one put, when the answer to a first request was lost and
+	// the request repeated.
+	PutNew(ctx context.Context, key string, r io.Reader) (Written, error)
+}
+
 // UploadAborter is a Store that can hold an upload begun and never finished,
 // which no key shows and whose bytes are kept until it is aborted (an S3
 // multipart upload). A directory's unfinished file is its own temporary
