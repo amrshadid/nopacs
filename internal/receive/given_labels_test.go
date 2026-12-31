@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -160,6 +162,11 @@ func holdsNone(t *testing.T, dir string, noDICOM bool, values []string) {
 	if err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || !d.Type().IsRegular() {
 			return err
+		}
+		if runtime.GOOS == "windows" && strings.HasSuffix(path, "-shm") {
+			// SQLite's index of the write-ahead log, locked while the database is
+			// open there; it holds page numbers, and the log itself is read.
+			return nil
 		}
 		b, err := os.ReadFile(path) // #nosec G304 G122 -- a file of the test's own directory.
 		if err != nil {

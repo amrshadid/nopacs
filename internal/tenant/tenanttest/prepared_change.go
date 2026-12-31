@@ -261,8 +261,8 @@ func freshIDsOf(patient string) tenant.CatalogIDs {
 // reception given the record's ids refuses it until the reception ends; the
 // identify step of a reception that read the labels before a change is refused
 // and takes the new ones; one whose study was removed meanwhile is refused, and
-// one whose patient has no record is not; and a study filled or ended takes no
-// change.
+// one whose patient has no record, or whose study is archived, is not; and a
+// study filled or ended takes no change.
 func testPreparedChangeMeetsFiles(e *penv) {
 	e.createReceiver("recv-a", "store", 11112)
 	s := e.prepare(newPreparedStudy("pat-01", "stu-1", 1, 10))
@@ -301,6 +301,11 @@ func testPreparedChangeMeetsFiles(e *penv) {
 	e.ok("RemovePreparedPatient", err)
 	_, err = e.arrive(51, "pat-05", "stu-rule", tenant.PreparedIDs{Patient: gone.PatientID})
 	e.ok("an identify step with the id of a patient no record has", err)
+
+	known := freshIDs()
+	e.archiveAs(52, "pat-06", "stu-1", known)
+	_, err = e.arrive(53, "pat-06", "stu-1", tenant.PreparedIDs{Patient: known.Patient, Study: known.Study})
+	e.ok("an identify step with the id of a study archived, which no record has", err)
 
 	filled := e.prepare(newPreparedStudy("pat-03", "stu-1", 30, 10))
 	e.archiveAs(30, "pat-03", "stu-1", tenant.CatalogIDs{Patient: filled.PatientID, Study: filled.ID, Series: tenant.NewSeriesID()})

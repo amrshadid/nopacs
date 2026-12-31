@@ -304,7 +304,9 @@ message PreparedStudy {
 
   // The stable id of its patient, prepared or archived. Empty for a masked key
   // (Key.masked): the patient may be another's, and it finds one it prepared
-  // itself by ListPreparedPatients.
+  // itself by ListPreparedPatients. An empty list for the label it prepared a
+  // study under then tells it that the patient is another's or is archived,
+  // though not whose.
   string patient_id = 2;
 
   // Its patient's label.

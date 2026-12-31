@@ -342,7 +342,9 @@ type PreparedStudy struct {
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// The stable id of its patient, prepared or archived. Empty for a masked key
 	// (Key.masked): the patient may be another's, and it finds one it prepared
-	// itself by ListPreparedPatients.
+	// itself by ListPreparedPatients. An empty list for the label it prepared a
+	// study under then tells it that the patient is another's or is archived,
+	// though not whose.
 	PatientId string `protobuf:"bytes,2,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
 	// Its patient's label.
 	PatientLabel string `protobuf:"bytes,3,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`

@@ -58,6 +58,8 @@ var (
 		"00380060": true, // Service Episode ID
 		"00402017": true, // Filler Order Number / Imaging Service Request
 	}
+	// orderNumberTags are those of patientNumberTags that number an order.
+	orderNumberTags = map[string]bool{"00080050": true, "00402017": true}
 )
 
 // patientBirthDate is the date people write shortest, "1-2-1970".
@@ -136,7 +138,13 @@ func (t typedLabel) names(n engine.Needle) bool {
 	case patientIDTags[tag]:
 		return t.holdsPatientID(n.Value)
 	}
-	return patientNumberTags[tag] && len(bareOf(n.Value)) >= minInside && t.holdsNumber(n.Value)
+	if !patientNumberTags[tag] || len(bareOf(n.Value)) < minInside {
+		return false
+	}
+	if orderNumberTags[tag] {
+		return t.holdsOrderNumber(n.Value)
+	}
+	return t.holdsNumber(n.Value)
 }
 
 // holdsName reports whether a person's name is in the label: a word of it, in
@@ -260,9 +268,9 @@ func (t typedLabel) holdsWhole(id string) bool {
 }
 
 // holdsNumberedWord reports whether a word of an identifier that has a digit,
-// and is no short one, is a word of the label.
+// and is no short one or a year, is a word of the label.
 func (t typedLabel) holdsNumberedWord(w string) bool {
-	return len(w) >= minInside && strings.ContainsFunc(w, unicode.IsDigit) && slices.Contains(t.words, w)
+	return len(w) >= minInside && !isYear(w) && strings.ContainsFunc(w, unicode.IsDigit) && slices.Contains(t.words, w)
 }
 
 // holdsPatientID is holdsNumber of an identifier of the patient, whose number
@@ -272,18 +280,69 @@ func (t typedLabel) holdsNumberedWord(w string) bool {
 // letters ("pid-1") or as it is written. The number of a site or of a year
 // before the patient's own ("SITE01-0007", "2025-00123") is on the labels of
 // everyone there or of that year, and does not count alone.
+//
+// An identifier is as long as its file made it: what is asked of the whole of
+// it is asked once, never for each of its words.
 func (t typedLabel) holdsPatientID(id string) bool {
 	if t.holdsWhole(id) || t.holdsRun(id) {
 		return true
 	}
 	words := wordsOf(foldLetters(id))
+	all := atomsOf(strings.Join(words, "-"))
+	if t.holdsJoinedDigits(all) {
+		return true
+	}
+	numbered := hasOwnNumber(all)
 	for i, w := range words {
 		if i == 0 && isSite(w, words[1:]) {
 			continue
 		}
-		numbers := slices.DeleteFunc(atomsOf(w), func(a string) bool { return !isNumber(a) || isYear(a) && hasNumberBut(words, a) })
+		numbers := slices.DeleteFunc(atomsOf(w), func(a string) bool { return !isNumber(a) || isYear(a) && numbered })
 		if len(numbers) > 0 && t.holdsNumberedWord(w) || slices.ContainsFunc(numbers, t.holdsDigits) {
 			return true
+		}
+	}
+	return false
+}
+
+// holdsOrderNumber is holdsNumber of the number of an order, whose digits
+// people write without the letters before them: each run of them, or all
+// joined, once no short one is left without the zeros it starts with. A year
+// is no order's.
+func (t typedLabel) holdsOrderNumber(id string) bool {
+	if t.holdsNumber(id) {
+		return true
+	}
+	all := atomsOf(foldLetters(id))
+	return t.holdsJoinedDigits(all) || slices.ContainsFunc(all, func(a string) bool {
+		return isNumber(a) && !isYear(a) && len(noZeros(a)) >= minInside && t.holdsDigits(a)
+	})
+}
+
+// holdsJoinedDigits reports whether the digits of an identifier's atoms, run
+// together, are in the label as numbers beside each other, run together too:
+// "123456" of "MRN 123-456". Without the zeros they start with, fewer than
+// four are found in ordinary labels ("S-1-01"), and so is a year.
+func (t typedLabel) holdsJoinedDigits(atoms []string) bool {
+	var b strings.Builder
+	for _, a := range atoms {
+		if isNumber(a) {
+			b.WriteString(a)
+		}
+	}
+	want := noZeros(b.String())
+	if len(want) < minInside || isYear(want) {
+		return false
+	}
+	for i := range t.atoms {
+		joined := ""
+		for _, a := range t.atoms[i:] {
+			if !isNumber(a) {
+				break
+			}
+			if joined += a; noZeros(joined) == want {
+				return true
+			}
 		}
 	}
 	return false
@@ -347,10 +406,10 @@ func isNumber(atom string) bool {
 // isYear reports whether a run of digits is plausibly a year.
 func isYear(d string) bool { return len(d) == 4 && (d[:2] == "19" || d[:2] == "20") }
 
-// hasNumberBut reports whether words have a number that is neither the year
-// given nor another.
-func hasNumberBut(words []string, year string) bool {
-	return slices.ContainsFunc(atomsOf(strings.Join(words, "-")), func(a string) bool { return isNumber(a) && a != year && !isYear(a) })
+// hasOwnNumber reports whether an identifier's atoms have a number that is no
+// year.
+func hasOwnNumber(atoms []string) bool {
+	return slices.ContainsFunc(atoms, func(a string) bool { return isNumber(a) && !isYear(a) })
 }
 
 // isSite reports whether w, the word an identifier starts with, is a site's:
@@ -447,8 +506,8 @@ func bareOf(v string) string { return strings.Join(wordsOf(v), "") }
 // atomsOf returns the runs of letters and the runs of digits in v.
 func atomsOf(v string) []string {
 	var out []string
-	last := 0 // 1 a letter, 2 a digit
-	for _, r := range v {
+	from, last := 0, 0 // 1 a letter, 2 a digit
+	for i, r := range v {
 		kind := 0
 		switch {
 		case unicode.IsLetter(r):
@@ -456,12 +515,16 @@ func atomsOf(v string) []string {
 		case unicode.IsDigit(r):
 			kind = 2
 		}
-		if kind != 0 && kind == last {
-			out[len(out)-1] += string(r)
-		} else if kind != 0 {
-			out = append(out, string(r))
+		if kind == last {
+			continue
 		}
-		last = kind
+		if last != 0 {
+			out = append(out, v[from:i])
+		}
+		from, last = i, kind
+	}
+	if last != 0 {
+		out = append(out, v[from:])
 	}
 	return out
 }

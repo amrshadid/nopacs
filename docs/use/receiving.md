@@ -505,6 +505,11 @@ The search finds only what the file itself carries, so it does not find:
 - a name written in another alphabet than the file's (`ivanov` for ИВАНОВ);
 - a telephone number without the country code the file has;
 - a year, or a year and a month, of a birth or study date (`1970-01`);
+- a date with a two-digit year run together with the month's name, or with
+  one-digit parts (`70jan31`, `5-1-70`);
+- a short or shortened name run into another word (`ptngan`, `bobl`);
+- a Nordic letter spelled another way than the search knows (`oestergard` for
+  ØSTERGÅRD);
 - the one digit left of a number such as `PID-0001` without its letters
   (`s-1`), or the number of a site or a year at the start of a Patient ID with
   another number (`SITE01-0007`, `2025-00123`).
