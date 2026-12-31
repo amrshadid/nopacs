@@ -3,6 +3,7 @@
 package servecmd
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -42,7 +43,7 @@ func (l laterSchema) Snapshot(ctx context.Context, sink snapshot.Sink) (snapshot
 
 // TestProveBackup guards what a file read back must be beside undamaged: a
 // backup of this installation, and one this binary restores; and that
-// neither refusal is taken for damage, for which a file is removed.
+// neither refusal is taken for damage.
 func TestProveBackup(t *testing.T) {
 	b := newBackupBench(t)
 	dir := openTemp(t)
@@ -65,6 +66,39 @@ func TestProveBackup(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) || secret.BackupDamaged(err) {
 			t.Errorf("%s: %v (damaged %v), want it refused for %q and not as damaged", name, err, secret.BackupDamaged(err), c.want)
 		}
+	}
+}
+
+// TestShortReadIsNotDamage guards a file of which the system gives fewer or
+// more bytes than its size, as a disk or a mount that fails can without an
+// error: it is not proven, and it is not taken for damaged either, which would
+// end its run at once; a file that is truncated on the disk is.
+func TestShortReadIsNotDamage(t *testing.T) {
+	b := newBackupBench(t)
+	dir := openTemp(t)
+	writeBackup(t, b.start().maker, dir, "whole")
+	raw, err := dir.ReadFile("whole")
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := int64(len(raw))
+	for name, c := range map[string]struct {
+		given   []byte
+		size    int64
+		damaged bool
+	}{
+		"nothing read":     {nil, size, false},
+		"half read":        {raw[:size/2], size, false},
+		"more than it had": {raw, size - 1, false},
+		"truncated":        {raw[:size/2], size / 2, true},
+	} {
+		_, err := proveRead(context.Background(), bytes.NewReader(c.given), c.size, backupInstallation, b.keys)
+		if err == nil || secret.BackupDamaged(err) != c.damaged || !c.damaged && fault.KindOf(err) != fault.Unavailable {
+			t.Errorf("%s: %v (damaged %v), want damaged %v", name, err, secret.BackupDamaged(err), c.damaged)
+		}
+	}
+	if _, err := proveRead(context.Background(), bytes.NewReader(raw), size, backupInstallation, b.keys); err != nil {
+		t.Errorf("the whole file: %v", err)
 	}
 }
 

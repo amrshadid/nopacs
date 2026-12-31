@@ -91,7 +91,7 @@ var metas = map[string]meta{
 	"audit.reads":                    {form: FormChoice, choices: []string{AuditReadsCounted, AuditReadsDurable}, meaning: "whether a read waits for its audit entry to be queued, or the entry is dropped and counted when the queue is full"},
 	"backup.directory":               {form: FormText, off: "", offMeans: "no directory, so no backup is scheduled", meaning: "the directory on the server scheduled backups are written in"},
 	"backup.interval":                {form: FormDuration, min: "1d", max: "365d", off: "0", offMeans: "never", meaning: "how often the server makes a backup by itself, in whole days"},
-	"backup.keep":                    {form: FormCount, min: "1", max: "1000", meaning: "how many whole scheduled backups are kept"},
+	"backup.keep":                    {form: FormCount, min: "1", max: "1000", meaning: "how many whole backups the server keeps of its scheduled ones, and as many again of those asked for"},
 	"backup.max-duration":            {form: FormDuration, min: "1m", max: "7d", meaning: "the longest a backup over the API may run"},
 	"backup.time":                    {form: FormText, meaning: "the time of day a scheduled backup starts, HH:MM"},
 	"backup.zone":                    {form: FormText, meaning: "the time zone the scheduled backup's time is read in, such as Europe/Paris"},

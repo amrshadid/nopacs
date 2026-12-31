@@ -3,8 +3,11 @@
 package servecmd
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 
@@ -13,17 +16,35 @@ import (
 	"github.com/amrshadid/nopacs/internal/secret"
 )
 
-// settle ends the run a stop, a crash or a master that did not answer left
-// running, from what is on the disk (leftOf), and reports whether none is
+// settle records the removals still owed, and ends the run left running: with
+// the end this server knows of it (unrecorded), and otherwise, after a stop
+// or a crash, from what is on the disk (leftOf). It reports whether none is
 // left. What cannot be told now, with the disk away or the file not
 // readable, is looked at again for backupGrace, and then recorded as not
 // known, with whatever lies there kept.
 func (s *backupSchedule) settle(ctx context.Context) (bool, error) {
+	for _, run := range s.removedFiles {
+		if !s.removed(ctx, run, false) {
+			return false, nil
+		}
+	}
 	runs, _, err := s.master.ListBackupRuns(ctx, master.BackupRunFilter{State: master.BackupRunning}, master.Page{Limit: 1})
-	if err != nil || len(runs) == 0 {
-		return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	if len(runs) == 0 {
+		s.unrecorded = nil
+		return true, nil
 	}
 	run := runs[0]
+	if u := s.unrecorded; u != nil && u.run.ID == run.ID {
+		if err := s.end(ctx, u.run, u.held, u.end); err != nil {
+			return false, err
+		}
+		s.unrecorded = nil
+		return true, nil
+	}
+	s.unrecorded = nil // the record has moved on from it
 	if s.settling != run.ID {
 		s.settling, s.settlingSince = run.ID, s.now()
 	}
@@ -51,14 +72,16 @@ func (s *backupSchedule) settle(ctx context.Context) (bool, error) {
 		if dir != nil {
 			if _, lerr := dir.Lstat(run.File); lerr == nil {
 				end.State = master.BackupFailed
-				s.log.Error("backups: a backup's file lies in the backup directory unproven, as it cannot be read; it is kept, and never removed by the server: "+
-					"check it with nopacs-server backup verify", "backup_run", run.ID, "backup_file", run.File, "reason", fault.Message(err))
 			}
 		}
 	}
 	end.Time = s.now()
 	if err := s.end(ctx, run, nil, end); err != nil {
 		return false, err
+	}
+	if end.State == master.BackupFailed {
+		s.log.Error("backups: a backup's file lies in the backup directory and is not proven whole; it is kept, and never removed by the server: "+
+			"check it with nopacs-server backup verify, and remove it by hand", "backup_run", run.ID, "backup_file", run.File, "reason", end.Reason)
 	}
 	if dir != nil {
 		if err := s.names().removePartials(dir); err != nil {
@@ -71,10 +94,11 @@ func (s *backupSchedule) settle(ctx context.Context) (bool, error) {
 // leftOf returns how the backup of file, left running, ended: whole when the
 // file lies under its final name and is proven again (the stop fell between
 // the name and its record); interrupted when only its partial file is there;
-// failed when the file is proven damaged, which is removed, as nothing
-// proven less than whole may keep a final name. An error is what does not
-// tell: nothing is there, as when another disk or none is mounted, or the
-// file cannot be read or judged. Nothing is removed for one.
+// failed when the file is proven damaged. It removes nothing, a damaged file
+// neither: it was proven whole before it had its name, so what damaged it, or
+// makes a disk read it so, came later, and is a person's to look at. An error
+// is what does not tell: nothing is there, as when another disk or none is
+// mounted, or the file cannot be read or judged.
 func (s *backupSchedule) leftOf(ctx context.Context, dir *os.Root, file string) (master.BackupRunEnd, error) {
 	interrupted := master.BackupRunEnd{State: master.BackupInterrupted, Reason: "the server stopped before the backup was whole"}
 	if !s.names().is(file) {
@@ -94,18 +118,17 @@ func (s *backupSchedule) leftOf(ctx context.Context, dir *os.Root, file string) 
 	case !secret.BackupDamaged(err):
 		return master.BackupRunEnd{}, err
 	}
-	if rerr := dir.Remove(file); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
-		s.log.Error("backups: a backup's file that is not whole could not be removed; remove it by hand", "backup_file", file, "reason", "it cannot be removed"+whyFile(rerr))
-	}
 	return master.BackupRunEnd{State: master.BackupFailed, Reason: clipReason(fault.Message(err))}, nil
 }
 
-// retain removes the scheduled backups in dir, at path, past the newest
-// backup.keep, after one was recorded whole. It removes only a file that a
+// retain removes the backups in dir, at path, past the newest backup.keep of
+// their kind, after one was recorded whole. The two kinds, the schedule's and
+// those asked for, are counted apart, so that a few asked for in a row do not
+// take the schedule's history. It removes only a file that a
 // whole run of this installation's record names, under a name this
-// installation gives, still a file of the size recorded: anything else is
-// a person's, or another installation's, and is neither counted nor
-// touched. The newest is never removed, whatever the setting says. A
+// installation gives, still a file of the size recorded and, read again before it is removed,
+// of its SHA-256: anything else is a person's, or another installation's, and
+// is neither counted nor touched. The newest of either kind is never removed, whatever the setting says. A
 // backup made while backup.directory named another directory stays there: a
 // person moved on from it and decides. One found gone and recorded missing,
 // whose file is there again (its disk was away), counts again; one the
@@ -119,7 +142,8 @@ func (s *backupSchedule) retain(ctx context.Context, dir *os.Root, path string) 
 		return
 	}
 	page := master.Page{Limit: master.MaxPageLimit}
-	there := 0
+	// How many are there, of those asked for (true) and the schedule's.
+	there := map[bool]int{}
 	for {
 		// The one begun last first, by the order the record keeps, which a
 		// clock set back does not change.
@@ -132,10 +156,16 @@ func (s *backupSchedule) retain(ctx context.Context, dir *os.Root, path string) 
 			if (!run.Removed.IsZero() && !run.Missing) || run.Directory != path || !s.names().is(run.File) {
 				continue
 			}
+			if _, ok := s.removedFiles[run.ID]; ok {
+				// What lies there now, if anything, a person put back.
+				s.removed(ctx, run, false)
+				continue
+			}
+			asked := run.Slot.IsZero()
 			info, err := dir.Lstat(run.File)
 			switch {
 			case errors.Is(err, fs.ErrNotExist):
-				if there >= keep && !run.Missing {
+				if there[asked] >= keep && !run.Missing {
 					s.removed(ctx, run, true)
 				}
 				continue
@@ -146,8 +176,21 @@ func (s *backupSchedule) retain(ctx context.Context, dir *os.Root, path string) 
 			if run.Missing && !s.found(ctx, run) {
 				continue
 			}
-			there++
-			if there == 1 || there <= keep {
+			there[asked]++
+			if there[asked] == 1 || there[asked] <= keep {
+				continue
+			}
+			same, err := isRecorded(ctx, dir, run)
+			if ctx.Err() != nil {
+				return // the server stops
+			}
+			if err != nil {
+				s.log.Warn("backups: an old backup could not be read, so it is not removed; it is tried again after the next backup", "backup_run", run.ID, "backup_file", run.File, "reason", fault.Message(err))
+				continue
+			}
+			if !same {
+				there[asked]--
+				s.log.Warn("backups: what lies under a backup's name is not the backup recorded; it is left as it is", "backup_run", run.ID, "backup_file", run.File)
 				continue
 			}
 			if err := dir.Remove(run.File); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -163,23 +206,58 @@ func (s *backupSchedule) retain(ctx context.Context, dir *os.Root, path string) 
 	}
 }
 
+// isRecorded reports whether the file of run in dir has the SHA-256 on
+// record: another of the same size is not the server's to remove.
+func isRecorded(ctx context.Context, dir *os.Root, run master.BackupRun) (bool, error) {
+	f, err := dir.Open(run.File)
+	if err != nil {
+		return false, fault.Wrap(fault.Unavailable, err, "the backup's file cannot be read back"+whyFile(err))
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	if _, err := io.Copy(h, &countedReader{r: f, ctx: ctx}); err != nil {
+		return false, err
+	}
+	return bytes.Equal(h.Sum(nil), run.SHA256), nil
+}
+
 // removed records that the file of run is gone, missing when it was not
-// there to remove. A record that cannot be written now is written after the
-// next backup, when the file is found missing.
-func (s *backupSchedule) removed(ctx context.Context, run master.BackupRun, missing bool) {
+// there to remove, and reports whether nothing of it is owed to the record.
+// It is written even as the server stops, and a removal that cannot be
+// recorded is kept in memory and written at the next look: read from the
+// directory alone it would be recorded missing, and a file a person then puts
+// back be taken for the server's and removed. A server that ends before the
+// record is written, by a crash between the two or while the master does not
+// answer, forgets it, and that one is recorded missing.
+func (s *backupSchedule) removed(ctx context.Context, run master.BackupRun, missing bool) bool {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), backupRecordTimeout)
+	defer cancel()
 	details := map[string]string{}
 	if missing {
 		details["missing"] = "true"
 	}
-	if err := s.master.MarkBackupRemoved(ctx, run.ID, s.now(), missing, s.entry(backupRemoveMethod, run, details)); err != nil {
-		s.log.Warn("backups: the removal of an old backup could not be recorded; it is recorded after the next backup", "backup_run", run.ID, "reason", fault.Message(err))
-		return
+	switch err := s.master.MarkBackupRemoved(ctx, run.ID, s.now(), missing, s.entry(backupRemoveMethod, run, details)); {
+	case fault.KindOf(err) == fault.Precondition && !missing:
+		// On record already: a commit whose answer was lost.
+	case err != nil && missing:
+		s.log.Warn("backups: that an old backup is gone could not be recorded; it is recorded after the next backup", "backup_run", run.ID, "reason", fault.Message(err))
+		return true
+	case err != nil:
+		if s.removedFiles == nil {
+			s.removedFiles = map[string]master.BackupRun{}
+		}
+		s.removedFiles[run.ID] = run
+		s.settled.Store(false)
+		s.log.Warn("backups: the removal of an old backup could not be recorded; it is recorded at the next look", "backup_run", run.ID, "reason", fault.Message(err))
+		return false
 	}
+	delete(s.removedFiles, run.ID)
 	if missing {
 		s.log.Info("backups: an old backup was found gone from the directory", "backup_run", run.ID, "backup_file", run.File)
-		return
+		return true
 	}
 	s.log.Info("backups: an old backup was removed", "backup_run", run.ID, "backup_file", run.File)
+	return true
 }
 
 // found records that the file of run, recorded missing, is there again, and

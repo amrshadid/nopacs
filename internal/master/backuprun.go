@@ -69,7 +69,7 @@ const (
 	BackupWhole BackupRunState = "whole"
 	// BackupFailed is a backup that could not be made, or was not whole
 	// when it was read back; it left no file, but for one a stop left under
-	// its final name that could not be read since, which is kept.
+	// its final name that was not proven whole since, which is kept.
 	BackupFailed BackupRunState = "failed"
 	// BackupInterrupted is a backup the server stopped in the middle of; it
 	// left no file, unless its directory was away when the server looked.

@@ -22,8 +22,9 @@ import (
 const backupDirectoryExplained = `The server writes these backups itself, into the directory the setting
 backup.directory names on its own disks: on a schedule when backup.interval
 is set, and at once when "nopacs backup run" asks. Each file is read back and
-proven whole, and the newest backup.keep whole ones are kept. They are not
-the files "nopacs backup create" writes where you run it.`
+proven whole. The newest backup.keep whole ones of the schedule are kept, and
+as many again of those asked for. They are not the files "nopacs backup
+create" writes where you run it.`
 
 // backupStates are the values of --state, and the states they choose.
 var backupStates = map[string]v1.BackupRunState{
@@ -123,9 +124,9 @@ wait stops only the waiting, never the backup.
 
 It needs backup.directory ("nopacs setting set backup.directory DIR"), not
 backup.interval: it works while nothing is scheduled. It takes no time of the
-schedule, and the older backups past backup.keep are removed once it is
-whole, so it counts among those kept. One backup or export runs at a time on
-a server. Needs the admin role on the installation.`,
+schedule, and never the place of a scheduled backup: once it is whole, the
+older ones past backup.keep are removed of each kind apart. One backup or
+export runs at a time on a server. Needs the admin role on the installation.`,
 		Example: `  nopacs backup run
   nopacs backup run --wait
   nopacs backup run --json`,

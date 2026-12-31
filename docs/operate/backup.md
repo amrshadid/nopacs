@@ -191,7 +191,7 @@ nopacs setting set backup.directory /var/backups/nopacs
 nopacs setting set backup.interval 1d          # 0, the default, is never
 nopacs setting set backup.time 02:00           # the time of day, in backup.zone
 nopacs setting set backup.zone Europe/Paris    # UTC by default
-nopacs setting set backup.keep 14              # whole backups kept; 7 by default
+nopacs setting set backup.keep 14              # whole backups kept of each kind; 7 by default
 ```
 
 The directory is on the server's machine, not on yours: an absolute path apart from
@@ -202,10 +202,18 @@ by the user the server runs as (65532 in the image).
 Each backup is the same file `backup create` writes, named
 `nopacs-<installation id>-<time>.backup`. It is written under a partial name, read
 back and proven whole, and only then given its name. The newest `backup.keep` whole
-ones stay; an older one is removed only once a newer one was proven whole, so a
-backup that fails leaves the older ones as they are. One that fails is tried again up
-to three times, an hour apart. One backup or export runs at a time: a scheduled
-backup that falls during another waits for it.
+ones of the schedule stay, and as many again of those [asked for](#make-one-now): the
+two kinds are counted apart, and the newest whole one of either is never removed. An
+older one is removed only once a newer one was proven whole, so a backup that fails
+leaves the older ones as they are. One that fails is tried again up to three times, an
+hour apart. One backup or export runs at a time: a scheduled backup that falls during
+another waits for it.
+
+The server removes only what is still the backup it recorded: the file is read again
+first and compared with the SHA-256 on record. A file changed or put in a backup's
+place is left where it is, and the log names it. So is one that a stop left under its
+name and that is damaged, or cannot be read for an hour, at the next start: its run is
+recorded failed, the log names the file at error level, and removing it is yours.
 
 #### See them
 
@@ -228,9 +236,10 @@ nopacs backup run --wait            # exits 1 unless the file was proven whole
 ```
 
 It needs `backup.directory`, not `backup.interval`: it works while nothing is
-scheduled. It is written, proven and recorded as a scheduled one is, and counts among
-the `backup.keep` kept, so asking for several removes older scheduled ones. It takes
-no time of the schedule: the next scheduled backup is made at its time all the same,
+scheduled. It is written, proven and recorded as a scheduled one is. The newest
+`backup.keep` of those asked for are kept beside the schedule's own, so asking for
+several never removes a scheduled one; the directory can hold twice `backup.keep`
+files. It takes no time of the schedule: the next scheduled backup is made at its time all the same,
 and one asked for that fails is not tried again.
 
 #### Restore one, and keep the key elsewhere
@@ -250,7 +259,8 @@ nopacs-server backup restore /var/backups/nopacs/nopacs-...backup --key-file KEY
 - **A restore turns the schedule off** (`backup.interval` becomes `0`), and says so:
   a copy restored beside the installation it came from would remove that one's
   backups as its own. Turn it on again once the copy is the only one, or name another
-  directory.
+  directory. A restore or a reconcile that finds it off already, with a directory
+  named, says that too.
 - **A data directory copied by hand** (a snapshot of the disk, a clone of the
   machine) is not a restore, and nothing turns its schedule off. Before the copy is
   served where it can reach the same directory, or at once after, run
@@ -1260,7 +1270,10 @@ server refuses until the reconcile is run again. Each object is checked by its s
 after the rebuild as after a restore, with `--skip-object-check` to leave it
 out.
 
-It refuses, changing nothing:
+It refuses, changing nothing. A copy it refused still has every key at work and its
+[scheduled backups](#let-the-server-make-them) as they were, which would remove those
+of the installation it was copied from: start no server on it until a reconcile has
+finished. The refusal says so. It refuses:
 
 - a data directory a server or a restore runs on (it takes the same lock), and
   one a restore was interrupted in;

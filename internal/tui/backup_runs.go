@@ -123,7 +123,7 @@ func newBackupRunForm(c *ctx) screen {
 		heading: "Back up into the server's directory",
 		intro: []string{
 			"The server writes a backup of the installation into its backup directory now, without waiting for the schedule, reads it back and proves it whole. It needs the setting backup.directory, and goes on if you leave the program.",
-			"It takes no time of the schedule. Once it is whole, the backups past backup.keep are removed. Keep the installation key file somewhere else than the backups: a backup opens with it alone.",
+			"It takes no time of the schedule. Once it is whole, the older backups past backup.keep are removed, the schedule's and those asked for counted apart. Keep the installation key file somewhere else than the backups: a backup opens with it alone.",
 		},
 		fields:  []formField{{label: lblBackupNow, choices: []string{"now"}, hint: "enter makes it; esc asks for nothing"}},
 		verb:    "back up",

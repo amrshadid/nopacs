@@ -37,9 +37,9 @@ const (
 	// backups are written in (ParseBackupDirectory); empty when there is
 	// none, and then none is scheduled.
 	BackupDirectory = "backup.directory"
-	// BackupKeep is how many whole scheduled backups are kept in the
-	// directory; an older one is removed once a newer one is proven whole
-	// (ParseBackupKeep).
+	// BackupKeep is how many whole backups are kept in the directory of each
+	// kind, the schedule's and those asked for; an older one is removed once
+	// a newer one is proven whole (ParseBackupKeep).
 	BackupKeep = "backup.keep"
 )
 

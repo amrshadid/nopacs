@@ -257,7 +257,7 @@ class BackupServiceServicer:
         with ListBackupRuns, or by the event EVENT_TYPE_BACKUP_ENDED of the
         installation's feed. It is written, read back, named and recorded as a
         scheduled backup is, and the older ones past backup.keep are removed
-        once it is whole, so it counts among those kept. It takes no time of the
+        once it is whole, each of the two kinds apart. It takes no time of the
         schedule: the next scheduled backup is made at its time all the same,
         and one that fails is not tried again. It needs backup.directory, and no
         backup.interval: it works while nothing is scheduled.

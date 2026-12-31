@@ -742,7 +742,7 @@ type BackupRun struct {
 	// backup.directory named it when it began.
 	Directory string `protobuf:"bytes,6,opt,name=directory,proto3" json:"directory,omitempty"`
 	// The file's name in that directory. A run that is not whole left no file
-	// under it, but one a stop left that could not be read since.
+	// under it, but one a stop left that was not proven whole since.
 	File string `protobuf:"bytes,7,opt,name=file,proto3" json:"file,omitempty"`
 	// The file's size in bytes, for a whole run; 0 otherwise.
 	SizeBytes int64 `protobuf:"varint,8,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`

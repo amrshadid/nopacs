@@ -586,9 +586,12 @@ func printRestore(opts Options, dir string, rep backup.Report, err error) error 
 	if _, perr := fmt.Fprintf(opts.Stdout, "\nStart the server with:\n  nopacs-server serve --data-dir %s\n", dir); perr != nil {
 		return perr
 	}
-	if rep.ScheduleOff != "" {
+	if every := rep.ScheduleOff; every != "" {
+		if every == "0" {
+			every = "1d" // what it was, only the audit log of the run that turned it off says
+		}
 		if _, perr := fmt.Fprintf(opts.Stdout, "\nScheduled backups are off. Once the installation this one was restored from no longer runs, or with\n"+
-			"another directory in backup.directory, turn them on again with:\n  nopacs setting set backup.interval %s\n", output.Clean(rep.ScheduleOff)); perr != nil {
+			"another directory in backup.directory, turn them on again with:\n  nopacs setting set backup.interval %s\n", output.Clean(every)); perr != nil {
 			return perr
 		}
 	}

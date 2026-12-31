@@ -241,7 +241,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 644 events.
+Every line the server can write, by message, with its level and the package that writes it. 645 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -394,20 +394,21 @@ Every line the server can write, by message, with its level and the package that
 | `auditseal: the tenants could not be listed; only the installation's log was sealed` | warn | `internal/auditseal` |
 | `backups: a backup recorded missing is in the directory again` | info | `internal/servecmd` |
 | `backups: a backup was made and proven whole` | info | `internal/servecmd` |
-| `backups: a backup's file lies in the backup directory unproven, as it cannot be read; it is kept, and never removed by the server: check it with nopacs-server backup verify` | error | `internal/servecmd` |
-| `backups: a backup's file that is not whole could not be removed; remove it by hand` | error | `internal/servecmd` |
+| `backups: a backup's file lies in the backup directory and is not proven whole; it is kept, and never removed by the server: check it with nopacs-server backup verify, and remove it by hand` | error | `internal/servecmd` |
+| `backups: an old backup could not be read, so it is not removed; it is tried again after the next backup` | warn | `internal/servecmd` |
 | `backups: an old backup could not be removed; it is tried again after the next backup` | warn | `internal/servecmd` |
 | `backups: an old backup was found gone from the directory` | info | `internal/servecmd` |
 | `backups: an old backup was removed` | info | `internal/servecmd` |
 | `backups: an unfinished backup's file could not be removed; the next backup removes it` | warn | `internal/servecmd` |
-| `backups: how a backup ended could not be recorded; it is settled at the next look` | error | `internal/servecmd` |
+| `backups: how a backup ended could not be recorded; it is recorded at the next look` | error | `internal/servecmd` |
 | `backups: how many backups are kept could not be read; none is removed now` | warn | `internal/servecmd` |
 | `backups: that a missing backup is there again could not be recorded; it is recorded after the next backup` | warn | `internal/servecmd` |
+| `backups: that an old backup is gone could not be recorded; it is recorded after the next backup` | warn | `internal/servecmd` |
 | `backups: the backup asked for was not made; it is not tried again by itself` | error | `internal/servecmd` |
 | `backups: the backup that is due cannot begin; it is tried again` | warn | `internal/servecmd` |
 | `backups: the backup that was due was not made; it is tried again up to three times, an hour apart, and the next is made at its time` | error | `internal/servecmd` |
 | `backups: the backups made could not be listed; none is removed now` | warn | `internal/servecmd` |
-| `backups: the removal of an old backup could not be recorded; it is recorded after the next backup` | warn | `internal/servecmd` |
+| `backups: the removal of an old backup could not be recorded; it is recorded at the next look` | warn | `internal/servecmd` |
 | `backups: the time of the last backup could not be read; it is read again` | warn | `internal/servecmd` |
 | `backups: what lies under a backup's name is not the backup recorded; it is left as it is` | warn | `internal/servecmd` |
 | `backups: whether a backup is due could not be looked up; it is looked up again` | warn | `internal/servecmd` |

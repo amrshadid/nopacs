@@ -39,9 +39,15 @@ func suspendKeys(ctx context.Context, m master.Store, method, user string, now t
 		Reason: "every key a restore brings back is suspended, since a key revoked after its recovery point would work again; the local operator reinstates each key to be used again"})
 }
 
+// scheduleWasOff is the backup.interval of an installation that schedules no
+// backup.
+const scheduleWasOff = "0"
+
 // stopSchedule turns the installation's scheduled backups off in the
 // restored master, with an audit entry of method by user, and returns the
-// backup.interval it held, "" when none was scheduled. A copy restored
+// backup.interval it held: scheduleWasOff when it was off already though a
+// directory is named, as after an earlier restore, and "" when neither is
+// set. A copy restored
 // beside the installation it was made from has its id, its settings and its
 // record of the backups: in the one directory it would remove the other's
 // backups as its own old ones, and the one being written as a crash's. A
@@ -70,10 +76,14 @@ func stopSchedule(ctx context.Context, m master.Store, method, user string, now 
 	if err != nil {
 		return "", err
 	}
-	if was == "" || was == "0" {
-		return "", nil
+	if was == "" || was == scheduleWasOff {
+		dir, err := settingOrEmpty(ctx, m, settings.BackupDirectory)
+		if err != nil || dir == "" {
+			return "", err
+		}
+		return scheduleWasOff, nil
 	}
-	if err := m.SetSetting(ctx, settings.BackupInterval, "0", entry(settings.BackupInterval,
+	if err := m.SetSetting(ctx, settings.BackupInterval, scheduleWasOff, entry(settings.BackupInterval,
 		"a restore turns scheduled backups off: beside the installation it was made from, a copy would remove that one's backups"), master.LocalOperator()); err != nil {
 		return "", prefixed(err, "backup: the scheduled backups cannot be turned off: ")
 	}
@@ -96,7 +106,7 @@ func appendRestoreAudit(ctx context.Context, m master.Store, rep Report, now tim
 		e.Reason = "the installation's databases, restored by the site's own point-in-time recovery, reconciled with its storages"
 		pairs = []string{"keys_suspended", strconv.FormatInt(rep.KeysSuspended, 10)}
 	}
-	if rep.ScheduleOff != "" {
+	if rep.ScheduleOff != "" && rep.ScheduleOff != scheduleWasOff {
 		pairs = append(pairs, "backup_interval_was", rep.ScheduleOff)
 	}
 	var fenced, lost, links, objects, skipped []string

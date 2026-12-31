@@ -19,7 +19,8 @@ import (
 // backups off, with an audit entry, and say so in the report, as the dry run
 // does; and the backup on record as running, which the server's first look
 // would settle in the directory both name, is recorded interrupted. The
-// directory and the record of the whole backups come back as they were.
+// directory and the record of the whole backups come back as they were. One
+// that finds them off already, as a second reconcile does, says so too.
 func TestRestoreTurnsScheduledBackupsOff(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		r := newRig(t, pg)
@@ -79,12 +80,26 @@ func TestRestoreTurnsScheduledBackupsOff(t *testing.T) {
 			}
 		}
 
+		again := func(what string, rep Report, err error) {
+			t.Helper()
+			var out strings.Builder
+			if err != nil || rep.Print(&out) != nil || rep.ScheduleOff != "0" || !strings.Contains(out.String(), "Scheduled backups: OFF") {
+				t.Errorf("%s: %v, the report says %q off:\n%s", what, err, rep.ScheduleOff, out.String())
+			}
+		}
+
 		cp := r.takeCopy()
 		r.putBack(cp)
 		rep, err := ReconcileOnly(ctx, r.reconcileConfig())
 		r.openMaster()
 		r.openTenant()
 		check("a reconcile", rep, err)
+		_ = r.st.Close()
+		_ = r.m.Close()
+		rep, err = ReconcileOnly(ctx, r.reconcileConfig())
+		r.openMaster()
+		r.openTenant()
+		again("a second reconcile", rep, err)
 		_ = r.st.Close()
 		_ = r.m.Close()
 

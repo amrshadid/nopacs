@@ -3,7 +3,9 @@
 package servecmd
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -69,6 +71,31 @@ type failingEnd struct {
 	failed bool
 }
 
+// lostAnswers is a master whose next lostBegins records of a run's beginning
+// are made and answered with an error, and whose next failedRemovals records
+// of a removal are not made.
+type lostAnswers struct {
+	master.Store
+	lostBegins, failedRemovals int
+}
+
+func (m *lostAnswers) BeginBackupRun(ctx context.Context, r master.BackupRun, audit master.AuditEntry, by master.Actor) error {
+	err := m.Store.BeginBackupRun(ctx, r, audit, by)
+	if err == nil && m.lostBegins > 0 {
+		m.lostBegins--
+		return fault.New(fault.Unavailable, "the master database does not answer")
+	}
+	return err
+}
+
+func (m *lostAnswers) MarkBackupRemoved(ctx context.Context, id string, at time.Time, missing bool, audit master.AuditEntry) error {
+	if m.failedRemovals > 0 {
+		m.failedRemovals--
+		return fault.New(fault.Unavailable, "the master database does not answer")
+	}
+	return m.Store.MarkBackupRemoved(ctx, id, at, missing, audit)
+}
+
 func (m *failingEnd) EndBackupRun(ctx context.Context, id string, end master.BackupRunEnd, audit master.AuditEntry) error {
 	if !m.failed {
 		m.failed = true
@@ -79,8 +106,9 @@ func (m *failingEnd) EndBackupRun(ctx context.Context, id string, end master.Bac
 
 // TestBackupNamedButNotRecorded guards a backup whole under its final name
 // whose record was not written (a crash between the two, a master that did
-// not answer): it is proven again and recorded whole at the next look; and
-// one no longer whole by then is recorded failed and removed.
+// not answer): it is recorded whole at the next look; and one no longer whole
+// at the next start is recorded failed, with its file kept and named in the
+// log at error level, since what damaged it came after it was proven.
 func TestBackupNamedButNotRecorded(t *testing.T) {
 	b := newBackupBench(t)
 	s := b.start()
@@ -92,7 +120,6 @@ func TestBackupNamedButNotRecorded(t *testing.T) {
 	if n := len(b.files()); n != 1 {
 		t.Errorf("%d files, want the backup", n)
 	}
-	kept := b.files()
 	b.now = b.now.AddDate(0, 0, 1)
 	s.master = &failingEnd{Store: b.store}
 	b.look(s)
@@ -102,9 +129,110 @@ func TestBackupNamedButNotRecorded(t *testing.T) {
 	}
 	defer func() { _ = dir.Close() }()
 	damage(t, dir, b.runs()[1].File)
-	b.look(b.start())
+	kept := b.files()
+	s = b.start()
+	var log bytes.Buffer
+	s.log = slog.New(slog.NewTextHandler(&log, nil))
+	b.look(s)
 	b.wantStates("one damaged meanwhile", "whole failed")
 	b.wantFiles("one damaged meanwhile", kept...)
+	said := false
+	for line := range strings.Lines(log.String()) {
+		said = said || strings.Contains(line, "level=ERROR") && strings.Contains(line, "it is kept") && strings.Contains(line, "backup_file="+b.runs()[1].File)
+	}
+	if !said {
+		t.Errorf("the log does not name the file kept at error level:\n%s", log.String())
+	}
+}
+
+// TestFailureKeepsItsReason guards the end of a backup that failed while the
+// master did not answer: it is recorded at the next look with its own reason
+// and time, and not an hour later as an end that cannot be told; a backup of
+// the schedule and one asked for alike.
+func TestFailureKeepsItsReason(t *testing.T) {
+	for _, asked := range []bool{false, true} {
+		b := newBackupBench(t)
+		s := b.askable()
+		s.master = &failingEnd{Store: b.store}
+		s.written = func(dir *os.Root, partial string) { damage(b.T, dir, partial) }
+		if asked {
+			b.set("backup.interval", "0")
+			if _, err := b.ask(s); err != nil {
+				t.Fatal(err)
+			}
+			s.asked.wg.Wait()
+		} else {
+			b.look(s)
+		}
+		b.wantStates("a record that failed", "running")
+		failed := b.now
+		b.now = b.now.Add(time.Minute)
+		b.look(s)
+		b.wantStates("the next look", "failed")
+		if r := b.runs()[0]; !strings.Contains(r.Reason, "does not open") || !r.Ended.Equal(failed) {
+			t.Errorf("asked %v: the run ended at %v for %q, want its own time %v and reason", asked, r.Ended, r.Reason, failed)
+		}
+		if s.unrecorded != nil {
+			t.Error("the end is still owed once it is recorded")
+		}
+	}
+}
+
+// TestBeginningRecordedButNotAnswered guards a run whose beginning was
+// recorded while its answer was lost: nothing goes on with it, so the next
+// look ends it, for that reason, and an hour later the schedule tries again,
+// rather than being held up by a run left running; one asked for alike. A
+// beginning that was not recorded leaves nothing to end.
+func TestBeginningRecordedButNotAnswered(t *testing.T) {
+	b := newBackupBench(t)
+	b.set("backup.interval", "30d")
+	s := b.askable()
+	b.look(s)
+	b.now = b.now.AddDate(0, 0, 30)
+	s.master = &lostAnswers{Store: b.store, lostBegins: 1}
+	if err := s.look(context.Background()); fault.KindOf(err) != fault.Unavailable {
+		t.Errorf("the look whose beginning was not answered: %v", err)
+	}
+	b.wantStates("the answer lost", "whole running")
+	b.now = b.now.Add(time.Minute)
+	b.look(s)
+	b.wantStates("the next look", "whole failed")
+	if r := b.runs()[1].Reason; !strings.Contains(r, "beginning of the backup could not be recorded") {
+		t.Errorf("the reason is %q", r)
+	}
+	b.now = b.now.Add(time.Hour)
+	b.look(s)
+	b.wantStates("an hour later", "whole failed whole")
+
+	s.master = &lostAnswers{Store: b.store, lostBegins: 1}
+	b.now = b.now.Add(time.Minute)
+	if _, err := b.ask(s); fault.KindOf(err) != fault.Unavailable {
+		t.Errorf("one asked for whose beginning was not answered: %v", err)
+	}
+	b.wantStates("one asked for", "whole failed whole running")
+	b.now = b.now.Add(time.Minute)
+	b.look(s)
+	b.wantStates("one asked for, at the next look", "whole failed whole failed")
+}
+
+// TestCannotBeginKeepsItsReason guards the reason of a backup that could not
+// begin for an hour, whose record was made and not answered: it is why there
+// is no backup, not why the record was not answered.
+func TestCannotBeginKeepsItsReason(t *testing.T) {
+	b := newBackupBench(t)
+	s := b.start()
+	failWith(s, fault.New(fault.Unavailable, "the tenant lab1 is upgrading"))
+	b.look(s)
+	s.master = &lostAnswers{Store: b.store, lostBegins: 1}
+	b.now = b.now.Add(time.Hour)
+	if err := s.look(context.Background()); err == nil {
+		t.Error("the look whose beginning was not answered has no error")
+	}
+	b.look(s)
+	b.wantStates("the next look", "failed")
+	if r := b.runs()[0].Reason; r != "the tenant lab1 is upgrading" {
+		t.Errorf("the reason is %q", r)
+	}
 }
 
 // TestUnprovenBackupIsKept guards a whole backup a stop left without its

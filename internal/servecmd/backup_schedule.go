@@ -118,6 +118,13 @@ type backupSchedule struct {
 	// since when.
 	settling      string
 	settlingSince time.Time
+	// unrecorded is how a run ended when its record could not be written,
+	// nil when none is owed; and removedFiles are the backups, by run id,
+	// whose files were removed when that could not be recorded. Both are
+	// written at the next look (settle), from memory alone, and used only
+	// under busy.
+	unrecorded   *unrecordedEnd
+	removedFiles map[string]master.BackupRun
 
 	// usage reads the space of the disk a directory is on; nil is
 	// diskUsage.
@@ -321,8 +328,9 @@ func (s *backupSchedule) notBegun(ctx context.Context, run master.BackupRun, err
 			"reason", fault.Message(err))
 		return nil
 	}
-	if err := s.begin(ctx, run, nil); err != nil {
-		return err
+	if berr := s.begin(ctx, run, nil); berr != nil {
+		s.unrecorded.end.Reason = clipReason(fault.Message(err)) // why there is no backup, not why there is no record
+		return berr
 	}
 	s.finish(ctx, run, nil, provenBackup{}, err)
 	return nil
@@ -331,11 +339,27 @@ func (s *backupSchedule) notBegun(ctx context.Context, run master.BackupRun, err
 // begin records run as running, with the entry that opens it.
 func (s *backupSchedule) begin(ctx context.Context, run master.BackupRun, held map[string]string) error {
 	err := s.master.BeginBackupRun(ctx, run, s.entry(backupScheduleMethod, run, held, map[string]string{"stream": "opened"}), master.Server())
-	if fault.KindOf(err) == fault.Precondition {
-		// A run whose end could not be recorded: settled at the next look.
-		s.settled.Store(false)
+	if err != nil {
+		s.notRecorded(run, held, err)
 	}
 	return err
+}
+
+// unrecordedEnd is the end of a run that is not on record yet.
+type unrecordedEnd struct {
+	run  master.BackupRun
+	held map[string]string
+	end  master.BackupRunEnd
+}
+
+// notRecorded handles a run whose beginning was answered with err: the
+// record may have been made all the same (a commit whose answer was lost),
+// or another run is on record as running. The next look settles either;
+// this run, which nothing goes on with, as failed for err.
+func (s *backupSchedule) notRecorded(run master.BackupRun, held map[string]string, err error) {
+	s.unrecorded = &unrecordedEnd{run: run, held: held, end: master.BackupRunEnd{State: master.BackupFailed, Time: s.now(),
+		Reason: clipReason("the beginning of the backup could not be recorded: " + fault.Message(err))}}
+	s.settled.Store(false)
 }
 
 // openDirectory returns the directory backups go to, checked as it is now:
@@ -390,6 +414,11 @@ func (s *backupSchedule) checkRoom(ctx context.Context, path string) error {
 	}
 	if u.Free >= need {
 		return nil
+	}
+	if len(last) == 0 {
+		return fault.New(fault.Exhausted, "the backup directory's disk has "+strconv.FormatInt(u.Free, 10)+" bytes free, and "+
+			strconv.FormatInt(need, 10)+" must stay free, the reserve of "+settings.StorageReserve+", beside the backup, whose size is not known before the first: "+
+			"free space there or name a larger disk")
 	}
 	return fault.New(fault.Exhausted, "the backup directory's disk has "+strconv.FormatInt(u.Free, 10)+" bytes free, and a backup needs "+
 		strconv.FormatInt(need, 10)+", the size of the last whole one and the reserve of "+settings.StorageReserve+": free space there or name a larger disk; "+
@@ -452,7 +481,8 @@ var errScheduledPastLimit = fault.New(fault.Exhausted, "the backup ran past "+se
 // finish records how run ended: whole, or for err failed, or interrupted
 // when the server is stopping; it reports whether the run is on record as
 // whole. A record that cannot be written leaves the run running, and the
-// next look settles it from what is on the disk.
+// next look writes it; after a restart, the run is settled from what is on
+// the disk.
 func (s *backupSchedule) finish(ctx context.Context, run master.BackupRun, held map[string]string, proven provenBackup, err error) bool {
 	end := master.BackupRunEnd{State: master.BackupWhole, Time: s.now(), Size: proven.size, SHA256: proven.sha256}
 	switch {
@@ -462,8 +492,9 @@ func (s *backupSchedule) finish(ctx context.Context, run master.BackupRun, held 
 		end = master.BackupRunEnd{State: master.BackupFailed, Time: s.now(), Reason: clipReason(fault.Message(err))}
 	}
 	if rerr := s.end(ctx, run, held, end); rerr != nil {
+		s.unrecorded = &unrecordedEnd{run: run, held: held, end: end}
 		s.settled.Store(false)
-		s.log.Error("backups: how a backup ended could not be recorded; it is settled at the next look", "backup_run", run.ID, "reason", fault.Message(rerr))
+		s.log.Error("backups: how a backup ended could not be recorded; it is recorded at the next look", "backup_run", run.ID, "reason", fault.Message(rerr))
 		return false
 	}
 	return err == nil

@@ -3,10 +3,12 @@
 package servecmd
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 // TestBackupRetention guards what is removed: after a whole backup, the
@@ -131,4 +133,145 @@ func TestMissingBackup(t *testing.T) {
 	b.day(s, 1)
 	runs = b.runs()
 	b.wantFiles("one put back", first.File, runs[len(runs)-1].File)
+}
+
+// TestRemovalNotRecorded guards a backup the server removed while the master
+// did not answer: its removal is recorded at the next look as the server's
+// own and not as a file found gone, so a file a person puts back meanwhile is
+// theirs and stays.
+func TestRemovalNotRecorded(t *testing.T) {
+	b := newBackupBench(t)
+	b.set("backup.keep", "1")
+	s := b.start()
+	b.look(s)
+	first := b.runs()[0]
+	kept := b.read(first.File)
+	s.master = &lostAnswers{Store: b.store, failedRemovals: 2}
+	b.day(s, 1)
+	b.wantFiles("removed", b.runs()[1].File)
+	if r := b.runs()[0]; !r.Removed.IsZero() {
+		t.Fatalf("the record was made: %+v", r)
+	}
+	b.write(first.File, kept)
+	for range 2 {
+		b.now = b.now.Add(time.Minute)
+		b.look(s)
+	}
+	if r := b.runs()[0]; r.Removed.IsZero() || r.Missing {
+		t.Errorf("two looks later the run is %+v, want it removed by the server", r)
+	}
+	for range 2 {
+		b.day(s, 1)
+	}
+	runs := b.runs()
+	b.wantFiles("two backups later", first.File, runs[len(runs)-1].File)
+	if n := len(s.removedFiles); n != 0 {
+		t.Errorf("%d removals still owed", n)
+	}
+}
+
+// TestRemovalNotRecordedBeforeOneAskedFor guards the same when the next to
+// look at the directory is a backup asked for, which waits for no look.
+func TestRemovalNotRecordedBeforeOneAskedFor(t *testing.T) {
+	b := newBackupBench(t)
+	b.set("backup.keep", "1")
+	s := b.askable()
+	b.look(s)
+	first := b.runs()[0]
+	kept := b.read(first.File)
+	s.master = &lostAnswers{Store: b.store, failedRemovals: 1}
+	b.day(s, 1)
+	b.write(first.File, kept)
+	b.now = b.now.Add(time.Minute)
+	if _, err := b.ask(s); err != nil {
+		t.Fatal(err)
+	}
+	s.asked.wg.Wait()
+	runs := b.runs()
+	b.wantFiles("after one asked for", first.File, runs[1].File, runs[2].File)
+	if r := runs[0]; r.Removed.IsZero() || r.Missing {
+		t.Errorf("the run is %+v, want it removed by the server", r)
+	}
+}
+
+// TestRemovalIsRecordedWhileStopping guards the record of a removal when the
+// server is told to stop between the two: it is written all the same.
+func TestRemovalIsRecordedWhileStopping(t *testing.T) {
+	b := newBackupBench(t)
+	s := b.start()
+	b.look(s)
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	if !s.removed(stopped, b.runs()[0], false) || b.runs()[0].Removed.IsZero() {
+		t.Errorf("the run is %+v, want it recorded removed", b.runs()[0])
+	}
+}
+
+// TestAnotherFileIsNotRemoved guards a file of a person's under a backup's
+// name that has the size on record and not the content: it is left when its
+// turn to be removed comes, and the backups that are the server's still are
+// removed. A stop while a file is read removes nothing.
+func TestAnotherFileIsNotRemoved(t *testing.T) {
+	b := newBackupBench(t)
+	b.set("backup.keep", "2")
+	s := b.start()
+	b.look(s)
+	b.day(s, 1)
+	other := b.runs()[0].File
+	if err := flipByte(filepath.Join(b.dir, other), 40); err != nil {
+		t.Fatal(err)
+	}
+	b.day(s, 1)
+	b.day(s, 1)
+	runs := b.runs()
+	b.wantFiles("four backups, two kept", other, runs[2].File, runs[3].File)
+	if r := runs[0]; !r.Removed.IsZero() {
+		t.Errorf("the file left is recorded removed: %+v", r)
+	}
+
+	dir, err := os.OpenRoot(b.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	if same, err := isRecorded(stopped, dir, runs[3]); err == nil || same {
+		t.Errorf("a file read while the server stops: %v, %v", same, err)
+	}
+	if same, err := isRecorded(context.Background(), dir, runs[3]); err != nil || !same {
+		t.Errorf("the backup recorded: %v, %v", same, err)
+	}
+}
+
+// TestKindsAreKeptApart guards the schedule's history beside backups asked
+// for: several asked for in a row remove the older of their own kind alone,
+// the schedule's are removed for the schedule's alone, and the newest of
+// either kind stays.
+func TestKindsAreKeptApart(t *testing.T) {
+	b := newBackupBench(t)
+	b.set("backup.keep", "2")
+	s := b.askable()
+	b.look(s)
+	b.day(s, 1)
+	scheduled := b.files()
+	var asked []string
+	for range 3 {
+		b.now = b.now.Add(time.Minute)
+		run, err := b.ask(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.asked.wg.Wait()
+		asked = append(asked, run.File)
+	}
+	b.wantFiles("three asked for in a row", append(scheduled, asked[1:]...)...)
+
+	b.set("backup.keep", "1")
+	b.day(s, 1)
+	runs := b.runs()
+	b.wantFiles("one kept of each", asked[2], runs[len(runs)-1].File)
+	b.day(s, 1)
+	runs = b.runs()
+	b.wantFiles("the one asked for, days later", asked[2], runs[len(runs)-1].File)
 }

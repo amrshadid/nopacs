@@ -3,6 +3,7 @@
 package servecmd
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -340,12 +341,22 @@ func TestFailedBackupIsTriedAgain(t *testing.T) {
 
 // TestBackupNeedsRoom guards a full disk: no backup is begun with less free
 // space than the last whole one took and the reserve, the reason names what
-// to change and no path, and it is made once there is room; and a disk whose
-// space cannot be told refuses nothing.
+// to change and no path, and it is made once there is room; before the first
+// whole one, the reason speaks of the reserve alone; and a disk whose space
+// cannot be told refuses nothing.
 func TestBackupNeedsRoom(t *testing.T) {
 	b := newBackupBench(t)
 	b.set("storage.reserve", "1GiB")
 	s := b.start()
+	roomy := s.usage
+	s.usage = func(context.Context, string) (blob.Usage, error) {
+		return blob.Usage{Known: true, Total: 1 << 40, Free: 1<<30 - 1}, nil
+	}
+	if err := s.checkRoom(context.Background(), b.dir); fault.KindOf(err) != fault.Exhausted ||
+		strings.Contains(err.Error(), "last whole") || !strings.Contains(err.Error(), "storage.reserve") {
+		t.Errorf("no room for the first backup: %v", err)
+	}
+	s.usage = roomy
 	b.look(s)
 	size := b.runs()[0].Size
 	free, known := int64(1<<30)+size-1, true
@@ -429,6 +440,21 @@ func TestBackupDirectoryIsCheckedAgain(t *testing.T) {
 		b.wantFiles(setting)
 		if r := b.runs()[0].Reason; !strings.Contains(r, what) {
 			t.Errorf("%s: the reason is %q, want %q in it", setting, r, what)
+		}
+	}
+}
+
+// TestRestoreSaysHowToScheduleAgain guards the last lines of a restore or a
+// reconcile that leaves the scheduled backups off: the interval it turned
+// off, a day when they were off already, and nothing where none was set.
+func TestRestoreSaysHowToScheduleAgain(t *testing.T) {
+	for was, want := range map[string]string{"7d": "backup.interval 7d\n", "0": "backup.interval 1d\n", "": ""} {
+		var out bytes.Buffer
+		if err := printRestore(Options{Stdout: &out}, "dir", backup.Report{Installation: "a", ScheduleOff: was}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := out.String(); !strings.Contains(got, want) || strings.Contains(got, "backup.interval") != (want != "") {
+			t.Errorf("off from %q, want %q:\n%s", was, want, got)
 		}
 	}
 }

@@ -154,9 +154,7 @@ func (s *backupSchedule) beginAsked(ctx, life context.Context, by master.Actor,
 	maps.Copy(details, b.held)
 	if err := s.master.BeginBackupRun(ctx, b.run, opened(b.run.ID, details), by); err != nil {
 		b.session.End()
-		// A record that was made although its answer was lost is settled by
-		// the schedule's next look.
-		s.settled.Store(false)
+		s.notRecorded(b.run, b.held, err)
 		return askedBackup{}, err
 	}
 	return b, nil

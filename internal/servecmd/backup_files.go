@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -154,13 +155,28 @@ func proveBackup(ctx context.Context, dir *os.Root, name, installation string, k
 		return provenBackup{}, fault.Wrap(fault.Unavailable, err, "the backup's file cannot be read back"+whyFile(err))
 	}
 	defer func() { _ = f.Close() }()
+	return proveRead(ctx, f, info.Size(), installation, keys)
+}
+
+// proveRead is proveBackup of what in gives, of a file of size bytes. What
+// gives more or fewer is a disk or a mount that does not answer as it should,
+// or a file being changed: Unavailable, whatever the bytes read look like, and
+// never taken for a damaged backup.
+func proveRead(ctx context.Context, in io.Reader, size int64, installation string, keys *secret.Keys) (provenBackup, error) {
 	h := sha256.New()
-	r := &countedReader{r: io.TeeReader(f, h), ctx: ctx}
+	r := &countedReader{r: io.TeeReader(in, h), ctx: ctx}
 	v, err := backup.Verify(r, keys)
-	if err != nil {
+	if err != nil && !secret.BackupDamaged(err) {
 		return provenBackup{}, err
 	}
-	if _, err := io.Copy(io.Discard, r); err != nil {
+	if _, rerr := io.Copy(io.Discard, r); rerr != nil {
+		return provenBackup{}, rerr
+	}
+	if r.n != size {
+		return provenBackup{}, fault.New(fault.Unavailable, "the backup's file cannot be read back: "+strconv.FormatInt(r.n, 10)+
+			" bytes were read of a file of "+strconv.FormatInt(size, 10))
+	}
+	if err != nil {
 		return provenBackup{}, err
 	}
 	if err := v.CheckVersions(); err != nil {
