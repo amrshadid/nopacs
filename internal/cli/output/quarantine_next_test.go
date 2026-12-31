@@ -172,11 +172,10 @@ func TestQuarantineNextExplainsPreparedStudies(t *testing.T) {
 		reason v1.QuarantineReason
 		want   string
 	}{
-		"given_labels_not_accepted":              {v1.QuarantineReason_QUARANTINE_REASON_BAD_LABEL, "accept_given_labels is off"},
-		"given_labels_at_deidentifying_receiver": {v1.QuarantineReason_QUARANTINE_REASON_BAD_LABEL, "may name the patient"},
-		"two_prepared_studies":                   {v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT, "Two prepared studies"},
-		"held_by_prepared_study":                 {v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT, "still waiting for its files"},
-		"patient_relabeled":                      {v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT, "patient's label of now"},
+		"given_labels_not_accepted": {v1.QuarantineReason_QUARANTINE_REASON_BAD_LABEL, "accept_given_labels is off"},
+		"two_prepared_studies":      {v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT, "Two prepared studies"},
+		"held_by_prepared_study":    {v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT, "still waiting for its files"},
+		"patient_relabeled":         {v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT, "patient's label of now"},
 	} {
 		got := step(c.reason, map[string]string{"label": "study", "fault": faultWord})
 		if !strings.Contains(got, c.want) || !strings.Contains(got, "quarantine release lab1 q1") || strings.Contains(got, "--naming-patient") ||
@@ -184,7 +183,11 @@ func TestQuarantineNextExplainsPreparedStudies(t *testing.T) {
 			t.Errorf("%s: %s", faultWord, got)
 		}
 	}
-	got := step(v1.QuarantineReason_QUARANTINE_REASON_WAS_DELETED, map[string]string{"correction": "c1"})
+	got := step(v1.QuarantineReason_QUARANTINE_REASON_RESIDUAL_VALUE, map[string]string{"path": "patient", "kind": "name"})
+	if !strings.Contains(got, "The patient label holds a name") || !strings.Contains(got, "remove the prepared study") || !strings.Contains(got, "quarantine release lab1 q1") {
+		t.Errorf("a label that names the patient: %s", got)
+	}
+	got = step(v1.QuarantineReason_QUARANTINE_REASON_WAS_DELETED, map[string]string{"correction": "c1"})
 	if !strings.Contains(got, "bytes were kept") || !strings.Contains(got, "correction allow lab1 c1 --patient") || !strings.Contains(got, "quarantine release lab1 q1") {
 		t.Errorf("a was_deleted record with its bytes: %s", got)
 	}

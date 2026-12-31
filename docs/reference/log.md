@@ -239,7 +239,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 626 events.
+Every line the server can write, by message, with its level and the package that writes it. 623 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -317,9 +317,6 @@ Every line the server can write, by message, with its level and the package that
 | `a storage's liveness record could not be renewed; it is tried again each minute` | warn | `internal/backup` |
 | `a storage's liveness record is renewed again` | info | `internal/backup` |
 | `a storage's purge_versions changed since the delete was made; its purge does what the delete recorded` | info | `internal/correct` |
-| `a study's identity could not be kept` | warn | `internal/receive` |
-| `a study's identity could not be read to keep it` | warn | `internal/receive` |
-| `a study's identity could not be sealed` | warn | `internal/receive` |
 | `a study's sealed identity does not open; its file is held` | warn | `internal/receive` |
 | `a swapped switch could not be finished; the next start finishes it` | warn | `internal/storageswitch` |
 | `a switch began: writes to the primary pause` | info | `internal/storageswitch` |

@@ -484,7 +484,8 @@ de-identifies, within one study, a file that adds or lacks the Issuer of Patient
 is archived under the study's patient when its Patient ID matches. Every other
 mismatch (another Patient ID, or another issuer) is held, `deid_failed`, cause
 `patient_mismatch`, so one patient never holds dates moved by two offsets; a
-release holds it again unless it now agrees. A file the catalog refuses for good,
+release holds it again unless it now agrees. Under a patient prepared before its
+files arrived, the Patient ID and issuer must both be those of its first files. A file the catalog refuses for good,
 or whose row the database refused, is held as `record_refused`
 ([Who a patient is](../concepts/deidentification.md#who-a-patient-is)).
 

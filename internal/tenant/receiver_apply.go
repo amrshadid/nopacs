@@ -153,6 +153,11 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 			return stored, invalid("a change of a receiver names a field it does not have: " + strconv.Quote(string(f)))
 		}
 	}
+	if out.Deidentifies() && !stored.Deidentifies() && !slices.Contains(fields, FieldAcceptGivenLabels) {
+		// Turned on for files whose identity is kept anyway, it says nothing of
+		// files whose identity is to be removed.
+		out.AcceptGivenLabels = false
+	}
 	if err := out.Validate(); err != nil {
 		return stored, err
 	}

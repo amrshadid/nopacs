@@ -151,7 +151,7 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 	var prep preparation
 	if s := catalog.Study; s != nil {
 		patient, study, storage = s.PatientLabel, s.StudyLabel, s.Storage
-	} else if prep, err = p.preparationOf(ctx, r, rcv, groups, sibling); err != nil {
+	} else if prep, err = p.preparationOf(ctx, r, rcv, sibling); err != nil {
 		return err
 	} else if prep.hold == nil {
 		// The patient and study labels come from the first series whose

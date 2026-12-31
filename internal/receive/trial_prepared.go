@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/prepared"
 	"github.com/amrshadid/nopacs/internal/receive/header"
@@ -19,6 +20,7 @@ type PreparedLookup interface {
 	preparedLabelsLookup
 	OldestWaitingPreparedStudy(ctx context.Context) (time.Time, bool, error)
 	WaitingPreparedStudies(ctx context.Context, joinKey string, now time.Time) ([]tenant.PreparedStudy, error)
+	PreparedPatientIdentity(ctx context.Context, id string) (string, bool, error)
 	CatalogLabels(ctx context.Context, studyUID string, seriesUIDs []string) (tenant.CatalogLabels, error)
 }
 
@@ -42,6 +44,11 @@ type trialPreparation struct {
 	// under are the labels the record of the prepared study the file is of
 	// says, empty for none.
 	under label.Path
+	// given says which of the labels a person gave, at a receiver that
+	// de-identifies, and otherPatient that the patient's record keeps the
+	// identity of another person than the file's.
+	given        givenLabels
+	otherPatient bool
 	// archived says the catalog has the study, whose labels the file takes.
 	archived bool
 }
@@ -62,7 +69,7 @@ func (o *TrialPrepared) of(ctx context.Context, rcv tenant.Receiver, h *header.H
 		return out, err
 	}
 	u, err := prepared.UID(key, studyUID)
-	clear(key)
+	defer clear(key)
 	if err != nil {
 		// The receiving checks refused it already.
 		return out, nil
@@ -82,10 +89,26 @@ func (o *TrialPrepared) of(ctx context.Context, rcv tenant.Receiver, h *header.H
 	if err != nil {
 		return out, err
 	}
-	if out.hold = tenant.JudgePreparedArrival(found, rcv.AcceptGivenLabels, rcv.Deidentifies()); out.hold == nil && len(found) > 0 {
-		out.under = label.Path{Patient: found[0].PatientLabel, Study: found[0].Label}
+	if out.hold = tenant.JudgePreparedArrival(found, rcv.AcceptGivenLabels); out.hold != nil || len(found) == 0 {
+		return out, nil
 	}
-	return out, nil
+	s := found[0]
+	out.under = label.Path{Patient: s.PatientLabel, Study: s.Label}
+	if !rcv.Deidentifies() {
+		return out, nil
+	}
+	out.given.study = s.Label != ""
+	if out.given.identity, out.given.patient, err = o.Store.PreparedPatientIdentity(ctx, s.PatientID); err != nil || out.given.identity == "" {
+		return out, err
+	}
+	id, err := naming.ReadPatientIdentity(h, rcv.Namespace)
+	if err != nil {
+		out.otherPatient = true
+		return out, nil
+	}
+	own, err := identityDigest(key, s.PatientID, id)
+	out.otherPatient = own != out.given.identity
+	return out, err
 }
 
 // beside returns why the labels the naming rule makes for a study of its own

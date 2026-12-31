@@ -5558,7 +5558,7 @@ type TrialResult struct {
 	// check's ("check_unreadable", "check_too_large"), for residual_value the kind
 	// of value found ("name", "identifier", "date", "uid"), for bad_uid,
 	// bad_label and label_conflict the fault ("missing", "empty", "bad_uid",
-	// "given_labels_at_deidentifying_receiver", ...; QuarantineReason explains
+	// "given_labels_not_accepted", ...; QuarantineReason explains
 	// each), and
 	// "lookup_table" for an undecided verdict. Never a value.
 	Cause string `protobuf:"bytes,5,opt,name=cause,proto3" json:"cause,omitempty"`

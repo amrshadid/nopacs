@@ -134,7 +134,9 @@ type Receiver struct {
 	// the labels it was prepared with (PreparedStudy). False, as for every
 	// receiver made before the field, they are held until it is turned on: a
 	// label a person gave may name a patient, and labels go into storage
-	// keys, lists and events, so a person decides it for each receiver.
+	// keys, lists and events, so a person decides it for each receiver. A
+	// change that makes the receiver de-identify turns it off unless the change
+	// names it (ApplyReceiver): it was turned on for files kept as received.
 	AcceptGivenLabels bool
 	// Created is when it was added; Updated when it last changed.
 	Created, Updated time.Time

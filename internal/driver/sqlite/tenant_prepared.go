@@ -39,6 +39,11 @@ func (t *Tenant) PreparedPatientNow(ctx context.Context, id string) (tenant.Prep
 	return t.sending().PreparedPatientNow(ctx, id)
 }
 
+// PreparedPatientIdentity implements tenant.Prepared.
+func (t *Tenant) PreparedPatientIdentity(ctx context.Context, id string) (string, bool, error) {
+	return t.sending().PreparedPatientIdentity(ctx, id)
+}
+
 // StudyIDTaken implements tenant.Prepared.
 func (t *Tenant) StudyIDTaken(ctx context.Context, id string) (bool, error) {
 	return t.sending().StudyIDTaken(ctx, id)

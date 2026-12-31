@@ -21,11 +21,6 @@ const (
 	// waits until the receiver accepts them or the study is no longer
 	// prepared.
 	FaultGivenLabelsNotAccepted = "given_labels_not_accepted"
-	// FaultGivenLabelsDeidentified is a file of a prepared study at a receiver
-	// that de-identifies (QuarantineBadLabel), whatever it accepts: a label a
-	// person gave may name the patient, and what the receiver removes from the
-	// file is not looked for in it.
-	FaultGivenLabelsDeidentified = "given_labels_at_deidentifying_receiver"
 	// FaultTwoPreparedStudies is a file whose Study Instance UID two prepared
 	// studies match, one as received and one as remapped
 	// (QuarantineLabelConflict).
@@ -124,15 +119,14 @@ func JudgePreparedPatientNow(patientLabel string, now PreparedPatientNow) *Prepa
 
 // JudgePreparedArrival returns why files the prepared studies found match
 // (Prepared.WaitingPreparedStudies) cannot be archived at a receiver, nil when
-// they can or when none matches. deidentifies says the receiver, or the way
-// the files were recorded, de-identifies them; accepts is its
-// AcceptGivenLabels.
-func JudgePreparedArrival(found []PreparedStudy, accepts, deidentifies bool) *PreparedHold {
+// they can or when none matches; accepts is the receiver's AcceptGivenLabels.
+// Whether it de-identifies changes nothing here: the files are then compared
+// with the patient's identity, and the labels searched, once they are
+// de-identified.
+func JudgePreparedArrival(found []PreparedStudy, accepts bool) *PreparedHold {
 	switch {
 	case len(found) == 0:
 		return nil
-	case deidentifies:
-		return &PreparedHold{Reason: QuarantineBadLabel, Label: "study", Fault: FaultGivenLabelsDeidentified}
 	case len(found) > 1:
 		return &PreparedHold{Reason: QuarantineLabelConflict, Label: "study", Fault: FaultTwoPreparedStudies}
 	case !accepts:

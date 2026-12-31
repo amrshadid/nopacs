@@ -188,28 +188,29 @@ func TestAReceiverHoldsLabelsItDoesNotAccept(t *testing.T) {
 }
 
 // TestADeidentifyingReceiverHoldsPreparedStudies guards a receiver that
-// de-identifies: it holds a prepared study's files whatever its switch says,
-// under neither the given labels nor the rule's, and so are files that must
-// be de-identified at a receiver that archives as received.
+// de-identifies and was not told to accept given labels: it holds a prepared
+// study's files with the reason, under neither the given labels nor the
+// rule's. So are files that must be de-identified at a receiver that archives
+// as received, whatever it accepts.
 func TestADeidentifyingReceiverHoldsPreparedStudies(t *testing.T) {
-	for _, accepts := range []bool{false, true} {
-		e := newEnv(t, envOptions{deid: &deidOptions{}})
-		e.acceptGivenLabels("dimse", accepts)
-		s := e.prepare("cohort-7", "visit-1", "2.25.10")
-		e.sendBytes(withUIDs(t, "2.25.10", "2.25.11", "2.25.111", "20250101"), Received)
-		e.settle(1)
-		e.allHeld(1, tenant.QuarantineBadLabel, "study", tenant.FaultGivenLabelsDeidentified)
-		if got := e.stateOfPrepared(s.ID); got != tenant.PreparedWaiting {
-			t.Errorf("the record is %s, want it waiting", got)
-		}
+	e := newEnv(t, envOptions{deid: &deidOptions{}})
+	s := e.prepare("cohort-7", "visit-1", "2.25.10")
+	e.sendBytes(withUIDs(t, "2.25.10", "2.25.11", "2.25.111", "20250101"), Received)
+	e.settle(1)
+	e.allHeld(1, tenant.QuarantineBadLabel, "study", tenant.FaultGivenLabelsNotAccepted)
+	if got := e.stateOfPrepared(s.ID); got != tenant.PreparedWaiting {
+		t.Errorf("the record is %s, want it waiting", got)
 	}
 	db := &faultyDB{}
 	db.markMust.Store(true)
-	e := newPreparedEnv(t, true, envOptions{db: func(p tenant.Pipeline) tenant.Pipeline { db.Pipeline = p; return db }})
-	e.prepare("cohort-7", "visit-1", "2.25.10")
+	e = newPreparedEnv(t, true, envOptions{db: func(p tenant.Pipeline) tenant.Pipeline { db.Pipeline = p; return db }})
+	s = e.prepare("cohort-7", "visit-1", "2.25.10")
 	e.sendBytes(withUIDs(t, "2.25.10", "2.25.11", "2.25.111", "20250101"), Received)
 	e.settle(1)
-	e.allHeld(1, tenant.QuarantineBadLabel, "study", tenant.FaultGivenLabelsDeidentified)
+	e.heldNowAs(tenant.QuarantineDeidFailed, map[string]string{"cause": "no_profile"})
+	if got := e.stateOfPrepared(s.ID); got != tenant.PreparedWaiting {
+		t.Errorf("the record is %s, want it waiting", got)
+	}
 }
 
 // TestTwoPreparedStudiesOfOneUIDAreHeld guards a UID two prepared studies

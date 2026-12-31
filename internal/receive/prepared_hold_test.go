@@ -325,27 +325,22 @@ func TestTheRestOfAPreparedStudyIsNamedAsTheFirstWas(t *testing.T) {
 
 // TestTheRestOfAPreparedStudyIsJudgedByItsReceiver guards the second reception
 // of a study the first was given prepared labels for: a receiver that does not
-// accept given labels, or whose files are de-identified, takes them from the
-// first reception no more than from the record. That a file was recorded at a
-// receiver that de-identified, and has been changed since, is enough.
+// accept given labels takes them from the first reception no more than from the
+// record.
 func TestTheRestOfAPreparedStudyIsJudgedByItsReceiver(t *testing.T) {
 	e := newPreparedEnv(t, true, envOptions{manual: true})
 	s := e.prepare("cohort-7", "visit-1", "2.25.10")
 	first := tenant.Reception{PatientLabel: "cohort-7", StudyLabel: "visit-1", Prepared: tenant.PreparedIDs{Patient: s.PatientID, Study: s.ID}}
-	plain := []seriesUID{{uid: "2.25.11", files: []tenant.ReceivedFile{{SOPInstanceUID: "2.25.111"}}}}
-	deidentified := []seriesUID{{uid: "2.25.11", files: []tenant.ReceivedFile{{SOPInstanceUID: "2.25.111", Deidentified: true}}}}
 	for _, sibling := range []tenant.Reception{first, {}} {
 		for _, c := range []struct {
 			what    string
 			accepts bool
-			groups  []seriesUID
 			fault   string
 		}{
-			{"files as received", true, plain, ""},
-			{"a receiver that does not accept given labels", false, plain, tenant.FaultGivenLabelsNotAccepted},
-			{"a file recorded de-identified", true, deidentified, tenant.FaultGivenLabelsDeidentified},
+			{"a receiver that accepts them", true, ""},
+			{"a receiver that does not accept given labels", false, tenant.FaultGivenLabelsNotAccepted},
 		} {
-			prep, err := e.p.preparationOf(e.ctx, tenant.Reception{StudyUID: "2.25.10"}, tenant.Receiver{AcceptGivenLabels: c.accepts}, c.groups, sibling)
+			prep, err := e.p.preparationOf(e.ctx, tenant.Reception{StudyUID: "2.25.10"}, tenant.Receiver{AcceptGivenLabels: c.accepts}, sibling)
 			if err != nil {
 				t.Fatal(err)
 			}

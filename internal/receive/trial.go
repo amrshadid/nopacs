@@ -129,6 +129,7 @@ func TryFile(ctx context.Context, en *engine.Engine, file []byte, rec engine.Rec
 		return held(tenant.QuarantineNotDICOM, map[string]string{"cause": "unreadable"})
 	}
 	var path labelsFor
+	var given givenLabels
 	if rcv := o.Receiver; rcv != nil {
 		t.Receiver = rcv.Name
 		rec.Namespace = rcv.Namespace
@@ -144,6 +145,10 @@ func TryFile(ctx context.Context, en *engine.Engine, file []byte, rec engine.Rec
 		}
 		if prep.hold != nil {
 			return held(prep.hold.Reason, prep.hold.Details())
+		}
+		given = prep.given
+		if prep.otherPatient {
+			return held(tenant.QuarantineDeidFailed, map[string]string{"cause": patientMismatch})
 		}
 		if path, err = trialLabels(*rcv, h, o.Keys, prep.under); err != nil {
 			return t, err
@@ -199,7 +204,7 @@ func TryFile(ctx context.Context, en *engine.Engine, file []byte, rec engine.Rec
 	}
 	t.Record, t.Pixels = record, record.Pixels
 	if o.Receiver != nil {
-		if level, kind := labelResidual(*o.Receiver, path.path, record.Needles); level != "" {
+		if level, kind := labelResidual(*o.Receiver, path.path, given, record.Needles); level != "" {
 			return held(tenant.QuarantineResidualValue, map[string]string{"path": level, "kind": kind})
 		}
 		// As at reception (deidentify): a Patient ID the profile gave up

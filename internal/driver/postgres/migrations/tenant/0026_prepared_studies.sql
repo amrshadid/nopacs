@@ -6,6 +6,10 @@
 -- state is waiting, filled or expired; cause says why one expired. expires ends a record nothing
 -- arrived for: the sweep removes it. The labels are those prepared; a filled record keeps them, and
 -- the catalog has the ones the study goes by since.
+--
+-- identity is the keyed digest of the patient identity the first files of the patient were de-identified
+-- by, null while there is none: a label a person gave does not say whose files it holds, so a later file
+-- is compared with it. The digest is made with a key of the tenant's own and opens to nothing.
 CREATE TABLE prepared_patients (
     id      text        COLLATE "C" NOT NULL,
     label   text        COLLATE "C" NOT NULL,
@@ -18,10 +22,12 @@ CREATE TABLE prepared_patients (
     updated timestamptz NOT NULL,
     expires timestamptz NOT NULL,
     filled  timestamptz,
+    identity text       COLLATE "C",
     CONSTRAINT prepared_patients_pkey PRIMARY KEY (id),
     CONSTRAINT prepared_patients_id_check CHECK (length(id) = 20),
     CONSTRAINT prepared_patients_state_check CHECK (state IN ('waiting', 'filled', 'expired')),
     CONSTRAINT prepared_patients_expires_check CHECK (expires > created),
+    CONSTRAINT prepared_patients_identity_check CHECK (length(identity) = 64),
     CONSTRAINT prepared_patients_filled_check CHECK ((state = 'filled') = (filled IS NOT NULL)),
     CONSTRAINT prepared_patients_cause_check CHECK ((state = 'expired') = (cause <> ''))
 );

@@ -274,6 +274,11 @@ type Prepared interface {
 	// PreparedPatientNow returns where the patient of the stable id is in the
 	// catalog now, a merge followed only once it can no longer be undone.
 	PreparedPatientNow(ctx context.Context, id string) (PreparedPatientNow, error)
+	// PreparedPatientIdentity returns the keyed digest of the patient identity
+	// the first files of the prepared patient of the id were de-identified by
+	// (CommitIdentity.Patient), empty while it has none, and false when no
+	// record has the id.
+	PreparedPatientIdentity(ctx context.Context, id string) (string, bool, error)
 	// StudyIDTaken reports whether a study of the catalog has the stable id, or
 	// one a delete that can be undone hides: the undo brings it back with it.
 	StudyIDTaken(ctx context.Context, id string) (bool, error)

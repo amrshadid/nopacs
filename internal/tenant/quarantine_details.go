@@ -85,7 +85,7 @@ var reasonDetails = map[QuarantineReason]map[string]func(string) bool{
 		"label":     oneOf("patient", "study", "series"),
 		"attribute": func(v string) bool { return v == "" || isAttribute(v) },
 		"fault": oneOf(FaultMissing, FaultEmpty, FaultTooLong, FaultBadCharacter, FaultBadUID, FaultNoMatch, FaultBadLabel,
-			FaultNotADate, FaultGivenLabelsNotAccepted, FaultGivenLabelsDeidentified),
+			FaultNotADate, FaultGivenLabelsNotAccepted),
 	},
 	QuarantineLabelConflict: {
 		"label": oneOf("patient", "study", "series", "instance"),

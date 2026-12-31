@@ -301,6 +301,9 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 			study.newPatients > 0, c.At); err != nil {
 			return err
 		}
+		if err := importSending().KeepCommitIdentity(ctx, sendingTx{tx: tx, t: t}, c, study.patientRef, study.newPatients > 0); err != nil {
+			return err
+		}
 		if newSeries && study.newStudies == 0 {
 			if err := sqlkit.FillVisit(ctx, sendingTx{tx: tx, t: t}, c, study.id); err != nil {
 				return err

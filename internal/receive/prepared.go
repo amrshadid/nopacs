@@ -44,11 +44,10 @@ type preparation struct {
 // for none. Given the ids of a prepared study, it was given the study's labels
 // too, and this reception takes both from it: the record may have ended since,
 // and the naming rule would give the rest of the study another name.
-func (p *Pipeline) preparationOf(ctx context.Context, r tenant.Reception, rcv tenant.Receiver, groups []seriesUID, sibling tenant.Reception) (preparation, error) {
+func (p *Pipeline) preparationOf(ctx context.Context, r tenant.Reception, rcv tenant.Receiver, sibling tenant.Reception) (preparation, error) {
 	var out preparation
-	deidentified := rcv.Deidentifies() || anyDeidentified(groups)
 	if sibling.Prepared.Study != "" {
-		out.hold = tenant.JudgePreparedArrival([]tenant.PreparedStudy{{ID: sibling.Prepared.Study}}, rcv.AcceptGivenLabels, deidentified)
+		out.hold = tenant.JudgePreparedArrival([]tenant.PreparedStudy{{ID: sibling.Prepared.Study}}, rcv.AcceptGivenLabels)
 		if out.hold == nil {
 			out.under = label.Path{Patient: sibling.PatientLabel, Study: sibling.StudyLabel}
 			out.ids = sibling.Prepared
@@ -70,7 +69,7 @@ func (p *Pipeline) preparationOf(ctx context.Context, r tenant.Reception, rcv te
 	if err != nil || len(found) == 0 {
 		return out, err
 	}
-	if out.hold = tenant.JudgePreparedArrival(found, rcv.AcceptGivenLabels, deidentified); out.hold != nil {
+	if out.hold = tenant.JudgePreparedArrival(found, rcv.AcceptGivenLabels); out.hold != nil {
 		return out, nil
 	}
 	s := found[0]
@@ -113,20 +112,6 @@ func (p *Pipeline) preparedPatientOf(ctx context.Context, s tenant.PreparedStudy
 		now.ID = tenant.NewPatientID()
 	}
 	return now, nil
-}
-
-// anyDeidentified reports whether a file was recorded at a receiver that
-// de-identifies, or must be de-identified: such a file is archived as one even
-// when its receiver was changed to archive as received since.
-func anyDeidentified(groups []seriesUID) bool {
-	for _, g := range groups {
-		for _, f := range g.files {
-			if f.Deidentified || f.MustDeidentify {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // besidePrepared compares the labels the naming rule made for a new study

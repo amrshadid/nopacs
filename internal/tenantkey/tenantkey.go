@@ -51,6 +51,14 @@ const (
 	StudyInfo = "nopacs study identity seal v1 aes-256-gcm"
 )
 
+// The salt and the info the key the digest of a prepared patient's identity
+// is made with is derived under (HMAC-SHA256). Neither is ever changed once a
+// digest was kept: the patient's later files would be another person's.
+const (
+	PatientSalt = "nopacs prepared patient identity salt"
+	PatientInfo = "nopacs prepared patient identity v1 hmac-sha256"
+)
+
 // Derive returns the 32-byte key for the use named by salt and info made
 // from secret, by HKDF-SHA256 (RFC 5869). The extract step keys an HMAC
 // with the salt and takes the secret as its message, never the secret as

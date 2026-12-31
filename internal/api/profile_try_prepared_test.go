@@ -53,9 +53,9 @@ func TestTrialNamesWhyAPreparedStudysFileIsHeld(t *testing.T) {
 	}
 	for _, calling := range []string{"LAB-A", "OTHER"} {
 		if got := try(calling); got.GetVerdict() != v1.TrialVerdict_TRIAL_VERDICT_HELD || got.GetReason() != "bad_label" ||
-			got.GetCause() != tenant.FaultGivenLabelsDeidentified {
+			got.GetCause() != tenant.FaultGivenLabelsNotAccepted {
 			t.Errorf("sent by %s: %v %s %s, want held as bad_label for %s", calling, got.GetVerdict(), got.GetReason(), got.GetCause(),
-				tenant.FaultGivenLabelsDeidentified)
+				tenant.FaultGivenLabelsNotAccepted)
 		}
 	}
 }

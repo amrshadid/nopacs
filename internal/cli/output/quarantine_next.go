@@ -90,9 +90,7 @@ func (n nextSteps) words() (string, bool) {
 	case v1.QuarantineReason_QUARANTINE_REASON_BAD_LABEL:
 		switch n.detail("fault") {
 		case "given_labels_not_accepted":
-			return "The file is of a study prepared with labels a caller gave, and the receiver " + n.receiver + " does not accept given labels (its accept_given_labels is off). Turn that on for the receiver if it should file prepared studies, or remove the prepared study, whose files the naming rule then names. " + n.afterMend(), true
-		case "given_labels_at_deidentifying_receiver":
-			return "The file is of a study prepared with labels a caller gave, and it is de-identified: such a label may name the patient, so files that are de-identified never take one. Remove the prepared study, whose files the naming rule then names, or have the study sent to a receiver that archives as received. " + n.afterMend(), true
+			return "The file is of a study prepared with labels a caller gave, and the receiver " + n.receiver + " does not accept given labels (its accept_given_labels is off). Turn that on for the receiver if it should file prepared studies; at one that de-identifies the labels are kept as they were typed, so none may name a patient. Or remove the prepared study, whose files the naming rule then names. " + n.afterMend(), true
 		}
 		return "The receiver's naming rule could not make a " + orWord(n.detail("label"), "patient, study or series") + " label from this file (" + orWord(n.detail("fault"), "no label") +
 			"). Change the rule with `nopacs receiver update " + n.tenant + " " + n.receiver + " --naming-patient ...` (or --naming-study, --naming-series, --naming-extract; try it first with `nopacs receiver naming test`), or have the sender fix the file. " + n.afterMend(), true
@@ -132,6 +130,9 @@ func (n nextSteps) words() (string, bool) {
 	case v1.QuarantineReason_QUARANTINE_REASON_DEID_FAILED:
 		return n.deidFailed()
 	case v1.QuarantineReason_QUARANTINE_REASON_RESIDUAL_VALUE:
+		if p := n.detail("path"); p == "patient" || p == "study" {
+			return "The " + p + " label holds " + withArticle(orWord(n.detail("kind"), "value")) + " the profile removes from the file, so the file was never archived under it. If its study was prepared with that label, remove the prepared study and prepare it again with a label that names nobody. If the receiver's naming rule made the label, change the rule. " + n.afterMend(), true
+		}
 		return "The check after de-identification found " + withArticle(orWord(n.detail("kind"), "value")) + " the profile removes still in the file" + at(n.detail("path")) + ", so it was never archived. " + n.profileFix(), true
 	case v1.QuarantineReason_QUARANTINE_REASON_PROFILE_REFUSED:
 		return "A rule of the receiver's profile" + rule(n.detail("rule")) + " says to quarantine a file like this one. If that is wanted, reject it (" + n.reject() + "). If not, " + lowerFirst(n.profileFix()), true
@@ -238,7 +239,7 @@ func (n nextSteps) deidFailed() (string, bool) {
 	case "no_pixel_template":
 		return head + "A pixel rule fills by the tenant's template for the device and size, and none fits" + n.deviceText() + ". Add one with " + n.templateCommand() + ". " + n.afterMend(), true
 	case "patient_mismatch":
-		return head + "Its patient label differs from the one its study is filed under, because one file of the study carries another Patient ID or Issuer of Patient ID. Have the sender send it again with the issuer the study's files carry; a release holds it again unless it now agrees. " + n.afterMend(), true
+		return head + "Its patient label differs from the one its study is filed under, because one file of the study carries another Patient ID or Issuer of Patient ID; or its study was prepared under a patient whose files are of another person, compared by Patient ID and issuer. Have the sender send it again with the issuer the study's files carry; a release holds it again unless it now agrees. " + n.afterMend(), true
 	case "pixels_unsupported", "pixels_undecodable", "frames_mismatch", "unreadable", "unwritable":
 		return head + "The file itself cannot be read or its pixels cannot be worked on (" + cause + "), and a release reads the same bytes again. Have the sender send a corrected file, or change the profile (" +
 			"`nopacs profile create " + n.tenant + " NAME ...`, then release with `--profile NAME@VERSION`). To discard it, reject it (" + n.reject() + ").", true

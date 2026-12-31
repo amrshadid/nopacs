@@ -729,7 +729,8 @@ text by manufacturer, model, size and SOP class. A coverage job is a kind of job
 tenant's report. `study_identities` holds the sealed patient identity of a study, one row per
 kind: `named` is the identity the study was first committed by, and `joined` is the first
 issuer to join a study named with none. It is sealed with AES-256-GCM under a key derived from
-the tenant's UID key, so it never holds a readable identifier, and the first writer wins. Rows
+the tenant's UID key, so it never holds a readable identifier, and the first writer wins. The
+`named` row is written by the commit of the study's first files, in its transaction. Rows
 are removed by a delete's purge and by a rebuild's activation, for studies it no longer holds.
 `series_devices` holds the device a de-identified series named as received (Manufacturer,
 Manufacturer's Model Name, Station Name), keyed by its archived Series Instance UID and sealed
@@ -2139,6 +2140,7 @@ erDiagram
         int updated
         int expires
         int filled "null until its files are archived"
+        text identity "a keyed digest of its first files' patient, or null"
     }
     prepared_studies {
         text id PK "the id the study's row takes"
@@ -2178,7 +2180,17 @@ A reception looks for its prepared study when it is given its labels, and keeps 
 (`receptions.prepared_patient_id` and `prepared_study_id`), so its commit gives the same ones after
 a crash, or once the record is gone. A receiver takes given labels only when its
 `accept_given_labels` is on, one of the settings in `receivers.config`. Without it the files are
-held, and so are they at a receiver that de-identifies.
+held. A change that makes a receiver de-identify turns the setting off, unless it names it.
+
+At a receiver that de-identifies, a label a person gave does not say whose files are under it, as
+the hash the naming rule makes does. `prepared_patients.identity` says it: a digest, under a key
+derived from the tenant's UID key, of the patient identity the first files were de-identified by
+(Patient ID, issuer and qualifiers, or the receiver's namespace). The commit that makes the patient
+writes it, so of two at once one wins, and files of any other identity are held as
+`patient_mismatch`, one with the same Patient ID and no issuer included. It is emptied when the
+patient's data is purged. A patient whose first files were archived as received has none, and takes
+no file a person's label alone would put there. The given labels are also searched for every value
+the profile removed from the file, which holds it as `residual_value`.
 
 A record waits until `expires`. From then on it is matched to no file, and within minutes it is
 removed with an audit entry, unless its files are being archived by a reception that has not ended.

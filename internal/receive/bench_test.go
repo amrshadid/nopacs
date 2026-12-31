@@ -174,7 +174,7 @@ func BenchmarkDeidentifyAFile(b *testing.B) {
 	b.SetBytes(f.Size)
 	b.ResetTimer()
 	for range b.N {
-		out, q, err := e.p.prepareOne(e.ctx, tenant.Reception{ID: "r", Receiver: "dimse"}, rcv, ownPath(b, e, rcv, body, "stu-a", "ser-a"), wr)
+		out, q, err := e.p.prepareOne(e.ctx, tenant.Reception{ID: "r", Receiver: "dimse"}, rcv, ownPath(b, e, rcv, body, "stu-a", "ser-a"), givenLabels{}, wr)
 		if err != nil || q != nil || !out.made {
 			b.Fatalf("prepared %+v, held %+v: %v", out, q, err)
 		}

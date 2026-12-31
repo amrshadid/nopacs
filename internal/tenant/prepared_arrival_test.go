@@ -10,31 +10,27 @@ import (
 
 // TestJudgePreparedArrival guards what files of a prepared study become at a
 // receiver: archived only where one record matches at a receiver that accepts
-// given labels and does not de-identify; de-identifying is judged first, so
-// no switch lets such files through.
+// given labels.
 func TestJudgePreparedArrival(t *testing.T) {
 	one, two := make([]PreparedStudy, 1), make([]PreparedStudy, 2)
 	for _, c := range []struct {
-		found                 []PreparedStudy
-		accepts, deidentifies bool
-		reason                QuarantineReason
-		wantFault             string
+		found     []PreparedStudy
+		accepts   bool
+		reason    QuarantineReason
+		wantFault string
 	}{
-		{nil, false, true, "", ""},
-		{one, true, false, "", ""},
-		{one, false, false, QuarantineBadLabel, FaultGivenLabelsNotAccepted},
-		{one, true, true, QuarantineBadLabel, FaultGivenLabelsDeidentified},
-		{one, false, true, QuarantineBadLabel, FaultGivenLabelsDeidentified},
-		{two, true, true, QuarantineBadLabel, FaultGivenLabelsDeidentified},
-		{two, true, false, QuarantineLabelConflict, FaultTwoPreparedStudies},
-		{two, false, false, QuarantineLabelConflict, FaultTwoPreparedStudies},
+		{nil, false, "", ""},
+		{one, true, "", ""},
+		{one, false, QuarantineBadLabel, FaultGivenLabelsNotAccepted},
+		{two, true, QuarantineLabelConflict, FaultTwoPreparedStudies},
+		{two, false, QuarantineLabelConflict, FaultTwoPreparedStudies},
 	} {
-		got := JudgePreparedArrival(c.found, c.accepts, c.deidentifies)
+		got := JudgePreparedArrival(c.found, c.accepts)
 		switch {
 		case c.wantFault == "" && got != nil:
-			t.Errorf("%d found, accepts %v, de-identifies %v: held for %s", len(c.found), c.accepts, c.deidentifies, got.Fault)
+			t.Errorf("%d found, accepts %v: held for %s", len(c.found), c.accepts, got.Fault)
 		case c.wantFault != "" && (got == nil || got.Reason != c.reason || got.Fault != c.wantFault || got.Label != "study"):
-			t.Errorf("%d found, accepts %v, de-identifies %v: %+v, want %s for %s", len(c.found), c.accepts, c.deidentifies, got, c.reason, c.wantFault)
+			t.Errorf("%d found, accepts %v: %+v, want %s for %s", len(c.found), c.accepts, got, c.reason, c.wantFault)
 		}
 	}
 }

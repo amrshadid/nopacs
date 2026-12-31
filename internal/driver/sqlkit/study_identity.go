@@ -60,11 +60,81 @@ func (k Sending) KeepStudyIdentity(ctx context.Context, studyUID string, kind te
 	return out, nil
 }
 
+// PreparedPatientIdentity implements tenant.Prepared.
+func (k Sending) PreparedPatientIdentity(ctx context.Context, id string) (string, bool, error) {
+	if err := tenant.ValidateCatalogID("patient", id); err != nil {
+		return "", false, err
+	}
+	var digest string
+	found := false
+	err := k.Host.Read(ctx, "the prepared patient's identity cannot be read", func(tx SendingTx) error {
+		var err error
+		digest, found, err = patientIdentityIn(ctx, tx, id)
+		return err
+	})
+	if err != nil {
+		return "", false, err
+	}
+	return digest, found, nil
+}
+
+// patientIdentityIn reads the digest of a prepared patient's identity, empty
+// for none, and whether the patient has a record.
+func patientIdentityIn(ctx context.Context, tx SendingTx, id string) (string, bool, error) {
+	var digest string
+	found, err := tx.QueryRow(ctx, `SELECT coalesce(identity, '') FROM prepared_patients WHERE id = ?`, []any{id}, &digest)
+	return digest, found, err
+}
+
+// KeepCommitIdentity keeps, in a commit's transaction, the identity its files
+// were de-identified by: the study's, unless it has one, and that of the
+// prepared patient of the stable id patientRef, when the files were found to
+// be the patient's by it. The commit that makes the patient (newPatient) writes
+// the patient's; of two at once, the second waits for the first to make the
+// catalog's row, so the read here sees the first one's.
+func (k Sending) KeepCommitIdentity(ctx context.Context, tx SendingTx, c tenant.SeriesCommit, patientRef string, newPatient bool) error {
+	if len(c.Identity.Study) > 0 {
+		if _, err := tx.Exec(ctx, `INSERT INTO study_identities (study_uid, kind, sealed, made) VALUES (?, ?, ?, ?)
+			ON CONFLICT (study_uid, kind) DO NOTHING`, c.StudyUID, string(tenant.StudyIdentityNamed), c.Identity.Study, k.D.Time(c.At)); err != nil {
+			return err
+		}
+	}
+	if c.Identity.Patient == "" {
+		return nil
+	}
+	kept, found, err := patientIdentityIn(ctx, tx, patientRef)
+	if err != nil {
+		return err
+	}
+	takes, err := tenant.JudgePatientIdentity(c.Identity.Patient, kept, found, newPatient)
+	if err != nil || !takes {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE prepared_patients SET identity = ? WHERE id = ? AND identity IS NULL`, c.Identity.Patient, patientRef)
+	return err
+}
+
+// dropPatientIdentities empties the digests of the prepared patients the
+// catalog no longer has, but one an undo can still bring back: hidden by a
+// delete other than the one that ends, or absorbed by a merge not yet purged.
+func dropPatientIdentities(ctx context.Context, tx SendingTx, ending string) error {
+	_, err := tx.Exec(ctx, `UPDATE prepared_patients SET identity = NULL WHERE identity IS NOT NULL
+		AND NOT EXISTS (SELECT 1 FROM patients AS s WHERE s.ref = prepared_patients.id)
+		AND NOT EXISTS (SELECT 1 FROM hidden_patients AS h WHERE h.ref = prepared_patients.id AND h.correction_id <> ?)
+		AND NOT EXISTS (SELECT 1 FROM merged_refs AS m JOIN corrections AS c ON c.id = m.correction_id
+			WHERE m.ref = prepared_patients.id AND c.state <> 'purged')`, ending)
+	return err
+}
+
 // dropPurgedIdentities removes, in a delete's purge's end, the sealed
 // identities of the studies it took whole, as dropPurgedRetention does
-// their retention rows: a study that arrives again is named anew, and no
-// identity of a patient outlives the patient's data.
+// their retention rows, and the digests of the prepared patients it left with
+// nothing: a study that arrives again is named anew, and no identity of a
+// patient outlives the patient's data.
 func dropPurgedIdentities(ctx context.Context, tx SendingTx, id string) error {
+	if err := dropPatientIdentities(ctx, tx, id); err != nil {
+		return err
+	}
 	_, err := tx.Exec(ctx, `DELETE FROM study_identities WHERE study_uid IN (SELECT study_uid FROM correction_series WHERE correction_id = ?)
 		AND NOT EXISTS (SELECT 1 FROM studies AS s WHERE s.study_uid = study_identities.study_uid)
 		AND NOT EXISTS (SELECT 1 FROM hidden_studies AS h WHERE h.study_uid = study_identities.study_uid AND h.correction_id <> ?)`,
@@ -78,6 +148,9 @@ func dropPurgedIdentities(ctx context.Context, tx SendingTx, id string) error {
 // patient outlives the patient's data. A study a later rebuild brings back
 // is judged without one, holding what nothing proves.
 func dropGoneIdentities(ctx context.Context, tx SendingTx) error {
+	if err := dropPatientIdentities(ctx, tx, ""); err != nil {
+		return err
+	}
 	_, err := tx.Exec(ctx, `DELETE FROM study_identities
 		WHERE NOT EXISTS (SELECT 1 FROM studies AS s WHERE s.study_uid = study_identities.study_uid)
 		AND NOT EXISTS (SELECT 1 FROM hidden_studies AS h WHERE h.study_uid = study_identities.study_uid)`)

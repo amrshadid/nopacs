@@ -53,10 +53,20 @@ var errDonorFound = errors.New("an issuer donor was found")
 // patient_mismatch: another Patient ID, two different issuers (a second
 // issuer joining a study named with none included), two namespaces, an
 // issuer nothing proves, or a sealed identity that does not open (another
-// key, another study's, or changed since). A file
+// key, another study's, or changed since). Under a patient label a person gave
+// (g), the label proves nothing, and givenPatient decides instead. A file
 // whose own label cannot be made is held bad_label with its fault. A release
 // runs it all again.
-func (p *Pipeline) studyIdentity(ctx context.Context, r tenant.Reception, rcv tenant.Receiver, path label.Path, f tenant.ReceivedFile, h *header.Header) (naming.Attributes, tenant.QuarantineReason, map[string]string, error) {
+func (p *Pipeline) studyIdentity(ctx context.Context, r tenant.Reception, rcv tenant.Receiver, path label.Path, g givenLabels, f tenant.ReceivedFile, h *header.Header) (naming.Attributes, tenant.QuarantineReason, map[string]string, error) {
+	mismatch := map[string]string{"cause": patientMismatch}
+	switch ok, decided, err := p.givenPatient(ctx, rcv, g, f, h); {
+	case err != nil:
+		return nil, "", nil, err
+	case ok:
+		return h, "", nil, nil
+	case decided:
+		return nil, tenant.QuarantineDeidFailed, mismatch, nil
+	}
 	rule, err := ruleOf(rcv)
 	if err != nil {
 		return nil, "", nil, err
@@ -78,7 +88,6 @@ func (p *Pipeline) studyIdentity(ctx context.Context, r tenant.Reception, rcv te
 	if ok, err := p.patientOf(ctx, own, path); err != nil || ok {
 		return h, "", nil, err
 	}
-	mismatch := map[string]string{"cause": patientMismatch}
 	id, err := naming.ReadPatientIdentity(h, rcv.Namespace)
 	if err != nil {
 		return nil, tenant.QuarantineDeidFailed, mismatch, nil

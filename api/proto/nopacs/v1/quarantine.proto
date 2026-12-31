@@ -308,8 +308,7 @@ enum QuarantineReason {
   // is held here too, its "label" "study" and no "attribute", when it cannot
   // take the labels the study was prepared with: "given_labels_not_accepted"
   // (its receiver does not accept given labels; the naming rule's would file
-  // it where nobody looks for it), or "given_labels_at_deidentifying_receiver"
-  // (it is de-identified, and a label a person gave may name the patient).
+  // it where nobody looks for it).
   QUARANTINE_REASON_BAD_LABEL = 5;
 
   // The label made for a new patient, study or series is held by another
@@ -423,7 +422,9 @@ enum QuarantineReason {
   // carries an Issuer of Patient ID another lacks, or another Patient ID,
   // and its dates would be shifted by another patient's offset; a release
   // checks it again and holds it again unless it now agrees, as a file sent
-  // again with the issuer its study's files carry does);
+  // again with the issuer its study's files carry does; or, for a study
+  // prepared before it arrived, the Patient ID and its issuer in the file are
+  // not those of the files its patient was first archived with);
   // "path", the element where it
   // failed, as tags of eight hexadecimal digits with item numbers, such as
   // "00081115[0]/0020000E", when there is one; and "rule", the rule's name
@@ -433,9 +434,11 @@ enum QuarantineReason {
 
   // The check after de-identification, a separate read of the
   // de-identified file, found a value the profile removed from the file
-  // still in it (or in a label made for it), so it was never archived.
+  // still in it (or in a label made for it, or given to its study before it
+  // arrived), so it was never archived.
   // Details: "path", the element it was found in as for
-  // QUARANTINE_REASON_DEID_FAILED, and "kind", the kind of value found:
+  // QUARANTINE_REASON_DEID_FAILED, or "patient", "study" or "series" for a
+  // label, and "kind", the kind of value found:
   // "name", "date", "uid" or "text" (an identifier or any other text), or
   // "list_term" (a term of one of the profile's text lists), or
   // "list_unsearchable" (an encapsulated document not of text, such as a
