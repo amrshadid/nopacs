@@ -292,9 +292,10 @@ func (s jobScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 			s.following, s.loading = false, true
 			return s, getJob(c, s.id, s.tenant, j.GetId())
 		}
-		if msg.step && j.GetRetrieve().GetWaitsUntil() != nil {
-			// The step may have ended the wait, or left the other studies
-			// waiting; an event does not say which.
+		if j.GetRetrieve().GetWaitsUntil() != nil {
+			// The event may be of a study begun once the wait was over, or
+			// have left the others waiting; it does not say which, and one of a
+			// job already running is no step.
 			return s, tea.Batch(followJobs(c, s.id, s.tenant, s.cursor), getJob(c, s.id, s.tenant, j.GetId()))
 		}
 		return s, followJobs(c, s.id, s.tenant, s.cursor)

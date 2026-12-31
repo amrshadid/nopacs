@@ -221,6 +221,16 @@ func (d fencedDB) EndRetrieve(ctx context.Context, id string, state tenant.JobSt
 	return d.tenantDB.EndRetrieve(ctx, id, state, reason, now)
 }
 
+// client returns what makes the client a retrieve pulls through from a node:
+// it opens the node's credential when needed and reads at the node's rate.
+func (t *tenantRetrieves) client(nodes nodeClients, tenantID string) func(context.Context, tenant.Node) (*remote.Client, error) {
+	return func(ctx context.Context, n tenant.Node) (*remote.Client, error) {
+		return nodes.pacedClient(ctx, t.name, tenantID, n,
+			func(ctx context.Context) ([]byte, error) { return t.st.NodeCredential(ctx, n.Name) },
+			func(ctx context.Context) (*pace.Pacer, int64) { return t.paceOf(ctx, n) })
+	}
+}
+
 // work runs one pass of a retrieve job.
 func (t *tenantRetrieves) work(ctx context.Context, deps *retrieveDeps, jobID string) error {
 	w := t.w
@@ -237,11 +247,7 @@ func (t *tenantRetrieves) work(ctx context.Context, deps *retrieveDeps, jobID st
 		Selection: func(job string, sealed []byte) ([]string, error) {
 			return place.OpenRetrieveSelection(w.d.Keys, id, job, sealed)
 		},
-		Client: func(ctx context.Context, n tenant.Node) (*remote.Client, error) {
-			return deps.nodes.pacedClient(ctx, t.name, id, n,
-				func(ctx context.Context) ([]byte, error) { return t.st.NodeCredential(ctx, n.Name) },
-				func(ctx context.Context) (*pace.Pacer, int64) { return t.paceOf(ctx, n) })
-		},
+		Client: t.client(deps.nodes, id),
 		ArchivedUID: func(ctx context.Context, receiver, uid string) (string, error) {
 			row, err := p.TransferRow(ctx, receiver, uid, tenant.SHA256{})
 			return row.SOPInstanceUID, err

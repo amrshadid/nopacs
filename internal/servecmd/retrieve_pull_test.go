@@ -4,12 +4,19 @@ package servecmd
 
 import (
 	"context"
+	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/checkedread"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/remote"
+	"github.com/amrshadid/nopacs/internal/send"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -55,6 +62,51 @@ func TestTheRetrievesOfANodeShareItsPacer(t *testing.T) {
 	delete(db.rates, "cloud")
 	if _, rate := r.paceOf(t.Context(), cloud); rate != 1<<20 {
 		t.Errorf("a node that cannot be read is read at %d, want the rate the job knows", rate)
+	}
+}
+
+// openSending is the installation of a supervisor that may reach this machine
+// over plain HTTP; the test sends nothing through it.
+type openSending struct {
+	send.Tenants
+	send.Installation
+}
+
+func (openSending) AllowPlainHTTP(context.Context) (bool, error) { return true, nil }
+
+func (openSending) SenderDestinations(context.Context) (settings.Destinations, error) {
+	return settings.ParseDestinations("127.0.0.0/8")
+}
+
+// TestARetrieveReadsAtTheRateOfItsNode guards the way from a node's row to
+// the bytes read: the client a retrieve job is given asks for the node's rate
+// when it reads a WADO-RS answer (PS3.18 10.4), so a rate accepted and shown
+// is never one that nothing applies.
+func TestARetrieveReadsAtTheRateOfItsNode(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", `multipart/related; type="application/dicom"; boundary=b`)
+		_, _ = io.WriteString(w, "--b\r\nContent-Type: application/dicom\r\n\r\nno DICOM file\r\n--b--\r\n")
+	}))
+	t.Cleanup(srv.Close)
+	s, err := send.New(send.Config{Tenants: openSending{}, Installation: openSending{}, Reads: &checkedread.Slots{},
+		TenantSettings: func(tenant.Store) send.TenantSettings { return nil },
+		OpenStorages:   func(string, tenant.Pipeline) send.Storages { return nil },
+		Credential:     func(context.Context, string, string, []byte) (string, error) { return "", nil },
+		TLSDir:         func(string) string { return "" }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &tenantRetrieves{name: "lab", st: ratedNodes{rates: map[string]int64{"cloud": 1 << 20}}}
+	n := tenant.Node{Name: "cloud", Type: tenant.NodeDICOMweb, Receiver: "scanner", Web: tenant.WebNode{URL: srv.URL}}.Normalize()
+	c, err := r.client(nodeClients{s: s, log: slog.New(slog.DiscardHandler)}, "")(t.Context(), n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.WADO(t.Context(), "1.2.3", 1<<20, 0, func(context.Context, remote.Arrival) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if r.pacers["cloud"] == nil {
+		t.Error("a retrieve read the node's answer without asking for its rate")
 	}
 }
 

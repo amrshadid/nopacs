@@ -44,8 +44,8 @@ All notable changes to nopacs are written here. The form is
 - A node can have a rate over all its retrieves: `--max-bytes-per-second` for a
   DICOMweb node, `--max-studies-per-hour` for one pulled by C-MOVE or C-GET. A
   rate that does not fit the node is refused. Queries and echoes are never held.
-- `nopacs_jobs_in_progress` counts retrieves held by their node's windows or
-  rate under the state `waiting`, not `queued`.
+- `nopacs_jobs_in_progress` counts retrieves with no study begun yet, held by
+  their node's windows or rate, under the state `waiting`, not `queued`.
 
 ### Fixed
 

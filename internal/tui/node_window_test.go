@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
@@ -78,4 +80,29 @@ func TestARetrieveThatWaitsSaysUntilWhen(t *testing.T) {
 	r.key("1", "enter", "w", "enter")
 	r.expect("Job job_waits")
 	r.expectWhole("waiting for its window", "Waits until", "as the node is set now")
+}
+
+// TestARetrieveBegunAgainWaitsNoMore guards the screen of a job already
+// running whose other studies waited: the event of a study pulled once the
+// window opened is no step of the job, and the screen still reads it again
+// and drops the wait.
+func TestARetrieveBegunAgainWaitsNoMore(t *testing.T) {
+	job := func(reason string, until *timestamppb.Timestamp) *v1.Job {
+		return &v1.Job{Id: "job_waits", State: v1.JobState_JOB_STATE_RUNNING, Reason: reason,
+			Kind: &v1.Job_Retrieve{Retrieve: &v1.RetrieveJob{Node: "pacs-lab", Receiver: "scanner1", Studies: 2, WaitsUntil: until}}}
+	}
+	var f *fakeserver.Server
+	r := newRig(t, 120, 40, func(s *fakeserver.Server) {
+		f = s
+		addPullNodes(s)
+		s.AddJob("lab1", job("waiting for its window", timestamp(5)))
+	})
+	r.key("1", "enter", "w", "enter")
+	r.expectWhole("waiting for its window", "Waits until")
+	f.AddJob("lab1", job("", nil))
+	r.m.c.paused = false
+	r.send(deliverMsg{to: r.m.top().sid(), msg: jobEventMsg{cursor: "c1", id: "job_waits", counts: &v1.JobCounts{}}})
+	if v := r.screen(); strings.Contains(v, "waiting for its window") || strings.Contains(v, "Waits until") {
+		t.Errorf("the job still waits on the screen:\n%s", v)
+	}
 }

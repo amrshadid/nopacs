@@ -266,7 +266,7 @@ func (r *operationsWatches) sorted() (names []string, watches []*operationsWatch
 func (r *operationsWatches) gauges(masterStore any) []obs.Gauge {
 	const (
 		receptionsHelp = "Receptions that have not ended, by tenant and step. A step whose count keeps rising is one the pipeline does not keep up with."
-		jobsHelp       = "Jobs that have not ended, by tenant and state. waiting counts the retrieve jobs whose node's pull windows or rate hold them, which are not counted as queued."
+		jobsHelp       = "Jobs that have not ended, by tenant and state. waiting counts the retrieve jobs with no study begun yet whose node's pull windows or rate hold them, which are not counted as queued; one partly pulled counts as running."
 		failedHelp     = "Receptions that failed and have been neither retried nor discarded, by tenant. Zero when an operator has answered every one."
 		lagHelp        = "How long the oldest event a webhook has not delivered has waited, by tenant and webhook, 0 when it is caught up. Only webhooks that are active."
 		poolHelp       = "Connections of a Postgres pool, by kind (master or tenant), database (master, or the tenant's name) and state: acquired (lent to a call), idle, total open and max allowed."
