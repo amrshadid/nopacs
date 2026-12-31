@@ -29,6 +29,12 @@ func preparedUID(n int) tenant.PreparedUID {
 	return tenant.NewPreparedUID(joinDigest(2*n), joinDigest(2*n+1), uidOf(1, n), fmt.Sprintf("2.25.9999.%d", n+1))
 }
 
+// mintedAs answers that the UID made for whichever prepared study is asked for
+// is that of the study n.
+func mintedAs(n int) tenant.MintedUID {
+	return func(string) (tenant.PreparedUID, error) { return preparedUID(n), nil }
+}
+
 // newPreparedPatient returns a valid prepared patient, made at the second
 // given and expiring at 100000.
 func newPreparedPatient(patient string, seconds int) tenant.NewPreparedPatient {
@@ -146,7 +152,7 @@ func (e *penv) wantKindOfMissing() {
 	e.wantKind("PreparedStudy of a label", err, fault.Invalid)
 	_, err = e.p.RemovePreparedStudy(e.ctx, tenant.NewStudyID(), e.audit(), nil)
 	e.wantKind("RemovePreparedStudy of no such id", err, fault.NotFound)
-	_, err = e.p.BindPreparedStudy(e.ctx, tenant.NewStudyID(), preparedUID(90), at(1), e.audit(), nil)
+	_, err = e.p.BindPreparedStudy(e.ctx, tenant.NewStudyID(), preparedUID(90), mintedAs(1), at(1), e.audit(), nil)
 	e.wantKind("BindPreparedStudy of no such id", err, fault.NotFound)
 }
 
@@ -324,7 +330,7 @@ func testPreparedMatched(e *penv) {
 	if _, ok, err := e.p.WaitingPreparedPatient(e.ctx, "pat-01", at(100)); err != nil || ok {
 		e.Errorf("at its expiry the patient is found by its label: %v, %v", ok, err)
 	}
-	_, err := e.p.BindPreparedStudy(e.ctx, s.ID, preparedUID(1), at(100), e.audit(), nil)
+	_, err := e.p.BindPreparedStudy(e.ctx, s.ID, preparedUID(1), mintedAs(1), at(100), e.audit(), nil)
 	e.wantPrecondition("a bind at the expiry", err)
 
 	gone := e.prepare(newPreparedStudy("pat-02", "stu-1", 2, 10))
@@ -469,7 +475,7 @@ func testPreparedBind(e *penv) {
 	e.prepare(newPreparedStudy("pat-01", "stu-2", 2, 11))
 	bind := func(n, seconds int) (tenant.PreparedStudy, string, error) {
 		a := e.audit()
-		got, err := e.p.BindPreparedStudy(e.ctx, s.ID, preparedUID(n), at(seconds), a, nil)
+		got, err := e.p.BindPreparedStudy(e.ctx, s.ID, preparedUID(n), mintedAs(1), at(seconds), a, nil)
 		return got, a.ID, err
 	}
 	_, _, err := bind(2, 20)

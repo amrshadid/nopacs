@@ -150,9 +150,13 @@ quarantine.
   anything is sent; `--dry-run` says so too.
 - `--patient-label` alone puts every study under that patient, and the naming
   rule makes the study labels. It names one patient, so files with different
-  Patient IDs are refused before anything is sent.
+  Patient IDs are refused before anything is sent. So are files with a Patient ID
+  beside files without one, and several studies without one.
 - A study already prepared or archived under other labels is refused and none of
   its files is kept. An upload never relabels a study.
+- When the server's answer does not say that it took the labels, because a proxy
+  dropped the headers, the upload stops. The files it had already sent may be
+  archived under the naming rule's labels: look at the study before going on.
 
 What the server does with them is in [Prepared studies](prepared-studies.md).
 

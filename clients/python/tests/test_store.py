@@ -223,10 +223,27 @@ def test_labels_without_what_they_need_are_refused_before_anything_is_sent(stand
         with pytest.raises(ValueError):
             store_module.store(target, "t1", [b"AAAA"], **bad)
     assert _Stow.seen == []
-    _Stow.script = [(200, {}, _account(["1.2.3"], [])), (200, {}, _account(["1.2.4"], []))]
+    took = {"Nopacs-Labels": "accepted"}
+    _Stow.script = [(200, took, _account(["1.2.3"], [])), (200, took, _account(["1.2.4"], []))]
     store_module.store(target, "t1", [b"AAAA", b"BBBB"], max_parts=1, study_instance_uid="1.2", patient_label="P 1/é", study_label="V1")
     assert [s[0] for s in _Stow.seen] == ["/tenants/t1/dicom-web/studies/1.2"] * 2
     assert _Stow.labels == [("P%201%2F%C3%A9", "V1")] * 2
+
+
+def test_labels_the_server_did_not_take_end_the_store_at_the_first_request(stand_in):
+    """An answer that stored files and does not say the labels were taken, as an older server's or one behind a proxy that drops the headers,
+    raises FAILED_PRECONDITION that says where the files may be, and no second request goes; the same answer without labels, and a refusal of every file with them, are results."""
+    target = nopacs.export.HttpTarget.of(f"127.0.0.1:{stand_in.server_address[1]}", "nopacs_a_b", False, None, 10.0)
+    given = {"study_instance_uid": "1.2", "patient_label": "P-001"}
+    for status, account in ((200, _account(["1.2.3"], [])), (202, _account(["1.2.3"], [("1.2.4", 0xA700)])), (200, b"")):
+        _Stow.seen, _Stow.script = [], [(status, {}, account)] * 2
+        with pytest.raises(nopacs.Error) as raised:
+            store_module.store(target, "t1", [b"AAAA", b"BBBB"], max_parts=1, **given)
+        assert raised.value.code == grpc.StatusCode.FAILED_PRECONDITION and "naming rule's labels" in raised.value.message
+        assert "P-001" not in raised.value.message and len(_Stow.seen) == 1
+    _Stow.script = [(200, {}, _account(["1.2.3"], [])), (409, {}, _account([], [("1.2.4", 0xA900)]))]
+    assert store_module.store(target, "t1", [b"AAAA"]).stored_count == 1
+    assert store_module.store(target, "t1", [b"AAAA"], **given).refused_count == 1
 
 
 # The answer a STOW-RS service gives (PS3.18 10.5.3): Referenced SOP Sequence for the kept instances and Failed SOP Sequence for the others.

@@ -244,7 +244,9 @@ guide shows the same lines.
     (the headers `Nopacs-Patient-Label` and `Nopacs-Study-Label`), at a receiver
     that accepts given labels. A receiver that takes none throws `Code.Aborted`
     and a study with other labels `Code.AlreadyExists`, with no file of that
-    request kept.
+    request kept. An answer without `Nopacs-Labels: accepted` (an older server, or
+    a proxy that drops the headers) throws `Code.FailedPrecondition` after the first
+    request, whose files may be under the naming rule's labels.
 
     ```ts
     const result = await store({ baseUrl, key, tenant: "lab1", files: ["a.dcm", "b.dcm"] });

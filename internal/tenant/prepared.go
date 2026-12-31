@@ -117,6 +117,11 @@ func (u PreparedUID) LogValue() slog.Value { return slog.StringValue(uidWithheld
 // MarshalJSON implements json.Marshaler: the placeholder.
 func (u PreparedUID) MarshalJSON() ([]byte, error) { return json.Marshal(uidWithheld) }
 
+// MintedUID returns the UID the server made for the prepared study of the id.
+// It is made from the id with the tenant's key and kept nowhere, so the caller
+// that has the key supplies it (prepared.Mint).
+type MintedUID func(id string) (PreparedUID, error)
+
 // NewPreparedPatient is a prepared patient as its maker gives it.
 type NewPreparedPatient struct {
 	// ID is the patient's stable id (NewPatientID), which the catalog's row
@@ -167,6 +172,10 @@ type NewPreparedStudy struct {
 	// MaxUnderPatient, when positive, is the most studies that may wait under
 	// one patient once this one is made (MaxStudiesUnderPatient).
 	MaxUnderPatient int64
+	// MakerKeys and MaxOfMaker bound what one maker prepares: with keys, the
+	// studies waiting that any of them made (MaxStudiesOfUploader).
+	MakerKeys  []string
+	MaxOfMaker int64
 	// OwnKey is as PreparedChange's: with it, a study that would move the
 	// expiry of a patient another prepared is refused.
 	OwnKey string
@@ -177,6 +186,11 @@ type NewPreparedStudy struct {
 // patient. A new label or a merge of the patient changes each of them in one
 // transaction, which other changes of the tenant wait for.
 const MaxStudiesUnderPatient = 1000
+
+// MaxStudiesOfUploader is the most prepared studies waiting that a key which
+// can only upload has made, with the keys it was rotated from: such a key makes
+// them with its files, and must not use up the tenant's bound for everybody.
+const MaxStudiesOfUploader = 1000
 
 // PreparedPatient is a prepared patient as the tenant keeps it.
 type PreparedPatient struct {
@@ -323,8 +337,12 @@ type Prepared interface {
 	// UID again is answered as it stands with no entry; another UID than the
 	// one given is a Conflict; a record not waiting, or past its expiry, is a
 	// precondition failure; a UID archived, arriving or prepared elsewhere is
-	// refused as CreatePreparedStudy refuses it.
-	BindPreparedStudy(ctx context.Context, id string, uid PreparedUID, now time.Time, audit master.AuditEntry, guard Guard) (PreparedStudy, error)
+	// refused as CreatePreparedStudy refuses it. While a reception not ended was
+	// given the study's id, or brings the UID made for it (minted) in either
+	// form it could be archived under, the bind is a precondition failure:
+	// those files would lose the labels they were sent for, and be archived
+	// under the naming rule's.
+	BindPreparedStudy(ctx context.Context, id string, uid PreparedUID, minted MintedUID, now time.Time, audit master.AuditEntry, guard Guard) (PreparedStudy, error)
 	// GiveStudyLabels takes the labels an upload gives the study of the UID of
 	// s, before its first file is kept, in one transaction: two uploads of one
 	// study cannot both name it. remapped says the receiver of the files
@@ -335,10 +353,11 @@ type Prepared interface {
 	// relabels nothing. A waiting study near its expiry is kept for the time of
 	// a new one, so that it does not end between the answer and the archiving.
 	// A study waiting under these labels for a minted UID is given this one, as
-	// BindPreparedStudy does. Otherwise s is stored as CreatePreparedStudy
+	// BindPreparedStudy does, and refused as it refuses it while files of the
+	// minted UID are on their way. Otherwise s is stored as CreatePreparedStudy
 	// stores it, and refused as it refuses it. What changes a record writes the
 	// audit entry with the record's id as its object, and runs guard.
-	GiveStudyLabels(ctx context.Context, s NewPreparedStudy, remapped bool, audit master.AuditEntry, guard Guard) error
+	GiveStudyLabels(ctx context.Context, s NewPreparedStudy, remapped bool, minted MintedUID, audit master.AuditEntry, guard Guard) error
 	// UpdatePreparedPatient and UpdatePreparedStudy change the label and the
 	// expiry of a waiting record with the audit entry and guard, and return it
 	// as it is then. JudgePreparedChange says which record takes no change: one

@@ -46,6 +46,9 @@ type Answer struct {
 	// for a 503, empty when it sent none: it tells a disk below its free-space
 	// reserve, which does not clear by itself, from a wait that does.
 	Reason string
+	// LabelsIgnored says the request gave labels and an answer that keeps its
+	// files does not say they were taken.
+	LabelsIgnored bool
 }
 
 // refusalReasonHeader is the response header that carries the gate behind a
@@ -97,6 +100,7 @@ type answerHeaders struct {
 	status           int
 	retryAfter, date string
 	reason           string
+	labelsIgnored    bool
 	answered         bool
 }
 
@@ -121,6 +125,7 @@ func (h headerMark) RoundTrip(r *http.Request) (*http.Response, error) {
 			a.answered, a.status = true, resp.StatusCode
 			a.retryAfter, a.date = resp.Header.Get("Retry-After"), resp.Header.Get("Date")
 			a.reason = strings.TrimSpace(resp.Header.Get(refusalReasonHeader))
+			a.labelsIgnored = len(h.given) > 0 && resp.StatusCode/100 == 2 && !strings.EqualFold(strings.TrimSpace(resp.Header.Get(labelsHeader)), labelsAccepted)
 		}
 	}
 	return resp, err
@@ -137,7 +142,7 @@ func (h headerMark) CloseIdleConnections() {
 func (s stowStore) Store(ctx context.Context, studyUID string, next func() (io.Reader, error)) (Answer, error) {
 	h := &answerHeaders{}
 	res, err := s.c.StoreStream(context.WithValue(ctx, answerHeadersKey{}, h), studyUID, next)
-	ans := Answer{Status: h.status, Result: res, RetryAfter: retryafter.Read(h.retryAfter, time.Now(), maxRetryAfter), Date: httpDate(h.date), Reason: h.reason}
+	ans := Answer{Status: h.status, Result: res, RetryAfter: retryafter.Read(h.retryAfter, time.Now(), maxRetryAfter), Date: httpDate(h.date), Reason: h.reason, LabelsIgnored: h.labelsIgnored}
 	var se *dicomweb.StatusError
 	switch {
 	case errors.As(err, &se):

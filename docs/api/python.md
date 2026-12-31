@@ -266,7 +266,10 @@ client.store("lab1", files, study_instance_uid=uid, patient_label="S-001", study
 ```
 
 A study that has other labels raises `nopacs.Error` with `ALREADY_EXISTS`, and a
-receiver that takes none with `ABORTED`; no file of the refused request is kept.
+receiver that takes none with `ABORTED`; no file of the refused request is kept. An
+answer that does not say the labels were taken (an older server, or a proxy that
+drops the headers) raises `FAILED_PRECONDITION` after the first request, whose files
+may be under the naming rule's labels.
 
 Give each sending system its own key and its own receiver: files of one study
 sent by two keys to one receiver can arrive in one reception, whose counts

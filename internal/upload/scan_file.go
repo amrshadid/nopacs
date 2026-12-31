@@ -74,12 +74,10 @@ func (s *scanner) add(path string, size int64, f scanned, reason SkipReason) err
 		s.studies[f.study] = st
 		s.series[f.study] = map[string]bool{}
 	}
-	if f.patient != "" {
-		if st.patients == nil {
-			st.patients = map[string]bool{}
-		}
-		st.patients[f.patient] = true
+	if st.patients == nil {
+		st.patients = map[string]bool{}
 	}
+	st.patients[f.patient] = true
 	st.Files = append(st.Files, f.file)
 	st.Bytes += f.file.Size
 	s.series[f.study][f.file.SeriesUID] = true

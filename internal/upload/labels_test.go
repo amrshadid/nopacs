@@ -3,9 +3,11 @@
 package upload
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -24,7 +26,8 @@ func TestLabelsAreGivenOnEveryRequest(t *testing.T) {
 	var mu sync.Mutex
 	var got []string
 	f := newFakeSTOW(t)
-	f.answer = func(_ int, parts []stowPart, _ http.ResponseWriter, r *http.Request) bool {
+	f.answer = func(_ int, parts []stowPart, w http.ResponseWriter, r *http.Request) bool {
+		w.Header().Set(api.LabelsHeader, api.LabelsAccepted)
 		if parts != nil {
 			mu.Lock()
 			got = append(got, strings.Join(r.Header.Values(api.PatientLabelHeader), "|")+"/"+strings.Join(r.Header.Values(api.StudyLabelHeader), "|"))
@@ -89,6 +92,86 @@ func TestLabelsRefusedBeforeSending(t *testing.T) {
 		if err := l.Validate(); fault.KindOf(err) != fault.Invalid || strings.Contains(err.Error(), "Zed") {
 			t.Errorf("%s: %v, want it refused and not repeated", what, err)
 		}
+	}
+}
+
+// TestLabelsTheServerDidNotTake guards an upload whose labels a server does not
+// know or a proxy drops: the first answer that keeps files and does not say
+// "accepted" ends it, saying where those files may be; they count as stored,
+// and the rest as not sent. The same answer to an upload without labels is
+// whole.
+func TestLabelsTheServerDidNotTake(t *testing.T) {
+	dir := t.TempDir()
+	copyCorpus(t, dir, "ct5n-2062.dcm", "ct5n-2392.dcm", "ct2n-6293.dcm")
+	f := newFakeSTOW(t)
+	o := SendOptions{MaxParts: 1, Parallel: 1}
+	sent, err := Send(t.Context(), f.labeled(t, Labels{Patient: "P-001"}), planOf(t, dir), o)
+	if fault.KindOf(err) != fault.Precondition || !strings.Contains(fault.Message(err), "naming rule's labels") || strings.Contains(err.Error(), "P-001") {
+		t.Errorf("the upload ended with %v, want it to say where the files may be", err)
+	}
+	got := map[Outcome]int{}
+	for _, r := range sent.Results[0] {
+		got[r.Outcome]++
+	}
+	if got[Stored] != 1 || got[NotSent] != 2 || len(f.requests()) != 1 {
+		t.Errorf("%v after %d requests, want one stored, two not sent, one request", got, len(f.requests()))
+	}
+	if _, err := Send(t.Context(), f.store(t), planOf(t, dir), o); err != nil {
+		t.Errorf("without labels: %v", err)
+	}
+}
+
+// TestLabelsNeedKnownPatients guards a patient's label against files that do
+// not say whose they are (no Patient ID, 0010,0020): beside files that have one,
+// or in several studies, they may be another person's; in one study they are
+// one person's.
+func TestLabelsNeedKnownPatients(t *testing.T) {
+	study := func(ids ...string) Study {
+		s := Study{patients: map[string]bool{}}
+		for _, id := range ids {
+			s.patients[id] = true
+		}
+		return s
+	}
+	for _, c := range []struct {
+		what    string
+		studies []Study
+		says    string
+	}{
+		{"one study with none", []Study{study("")}, ""},
+		{"two studies of one patient", []Study{study("zed-1"), study("zed-1")}, ""},
+		{"a study with some", []Study{study("zed-1", "")}, "others have none"},
+		{"a study with one, a study with none", []Study{study("zed-1"), study("")}, "others have none"},
+		{"two studies with none", []Study{study(""), study("")}, "2 studies have no Patient ID"},
+	} {
+		err := Labels{Patient: "P-001"}.Check(&Plan{Studies: c.studies}, Receiver{TakesLabels: true}, Caller{}, "lab1")
+		if c.says == "" && err != nil || c.says != "" && (fault.KindOf(err) != fault.Invalid || !strings.Contains(err.Error(), c.says) || strings.Contains(err.Error(), "zed")) {
+			t.Errorf("%s: %v, want %q", c.what, err, c.says)
+		}
+	}
+}
+
+// TestTheScanKeepsAFileWithNoPatientID guards that the scan tells Labels.Check
+// of a file whose Patient ID is empty (blanks alone, PS3.5 6.2): a study of one
+// such file and one with an ID may be two persons'.
+func TestTheScanKeepsAFileWithNoPatientID(t *testing.T) {
+	dir := t.TempDir()
+	copyCorpus(t, dir, "ct5n-2062.dcm", "ct5n-2392.dcm")
+	name := filepath.Join(dir, "ct5n-2062.dcm")
+	b, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blank := bytes.Replace(b, []byte("98890234"), []byte("        "), 1)
+	if bytes.Equal(blank, b) {
+		t.Fatal("the corpus file has not the Patient ID to blank")
+	}
+	if err := os.WriteFile(name, blank, 0o600); err != nil { //nolint:gosec // G703: a path under the test's own temporary directory.
+		t.Fatal(err)
+	}
+	err = Labels{Patient: "P-001"}.Check(planOf(t, dir), Receiver{TakesLabels: true}, Caller{}, "lab1")
+	if fault.KindOf(err) != fault.Invalid || !strings.Contains(err.Error(), "others have none") {
+		t.Errorf("a file with a Patient ID beside one without: %v, want it refused", err)
 	}
 }
 

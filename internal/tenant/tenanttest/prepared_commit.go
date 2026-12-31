@@ -96,7 +96,7 @@ func testPreparedFilled(e *penv) {
 	e.wantPrecondition("removing a filled study", err)
 	_, err = e.p.RemovePreparedPatient(e.ctx, s.PatientID, e.audit(), nil)
 	e.wantPrecondition("removing a filled patient", err)
-	_, err = e.p.BindPreparedStudy(e.ctx, s.ID, preparedUID(8), at(2100), e.audit(), nil)
+	_, err = e.p.BindPreparedStudy(e.ctx, s.ID, preparedUID(8), mintedAs(1), at(2100), e.audit(), nil)
 	e.wantPrecondition("binding a filled study", err)
 	for what, c := range map[string]tenant.NewPreparedStudy{
 		"labels archived":               newPreparedStudy("pat-01", "STU-1", 3, 2100),

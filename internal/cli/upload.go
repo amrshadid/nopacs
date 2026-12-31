@@ -68,8 +68,8 @@ Labels: the receiver's naming rule makes the patient's and the study's label,
 unless --patient-label and --study-label give them. The receiver must accept
 given labels (nopacs receiver update TENANT NAME --accept-given-labels). A
 study's label names one study, so it is refused for paths that hold more, and
-one patient's label is refused for files of several Patient IDs, both before
-anything is sent. With --patient-label alone the naming rule makes each study's
+one patient's label is refused for files of several Patient IDs, or that may be
+of several since some have none, all before anything is sent. With --patient-label alone the naming rule makes each study's
 label. A study already prepared or archived with other labels is refused, and no
 file of it is kept: an upload relabels nothing. Never put a name, an id or a date
 of the patient in a label: at a receiver that de-identifies, files whose label

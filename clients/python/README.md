@@ -175,6 +175,9 @@ guide shows the same lines.
   archived under (the headers `Nopacs-Patient-Label` and `Nopacs-Study-Label`), at
   a receiver that accepts given labels. A receiver that takes none raises `ABORTED`
   and a study with other labels `ALREADY_EXISTS`, with no file of that request kept.
+  An answer without `Nopacs-Labels: accepted` (an older server, or a proxy that
+  drops the headers) raises `FAILED_PRECONDITION` after the first request, whose
+  files may be under the naming rule's labels.
 
   ```python
   result = client.store("lab1", sorted(pathlib.Path("scans").rglob("*.dcm")))

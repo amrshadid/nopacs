@@ -34,6 +34,8 @@ import (
 type stowSink struct {
 	mu  sync.Mutex
 	got [][]byte
+	// limit is the receiver's largest file: a larger one is not kept.
+	limit int64
 }
 
 // Accept implements receive.Sink.
@@ -41,6 +43,9 @@ func (s *stowSink) Accept(_ context.Context, a receive.Arrival) receive.Outcome 
 	b, err := io.ReadAll(a.Body)
 	if err != nil {
 		return receive.Outcome{Status: receive.Refused, Reason: "not kept"}
+	}
+	if int64(len(b)) > s.limit {
+		return receive.Outcome{Status: receive.Failed, Reason: "too large"}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -71,6 +76,7 @@ func serveSTOWAs(t *testing.T, e *env, change func(*tenant.Receiver), keys ...st
 	sink := &stowSink{}
 	rcv := tenant.Receiver{Name: "web", Type: tenant.ReceiverSTOW, MaxFileBytes: 1 << 20, STOW: tenant.STOWReceiver{Keys: keys, MaxRequestBytes: 1 << 24}}
 	change(&rcv)
+	sink.limit = rcv.MaxFileBytes
 	ep, err := stow.New(stow.Config{Tenant: "lab1", Sink: sink, Directory: dir, Receiver: rcv})
 	if err != nil {
 		t.Fatal(err)

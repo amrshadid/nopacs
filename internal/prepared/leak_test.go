@@ -73,17 +73,18 @@ func TestNoGivenUIDIsKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	made := func(id string) (tenant.PreparedUID, error) { return prepared.UID(uidKey, prepared.Mint(uidKey, id)) }
 	u, err := prepared.UID(uidKey, given[1])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.BindPreparedStudy(ctx, minted.ID, u, now, audit(), nil); err != nil {
+	if _, err := st.BindPreparedStudy(ctx, minted.ID, u, made, now, audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if u, err = prepared.UID(uidKey, given[0]); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.BindPreparedStudy(ctx, minted.ID, u, now, audit(), nil); err == nil {
+	if _, err := st.BindPreparedStudy(ctx, minted.ID, u, made, now, audit(), nil); err == nil {
 		t.Fatal("a second UID was bound")
 	} else {
 		said = append(said, fmt.Sprintf("%v %+v", err, err))

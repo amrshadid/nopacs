@@ -683,7 +683,9 @@ class Client:
                 receiver does not list, NOT_FOUND for a tenant with no
                 STOW-RS service, ABORTED or ALREADY_EXISTS for labels the
                 receiver does not take or that the study does not have, with
-                no file of the request kept), stayed busy past ``max_waits``, or the
+                no file of the request kept, FAILED_PRECONDITION when the
+                server did not say it took the labels, whose files may then be
+                under the naming rule's), stayed busy past ``max_waits``, or the
                 connection broke (UNAVAILABLE); a file that is empty or
                 cannot be read.
             ValueError: a bound is below its minimum, a label is empty or

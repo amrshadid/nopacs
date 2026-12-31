@@ -333,7 +333,7 @@ func testPreparedEvents(e *penv) {
 	s := e.prepare(minted)
 	s, err := e.changeStudy(expiryOf(s.ID, 150000, s.Updated, 11))
 	e.ok("UpdatePreparedStudy", err)
-	_, err = e.p.BindPreparedStudy(e.ctx, s.ID, preparedUID(1), at(12), e.audit(), nil)
+	_, err = e.p.BindPreparedStudy(e.ctx, s.ID, preparedUID(1), mintedAs(1), at(12), e.audit(), nil)
 	e.ok("BindPreparedStudy", err)
 	e.archiveAs(1, "pat-01", "stu-1", tenant.CatalogIDs{Patient: s.PatientID, Study: s.ID, Series: tenant.NewSeriesID()})
 	gone := e.prepare(newPreparedStudy("pat-02", "stu-1", 2, 13))

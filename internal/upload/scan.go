@@ -179,7 +179,8 @@ type Study struct {
 	// Bytes is the sum of the files' sizes.
 	Bytes int64 `json:"bytes"`
 
-	// patients are the Patient IDs (0010,0020) of its files. They are counted
+	// patients are the Patient IDs (0010,0020) of its files, "" for a file with
+	// none. They are counted
 	// and shown nowhere.
 	patients map[string]bool
 }

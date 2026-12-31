@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/uid"
@@ -94,10 +95,16 @@ type Request struct {
 	// listed by its class and the SOP Instance UID the client sent, as at a
 	// receiver that de-identifies.
 	NoRetrieve bool
-	// Before, when not nil, runs once the request is known to be one the
-	// endpoint takes and before its first part is read. Its error ends the
-	// request with no part read or kept: Serve then writes no answer and
-	// returns it in a Result marked Unanswered.
+	// Before, when not nil, runs once in the request, before the first part
+	// the pipeline could keep is handed to it: one that is placed, is of the
+	// study the path names and is not known to be larger than the receiver's
+	// largest file. A request none of whose parts is such a one leaves no
+	// trace of it. A part whose size shows only past its first bytes (the
+	// prefix read to identify it) runs it and is then refused: the pipeline
+	// makes a file durable as it reads it, so Before cannot wait for its end
+	// without a crash between the two leaving the file without its effect.
+	// Its error ends the request with no part kept: Serve then
+	// writes no answer and returns it in a Result marked Unanswered.
 	Before func(ctx context.Context) error
 }
 
@@ -117,7 +124,7 @@ type Result struct {
 	// set with Err too.
 	Unanswered bool
 	// Err is the error of Request.Before, which the route answers; no part
-	// was read.
+	// was kept.
 	Err error
 	// Note says, for a request answered part by part with refused parts, how
 	// many were refused and why (Failure Reason codes, nothing the client
@@ -251,10 +258,16 @@ func (e *Endpoint) Serve(ctx context.Context, w http.ResponseWriter, r *http.Req
 		_ = rc.SetReadDeadline(time.Time{})
 	}()
 	if req.Before != nil {
-		if err := req.Before(ctx); err != nil {
+		if r.ContentLength > e.cfg.Receiver.STOW.MaxRequestBytes {
+			// Cut at the bound, it would be refused whole after Before ran.
 			unread = true
-			return Result{Unanswered: true, Err: err}
+			w.Header().Set("Connection", "close")
+			return plain(w, http.StatusRequestEntityTooLarge, phraseTooLarge)
 		}
+		run := req.Before
+		// Once, whichever part comes first; a part beside it waits for it.
+		once := sync.OnceValue(func() error { return run(ctx) })
+		req.Before = func(context.Context) error { return once() }
 	}
 	bound := &headerBound{r: body}
 	mr := multipart.NewReader(bound, boundary)
@@ -283,6 +296,13 @@ func (e *Endpoint) Serve(ctx context.Context, w http.ResponseWriter, r *http.Req
 			}
 		}
 		unread = true
+		var before *beforeError
+		if errors.As(err, &before) {
+			// As bodyFailed: a connection used again would keep the deadline
+			// that has passed, and end its next request.
+			w.Header().Set("Connection", "close")
+			return Result{Unanswered: true, Refused: t.refused, Err: before.err}
+		}
 		res := e.bodyFailed(ctx, w, f, err)
 		res.Stored, res.Refused = t.stored, t.refused
 		return res
@@ -411,9 +431,16 @@ func stopping(w http.ResponseWriter) Result {
 	return plain(w, http.StatusServiceUnavailable, tenant.GateStopping.Phrase())
 }
 
+// beforeError is the error of Request.Before, which ends the request.
+type beforeError struct{ err error }
+
+func (e *beforeError) Error() string { return "stow: " + e.err.Error() }
+func (e *beforeError) Unwrap() error { return e.err }
+
 // storePart decides one part: refused before anything of it is kept, or
 // handed to the Sink, whose answer is the part's. It returns an error only
-// when the request's body could not be read, which ends the request.
+// when the request's body could not be read or Request.Before failed, which
+// ends the request.
 func (e *Endpoint) storePart(ctx context.Context, part *multipart.Part, req Request, buf *prefixBuffer) (outcome, error) {
 	if ct := part.Header.Get("Content-Type"); ct != "" {
 		media, _, err := mime.ParseMediaType(ct)
@@ -459,6 +486,14 @@ func (e *Endpoint) storePart(ctx context.Context, part *multipart.Part, req Requ
 		// Cut by Stop or by a refusal of the caller while the part was
 		// read: nothing of it is handed on.
 		return outcome{}, err
+	}
+	if req.Before != nil && !over {
+		if err := req.Before(ctx); err != nil {
+			if ctx.Err() != nil {
+				return outcome{}, ctx.Err()
+			}
+			return outcome{}, &beforeError{err}
+		}
 	}
 	out := e.cfg.Sink.Accept(ctx, a)
 	if body.err != nil && !errors.Is(body.err, io.EOF) {
