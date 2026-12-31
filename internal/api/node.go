@@ -419,7 +419,7 @@ func (s nodeService) UpdateNode(ctx context.Context, req *v1.UpdateNodeRequest) 
 	}
 	result, _, err := tenant.ApplyNode(stored, change, fields)
 	if err != nil {
-		return nil, c.failIn(d, st, fieldOf("node", err))
+		return nil, c.failIn(d, st, nodeFieldOf(err))
 	}
 	if err := c.allowNode(ctx, result); err != nil {
 		return nil, c.failIn(d, st, err)

@@ -20,7 +20,8 @@ var nodeMask = maskRules{
 		string(tenant.FieldNodeModel), string(tenant.FieldNodeMethod), string(tenant.FieldNodeStoreAETitle),
 		string(tenant.FieldNodeURL), string(tenant.FieldNodeAuthentication), string(tenant.FieldNodeUsername),
 		string(tenant.FieldNodeHeaderName), string(tenant.FieldNodeCredential), string(tenant.FieldNodeWebTLS),
-		string(tenant.FieldNodeAllowIdentified),
+		string(tenant.FieldNodeAllowIdentified), string(tenant.FieldNodePullWindows), string(tenant.FieldNodePullZone),
+		string(tenant.FieldNodeByteRate), string(tenant.FieldNodeStudyRate),
 	},
 	refused: map[string]string{
 		"dimse":                   "names a type's whole message: name its fields one by one",
@@ -67,6 +68,9 @@ func nodeMethod(field string, m v1.NodeRetrieveMethod) (tenant.NodeMethod, error
 // stated is set, as an add does.
 func nodeValues(field string, m *v1.Node, stated bool) (n tenant.Node, credential string, connect, response bool, err error) {
 	n = tenant.Node{Name: m.GetName(), Receiver: m.GetReceiver(), MaxAssociations: int(m.GetMaxAssociations()), AllowIdentified: m.GetAllowIdentified()}
+	if err := setPulling(field, &n, m); err != nil {
+		return n, "", false, false, err
+	}
 	if dm := m.GetDimse(); dm != nil {
 		n.Type = tenant.NodeDIMSE
 		model, err := nodeModel(field+".dimse.model", dm.GetModel())
@@ -125,6 +129,9 @@ func nodeFromRequest(field string, m *v1.Node) (tenant.Node, string, error) {
 		return tenant.Node{}, "", invalid(field, "has a timeout of zero: leave it out for the default")
 	}
 	n = n.Normalize()
+	if err := pullFault(field, n); err != nil {
+		return tenant.Node{}, "", err
+	}
 	check := n
 	if n.Type == tenant.NodeDICOMweb {
 		switch {
@@ -188,6 +195,8 @@ func nodeMessage(n tenant.Node) *v1.Node {
 		Name: n.Name, Receiver: n.Receiver, MaxAssociations: int32(n.MaxAssociations), //nolint:gosec // G115: 1 to 16.
 		ConnectTimeout: seconds(n.ConnectTimeout), ResponseTimeout: seconds(n.ResponseTimeout),
 		CreateTime: timestamp(n.Created), UpdateTime: timestamp(n.Updated), Etag: tenant.ETag(n.Updated), AllowIdentified: n.AllowIdentified,
+		PullWindows: pullWindowMessages(n.PullWindows), PullTimeZone: n.PullZone, MaxBytesPerSecond: n.MaxBytesPerSecond,
+		MaxStudiesPerHour: int32(n.MaxStudiesPerHour), //nolint:gosec // G115: 0 to 10000.
 	}
 	switch n.Type {
 	case tenant.NodeDIMSE:

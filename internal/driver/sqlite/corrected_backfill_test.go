@@ -16,7 +16,7 @@ import (
 func TestCorrectedBackfill(t *testing.T) {
 	tenanttest.RunCorrectedBackfill(t, func(tb testing.TB, id string) tenanttest.EventStore { return openTenantTest(tb, id).(*Tenant) },
 		func(tb testing.TB, p tenant.Pipeline) {
-			for _, q := range []string{`DROP TABLE prepared_studies`, `DROP TABLE prepared_patients`,
+			for _, q := range []string{`DROP TABLE node_pulls`, `DROP TABLE prepared_studies`, `DROP TABLE prepared_patients`,
 				`DROP INDEX receptions_arriving_labels`, `DROP INDEX receptions_of_prepared_study`, `DROP INDEX receptions_of_prepared_patient`,
 				`ALTER TABLE receptions DROP COLUMN prepared_patient_id`, `ALTER TABLE receptions DROP COLUMN prepared_study_id`,
 				`DROP TABLE corrected_instances`,

@@ -38,7 +38,7 @@ func TestBackupSchedule(t *testing.T) {
 			t.Errorf("interval %s: %v %v", v, got, err)
 		}
 	}
-	for v, want := range map[string]ClockTime{"00:00": {}, "02:30": {2, 30}, "23:59": {23, 59}} {
+	for v, want := range map[string]ClockTime{"00:00": {}, "02:30": {Hour: 2, Minute: 30}, "23:59": {Hour: 23, Minute: 59}} {
 		if got, err := ParseBackupTime(v); err != nil || got != want {
 			t.Errorf("time %s: %v %v", v, got, err)
 		}

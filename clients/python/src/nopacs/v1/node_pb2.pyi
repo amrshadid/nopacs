@@ -20,6 +20,17 @@ class NodeModel(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     NODE_MODEL_STUDY_ROOT: _ClassVar[NodeModel]
     NODE_MODEL_PATIENT_ROOT: _ClassVar[NodeModel]
 
+class Weekday(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WEEKDAY_UNSPECIFIED: _ClassVar[Weekday]
+    WEEKDAY_MONDAY: _ClassVar[Weekday]
+    WEEKDAY_TUESDAY: _ClassVar[Weekday]
+    WEEKDAY_WEDNESDAY: _ClassVar[Weekday]
+    WEEKDAY_THURSDAY: _ClassVar[Weekday]
+    WEEKDAY_FRIDAY: _ClassVar[Weekday]
+    WEEKDAY_SATURDAY: _ClassVar[Weekday]
+    WEEKDAY_SUNDAY: _ClassVar[Weekday]
+
 class NodeTestStep(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     NODE_TEST_STEP_UNSPECIFIED: _ClassVar[NodeTestStep]
@@ -42,6 +53,14 @@ class QueryLevel(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
 NODE_MODEL_UNSPECIFIED: NodeModel
 NODE_MODEL_STUDY_ROOT: NodeModel
 NODE_MODEL_PATIENT_ROOT: NodeModel
+WEEKDAY_UNSPECIFIED: Weekday
+WEEKDAY_MONDAY: Weekday
+WEEKDAY_TUESDAY: Weekday
+WEEKDAY_WEDNESDAY: Weekday
+WEEKDAY_THURSDAY: Weekday
+WEEKDAY_FRIDAY: Weekday
+WEEKDAY_SATURDAY: Weekday
+WEEKDAY_SUNDAY: Weekday
 NODE_TEST_STEP_UNSPECIFIED: NodeTestStep
 NODE_TEST_STEP_ECHO: NodeTestStep
 NODE_TEST_STEP_FIND: NodeTestStep
@@ -55,7 +74,7 @@ QUERY_LEVEL_SERIES: QueryLevel
 QUERY_LEVEL_IMAGE: QueryLevel
 
 class Node(_message.Message):
-    __slots__ = ("name", "dimse", "dicomweb", "receiver", "max_associations", "connect_timeout", "response_timeout", "create_time", "update_time", "etag", "allow_identified")
+    __slots__ = ("name", "dimse", "dicomweb", "receiver", "max_associations", "connect_timeout", "response_timeout", "create_time", "update_time", "etag", "allow_identified", "pull_windows", "pull_time_zone", "max_bytes_per_second", "max_studies_per_hour")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DIMSE_FIELD_NUMBER: _ClassVar[int]
     DICOMWEB_FIELD_NUMBER: _ClassVar[int]
@@ -67,6 +86,10 @@ class Node(_message.Message):
     UPDATE_TIME_FIELD_NUMBER: _ClassVar[int]
     ETAG_FIELD_NUMBER: _ClassVar[int]
     ALLOW_IDENTIFIED_FIELD_NUMBER: _ClassVar[int]
+    PULL_WINDOWS_FIELD_NUMBER: _ClassVar[int]
+    PULL_TIME_ZONE_FIELD_NUMBER: _ClassVar[int]
+    MAX_BYTES_PER_SECOND_FIELD_NUMBER: _ClassVar[int]
+    MAX_STUDIES_PER_HOUR_FIELD_NUMBER: _ClassVar[int]
     name: str
     dimse: DimseNode
     dicomweb: DicomwebNode
@@ -78,7 +101,21 @@ class Node(_message.Message):
     update_time: _timestamp_pb2.Timestamp
     etag: str
     allow_identified: bool
-    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseNode, _Mapping]] = ..., dicomweb: _Optional[_Union[DicomwebNode, _Mapping]] = ..., receiver: _Optional[str] = ..., max_associations: _Optional[int] = ..., connect_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., response_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., allow_identified: _Optional[bool] = ...) -> None: ...
+    pull_windows: _containers.RepeatedCompositeFieldContainer[PullWindow]
+    pull_time_zone: str
+    max_bytes_per_second: int
+    max_studies_per_hour: int
+    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseNode, _Mapping]] = ..., dicomweb: _Optional[_Union[DicomwebNode, _Mapping]] = ..., receiver: _Optional[str] = ..., max_associations: _Optional[int] = ..., connect_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., response_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., allow_identified: _Optional[bool] = ..., pull_windows: _Optional[_Iterable[_Union[PullWindow, _Mapping]]] = ..., pull_time_zone: _Optional[str] = ..., max_bytes_per_second: _Optional[int] = ..., max_studies_per_hour: _Optional[int] = ...) -> None: ...
+
+class PullWindow(_message.Message):
+    __slots__ = ("days", "start", "end")
+    DAYS_FIELD_NUMBER: _ClassVar[int]
+    START_FIELD_NUMBER: _ClassVar[int]
+    END_FIELD_NUMBER: _ClassVar[int]
+    days: _containers.RepeatedScalarFieldContainer[Weekday]
+    start: str
+    end: str
+    def __init__(self, days: _Optional[_Iterable[_Union[Weekday, str]]] = ..., start: _Optional[str] = ..., end: _Optional[str] = ...) -> None: ...
 
 class DimseNode(_message.Message):
     __slots__ = ("host", "port", "called_ae_title", "calling_ae_title", "tls", "model", "method", "store_ae_title")

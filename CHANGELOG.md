@@ -34,6 +34,17 @@ All notable changes to nopacs are written here. The form is
   `prepared_expired` and `prepared_removed`, in the feed and webhooks. A
   catalog lookup by the id of a prepared study still waiting answers not found
   with the reason `PREPARED`.
+- A node can have pull windows, the days and hours studies may be pulled from
+  it, in a time zone of its own (`nopacs node create` and `node update`:
+  `--pull-window`, `--pull-time-zone`, `--no-pull-windows`). Outside them a
+  study not yet begun waits, its job saying "waiting for its window" and until
+  when; that is no failure and uses up no try, and a study in progress is
+  finished.
+- A node can have a rate over all its retrieves: `--max-bytes-per-second` for a
+  DICOMweb node, `--max-studies-per-hour` for one pulled by C-MOVE or C-GET. A
+  rate that does not fit the node is refused. Queries and echoes are never held.
+- `nopacs_jobs_in_progress` counts retrieves held by their node's windows or
+  rate under the state `waiting`, not `queued`.
 
 ### Fixed
 

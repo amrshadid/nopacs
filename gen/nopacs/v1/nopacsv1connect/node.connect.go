@@ -179,7 +179,8 @@ type NodeServiceClient interface {
 	// every rule CreateNode applies, and answers it with CreateNode's
 	// warnings. A change of a DICOMweb node's URL or authentication names its
 	// credential too, so a credential is never sent where it was not given
-	// for. A retrieve running keeps the node as it read it at its start.
+	// for. A retrieve running keeps the node as it read it at its start, but
+	// for when and how fast studies are pulled in, read again before each.
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the node's name as its
@@ -412,7 +413,8 @@ type NodeServiceHandler interface {
 	// every rule CreateNode applies, and answers it with CreateNode's
 	// warnings. A change of a DICOMweb node's URL or authentication names its
 	// credential too, so a credential is never sent where it was not given
-	// for. A retrieve running keeps the node as it read it at its start.
+	// for. A retrieve running keeps the node as it read it at its start, but
+	// for when and how fast studies are pulled in, read again before each.
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the node's name as its

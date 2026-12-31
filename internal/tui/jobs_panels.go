@@ -71,7 +71,7 @@ func jobPanels(c *ctx, tenant string, j *v1.Job) []panelSpec {
 	panels := []panelSpec{
 		{title: "Progress", lines: jobProgressLines(c, j)},
 		rowsPanel(c, "State", append(jobStatePairs(j), pausedNext(c, tenant, j)...)),
-		rowsPanel(c, "What it does", jobWhatPairs(j)),
+		rowsPanel(c, "What it does", jobWhatPairs(c, j)),
 		rowsPanel(c, "Timing", jobTimingPairs(c, j)),
 	}
 	cn := output.JobCountsOf(j)
@@ -248,7 +248,7 @@ func keyWords(id string) string {
 }
 
 // jobWhatPairs say what a job works on, by its kind.
-func jobWhatPairs(j *v1.Job) []pair {
+func jobWhatPairs(c *ctx, j *v1.Job) []pair {
 	ps := []pair{{"Kind", jobKindWord(j)}}
 	if s := j.GetSend(); s != nil {
 		ps = append(ps, pair{"Sends", output.JobTarget(s)}, pair{"To sender", s.GetSender()})
@@ -269,6 +269,9 @@ func jobWhatPairs(j *v1.Job) []pair {
 		ps = append(ps, pair{"Pulls from", "node " + r.GetNode() + " by " + retrieveMethodWord(r.GetMethod())}, pair{"Through", "receiver " + r.GetReceiver()},
 			pair{"Studies", num(r.GetStudies())}, pair{"Verifies instances", yesNoWord(r.GetVerifyInstances())}, pair{"Why", r.GetReason()},
 			pair{"Report", "choose report to show each study: what the node sent, what arrived, what differs"})
+	}
+	if u := j.GetRetrieve().GetWaitsUntil(); u != nil {
+		ps = append(ps, pair{"Waits until", whenText(c, u) + ", as the node is set now"})
 	}
 	if sj := j.GetScrub(); sj != nil {
 		ps = append(ps, pair{"Scrubs", orWords(sj.GetStorage(), "every storage")},

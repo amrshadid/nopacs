@@ -241,7 +241,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 643 events.
+Every line the server can write, by message, with its level and the package that writes it. 644 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -690,6 +690,7 @@ Every line the server can write, by message, with its level and the package that
 | `retrieve: the node could not be reached; the study is asked again at a later pass` | info | `internal/retrieve` |
 | `retrieve: the node did not retrieve a study` | info | `internal/retrieve` |
 | `retrieve: the node is unreachable; the study is not asked` | info | `internal/retrieve` |
+| `retrieve: the studies not yet begun wait` | info | `internal/retrieve` |
 | `retrieves: a job's pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `retrieves: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `scrubs: a finding on a replica was read good again and is cleared` | info | `internal/scrub` |

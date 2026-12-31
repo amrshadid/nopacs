@@ -5,6 +5,9 @@ package cli_test
 import (
 	"strings"
 	"testing"
+	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 )
@@ -87,4 +90,47 @@ func TestNodeCommands(t *testing.T) {
 	if res := r.run("job", "show", "lab1", id); res.code != 0 || !strings.Contains(res.stdout, "node pacs by") {
 		t.Errorf("job show of a retrieve: %+v", res)
 	}
+}
+
+// TestNodePullWindowCommands guards when and how fast studies are pulled
+// in, on the command line: "node create" sends each --pull-window, the zone
+// and the rate, which "show" reads back in the same words; a change of
+// another flag names none of them; --no-pull-windows removes the windows;
+// a window that cannot be read is refused before anything is sent (exit 2);
+// and a retrieve and "job show" say what the studies wait for and until when.
+func TestNodePullWindowCommands(t *testing.T) {
+	r := newArchiveRig(t)
+	create := []string{"node", "create", "lab1", "pacs", "--host", "pacs.lab.example", "--port", "104", "--called-aet", "PACS", "--calling-aet", "NOPACS",
+		"--receiver", "scanner"}
+	if res := r.run(append(create, "--pull-window", "someday 19:00-06:00")...); res.code != 2 || !strings.Contains(res.stderr, "a pull window is written") {
+		t.Errorf("a window that cannot be read: %+v, want exit 2", res)
+	}
+	res := r.run(append(create, "--pull-window", "mon-fri 19:00-06:00", "--pull-window", "sat,sun 00:00-24:00", "--pull-time-zone", "Europe/Paris",
+		"--max-studies-per-hour", "40")...)
+	if res.code != 0 {
+		t.Fatalf("node create: %+v", res)
+	}
+	shows := func(what string, res result, want ...string) {
+		t.Helper()
+		for _, w := range want {
+			if res.code != 0 || !strings.Contains(res.stdout, w) {
+				t.Errorf("%s lacks %q: %+v", what, w, res)
+			}
+		}
+	}
+	shows("node show", r.run("node", "show", "lab1", "pacs"), "mon-fri 19:00-06:00", "sat,sun 00:00-24:00", "Europe/Paris", "at most 40 studies in any hour")
+	r.must("node", "update", "lab1", "pacs", "--max-associations", "3")
+	shows("node show after another change", r.run("node", "show", "lab1", "pacs"), "mon-fri 19:00-06:00", "Europe/Paris", "at most 40 studies in any hour")
+	if res := r.run("node", "update", "lab1", "pacs", "--no-pull-windows", "--pull-window", "mon 01:00-02:00"); res.code != 2 {
+		t.Errorf("windows given and removed at once: %+v, want exit 2", res)
+	}
+	r.must("node", "update", "lab1", "pacs", "--no-pull-windows", "--max-studies-per-hour", "0")
+	shows("node show after the removal", r.run("node", "show", "lab1", "pacs"), "at any time", "no bound")
+
+	r.fake.AddJob("lab1", &v1.Job{Id: "job_waits", State: v1.JobState_JOB_STATE_QUEUED, Reason: "waiting for its window",
+		Kind: &v1.Job_Retrieve{Retrieve: &v1.RetrieveJob{Node: "pacs", Receiver: "scanner", Studies: 2, WaitsUntil: timestamppb.New(fixedNow.Add(5 * time.Hour))}}})
+	shows("job show", r.run("job", "show", "lab1", "job_waits"), "waiting for its window", "Waits until", fixedNow.Add(5*time.Hour).In(zone).Format("15:04"))
+	r.fake.SetRetrieveWait("waiting for its window", fixedNow.Add(5*time.Hour))
+	shows("node retrieve", r.run("node", "retrieve", "lab1", "pacs", "--study", "1.2.3", "--reason", "trial intake"),
+		"the studies are waiting for its window, until ", fixedNow.Add(5*time.Hour).In(zone).Format("15:04"))
 }

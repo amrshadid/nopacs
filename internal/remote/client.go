@@ -16,6 +16,7 @@ import (
 	"github.com/amrshadid/go-dicom/tag"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/pace"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -33,6 +34,10 @@ type Config struct {
 	// Credential returns a DICOMweb node's credential in the clear, opened
 	// from its sealed form only when a request needs it; nil for none.
 	Credential func(ctx context.Context) (string, error)
+	// Pace returns what paces the bytes read of a WADO-RS retrieve and its
+	// rate in bytes a second, 0 for none, asked at each retrieve so a
+	// changed rate holds from the next; nil paces nothing.
+	Pace func(ctx context.Context) (*pace.Pacer, int64)
 	// Phrase returns the fixed phrase of a connection that failed before
 	// anything was said on it (send.ConnectPhrase) and the fault it is, and
 	// false for another error; nil knows none. Only a connection that was

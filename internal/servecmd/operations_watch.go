@@ -110,6 +110,13 @@ func (o *operationsWatch) Check(ctx context.Context) error {
 			return err
 		}
 		m.steps, m.jobs, m.failed = snap.InProgress, snap.JobsInProgress, snap.FailedReceptions
+		if rt, ok := o.store.(tenant.Retrieves); ok {
+			held, err := rt.RetrieveJobsHeld(cctx, o.now())
+			if err != nil {
+				return err
+			}
+			m.jobs = splitWaiting(m.jobs, held)
+		}
 		if wh, ok := o.store.(tenant.Webhooks); ok {
 			hooks, err := o.webhookLags(cctx, ev, wh)
 			if err != nil {
@@ -122,6 +129,30 @@ func (o *operationsWatch) Check(ctx context.Context) error {
 	o.last, o.measured = m, true
 	o.mu.Unlock()
 	return nil
+}
+
+// jobsWaiting is the state the metrics count a queued retrieve job under
+// while its node holds it: no state of the contract's, only the metrics'.
+const jobsWaiting tenant.JobState = "waiting"
+
+// splitWaiting returns jobs with held of the queued ones counted as
+// waiting: retrieves whose node's window or rate holds them, which may be
+// for a whole weekend. Counted as queued they would be a backlog no one
+// needs to look at, and an alert on the queue would fire every one. The
+// counts were read a moment apart, so held is at most those queued.
+func splitWaiting(jobs []tenant.JobStateCount, held int64) []tenant.JobStateCount {
+	var out []tenant.JobStateCount
+	for _, j := range jobs {
+		if j.State == tenant.JobQueued && held > 0 {
+			held = min(held, j.Jobs)
+			out = append(out, tenant.JobStateCount{State: jobsWaiting, Jobs: held})
+			if j.Jobs -= held; j.Jobs == 0 {
+				continue
+			}
+		}
+		out = append(out, j)
+	}
+	return out
 }
 
 // webhookLags returns, for each webhook that delivers, how long the oldest
@@ -235,7 +266,7 @@ func (r *operationsWatches) sorted() (names []string, watches []*operationsWatch
 func (r *operationsWatches) gauges(masterStore any) []obs.Gauge {
 	const (
 		receptionsHelp = "Receptions that have not ended, by tenant and step. A step whose count keeps rising is one the pipeline does not keep up with."
-		jobsHelp       = "Jobs that have not ended, by tenant and state."
+		jobsHelp       = "Jobs that have not ended, by tenant and state. waiting counts the retrieve jobs whose node's pull windows or rate hold them, which are not counted as queued."
 		failedHelp     = "Receptions that failed and have been neither retried nor discarded, by tenant. Zero when an operator has answered every one."
 		lagHelp        = "How long the oldest event a webhook has not delivered has waited, by tenant and webhook, 0 when it is caught up. Only webhooks that are active."
 		poolHelp       = "Connections of a Postgres pool, by kind (master or tenant), database (master, or the tenant's name) and state: acquired (lent to a call), idle, total open and max allowed."

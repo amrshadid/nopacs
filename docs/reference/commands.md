@@ -1506,9 +1506,13 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destinat
 | `--host` | string |  | dimse: the node's host name or address |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 | `--max-associations` | int |  | the most associations or requests a retrieve holds open to the node at once, one study each, from 1 to 16 (default 2) |
+| `--max-bytes-per-second` | string |  | dicomweb: the most bytes a second read from the node, over every retrieve together: a number of bytes or one with a unit, such as 10MiB, from 64KiB; 0 for no bound (default 0) |
+| `--max-studies-per-hour` | int |  | dimse: the most studies begun from the node in any hour, over every retrieve together, from 1 to 10000; 0 for no bound |
 | `--method` | string |  | dimse: how studies are pulled in: move (C-MOVE to the tenant's DIMSE receiver, the default) or get (C-GET, landed through a receiver of type job) |
 | `--model` | string |  | dimse: the information model queries are asked in: study-root (default) or patient-root |
 | `--port` | int |  | dimse: the node's TCP port |
+| `--pull-time-zone` | string |  | the time zone the windows are read in, an IANA name such as Europe/Paris (default the server's own) |
+| `--pull-window` | stringArray |  | when studies may be pulled from the node: DAYS START-END, such as "mon-fri 19:00-06:00", "sat,sun 00:00-24:00" or "daily 22:00-05:00"; an end before the start is the next day's; repeat for more (default at any time) |
 | `--receiver` | string |  | the tenant's receiver the node's files come in through: a DIMSE receiver for --method move, a receiver of type job for --method get and a dicomweb node |
 | `--response-timeout` | string |  | how long to wait for one answer of the node: a number and s, m, h, d or w, from 5s to 1h (default 5m) |
 | `--store-aet` | string |  | dimse: the AE title the node calls the receiver with when it sends a C-MOVE's files; default its --called-aet |
@@ -1616,10 +1620,15 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destinat
 | `--host` | string |  | dimse: the node's host name or address |
 | `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
 | `--max-associations` | int |  | the most associations or requests a retrieve holds open to the node at once, one study each, from 1 to 16 (default 2) |
+| `--max-bytes-per-second` | string |  | dicomweb: the most bytes a second read from the node, over every retrieve together: a number of bytes or one with a unit, such as 10MiB, from 64KiB; 0 for no bound (default 0) |
+| `--max-studies-per-hour` | int |  | dimse: the most studies begun from the node in any hour, over every retrieve together, from 1 to 10000; 0 for no bound |
 | `--method` | string |  | dimse: how studies are pulled in: move (C-MOVE to the tenant's DIMSE receiver, the default) or get (C-GET, landed through a receiver of type job) |
 | `--model` | string |  | dimse: the information model queries are asked in: study-root (default) or patient-root |
+| `--no-pull-windows` | bool |  | remove every pull window, so studies are pulled at any time |
 | `--no-tls` | bool |  | turn TLS off |
 | `--port` | int |  | dimse: the node's TCP port |
+| `--pull-time-zone` | string |  | the time zone the windows are read in, an IANA name such as Europe/Paris (default the server's own) |
+| `--pull-window` | stringArray |  | when studies may be pulled from the node: DAYS START-END, such as "mon-fri 19:00-06:00", "sat,sun 00:00-24:00" or "daily 22:00-05:00"; an end before the start is the next day's; repeat for more (default at any time) |
 | `--receiver` | string |  | the tenant's receiver the node's files come in through: a DIMSE receiver for --method move, a receiver of type job for --method get and a dicomweb node |
 | `--response-timeout` | string |  | how long to wait for one answer of the node: a number and s, m, h, d or w, from 5s to 1h (default 5m) |
 | `--store-aet` | string |  | dimse: the AE title the node calls the receiver with when it sends a C-MOVE's files; default its --called-aet |

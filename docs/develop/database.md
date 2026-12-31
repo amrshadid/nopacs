@@ -221,7 +221,7 @@ The tenant's tables are drawn in twenty-two areas. Every table is in exactly one
 | [Storage commitment](#storage-commitment) | 2 |
 | [Worklist and MPPS](#worklist-and-mpps) | 5 |
 | [Webhooks](#webhooks) | 3 |
-| [Nodes and retrieves](#nodes-and-retrieves) | 5 |
+| [Nodes and retrieves](#nodes-and-retrieves) | 6 |
 | [Imports and transfers](#imports-and-transfers) | 8 |
 | [Scrub and rebuild](#scrub-and-rebuild) | 5 |
 | [Replicas and repair](#replicas-and-repair) | 10 |
@@ -1059,11 +1059,17 @@ erDiagram
     nodes {
         text name PK
         text type "dimse or dicomweb"
-        text config "JSON of the type's fields"
+        text config "JSON of the type's fields, the pull windows and rates"
         blob credential "sealed, never read back"
         text receiver "names receivers.name"
         int max_associations
         int allow_identified
+    }
+    node_pulls {
+        text node PK "names nodes.name"
+        int begun PK
+        text job_id PK
+        int unit PK
     }
     retrieve_jobs {
         text job_id PK "names jobs.id"
@@ -1109,6 +1115,8 @@ erDiagram
     }
     jobs ||..o| retrieve_jobs : "job_id"
     nodes ||..o{ retrieve_jobs : "node"
+    nodes ||..o{ node_pulls : "node"
+    retrieve_studies ||..o{ node_pulls : "job_id, unit"
     retrieve_jobs ||..o{ retrieve_studies : "job_id"
     retrieve_studies ||..o{ retrieve_quarantine : "job_id, unit"
     retrieve_studies ||..o{ retrieve_missing : "job_id, unit"
@@ -1128,7 +1136,10 @@ masked key. `study_key` is a keyed digest of the original UID, under a key deriv
 installation key, so a second retrieve of a study a retrieve not ended asks for is refused
 without the original kept in the clear. A receiver a node names is not removed. A study whose
 node could not be reached is asked for again at later passes: `attempts` counts the asks and
-`retry_after` is when the next pass may ask, null once the study is done or has failed for good.
+`retry_after` is when the next pass may ask, null once the study is done or has failed for good. `node_pulls` holds the studies begun by
+C-MOVE or C-GET from each node in the last hour, which its studies an hour are counted from, so
+the rate holds across jobs and a restart. That a study waits for its node's window or rate is
+written nowhere: it is worked out at each look from the node as it is set then.
 
 ### Imports and transfers
 

@@ -330,6 +330,7 @@ func (s nodeService) serveRetrieve(ctx context.Context, req *v1.RetrieveRequest)
 	m := jobMessage(job, "")
 	m.Kind = &v1.Job_Retrieve{Retrieve: &v1.RetrieveJob{Node: n.Name, Receiver: n.Receiver, Method: methodMessage(n.Method()),
 		Studies: int64(len(studyUIDs)), VerifyInstances: req.GetVerifyInstances(), Reason: req.GetReason(), AsReceived: !rcv.Deidentifies()}}
+	retrieveHeld(ctx, rdb, job, m, c.now())
 	return &v1.RetrieveResponse{Job: m, Studies: int64(len(studyUIDs))}, nil
 }
 

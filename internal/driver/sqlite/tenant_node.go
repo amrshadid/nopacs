@@ -79,6 +79,16 @@ func (t *Tenant) StartRetrieveStudy(ctx context.Context, id string, unit int, no
 	return t.sending().StartRetrieveStudy(ctx, id, unit, now)
 }
 
+// RetrieveHold implements tenant.Retrieves.
+func (t *Tenant) RetrieveHold(ctx context.Context, id string, now time.Time) (tenant.RetrieveHold, error) {
+	return t.sending().RetrieveHold(ctx, id, now)
+}
+
+// RetrieveJobsHeld implements tenant.Retrieves.
+func (t *Tenant) RetrieveJobsHeld(ctx context.Context, now time.Time) (int64, error) {
+	return t.sending().RetrieveJobsHeld(ctx, now)
+}
+
 // DeferRetrieveStudy implements tenant.Retrieves.
 func (t *Tenant) DeferRetrieveStudy(ctx context.Context, id string, unit int, retryAfter, now time.Time) error {
 	return t.sending().DeferRetrieveStudy(ctx, id, unit, retryAfter, now)

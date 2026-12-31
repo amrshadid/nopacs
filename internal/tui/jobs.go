@@ -292,6 +292,11 @@ func (s jobScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 			s.following, s.loading = false, true
 			return s, getJob(c, s.id, s.tenant, j.GetId())
 		}
+		if msg.step && j.GetRetrieve().GetWaitsUntil() != nil {
+			// The step may have ended the wait, or left the other studies
+			// waiting; an event does not say which.
+			return s, tea.Batch(followJobs(c, s.id, s.tenant, s.cursor), getJob(c, s.id, s.tenant, j.GetId()))
+		}
 		return s, followJobs(c, s.id, s.tenant, s.cursor)
 	case streamEndedMsg:
 		s.following = false
