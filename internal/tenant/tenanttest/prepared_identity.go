@@ -196,6 +196,81 @@ func testPreparedPatientWaitsAgain(e *cenv) {
 	e.wantPatientIdentity("the one that is to come", kept.PatientID, "")
 }
 
+// testPreparedPatientWaitsPastExpiry guards a purge that leaves only studies
+// whose expiry has passed waiting under a prepared patient, one study's and one
+// of the patient itself: the purge ends as any other, whatever becomes of the
+// records, and the next sweep ends them all.
+func testPreparedPatientWaitsPastExpiry(e *cenv) {
+	e.setupTwo()
+	e.createReceiver("recv-a", "store", 11113)
+	purged := map[string]string{}
+	for n, target := range map[int]tenant.CorrectionTarget{5: {Patient: "pat-07", Study: "stu-1"}, 7: {Patient: "pat-08"}} {
+		first, late := newPreparedStudy(target.Patient, "stu-1", n, 200), newPreparedStudy(target.Patient, "stu-2", n+1, 201)
+		first.Expires, late.Expires = at(1900), at(1900)
+		s := e.prepare(first)
+		e.archiveIdentified(n, s)
+		purged[e.prepare(late).ID] = s.PatientID
+		c := e.prepareDelete(target, 2000+10*n)
+		e.commit(c.ID, 2002+10*n, nil)
+		e.purgeNow(c.ID, 2003+10*n)
+	}
+	var patients []string
+	for study, patient := range purged {
+		s := e.wantStudyState("past its expiry", study, tenant.PreparedWaiting)
+		if s.PatientLabel == "pat-07" && s.PatientID != patient {
+			e.Errorf("the study waits under %s, want the patient it was prepared under", s.PatientID)
+		}
+		if p, err := e.p.PreparedPatient(e.ctx, s.PatientID); err != nil || p.State != tenant.PreparedWaiting || p.Expires.After(at(3000)) {
+			e.Errorf("the patient of %s is %+v, %v, want it waiting until just after the purge", s.PatientLabel, p, err)
+		}
+		patients = append(patients, s.PatientID)
+	}
+	e.trustClock(3000)
+	if n, err := e.p.RemoveExpiredPrepared(e.ctx, at(3000), 10, e.endAudit); err != nil || n != 4 {
+		e.Errorf("the sweep removed %d (%v), want both studies and both patients", n, err)
+	}
+	for _, id := range patients {
+		if _, err := e.p.PreparedPatient(e.ctx, id); fault.KindOf(err) != fault.NotFound {
+			e.Errorf("the patient %s is still there: %v", id, err)
+		}
+	}
+}
+
+// testPreparedPatientsLeftByOneLabel guards a purge that leaves two prepared
+// patients whose waiting studies have one patient label, the first having been
+// relabeled in the catalog since: the purge ends, and one of them waits again,
+// since a label is held by one waiting record.
+func testPreparedPatientsLeftByOneLabel(e *cenv) {
+	e.setupTwo()
+	e.createReceiver("recv-a", "store", 11113)
+	first := e.prepare(newPreparedStudy("pat-07", "stu-1", 5, 200))
+	e.archiveIdentified(5, first)
+	e.prepare(newPreparedStudy("pat-07", "stu-2", 6, 201))
+	c, _, err := e.prepareRelabel(tenant.CorrectionTarget{Patient: "pat-07"}, "pat-08", 2000)
+	e.ok("PrepareCorrection of a relabel", err)
+	e.commit(c.ID, 2001, nil)
+	e.purgeNow(c.ID, 2002)
+	second := e.prepare(newPreparedStudy("pat-07", "stu-3", 7, 2010))
+	c = e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-08", Study: "stu-1"}, 2020)
+	e.commit(c.ID, 2022, nil)
+	e.purgeNow(c.ID, 2023)
+	e.archiveIdentified(7, second)
+	e.prepare(newPreparedStudy("pat-07", "stu-4", 8, 2030))
+	c = e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-07", Study: "stu-3"}, 2040)
+	e.commit(c.ID, 2042, nil)
+	e.purgeNow(c.ID, 2043)
+	waiting := 0
+	for _, id := range []string{first.PatientID, second.PatientID} {
+		p, err := e.p.PreparedPatient(e.ctx, id)
+		if e.ok("PreparedPatient", err); p.State == tenant.PreparedWaiting {
+			waiting++
+		}
+	}
+	if first.PatientID == second.PatientID || waiting != 1 {
+		e.Errorf("%d of the two patients wait again, want one", waiting)
+	}
+}
+
 // testPreparedIdentityThroughAMerge guards the identity of a prepared patient a
 // merge absorbed: whatever else is purged, it is kept while the merge can be
 // undone, since the undo brings the patient back; once the merge is purged the

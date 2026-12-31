@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -25,6 +26,14 @@ const (
 
 // givenUID is the Study Instance UID the tests give a prepared study.
 const givenUID = "1.2.826.0.1.3680043.8.498.4141414141"
+
+// How the one answer of a masked key starts for every refused create, change
+// and removal that depends on what the tenant holds.
+const (
+	maskedCreate  = "a record cannot be prepared with these labels: they are in use or held, or"
+	maskedChange  = "the prepared record cannot be changed so: the label is in use or held, the record no longer waits,"
+	maskedRemoval = "the prepared patient cannot be removed: it no longer waits, a study waits under it, or"
+)
 
 // preparedFixture is lab1 with a receiver, scanner1, that accepts given
 // labels, a writer, and two masked writers.
@@ -517,6 +526,21 @@ func TestMaskedKeyPreparesItsOwn(t *testing.T) {
 		t.Errorf("the tenant's log keeps the real reason of %d refusals, want 3", real)
 	}
 	st := made.GetStudy()
+	taken := f.study(t, f.masked, "pat-01", "stu-07").GetStudy()
+	relabel := func(id, label, etag string) outcome {
+		return call(f.as(f.masked).prepared.UpdatePreparedPatient, &v1.UpdatePreparedPatientRequest{Tenant: "lab1", Id: id, Label: label, Etag: etag, UpdateMask: mask("label")})
+	}
+	own := mustCall[*v1.ListPreparedPatientsResponse](t, "its own patient", call(f.as(f.masked).prepared.ListPreparedPatients,
+		&v1.ListPreparedPatientsRequest{Tenant: "lab1", PatientLabel: "pat-01"})).GetPatients()[0]
+	for what, o := range map[string]outcome{
+		"a study given a label taken": call(f.as(f.masked).prepared.UpdatePreparedStudy, &v1.UpdatePreparedStudyRequest{Tenant: "lab1", Id: st.GetId(),
+			StudyLabel: taken.GetStudyLabel(), Etag: st.GetEtag(), UpdateMask: mask("study_label")}),
+		"a patient given a label another has": relabel(own.GetId(), "pat-90", own.GetEtag()),
+	} {
+		if o.code() != connect.CodeFailedPrecondition || !strings.HasPrefix(o.message(), maskedChange) {
+			t.Errorf("%s: %v, want the one refusal of a change", what, o.err)
+		}
+	}
 	change := func(as caller, label string) outcome {
 		return call(f.as(as).prepared.UpdatePreparedStudy, &v1.UpdatePreparedStudyRequest{Tenant: "lab1", Id: st.GetId(), StudyLabel: label, Etag: st.GetEtag(), UpdateMask: mask("study_label")})
 	}
@@ -526,6 +550,127 @@ func TestMaskedKeyPreparesItsOwn(t *testing.T) {
 	mustCall[*v1.UpdatePreparedStudyResponse](t, "change its own", change(f.masked, "stu-02"))
 	mustCall[*v1.RemovePreparedStudyResponse](t, "remove its own", call(f.as(f.masked).prepared.RemovePreparedStudy,
 		&v1.RemovePreparedStudyRequest{Tenant: "lab1", Id: st.GetId(), Reason: "not booked"}))
+}
+
+// TestMaskedKeyUnderAnothersPatient guards what a masked key learns of, and
+// does to, a patient another prepared: no answer tells it the id of a study's
+// patient; a study of its own does not move that patient's expiry, by a create
+// or a change; and its own patient, under which another's study waits, is not
+// removed: each refused in one sentence, the audit entry of the removal with
+// its reason.
+func TestMaskedKeyUnderAnothersPatient(t *testing.T) {
+	t.Parallel()
+	f := newPreparedFixture(t)
+	ends := f.now().Add(72 * time.Hour).Truncate(time.Microsecond)
+	theirs := f.study(t, f.writer, "pat-90", "stu-01", until(ends)).GetStudy()
+	expiry := func() time.Time {
+		t.Helper()
+		return mustCall[*v1.GetPreparedPatientResponse](t, "read the patient", call(f.as(f.writer).prepared.GetPreparedPatient,
+			&v1.GetPreparedPatientRequest{Tenant: "lab1", Id: theirs.GetPatientId()})).GetPatient().GetExpireTime().AsTime()
+	}
+	if o := prepareStudy("pat-90", "stu-02", until(ends.Add(time.Hour)))(f.as(f.masked)); o.code() != connect.CodeAlreadyExists || !strings.HasPrefix(o.message(), maskedCreate) {
+		t.Errorf("a study that waits longer than another's patient: %v, want the one refusal", o.err)
+	}
+	st := f.study(t, f.masked, "pat-90", "stu-02", until(ends)).GetStudy()
+	update := func(at time.Time) outcome {
+		return call(f.as(f.masked).prepared.UpdatePreparedStudy, &v1.UpdatePreparedStudyRequest{Tenant: "lab1", Id: st.GetId(), Etag: st.GetEtag(),
+			ExpireTime: timestamppb.New(at), UpdateMask: mask("expire_time")})
+	}
+	if o := update(ends.Add(time.Hour)); o.code() != connect.CodeFailedPrecondition || !strings.HasPrefix(o.message(), maskedChange) {
+		t.Errorf("its expiry moved past the patient's: %v, want the one refusal", o.err)
+	}
+	if got := expiry(); !got.Equal(ends) {
+		t.Errorf("another's patient waits until %v, want %v as before", got, ends)
+	}
+	got := mustCall[*v1.GetPreparedStudyResponse](t, "read", call(f.as(f.masked).prepared.GetPreparedStudy, &v1.GetPreparedStudyRequest{Tenant: "lab1", Id: st.GetId()})).GetStudy()
+	listed := mustCall[*v1.ListPreparedStudiesResponse](t, "list", call(f.as(f.masked).prepared.ListPreparedStudies, &v1.ListPreparedStudiesRequest{Tenant: "lab1"})).GetStudies()
+	changedTo := mustCall[*v1.UpdatePreparedStudyResponse](t, "an earlier expiry", update(ends.Add(-time.Hour))).GetStudy()
+	for what, s := range map[string]*v1.PreparedStudy{"the create": st, "the read": got, "the list": listed[0], "the change": changedTo} {
+		if s.GetId() != st.GetId() || s.GetPatientId() != "" {
+			t.Errorf("%s answers a masked key %v, want its study without the patient's id", what, s)
+		}
+	}
+	mine := f.patient(t, f.masked, "pat-01").GetId()
+	f.study(t, f.writer, "pat-01", "stu-01")
+	f.run(t, []tcase{{name: "a study of another waits under its patient", as: f.masked, call: func(c clients) outcome {
+		return call(c.prepared.RemovePreparedPatient, &v1.RemovePreparedPatientRequest{Tenant: "lab1", Id: mine, Reason: "not booked"})
+	}, code: connect.CodeFailedPrecondition, msg: maskedRemoval,
+		audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, details: map[string]string{"reason": "not booked"}}}})
+}
+
+// TestMaskedKeyIsToldOneRefusal guards the answer to a masked key whose record
+// cannot be prepared for what others did: the label held by a delete that can
+// be undone, named by one that is purged, given to files on their way, or past
+// the bound of waiting records. Each is the same sentence and code, while
+// another key is told which, or the masked key could ask label by label what
+// was deleted and what is arriving.
+func TestMaskedKeyIsToldOneRefusal(t *testing.T) {
+	t.Parallel()
+	a := newCorrectionArchive(t)
+	a.deletePatient(t, a.other)
+	gone := a.deletePatient(t, a.patient)
+	mustCall[*v1.PurgeCorrectionResponse](t, "purge", purgeCall(gone.GetId())(a.as(a.lab1Admin)))
+	a.waitCorrection(t, gone.GetId(), purged)
+	f := newPreparedFixture(t)
+	p := f.pipelineOf("lab1")
+	r, _, err := p.OpenReception(ctx, "scanner1", "2.25.77", f.newID(), f.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []tenant.ReceptionStep{{From: r.State, Event: reception.Quiet},
+		{From: reception.Complete, Event: reception.Identify, PatientLabel: "pat-20", StudyLabel: "stu-01", Storage: "main"}} {
+		step.ID, step.At = r.ID, f.now()
+		if _, err := p.StepReception(ctx, step, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bounded := newPreparedFixture(t)
+	bounded.study(t, bounded.writer, "pat-01", "stu-01")
+	mustCall[*v1.SetSettingResponse](t, "bound", call(bounded.as(local).settings.SetSetting, &v1.SetSettingRequest{Setting: &v1.Setting{Name: "prepared.max-waiting",
+		Scope: installation(), Value: "1"}}))
+	archiveMasked, _ := a.maskedKey(a.onTenant("lab1", master.RoleWriter))
+	archiveWriter, _ := a.key(a.onTenant("lab1", master.RoleWriter))
+	for _, c := range []struct {
+		what           string
+		masked, writer clients
+		ask            func(clients) outcome
+		real           string
+	}{
+		{"a label a delete holds", a.as(archiveMasked), a.as(archiveWriter), preparePatient(a.other), "correction"},
+		{"a label a purged delete names", a.as(archiveMasked), a.as(archiveWriter), preparePatient(a.patient), "deleted"},
+		{"labels files are arriving under", f.as(f.masked), f.as(f.writer), prepareStudy("pat-20", "stu-01"), "being archived"},
+		{"at the bound of patients", bounded.as(bounded.masked), bounded.as(bounded.writer), preparePatient("pat-02"), "prepared.max-waiting"},
+		{"at the bound of studies", bounded.as(bounded.masked), bounded.as(bounded.writer), prepareStudy("pat-01", "stu-02"), "prepared.max-waiting"},
+	} {
+		if o := c.ask(c.writer); o.err == nil || !strings.Contains(o.message(), c.real) {
+			t.Errorf("%s: another key is answered %v, want why (%s)", c.what, o.err, c.real)
+		}
+		if o := c.ask(c.masked); o.code() != connect.CodeAlreadyExists || !strings.HasPrefix(o.message(), maskedCreate) {
+			t.Errorf("%s: a masked key is answered %v, want the one refusal", c.what, o.err)
+		}
+	}
+}
+
+// TestStudiesUnderOnePatientAreBounded guards the most studies the API lets
+// wait under one patient: one more is refused, saying so, and one under
+// another patient is not.
+func TestStudiesUnderOnePatientAreBounded(t *testing.T) {
+	t.Parallel()
+	f := newPreparedFixture(t)
+	p, now := f.pipelineOf("lab1"), f.now().UTC().Truncate(time.Microsecond)
+	for n := range tenant.MaxStudiesUnderPatient {
+		uid := fmt.Sprintf("2.25.%d", 1000+n)
+		if _, err := p.CreatePreparedStudy(ctx, tenant.NewPreparedStudy{ID: tenant.NewStudyID(), NewPatientID: tenant.NewPatientID(), PatientLabel: "pat-01",
+			UID: tenant.NewPreparedUID(fmt.Sprintf("%064x", 2*n), fmt.Sprintf("%064x", 2*n+1), uid, uid+".1"), Source: tenant.PreparedByAPI,
+			Expires: now.Add(time.Hour), Now: now}, master.AuditEntry{ID: f.newID(), Time: now, Method: "prepared.create",
+			Outcome: master.OutcomeDone}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if o := prepareStudy("pat-01", "stu-01")(f.as(f.writer)); o.code() != connect.CodeFailedPrecondition || !strings.Contains(o.message(), "1000 prepared studies wait under this patient") {
+		t.Errorf("one more under the patient: %v, want it refused", o.err)
+	}
+	f.study(t, f.writer, "pat-02", "stu-01")
 }
 
 // TestWaitingRecordInTheCatalog guards the catalog's answer for the id of a

@@ -56,7 +56,8 @@ class PreparedServiceStub:
 
     A masked key (Key.masked) prepares records whose UID the server makes, and
     reads, lists, changes and removes only those it made: another's id is
-    answered not found.
+    answered not found. A study it prepares under a patient another prepared
+    does not move that patient's expiry.
 
     Every method acts inside one tenant, named by the request's tenant field,
     so a request into a tenant that is not ready is answered UNAVAILABLE. No
@@ -152,7 +153,8 @@ class PreparedServiceServicer:
 
     A masked key (Key.masked) prepares records whose UID the server makes, and
     reads, lists, changes and removes only those it made: another's id is
-    answered not found.
+    answered not found. A study it prepares under a patient another prepared
+    does not move that patient's expiry.
 
     Every method acts inside one tenant, named by the request's tenant field,
     so a request into a tenant that is not ready is answered UNAVAILABLE. No
@@ -210,7 +212,9 @@ class PreparedServiceServicer:
         or a waiting study of the labels, or of the UID; a patient whose label
         differs from patient_label only in the case of its letters), precondition
         (no enabled receiver of the tenant accepts given labels; files of the UID,
-        or of another study under the labels, are arriving now).
+        or of another study under the labels, are arriving now; 1000 studies wait
+        under the patient; for a masked key, an expire_time later than that of a
+        patient it did not prepare).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -294,9 +298,9 @@ class PreparedServiceServicer:
         expires later than the new expire_time; the new label, as CreatePreparedPatient's;
         for a masked key, a study waiting under it that the key did not make),
         aborted (STALE_ETAG: etag is not the patient's), unavailable (the tenant's
-        database does not answer, or the tenant is not ready). A masked key that
-        changes a label is answered precondition, with one message, for every
-        refusal that depends on what the tenant holds.
+        database does not answer, or the tenant is not ready). A masked key is
+        answered precondition, with one message, for every refusal that depends on
+        what the tenant holds.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -311,7 +315,8 @@ class PreparedServiceServicer:
         Role: writer on the tenant.
         Audit: one entry in the tenant's log, with the study's id as its object
         and update_mask in details; never a label.
-        Errors: as UpdatePreparedPatient's, of a study.
+        Errors: as UpdatePreparedPatient's, of a study; and precondition, for a
+        masked key, an expire_time later than that of a patient it did not prepare.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -329,8 +334,9 @@ class PreparedServiceServicer:
         does not exist, for a caller who may not list every tenant), invalid (an
         id that is not a patient's, a reason that breaks its rule), not found (as
         GetPreparedPatient's), precondition (the patient is not waiting, a study waits
-        under it, or its files are arriving now), unavailable (the tenant's
-        database does not answer, or the tenant is not ready).
+        under it, or its files are arriving now; one message for them all to a
+        masked key), unavailable (the tenant's database does not answer, or the
+        tenant is not ready).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -441,7 +447,8 @@ class PreparedService:
 
     A masked key (Key.masked) prepares records whose UID the server makes, and
     reads, lists, changes and removes only those it made: another's id is
-    answered not found.
+    answered not found. A study it prepares under a patient another prepared
+    does not move that patient's expiry.
 
     Every method acts inside one tenant, named by the request's tenant field,
     so a request into a tenant that is not ready is answered UNAVAILABLE. No

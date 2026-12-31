@@ -81,7 +81,7 @@ func (k Sending) UpdatePreparedStudy(ctx context.Context, c tenant.PreparedChang
 				out.Label, label.Fold(out.Label), k.D.Time(out.Expires), k.D.Time(out.Updated), c.ID); err != nil {
 				return err
 			}
-			if err := k.extendPreparedPatient(ctx, tx, out.PatientID, out.Expires, c.Now); err != nil {
+			if err := k.extendPreparedPatient(ctx, tx, out.PatientID, c.OwnKey, out.Expires, c.Now); err != nil {
 				return err
 			}
 			e, err := tenant.NewPreparedStudyEvent(tenant.EventPreparedChanged, out, "", c.Now)
@@ -122,11 +122,15 @@ func (k Sending) studyLabelFacts(ctx context.Context, tx SendingTx, s tenant.Pre
 }
 
 // extendPreparedPatient moves the waiting patient's expiry to expires when that
-// is later: it waits at least as long as the last study under it.
-func (k Sending) extendPreparedPatient(ctx context.Context, tx SendingTx, id string, expires, now time.Time) error {
+// is later: it waits at least as long as the last study under it. A key that
+// changes only what it made (own) does not move another's.
+func (k Sending) extendPreparedPatient(ctx context.Context, tx SendingTx, id, own string, expires, now time.Time) error {
 	got, err := preparedPatients(ctx, tx, `id = ?`+k.D.Lock, id)
 	if err != nil || len(got) == 0 || got[0].State != tenant.PreparedWaiting || !got[0].Expires.Before(expires) {
 		return err
+	}
+	if own != "" && got[0].KeyID != own {
+		return tenant.PreparedOthersPatient()
 	}
 	_, err = tx.Exec(ctx, `UPDATE prepared_patients SET expires = ?, updated = ? WHERE id = ?`, k.D.Time(expires.UTC()),
 		k.D.Time(tenant.NextUpdated(got[0].Updated, now)), id)
@@ -252,7 +256,11 @@ func (k Sending) patientLabelFacts(ctx context.Context, tx SendingTx, id, made s
 // gives a reception the ids of prepared records, a step whose labels are no
 // longer theirs, and keeps the records as they are until it commits. A record
 // not waiting, or one the catalog has, is not asked: its files go by the
-// catalog's labels.
+// catalog's labels. A study's record removed since it was read has given its
+// labels back, so the step is refused too, unless the study is archived or
+// another reception not ended has its id: files named then keep their name.
+// The patient's record is not asked for: a patient deleted leaves its waiting
+// studies an id no record has.
 func (k Sending) KeepPreparedLabels(ctx context.Context, tx SendingTx, ids tenant.PreparedIDs, patient, study string) error {
 	for _, r := range []struct{ query, id, given string }{
 		{`SELECT label FROM prepared_studies WHERE id = ? AND state = 'waiting' AND folded <> ''
@@ -272,5 +280,15 @@ func (k Sending) KeepPreparedLabels(ctx context.Context, tx SendingTx, ids tenan
 			return tenant.PreparedMoved()
 		}
 	}
-	return nil
+	if ids.Study == "" {
+		return nil
+	}
+	// The receptions before the catalog, as a create reads them: the last
+	// commit of one makes the row before it ends.
+	for _, q := range []string{`SELECT 1 FROM prepared_studies WHERE id = ?`, arrivingStudySQL, `SELECT 1 FROM studies WHERE ref = ?`} {
+		if known, err := exists(ctx, tx, q, ids.Study); err != nil || known {
+			return err
+		}
+	}
+	return tenant.PreparedMoved()
 }

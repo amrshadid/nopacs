@@ -32,7 +32,9 @@ const purgedPatientsSQL = `state = 'filled'
 // receiver that de-identifies nobody could say whose they are, so all would be
 // held. Its identity goes with the files it was read from, so the next files
 // say who the patient is. It takes the label its studies have now, and waits
-// as long as the last of them. When the patient itself was what the correction
+// as long as the last of them; when the expiry of them all has passed, until
+// just after now, so that the next sweep ends them together: a purge of a
+// patient's data never fails for the sake of a prepared record. When the patient itself was what the correction
 // deleted, its id names it for good and is not given to the one that comes: the
 // studies then wait under a new record.
 func (k Sending) waitAgain(ctx context.Context, tx SendingTx, ending tenant.Correction, now time.Time) error {
@@ -57,9 +59,21 @@ func (k Sending) waitAgain(ctx context.Context, tx SendingTx, ending tenant.Corr
 		if len(waiting) == 0 {
 			continue
 		}
+		// Two may be left by one label, the first of them relabeled since: one
+		// waiting record holds it.
+		held, err := exists(ctx, tx, `SELECT 1 FROM prepared_patients WHERE folded = ? AND state = 'waiting' AND id <> ?`, label.Fold(waiting[0].PatientLabel), p.ID)
+		if err != nil {
+			return err
+		}
+		if held {
+			continue
+		}
 		p.State, p.Label, p.Updated = tenant.PreparedWaiting, waiting[0].PatientLabel, tenant.NextUpdated(p.Updated, now)
 		if p.Expires.Before(waiting[0].Expires) {
 			p.Expires = waiting[0].Expires
+		}
+		if !p.Expires.After(now) {
+			p.Expires = now.Truncate(time.Microsecond).Add(time.Microsecond)
 		}
 		if ending.Kind == corr.KindDelete && ending.Target.Study == "" {
 			old := p.ID

@@ -2210,7 +2210,8 @@ indexes over the waiting records hold a label and a digest once, whatever writes
 
 A reception looks for its prepared study when it is given its labels, and keeps the ids it found
 (`receptions.prepared_patient_id` and `prepared_study_id`), so its commit gives the same ones after
-a crash, or once the record is gone. A receiver takes given labels only when its
+a crash, or once the record is gone. A study's record removed before the reception has them sends
+the step back to look again. A receiver takes given labels only when its
 `accept_given_labels` is on, one of the settings in `receivers.config`. Without it the files are
 held. A change that makes a receiver de-identify turns the setting off, unless it names it.
 
@@ -2229,7 +2230,11 @@ which holds it as `residual_value`.
 When a purge leaves a prepared patient with no archived study while others still wait under it, its
 record goes back to `waiting`, with no identity, and the feed says it changed: the files that come
 next say who the patient is. When the patient itself was deleted its id is not used again, and the
-studies wait under a new record.
+studies wait under a new record. When every one of them has passed its expiry, the record expires
+just after the purge, and the next sweep removes them together.
+
+At most 1000 studies wait under one patient, since a new label for the patient changes them all in
+one transaction.
 
 A record waits until `expires`. From then on it is matched to no file, and within minutes it is
 removed with an audit entry, unless its files are being archived by a reception that has not ended.

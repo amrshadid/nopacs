@@ -443,7 +443,7 @@ check-audit-dicom:
 PYDICOM_CORPUS ?=
 CHECK_READING_ENV = $(if $(PYDICOM_CORPUS),NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)")
 
-.PHONY: check-metadata check-catalog check-frames check-dicomweb check-stow check-deid check-j2k check-send check-leaks
+.PHONY: check-metadata check-catalog check-frames check-dicomweb check-stow check-prepared check-deid check-j2k check-send check-leaks
 
 check-metadata:
 	@test -n "$(PYTHON)" || { echo "check-metadata: PYTHON is empty; name an interpreter that has pydicom" >&2; exit 1; }
@@ -811,6 +811,12 @@ check-stow:
 	@test -n "$(PYTHON)" || { echo "check-stow: PYTHON is empty; name an interpreter that has dicomweb-client and pydicom" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-stow: no interpreter $(PYTHON)" >&2; exit 1; }
 	NOPACS_CHECK_STOW_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -run '^TestSTOWWithDicomwebClient$$' ./internal/servecmd
+
+# A study prepared before its files: pydicom writes a file under the UID the
+# server made and reads the archived one.
+check-prepared:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-prepared: PYTHON names no interpreter; name one that has pydicom" >&2; exit 1; }
+	NOPACS_CHECK_PREPARED_PYTHON="$$(command -v "$(PYTHON)")" $(GO) test -count=1 -v -run '^TestAMintedUIDIsArchivedForPydicom$$' ./internal/receive
 
 # The senders against dcmtk's storescp (+B) and a pynetdicom peer: each data
 # set they write is the archived one, byte for byte (DCMTK=<dir>, PYTHON=...).
@@ -1819,7 +1825,7 @@ outside: $(CHECK_TOOLS)
 # DICOM packages. check-audit-dicom is not among them: it needs Java. All
 # run, though one fails; the names that failed end it.
 SERVICE_CHECKS := check-backup-cipher check-record-mac check-webhook-signature check-edit check-auditchain \
-	check-metadata check-catalog check-frames check-dicomweb check-stow check-search \
+	check-metadata check-catalog check-frames check-dicomweb check-stow check-prepared check-search \
 	check-search-dicomweb check-transcode check-media check-qr check-mcp check-fhir check-worklist check-links \
 	check-download-package check-study-link check-disc-upload check-commitment check-rejections check-deid \
 	check-j2k check-send check-key-request

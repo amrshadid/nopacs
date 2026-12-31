@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -47,7 +48,7 @@ func TestPreparedCrashChild(t *testing.T) {
 // TestACrashKeepsAPreparedStudysIDs guards the ids over a kill with signal 9
 // between the identify step and the commit, and after the commit's objects
 // are written: the next start archives the study under the labels and the ids
-// it was prepared with, though its record was removed in between, once it was
+// it was prepared with, which nobody can remove in between once it was
 // identified; killed before the identify step, it is matched again.
 func TestACrashKeepsAPreparedStudysIDs(t *testing.T) {
 	if testing.Short() {
@@ -55,7 +56,7 @@ func TestACrashKeepsAPreparedStudysIDs(t *testing.T) {
 	}
 	for _, c := range []struct {
 		point  string
-		remove bool
+		remove bool // whether its removal is tried, and refused
 	}{{"identify.before-step", false}, {"identify.after-step", true}, {"archive.before-commit", true}, {"archive.after-commit", false}} {
 		t.Run(c.point, func(t *testing.T) {
 			dataDir := t.TempDir()
@@ -78,8 +79,8 @@ func TestACrashKeepsAPreparedStudysIDs(t *testing.T) {
 			}
 			s := made[0]
 			if c.remove {
-				if _, err := e.store.RemovePreparedStudy(e.ctx, s.ID, e.audit(), nil); err != nil {
-					t.Fatal(err)
+				if _, err := e.store.RemovePreparedStudy(e.ctx, s.ID, e.audit(), nil); fault.KindOf(err) != fault.Precondition {
+					t.Fatalf("the record of a study whose files were identified was removed: %v", err)
 				}
 			}
 			e.restart()

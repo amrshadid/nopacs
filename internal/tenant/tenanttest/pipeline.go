@@ -134,6 +134,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"PreparedMatched", testPreparedMatched},
 		{"PreparedRemoved", testPreparedRemoved},
 		{"PreparedBound", testPreparedBound},
+		{"PreparedUnderAnothers", testPreparedUnderAnothers},
 		{"PreparedBind", testPreparedBind},
 		{"PreparedRepeats", testPreparedRepeats},
 		{"PreparedFilled", testPreparedFilled},
