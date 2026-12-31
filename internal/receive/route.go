@@ -36,11 +36,13 @@ func RouteInput(r io.ReaderAt, size, headerLimit int64, caller tenant.Caller, no
 	if err != nil {
 		return query.Input{}, err
 	}
-	ds, _, little, err := h.Dataset(r)
+	ds, _, _, err := h.Dataset(r)
 	if err != nil {
 		return query.Input{}, err
 	}
-	return query.Input{Dataset: ds, BigEndian: !little, Catalog: tenant.RouteCatalog(caller), Now: now}, nil
+	// The library holds every number little endian, whatever the file's byte
+	// order is, so the input is never BigEndian.
+	return query.Input{Dataset: ds, Catalog: tenant.RouteCatalog(caller), Now: now}, nil
 }
 
 // routeInputOf returns what a routing condition reads of a received file

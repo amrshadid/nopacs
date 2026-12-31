@@ -20,6 +20,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/query"
 	"github.com/amrshadid/nopacs/internal/receive/incoming"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -624,6 +625,26 @@ func TestARuleReadsNumbersAsTheFileWritesThem(t *testing.T) {
 		}
 		if len(c.after) > 0 {
 			e.waitFor("the count", 3*time.Second, func() bool { return e.discardHits("dimse")["rows"].Unjudged == 1 })
+		}
+	}
+}
+
+// TestRouteInputReadsBigEndianNumbers guards what archive and forward rules,
+// and the explanation of a route, read of a big endian file: 512 rows are 512,
+// and not 2, which the bytes are the other way round.
+func TestRouteInputReadsBigEndianNumbers(t *testing.T) {
+	file := bigEndianFile("1.2.826.0.1.3680043.10.999.71")
+	in, err := RouteInput(bytes.NewReader(file), int64(len(file)), 1<<20, tenant.Caller{}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for when, want := range map[string]query.Truth{"Rows = 512": query.True, "Rows = 2": query.False} {
+		c, err := query.Parse(when)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := query.Eval(c, in); err != nil || got.Truth != want {
+			t.Errorf("%s: %v (%v), want %v", when, got, err, want)
 		}
 	}
 }

@@ -129,6 +129,9 @@ All notable changes to nopacs are written here. The form is
 
 - A profile trial names the fault as the cause of a file held for a UID or a
   label, as its contract says, instead of `rule`.
+- A routing rule that compares a number of a file in Explicit VR Big Endian reads
+  it as the file means it. `Rows = 512` was compared with 2, so the rule did not
+  hold for such a file, or held for a wrong one.
 
 ## [1.1.1] - 2026-12-30
 
