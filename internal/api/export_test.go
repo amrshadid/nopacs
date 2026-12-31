@@ -77,6 +77,9 @@ func SetBackupDatabases(h Handlers, wrap func(tenantName string, db snapshot.Dat
 	h.c.seams.backupDatabase = wrap
 }
 
+// SetBackupStarter makes h begin the backups asked for with b.
+func SetBackupStarter(h Handlers, b BackupStarter) { h.c.backupRuns = b }
+
 // SetBackupLimit makes every backup by h bounded by limit in place of
 // backup.max-duration, whose least value is a minute.
 func SetBackupLimit(h Handlers, limit time.Duration) { h.c.seams.backupLimit = limit }

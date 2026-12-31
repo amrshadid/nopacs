@@ -107,7 +107,8 @@ class WebhookServiceStub:
     webhooks instead, kept in the master database, which deliver the
     installation's own feed (MonitorService.Watch with installation_feed):
     keys, grants and tenants changed, the installation's settings and
-    webhooks changed, and a copy of every tenant's changes of configuration.
+    webhooks changed, the backups that ended, and a copy of every tenant's
+    changes of configuration.
     They are the installation's admin's alone, to make, change and read,
     since they deliver every change of keys and grants; delivery, signing, retries and states are a
     tenant's webhook's, and a body's data.tenant is the tenant a copied change
@@ -260,7 +261,8 @@ class WebhookServiceServicer:
     webhooks instead, kept in the master database, which deliver the
     installation's own feed (MonitorService.Watch with installation_feed):
     keys, grants and tenants changed, the installation's settings and
-    webhooks changed, and a copy of every tenant's changes of configuration.
+    webhooks changed, the backups that ended, and a copy of every tenant's
+    changes of configuration.
     They are the installation's admin's alone, to make, change and read,
     since they deliver every change of keys and grants; delivery, signing, retries and states are a
     tenant's webhook's, and a body's data.tenant is the tenant a copied change
@@ -706,7 +708,8 @@ class WebhookService:
     webhooks instead, kept in the master database, which deliver the
     installation's own feed (MonitorService.Watch with installation_feed):
     keys, grants and tenants changed, the installation's settings and
-    webhooks changed, and a copy of every tenant's changes of configuration.
+    webhooks changed, the backups that ended, and a copy of every tenant's
+    changes of configuration.
     They are the installation's admin's alone, to make, change and read,
     since they deliver every change of keys and grants; delivery, signing, retries and states are a
     tenant's webhook's, and a body's data.tenant is the tenant a copied change

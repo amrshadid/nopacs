@@ -72,6 +72,7 @@ var notConfiguration = map[string]string{
 	"/nopacs.v1.StudyLinkService/RevokeStudyLink":         "the end of a study link (study_link_revoked)",
 	"/nopacs.v1.DatasetService/CreateDataset":             "a list of the tenant's instances, changing nothing of them",
 	"/nopacs.v1.DatasetService/DeleteDataset":             "the end of such a list, changing nothing of its instances",
+	"/nopacs.v1.BackupService/RunBackup":                  "a backup begun, told by its end (backup_ended); not configuration",
 	"/nopacs.v1.DeidService/Code":                         "a lookup of codes, changing nothing",
 	"/nopacs.v1.DeidService/ImportLookupCodes":            "data of a lookup table",
 	"/nopacs.v1.DeidService/RefreshCoverage":              "a job (job_step)",

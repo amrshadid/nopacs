@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/randid"
@@ -38,6 +39,57 @@ func suspendKeys(ctx context.Context, m master.Store, method, user string, now t
 		Reason: "every key a restore brings back is suspended, since a key revoked after its recovery point would work again; the local operator reinstates each key to be used again"})
 }
 
+// scheduleWasOff is the backup.interval of an installation that schedules no
+// backup.
+const scheduleWasOff = "0"
+
+// stopSchedule turns the installation's scheduled backups off in the
+// restored master, with an audit entry of method by user, and returns the
+// backup.interval it held: scheduleWasOff when it was off already though a
+// directory is named, as after an earlier restore, and "" when neither is
+// set. A copy restored
+// beside the installation it was made from has its id, its settings and its
+// record of the backups: in the one directory it would remove the other's
+// backups as its own old ones, and the one being written as a crash's. A
+// person schedules them again once the copy is the only one, or writes
+// elsewhere.
+//
+// The backup on record as running at the recovery point, most often the very
+// one restored, is recorded interrupted for the same reason: the server's
+// first look would otherwise settle it from what is in that directory. Its
+// file, if there is one, is left there.
+func stopSchedule(ctx context.Context, m master.Store, method, user string, now time.Time) (string, error) {
+	entry := func(object, reason string) master.AuditEntry {
+		return master.AuditEntry{ID: randid.ID(), Time: now, LocalUser: user, Method: method, Object: object, Outcome: master.OutcomeDone, Reason: reason}
+	}
+	running, _, err := m.ListBackupRuns(ctx, master.BackupRunFilter{State: master.BackupRunning}, master.Page{Limit: 1})
+	if err != nil {
+		return "", err
+	}
+	for _, r := range running {
+		reason := "the backup was being made at the recovery point the installation was restored to; what became of it is not on record here"
+		if err := m.EndBackupRun(ctx, r.ID, master.BackupRunEnd{State: master.BackupInterrupted, Time: now, Reason: reason}, entry(r.ID, reason)); err != nil {
+			return "", prefixed(err, "backup: the scheduled backup the master holds as running cannot be ended: ")
+		}
+	}
+	was, err := settingOrEmpty(ctx, m, settings.BackupInterval)
+	if err != nil {
+		return "", err
+	}
+	if was == "" || was == scheduleWasOff {
+		dir, err := settingOrEmpty(ctx, m, settings.BackupDirectory)
+		if err != nil || dir == "" {
+			return "", err
+		}
+		return scheduleWasOff, nil
+	}
+	if err := m.SetSetting(ctx, settings.BackupInterval, scheduleWasOff, entry(settings.BackupInterval,
+		"a restore turns scheduled backups off: beside the installation it was made from, a copy would remove that one's backups"), master.LocalOperator()); err != nil {
+		return "", prefixed(err, "backup: the scheduled backups cannot be turned off: ")
+	}
+	return was, nil
+}
+
 // appendRestoreAudit writes the restore's own entry, with what it lost, the
 // tenants it left fenced, the storages it read at copies given and what the
 // check of the objects found, in the master's log. An entry holds at most
@@ -53,6 +105,9 @@ func appendRestoreAudit(ctx context.Context, m master.Store, rep Report, now tim
 		e.LocalUser, e.Method = reconcileUser, reconcileMethod
 		e.Reason = "the installation's databases, restored by the site's own point-in-time recovery, reconciled with its storages"
 		pairs = []string{"keys_suspended", strconv.FormatInt(rep.KeysSuspended, 10)}
+	}
+	if rep.ScheduleOff != "" && rep.ScheduleOff != scheduleWasOff {
+		pairs = append(pairs, "backup_interval_was", rep.ScheduleOff)
 	}
 	var fenced, lost, links, objects, skipped []string
 	for _, t := range rep.Tenants {

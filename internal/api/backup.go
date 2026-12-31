@@ -5,7 +5,6 @@ package api
 import (
 	"context"
 	"encoding/hex"
-	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -14,25 +13,15 @@ import (
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/backup"
-	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 )
 
-// The details of a backup's audit entries.
-const (
-	// detailTenants is how many tenants the backup holds.
-	detailTenants = "tenants"
-	// detailTenantNames is their names, joined by commas, cut to what an
-	// entry's detail holds (master.MaxAuditDetailValueLength) and then
-	// ending in "...": every name is in the summary the client keeps.
-	detailTenantNames = "tenant_names"
-)
-
 // CreateBackup streams an encrypted backup of the installation while the
 // server runs (backup.proto). It is made by backup.Create, the one writer
-// the command made with the server stopped uses too, from the same
+// the command made with the server stopped uses too, and the backups the
+// server makes by itself (backup.Maker), from the same
 // snapshot reads (snapshot.Database.Snapshot): the master's database, then
 // each tenant's, each in its own read transaction, so a section stands for
 // its own moment and the server keeps writing meanwhile (backup.Create says
@@ -82,42 +71,17 @@ func (s backupService) CreateBackup(ctx context.Context, _ *v1.CreateBackupReque
 	if !ok {
 		return c.fail(d, fault.New(fault.Internal, "api: the master database cannot be backed up"))
 	}
-	if err := c.exports.takeBackup(); err != nil {
+	run, err := c.backupMaker(sm).Begin(ctx)
+	if err != nil {
 		return c.fail(d, err)
 	}
-	defer c.exports.endBackup()
-	limit := c.seams.backupLimit
-	if limit == 0 {
-		if limit, err = c.values().BackupMaxDuration(ctx); err != nil {
-			return c.fail(d, err)
-		}
-	}
-	ctx, endLimit := context.WithTimeoutCause(ctx, limit, errPastMaxDuration{limit})
-	defer endLimit()
-	if c.sealPause != nil {
-		resume, err := c.sealPause(ctx)
-		if err != nil {
-			return c.failBackupEarly(ctx, d, err)
-		}
-		defer resume()
-	}
-	tenants, err := c.backupTenants(ctx)
-	if err != nil {
-		return c.failBackupEarly(ctx, d, err)
-	}
-	mdb := sm
-	if wrap := c.seams.backupDatabase; wrap != nil {
-		mdb = wrap("", mdb)
-		for i := range tenants {
-			tenants[i].DB = wrap(tenants[i].Tenant, tenants[i].DB)
-		}
-	}
-	held := tenantDetails(tenants)
+	defer run.End()
+	ctx = run.Context()
+	held := backup.TenantDetails(run.Tenants())
 	opened := d.Entry(master.OutcomeDone, "", access.Facts{Details: withDetails(held, map[string]string{detailStream: "opened"})})
 	if err := c.master.AppendAudit(ctx, opened); err != nil {
-		var past errPastMaxDuration
-		if errors.As(context.Cause(ctx), &past) {
-			return c.failBackupEarly(ctx, d, err)
+		if past := run.PastLimit(); past != nil {
+			return c.fail(d, past)
 		}
 		c.log.Error("api: the entry that opens a backup could not be written; the backup was refused",
 			"request_id", opened.RequestID, "method", opened.Method, "error", err.Error())
@@ -129,7 +93,7 @@ func (s backupService) CreateBackup(ctx context.Context, _ *v1.CreateBackupReque
 	w := &chunkWriter{send: func(b []byte) error {
 		return stream.Send(&v1.CreateBackupResponse{Kind: &v1.CreateBackupResponse_Data{Data: b}})
 	}}
-	sum, err := backup.Create(ctx, backup.CreateConfig{Installation: c.installation, Keys: c.keys, Master: mdb, Tenants: tenants, Out: w, Now: c.now})
+	sum, err := run.Write(ctx, w)
 	if err == nil {
 		err = w.flush()
 	}
@@ -145,16 +109,15 @@ func (s backupService) CreateBackup(ctx context.Context, _ *v1.CreateBackupReque
 		// Confirm recorded the refusal.
 		return c.toAPI(d, refusal)
 	}
-	var past errPastMaxDuration
+	past := run.PastLimit()
 	switch {
 	case err == nil:
 		c.record(d, nil, master.OutcomeDone, "", end("complete", map[string]string{
 			detailSizeBytes: strconv.FormatInt(sum.Size, 10), detailSHA256: hex.EncodeToString(sum.SHA256)}))
 		return nil
-	case errors.As(context.Cause(ctx), &past):
-		bound := fault.New(fault.Exhausted, past.Error())
-		c.record(d, nil, master.OutcomeFailed, fault.Message(bound), end("max_duration", nil))
-		return c.toAPI(d, bound)
+	case past != nil:
+		c.record(d, nil, master.OutcomeFailed, fault.Message(past), end("max_duration", nil))
+		return c.toAPI(d, past)
 	case ctx.Err() != nil:
 		c.record(d, nil, master.OutcomeFailed, "the stream ended before its summary: the client went away or the server stopped; it is no backup",
 			end("canceled", nil))
@@ -163,76 +126,28 @@ func (s backupService) CreateBackup(ctx context.Context, _ *v1.CreateBackupReque
 	return c.failWith(d, nil, end(strings.ReplaceAll(fault.KindOf(err).String(), " ", "_"), nil), err)
 }
 
-// failBackupEarly ends a backup that failed before its stream opened. The
-// bound of backup.max-duration runs from the start, so a master or tenant
-// list read slowly can pass it before anything is streamed: the answer
-// then names the setting, as it does when the bound ends the stream, and
-// not the read the bound cut short.
-func (c *core) failBackupEarly(ctx context.Context, d access.Decision, err error) error {
-	var past errPastMaxDuration
-	if errors.As(context.Cause(ctx), &past) {
-		bound := fault.New(fault.Exhausted, past.Error())
-		return c.fail(d, bound)
+// backupMaker returns what makes a backup of the installation as it runs,
+// from sm, its master database: package backup's one way, which the backups
+// the server makes by itself take too.
+func (c *core) backupMaker(sm snapshot.Database) backup.Maker {
+	limit := c.values().BackupMaxDuration
+	if set := c.seams.backupLimit; set != 0 {
+		limit = func(context.Context) (time.Duration, error) { return set, nil }
 	}
-	return c.fail(d, err)
-}
-
-// errPastMaxDuration is the cause of a backup's context ended by
-// backup.max-duration.
-type errPastMaxDuration struct{ limit time.Duration }
-
-// Error says what ended the backup and what to do.
-func (e errPastMaxDuration) Error() string {
-	return "the backup ran past " + settings.BackupMaxDuration + " (" + e.limit.String() + ") and was stopped; it is no backup: " +
-		"take it again from a client nearer the server, or raise the setting"
-}
-
-// backupTenants returns the database of every tenant the master lists, in
-// order of name, as the registry serves it now: a tenant that is ready,
-// moved or fenced (whose database is read as it stands). Any other tenant,
-// and one whose database cannot be read as a snapshot, fails the backup,
-// naming it: a backup is of the whole installation or nothing, rather than
-// one leaving out a tenant a person would believe was kept.
-func (c *core) backupTenants(ctx context.Context) ([]backup.Database, error) {
-	var out []backup.Database
-	page := master.Page{Limit: master.MaxPageLimit}
-	for {
-		rows, next, err := c.master.ListTenants(ctx, page)
-		if err != nil {
-			return nil, err
-		}
-		for _, row := range rows {
-			st, err := c.reg.Reader(row.Name)
-			if err != nil {
-				return nil, fault.Wrap(fault.Unavailable, err, "the tenant "+row.Name+" cannot be backed up, and a backup is of the whole installation or nothing: "+
-					fault.Message(err))
+	tenants := func(ctx context.Context) ([]backup.Database, error) {
+		return backup.RunningTenants(ctx, c.master, c.reg.Reader)
+	}
+	if wrap := c.seams.backupDatabase; wrap != nil {
+		sm = wrap("", sm)
+		list := tenants
+		tenants = func(ctx context.Context) ([]backup.Database, error) {
+			dbs, err := list(ctx)
+			for i := range dbs {
+				dbs[i].DB = wrap(dbs[i].Tenant, dbs[i].DB)
 			}
-			sdb, ok := st.(snapshot.Database)
-			if !ok {
-				return nil, fault.New(fault.Internal, "api: the tenant "+row.Name+"'s database cannot be backed up")
-			}
-			out = append(out, backup.Database{Tenant: row.Name, TenantID: row.ID, Driver: row.Driver, DB: sdb})
+			return dbs, err
 		}
-		if next == "" {
-			return out, nil
-		}
-		page.Cursor = next
 	}
-}
-
-// tenantDetails returns the details that name the tenants a backup holds.
-func tenantDetails(tenants []backup.Database) map[string]string {
-	names := make([]string, 0, len(tenants))
-	for _, t := range tenants {
-		names = append(names, t.Tenant)
-	}
-	joined := strings.Join(names, ",")
-	if len(joined) > master.MaxAuditDetailValueLength {
-		joined = joined[:master.MaxAuditDetailValueLength-3]
-		if i := strings.LastIndexByte(joined, ','); i > 0 {
-			joined = joined[:i+1]
-		}
-		joined += "..."
-	}
-	return map[string]string{detailTenants: strconv.Itoa(len(tenants)), detailTenantNames: joined}
+	return backup.Maker{Installation: c.installation, Keys: c.keys, Master: sm, Tenants: tenants, MaxDuration: limit,
+		SealPause: c.sealPause, Slot: c.exports, Now: c.now}
 }

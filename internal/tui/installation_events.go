@@ -13,8 +13,8 @@ import (
 )
 
 // This file is the installation's own events as they happen
-// (MonitorService.Watch with installation_feed): keys, grants, tenants and
-// every change of configuration, each line worded as "nopacs tenant watch
+// (MonitorService.Watch with installation_feed): keys, grants, tenants,
+// every change of configuration and each backup that ends, each line worded as "nopacs tenant watch
 // --installation" words it, with the key that acted and the audit entry that
 // records the change, one key away from the audit log. Only the
 // installation's admin follows the feed.
@@ -33,11 +33,12 @@ var instKinds = []struct {
 	{"grants", v1.EventType_EVENT_TYPE_GRANT_CHANGED},
 	{"tenants", v1.EventType_EVENT_TYPE_TENANT_CHANGED},
 	{"configuration", v1.EventType_EVENT_TYPE_CONFIG_CHANGED},
+	{"backups", v1.EventType_EVENT_TYPE_BACKUP_ENDED},
 }
 
 // instFeedTypes are the event types the feed is followed for.
 var instFeedTypes = []v1.EventType{v1.EventType_EVENT_TYPE_KEY_CHANGED, v1.EventType_EVENT_TYPE_GRANT_CHANGED,
-	v1.EventType_EVENT_TYPE_TENANT_CHANGED, v1.EventType_EVENT_TYPE_CONFIG_CHANGED}
+	v1.EventType_EVENT_TYPE_TENANT_CHANGED, v1.EventType_EVENT_TYPE_CONFIG_CHANGED, v1.EventType_EVENT_TYPE_BACKUP_ENDED}
 
 // instParams is the screen's state beside its rows: the kind shown, the
 // events seen (newest first), those that came while the screen was paused,

@@ -59,8 +59,10 @@ var auditMethods = map[string]methodWords{
 	"AuditSealService/GetAuditPublicKey":    {"read the audit public key", true},
 
 	// Backup and export.
-	"BackupService/CreateBackup": {"made a backup", false},
-	"BackupService/ExportTenant": {"exported a tenant", false},
+	"BackupService/CreateBackup":   {"made a backup", false},
+	"BackupService/RunBackup":      {"began a backup", false},
+	"BackupService/ListBackupRuns": {"listed the backups", true},
+	"BackupService/ExportTenant":   {"exported a tenant", false},
 
 	// The catalog and its files.
 	"CatalogService/ListPatients":         {"listed patients", true},
@@ -316,6 +318,9 @@ var auditMethods = map[string]methodWords{
 
 	// Steps the server takes by itself.
 	"scrub.schedule":                         {"scheduled a scrub", false},
+	"backup.schedule":                        {"made a scheduled backup", false},
+	"backup.remove":                          {"removed an old scheduled backup", false},
+	"backup.found":                           {"found a missing scheduled backup again", false},
 	"reception.ended":                        {"finished receiving a study", false},
 	"server/started":                         {"started serving", false},
 	"server/stopped":                         {"began to stop serving", false},

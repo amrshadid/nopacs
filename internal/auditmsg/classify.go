@@ -98,6 +98,8 @@ var rules = map[string]rule{
 	"NodeService/Retrieve":                  {class: classImport, action: actCreate},
 	"BackupService/ExportTenant":            {class: classExport, action: actRead},
 	"BackupService/CreateBackup":            {class: classExport, action: actRead},
+	"BackupService/RunBackup":               {class: classExport, action: actRead},
+	"backup.schedule":                       {class: classExport, action: actRead},
 	"CorrectionService/Delete":              {class: classRemoval, action: actDelete, fromTarget: true},
 	"correction.delete_batch":               {class: classRemoval, action: actDelete, fromTarget: true},
 	"CorrectionService/PurgeCorrection":     {class: classRemoval, action: actDelete, fromTarget: true},

@@ -170,8 +170,9 @@ class MonitorServiceServicer:
         removal of the one tenant a stream watches.
 
         With installation_feed, the stream is of the installation's own feed
-        (keys, grants, tenants, the installation's settings and webhooks, and a
-        copy of each tenant's changes of configuration), read as one tenant's
+        (keys, grants, tenants, the installation's settings and webhooks, the
+        backups that end, and a copy of each tenant's changes of configuration),
+        read as one tenant's
         is: one cursor, the history in each keep-alive, a cursor expired or of
         another history refused as with one tenant (a restore of the master
         begins a new history).

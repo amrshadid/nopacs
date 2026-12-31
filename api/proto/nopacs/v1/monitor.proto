@@ -11,6 +11,7 @@ import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "nopacs/v1/access.proto";
 import "nopacs/v1/audit_seal.proto";
+import "nopacs/v1/backup.proto";
 import "nopacs/v1/correction.proto";
 import "nopacs/v1/download.proto";
 import "nopacs/v1/job.proto";
@@ -118,8 +119,9 @@ service MonitorService {
   // removal of the one tenant a stream watches.
   //
   // With installation_feed, the stream is of the installation's own feed
-  // (keys, grants, tenants, the installation's settings and webhooks, and a
-  // copy of each tenant's changes of configuration), read as one tenant's
+  // (keys, grants, tenants, the installation's settings and webhooks, the
+  // backups that end, and a copy of each tenant's changes of configuration),
+  // read as one tenant's
   // is: one cursor, the history in each keep-alive, a cursor expired or of
   // another history refused as with one tenant (a restore of the master
   // begins a new history).
@@ -902,9 +904,13 @@ enum EventType {
   // (StudyLinkChanged).
   EVENT_TYPE_STUDY_LINK_EXPIRED = 57;
 
+  // A backup into the installation's backup directory ended, scheduled or
+  // asked for (BackupEnded). Only in the installation's feed.
+  EVENT_TYPE_BACKUP_ENDED = 58;
+
   // A study was prepared before its files arrive (PreparedRecordChanged). A
   // patient prepared alone has no event.
-  EVENT_TYPE_STUDY_PREPARED = 58;
+  EVENT_TYPE_STUDY_PREPARED = 59;
 
   // A waiting prepared patient or study was given another label or expiry, or
   // a study the Study Instance UID its files came with
@@ -912,19 +918,19 @@ enum EventType {
   // waiting under it, told by this one event. A patient whose archived studies
   // were all deleted for good while others still wait under it waits again,
   // which this tells too.
-  EVENT_TYPE_PREPARED_CHANGED = 59;
+  EVENT_TYPE_PREPARED_CHANGED = 60;
 
   // The first files of a prepared study were archived: the catalog has it
   // under the id it was prepared with (PreparedRecordChanged).
-  EVENT_TYPE_STUDY_FILLED = 60;
+  EVENT_TYPE_STUDY_FILLED = 61;
 
   // A prepared patient or study ended with no file archived for it
   // (PreparedRecordChanged; cause says why).
-  EVENT_TYPE_PREPARED_EXPIRED = 61;
+  EVENT_TYPE_PREPARED_EXPIRED = 62;
 
   // A waiting prepared patient or study was removed by a request
   // (PreparedRecordChanged).
-  EVENT_TYPE_PREPARED_REMOVED = 62;
+  EVENT_TYPE_PREPARED_REMOVED = 63;
 }
 
 // WorklistOperation is what a refused worklist caller asked for. A value
@@ -2079,20 +2085,23 @@ message Event {
     // A study link expired.
     StudyLinkChanged study_link_expired = 61;
 
+    // A backup into the backup directory ended.
+    BackupEnded backup_ended = 62;
+
     // A study was prepared.
-    PreparedRecordChanged study_prepared = 62;
+    PreparedRecordChanged study_prepared = 63;
 
     // A waiting prepared patient or study was changed.
-    PreparedRecordChanged prepared_changed = 63;
+    PreparedRecordChanged prepared_changed = 64;
 
     // The first files of a prepared study were archived.
-    PreparedRecordChanged study_filled = 64;
+    PreparedRecordChanged study_filled = 65;
 
     // A prepared patient or study ended unfilled.
-    PreparedRecordChanged prepared_expired = 65;
+    PreparedRecordChanged prepared_expired = 66;
 
     // A waiting prepared patient or study was removed.
-    PreparedRecordChanged prepared_removed = 66;
+    PreparedRecordChanged prepared_removed = 67;
   }
 }
 
@@ -2262,6 +2271,28 @@ message TenantChanged {
 
   // The id of the audit entry that records it.
   string audit_entry = 7;
+}
+
+// BackupEnded is a backup into the installation's backup directory that
+// ended: never the directory, a file's name or a key.
+message BackupEnded {
+  // The run's id (BackupService.ListBackupRuns).
+  string run = 1;
+
+  // How it ended: whole, failed or interrupted.
+  BackupRunState state = 2;
+
+  // When it began.
+  google.protobuf.Timestamp start_time = 3;
+
+  // When it ended.
+  google.protobuf.Timestamp end_time = 4;
+
+  // The file's size in bytes, for a whole run; 0 otherwise.
+  int64 size_bytes = 5;
+
+  // Why the run is not whole; empty for one that is.
+  string reason = 6;
 }
 
 // ConfigKind is what a change of configuration changed. A value added in a
@@ -2735,8 +2766,8 @@ message WatchRequest {
 
   // With the installation scope, stream the installation's own feed rather
   // than every tenant's: the changes of keys, grants, tenants, and the
-  // installation's settings and webhooks, each written with its audit
-  // entry, and a copy of every tenant's changes of configuration
+  // installation's settings and webhooks, and the backups that end, each
+  // written with its audit entry, and a copy of every tenant's changes of configuration
   // (EVENT_TYPE_CONFIG_CHANGED, Event.tenant naming the tenant), in one
   // order with one cursor, as one tenant's stream is: cursor starts it, and
   // each keep-alive carries cursor and event_history. tenant_cursors and

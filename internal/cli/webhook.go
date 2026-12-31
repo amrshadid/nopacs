@@ -35,7 +35,8 @@ list, show and deliveries need the reader role.
 
 In place of a tenant, @installation names the installation's own webhooks,
 which deliver the installation's feed (what "nopacs tenant watch
---installation" follows: keys, grants, tenants and every change of configuration); every
+--installation" follows: keys, grants, tenants, every change of configuration and
+each backup into the backup directory that ends); every
 command on them, reading included, needs the admin role on the installation.`,
 		a.newWebhookCreate(), a.newWebhookList(), a.newWebhookShow(), a.newWebhookDeliveries(), a.newWebhookUpdate(), a.newWebhookRotate(),
 		a.newWebhookPause(), a.newWebhookResume(), a.newWebhookSkip(), a.newWebhookTest(), a.newWebhookDelete())

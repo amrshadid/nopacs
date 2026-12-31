@@ -73,6 +73,15 @@ var errBackupNotOpened = fault.New(fault.Invalid,
 // errNotBackup is the error for a file that does not start like a backup.
 var errNotBackup = fault.New(fault.Invalid, "secret: this is not a nopacs backup file")
 
+// BackupDamaged reports whether err, of a backup read with the
+// installation's own key file, proves the file is not the backup that was
+// written: it does not authenticate, or does not start like one. Every other
+// failure to read one says nothing of the file: a disk that does not answer,
+// a key version not held, a format or a schema of a later version.
+func BackupDamaged(err error) bool {
+	return errors.Is(err, errBackupNotOpened) || errors.Is(err, errNotBackup)
+}
+
 // chunkNonce returns the 96-bit nonce of chunk index: the index as 8 bytes
 // big-endian, three zero bytes, and 1 for the last chunk or 0 for any other.
 // Each (index, last) pair occurs once in a file, and each file has its own

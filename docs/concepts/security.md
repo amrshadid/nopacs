@@ -460,7 +460,7 @@ asked. A read that names its row by a stable id keeps the id as the entry's
 object and adds the labels it stood for (`patient_label`, `study_label`), which
 the message names as it does for a read by labels; a retrieve or a job's
 transfer is DICOM Instances Transferred or Begin Transferring; an import and an
-export are Data Import and Data Export; a deletion is DICOM Study Deleted or
+export are Data Import and Data Export, a backup among the exports; a deletion is DICOM Study Deleted or
 Patient Record; a worklist step is Procedure Record; a change of keys, grants,
 networks, storage or settings, and a refusal, is Security Alert (the access
 control is the one that failed); a read of the audit log is Audit Log Used; the

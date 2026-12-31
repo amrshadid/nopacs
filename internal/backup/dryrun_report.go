@@ -29,6 +29,9 @@ func (p Plan) Print(w io.Writer) error {
 			fmt.Fprintf(&b, "  %s %s: %s (was %s)\n", x.What, c(x.Name), c(x.To), orNone(c(x.From)))
 		}
 	}
+	if p.ScheduleOff != "" {
+		fmt.Fprintf(&b, "\nScheduled backups: the restore would turn them off; one is made every %s.\n", c(p.ScheduleOff))
+	}
 	for _, t := range p.Tenants {
 		fmt.Fprintf(&b, "\nTenant %s:\n", c(t.Tenant))
 		if len(t.Storages) == 0 {

@@ -108,6 +108,8 @@ type places struct {
 	// check, which a dry run of a restore checks the key file against as
 	// the restore does once the master is loaded.
 	installation, keyCheck string
+	// interval is the master's backup.interval, which a restore turns off.
+	interval string
 	// storages are each tenant's storages, by the tenant's name: only the
 	// fields that say where it is, how an S3 storage is reached, and
 	// whether it is a replica's or a primary's are kept.
@@ -169,6 +171,8 @@ func (c *placesRows) row(table string, cols []snapshot.Column, values []any) {
 			c.p.roots = at("value")
 		case settings.StorageS3Endpoints:
 			c.p.endpoints = at("value")
+		case settings.BackupInterval:
+			c.p.interval = at("value")
 		case installation.InstallationIDSetting:
 			c.p.installation = at("value")
 		case installation.KeyCheckSetting:

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"testing"
+	"testing/iotest"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 )
@@ -322,5 +323,41 @@ func TestBackupWriterKeepsAWriteError(t *testing.T) {
 	}
 	if err := w.Close(); err == nil {
 		t.Error("Close after a failure succeeded")
+	}
+}
+
+// TestBackupDamaged guards which failures to read a backup prove it damaged,
+// for which a file may be removed: a byte changed, a cut, and what is no
+// backup; and never a reader that fails, at the start or later, a key
+// version not held, or a format of a later version.
+func TestBackupDamaged(t *testing.T) {
+	keys := mustKeys(t, keyLine(1, 1)+keyLine(2, 2))
+	whole := makeBackup(t, keys, smallChunk, pattern(1000))
+	flip := func(at int) io.Reader {
+		b := bytes.Clone(whole)
+		b[at] ^= 1
+		return bytes.NewReader(b)
+	}
+	away := iotest.ErrReader(errors.New("input/output error"))
+	for name, c := range map[string]struct {
+		r    io.Reader
+		want bool
+	}{
+		"a byte changed":              {flip(len(whole) / 2), true},
+		"cut":                         {bytes.NewReader(whole[:len(whole)-1]), true},
+		"empty":                       {bytes.NewReader(nil), true},
+		"no backup":                   {flip(0), true},
+		"a reader failing at once":    {away, false},
+		"a reader failing later":      {io.MultiReader(bytes.NewReader(whole[:len(whole)/2]), away), false},
+		"a key version not held":      {flip(12), false},
+		"a format of a later version": {flip(8), false},
+	} {
+		br, err := NewBackupReader(c.r, keys)
+		if err == nil {
+			_, err = io.Copy(io.Discard, br)
+		}
+		if err == nil || BackupDamaged(err) != c.want {
+			t.Errorf("%s: %v is damage: %v, want %v", name, err, BackupDamaged(err), c.want)
+		}
 	}
 }

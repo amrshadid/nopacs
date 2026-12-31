@@ -178,6 +178,32 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this comp
 |---|---|---|---|
 | `--out` | string |  | the file to write the backup to, never replacing one |
 
+#### `nopacs backup run`
+
+Make a backup into the server's backup directory now
+
+Usage: `nopacs backup run [--wait] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--wait` | bool |  | wait until the backup ends; exit 1 unless it is whole |
+
+#### `nopacs backup runs`
+
+List the backups the server made into its backup directory
+
+Usage: `nopacs backup runs [--state STATE] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--state` | string |  | only backups in this state: running, whole, failed or interrupted |
+
 ### `nopacs catalog`
 
 List a tenant's patients, studies and series

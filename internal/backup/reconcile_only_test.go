@@ -274,7 +274,8 @@ func TestReconcileOnlyAppliesWhatFollowedTheCopy(t *testing.T) {
 // master with no installation id, one made from another baseline schema
 // (its first migration's name changed), and a key file that does not open
 // the master's key check. After each refusal the catalog and the keys are as
-// they were.
+// they were, so each says that no server may be started on the copy, whose
+// scheduled backups may be on.
 func TestReconcileOnlyRefuses(t *testing.T) {
 	r := newRig(t, false)
 	ctx := r.ctx
@@ -282,12 +283,20 @@ func TestReconcileOnlyRefuses(t *testing.T) {
 	_ = r.st.Close()
 	_ = r.m.Close()
 	cfg := r.reconcileConfig()
+	refused := func(cfg ReconcileConfig) (Report, error) {
+		t.Helper()
+		rep, err := ReconcileOnly(ctx, cfg)
+		if err != nil && !strings.Contains(fault.Message(err), "do not start a server on this copy") {
+			t.Errorf("the refusal does not say that no server may start on the copy: %v", err)
+		}
+		return rep, err
+	}
 
 	lock, err := installation.TakeLock(r.dataDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ReconcileOnly(ctx, cfg); fault.KindOf(err) != fault.Conflict || !strings.Contains(err.Error(), "locked by another process") {
+	if _, err := refused(cfg); fault.KindOf(err) != fault.Conflict || !strings.Contains(err.Error(), "locked by another process") {
 		t.Fatalf("a reconcile beside a server answered %v", err)
 	}
 	_ = lock.Release()
@@ -295,7 +304,7 @@ func TestReconcileOnlyRefuses(t *testing.T) {
 	if err := os.WriteFile(MarkerPath(r.dataDir), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ReconcileOnly(ctx, cfg); err == nil || !strings.Contains(err.Error(), "a restore was interrupted") {
+	if _, err := refused(cfg); err == nil || !strings.Contains(err.Error(), "a restore was interrupted") {
 		t.Fatalf("a reconcile where a restore was interrupted answered %v", err)
 	}
 	if err := os.Remove(MarkerPath(r.dataDir)); err != nil {
@@ -304,7 +313,7 @@ func TestReconcileOnlyRefuses(t *testing.T) {
 
 	empty := cfg
 	empty.MasterAddress = driver.SQLiteScheme + filepath.Join(t.TempDir(), "empty.db")
-	if _, err := ReconcileOnly(ctx, empty); err == nil || !strings.Contains(err.Error(), "is empty") {
+	if _, err := refused(empty); err == nil || !strings.Contains(err.Error(), "is empty") {
 		t.Fatalf("a reconcile of an empty master answered %v", err)
 	}
 
@@ -319,7 +328,7 @@ func TestReconcileOnlyRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = m.Close()
-	if _, err := ReconcileOnly(ctx, noID); err == nil || !strings.Contains(err.Error(), "holds no installation id") {
+	if _, err := refused(noID); err == nil || !strings.Contains(err.Error(), "holds no installation id") {
 		t.Fatalf("a reconcile of a master with no installation id answered %v", err)
 	}
 
@@ -341,7 +350,7 @@ func TestReconcileOnlyRefuses(t *testing.T) {
 	}
 	_ = db.Close()
 	other.MasterAddress = driver.SQLiteScheme + otherPath
-	if _, err := ReconcileOnly(ctx, other); err == nil || !strings.Contains(err.Error(), "cannot be brought to this version's schema") {
+	if _, err := refused(other); err == nil || !strings.Contains(err.Error(), "cannot be brought to this version's schema") {
 		t.Fatalf("a reconcile of a master from another baseline answered %v", err)
 	}
 
@@ -353,7 +362,7 @@ func TestReconcileOnlyRefuses(t *testing.T) {
 	if wrong.Keys, err = secret.LoadKeyFile(wrongKeyPath); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ReconcileOnly(ctx, wrong); err == nil {
+	if _, err := refused(wrong); err == nil {
 		t.Fatal("a reconcile with another installation's key file was not refused")
 	}
 

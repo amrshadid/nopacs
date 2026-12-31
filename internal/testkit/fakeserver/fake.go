@@ -99,34 +99,35 @@ type Server struct {
 	requests  int
 	// received is the last request message of each procedure
 	// (received.go).
-	received map[string]proto.Message
-	nextKey  int
-	seen     []Seen
-	certPEM  []byte
-	arch     archive
-	read     readArchive
-	prof     profiles
-	deid     deid
-	seal     sealState
-	corr     corrections
-	backup   backupScript
-	repl     replicas
-	ret      retention
-	dl       downloads
-	sl       studyLinks
-	ds       datasets
-	rts      routes
-	xfers    transfers
-	srch     searchData
-	tpc      topicData
-	rej      rejectionData
-	hooks    webhooks
-	nds      nodes
-	wl       worklist
-	prep     preparedRecords
-	instFeed []*v1.Event
-	mpps     map[string]*v1.MppsSummary
-	kreq     keyRequests
+	received   map[string]proto.Message
+	nextKey    int
+	seen       []Seen
+	certPEM    []byte
+	arch       archive
+	read       readArchive
+	prof       profiles
+	deid       deid
+	seal       sealState
+	corr       corrections
+	backup     backupScript
+	backupRuns backupRuns
+	repl       replicas
+	ret        retention
+	dl         downloads
+	sl         studyLinks
+	ds         datasets
+	rts        routes
+	xfers      transfers
+	srch       searchData
+	tpc        topicData
+	rej        rejectionData
+	hooks      webhooks
+	nds        nodes
+	wl         worklist
+	prep       preparedRecords
+	instFeed   []*v1.Event
+	mpps       map[string]*v1.MppsSummary
+	kreq       keyRequests
 	// blocks are the blocks of failed calls AddBlock put, the one added
 	// last first (access_blocks.go).
 	blocks []*v1.Block

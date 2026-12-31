@@ -7,8 +7,8 @@
 // Package nopacs.v1: what holds for the whole package (callers, roles, error
 // kinds, limits, paging, secrets) is said on the package in access.proto.
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/backup.proto.
  */
 export const file_nopacs_v1_backup: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvYmFja3VwLnByb3RvEglub3BhY3MudjEiMwoMU3RvcmFnZU93bmVyEg8KB3N0b3JhZ2UYASABKAkSEgoKZ2VuZXJhdGlvbhgCIAEoAyKeAgoNQmFja3VwU2VjdGlvbhIOCgZ0ZW5hbnQYASABKAkSFgoOc2NoZW1hX3ZlcnNpb24YAiABKAUSDgoGdGFibGVzGAMgASgFEgwKBHJvd3MYBCABKAMSDgoGc2hhMjU2GAUgASgMEjEKDXNuYXBzaG90X3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDWV2ZW50X2hpc3RvcnkYByABKAkSFwoPbGFzdF9jb3JyZWN0aW9uGAggASgJEhYKDmxhc3RfcmVjZXB0aW9uGAkgASgJEicKBm93bmVycxgKIAMoCzIXLm5vcGFjcy52MS5TdG9yYWdlT3duZXISEwoLa2V5X3ZlcnNpb24YCyABKAUi3wEKDUJhY2t1cFN1bW1hcnkSDgoGZm9ybWF0GAEgASgJEhYKDmZvcm1hdF92ZXJzaW9uGAIgASgFEhcKD2luc3RhbGxhdGlvbl9pZBgDIAEoCRIoCgR0aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpzaXplX2J5dGVzGAUgASgDEg4KBnNoYTI1NhgGIAEoDBIqCghzZWN0aW9ucxgHIAMoCzIYLm5vcGFjcy52MS5CYWNrdXBTZWN0aW9uEhMKC2tleV92ZXJzaW9uGAggASgFIhUKE0NyZWF0ZUJhY2t1cFJlcXVlc3QiWwoUQ3JlYXRlQmFja3VwUmVzcG9uc2USDgoEZGF0YRgBIAEoDEgAEisKB3N1bW1hcnkYAiABKAsyGC5ub3BhY3MudjEuQmFja3VwU3VtbWFyeUgAQgYKBGtpbmQiJQoTRXhwb3J0VGVuYW50UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkiWwoTVGVuYW50RXhwb3J0U3VtbWFyeRIpCgdzdW1tYXJ5GAEgASgLMhgubm9wYWNzLnYxLkJhY2t1cFN1bW1hcnkSGQoMdHJhbnNmZXJfa2V5GAIgASgMQgOAAQEiYQoURXhwb3J0VGVuYW50UmVzcG9uc2USDgoEZGF0YRgBIAEoDEgAEjEKB3N1bW1hcnkYAiABKAsyHi5ub3BhY3MudjEuVGVuYW50RXhwb3J0U3VtbWFyeUgAQgYKBGtpbmQyugEKDUJhY2t1cFNlcnZpY2USVgoMQ3JlYXRlQmFja3VwEh4ubm9wYWNzLnYxLkNyZWF0ZUJhY2t1cFJlcXVlc3QaHy5ub3BhY3MudjEuQ3JlYXRlQmFja3VwUmVzcG9uc2UiA5ACATABElEKDEV4cG9ydFRlbmFudBIeLm5vcGFjcy52MS5FeHBvcnRUZW5hbnRSZXF1ZXN0Gh8ubm9wYWNzLnYxLkV4cG9ydFRlbmFudFJlc3BvbnNlMAFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChZub3BhY3MvdjEvYmFja3VwLnByb3RvEglub3BhY3MudjEiMwoMU3RvcmFnZU93bmVyEg8KB3N0b3JhZ2UYASABKAkSEgoKZ2VuZXJhdGlvbhgCIAEoAyKeAgoNQmFja3VwU2VjdGlvbhIOCgZ0ZW5hbnQYASABKAkSFgoOc2NoZW1hX3ZlcnNpb24YAiABKAUSDgoGdGFibGVzGAMgASgFEgwKBHJvd3MYBCABKAMSDgoGc2hhMjU2GAUgASgMEjEKDXNuYXBzaG90X3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDWV2ZW50X2hpc3RvcnkYByABKAkSFwoPbGFzdF9jb3JyZWN0aW9uGAggASgJEhYKDmxhc3RfcmVjZXB0aW9uGAkgASgJEicKBm93bmVycxgKIAMoCzIXLm5vcGFjcy52MS5TdG9yYWdlT3duZXISEwoLa2V5X3ZlcnNpb24YCyABKAUi3wEKDUJhY2t1cFN1bW1hcnkSDgoGZm9ybWF0GAEgASgJEhYKDmZvcm1hdF92ZXJzaW9uGAIgASgFEhcKD2luc3RhbGxhdGlvbl9pZBgDIAEoCRIoCgR0aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpzaXplX2J5dGVzGAUgASgDEg4KBnNoYTI1NhgGIAEoDBIqCghzZWN0aW9ucxgHIAMoCzIYLm5vcGFjcy52MS5CYWNrdXBTZWN0aW9uEhMKC2tleV92ZXJzaW9uGAggASgFIhUKE0NyZWF0ZUJhY2t1cFJlcXVlc3QiWwoUQ3JlYXRlQmFja3VwUmVzcG9uc2USDgoEZGF0YRgBIAEoDEgAEisKB3N1bW1hcnkYAiABKAsyGC5ub3BhY3MudjEuQmFja3VwU3VtbWFyeUgAQgYKBGtpbmQiJQoTRXhwb3J0VGVuYW50UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkiWwoTVGVuYW50RXhwb3J0U3VtbWFyeRIpCgdzdW1tYXJ5GAEgASgLMhgubm9wYWNzLnYxLkJhY2t1cFN1bW1hcnkSGQoMdHJhbnNmZXJfa2V5GAIgASgMQgOAAQEiYQoURXhwb3J0VGVuYW50UmVzcG9uc2USDgoEZGF0YRgBIAEoDEgAEjEKB3N1bW1hcnkYAiABKAsyHi5ub3BhY3MudjEuVGVuYW50RXhwb3J0U3VtbWFyeUgAQgYKBGtpbmQi5gIKCUJhY2t1cFJ1bhIKCgJpZBgBIAEoCRIoCgVzdGF0ZRgCIAEoDjIZLm5vcGFjcy52MS5CYWNrdXBSdW5TdGF0ZRItCglzbG90X3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnN0YXJ0X3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglkaXJlY3RvcnkYBiABKAkSDAoEZmlsZRgHIAEoCRISCgpzaXplX2J5dGVzGAggASgDEg4KBnNoYTI1NhgJIAEoDBIOCgZyZWFzb24YCiABKAkSMAoMcmVtb3ZlZF90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdtaXNzaW5nGAwgASgIImgKFUxpc3RCYWNrdXBSdW5zUmVxdWVzdBIoCgVzdGF0ZRgBIAEoDjIZLm5vcGFjcy52MS5CYWNrdXBSdW5TdGF0ZRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJVChZMaXN0QmFja3VwUnVuc1Jlc3BvbnNlEiIKBHJ1bnMYASADKAsyFC5ub3BhY3MudjEuQmFja3VwUnVuEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSISChBSdW5CYWNrdXBSZXF1ZXN0IjYKEVJ1bkJhY2t1cFJlc3BvbnNlEiEKA3J1bhgBIAEoCzIULm5vcGFjcy52MS5CYWNrdXBSdW4qqwEKDkJhY2t1cFJ1blN0YXRlEiAKHEJBQ0tVUF9SVU5fU1RBVEVfVU5TUEVDSUZJRUQQABIcChhCQUNLVVBfUlVOX1NUQVRFX1JVTk5JTkcQARIaChZCQUNLVVBfUlVOX1NUQVRFX1dIT0xFEAISGwoXQkFDS1VQX1JVTl9TVEFURV9GQUlMRUQQAxIgChxCQUNLVVBfUlVOX1NUQVRFX0lOVEVSUlVQVEVEEAQy3gIKDUJhY2t1cFNlcnZpY2USVgoMQ3JlYXRlQmFja3VwEh4ubm9wYWNzLnYxLkNyZWF0ZUJhY2t1cFJlcXVlc3QaHy5ub3BhY3MudjEuQ3JlYXRlQmFja3VwUmVzcG9uc2UiA5ACATABElEKDEV4cG9ydFRlbmFudBIeLm5vcGFjcy52MS5FeHBvcnRUZW5hbnRSZXF1ZXN0Gh8ubm9wYWNzLnYxLkV4cG9ydFRlbmFudFJlc3BvbnNlMAESWgoOTGlzdEJhY2t1cFJ1bnMSIC5ub3BhY3MudjEuTGlzdEJhY2t1cFJ1bnNSZXF1ZXN0GiEubm9wYWNzLnYxLkxpc3RCYWNrdXBSdW5zUmVzcG9uc2UiA5ACARJGCglSdW5CYWNrdXASGy5ub3BhY3MudjEuUnVuQmFja3VwUmVxdWVzdBocLm5vcGFjcy52MS5SdW5CYWNrdXBSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * StorageOwner is the owner generation a database held for one storage at
@@ -369,6 +369,263 @@ export const ExportTenantResponseSchema: GenMessage<ExportTenantResponse> = /*@_
   messageDesc(file_nopacs_v1_backup, 7);
 
 /**
+ * BackupRun is one backup the server made, or tried to make, into its backup
+ * directory.
+ *
+ * @generated from message nopacs.v1.BackupRun
+ */
+export type BackupRun = Message<"nopacs.v1.BackupRun"> & {
+  /**
+   * The run's id.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Where it stands.
+   *
+   * @generated from field: nopacs.v1.BackupRunState state = 2;
+   */
+  state: BackupRunState;
+
+  /**
+   * The time the schedule had it due at; absent for one asked for by
+   * RunBackup.
+   *
+   * @generated from field: google.protobuf.Timestamp slot_time = 3;
+   */
+  slotTime?: Timestamp | undefined;
+
+  /**
+   * When it began.
+   *
+   * @generated from field: google.protobuf.Timestamp start_time = 4;
+   */
+  startTime?: Timestamp | undefined;
+
+  /**
+   * When it ended; absent while it runs.
+   *
+   * @generated from field: google.protobuf.Timestamp end_time = 5;
+   */
+  endTime?: Timestamp | undefined;
+
+  /**
+   * The directory on the server's disks that its file is in, as
+   * backup.directory named it when it began.
+   *
+   * @generated from field: string directory = 6;
+   */
+  directory: string;
+
+  /**
+   * The file's name in that directory. A run that is not whole left no file
+   * under it, but one a stop left that was not proven whole since.
+   *
+   * @generated from field: string file = 7;
+   */
+  file: string;
+
+  /**
+   * The file's size in bytes, for a whole run; 0 otherwise.
+   *
+   * @generated from field: int64 size_bytes = 8;
+   */
+  sizeBytes: bigint;
+
+  /**
+   * The file's SHA-256, 32 bytes, for a whole run; empty otherwise.
+   *
+   * @generated from field: bytes sha256 = 9;
+   */
+  sha256: Uint8Array;
+
+  /**
+   * Why the run did not end whole; empty for one that did, and while it
+   * runs.
+   *
+   * @generated from field: string reason = 10;
+   */
+  reason: string;
+
+  /**
+   * When the file of a whole run was removed to keep backup.keep, or found
+   * gone; absent while it is there.
+   *
+   * @generated from field: google.protobuf.Timestamp removed_time = 11;
+   */
+  removedTime?: Timestamp | undefined;
+
+  /**
+   * Whether the file was found gone rather than removed by the server: it
+   * counts again if it comes back.
+   *
+   * @generated from field: bool missing = 12;
+   */
+  missing: boolean;
+};
+
+/**
+ * Describes the message nopacs.v1.BackupRun.
+ * Use `create(BackupRunSchema)` to create a new message.
+ */
+export const BackupRunSchema: GenMessage<BackupRun> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 8);
+
+/**
+ * ListBackupRunsRequest asks for a page of backup runs.
+ *
+ * @generated from message nopacs.v1.ListBackupRunsRequest
+ */
+export type ListBackupRunsRequest = Message<"nopacs.v1.ListBackupRunsRequest"> & {
+  /**
+   * Only runs in this state; unspecified for every state.
+   *
+   * @generated from field: nopacs.v1.BackupRunState state = 1;
+   */
+  state: BackupRunState;
+
+  /**
+   * The most runs to answer: zero means 100; at most 1000. A larger or
+   * negative value is invalid.
+   *
+   * @generated from field: int32 page_size = 2;
+   */
+  pageSize: number;
+
+  /**
+   * The next_page_token of the previous page, or empty for the first page.
+   * Opaque; at most 1 KiB; refused as invalid with another state filter
+   * than the one it was made with.
+   *
+   * @generated from field: string page_token = 3;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message nopacs.v1.ListBackupRunsRequest.
+ * Use `create(ListBackupRunsRequestSchema)` to create a new message.
+ */
+export const ListBackupRunsRequestSchema: GenMessage<ListBackupRunsRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 9);
+
+/**
+ * ListBackupRunsResponse is a page of backup runs.
+ *
+ * @generated from message nopacs.v1.ListBackupRunsResponse
+ */
+export type ListBackupRunsResponse = Message<"nopacs.v1.ListBackupRunsResponse"> & {
+  /**
+   * The runs of this page, the one begun last first.
+   *
+   * @generated from field: repeated nopacs.v1.BackupRun runs = 1;
+   */
+  runs: BackupRun[];
+
+  /**
+   * The page_token that asks for the next page. Empty on the last page.
+   *
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message nopacs.v1.ListBackupRunsResponse.
+ * Use `create(ListBackupRunsResponseSchema)` to create a new message.
+ */
+export const ListBackupRunsResponseSchema: GenMessage<ListBackupRunsResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 10);
+
+/**
+ * RunBackupRequest asks for a backup into the backup directory now. It has
+ * no fields.
+ *
+ * @generated from message nopacs.v1.RunBackupRequest
+ */
+export type RunBackupRequest = Message<"nopacs.v1.RunBackupRequest"> & {
+};
+
+/**
+ * Describes the message nopacs.v1.RunBackupRequest.
+ * Use `create(RunBackupRequestSchema)` to create a new message.
+ */
+export const RunBackupRequestSchema: GenMessage<RunBackupRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 11);
+
+/**
+ * RunBackupResponse answers the run that began.
+ *
+ * @generated from message nopacs.v1.RunBackupResponse
+ */
+export type RunBackupResponse = Message<"nopacs.v1.RunBackupResponse"> & {
+  /**
+   * The run, running.
+   *
+   * @generated from field: nopacs.v1.BackupRun run = 1;
+   */
+  run?: BackupRun | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.RunBackupResponse.
+ * Use `create(RunBackupResponseSchema)` to create a new message.
+ */
+export const RunBackupResponseSchema: GenMessage<RunBackupResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_backup, 12);
+
+/**
+ * BackupRunState is where a backup into the backup directory stands. A value
+ * added in a later version is a new value.
+ *
+ * @generated from enum nopacs.v1.BackupRunState
+ */
+export enum BackupRunState {
+  /**
+   * Never answered by the server; in a filter, every state.
+   *
+   * @generated from enum value: BACKUP_RUN_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Being written or read back.
+   *
+   * @generated from enum value: BACKUP_RUN_STATE_RUNNING = 1;
+   */
+  RUNNING = 1,
+
+  /**
+   * Its file was read back and proven whole.
+   *
+   * @generated from enum value: BACKUP_RUN_STATE_WHOLE = 2;
+   */
+  WHOLE = 2,
+
+  /**
+   * It could not be made, or was not whole when it was read back.
+   *
+   * @generated from enum value: BACKUP_RUN_STATE_FAILED = 3;
+   */
+  FAILED = 3,
+
+  /**
+   * The server stopped in the middle of it.
+   *
+   * @generated from enum value: BACKUP_RUN_STATE_INTERRUPTED = 4;
+   */
+  INTERRUPTED = 4,
+}
+
+/**
+ * Describes the enum nopacs.v1.BackupRunState.
+ */
+export const BackupRunStateSchema: GenEnum<BackupRunState> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_backup, 0);
+
+/**
  * BackupService copies out what the archive cannot make again from its
  * storages, and hands a tenant to another installation.
  *
@@ -506,6 +763,57 @@ export const BackupService: GenService<{
     methodKind: "server_streaming";
     input: typeof ExportTenantRequestSchema;
     output: typeof ExportTenantResponseSchema;
+  },
+  /**
+   * ListBackupRuns answers the backups the server made, or tried to make,
+   * into its backup directory (the setting backup.directory), the one begun
+   * last first: those of the schedule and those asked for by RunBackup. A
+   * backup streamed by CreateBackup is not among them: it is in the client's
+   * file, and in the installation's audit log.
+   *
+   * Role: admin on the installation.
+   * Audit: one entry in the installation's log.
+   * Errors: unauthenticated, permission denied, invalid (also a page_token
+   * made with another state filter), unavailable (the master database does
+   * not answer).
+   *
+   * @generated from rpc nopacs.v1.BackupService.ListBackupRuns
+   */
+  listBackupRuns: {
+    methodKind: "unary";
+    input: typeof ListBackupRunsRequestSchema;
+    output: typeof ListBackupRunsResponseSchema;
+  },
+  /**
+   * RunBackup begins a backup into the installation's backup directory now,
+   * without waiting for the schedule, and answers once the run is on record
+   * as running; the backup goes on whatever becomes of the call. Follow it
+   * with ListBackupRuns, or by the event EVENT_TYPE_BACKUP_ENDED of the
+   * installation's feed. It is written, read back, named and recorded as a
+   * scheduled backup is, and the older ones past backup.keep are removed
+   * once it is whole, each of the two kinds apart. It takes no time of the
+   * schedule: the next scheduled backup is made at its time all the same,
+   * and one that fails is not tried again. It needs backup.directory, and no
+   * backup.interval: it works while nothing is scheduled.
+   *
+   * Role: admin on the installation.
+   * Audit: one entry in the installation's log when the run begins, naming
+   * the run, its file and the tenants it holds, written with the run's
+   * record; one by the server when it ends.
+   * Errors: unauthenticated, permission denied, precondition (no
+   * backup.directory is set; the directory cannot be used; a backup a stop
+   * left is not settled yet), resource exhausted (a backup or an export is
+   * running on this server; the directory's disk has not the room),
+   * conflict (a backup was made in this same second; try again),
+   * unavailable (a database or the directory does not answer, or the server
+   * is stopping or makes no backups).
+   *
+   * @generated from rpc nopacs.v1.BackupService.RunBackup
+   */
+  runBackup: {
+    methodKind: "unary";
+    input: typeof RunBackupRequestSchema;
+    output: typeof RunBackupResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nopacs_v1_backup, 0);

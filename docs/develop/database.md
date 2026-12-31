@@ -41,8 +41,8 @@ the few that explain the table, not all of them.
 
 ## The master database
 
-Eighteen tables. The diagram draws the nine that hold the installation's access, settings
-and audit log; the other nine are the installation's event feed and its webhooks, described
+Nineteen tables. The diagram draws the ten that hold the installation's access, settings,
+audit log and backups; the other nine are the installation's event feed and its webhooks, described
 [after it](#the-installation-feed-and-webhooks). The only foreign keys in either kind of
 database are the two of `grants`: a grant refers to a key, and, for a grant on one tenant,
 to that tenant. `audit` names a key and a tenant by value with no foreign key, so an entry
@@ -130,6 +130,21 @@ erDiagram
         int decided_at "null while pending"
         int expires
     }
+    backup_runs {
+        text id PK
+        int seq UK "the order they were begun in"
+        int slot "null for one asked for"
+        text state "running, whole, failed, interrupted"
+        int started
+        int ended "null while running"
+        text directory
+        text file
+        int file_size "for a whole run"
+        blob file_sha256 "for a whole run"
+        text reason
+        int removed_at
+        int missing
+    }
     api_keys ||--o{ grants : "key_id"
     tenants |o--o{ grants : "tenant_id"
     api_keys ||..o{ audit : "key_id, no foreign key"
@@ -160,6 +175,12 @@ not its name, and no foreign key, so a tenant removed and made again under its n
 inherits requests, and an approval finds the tenant gone. The role is never admin, and a check
 keeps `decided_at` null exactly while the state is pending. A decided or expired request is
 removed an hour after.
+
+`backup_runs` holds the backups the server makes into `backup.directory`, scheduled or
+asked for: the slot a scheduled one was due at (none for one asked for), where it stands,
+and its file's name, size and checksum. At most one runs at a time and a slot has one
+whole backup at most, each held by a unique index. The server reads it to know which
+backup is due and which files are its own to remove past `backup.keep`.
 
 ### The installation feed and webhooks
 

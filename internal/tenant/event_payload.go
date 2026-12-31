@@ -84,7 +84,7 @@ func EventTypes() []EventType {
 		EventKeyChanged, EventGrantChanged, EventTenantChanged, EventConfigChanged, EventMPPSExpired, EventReceptionProgress, EventTopicsChanged,
 		EventRejectionReceived, EventRejectionApplied, EventRejectionIgnored, EventRejectionWithdrawn, EventRejectionExpired,
 		EventDownloadReady, EventDownloadExpired, EventDownloadRevoked, EventDownloadGone,
-		EventStudyLinkMade, EventStudyLinkRevoked, EventStudyLinkExpired,
+		EventStudyLinkMade, EventStudyLinkRevoked, EventStudyLinkExpired, EventBackupEnded,
 		EventStudyPrepared, EventPreparedChanged, EventStudyFilled, EventPreparedExpired, EventPreparedRemoved}
 }
 
@@ -298,6 +298,8 @@ func NewEventPayload(t EventType) EventPayload {
 		return &LifecycleChanged{}
 	case EventConfigChanged:
 		return &ConfigChanged{}
+	case EventBackupEnded:
+		return &BackupEnded{}
 	case EventTopicsChanged:
 		return &TopicsChanged{}
 	case EventRejectionReceived, EventRejectionApplied, EventRejectionIgnored, EventRejectionWithdrawn, EventRejectionExpired:

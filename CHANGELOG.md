@@ -4,6 +4,42 @@ All notable changes to nopacs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Scheduled backups: the server makes a backup of the installation into
+  `backup.directory` every `backup.interval`, at `backup.time` in
+  `backup.zone`, reads it back to prove it whole, and keeps the newest
+  `backup.keep`, those made by hand counted apart. One that fails is tried again up to three times, an hour
+  apart. A restore turns the schedule off.
+- `nopacs backup runs` lists those backups and `nopacs backup run [--wait]`
+  makes one at once; the terminal program has both, and the API
+  `BackupService.ListBackupRuns` and `RunBackup`. The installation's feed and
+  webhooks tell each one's end (`backup-ended`), and
+  `nopacs_backup_failures_total` counts those not made.
+- Patients and studies can be prepared through the API before their files
+  arrive (`PreparedService`): create, get, list, change and remove, with a
+  writer's or reader's key of the one tenant. Files that arrive are archived
+  under the prepared labels and ids. A Study Instance UID given with a study is
+  never stored in clear, answered or logged.
+- A receiver takes prepared labels only when its `accept_given_labels` is on.
+  At a receiver that de-identifies, files are compared with the prepared
+  patient by identity, and the labels are searched for the patient's names,
+  identifiers and dates in the ways people write them; a file whose label holds
+  one is held. Files archived as received are not put under a prepared patient
+  whose files were de-identified. Files are held, with their bytes, while a
+  merge or a delete of the study's patient can still be undone.
+- The events `study_prepared`, `prepared_changed`, `study_filled`,
+  `prepared_expired` and `prepared_removed`, in the feed and webhooks. A
+  catalog lookup by the id of a prepared study still waiting answers not found
+  with the reason `PREPARED`.
+
+### Fixed
+
+- A profile trial names the fault as the cause of a file held for a UID or a
+  label, as its contract says, instead of `rule`.
+
 ## [1.1.1] - 2026-12-30
 
 ### Added

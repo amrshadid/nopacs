@@ -95,6 +95,8 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"audit public-key":         {c("audit", "public-key")},
 		"audit verify":             {c("audit", "verify"), c("audit", "verify", "--tenant", T)},
 		"backup create":            {c("backup", "create", "--out", filepath.Join(f.out, "backup-"+key+".bak"))},
+		"backup run":               {c("backup", "run")},
+		"backup runs":              {c("backup", "runs")},
 		"catalog series":           {c("catalog", "series", T), c("catalog", "series", T, s.patient, s.study), c("catalog", "series", T, r.patient, "--receiver", "ser-raw")},
 		"catalog studies":          {c("catalog", "studies", T), c("catalog", "studies", T, s.patient)},
 		"catalog patients":         {c("catalog", "patients", T), c("catalog", "patients", "nosuch")},
