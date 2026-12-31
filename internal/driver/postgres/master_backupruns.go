@@ -19,7 +19,7 @@ import (
 const listBackupRuns = "backup-runs"
 
 // backupRunColumns are a run's columns, in the order scanBackupRun reads.
-const backupRunColumns = `id, seq, slot, state, started, ended, directory, file, coalesce(file_size, 0), file_sha256, reason, removed_at`
+const backupRunColumns = `id, seq, slot, state, started, ended, directory, file, coalesce(file_size, 0), file_sha256, reason, removed_at, missing`
 
 // backupRunLockKey is the advisory lock BeginBackupRun takes before it looks
 // for a running run and for the last place, so two runs begun at once are
@@ -34,7 +34,7 @@ func scanBackupRun(row scanner) (master.BackupRun, error) {
 	var state string
 	var started time.Time
 	var slot, ended, removed *time.Time
-	err := row.Scan(&r.ID, &r.Seq, &slot, &state, &started, &ended, &r.Directory, &r.File, &r.Size, &r.SHA256, &r.Reason, &removed)
+	err := row.Scan(&r.ID, &r.Seq, &slot, &state, &started, &ended, &r.Directory, &r.File, &r.Size, &r.SHA256, &r.Reason, &removed, &r.Missing)
 	r.State = master.BackupRunState(state)
 	r.Slot, r.Started, r.Ended, r.Removed = fromNullMicros(slot), started.UTC(), fromNullMicros(ended), fromNullMicros(removed)
 	return r, err
@@ -55,13 +55,17 @@ func (m *Master) BeginBackupRun(ctx context.Context, r master.BackupRun, audit m
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(`+backupRunLockKey+`)`); err != nil {
 			return err
 		}
-		var taken, running bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM backup_runs WHERE id = $1), EXISTS (SELECT 1 FROM backup_runs WHERE state = 'running')`,
-			r.ID).Scan(&taken, &running); err != nil {
+		var taken, whole, running bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM backup_runs WHERE id = $1), EXISTS (SELECT 1 FROM backup_runs WHERE slot = $2 AND state = 'whole'),
+			EXISTS (SELECT 1 FROM backup_runs WHERE state = 'running')`,
+			r.ID, nullMicros(r.Slot)).Scan(&taken, &whole, &running); err != nil {
 			return err
 		}
 		if taken {
 			return fault.New(fault.Conflict, "a backup run with this id exists")
+		}
+		if whole {
+			return fault.New(fault.Conflict, "a whole backup of this slot exists")
 		}
 		if running {
 			return fault.New(fault.Precondition, "another backup run is running")
@@ -125,7 +129,7 @@ func (m *Master) EndBackupRun(ctx context.Context, id string, end master.BackupR
 }
 
 // MarkBackupRemoved implements master.BackupRuns.
-func (m *Master) MarkBackupRemoved(ctx context.Context, id string, at time.Time, audit master.AuditEntry) error {
+func (m *Master) MarkBackupRemoved(ctx context.Context, id string, at time.Time, missing bool, audit master.AuditEntry) error {
 	if err := master.ValidateID("backup run id", id); err != nil {
 		return err
 	}
@@ -143,7 +147,30 @@ func (m *Master) MarkBackupRemoved(ctx context.Context, id string, at time.Time,
 		if r.State != master.BackupWhole || !r.Removed.IsZero() {
 			return fault.New(fault.Precondition, "the backup run has no file to remove")
 		}
-		if _, err := tx.Exec(ctx, `UPDATE backup_runs SET removed_at = $1 WHERE id = $2`, micros(at), id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE backup_runs SET removed_at = $1, missing = $2 WHERE id = $3`, micros(at), missing, id); err != nil {
+			return err
+		}
+		return insertAudit(ctx, tx, m.red, audit)
+	})
+}
+
+// MarkBackupFound implements master.BackupRuns.
+func (m *Master) MarkBackupFound(ctx context.Context, id string, audit master.AuditEntry) error {
+	if err := master.ValidateID("backup run id", id); err != nil {
+		return err
+	}
+	if err := audit.Validate(); err != nil {
+		return err
+	}
+	return m.write(ctx, "that a backup is there again cannot be recorded", func(tx pgx.Tx) error {
+		r, err := lockBackupRun(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if !r.Missing {
+			return fault.New(fault.Precondition, "the backup run's file is not recorded missing")
+		}
+		if _, err := tx.Exec(ctx, `UPDATE backup_runs SET removed_at = NULL, missing = false WHERE id = $1`, id); err != nil {
 			return err
 		}
 		return insertAudit(ctx, tx, m.red, audit)
@@ -160,7 +187,7 @@ func (m *Master) BackupRun(ctx context.Context, id string) (master.BackupRun, er
 
 // LastScheduledBackup implements master.BackupRuns.
 func (m *Master) LastScheduledBackup(ctx context.Context, notAfter time.Time) (master.BackupRun, error) {
-	return m.oneBackupRun(ctx, `slot IS NOT NULL AND slot <= $1 ORDER BY slot DESC LIMIT 1`, micros(notAfter))
+	return m.oneBackupRun(ctx, `slot IS NOT NULL AND slot <= $1 ORDER BY slot DESC, seq DESC LIMIT 1`, micros(notAfter))
 }
 
 // oneBackupRun returns the one run the condition finds, or NotFound.

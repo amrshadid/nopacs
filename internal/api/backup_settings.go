@@ -16,7 +16,8 @@ import (
 // backup is scheduled only once there is a directory for it, the directory
 // is not taken away while one is, and it lies apart from every storage and
 // import root and from the server's own directories
-// (place.CheckBackupDirectory). The caller holds core.places for writing, so
+// (place.CheckBackupDirectory); a change of the roots asks only the last, not
+// whether the backup disk is there now (place.CheckBackupApart). The caller holds core.places for writing, so
 // none of the others changes meanwhile. The server checks the directory
 // again before each backup.
 func (c *core) checkBackupPlace(ctx context.Context, name, value string) error {
@@ -69,7 +70,11 @@ func (c *core) checkBackupPlace(ctx context.Context, name, value string) error {
 	if err != nil {
 		return err
 	}
-	err = place.CheckBackupDirectory(dir, storage, imports, c.importGuarded)
+	check := place.CheckBackupDirectory
+	if name != settings.BackupDirectory {
+		check = place.CheckBackupApart
+	}
+	err = check(dir, storage, imports, c.importGuarded)
 	switch {
 	case err == nil:
 		return nil

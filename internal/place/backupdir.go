@@ -33,12 +33,31 @@ import (
 // backup, as a link or a mount can have changed since. No message holds a
 // path: the directory is the installation's.
 func CheckBackupDirectory(dir string, storage, imports settings.DirectoryRoots, guarded []string) error {
+	mine, err := backupApart(dir, storage, imports, guarded)
+	if err != nil {
+		return err
+	}
+	return canHold(mine)
+}
+
+// CheckBackupApart is CheckBackupDirectory without asking whether the
+// directory is there or can be made: what a change of the storage or import
+// roots must keep. A backup disk that is not mounted now is no reason to
+// refuse a new root.
+func CheckBackupApart(dir string, storage, imports settings.DirectoryRoots, guarded []string) error {
+	_, err := backupApart(dir, storage, imports, guarded)
+	return err
+}
+
+// backupApart returns dir with its links followed, once it lies apart from
+// every root and guarded directory.
+func backupApart(dir string, storage, imports settings.DirectoryRoots, guarded []string) (string, error) {
 	if !filepath.IsAbs(dir) {
-		return fault.New(fault.Invalid, "is not a path that is absolute on this server's system")
+		return "", fault.New(fault.Invalid, "is not a path that is absolute on this server's system")
 	}
 	mine, err := resolveLoose(dir)
 	if err != nil {
-		return fault.Wrap(fault.Precondition, pathless(err), "is a directory the server cannot examine, so where it leads cannot be known")
+		return "", fault.Wrap(fault.Precondition, pathless(err), "is a directory the server cannot examine, so where it leads cannot be known")
 	}
 	apart := func(p, what string) error {
 		if p == "" || !filepath.IsAbs(p) {
@@ -56,20 +75,20 @@ func CheckBackupDirectory(dir string, storage, imports settings.DirectoryRoots, 
 	}
 	for _, r := range storage {
 		if err := apart(r.Path, "the storage root "+r.Name); err != nil {
-			return err
+			return "", err
 		}
 	}
 	for _, r := range imports {
 		if err := apart(r.Path, "the import root "+r.Name); err != nil {
-			return err
+			return "", err
 		}
 	}
 	for _, g := range guarded {
 		if err := apart(g, "the server's data directory, its incoming area or the directory of its key file"); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return canHold(mine)
+	return mine, nil
 }
 
 // canHold refuses a path that is not a directory and could not be made one

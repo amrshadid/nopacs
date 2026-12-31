@@ -254,6 +254,9 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
 	if rep.KeysSuspended, err = suspendKeys(ctx, l.master, reconcileMethod, reconcileUser, now); err != nil {
 		return rep, err
 	}
+	if rep.ScheduleOff, err = stopSchedule(ctx, l.master, reconcileMethod, reconcileUser, now); err != nil {
+		return rep, err
+	}
 	for i, t := range l.tenants {
 		res := TenantResult{Tenant: t.row.Name}
 		err := reconcileOrFence(ctx, rcfg, l.master, id, t, others[i], now, &res)

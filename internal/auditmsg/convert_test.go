@@ -177,6 +177,7 @@ var unmappedEntries = []*v1.AuditEntry{
 	entry("/nopacs.v1.MonitorService/Watch"),
 	entry("scrub.request"),
 	entry("backup.remove"),
+	entry("backup.found"),
 	entry("/nopacs.v1.TenantService/ReclaimTenant"),
 }
 
@@ -299,7 +300,7 @@ func TestUnmappedEntriesAreCountedByMethod(t *testing.T) {
 	got := append([]string(nil), Methods(sum.Unmapped)...)
 	want := []string{
 		"CatalogService/GetPatient (names no study)", "CommitmentService/Request", "JobService/CreateJob", "MonitorService/Watch",
-		"RetentionService/PlaceHold", "TenantService/ReclaimTenant", "WebhookService/TestWebhook", "backup.remove", "scrub.request",
+		"RetentionService/PlaceHold", "TenantService/ReclaimTenant", "WebhookService/TestWebhook", "backup.found", "backup.remove", "scrub.request",
 	}
 	sort.Strings(want)
 	if strings.Join(got, "|") != strings.Join(want, "|") {

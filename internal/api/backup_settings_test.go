@@ -17,7 +17,8 @@ import (
 // TestBackupDirectorySettings guards the settings of the scheduled backups
 // as they are changed: none is scheduled without a directory, nor the
 // directory taken away while one is; the directory lies apart from every
-// storage and import root, from either side of the change; and only the
+// storage and import root, from either side of the change, which its disk
+// being away does not hinder; and only the
 // installation's admin reads its path, which no audit entry, no line of the
 // log and no refusal holds.
 func TestBackupDirectorySettings(t *testing.T) {
@@ -58,6 +59,36 @@ func TestBackupDirectorySettings(t *testing.T) {
 	wantCode(t, "the directory unset", unset(settings.BackupDirectory), pre, settings.BackupInterval)
 	wantCode(t, "a storage root around it", set(settings.StorageDirectoryRoots, "fast="+f.root+"\nall="+dir), pre, settings.BackupDirectory)
 	wantCode(t, "an import root in it", set(settings.ImportRoots, "in="+dir), pre, settings.BackupDirectory)
+
+	// Its disk away, another root may still be made: only that they lie
+	// apart is asked.
+	disk := filepath.Join(f.dir, "disk")
+	if err := os.Mkdir(disk, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if o := set(settings.BackupDirectory, filepath.Join(disk, "backups")); o.err != nil {
+		t.Fatal(o.err)
+	}
+	if err := os.Remove(disk); err != nil {
+		t.Fatal(err)
+	}
+	for _, days := range []string{"1d", "0"} {
+		if o := set(settings.BackupInterval, days); o.err != nil {
+			t.Fatal(o.err)
+		}
+		if o := set(settings.StorageDirectoryRoots, "fast="+f.root+"\nmore="+filepath.Join(f.dir, "more")); o.err != nil {
+			t.Errorf("a storage root with the backup disk away and an interval of %s: %v", days, o.err)
+		}
+		if o := set(settings.ImportRoots, "in="+filepath.Join(f.dir, "in-"+days)); o.err != nil {
+			t.Errorf("an import root with the backup disk away and an interval of %s: %v", days, o.err)
+		}
+		wantCode(t, "an import root around it, its disk away", set(settings.ImportRoots, "in="+disk), pre, settings.BackupDirectory)
+	}
+	for name, value := range map[string]string{settings.BackupDirectory: dir, settings.BackupInterval: "1d"} {
+		if o := set(name, value); o.err != nil {
+			t.Fatal(o.err)
+		}
+	}
 
 	get := func(c caller) string {
 		o := call(f.as(c).settings.GetSetting, &v1.GetSettingRequest{Name: settings.BackupDirectory, Scope: installation()})

@@ -212,10 +212,20 @@ func placeBackup(dir *os.Root, partial, name string) error {
 		return fault.Wrap(fault.Unavailable, err, "the backup's file cannot be given its name"+whyFile(err))
 	}
 	if err := syncBackupDirectory(dir); err != nil {
-		_ = dir.Remove(name)
-		return fault.Wrap(fault.Unavailable, err, "the backup's name cannot be written to disk"+whyFile(err))
+		return withdrawBackup(dir, name, fault.Wrap(fault.Unavailable, err, "the backup's name cannot be written to disk"+whyFile(err)))
 	}
 	return nil
+}
+
+// withdrawBackup takes the final name from a backup that failed for err
+// after it was given, and returns err, saying so when the file stays: its
+// run is then recorded failed with a file no later backup removes.
+func withdrawBackup(dir *os.Root, name string, err error) error {
+	if rerr := dir.Remove(name); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+		return fault.Wrap(fault.KindOf(err), errors.Join(err, rerr), fault.Message(err)+
+			"; its file "+name+" could not be removed either"+whyFile(rerr)+": remove it by hand")
+	}
+	return err
 }
 
 // syncBackupDirectory makes the names in dir survive a crash of the machine:

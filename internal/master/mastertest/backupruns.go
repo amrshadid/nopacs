@@ -60,9 +60,23 @@ func testBackupRuns(e *env) {
 	if got.State != master.BackupWhole || got.Size != end.Size || !bytes.Equal(got.SHA256, end.SHA256) || !SameTime(got.Ended, end.Time) {
 		e.Errorf("a run ended whole reads %+v", got)
 	}
-	e.ok("MarkBackupRemoved", e.s.MarkBackupRemoved(e.ctx, r.ID, T0.Add(2*time.Hour), removed))
+	e.ok("MarkBackupRemoved", e.s.MarkBackupRemoved(e.ctx, r.ID, T0.Add(2*time.Hour), false, removed))
 	if got = e.run(r.ID); !SameTime(got.Removed, T0.Add(2*time.Hour)) || got.State != master.BackupWhole {
 		e.Errorf("a run whose file is gone reads %+v", got)
+	}
+	if got.Missing {
+		e.Error("a file the server removed reads as missing")
+	}
+	away := e.mustBegin(T0.Add(12 * time.Hour))
+	e.ok("EndBackupRun", e.s.EndBackupRun(e.ctx, away.ID, wholeEnd(T0), e.audit()))
+	e.ok("MarkBackupRemoved missing", e.s.MarkBackupRemoved(e.ctx, away.ID, T0, true, e.audit()))
+	if got = e.run(away.ID); !got.Missing || !SameTime(got.Removed, T0) {
+		e.Errorf("a run whose file is missing reads %+v", got)
+	}
+	found := e.audit()
+	e.ok("MarkBackupFound", e.s.MarkBackupFound(e.ctx, away.ID, found))
+	if got = e.run(away.ID); got.Missing || !got.Removed.IsZero() || !e.auditIDs()[found.ID] {
+		e.Errorf("a run whose file is there again reads %+v, its entry written %v", got, e.auditIDs()[found.ID])
 	}
 	failed := e.mustBegin(T0.Add(24 * time.Hour))
 	e.ok("EndBackupRun failed", e.s.EndBackupRun(e.ctx, failed.ID,
@@ -102,7 +116,7 @@ func testBackupRunRefusals(e *env) {
 		return e.s.BeginBackupRun(e.ctx, e.backupRun(T0.Add(24*time.Hour)), a, master.Server())
 	})
 	refuse("the removal of a running run's file", fault.Precondition, func(a master.AuditEntry) error {
-		return e.s.MarkBackupRemoved(e.ctx, first.ID, T0, a)
+		return e.s.MarkBackupRemoved(e.ctx, first.ID, T0, false, a)
 	})
 	taken := e.audit()
 	e.ok("an entry whose id is used again", e.s.SetSetting(e.ctx, "audit.reads", "counted", taken, master.LocalOperator()))
@@ -120,11 +134,20 @@ func testBackupRunRefusals(e *env) {
 		return e.s.EndBackupRun(e.ctx, "none", wholeEnd(T0), a)
 	})
 	refuse("the removal of an unknown run's file", fault.NotFound, func(a master.AuditEntry) error {
-		return e.s.MarkBackupRemoved(e.ctx, "none", T0, a)
+		return e.s.MarkBackupRemoved(e.ctx, "none", T0, false, a)
 	})
-	e.ok("MarkBackupRemoved", e.s.MarkBackupRemoved(e.ctx, first.ID, T0, e.audit()))
+	e.ok("MarkBackupRemoved", e.s.MarkBackupRemoved(e.ctx, first.ID, T0, false, e.audit()))
 	refuse("a second removal", fault.Precondition, func(a master.AuditEntry) error {
-		return e.s.MarkBackupRemoved(e.ctx, first.ID, T0, a)
+		return e.s.MarkBackupRemoved(e.ctx, first.ID, T0, false, a)
+	})
+	refuse("a file found again that the server removed", fault.Precondition, func(a master.AuditEntry) error {
+		return e.s.MarkBackupFound(e.ctx, first.ID, a)
+	})
+	refuse("the file of an unknown run found again", fault.NotFound, func(a master.AuditEntry) error {
+		return e.s.MarkBackupFound(e.ctx, "none", a)
+	})
+	refuse("another try of a slot that has a whole run", fault.Conflict, func(a master.AuditEntry) error {
+		return e.s.BeginBackupRun(e.ctx, e.backupRun(T0), a, master.Server())
 	})
 	_, err := e.s.BackupRun(e.ctx, "none")
 	e.wantKind("BackupRun of an unknown id", err, fault.NotFound)
@@ -160,7 +183,8 @@ func testBackupRunRefusals(e *env) {
 
 // testBackupRunsListed guards the list, the last begun first whatever the
 // clock said, by state and in pages whose cursors are bound to the state;
-// and the last scheduled run at or before a time, which passes over a run no
+// and the last scheduled run at or before a time, the later of two tries,
+// which passes over a run no
 // schedule asked for and one from when the clock stood ahead.
 func testBackupRunsListed(e *env) {
 	_, err := e.s.LastScheduledBackup(e.ctx, T0)
@@ -180,6 +204,15 @@ func testBackupRunsListed(e *env) {
 		e.ok("EndBackupRun", e.s.EndBackupRun(e.ctx, r.ID, end, e.audit()))
 		ids = append([]string{r.ID}, ids...)
 	}
+	// Two tries of one slot: the last is the later begun.
+	var tries [2]master.BackupRun
+	for i := range tries {
+		tries[i] = e.mustBegin(T0.Add(5000 * day))
+		e.ok("EndBackupRun", e.s.EndBackupRun(e.ctx, tries[i].ID, master.BackupRunEnd{State: master.BackupFailed, Time: T0, Reason: "x"}, e.audit()))
+	}
+	if r, err := e.s.LastScheduledBackup(e.ctx, T0.Add(5000*day)); err != nil || r.ID != tries[1].ID {
+		e.Errorf("the last of two tries is %s, %v; want %s", r.ID, err, tries[1].ID)
+	}
 	list := func(f master.BackupRunFilter) string {
 		var got []string
 		cursor := ""
@@ -194,7 +227,7 @@ func testBackupRunsListed(e *env) {
 			}
 		}
 	}
-	if got, want := list(master.BackupRunFilter{}), strings.Join(ids, " "); got != want {
+	if got, want := list(master.BackupRunFilter{}), tries[1].ID+" "+tries[0].ID+" "+strings.Join(ids, " "); got != want {
 		e.Errorf("the list is %s, want %s", got, want)
 	}
 	if got := list(master.BackupRunFilter{State: master.BackupInterrupted}); got != ids[2] {

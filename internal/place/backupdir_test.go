@@ -48,6 +48,11 @@ func TestCheckBackupDirectory(t *testing.T) {
 		"in a missing directory":       {filepath.Join(base, "mount", "backups"), fault.Precondition},
 		"relative":                     {"backups", fault.Invalid},
 	} {
+		// Only asked to lie apart, what is not there or no directory passes.
+		apart := c.kind == 0 || name == "a file" || name == "in a missing directory"
+		if err := CheckBackupApart(c.dir, storage, imports, guarded); (err == nil) != apart {
+			t.Errorf("%s, only asked to lie apart: %v", name, err)
+		}
 		err := CheckBackupDirectory(c.dir, storage, imports, guarded)
 		if c.kind == 0 {
 			if err != nil {

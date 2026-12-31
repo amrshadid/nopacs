@@ -35,6 +35,9 @@ type Report struct {
 	Relocated []Relocated
 	// KeysSuspended counts the keys suspended.
 	KeysSuspended int64
+	// ScheduleOff is the backup.interval the run set to 0, "" when no backup
+	// was scheduled (stopSchedule).
+	ScheduleOff string
 	// Tenants are each tenant's reconcile, in order of name.
 	Tenants []TenantResult
 }
@@ -179,6 +182,10 @@ func (r Report) Print(w io.Writer) error {
 		fmt.Fprintf(&b, "\nKeys: all %d suspended. A key revoked, or a grant removed, %s would otherwise work\n", r.KeysSuspended, since)
 		b.WriteString("again. Each stays refused until the local operator, on this machine's socket, reviews the keys\n")
 		b.WriteString("(nopacs key list) and reinstates those that should work (nopacs key reinstate ID... or --all).\n")
+	}
+	if r.ScheduleOff != "" {
+		fmt.Fprintf(&b, "\nScheduled backups: turned OFF; one was made every %s. This installation has the id and the record of backups\n"+
+			"of the one it was restored from: writing into the same directory, it would remove that one's backups.\n", c(r.ScheduleOff))
 	}
 	for _, t := range r.Tenants {
 		fmt.Fprintf(&b, "\nTenant %s:\n", c(t.Tenant))

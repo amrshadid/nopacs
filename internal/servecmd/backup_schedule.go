@@ -19,6 +19,8 @@ import (
 	_ "time/tzdata"
 
 	"github.com/amrshadid/nopacs/internal/backup"
+	"github.com/amrshadid/nopacs/internal/blob"
+	blobdir "github.com/amrshadid/nopacs/internal/blob/dir"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -36,6 +38,12 @@ const (
 	// recorded as failed: longer than a restart or a mount takes, and well
 	// within the day before the next one is due.
 	backupGrace = time.Hour
+	// backupTries is how often one slot's backup is tried: once, and three
+	// times more, backupRetryAfter after the one before ended, while no
+	// later slot is due. One failure must not cost an interval that can be
+	// weeks, and a cause that stays is told each time and not each minute.
+	backupTries      = 4
+	backupRetryAfter = time.Hour
 	// backupRecordTimeout bounds the record of a run's end, which is
 	// written even as the server stops.
 	backupRecordTimeout = 10 * time.Second
@@ -48,13 +56,17 @@ const (
 	// backupRemoveMethod is what the audit entry of a scheduled backup's
 	// removal names.
 	backupRemoveMethod = "backup.remove"
+	// backupFoundMethod is what the audit entry of a backup recorded missing
+	// and there again names.
+	backupFoundMethod = "backup.found"
 )
 
 // backupSchedule makes the installation's backups by itself, into the
 // directory backup.directory names, when backup.interval, backup.time and
 // backup.zone have one due (backupPlan). Each is recorded as a run in the
-// master database, whose id is made from its slot, so a restart neither
-// makes a slot's backup twice nor forgets one.
+// master database, whose id is made from its slot and which try of it this
+// is, so a restart neither makes a slot's backup twice nor forgets one. One
+// that failed or was interrupted is tried again (backupTries).
 //
 // A backup is written by the one maker the API's backups take too
 // (backup.Maker), under a partial name; synced, read back whole and proven
@@ -85,12 +97,20 @@ type backupSchedule struct {
 	// failures counts the runs that ended failed or interrupted.
 	failures atomic.Uint64
 	// settled is set once no run a stop left running is on record: a run is
-	// begun only then. Only the runner's goroutine uses it, as the two
+	// begun only then. Only the runner's goroutine uses it, as the four
 	// below.
 	settled bool
-	// waiting is the slot a backup could not begin for, and since when.
-	waiting      time.Time
+	// waiting is the run that could not begin, and since when.
+	waiting      string
 	waitingSince time.Time
+	// settling is the run a stop left that could not be settled yet, and
+	// since when.
+	settling      string
+	settlingSince time.Time
+
+	// usage reads the space of the disk a directory is on; nil is
+	// diskUsage.
+	usage func(ctx context.Context, path string) (blob.Usage, error)
 
 	// written, when set, is called with the directory and the partial name
 	// once a backup is written and synced, before it is read back, so a
@@ -147,48 +167,78 @@ func (s *backupSchedule) Stop(ctx context.Context) error {
 // one is.
 func (s *backupSchedule) look(ctx context.Context) error {
 	if !s.settled {
-		if err := s.settle(ctx); err != nil {
+		settled, err := s.settle(ctx)
+		if err != nil || !settled {
 			return err
 		}
 		s.settled = true
 	}
-	slot, err := s.dueNow(ctx)
+	slot, try, err := s.dueNow(ctx)
 	if err != nil || slot.IsZero() {
 		return err
 	}
-	return s.make(ctx, slot)
+	return s.make(ctx, slot, try)
 }
 
-// dueNow returns the slot a backup is due for, zero when none is.
-func (s *backupSchedule) dueNow(ctx context.Context) (time.Time, error) {
+// dueNow returns the slot a backup is due for, zero when none is, and which
+// try of it this is, from 1.
+func (s *backupSchedule) dueNow(ctx context.Context) (time.Time, int, error) {
 	plan := backupPlan{}
 	var err error
 	if plan.days, err = s.values.BackupInterval(ctx); err != nil || plan.days == 0 {
-		return time.Time{}, err
+		return time.Time{}, 0, err
 	}
 	if plan.at, err = s.values.BackupTime(ctx); err != nil {
-		return time.Time{}, err
+		return time.Time{}, 0, err
 	}
 	if plan.zone, err = s.values.BackupZone(ctx); err != nil {
-		return time.Time{}, err
+		return time.Time{}, 0, err
 	}
 	now := s.now()
 	last, err := s.master.LastScheduledBackup(ctx, now)
 	if err != nil && fault.KindOf(err) != fault.NotFound {
-		return time.Time{}, err
+		return time.Time{}, 0, err
 	}
-	return plan.due(now, last.Slot), nil
+	if slot := plan.due(now, last.Slot); !slot.IsZero() {
+		return slot, 1, nil
+	}
+	if try := nextTry(last, now); try > 0 {
+		return last.Slot, try, nil
+	}
+	return time.Time{}, 0, nil
 }
 
-// backupRunID is the id of the run of a slot: one slot, one id, whatever
-// server run it is computed in.
-func backupRunID(slot time.Time) string { return "backup-" + slot.UTC().Format(backupStamp) }
+// nextTry returns which try of its slot is due after last, the last run of
+// it, or 0: none after a whole one, before backupRetryAfter has passed, or
+// after backupTries.
+func nextTry(last master.BackupRun, now time.Time) int {
+	if (last.State != master.BackupFailed && last.State != master.BackupInterrupted) || now.Before(last.Ended.Add(backupRetryAfter)) {
+		return 0
+	}
+	for try := 1; try < backupTries; try++ {
+		if last.ID == backupRunID(last.Slot, try) {
+			return try + 1
+		}
+	}
+	return 0
+}
 
-// make makes the backup due at slot. An error is one nothing is recorded
+// backupRunID is the id of a try of a slot: one id for each, whatever server
+// run it is computed in.
+func backupRunID(slot time.Time, try int) string {
+	id := "backup-" + slot.UTC().Format(backupStamp)
+	if try > 1 {
+		id += "-" + strconv.Itoa(try)
+	}
+	return id
+}
+
+// make makes the backup due at slot, its try-th. An error is one nothing is recorded
 // for: the next look tries again.
-func (s *backupSchedule) make(ctx context.Context, slot time.Time) error {
-	if !s.waiting.Equal(slot) {
-		s.waiting, s.waitingSince = slot, s.now()
+func (s *backupSchedule) make(ctx context.Context, slot time.Time, try int) error {
+	id := backupRunID(slot, try)
+	if s.waiting != id {
+		s.waiting, s.waitingSince = id, s.now()
 	}
 	path, err := s.values.BackupDirectory(ctx)
 	if err != nil {
@@ -198,12 +248,19 @@ func (s *backupSchedule) make(ctx context.Context, slot time.Time) error {
 		return fault.New(fault.Precondition, settings.BackupDirectory+" names no directory, so no backup is made")
 	}
 	started := s.now()
-	run := master.BackupRun{ID: backupRunID(slot), Slot: slot, Started: started, Directory: path, File: s.names().file(started)}
+	run := master.BackupRun{ID: id, Slot: slot, Started: started, Directory: path, File: s.names().file(started)}
 	dir, err := s.openDirectory(ctx, path)
 	if err != nil {
 		return s.notBegun(ctx, run, err)
 	}
 	defer func() { _ = dir.Close() }()
+	// What a crash left goes first: it can be what fills the disk.
+	if err := s.names().removePartials(dir); err != nil {
+		return s.notBegun(ctx, run, err)
+	}
+	if err := s.checkRoom(ctx, path); err != nil {
+		return s.notBegun(ctx, run, err)
+	}
 	session, err := s.maker.Begin(ctx)
 	if err != nil {
 		return s.notBegun(ctx, run, err)
@@ -279,13 +336,58 @@ func (s *backupSchedule) openDirectory(ctx context.Context, path string) (*os.Ro
 	return dir, nil
 }
 
+// checkRoom refuses to begin a backup on a disk with less free space than
+// the last whole backup took and the reserve of storage.reserve: it would
+// fill the disk, for whatever else is on it, and fail at its end. A disk
+// whose space cannot be told is written to: the write says if it is full.
+func (s *backupSchedule) checkRoom(ctx context.Context, path string) error {
+	reserve, err := s.values.Reserve(ctx)
+	if err != nil {
+		return err
+	}
+	last, _, err := s.master.ListBackupRuns(ctx, master.BackupRunFilter{State: master.BackupWhole}, master.Page{Limit: 1})
+	if err != nil {
+		return err
+	}
+	usage := s.usage
+	if usage == nil {
+		usage = diskUsage
+	}
+	u, err := usage(ctx, path)
+	if err != nil || !u.Known {
+		return nil //nolint:nilerr // Space that is not known refuses nothing.
+	}
+	need := reserve.Of(u.Total)
+	if len(last) > 0 {
+		need += last[0].Size
+	}
+	if u.Free >= need {
+		return nil
+	}
+	return fault.New(fault.Exhausted, "the backup directory's disk has "+strconv.FormatInt(u.Free, 10)+" bytes free, and a backup needs "+
+		strconv.FormatInt(need, 10)+", the size of the last whole one and the reserve of "+settings.StorageReserve+": free space there or name a larger disk; "+
+		settings.BackupKeep+" says how many backups are kept, and a lower one takes effect after the next whole backup")
+}
+
+// diskUsage reads the space of the disk the directory at path is on.
+func diskUsage(ctx context.Context, path string) (blob.Usage, error) {
+	st, err := blobdir.OpenForReading(path)
+	if err != nil {
+		return blob.Usage{}, err
+	}
+	defer func() { _ = st.Close() }()
+	return st.Usage(ctx)
+}
+
+// prove is proveBackup of a backup of this installation.
+func (s *backupSchedule) prove(ctx context.Context, dir *os.Root, file string) (provenBackup, error) {
+	return proveBackup(ctx, dir, file, s.maker.Installation, s.maker.Keys)
+}
+
 // produce writes the backup, proves it and gives it its name. On an error
 // nothing of it is left, but for a partial file that could not be removed,
 // which the next backup removes.
 func (s *backupSchedule) produce(ctx context.Context, session *backup.Session, dir *os.Root, file string) (proven provenBackup, err error) {
-	if err := s.names().removePartials(dir); err != nil {
-		return provenBackup{}, err
-	}
 	partial := s.names().partial(file)
 	defer func() {
 		if err != nil {
@@ -307,7 +409,7 @@ func (s *backupSchedule) produce(ctx context.Context, session *backup.Session, d
 	if s.written != nil {
 		s.written(dir, partial)
 	}
-	if proven, err = proveBackup(ctx, dir, partial, s.maker.Installation, s.maker.Keys); err != nil {
+	if proven, err = s.prove(ctx, dir, partial); err != nil {
 		return provenBackup{}, err
 	}
 	if err := proven.same(sum); err != nil {
@@ -361,7 +463,7 @@ func (s *backupSchedule) end(ctx context.Context, run master.BackupRun, held map
 		return nil
 	}
 	s.failures.Add(1)
-	s.log.Error("backups: the backup that was due was not made; the next is made at its time", "backup_run", run.ID, "state", string(end.State), "reason", end.Reason)
+	s.log.Error("backups: the backup that was due was not made; it is tried again up to three times, an hour apart, and the next is made at its time", "backup_run", run.ID, "state", string(end.State), "reason", end.Reason)
 	return nil
 }
 
