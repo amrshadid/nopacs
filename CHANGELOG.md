@@ -112,8 +112,9 @@ All notable changes to nopacs are written here. The form is
   header, such as `ImageType[2] == "LOCALIZER"`. A dropped file is never
   archived; it is counted by rule and study, audited, and told by the event
   `files_dropped` and the metric `nopacs_receive_files_dropped_total`. A file
-  over which a rule cannot be evaluated is kept. A file released from
-  quarantine and a copy from another tenant are not judged.
+  over which a rule cannot be evaluated is kept, one with a value that is there
+  and cannot be read among them. A file released from quarantine, a copy from
+  another tenant and a rejection note the receiver applies are not judged.
 - What the sender of a dropped file is told: C-STORE success, storage commitment
   failed (0112H), and STOW-RS a Failure Reason of its own (D001H), which
   `nopacs upload` and the `store` of both clients list as `dropped`, apart from

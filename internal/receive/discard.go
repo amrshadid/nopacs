@@ -6,7 +6,11 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"sync"
+
+	"github.com/amrshadid/go-dicom/dataset"
+	"github.com/amrshadid/go-dicom/sr"
 
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -27,7 +31,9 @@ import (
 // about, and what the next start does with it:
 //
 //   - before the count: the file landed with no row and no trace. It is
-//     judged again by the rules the receiver runs then, and counted once;
+//     judged again by the rules the receiver runs then, and counted once; but
+//     one that came by STOW-RS, whose sender is told of each file, is judged
+//     only when it was told dropped (toldKept);
 //   - after the count, before the removal: the file landed, and the trace
 //     of its place. It is removed, not judged and not counted again;
 //   - after the removal: the trace alone, which is removed.
@@ -51,10 +57,39 @@ func (l landed) judgedByRules(rcv tenant.Receiver) bool {
 	return len(rcv.Routing.Discard) > 0 && l.releasedFrom == "" && !l.kept && (!l.told.transfer || l.told.Pulled)
 }
 
+// toldKept reports whether a file a start found with no row may be one its
+// sender was told is kept: it came to a receiver whose senders are told of each
+// file by itself (STOW-RS, PS3.18 10.5.3), and no mark beside it says it was to
+// be dropped (incoming.Area.MarkDropped). No discard rule drops such a file, by
+// whatever version the receiver runs since. The mark is on the files dropped,
+// so one that is kept costs nothing, and one lost keeps the file.
+func (p *Pipeline) toldKept(rcv tenant.Receiver, l landed) bool {
+	return l.found && rcv.Type == tenant.ReceiverSTOW && !p.area.MarkedDropped(l.file.Path)
+}
+
+// appliedNote reports whether the data set, a file of the SOP Class class, is
+// a rejection note the receiver's policy applies (IHE RAD-66): no discard rule
+// judges it, since dropped it would leave the images it rejects in use. The
+// caller of a file a start found is not known, so its title alone says so.
+func appliedNote(rcv tenant.Receiver, l landed, class string, ds *dataset.Dataset) bool {
+	policy := rcv.RejectionsOf()
+	if policy == nil || class != sr.KeyObjectSelectionSOPClassUID {
+		return false
+	}
+	kos, err := sr.ReadKeyObjectSelection(ds, sr.KeyObjectSelectionOptions{MaxReferences: tenant.MaxRejectionTargets})
+	if err != nil || !sr.IsRejection(kos.Title) && !sr.IsRejectionWithdrawal(kos.Title) {
+		return false
+	}
+	title := tenant.RejectionTitle(kos.Title.Value)
+	return policy.Allows(rcv.Type, l.caller, title) == "" || l.found && slices.Contains(policy.Titles, title)
+}
+
 // judgeDiscard evaluates the receiver's discard rules over the landed file
 // whose header h is. It returns the first rule that holds, or nil, and the
 // names of the rules that could not be evaluated. A header that cannot be
-// read as a data set makes every rule one that could not: the file is kept.
+// read as a data set, or whose elements may not be where they were read
+// (header.Misplaced), makes every rule one that could not, as does a file
+// whose sender may have been told it is kept (toldKept): the file is kept.
 func (p *Pipeline) judgeDiscard(rcv tenant.Receiver, l landed, h *header.Header) (*tenant.DiscardRule, []string) {
 	c := p.rules(rcv.Routing)
 	all := func() []string {
@@ -64,16 +99,24 @@ func (p *Pipeline) judgeDiscard(rcv tenant.Receiver, l landed, h *header.Header)
 		}
 		return names
 	}
+	if p.toldKept(rcv, l) || h.Misplaced() {
+		return nil, all()
+	}
 	f, _, err := p.area.Open(l.file.Path)
 	if err != nil {
 		return nil, all()
 	}
 	defer func() { _ = f.Close() }()
-	ds, _, little, err := h.Dataset(f)
+	ds, _, _, err := h.Dataset(f)
 	if err != nil {
 		return nil, all()
 	}
-	in := query.Input{Dataset: ds, BigEndian: !little, Catalog: tenant.RouteCatalog(l.caller), Now: p.now()}
+	if class, _ := h.UID(header.SOPClassUID); appliedNote(rcv, l, class, ds) {
+		return nil, nil
+	}
+	// The library holds every number little endian, whatever the file's byte
+	// order is.
+	in := query.Input{Dataset: ds, Catalog: tenant.RouteCatalog(l.caller), Now: p.now()}
 	if l.found {
 		in.Catalog = func(string) (string, bool, error) { return "", false, errNoCaller }
 	}
@@ -132,11 +175,12 @@ func (p *Pipeline) place(ctx context.Context, rcv tenant.Receiver, l landed, h *
 	return at, nil
 }
 
-// dropBy returns the decision that drops the file by the rule.
-func (p *Pipeline) dropBy(rcv tenant.Receiver, l landed, rule tenant.DiscardRule, at placing) decision {
+// dropBy returns the decision that drops the file by the rule. trace says an
+// MPPS of the tenant may name it.
+func (p *Pipeline) dropBy(rcv tenant.Receiver, l landed, rule tenant.DiscardRule, at placing, trace bool) decision {
 	d := &tenant.DiscardedFile{Receiver: rcv.Name, Version: rcv.Routing.Version, Rule: rule.Name, Reason: rule.Reason,
 		StudyUID: at.study, Size: l.file.Size, Incoming: l.file.Path}
-	if w := rcv.DIMSE.Worklist; w != nil && w.MPPS {
+	if trace {
 		d.Trace, d.SeriesUID, d.SOPInstanceUID = true, at.series, at.instance
 	}
 	return decision{drop: d}

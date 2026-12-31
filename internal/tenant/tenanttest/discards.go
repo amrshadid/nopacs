@@ -208,9 +208,10 @@ func testDiscardedMPPS(e *penv) {
 }
 
 // testDiscardedRetrieve guards what a retrieve's study counts as dropped:
-// what the receiver dropped of the study before the study's first start is
-// kept apart, whichever start comes after, and what the pull brought is kept
-// with its end and added up on the job.
+// what the receiver dropped of the study before its last start is kept apart,
+// since each start asks for the study whole and what an earlier one dropped
+// comes again; and what the pull brought is kept with its end and added up on
+// the job.
 func testDiscardedRetrieve(e *tenv) {
 	e.createReceiver("scanner", "store", 11112)
 	_, err := e.p.AddNode(e.ctx, dimseNode("pacs", "scanner"), at(1), e.audit(), nil)
@@ -231,8 +232,8 @@ func testDiscardedRetrieve(e *tenv) {
 	e.ok("FinishRetrieveStudy", e.p.FinishRetrieveStudy(e.ctx, tenant.RetrieveArrival{JobID: id, Unit: 1, Dropped: 1, Now: at(9)}))
 	st, err := e.p.RetrieveStudies(e.ctx, id, 0, 1)
 	e.ok("RetrieveStudies", err)
-	if len(st) != 1 || st[0].DroppedBefore != 2 || st[0].Dropped != 1 {
-		e.Errorf("the study is %+v, want 2 dropped before it and 1 by it", st)
+	if len(st) != 1 || st[0].DroppedBefore != 3 || st[0].Dropped != 1 {
+		e.Errorf("the study is %+v, want 3 dropped before it and 1 by it", st)
 	}
 	if rj, err := e.p.RetrieveJob(e.ctx, id); err != nil || rj.Dropped != 1 {
 		e.Errorf("the job counts %d dropped (%v), want 1", rj.Dropped, err)

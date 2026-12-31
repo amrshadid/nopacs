@@ -31,6 +31,9 @@
 //	                         the mark that a transfer's file was not required
 //	                         de-identified (MarkAsReceived), removed with its
 //	                         file, and at start when its file is gone
+//	<receiver>/ab/<id>.dropped
+//	                         the mark that a file's sender was told it is not
+//	                         kept (MarkDropped), removed as the other mark is
 //
 // A file is renamed from .new to its plain name only after the row that
 // names it has committed (Commit). So a plain name with no row is a file

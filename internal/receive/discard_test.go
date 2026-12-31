@@ -5,8 +5,10 @@ package receive
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,7 +19,8 @@ import (
 	"github.com/amrshadid/go-dicom/tag"
 
 	"github.com/amrshadid/nopacs/internal/fault"
-	"github.com/amrshadid/nopacs/internal/receive/header"
+	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/receive/incoming"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -360,26 +363,267 @@ func TestAFoundFileIsNotJudgedByItsCaller(t *testing.T) {
 	}
 }
 
-// TestAWorklistReceiverTracesItsDrops guards the trace a drop leaves for the
-// MPPS that may name the instance: at a receiver that takes MPPS, and at no
-// other.
-func TestAWorklistReceiverTracesItsDrops(t *testing.T) {
-	b := localizer(t, studyFiles[0])
-	h, err := header.Read(bytes.NewReader(b), int64(len(b)))
+// TestDropsAreTracedForAnMPPS guards the trace a drop leaves for the MPPS that
+// may name the instance: while any receiver of the tenant takes MPPS, though
+// it is not the image's own, and otherwise none; and that the receivers are
+// not read again for each file dropped.
+func TestDropsAreTracedForAnMPPS(t *testing.T) {
+	var db *countedLists
+	e := newEnv(t, envOptions{routing: localizers(), db: func(s tenant.Pipeline) tenant.Pipeline {
+		db = &countedLists{Pipeline: s}
+		return db
+	}})
+	judge := func(name string) *tenant.DiscardedFile {
+		t.Helper()
+		f, err := e.p.area.Land(e.ctx, "dimse", bytes.NewReader(localizer(t, name)), 1<<30)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := e.p.check(e.ctx, landed{file: f, receiver: "dimse"})
+		if err != nil || d.drop == nil {
+			t.Fatalf("the localizer: %+v (%v), want it dropped", d, err)
+		}
+		return d.drop
+	}
+	if d := judge(studyFiles[0]); d.Trace || d.SOPInstanceUID != "" || d.SeriesUID != "" {
+		t.Errorf("with no receiver that takes MPPS the drop records %+v", d)
+	}
+	if _, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{Name: "steps", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
+		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
+		DIMSE: tenant.DIMSEReceiver{AETitle: "STEPS", Port: 11199, AnyCaller: true, Worklist: &tenant.Worklist{MPPS: true}}}, t0, e.audit(), nil); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.Advance(2 * time.Second) // past the pipeline's reading of the receivers
+	before := db.n.Load()
+	for _, name := range studyFiles[:2] {
+		if d := judge(name); !d.Trace || d.SOPInstanceUID != uidOf(t, localizer(t, name)) || d.SeriesUID == "" {
+			t.Errorf("with another receiver that takes MPPS the drop records %+v", d)
+		}
+	}
+	if n := db.n.Load() - before; n != 1 {
+		t.Errorf("the receivers were listed %d times for two files, want once", n)
+	}
+}
+
+// countedLists counts the reads of the list of receivers.
+type countedLists struct {
+	tenant.Pipeline
+	n atomic.Int64
+}
+
+func (c *countedLists) ListReceivers(ctx context.Context, page master.Page) ([]tenant.Receiver, string, error) {
+	c.n.Add(1)
+	return c.Pipeline.ListReceivers(ctx, page)
+}
+
+// openFaults is a database that opens no reception while away is set, so no
+// file can be checked to its end.
+type openFaults struct {
+	tenant.Pipeline
+	away atomic.Bool
+}
+
+func (o *openFaults) OpenReception(ctx context.Context, receiver, studyUID, id string, now time.Time) (tenant.Reception, bool, error) {
+	if o.away.Load() {
+		return tenant.Reception{}, false, fault.New(fault.Unavailable, "the test database is away")
+	}
+	return o.Pipeline.OpenReception(ctx, receiver, studyUID, id, now)
+}
+
+// TestAFileThatCannotBeJudgedIsRefused guards what a source told of each file
+// is answered when the check fails at a receiver with discard rules: refused
+// for now, nothing kept, so it is not told of a file stored that a rule drops
+// later. At a receiver with no such rule, and for a source told nothing of a
+// file by itself, the file is taken as ever.
+func TestAFileThatCannotBeJudgedIsRefused(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		rules         *tenant.RuleSet
+		told          bool
+		want          Status
+		files, queued int
+	}{
+		{"rules, told", localizers(), true, Refused, 0, 0},
+		{"rules, not told", localizers(), false, Received, 1, 1},
+		{"no rules, told", nil, true, Received, 1, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var db *openFaults
+			e := newEnv(t, envOptions{routing: c.rules, db: func(s tenant.Pipeline) tenant.Pipeline {
+				db = &openFaults{Pipeline: s}
+				db.away.Store(true)
+				return db
+			}})
+			out := e.p.Accept(e.ctx, Arrival{Receiver: "dimse", Body: bytes.NewReader(corpus(t, studyFiles[2])), ReportConflict: c.told})
+			if out.Status != c.want || e.incomingFiles() != c.files {
+				t.Errorf("answered %+v with %d files kept, want %v and %d", out, e.incomingFiles(), c.want, c.files)
+			}
+			db.away.Store(false)
+		})
+	}
+}
+
+// TestAFileToldStoredIsNotDroppedAtAStart guards a file that came by STOW-RS,
+// whose sender is told of it by itself, found at a start with no row: a rule
+// that holds for it by then drops it only when the mark beside it says its
+// sender was told so; otherwise it is archived, and counted as not judged.
+func TestAFileToldStoredIsNotDroppedAtAStart(t *testing.T) {
+	e := newEnv(t, envOptions{manual: true})
+	if _, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{Name: "web", Type: tenant.ReceiverSTOW, Enabled: true, Storage: "main", STOW: tenant.STOWReceiver{MaxRequestBytes: 1 << 30},
+		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30}, t0, e.audit(), nil); err != nil {
+		t.Fatal(err)
+	}
+	rules := *localizers()
+	rules.Receiver = "web"
+	if _, err := e.store.CreateRuleSet(e.ctx, rules, true, t0, e.audit(), nil); err != nil {
+		t.Fatal(err)
+	}
+	stored, toldDropped := localizer(t, studyFiles[0]), localizer(t, studyFiles[1])
+	for i, b := range [][]byte{stored, toldDropped} {
+		f, err := e.p.area.Land(e.ctx, "web", bytes.NewReader(b), 1<<30)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 1 {
+			if err := e.p.area.MarkDropped(f.Path); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	e.restart()
+	e.waitFor("both files to be judged", 3*time.Second, func() bool {
+		hit := e.discardHits("web")["localizer"]
+		return hit.Files+hit.Unjudged == 2
+	})
+	if len(e.receptions()) == 0 {
+		t.Fatal("the file told stored was dropped")
+	}
+	e.settle(1)
+	if !e.holdsInstance(uidOf(t, stored)) || e.holdsInstance(uidOf(t, toldDropped)) {
+		t.Errorf("the archive holds the file told stored: %v, the one told dropped: %v", e.holdsInstance(uidOf(t, stored)), e.holdsInstance(uidOf(t, toldDropped)))
+	}
+	if hit := e.discardHits("web")["localizer"]; hit.Files != 1 || hit.Unjudged != 1 {
+		t.Errorf("the rule's count is %+v, want one dropped and one not judged", hit)
+	}
+	if n := e.incomingFiles(); n != 0 {
+		t.Errorf("%d files are left in the incoming area", n)
+	}
+}
+
+// TestADropIsMarkedForASourceToldOfIt guards that the mark a start reads is
+// beside a dropped file before its source is told, and beside no other.
+func TestADropIsMarkedForASourceToldOfIt(t *testing.T) {
+	var db *dropFaults
+	away := make([]error, 100)
+	for i := range away {
+		away[i] = fault.New(fault.Unavailable, "the test database is away")
+	}
+	e := newEnv(t, envOptions{routing: localizers(), db: func(s tenant.Pipeline) tenant.Pipeline {
+		db = &dropFaults{Pipeline: s, err: away}
+		return db
+	}})
+	marks := func() (n int) {
+		if _, err := e.p.area.Scan(func(en incoming.Entry) error {
+			if en.State == incoming.Mark && e.p.area.MarkedDropped(en.Path) {
+				n++
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for i, c := range []struct {
+		body []byte
+		told bool
+		want Status
+	}{{corpus(t, studyFiles[2]), true, Received}, {localizer(t, studyFiles[0]), false, Dropped}, {localizer(t, studyFiles[1]), true, Dropped}} {
+		if out := e.p.Accept(e.ctx, Arrival{Receiver: "dimse", Body: bytes.NewReader(c.body), ReportConflict: c.told}); out.Status != c.want {
+			t.Fatalf("file %d: %+v, want %v", i, out, c.want)
+		}
+		if n := marks(); n != i/2 {
+			t.Errorf("after file %d, %d marks, want %d", i, n, i/2)
+		}
+	}
+	db.mu.Lock()
+	db.err = nil
+	db.mu.Unlock()
+	e.waitFor("the drops", 5*time.Second, func() bool { return e.discardHits("dimse")["localizer"].Files == 2 && e.p.batch.idle() })
+	if n := marks(); n != 0 {
+		t.Errorf("%d marks are left once the files are gone", n)
+	}
+}
+
+// TestARejectionNoteIsNotDropped guards a rejection note of a caller and with a
+// title the receiver's policy applies, which a discard rule holds for: dropped,
+// it would leave the images it rejects in use. The same note of a caller the
+// policy does not list is a document, and dropped as one.
+func TestARejectionNoteIsNotDropped(t *testing.T) {
+	e := newEnv(t, envOptions{routing: &tenant.RuleSet{Discard: []tenant.DiscardRule{
+		{Name: "documents", When: `Modality == "KO"`, Reason: "documents are not read"}}}})
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse", DIMSE: tenant.DIMSEReceiver{Rejections: &tenant.RejectionPolicy{
+		Callers: []string{"SCANNER@192.0.2.0/24"}, Titles: []tenant.RejectionTitle{tenant.TitleQuality},
+	}}}, []tenant.ReceiverField{tenant.FieldDIMSERejections}, t0, e.audit(), nil); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.Advance(2 * time.Second)
+	study, series, instance := fileUIDs(t, corpus(t, studyFiles[2]))
+	note := rejectionNoteOf(t, archivedSource{study: study, series: series, instance: instance}, "1.2.826.0.1.3680043.10.999.62", titleCode)
+	e.sendBytes(note, Received)
+	if out := e.p.Accept(e.ctx, Arrival{Receiver: "dimse", Body: bytes.NewReader(note), Caller: tenant.Caller{CallingAETitle: "OTHER", Address: "192.0.2.9:104"}}); out.Status != Dropped {
+		t.Errorf("a note of a caller the policy does not list: %+v, want dropped", out)
+	}
+	e.settle(1)
+	if hit := e.discardHits("dimse")["documents"]; hit.Files != 1 || hit.Unjudged != 0 {
+		t.Errorf("the rule's count is %+v, want the one note no policy applies", hit)
+	}
+	// Found at a start, its caller is not known: its title is enough.
+	f, err := e.p.area.Land(e.ctx, "dimse", bytes.NewReader(note), 1<<30)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &Pipeline{}
-	at, err := p.place(t.Context(), tenant.Receiver{Name: "r"}, landed{}, h, testDeidKeys)
-	if err != nil {
-		t.Fatal(err)
+	if d, err := e.p.check(e.ctx, landed{file: f, receiver: "dimse", found: true}); err != nil || d.drop != nil {
+		t.Errorf("a note found at a start: %+v (%v), want kept", d, err)
 	}
-	rule := localizers().Discard[0]
-	for _, mpps := range []bool{false, true} {
-		rcv := tenant.Receiver{Name: "r", Routing: tenant.RuleSet{Version: 1}, DIMSE: tenant.DIMSEReceiver{Worklist: &tenant.Worklist{MPPS: mpps}}}
-		d := p.dropBy(rcv, landed{}, rule, at).drop
-		if d.Trace != mpps || (d.SOPInstanceUID != "") != mpps || (d.SeriesUID != "") != mpps || d.StudyUID != studyOf(t, b) {
-			t.Errorf("a receiver with MPPS %v records %+v", mpps, d)
+}
+
+// bigEndianFile returns a file of Explicit VR Big Endian (PS3.5 A.3) with the
+// UIDs that place it and Rows 512, then what comes after.
+func bigEndianFile(uid string, after ...byte) []byte {
+	element := func(tag uint32, vr, value string) []byte {
+		b := binary.BigEndian.AppendUint32(nil, tag)
+		if len(value)%2 != 0 {
+			value += "\x00"
+		}
+		return append(binary.BigEndian.AppendUint16(append(b, vr...), uint16(len(value))), value...) // #nosec G115 -- a short test value.
+	}
+	meta := append([]byte{2, 0, 0x10, 0, 'U', 'I', 20, 0}, "1.2.840.10008.1.2.2\x00"...)
+	file := append(append(make([]byte, 128), "DICM"...), 2, 0, 0, 0, 'U', 'L', 4, 0, byte(len(meta)), 0, 0, 0) // #nosec G115 -- a short test header.
+	return slices.Concat(file, meta, element(0x00080016, "UI", "1.2.840.10008.5.1.4.1.1.7"), element(0x00080018, "UI", uid+".3"),
+		element(0x0020000D, "UI", uid+".1"), element(0x0020000E, "UI", uid+".2"), element(0x00280010, "US", "\x02\x00"), after)
+}
+
+// TestARuleReadsNumbersAsTheFileWritesThem guards a number of a big endian
+// file: 512 rows are 512, and not 2, which the bytes are the other way round;
+// and a file that writes an attribute twice, of which a reader keeps the last,
+// which no rule judges.
+func TestARuleReadsNumbersAsTheFileWritesThem(t *testing.T) {
+	const uid = "1.2.826.0.1.3680043.10.999.70"
+	for _, c := range []struct {
+		when  string
+		after []byte
+		want  Status
+	}{
+		{`Rows = 2`, nil, Received},
+		{`Rows = 512`, nil, Dropped},
+		{`Rows = 64`, []byte{0, 0x28, 0, 0x10, 'U', 'S', 0, 2, 0, 64}, Received},
+	} {
+		e := newEnv(t, envOptions{routing: &tenant.RuleSet{Discard: []tenant.DiscardRule{{Name: "rows", When: c.when, Reason: "of this size"}}}})
+		if out := e.p.Accept(e.ctx, Arrival{Receiver: "dimse", Body: bytes.NewReader(bigEndianFile(uid, c.after...))}); out.Status != c.want {
+			t.Fatalf("%s: %+v, want %v", c.when, out, c.want)
+		}
+		if len(c.after) > 0 {
+			e.waitFor("the count", 3*time.Second, func() bool { return e.discardHits("dimse")["rows"].Unjudged == 1 })
 		}
 	}
 }

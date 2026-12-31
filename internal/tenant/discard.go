@@ -42,7 +42,7 @@ type DiscardedFile struct {
 	// receiver keeps it in: remapped at a receiver that de-identifies.
 	StudyUID string
 	// SeriesUID and SOPInstanceUID are its other placing UIDs in the same
-	// form, kept only when Trace says so: the receiver takes MPPS (PS3.4
+	// form, kept only when Trace says so: a receiver of the tenant takes MPPS (PS3.4
 	// Annex F), and the step that names the file is complete without it. No
 	// other list of the instances dropped is kept.
 	SeriesUID, SOPInstanceUID string

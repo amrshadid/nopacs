@@ -308,7 +308,9 @@ is never purged for you: the purge is refused, naming it, so the decision on
 that note stays its own.
 
 The note's own instance is archived as evidence (but for 113039), whatever
-the outcome. A named instance that has not arrived yet waits for it (`pending`)
+the outcome. A [discard rule](routing.md#drop-files-with-a-rule) of the receiver
+never drops a note the policy applies; any other note is a document to it, and is
+dropped when a rule holds for it. A named instance that has not arrived yet waits for it (`pending`)
 for `--rejection-before-storage` (1h by default, at most 24h) and is hidden
 when it arrives; one held or kept by a retention minimum is left and reported
 so. A note may name at most `rejection.max-targets` instances (10,000 by

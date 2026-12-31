@@ -241,7 +241,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 658 events.
+Every line the server can write, by message, with its level and the package that writes it. 660 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -250,6 +250,7 @@ Every line the server can write, by message, with its level and the package that
 | `a database driver panicked` | error | `internal/registry` |
 | `a de-identified copy could not be removed; it goes with its original or at the next start` | warn | `internal/receive` |
 | `a discard rule could not be evaluated over a file, which is kept` | warn | `internal/receive` |
+| `a dropped file could not be marked as one; a restart before its record is written keeps it` | warn | `internal/receive` |
 | `a failed attempt could not be recorded; its lease ends on its own` | warn | `internal/receive` |
 | `a failed creation could not be undone` | warn | `internal/registry` |
 | `a failed creation's database could not be removed` | warn | `internal/registry` |
@@ -295,6 +296,7 @@ Every line the server can write, by message, with its level and the package that
 | `a purged object was found again on a copy and removed` | warn | `internal/correct` |
 | `a purged series' metadata digest could not be kept; the file is unchecked until the series' next commit` | warn | `internal/correct` |
 | `a received file could not be checked yet; it is kept and checked again` | warn | `internal/receive` |
+| `a received file could not be judged by the receiver's discard rules; it is refused for now` | warn | `internal/receive` |
 | `a received file's incoming copy is gone; it is held as lost` | error | `internal/receive` |
 | `a received file's record was refused by the database; the file is held` | error | `internal/receive` |
 | `a reception failed: its work gave up after its last attempt; its files are kept for a retry or a discard` | error | `internal/receive` |

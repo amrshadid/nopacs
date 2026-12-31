@@ -27,7 +27,7 @@ CREATE TABLE discard_places (
     CONSTRAINT discard_places_pkey PRIMARY KEY (incoming)
 );
 
--- The instances dropped at a receiver that takes MPPS, by the UIDs it archives under: a performed
+-- The instances dropped while a receiver takes MPPS, by the UIDs it archives under: a performed
 -- procedure step that names one is complete without it (PS3.4 Annex F). Kept a few days, for the step
 -- to be reported, and while one that waits names the study; then removed with the MPPS past their time.
 CREATE TABLE discard_traces (
@@ -42,7 +42,7 @@ CREATE INDEX discard_traces_by_series ON discard_traces (series_uid);
 CREATE INDEX discard_traces_by_time ON discard_traces (at);
 
 -- What discard rules dropped of a study a retrieve pulls: dropped_before is the receiver's count of the
--- study when its retrieve first began, so what was dropped before is not taken for what the pull
+-- study when its node was last asked for it, so what was dropped before is not taken for what the pull
 -- brought; dropped is what it brought and a rule dropped, counted when the study ended.
 ALTER TABLE retrieve_studies ADD COLUMN dropped_before bigint NOT NULL DEFAULT 0 CHECK (dropped_before >= 0);
 ALTER TABLE retrieve_studies ADD COLUMN dropped bigint NOT NULL DEFAULT 0 CHECK (dropped >= 0);

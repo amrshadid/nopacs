@@ -29,7 +29,7 @@ func Values(ds *dataset.Dataset, f Field, bigEndian bool) ([]string, error) {
 		return nil, nil
 	}
 	r := reading{f: f, bigEndian: bigEndian}
-	if err := r.collect(ds, f.Path); err != nil {
+	if err := r.collect(ds, f.Path, nil); err != nil {
 		return nil, err
 	}
 	return r.values, nil
@@ -48,7 +48,7 @@ func Written(ds *dataset.Dataset, f Field, bigEndian bool) ([]string, error) {
 		return nil, nil
 	}
 	r := reading{f: f, bigEndian: bigEndian, whole: true}
-	if err := r.collect(ds, f.Path); err != nil {
+	if err := r.collect(ds, f.Path, nil); err != nil {
 		return nil, err
 	}
 	return r.values, nil
@@ -59,39 +59,65 @@ type reading struct {
 	f         Field
 	bigEndian bool
 	// whole keeps every value in place and a person's name whole (Written).
-	whole   bool
+	whole bool
+	// strict refuses what cannot be read for certain, where it is no value
+	// otherwise (Input.Strict, strict.go).
+	strict  bool
 	values  []string
 	present bool
+	// guessed says a value was read as text though its element's VR is not
+	// known (UN), and items that the field names a sequence with items: what
+	// a strict comparison refuses (sureOf).
+	guessed, items bool
 }
 
 // collect gathers the values at path in ds and, through a sequence, in each
-// of its items.
-func (r *reading) collect(ds *dataset.Dataset, path []Step) error {
+// of its items. declared is the character set in force around ds, which a
+// strict reading alone asks.
+func (r *reading) collect(ds *dataset.Dataset, path []Step, declared []string) error {
 	elem := find(ds, path[0])
+	if r.strict {
+		declared = declaredIn(ds, declared)
+		var err error
+		if elem, err = r.findSurely(ds, path[0]); err != nil {
+			return err
+		}
+	}
 	if elem == nil {
 		return nil
 	}
 	seq, isSeq := elem.GetValue().(*sequence.Sequence)
 	if len(path) > 1 {
 		if !isSeq {
-			return nil
+			return r.notItems(elem)
 		}
 		for _, it := range seq.Items() {
-			if item, ok := it.(*dataset.Dataset); ok {
-				if err := r.collect(item, path[1:]); err != nil {
-					return err
+			item, ok := it.(*dataset.Dataset)
+			if !ok || item == nil {
+				if r.strict {
+					return r.unreadable("an item of the sequence cannot be read")
 				}
+				continue
+			}
+			if err := r.collect(item, path[1:], declared); err != nil {
+				return err
 			}
 		}
 		return nil
 	}
 	if isSeq {
 		r.present = r.present || seq.Length() > 0
+		r.items = r.items || seq.Length() > 0
 		return nil
 	}
 	vals, vr, err := r.elementValues(elem, path[0])
 	if err != nil {
 		return err
+	}
+	if r.strict {
+		if err := r.checkValues(elem, vr, vals, declared); err != nil {
+			return err
+		}
 	}
 	if r.f.Indexed {
 		if r.f.Index >= len(vals) {

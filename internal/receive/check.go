@@ -46,6 +46,8 @@ type landed struct {
 	// found says a start found the file with no row, so the AE titles it
 	// came with are not known (errNoCaller).
 	found bool
+	// ruled says its receiver had a discard rule when the file came.
+	ruled bool
 }
 
 // decision is what the check of a landed file decided: a received file to
@@ -181,14 +183,18 @@ func (p *Pipeline) check(ctx context.Context, l landed) (out decision, err error
 			if err != nil {
 				return decision{}, err
 			}
-			if now.Routing.Version != rcv.Routing.Version {
+			if now.Routing.Version != rcv.Routing.Version || !now.RejectionsOf().Equal(rcv.RejectionsOf()) {
 				return p.check(ctx, l)
 			}
 			at, err := p.place(ctx, rcv, l, h, keys)
 			if err != nil {
 				return decision{}, err
 			}
-			return p.dropBy(rcv, l, *rule, at), nil
+			trace, err := p.receivers.takesMPPS(ctx)
+			if err != nil {
+				return decision{}, err
+			}
+			return p.dropBy(rcv, l, *rule, at, trace), nil
 		}
 	}
 	if reason, details := classHold(rcv, h); reason != "" {

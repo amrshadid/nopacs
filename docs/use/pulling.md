@@ -248,6 +248,11 @@ or without.
   which instances were dropped is not kept. So with `--verify-instances` missing
   instances are listed only when they are more than the files dropped, and the
   report then counts the difference as missing.
+  When a node is asked again for a study, only what is dropped since then counts.
+  One case is left: a file dropped twice since the last time the node was asked
+  (the node sent it twice, another system sent it too, or a C-MOVE's last files
+  before the new try were counted after it began) counts twice, and can hide one
+  missing instance.
 - C-GET proposes the study's SOP classes in common syntaxes when the node says
   them (SOP Classes in Study), and otherwise 14 common image classes each in
   the uncompressed syntaxes and in seven compressed ones (JPEG Lossless,

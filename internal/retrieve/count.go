@@ -153,7 +153,7 @@ func missingBut(missing []string, notListed, dropped int64) ([]string, int64) {
 }
 
 // dropped returns how many files the receiver's discard rules dropped of the
-// study since its retrieve first began.
+// study since the node was last asked for it.
 func (u *unitRun) dropped(ctx context.Context, s tenant.RetrieveStudy, archived string) (int64, error) {
 	if archived == "" || s.Started.IsZero() {
 		return 0, nil

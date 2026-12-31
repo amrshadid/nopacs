@@ -520,6 +520,14 @@ func (u *unitRun) retrieveOne(ctx context.Context, s tenant.RetrieveStudy, rcv t
 		case <-wait.C:
 		}
 		wait.Stop()
+		// Asked again whole: what it dropped before is not counted with what
+		// comes now (RetrieveStudy.DroppedBefore).
+		if err := cfg.Store.StartRetrieveStudy(ctx, u.job.Job.ID, s.Unit, archivedUID, u.r.now()); err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
 	}
 	if ctx.Err() != nil {
 		return nil

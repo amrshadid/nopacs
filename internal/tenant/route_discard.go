@@ -91,6 +91,9 @@ func (c *CompiledRules) DiscardRule(i int) DiscardRule { return c.set.Discard[i]
 func (c *CompiledRules) EvaluateDiscard(s query.Input) DiscardEvaluation {
 	ev := DiscardEvaluation{Rule: -1}
 	s.Strict = true
+	// A data set read from a file holds its numbers little endian, whatever
+	// the file's own byte order is.
+	s.BigEndian = false
 	for i, d := range c.set.Discard {
 		o := outcome(PhaseDiscard, d.Name, i, c.discard[i], s)
 		if o.Unusable == "" && d.When == "" {

@@ -355,14 +355,15 @@ func (k Sending) StartRetrieveStudy(ctx context.Context, id string, unit int, ar
 				return err
 			}
 		}
-		// What was dropped of the study before its first start is none of
-		// the pull's, which is counted from here (RetrieveStudy.Dropped).
+		// What was dropped of the study before this start comes again with
+		// it, or was none of the pull's: what is dropped is counted from here
+		// (RetrieveStudy.Dropped).
 		if archivedUID != "" {
 			before, err := studyDropped(ctx, tx, rj.Receiver, archivedUID)
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `UPDATE retrieve_studies SET dropped_before = ? WHERE job_id = ? AND unit = ? AND started IS NULL`,
+			if _, err := tx.Exec(ctx, `UPDATE retrieve_studies SET dropped_before = ? WHERE job_id = ? AND unit = ?`,
 				before, id, unit); err != nil {
 				return err
 			}

@@ -115,6 +115,10 @@ func (f *fakeStore) StartRetrieveStudy(_ context.Context, _ string, unit int, _ 
 		f.begun = append(f.begun, now)
 	}
 	f.studyUIDs[unit].State = tenant.RetrieveRetrieving
+	f.studyUIDs[unit].DroppedBefore = 0
+	for _, h := range f.dropped {
+		f.studyUIDs[unit].DroppedBefore += h.Files
+	}
 	if f.studyUIDs[unit].Started.IsZero() {
 		f.studyUIDs[unit].Started = now
 	}
@@ -546,6 +550,46 @@ func TestAStudyDroppedWholeEndsAtOnce(t *testing.T) {
 	}
 	if len(f.finished) != 1 || f.finished[0].Dropped != 3 || f.finished[0].Differs || f.finished[0].Detail != "" {
 		t.Fatalf("the study ended %+v, want 3 dropped and nothing differing", f.finished)
+	}
+}
+
+// TestAFileDroppedInEachTryIsCountedOnce guards a study the node dropped the
+// connection of and was asked again for: the file a discard rule dropped in
+// each try is one file of the study. Counted twice, it would explain an
+// instance that is truly lost.
+func TestAFileDroppedInEachTryIsCountedOnce(t *testing.T) {
+	now := t0
+	f := newFake(1, tenant.NodeWADO)
+	var asked atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		f.mu.Lock()
+		f.dropped = []tenant.RouteHit{{Rule: "localizer", Files: asked.Add(1)}}
+		f.mu.Unlock()
+		const boundary = "b"
+		w.Header().Set("Content-Type", `multipart/related; type="application/dicom"; boundary=`+boundary)
+		_, _ = fmt.Fprintf(w, "--%s\r\nContent-Type: application/dicom\r\n\r\nx\r\n", boundary)
+		if asked.Load() == 1 {
+			w.(http.Flusher).Flush()
+			if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
+				_ = conn.Close()
+			}
+			return
+		}
+		_, _ = fmt.Fprintf(w, "--%s--\r\n", boundary)
+	}))
+	t.Cleanup(srv.Close)
+	f.node = tenant.Node{Name: "pacs", Type: tenant.NodeDICOMweb, Receiver: "scanner", Web: tenant.WebNode{URL: srv.URL}}.Normalize()
+	r := runner(t, f, func(_ context.Context, n tenant.Node) (*remote.Client, error) {
+		return remote.New(remote.Config{Node: n, HTTP: http.DefaultClient})
+	}, &now)
+	r.cfg.RetryWaits = []time.Duration{time.Millisecond}
+	if _, err := r.Run(context.Background(), "j1"); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if asked.Load() != 2 || f.studyUIDs[0].DroppedBefore != 1 {
+		t.Errorf("asked %d times, %d files counted as dropped before the last, want 2 and 1", asked.Load(), f.studyUIDs[0].DroppedBefore)
 	}
 }
 

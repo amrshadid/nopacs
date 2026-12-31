@@ -1467,7 +1467,7 @@ its own when the conformance statement defines them; 0111 and D001H are such use
 
 | Failure Reason | Meaning | When nopacs sends it |
 |---|---|---|
-| A700 | Refused: out of resources | The archive cannot take the part now (for example a quota is reached, or, at a receiver that joins results, the study a part names could not be looked up: a request none of whose parts was stored for that reason is answered 503 with `Retry-After`), or the part is larger than the receiver's largest file; the client keeps its copy and may send it again |
+| A700 | Refused: out of resources | The archive cannot take the part now (for example a quota is reached, or, at a receiver that joins results, the study a part names could not be looked up, or, at a receiver with discard rules, the part could not be judged by them: a request none of whose parts was stored for that reason is answered 503 with `Retry-After`), or the part is larger than the receiver's largest file; the client keeps its copy and may send it again |
 | A900 | Data Set does not match SOP Class (PS3.18 Table I.2-2, A9xx); nopacs' own use: the Study Instance UID does not match | The request stores into one study and the part belongs to another; or, at a receiver that joins results to their archived study, the part names no study it can join it to (the part is held in quarantine, `join_refused`) |
 | C000 | Cannot understand | The part is not a DICOM file, its media type is not `application/dicom`, or its four placing UIDs cannot be read or are not well formed |
 | 0110 | Processing failure | The part could not be kept for any other reason |

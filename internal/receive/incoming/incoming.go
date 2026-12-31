@@ -48,7 +48,8 @@ const (
 	// it is needed.
 	Made
 	// Mark is the mark beside a file that its source did not require it
-	// de-identified (MarkAsReceived), not a file of its own.
+	// de-identified (MarkAsReceived), or was told it is dropped
+	// (MarkDropped), not a file of its own.
 	Mark
 )
 
@@ -422,7 +423,7 @@ func (a *Area) Exists(path string) (bool, error) {
 }
 
 // Remove removes the file at a recorded path under both of its names, the
-// file made from it (Derive), and its mark (MarkAsReceived), the mark last,
+// file made from it (Derive), and its marks (MarkAsReceived, MarkDropped), last,
 // so a crash between leaves a mark with no file, which a start removes,
 // never a file without its mark; one left half written is found and
 // removed at the next start. A file that is not there is not an error. The
@@ -432,7 +433,7 @@ func (a *Area) Remove(path string) error {
 	if _, _, err := ParsePath(path); err != nil {
 		return err
 	}
-	for _, name := range []string{path, path + landedSuffix, path + derivedSuffix, path + asReceivedSuffix} {
+	for _, name := range []string{path, path + landedSuffix, path + derivedSuffix, path + asReceivedSuffix, path + droppedSuffix} {
 		if err := a.root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return unavailable("an incoming file cannot be removed", err)
 		}
@@ -556,6 +557,8 @@ func parseName(receiver, dir, name string) (Entry, bool) {
 		state, id = Landed, strings.TrimSuffix(name, landedSuffix)
 	case strings.HasSuffix(name, asReceivedSuffix):
 		state, id = Mark, strings.TrimSuffix(name, asReceivedSuffix)
+	case strings.HasSuffix(name, droppedSuffix):
+		state, id = Mark, strings.TrimSuffix(name, droppedSuffix)
 	}
 	if !validID(id) || id[:2] != dir {
 		return Entry{}, false

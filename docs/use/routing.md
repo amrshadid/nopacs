@@ -81,22 +81,39 @@ its own copy. So:
   skips both. The terminal program shows and asks the same.
 
 **In doubt a file is kept.** A rule drops a file only when its condition was read
-and holds. A file whose header cannot be read, or that writes in a number's or a
-date's place something that is not one, is not dropped by the rule that reads it; the
-file is counted as not judged, and `nopacs route hits` shows how many each rule
-has.
+and holds. A file whose header cannot be read is held or kept, never dropped. An
+attribute that is there but cannot be read for certain keeps the file, whatever the
+condition asks of it, `absent` and `not` too:
+
+- bytes that give no value: a representation (VR) that holds no text or number,
+  a wrong length, only blanks;
+- text that does not decode in the character set the file declares, or past ASCII
+  when it declares none;
+- a number, date or time that is not one. One bad value of several is enough;
+- a private attribute whose representation the file does not say (UN, as every one
+  in an implicit VR file may be), when it is not plain text, or when it is compared
+  with a number. A private attribute whose creator is missing is not read either;
+- something else in a sequence's place, or a file that writes an attribute twice.
+
+Such a file is counted as not judged, and `nopacs route hits` shows how many each
+rule has. An attribute that is there with no bytes at all is absent. Archive and
+forward rules, and searches, read all these as no value, as they always have.
 
 **What is judged.** Every file that arrives: by DICOM, STOW-RS, an import, or a pull from
-another archive. Two kinds are not: a file a person released from quarantine,
-since the person decided, and a copy of a study from another tenant of the
-installation. A change of version applies to files that arrive about a second
+another archive. Three kinds are not: a file a person released from quarantine,
+since the person decided; a copy of a study from another tenant of the
+installation; and a [rejection note](correcting.md#rejection-notes-from-a-sender) the
+receiver's rejection policy applies, since the images it rejects would stay in use.
+A dry run counts an archived note like any file. A file sent by STOW-RS that the server
+had not told dropped before it stopped is kept when it starts again, and counted as not
+judged. A change of version applies to files that arrive about a second
 after it, and a drop is always decided by the version that runs at that moment.
 
 **What is kept** of a dropped file is a count: by rule, version and study, with
 the size and the first and last time. At a receiver that de-identifies the study is
 kept under the UID the archive gave it, never the original. Which instances were
 dropped is not kept, so a file sent twice is dropped twice and counted twice.
-At a receiver that takes MPPS, the archive's UIDs of dropped instances are kept
+While a receiver of the tenant takes MPPS, the archive's UIDs of dropped instances are kept
 for some days, so that a performed step that names them can be complete.
 Each batch written adds one entry to the audit log (`reception.files_dropped`)
 and one event ([`FILES_DROPPED`](../reference/events.md#filesdropped)) per rule. A masked
@@ -111,7 +128,7 @@ A study whose files are all dropped makes no patient, no study and no reception.
 |---|---|
 | C-STORE | 0000, success. No status of the standard says "taken and not kept" (PS3.4 Table B.2-1), and any other makes a modality stop or send the file again |
 | Storage commitment | the instance is never committed: it is reported failed with `0112H`, no such object, when the request's time runs out ([Storage commitment](commitment.md)) |
-| STOW-RS | in the Failed SOP Sequence with the Failure Reason `D001H`, nopacs' own ([Conformance Statement](../../CONFORMANCE.md#45-dicomweb-services)); 409 when no file of the request was stored |
+| STOW-RS | in the Failed SOP Sequence with the Failure Reason `D001H`, nopacs' own ([Conformance Statement](../../CONFORMANCE.md#45-dicomweb-services)); 409 when no file of the request was stored. A file the rules cannot judge for now, because the database is away, is refused as a temporary failure |
 | `nopacs upload`, `client.store`, `store` | listed as dropped, apart from stored and refused; never sent again |
 | An import, a pull | a count of its own in the job and its report; it does not make the job partial |
 
