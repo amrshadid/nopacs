@@ -16,7 +16,9 @@ import (
 // the indexes of the rows archived as received, the columns of a rejection
 // caller's certificate, then the trigger and its function, then the order's
 // columns, whose defaults name the sequence, then the sequence.
-var undoTraceOrder = []string{`DROP TABLE prepared_studies`, `DROP TABLE prepared_patients`, `DROP TABLE corrected_instances`,
+var undoTraceOrder = []string{`DROP TABLE prepared_studies`, `DROP TABLE prepared_patients`,
+	`ALTER TABLE receptions DROP COLUMN prepared_patient_id, DROP COLUMN prepared_study_id`,
+	`DROP TABLE corrected_instances`,
 	`ALTER TABLE receptions DROP COLUMN files_joined, DROP COLUMN uids_kept`,
 	`ALTER TABLE transfer_jobs DROP COLUMN waiting_since`,
 	`DROP INDEX series_by_as_received`, `DROP INDEX studies_by_as_received`,

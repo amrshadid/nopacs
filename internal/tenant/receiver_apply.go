@@ -142,6 +142,8 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 			out.JoinArchived = change.JoinArchived
 		case FieldJoinUnknown:
 			out.JoinUnknown = change.JoinUnknown
+		case FieldAcceptGivenLabels:
+			out.AcceptGivenLabels = change.AcceptGivenLabels
 		case FieldImporter:
 			if stored.Type != ReceiverImport {
 				return stored, invalid("a change of a " + string(stored.Type) + " receiver names a field of another type: " + strconv.Quote(string(f)))

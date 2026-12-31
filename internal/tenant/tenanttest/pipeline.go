@@ -125,6 +125,8 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"CatalogBatch", testCatalogBatch},
 		{"CatalogIDsGiven", testCatalogIDsGiven},
 		{"CommitIDs", testCommitIDs},
+		{"AcceptGivenLabels", testAcceptGivenLabels},
+		{"ReceptionPreparedIDs", testReceptionPreparedIDs},
 		{"PreparedStored", testPreparedStored},
 		{"PreparedUnique", testPreparedUnique},
 		{"PreparedRefusals", testPreparedRefusals},

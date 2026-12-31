@@ -374,6 +374,8 @@ erDiagram
         text failure
         text retry_of "names receptions.id"
         text route
+        text prepared_patient_id "the id its commit gives a new patient, or empty"
+        text prepared_study_id "the id its commit gives a new study, or empty"
     }
     reception_steps {
         text state PK "SQLite only"
@@ -2171,6 +2173,12 @@ to `filled`, in one transaction. No Study Instance UID is in these tables: a stu
 digests of it under the tenant's own key, one of the UID a receiver that de-identifies archives it
 under and one of the UID as received, and both are emptied once the study no longer waits. Unique
 indexes over the waiting records hold a label and a digest once, whatever writes at the same time.
+
+A reception looks for its prepared study when it is given its labels, and keeps the ids it found
+(`receptions.prepared_patient_id` and `prepared_study_id`), so its commit gives the same ones after
+a crash, or once the record is gone. A receiver takes given labels only when its
+`accept_given_labels` is on, one of the settings in `receivers.config`. Without it the files are
+held, and so are they at a receiver that de-identifies.
 
 A record waits until `expires`. From then on it is matched to no file, and within minutes it is
 removed with an audit entry. A record whose study or label was archived with another id becomes

@@ -5,6 +5,7 @@ package receive
 import (
 	"context"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -30,6 +31,11 @@ import (
 //     so a run again makes the same labels. A study with no study whose
 //     receiver was removed is held as unrouted (receiver_removed): its
 //     patient would be named under the receiver's namespace, gone with it.
+//     A study prepared before its files came (preparationOf) has the labels
+//     and the ids it was prepared with, and the rule names its series; where
+//     the receiver does not take them, its files are held after 4's deleted
+//     data and before 5's unrouted. So is a study the rule gives a label
+//     kept for another (besidePrepared).
 //  4. Hold, with the label reason, every file of a series whose series label
 //     cannot be made, or every file when the patient or study label cannot
 //     be. A record's id is made from the reception and the file, so a run
@@ -140,9 +146,12 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 		}
 	}
 	var patient, study, storage string
+	var prep preparation
 	if s := catalog.Study; s != nil {
 		patient, study, storage = s.PatientLabel, s.StudyLabel, s.Storage
-	} else {
+	} else if prep, err = p.preparationOf(ctx, r, rcv, groups); err != nil {
+		return err
+	} else if prep.hold == nil {
 		// The patient and study labels come from the first series whose
 		// file the rule names whole. A fault at the patient or study
 		// level is the study's: no study can be made, and every file is
@@ -151,7 +160,7 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 		for _, g := range groups {
 			// The study's visit number is reserved here, the step that
 			// names the study; a series' run waits for the archive step.
-			path, lf, err := p.labelsOf(ctx, rule, g, p.counters(ctx, r.StudyUID, g.uid, reserveVisit))
+			path, lf, err := p.labelsOf(ctx, rule, g, p.counters(ctx, r.StudyUID, g.uid, reserveVisit), prep.under)
 			if err != nil {
 				return err
 			}
@@ -166,19 +175,30 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 		if patient == "" {
 			// Every series failed its series label: hold each with its
 			// fault, and nothing is left.
-			if _, err := p.holdBadSeries(ctx, w, r, groups, catalog, rule); err != nil {
+			if _, err := p.holdBadSeries(ctx, w, r, groups, catalog, rule, prep.under); err != nil {
 				return err
 			}
 			return p.quarantineAll(ctx, w, r)
 		}
+		if err := p.besidePrepared(ctx, &prep, patient, study); err != nil {
+			return err
+		}
 	}
 	// A file of data a delete removed is held as was_deleted, before the
 	// study is routed, so a study sent again never lands again.
-	if groups, err = p.holdDeleted(ctx, w, r, groups, patient); err != nil {
+	if prep.hold != nil || prep.ids.Study != "" {
+		groups, err = p.holdDeletedPrepared(ctx, w, r, groups, rule, prep.under.Patient)
+	} else {
+		groups, err = p.holdDeleted(ctx, w, r, groups, patient)
+	}
+	if err != nil {
 		return err
 	}
 	if len(groups) == 0 {
 		return p.quarantineAll(ctx, w, r)
+	}
+	if prep.hold != nil {
+		return p.holdPrepared(ctx, w, r, groups, *prep.hold)
 	}
 	if catalog.Study == nil {
 		storage = way.storage
@@ -192,7 +212,11 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 	if way.choice.ForwardRuleSet, way.choice.Forwards, err = p.forwards(ctx, rcv, groups); err != nil {
 		return err
 	}
-	left, err := p.holdBadSeries(ctx, w, r, groups, catalog, rule)
+	under := prep.under
+	if under.Patient != "" {
+		under.Study = study
+	}
+	left, err := p.holdBadSeries(ctx, w, r, groups, catalog, rule, under)
 	if err != nil {
 		return err
 	}
@@ -201,7 +225,7 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 	}
 	p.at("identify.before-step")
 	if _, err := p.step(ctx, w, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify,
-		PatientLabel: patient, StudyLabel: study, Storage: storage, Route: way.choice}); err != nil {
+		PatientLabel: patient, StudyLabel: study, Storage: storage, Route: way.choice, Prepared: prep.ids}); err != nil {
 		return err
 	}
 	p.at("identify.after-step")
@@ -235,8 +259,10 @@ func (p *Pipeline) identifyDuplicates(ctx context.Context, w tenant.Work, r tena
 }
 
 // holdBadSeries holds the files of each series whose series label cannot be
-// made, and returns how many series can go on.
-func (p *Pipeline) holdBadSeries(ctx context.Context, w tenant.Work, r tenant.Reception, groups []seriesUID, catalog tenant.CatalogLabels, rule *naming.Rule) (int, error) {
+// made, and returns how many series can go on. under are the labels a
+// prepared study gave (seriesLabelOf).
+func (p *Pipeline) holdBadSeries(ctx context.Context, w tenant.Work, r tenant.Reception, groups []seriesUID, catalog tenant.CatalogLabels, rule *naming.Rule,
+	under label.Path) (int, error) {
 	left := 0
 	var records []tenant.QuarantinedFile
 	for _, g := range groups {
@@ -244,7 +270,7 @@ func (p *Pipeline) holdBadSeries(ctx context.Context, w tenant.Work, r tenant.Re
 			left++
 			continue
 		}
-		_, lf, err := p.labelsOf(ctx, rule, g, p.counters(ctx, r.StudyUID, g.uid, reserveNone))
+		_, lf, err := p.seriesLabelOf(ctx, rule, g, p.counters(ctx, r.StudyUID, g.uid, reserveNone), under, catalog.Study)
 		if err != nil {
 			return 0, err
 		}

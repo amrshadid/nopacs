@@ -68,3 +68,9 @@ CREATE INDEX prepared_studies_waiting_since ON prepared_studies (created) WHERE 
 -- The sweep finds what reached its expiry unfilled.
 CREATE INDEX prepared_patients_by_expiry ON prepared_patients (expires) WHERE state <> 'filled';
 CREATE INDEX prepared_studies_by_expiry ON prepared_studies (expires) WHERE state <> 'filled';
+
+-- A reception whose labels are a prepared record's keeps the ids its commit gives the patient and the
+-- study it makes, '' for new ones: a step run again after a crash, or after the record expired, gives
+-- the ids whoever prepared the study was told.
+ALTER TABLE receptions ADD COLUMN prepared_patient_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE receptions ADD COLUMN prepared_study_id TEXT NOT NULL DEFAULT '';
