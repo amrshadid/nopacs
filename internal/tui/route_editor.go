@@ -115,10 +115,10 @@ func (ruleSetEditor) editing() bool { return false }
 
 // keys lists the editor's keys.
 func (ruleSetEditor) keys() []keyHelp {
-	return []keyHelp{{"up/down", "choose a rule"}, {"a", "add an archive rule after the one chosen"}, {"x", "add a discard rule, which drops files as they arrive"}, {"e/enter", "change the rule chosen"},
+	return []keyHelp{{"up/down", "choose a rule"}, {"a", "add an archive rule after the one chosen"}, {"e/enter", "change the rule chosen"},
 		{"d", "remove the rule chosen (u brings it back)"}, {"u", "undo the last change"},
 		{"m", "make the version from these rules: not running until you run it"},
-		{"tab", "more: move the rule up or down, what happens to a study no rule chooses"},
+		{"tab", "more: add a discard rule, which drops files as they arrive, move the rule up or down, what happens to a study no rule chooses"},
 		{"esc", "back; asks again when changes are not made"}}
 }
 
@@ -203,8 +203,6 @@ func (e ruleSetEditor) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	case "a":
 		s, cmd := newArchiveRuleForm(c, e, nil, min(max(at+1, 0), n-discards), true)
 		return e, push(s, cmd)
-	case "x":
-		return e.operate(c, "discard")
 	case "e", "enter":
 		if n == 0 {
 			e.msg = "no rule yet: a adds one"
