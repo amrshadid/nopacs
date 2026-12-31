@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/correct"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -28,7 +27,8 @@ func deleteReason(tj tenant.TransferJob) string {
 // job's store refuses the step otherwise), the target is read again and
 // still holds every confirmed instance with the checksum the confirmation
 // found, the source still holds exactly the instances the job copied, and
-// the delete's own preview covers those instances and no others. A hold or a
+// the delete's own preview covers those instances and no others. A source that
+// changes while it is compared is compared again at a later pass. A hold or a
 // retention rule that stops the delete, or any of those checks failing, ends
 // the job partial, and the copy stays. The delete a pass made is recorded on
 // the job, so a pass that follows a stop finds it and makes no second; a
@@ -64,6 +64,12 @@ func (r *Runner) deleteSource(ctx context.Context, tj tenant.TransferJob, tgt Ta
 	}
 	if !cov.same {
 		return r.end(ctx, tj, tenant.JobPartial, reasonSourceChanged)
+	}
+	if !cov.settled {
+		// A series changed after it was compared: what it holds now was not
+		// compared with the copy, so a later pass compares all of it again.
+		r.log.Info("transfer: the source changed while it was compared with the copy; it is compared again before its delete", "job", tj.Job.ID)
+		return wait, nil
 	}
 	del, release, err := r.cfg.Deleter(ctx)
 	if err != nil {
@@ -204,67 +210,4 @@ func (r *Runner) settleDelete(ctx context.Context, tj tenant.TransferJob) (bool,
 	}
 	res, err := r.end(ctx, tj, tenant.JobDone, "")
 	return true, res, err
-}
-
-// sourceCoverage is what the source holds of the job's target, compared with
-// what the job copied.
-type sourceCoverage struct {
-	// same says the source holds exactly the instances the job listed, each
-	// with the archived checksum it had.
-	same bool
-	// instances and series count what the job copied.
-	instances, seriesList int64
-}
-
-// coverage reads the source's catalog over the job's target against the
-// confirmed items: no instance arrived, none was replaced or deleted since.
-// A patient or study no longer there is NotFound.
-func (r *Runner) coverage(ctx context.Context, tj tenant.TransferJob) (sourceCoverage, error) {
-	type key struct {
-		path label.Path
-		uid  string
-	}
-	want := make(map[key]tenant.SHA256, tj.Items.Confirmed)
-	seriesList := map[label.Path]bool{}
-	after := tenant.TransferItemKey{}
-	for {
-		items, err := r.cfg.Source.TransferItems(ctx, tj.Job.ID, tenant.TransferItemConfirmed, after, pageSize)
-		if err != nil {
-			return sourceCoverage{}, err
-		}
-		if len(items) == 0 {
-			break
-		}
-		for _, it := range items {
-			want[key{it.Path, it.SOPInstanceUID}] = it.SHA256
-			seriesList[it.Path] = true
-		}
-		after = items[len(items)-1].Key()
-	}
-	seen := 0
-	changed := false
-	err := EachSeries(ctx, r.cfg.Source, tj.Job.Target, func(path label.Path, _ tenant.CatalogSeries) error {
-		page := master.Page{Limit: tenant.MaxTransferItemBatch}
-		for {
-			held, next, err := r.cfg.Source.ListHeldInstances(ctx, path, page)
-			if err != nil {
-				return err
-			}
-			for _, in := range held {
-				sum, ok := want[key{path, in.SOPInstanceUID}]
-				if !ok || sum != in.ArchivedSHA256 {
-					changed = true
-				}
-				seen++
-			}
-			if next == "" {
-				return nil
-			}
-			page.Cursor = next
-		}
-	})
-	if err != nil {
-		return sourceCoverage{}, err
-	}
-	return sourceCoverage{same: !changed && seen == len(want), instances: int64(len(want)), seriesList: int64(len(seriesList))}, nil
 }

@@ -4,6 +4,21 @@ All notable changes to nopacs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- An instance transferred into a tenant, purged there and transferred again
+  from another tenant names the tenant it came from last. Its provenance goes
+  when its delete's purge ends, or when a rebuilt catalog that did not find
+  its file is put in use; it stays while the delete can be undone. A row an
+  earlier version left behind is no longer answered, and the next transfer of
+  the instance writes over it.
+- A move between tenants no longer holds an entry in memory for each instance
+  of its source while it checks, before the delete, that the source is what
+  was copied: it holds a page at a time. A source that changes during that
+  check is checked again before anything is deleted.
+
 ## [1.2.0] - 2026-12-31
 
 ### Added

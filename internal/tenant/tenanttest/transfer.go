@@ -5,7 +5,6 @@ package tenanttest
 import (
 	"errors"
 	"strings"
-	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -355,14 +354,15 @@ func testTransferProvenance(e *tenv) {
 	}
 	_, err = e.p.FindTransferred(e.ctx, []string{"not a uid"})
 	e.wantKind("a UID that is not one", err, fault.Invalid)
+	// Of instances held, since the row of one that is not is not answered.
 	rows := []tenant.TransferProvenance{
-		{SOPInstanceUID: uidOf(3, 500), SourceTenantID: "t-src", Path: label.Path{Patient: "s1", Study: "e1", Series: "c1"}, Revision: 2, JobID: "job-1", Recorded: at(5)},
-		{SOPInstanceUID: uidOf(3, 501), SourceTenantID: "t-src", Revision: 1, JobID: "job-1", Recorded: at(5)},
-		{SOPInstanceUID: uidOf(3, 502), SourceTenantID: "t-src", Revision: 1, JobID: "job-2", Recorded: at(5)},
+		{SOPInstanceUID: uidOf(3, 100), SourceTenantID: "t-src", Path: label.Path{Patient: "s1", Study: "e1", Series: "c1"}, Revision: 2, JobID: "job-1", Recorded: at(300)},
+		{SOPInstanceUID: uidOf(3, 101), SourceTenantID: "t-src", Revision: 1, JobID: "job-1", Recorded: at(300)},
+		{SOPInstanceUID: uidOf(3, 200), SourceTenantID: "t-src", Revision: 1, JobID: "job-2", Recorded: at(300)},
 	}
 	e.ok("RecordTransferProvenance", e.p.RecordTransferProvenance(e.ctx, rows))
 	e.ok("RecordTransferProvenance again", e.p.RecordTransferProvenance(e.ctx, rows))
-	p, ok, err := e.p.TransferProvenanceOf(e.ctx, uidOf(3, 500))
+	p, ok, err := e.p.TransferProvenanceOf(e.ctx, uidOf(3, 100))
 	e.ok("TransferProvenanceOf", err)
 	if !ok || p != rows[0] {
 		e.Fatalf("the provenance is %+v (found %v), want %+v", p, ok, rows[0])
@@ -374,9 +374,9 @@ func testTransferProvenance(e *tenv) {
 	}
 	// The batched read answers each UID that has provenance, exactly as
 	// recorded, and leaves out one that has none.
-	read, err := e.p.ReadTransferProvenance(e.ctx, []string{uidOf(3, 500), uidOf(3, 501), uidOf(3, 999)})
+	read, err := e.p.ReadTransferProvenance(e.ctx, []string{uidOf(3, 100), uidOf(3, 101), uidOf(3, 999)})
 	e.ok("ReadTransferProvenance", err)
-	if len(read) != 2 || read[uidOf(3, 500)] != rows[0] || read[uidOf(3, 501)] != rows[1] {
+	if len(read) != 2 || read[uidOf(3, 100)] != rows[0] || read[uidOf(3, 101)] != rows[1] {
 		e.Fatalf("ReadTransferProvenance answered %+v, want the first two rows as recorded", read)
 	}
 	none, err := e.p.ReadTransferProvenance(e.ctx, nil)
@@ -394,20 +394,20 @@ func testTransferProvenance(e *tenv) {
 	e.wantKind("a provenance read past the bound", err, fault.Invalid)
 	pg, next, err := e.p.ListTransferProvenance(e.ctx, "job-1", master.Page{Limit: 1})
 	e.ok("ListTransferProvenance", err)
-	if len(pg) != 1 || next == "" || pg[0].SOPInstanceUID != uidOf(3, 500) {
+	if len(pg) != 1 || next == "" || pg[0].SOPInstanceUID != uidOf(3, 100) {
 		e.Fatalf("the first page is %+v (next %q)", pg, next)
 	}
 	pg, next, err = e.p.ListTransferProvenance(e.ctx, "job-1", master.Page{Limit: 1, Cursor: next})
 	e.ok("ListTransferProvenance second page", err)
-	if len(pg) != 1 || next != "" || pg[0].SOPInstanceUID != uidOf(3, 501) {
+	if len(pg) != 1 || next != "" || pg[0].SOPInstanceUID != uidOf(3, 101) {
 		e.Fatalf("the second page is %+v (next %q)", pg, next)
 	}
 	// A later transfer that found the instance held, from another source,
 	// does not take its provenance: the first stays.
 	again := rows[0]
-	again.SourceTenantID, again.Path, again.Revision, again.JobID, again.Recorded = "t-other", label.Path{}, 3, "job-3", at(9).Add(time.Second)
+	again.SourceTenantID, again.Path, again.Revision, again.JobID, again.Recorded = "t-other", label.Path{}, 3, "job-3", at(400)
 	e.ok("RecordTransferProvenance of another source", e.p.RecordTransferProvenance(e.ctx, []tenant.TransferProvenance{again}))
-	p, _, err = e.p.TransferProvenanceOf(e.ctx, uidOf(3, 500))
+	p, _, err = e.p.TransferProvenanceOf(e.ctx, uidOf(3, 100))
 	e.ok("TransferProvenanceOf", err)
 	if p != rows[0] {
 		e.Fatalf("the provenance after another source's is %+v, want the first %+v", p, rows[0])

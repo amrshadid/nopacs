@@ -67,6 +67,8 @@ func runRetention(t *testing.T, open OpenEvents) {
 		{"TransferRecords", testTransferRecords},
 		{"TransferMoveGate", testTransferMoveGate},
 		{"TransferProvenance", testTransferProvenance},
+		{"TransferProvenanceEndsWithThePurge", testTransferProvenanceEndsWithThePurge},
+		{"TransferProvenanceLeftBehind", testTransferProvenanceLeftBehind},
 		{"TransferWaiting", testTransferWaiting},
 		{"TransferFoundProfile", testTransferFoundProfile},
 		{"TransferCarriesTopics", testTransferCarriesTopics},
