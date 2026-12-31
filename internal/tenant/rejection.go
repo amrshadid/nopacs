@@ -171,6 +171,14 @@ const (
 	IgnoredRevoked = "the receiver's rejection policy no longer allows it"
 	// IgnoredNoReferences is a note that names no instance.
 	IgnoredNoReferences = "the note names no instance"
+	// IgnoredUnreadable is a note whose title is a rejection's or a
+	// withdrawal's and whose content cannot be read as a Key Object
+	// Selection (PS3.3 A.35.4), so what it names is not known.
+	IgnoredUnreadable = "the note's content cannot be read"
+	// IgnoredUntitled is a Key Object Selection whose title cannot be read:
+	// it may be a rejection note. It has no Rejection, which names a title,
+	// only its audit entry (RejectionNote).
+	IgnoredUntitled = "the document's title cannot be read, so it may be a rejection note"
 )
 
 // The bounds of rejections.
@@ -210,8 +218,9 @@ type RejectionNote struct {
 	// SOPInstanceUID is the note's archived SOP Instance UID; the commit
 	// records the note only when it confirms that instance.
 	SOPInstanceUID string
-	// Title is its title; Modifiers its title modifiers, each
-	// "scheme:value".
+	// Title is its title, empty only for a document IgnoredUntitled, of
+	// which the commit writes the audit entry and nothing else; Modifiers
+	// its title modifiers, each "scheme:value".
 	Title     RejectionTitle
 	Modifiers []string
 	// Caller is who sent it.
@@ -239,7 +248,7 @@ func (n RejectionNote) Validate() error {
 	if err := validateUID("the note's SOP Instance UID", n.SOPInstanceUID); err != nil {
 		return err
 	}
-	if !n.Title.Valid() {
+	if !n.Title.Valid() && (n.Title != "" || n.Ignored != IgnoredUntitled) {
 		return invalid("a rejection's title is one of CID 7010's rejection titles")
 	}
 	if len(n.Modifiers) > MaxRejectionModifiers {
@@ -417,8 +426,15 @@ type Rejections interface {
 	// (0 for the first).
 	RejectionTargets(ctx context.Context, id string, after, limit int) ([]RejectionTarget, error)
 	// RejectionsToApply returns, oldest first, at most limit rejections
-	// applying, and those applied with a target pending.
+	// applying. Those applied whose targets still wait are not among them
+	// (RejectionsWaiting), so however many wait, none of them takes the
+	// place of a note not yet applied.
 	RejectionsToApply(ctx context.Context, limit int) ([]Rejection, error)
+	// RejectionsWaiting returns, oldest first, at most limit rejections
+	// applied with a target pending or undecided, of an id after the one
+	// given ("" for the first): a caller goes on from the last id it was
+	// given, so each is reached in its turn.
+	RejectionsWaiting(ctx context.Context, after string, limit int) ([]Rejection, error)
 	// PendingRejectionTargets counts the targets of every rejection that
 	// wait for their instance.
 	PendingRejectionTargets(ctx context.Context) (int64, error)

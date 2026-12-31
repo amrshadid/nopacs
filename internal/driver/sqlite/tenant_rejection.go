@@ -34,6 +34,11 @@ func (t *Tenant) RejectionsToApply(ctx context.Context, limit int) ([]tenant.Rej
 	return t.sending().RejectionsToApply(ctx, limit)
 }
 
+// RejectionsWaiting implements tenant.Rejections.
+func (t *Tenant) RejectionsWaiting(ctx context.Context, after string, limit int) ([]tenant.Rejection, error) {
+	return t.sending().RejectionsWaiting(ctx, after, limit)
+}
+
 // PendingRejectionTargets implements tenant.Rejections.
 func (t *Tenant) PendingRejectionTargets(ctx context.Context) (int64, error) {
 	return t.sending().PendingRejectionTargets(ctx)

@@ -4,6 +4,23 @@ All notable changes to nopacs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A rejection note (IHE IOCM) that cannot be read, or that names more than
+  100,000 instances, was archived as an ordinary document and nothing said that
+  the images it names stay shown. It is now recorded as an ignored rejection
+  with the reason, its event and its audit entry. A Key Object Selection whose
+  title cannot be read leaves an audit entry that names its reception, and a
+  warning in the server's log. A discard rule no longer drops such a note from a
+  caller the receiver's rejection policy lists.
+- A new rejection note waited behind older ones whose images had not arrived:
+  with 100 of those it was not applied until they expired, an hour by default
+  and up to 24. New notes are now worked first, and the waiting ones in turn. A
+  rejection whose job was running could also be held up by an older note that
+  arrived after it.
+
 ## [1.2.0] - 2026-12-31
 
 ### Added
