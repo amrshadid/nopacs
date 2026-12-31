@@ -206,8 +206,9 @@ func testReplaceStoppedMidBuildSettlesAgain(t *testing.T, pg bool) {
 	}
 	j := r.createReplace(t)
 	es1 := r.engines(time.Hour, 24*time.Hour, nil)
-	// The first server stops at the build's first read of a series.
-	stopped := make(chan struct{})
+	// The first server stops at the build's first read of a series, which is
+	// held until the stop is asked for: a build let go on could end before it.
+	stopped, cut := make(chan struct{}), make(chan struct{})
 	var once atomic.Bool
 	st := &readHook{Store: r.storage, match: func(k string) bool {
 		return strings.HasPrefix(k, "meta/") && !strings.HasPrefix(k, "meta/.corrections")
@@ -215,6 +216,7 @@ func testReplaceStoppedMidBuildSettlesAgain(t *testing.T, pg bool) {
 		if once.CompareAndSwap(false, true) {
 			close(stopped)
 		}
+		<-cut
 	}}
 	sup, err := rebuild.New(rebuild.Config{Tenants: oneTenant{p: r.p}, OpenStorages: func(string, tenant.Pipeline) rebuild.Storages {
 		return storages{s: st}
@@ -232,7 +234,8 @@ func testReplaceStoppedMidBuildSettlesAgain(t *testing.T, pg bool) {
 		t.Fatal("the build did not start")
 	}
 	ctx, cancel := context.WithTimeout(r.ctx, 100*time.Millisecond)
-	_ = sup.Stop(ctx) // Cut short, as a stop does.
+	time.AfterFunc(20*time.Millisecond, func() { close(cut) }) // Once the stop is asked for, which ends the build at its next series.
+	_ = sup.Stop(ctx)                                          // Cut short, as a stop does.
 	cancel()
 	if err := es1.Stop(r.ctx); err != nil {
 		t.Fatal(err)
