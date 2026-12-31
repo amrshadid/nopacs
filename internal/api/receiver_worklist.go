@@ -122,7 +122,7 @@ func worklistEventMessage(m *v1.Event, p tenant.EventPayload) {
 		m.Payload = &v1.Event_MppsExpired{MppsExpired: mpps(p.MPPSEvent)}
 	case *tenant.StudyCompleted:
 		c := &v1.StudyCompleted{Receiver: p.Receiver, Mpps: p.MPPS, PatientLabel: p.PatientLabel, StudyLabel: p.StudyLabel,
-			Expected: p.Expected, Archived: p.Archived, Missing: p.Missing, PatientId: p.PatientID, StudyId: p.StudyID}
+			Expected: p.Expected, Archived: p.Archived, Missing: p.Missing, Dropped: p.Dropped, PatientId: p.PatientID, StudyId: p.StudyID}
 		for _, q := range p.Quarantined {
 			c.Quarantined = append(c.Quarantined, &v1.IngestQuarantine{Code: reasons[q.Code], Files: q.Files})
 		}
@@ -132,5 +132,5 @@ func worklistEventMessage(m *v1.Event, p tenant.EventPayload) {
 
 // mppsSummaryMessage returns an MPPS summary as the contract writes it.
 func mppsSummaryMessage(s tenant.MPPSSummary) *v1.MppsSummary {
-	return &v1.MppsSummary{State: v1.MppsState(word("MPPS_STATE_", s.State, v1.MppsState_value)), Expected: s.Expected, Arrived: s.Arrived}
+	return &v1.MppsSummary{State: v1.MppsState(word("MPPS_STATE_", s.State, v1.MppsState_value)), Expected: s.Expected, Arrived: s.Arrived, Dropped: s.Dropped}
 }

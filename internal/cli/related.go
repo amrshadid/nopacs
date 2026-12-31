@@ -231,6 +231,28 @@ func receiverUsedBy(ctx context.Context, c *client.Client, cmd *cobra.Command, t
 	return []output.Pair{{Label: "Used by", Value: usedByText(uses, unread...)}}
 }
 
+// portSharers returns the line of a DICOM receiver that names the receivers of
+// the tenant that share its port, read for it; none when none does, or when
+// they cannot be read.
+func portSharers(ctx context.Context, c *client.Client, cmd *cobra.Command, tenant string, r *v1.Receiver) []output.Pair {
+	if r.GetDimse() == nil {
+		return nil
+	}
+	all, _, err := fetchPages(ctx, listFlags{all: true}, func(ctx context.Context, size int32, token string) ([]*v1.Receiver, string, error) {
+		res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListReceiversResponse, error) {
+			return c.Receivers.ListReceivers(ctx, &v1.ListReceiversRequest{Tenant: tenant, PageSize: size, PageToken: token})
+		})
+		return res.GetReceivers(), res.GetNextPageToken(), err
+	})
+	if err != nil {
+		return nil
+	}
+	if with := output.PortSharers(r, all); with != "" {
+		return []output.Pair{{Label: "Shares port with", Value: with}}
+	}
+	return nil
+}
+
 // refusedText words the caller a receiver turned away most recently, the
 // service it was refused, and the command that would admit it: to the
 // receiver's callers when it was refused storage, to the Query/Retrieve or

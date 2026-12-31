@@ -21,6 +21,7 @@ import (
 
 	connect "connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
@@ -48,8 +49,9 @@ const (
 // loaded with: expected and received the files loaded, the node's completed
 // count the same, archived, duplicate and quarantined adding up to what was
 // received, no instance missing by verification, the archived Study
-// Instance UID the catalog's and never the original. The server's log names
-// no original Study Instance UID.
+// Instance UID the catalog's and never the original. A study asked for
+// before its node's pull window opens waits for it and then comes in
+// (retrieveInAWindow). The server's log names no original Study Instance UID.
 func TestRetrieveFromOrthanc(t *testing.T) {
 	base, asked := os.LookupEnv(orthancURLEnv)
 	if !asked {
@@ -222,12 +224,64 @@ func TestRetrieveFromOrthanc(t *testing.T) {
 		t.Logf("retrieve from %s: %s %q", n, final.GetJob().GetState(), final.GetJob().GetReason())
 		checkRetrieveReport(t, hc, tenantName, n, final, groups[n], loaded)
 	}
+	retrieveInAWindow(t, nodes, jobs, tenantName, "orthanc-move", studyUIDs[0])
 	log := child.logText()
 	for _, u := range studyUIDs {
 		if strings.Contains(log, u) {
 			t.Errorf("the server's log names an original Study Instance UID")
 			break
 		}
+	}
+}
+
+// retrieveInAWindow gives the node a pull window that opens in one to two
+// minutes, asks for a study, and checks that the job waits until then with
+// its reason, that nothing is asked of the node before, that an echo and a
+// query are answered meanwhile, and that the study comes in once the window
+// opens. The windows are removed after.
+func retrieveInAWindow(t *testing.T, nodes nopacsv1connect.NodeServiceClient, jobs nopacsv1connect.JobServiceClient, tenantName, node, studyUID string) {
+	t.Helper()
+	ctx := context.Background()
+	setWindows := func(windows ...*v1.PullWindow) {
+		t.Helper()
+		if _, err := nodes.UpdateNode(ctx, &v1.UpdateNodeRequest{Tenant: tenantName, Node: &v1.Node{Name: node, PullWindows: windows, PullTimeZone: "UTC"},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"pull_windows", "pull_time_zone"}}}); err != nil {
+			t.Fatalf("UpdateNode %s: %v", node, err)
+		}
+	}
+	opens := time.Now().UTC().Truncate(time.Minute).Add(2 * time.Minute)
+	everyDay := []v1.Weekday{1, 2, 3, 4, 5, 6, 7}
+	setWindows(&v1.PullWindow{Days: everyDay, Start: opens.Format("15:04"), End: opens.Add(30 * time.Minute).Format("15:04")})
+	defer setWindows()
+	res, err := nodes.Retrieve(ctx, &v1.RetrieveRequest{Tenant: tenantName, Node: node, StudyInstanceUids: []string{studyUID}, Reason: "outside check of a pull window"})
+	if err != nil {
+		t.Fatalf("Retrieve in a window: %v", err)
+	}
+	if j := res.GetJob(); j.GetReason() != "waiting for its window" || !j.GetRetrieve().GetWaitsUntil().AsTime().Equal(opens) {
+		t.Errorf("the job waits %q until %v, want its window at %v", j.GetReason(), j.GetRetrieve().GetWaitsUntil().AsTime(), opens)
+	}
+	if e, err := nodes.EchoNode(ctx, &v1.EchoNodeRequest{Tenant: tenantName, Name: node}); err != nil || !e.GetAnswered() {
+		t.Errorf("an echo outside the window: %v %q", err, e.GetPhrase())
+	}
+	if got := queryStudies(t, nodes, tenantName, node, `StudyInstanceUID == "`+studyUID+`"`); len(got) != 1 {
+		t.Errorf("a query outside the window answered %d studies", len(got))
+	}
+	var final *v1.GetJobReportResponse
+	waitWithin(t, "the retrieve in a window to end", 6*time.Minute, func() bool {
+		asked := time.Now()
+		rep, err := jobs.GetJobReport(ctx, &v1.GetJobReportRequest{Tenant: tenantName, Id: res.GetJob().GetId()})
+		if err != nil {
+			t.Fatalf("GetJobReport: %v", err)
+		}
+		final = rep
+		s := rep.GetJob().GetState()
+		if s != v1.JobState_JOB_STATE_QUEUED && time.Now().Before(opens) {
+			t.Fatalf("at %v, before the window opens at %v, the job is %s", asked, opens, s)
+		}
+		return s != v1.JobState_JOB_STATE_QUEUED && s != v1.JobState_JOB_STATE_RUNNING
+	})
+	if s := final.GetRetrieve().GetStudies(); len(s) != 1 || s[0].GetReceived() == 0 || s[0].GetNodeFailed() != 0 {
+		t.Errorf("the study pulled once the window opened: %v", s)
 	}
 }
 

@@ -216,6 +216,9 @@ func studyAnswer(s upload.StudyReport) string {
 	if s.Refused > 0 {
 		parts = append(parts, fmt.Sprintf("%d refused", s.Refused))
 	}
+	if s.Dropped > 0 {
+		parts = append(parts, fmt.Sprintf("%d dropped by a rule", s.Dropped))
+	}
 	if s.Unconfirmed > 0 {
 		parts = append(parts, fmt.Sprintf("%d unconfirmed", s.Unconfirmed))
 	}
@@ -320,6 +323,9 @@ func reviewPanels(c *ctx, ref any) []panelSpec {
 	if rep := rv.rep; rep != nil {
 		t := rep.Totals
 		outcome := "every file sent was archived or is a duplicate: nothing is left to do"
+		if t.Dropped > 0 {
+			outcome = "every file sent was archived, is a duplicate or was dropped by a rule: nothing is left to do"
+		}
 		if !rep.Whole() {
 			outcome = "needs a decision: see below"
 		}
@@ -337,6 +343,9 @@ func reviewPanels(c *ctx, ref any) []panelSpec {
 		if n := t.Refused + t.Unconfirmed + t.NotSent; n > 0 {
 			ps = append(ps, pair{"Not taken", fmt.Sprintf("%d refused, %d unconfirmed, %d not sent: send them again, or see why below", t.Refused, t.Unconfirmed, t.NotSent)})
 		}
+		if t.Dropped > 0 {
+			ps = append(ps, pair{"Dropped", plural(t.Dropped, "file") + " dropped by a rule of the receiver, not stored; sending again changes nothing. The receiver's rules say why"})
+		}
 		if rep.TimedOut || t.Pending > 0 {
 			ps = append(ps, pair{"Still running", "a reception was still being handled when the follow ended: its record says how it ends"})
 		}
@@ -344,12 +353,12 @@ func reviewPanels(c *ctx, ref any) []panelSpec {
 			ps = append(ps, pair{"Failed", plural(t.Failed, "reception") + " failed: open its record to run it again"})
 		}
 		specs = append(specs, panelSpec{title: "Result", wide: true, lines: func(inner int) []string { return labeledLines(c, ps, inner) }})
-		rows := [][]string{{"DATE", "MODALITY", "DESCRIPTION", "FILES", "TAKEN", "NOT TAKEN"}}
+		rows := [][]string{{"DATE", "MODALITY", "DESCRIPTION", "FILES", "TAKEN", "DROPPED", "NOT TAKEN"}}
 		var issues []string
 		for i, s := range rep.Studies {
 			if i < maxPlanRows {
 				rows = append(rows, []string{upload.StudyDate(s.Date), orWords(strings.Join(s.Modalities, ","), "-"), orWords(s.Description, "-"),
-					itoa(int64(s.Files)), itoa(int64(s.Stored)), itoa(int64(s.Refused + s.Unconfirmed + s.NotSent))})
+					itoa(int64(s.Files)), itoa(int64(s.Stored)), itoa(int64(s.Dropped)), itoa(int64(s.Refused + s.Unconfirmed + s.NotSent))})
 			}
 			for _, is := range s.Issues {
 				issues = append(issues, is.Path+": "+string(is.Outcome)+", "+is.Detail)

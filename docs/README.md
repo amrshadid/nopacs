@@ -105,6 +105,7 @@ Two more jobs have pages of their own: [a lost host](operate/standby.md) and
 | hand a browser, a tool or a pipeline a URL that fetches a file without a key, for a few minutes | [Download links](use/links.md) |
 | hand a platform's user one URL that fetches a whole study as a tar or ZIP, for a day or a week | [Download packages](use/packages.md) |
 | write down exactly which images a model or a study used, cite them by one number, and see later what became of each | [Dataset snapshots](use/datasets.md) |
+| know where a study's images will be before the scanner makes them | [Prepared studies](use/prepared-studies.md) |
 | let an outside person's viewer (OHIF) open one study, read-only, until a day I choose | [Study links](use/study-links.md) |
 | put a web viewer behind my site's login | [Recipe: a viewer behind a login](use/recipes/viewer-behind-a-login.md) |
 | let a viewer or a workstation find and pull studies by C-FIND, C-MOVE and C-GET | [Query/Retrieve](use/query-retrieve.md) |

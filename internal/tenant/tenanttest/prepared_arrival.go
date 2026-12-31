@@ -51,7 +51,7 @@ func testReceptionPreparedIDs(e *penv) {
 		r, err := e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Quiet, At: at(20 + n)}, nil)
 		e.ok("StepReception quiet", err)
 		_, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Identify, At: at(30 + n),
-			PatientLabel: "pat-01", StudyLabel: "stu-1", Storage: "store", Prepared: p}, nil)
+			PatientLabel: "pat-01", StudyLabel: "stu-1", Storage: "store", Prepared: p, PreparedUIDGiven: p.Study != ""}, nil)
 		return r.ID, err
 	}
 	for n, want := range []tenant.PreparedIDs{ids, {Patient: ids.Patient}, {}} {

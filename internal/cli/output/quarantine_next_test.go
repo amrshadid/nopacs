@@ -185,7 +185,7 @@ func TestQuarantineNextExplainsPreparedStudies(t *testing.T) {
 		}
 	}
 	got := step(v1.QuarantineReason_QUARANTINE_REASON_RESIDUAL_VALUE, map[string]string{"path": "patient", "kind": "name"})
-	if !strings.Contains(got, "The patient label holds a name") || !strings.Contains(got, "remove the prepared study") || !strings.Contains(got, "quarantine release lab1 q1") {
+	if !strings.Contains(got, "The patient label holds a name") || !strings.Contains(got, "nopacs prepared patient update`, with --label") || !strings.Contains(got, "quarantine release lab1 q1") {
 		t.Errorf("a label that names the patient: %s", got)
 	}
 	got = step(v1.QuarantineReason_QUARANTINE_REASON_WAS_DELETED, map[string]string{"correction": "c1"})

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/importpath"
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/reception"
@@ -466,8 +467,8 @@ func TestTheUIDKeyIsReadOnlyForPreparedStudies(t *testing.T) {
 }
 
 // TestEveryPathFindsPreparedStudies guards the ways a new study comes in
-// besides a receiver's own sender: a transfer, and a file whose row the
-// database lost, taken in at start. Each runs the identify step, so each
+// besides a receiver's own sender: a transfer, an import from a folder, and a
+// file whose row the database lost, taken in at start. Each runs the identify step, so each
 // archives as prepared.
 func TestEveryPathFindsPreparedStudies(t *testing.T) {
 	file := withUIDs(t, "2.25.10", "2.25.11", "2.25.111", "20250101")
@@ -479,6 +480,21 @@ func TestEveryPathFindsPreparedStudies(t *testing.T) {
 		}
 		s := e.prepare("cohort-7", "visit-1", "2.25.10")
 		e.transfer(file)
+		e.settle(1)
+		e.archivedAt("cohort-7", "visit-1", "2.25.10", s.PatientID, s.ID)
+	})
+	t.Run("import", func(t *testing.T) {
+		e := newPreparedEnv(t, false, envOptions{db: func(p tenant.Pipeline) tenant.Pipeline { return importStore{p} }})
+		if _, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{Name: "folder", Type: tenant.ReceiverImport, Enabled: true, Storage: "main",
+			AcceptGivenLabels: true, QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30,
+			Import: tenant.ImportReceiver{Root: "r", Layout: importpath.Plain}, Naming: preparedNaming}, t0, e.audit(), nil); err != nil {
+			t.Fatal(err)
+		}
+		s := e.prepare("cohort-7", "visit-1", "2.25.10")
+		if out := e.p.Accept(e.ctx, Arrival{Receiver: "folder", Body: bytesReader(file),
+			Import: &tenant.ImportArrival{Fence: tenant.WorkFence{ID: "unit", Attempt: 1}, Path: "a/b.dcm"}}); out.Status != Received {
+			t.Fatalf("the import answered %+v", out)
+		}
 		e.settle(1)
 		e.archivedAt("cohort-7", "visit-1", "2.25.10", s.PatientID, s.ID)
 	})

@@ -22,7 +22,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/node.proto.
  */
 export const file_nopacs_v1_node: GenFile = /*@__PURE__*/
-  fileDesc("ChRub3BhY3MvdjEvbm9kZS5wcm90bxIJbm9wYWNzLnYxIo8DCgROb2RlEgwKBG5hbWUYASABKAkSJQoFZGltc2UYAiABKAsyFC5ub3BhY3MudjEuRGltc2VOb2RlSAASKwoIZGljb213ZWIYAyABKAsyFy5ub3BhY3MudjEuRGljb213ZWJOb2RlSAASEAoIcmVjZWl2ZXIYBCABKAkSGAoQbWF4X2Fzc29jaWF0aW9ucxgFIAEoBRIyCg9jb25uZWN0X3RpbWVvdXQYBiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SMwoQcmVzcG9uc2VfdGltZW91dBgHIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIvCgtjcmVhdGVfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGV0YWcYCyABKAkSGAoQYWxsb3dfaWRlbnRpZmllZBgKIAEoCEIGCgR0eXBlIukBCglEaW1zZU5vZGUSDAoEaG9zdBgBIAEoCRIMCgRwb3J0GAIgASgFEhcKD2NhbGxlZF9hZV90aXRsZRgDIAEoCRIYChBjYWxsaW5nX2FlX3RpdGxlGAQgASgJEiEKA3RscxgFIAEoCzIULm5vcGFjcy52MS5TZW5kZXJUbHMSIwoFbW9kZWwYBiABKA4yFC5ub3BhY3MudjEuTm9kZU1vZGVsEi0KBm1ldGhvZBgHIAEoDjIdLm5vcGFjcy52MS5Ob2RlUmV0cmlldmVNZXRob2QSFgoOc3RvcmVfYWVfdGl0bGUYCCABKAki4wEKDERpY29td2ViTm9kZRILCgN1cmwYASABKAkSNQoOYXV0aGVudGljYXRpb24YAiABKA4yHS5ub3BhY3MudjEuU3Rvd0F1dGhlbnRpY2F0aW9uEhAKCHVzZXJuYW1lGAMgASgJEhMKC2hlYWRlcl9uYW1lGAQgASgJEhcKCmNyZWRlbnRpYWwYBSABKAlCA4ABARIWCg5jcmVkZW50aWFsX3NldBgGIAEoCBIhCgN0bHMYByABKAsyFC5ub3BhY3MudjEuU2VuZGVyVGxzEhQKDHVybF93aXRoaGVsZBgIIAEoCCJyChFDcmVhdGVOb2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSHQoEbm9kZRgCIAEoCzIPLm5vcGFjcy52MS5Ob2RlEhUKDXZhbGlkYXRlX29ubHkYAyABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJImgKEkNyZWF0ZU5vZGVSZXNwb25zZRIdCgRub2RlGAEgASgLMg8ubm9wYWNzLnYxLk5vZGUSEAoId2FybmluZ3MYAiADKAkSIQoEdGVzdBgDIAEoCzITLm5vcGFjcy52MS5Ob2RlVGVzdCKgAQoOTm9kZVRlc3RSZXN1bHQSJQoEc3RlcBgBIAEoDjIXLm5vcGFjcy52MS5Ob2RlVGVzdFN0ZXASKwoHb3V0Y29tZRgCIAEoDjIaLm5vcGFjcy52MS5Ob2RlVGVzdE91dGNvbWUSDgoGcGhyYXNlGAMgASgJEioKB2VsYXBzZWQYBCABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24ieAoITm9kZVRlc3QSDgoGcGFzc2VkGAEgASgIEioKB3Jlc3VsdHMYAiADKAsyGS5ub3BhY3MudjEuTm9kZVRlc3RSZXN1bHQSEwoLdW5yZWFjaGFibGUYAyABKAgSGwoTZGVzdGluYXRpb25fcmVmdXNlZBgEIAEoCCIuCg5HZXROb2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSIwCg9HZXROb2RlUmVzcG9uc2USHQoEbm9kZRgBIAEoCzIPLm5vcGFjcy52MS5Ob2RlIkkKEExpc3ROb2Rlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIkwKEUxpc3ROb2Rlc1Jlc3BvbnNlEh4KBW5vZGVzGAEgAygLMg8ubm9wYWNzLnYxLk5vZGUSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIpgBChFVcGRhdGVOb2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSHQoEbm9kZRgCIAEoCzIPLm5vcGFjcy52MS5Ob2RlEi8KC3VwZGF0ZV9tYXNrGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzaxIVCg12YWxpZGF0ZV9vbmx5GAQgASgIEgwKBGV0YWcYBSABKAkiaAoSVXBkYXRlTm9kZVJlc3BvbnNlEh0KBG5vZGUYASABKAsyDy5ub3BhY3MudjEuTm9kZRIQCgh3YXJuaW5ncxgCIAMoCRIhCgR0ZXN0GAMgASgLMhMubm9wYWNzLnYxLk5vZGVUZXN0IjEKEURlbGV0ZU5vZGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIjMKEkRlbGV0ZU5vZGVSZXNwb25zZRIdCgRub2RlGAEgASgLMg8ubm9wYWNzLnYxLk5vZGUiLwoPRWNob05vZGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJInUKEEVjaG9Ob2RlUmVzcG9uc2USEAoIYW5zd2VyZWQYASABKAgSDgoGcGhyYXNlGAIgASgJEioKB2VsYXBzZWQYAyABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SEwoLdW5yZWFjaGFibGUYBCABKAgiiQEKDFF1ZXJ5UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbm9kZRgCIAEoCRIWCgljb25kaXRpb24YAyABKAlCA4ABARIkCgVsZXZlbBgEIAEoDjIVLm5vcGFjcy52MS5RdWVyeUxldmVsEg4KBmZpZWxkcxgFIAMoCRINCgVsaW1pdBgGIAEoBSJCCg5RdWVyeUF0dHJpYnV0ZRILCgN0YWcYASABKAkSDwoHa2V5d29yZBgCIAEoCRISCgV2YWx1ZRgDIAEoCUIDgAEBIjsKClF1ZXJ5TWF0Y2gSLQoKYXR0cmlidXRlcxgBIAMoCzIZLm5vcGFjcy52MS5RdWVyeUF0dHJpYnV0ZSKDAQoNUXVlcnlSZXNwb25zZRImCgdtYXRjaGVzGAEgAygLMhUubm9wYWNzLnYxLlF1ZXJ5TWF0Y2gSDAoEbGFzdBgCIAEoCBINCgV0b3RhbBgDIAEoAxIRCgl0cnVuY2F0ZWQYBCABKAgSGgoSa2V5c19ub3Rfc3VwcG9ydGVkGAUgASgIIqwBCg9SZXRyaWV2ZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5vZGUYAiABKAkSIAoTc3R1ZHlfaW5zdGFuY2VfdWlkcxgDIAMoCUIDgAEBEhYKCWNvbmRpdGlvbhgEIAEoCUIDgAEBEhgKEHZlcmlmeV9pbnN0YW5jZXMYBSABKAgSDgoGcmVhc29uGAYgASgJEhcKD2lkZW1wb3RlbmN5X2tleRgHIAEoCSJAChBSZXRyaWV2ZVJlc3BvbnNlEhsKA2pvYhgBIAEoCzIOLm5vcGFjcy52MS5Kb2ISDwoHc3R1ZGllcxgCIAEoAypfCglOb2RlTW9kZWwSGgoWTk9ERV9NT0RFTF9VTlNQRUNJRklFRBAAEhkKFU5PREVfTU9ERUxfU1RVRFlfUk9PVBABEhsKF05PREVfTU9ERUxfUEFUSUVOVF9ST09UEAIqYAoMTm9kZVRlc3RTdGVwEh4KGk5PREVfVEVTVF9TVEVQX1VOU1BFQ0lGSUVEEAASFwoTTk9ERV9URVNUX1NURVBfRUNITxABEhcKE05PREVfVEVTVF9TVEVQX0ZJTkQQAiqPAQoPTm9kZVRlc3RPdXRjb21lEiEKHU5PREVfVEVTVF9PVVRDT01FX1VOU1BFQ0lGSUVEEAASHAoYTk9ERV9URVNUX09VVENPTUVfUEFTU0VEEAESHAoYTk9ERV9URVNUX09VVENPTUVfRkFJTEVEEAISHQoZTk9ERV9URVNUX09VVENPTUVfU0tJUFBFRBADKm8KClF1ZXJ5TGV2ZWwSGwoXUVVFUllfTEVWRUxfVU5TUEVDSUZJRUQQABIVChFRVUVSWV9MRVZFTF9TVFVEWRABEhYKElFVRVJZX0xFVkVMX1NFUklFUxACEhUKEVFVRVJZX0xFVkVMX0lNQUdFEAMy3gQKC05vZGVTZXJ2aWNlEkkKCkNyZWF0ZU5vZGUSHC5ub3BhY3MudjEuQ3JlYXRlTm9kZVJlcXVlc3QaHS5ub3BhY3MudjEuQ3JlYXRlTm9kZVJlc3BvbnNlEkUKB0dldE5vZGUSGS5ub3BhY3MudjEuR2V0Tm9kZVJlcXVlc3QaGi5ub3BhY3MudjEuR2V0Tm9kZVJlc3BvbnNlIgOQAgESSwoJTGlzdE5vZGVzEhsubm9wYWNzLnYxLkxpc3ROb2Rlc1JlcXVlc3QaHC5ub3BhY3MudjEuTGlzdE5vZGVzUmVzcG9uc2UiA5ACARJOCgpVcGRhdGVOb2RlEhwubm9wYWNzLnYxLlVwZGF0ZU5vZGVSZXF1ZXN0Gh0ubm9wYWNzLnYxLlVwZGF0ZU5vZGVSZXNwb25zZSIDkAICEk4KCkRlbGV0ZU5vZGUSHC5ub3BhY3MudjEuRGVsZXRlTm9kZVJlcXVlc3QaHS5ub3BhY3MudjEuRGVsZXRlTm9kZVJlc3BvbnNlIgOQAgISSAoIRWNob05vZGUSGi5ub3BhY3MudjEuRWNob05vZGVSZXF1ZXN0Ghsubm9wYWNzLnYxLkVjaG9Ob2RlUmVzcG9uc2UiA5ACAhJBCgVRdWVyeRIXLm5vcGFjcy52MS5RdWVyeVJlcXVlc3QaGC5ub3BhY3MudjEuUXVlcnlSZXNwb25zZSIDkAIBMAESQwoIUmV0cmlldmUSGi5ub3BhY3MudjEuUmV0cmlldmVSZXF1ZXN0Ghsubm9wYWNzLnYxLlJldHJpZXZlUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_job, file_nopacs_v1_sender]);
+  fileDesc("ChRub3BhY3MvdjEvbm9kZS5wcm90bxIJbm9wYWNzLnYxIpAECgROb2RlEgwKBG5hbWUYASABKAkSJQoFZGltc2UYAiABKAsyFC5ub3BhY3MudjEuRGltc2VOb2RlSAASKwoIZGljb213ZWIYAyABKAsyFy5ub3BhY3MudjEuRGljb213ZWJOb2RlSAASEAoIcmVjZWl2ZXIYBCABKAkSGAoQbWF4X2Fzc29jaWF0aW9ucxgFIAEoBRIyCg9jb25uZWN0X3RpbWVvdXQYBiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SMwoQcmVzcG9uc2VfdGltZW91dBgHIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIvCgtjcmVhdGVfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGV0YWcYCyABKAkSGAoQYWxsb3dfaWRlbnRpZmllZBgKIAEoCBIrCgxwdWxsX3dpbmRvd3MYDCADKAsyFS5ub3BhY3MudjEuUHVsbFdpbmRvdxIWCg5wdWxsX3RpbWVfem9uZRgNIAEoCRIcChRtYXhfYnl0ZXNfcGVyX3NlY29uZBgOIAEoAxIcChRtYXhfc3R1ZGllc19wZXJfaG91chgPIAEoBUIGCgR0eXBlIkoKClB1bGxXaW5kb3cSIAoEZGF5cxgBIAMoDjISLm5vcGFjcy52MS5XZWVrZGF5Eg0KBXN0YXJ0GAIgASgJEgsKA2VuZBgDIAEoCSLpAQoJRGltc2VOb2RlEgwKBGhvc3QYASABKAkSDAoEcG9ydBgCIAEoBRIXCg9jYWxsZWRfYWVfdGl0bGUYAyABKAkSGAoQY2FsbGluZ19hZV90aXRsZRgEIAEoCRIhCgN0bHMYBSABKAsyFC5ub3BhY3MudjEuU2VuZGVyVGxzEiMKBW1vZGVsGAYgASgOMhQubm9wYWNzLnYxLk5vZGVNb2RlbBItCgZtZXRob2QYByABKA4yHS5ub3BhY3MudjEuTm9kZVJldHJpZXZlTWV0aG9kEhYKDnN0b3JlX2FlX3RpdGxlGAggASgJIuMBCgxEaWNvbXdlYk5vZGUSCwoDdXJsGAEgASgJEjUKDmF1dGhlbnRpY2F0aW9uGAIgASgOMh0ubm9wYWNzLnYxLlN0b3dBdXRoZW50aWNhdGlvbhIQCgh1c2VybmFtZRgDIAEoCRITCgtoZWFkZXJfbmFtZRgEIAEoCRIXCgpjcmVkZW50aWFsGAUgASgJQgOAAQESFgoOY3JlZGVudGlhbF9zZXQYBiABKAgSIQoDdGxzGAcgASgLMhQubm9wYWNzLnYxLlNlbmRlclRscxIUCgx1cmxfd2l0aGhlbGQYCCABKAgicgoRQ3JlYXRlTm9kZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEh0KBG5vZGUYAiABKAsyDy5ub3BhY3MudjEuTm9kZRIVCg12YWxpZGF0ZV9vbmx5GAMgASgIEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJoChJDcmVhdGVOb2RlUmVzcG9uc2USHQoEbm9kZRgBIAEoCzIPLm5vcGFjcy52MS5Ob2RlEhAKCHdhcm5pbmdzGAIgAygJEiEKBHRlc3QYAyABKAsyEy5ub3BhY3MudjEuTm9kZVRlc3QioAEKDk5vZGVUZXN0UmVzdWx0EiUKBHN0ZXAYASABKA4yFy5ub3BhY3MudjEuTm9kZVRlc3RTdGVwEisKB291dGNvbWUYAiABKA4yGi5ub3BhY3MudjEuTm9kZVRlc3RPdXRjb21lEg4KBnBocmFzZRgDIAEoCRIqCgdlbGFwc2VkGAQgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uIngKCE5vZGVUZXN0Eg4KBnBhc3NlZBgBIAEoCBIqCgdyZXN1bHRzGAIgAygLMhkubm9wYWNzLnYxLk5vZGVUZXN0UmVzdWx0EhMKC3VucmVhY2hhYmxlGAMgASgIEhsKE2Rlc3RpbmF0aW9uX3JlZnVzZWQYBCABKAgiLgoOR2V0Tm9kZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiMAoPR2V0Tm9kZVJlc3BvbnNlEh0KBG5vZGUYASABKAsyDy5ub3BhY3MudjEuTm9kZSJJChBMaXN0Tm9kZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJMChFMaXN0Tm9kZXNSZXNwb25zZRIeCgVub2RlcxgBIAMoCzIPLm5vcGFjcy52MS5Ob2RlEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSKYAQoRVXBkYXRlTm9kZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEh0KBG5vZGUYAiABKAsyDy5ub3BhY3MudjEuTm9kZRIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSFQoNdmFsaWRhdGVfb25seRgEIAEoCBIMCgRldGFnGAUgASgJImgKElVwZGF0ZU5vZGVSZXNwb25zZRIdCgRub2RlGAEgASgLMg8ubm9wYWNzLnYxLk5vZGUSEAoId2FybmluZ3MYAiADKAkSIQoEdGVzdBgDIAEoCzITLm5vcGFjcy52MS5Ob2RlVGVzdCIxChFEZWxldGVOb2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSIzChJEZWxldGVOb2RlUmVzcG9uc2USHQoEbm9kZRgBIAEoCzIPLm5vcGFjcy52MS5Ob2RlIi8KD0VjaG9Ob2RlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSJ1ChBFY2hvTm9kZVJlc3BvbnNlEhAKCGFuc3dlcmVkGAEgASgIEg4KBnBocmFzZRgCIAEoCRIqCgdlbGFwc2VkGAMgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhMKC3VucmVhY2hhYmxlGAQgASgIIokBCgxRdWVyeVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5vZGUYAiABKAkSFgoJY29uZGl0aW9uGAMgASgJQgOAAQESJAoFbGV2ZWwYBCABKA4yFS5ub3BhY3MudjEuUXVlcnlMZXZlbBIOCgZmaWVsZHMYBSADKAkSDQoFbGltaXQYBiABKAUiQgoOUXVlcnlBdHRyaWJ1dGUSCwoDdGFnGAEgASgJEg8KB2tleXdvcmQYAiABKAkSEgoFdmFsdWUYAyABKAlCA4ABASI7CgpRdWVyeU1hdGNoEi0KCmF0dHJpYnV0ZXMYASADKAsyGS5ub3BhY3MudjEuUXVlcnlBdHRyaWJ1dGUigwEKDVF1ZXJ5UmVzcG9uc2USJgoHbWF0Y2hlcxgBIAMoCzIVLm5vcGFjcy52MS5RdWVyeU1hdGNoEgwKBGxhc3QYAiABKAgSDQoFdG90YWwYAyABKAMSEQoJdHJ1bmNhdGVkGAQgASgIEhoKEmtleXNfbm90X3N1cHBvcnRlZBgFIAEoCCLUAQoPUmV0cmlldmVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRub2RlGAIgASgJEiAKE3N0dWR5X2luc3RhbmNlX3VpZHMYAyADKAlCA4ABARIWCgljb25kaXRpb24YBCABKAlCA4ABARIYChB2ZXJpZnlfaW5zdGFuY2VzGAUgASgIEg4KBnJlYXNvbhgGIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYByABKAkSJgoGbGFiZWxzGAggAygLMhYubm9wYWNzLnYxLlN0dWR5TGFiZWxzIloKC1N0dWR5TGFiZWxzEh8KEnN0dWR5X2luc3RhbmNlX3VpZBgBIAEoCUIDgAEBEhUKDXBhdGllbnRfbGFiZWwYAiABKAkSEwoLc3R1ZHlfbGFiZWwYAyABKAkiUQoQUmV0cmlldmVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iEg8KB3N0dWRpZXMYAiABKAMSDwoHbGFiZWxlZBgDIAEoAypfCglOb2RlTW9kZWwSGgoWTk9ERV9NT0RFTF9VTlNQRUNJRklFRBAAEhkKFU5PREVfTU9ERUxfU1RVRFlfUk9PVBABEhsKF05PREVfTU9ERUxfUEFUSUVOVF9ST09UEAIqtgEKB1dlZWtkYXkSFwoTV0VFS0RBWV9VTlNQRUNJRklFRBAAEhIKDldFRUtEQVlfTU9OREFZEAESEwoPV0VFS0RBWV9UVUVTREFZEAISFQoRV0VFS0RBWV9XRURORVNEQVkQAxIUChBXRUVLREFZX1RIVVJTREFZEAQSEgoOV0VFS0RBWV9GUklEQVkQBRIUChBXRUVLREFZX1NBVFVSREFZEAYSEgoOV0VFS0RBWV9TVU5EQVkQBypgCgxOb2RlVGVzdFN0ZXASHgoaTk9ERV9URVNUX1NURVBfVU5TUEVDSUZJRUQQABIXChNOT0RFX1RFU1RfU1RFUF9FQ0hPEAESFwoTTk9ERV9URVNUX1NURVBfRklORBACKo8BCg9Ob2RlVGVzdE91dGNvbWUSIQodTk9ERV9URVNUX09VVENPTUVfVU5TUEVDSUZJRUQQABIcChhOT0RFX1RFU1RfT1VUQ09NRV9QQVNTRUQQARIcChhOT0RFX1RFU1RfT1VUQ09NRV9GQUlMRUQQAhIdChlOT0RFX1RFU1RfT1VUQ09NRV9TS0lQUEVEEAMqbwoKUXVlcnlMZXZlbBIbChdRVUVSWV9MRVZFTF9VTlNQRUNJRklFRBAAEhUKEVFVRVJZX0xFVkVMX1NUVURZEAESFgoSUVVFUllfTEVWRUxfU0VSSUVTEAISFQoRUVVFUllfTEVWRUxfSU1BR0UQAzLeBAoLTm9kZVNlcnZpY2USSQoKQ3JlYXRlTm9kZRIcLm5vcGFjcy52MS5DcmVhdGVOb2RlUmVxdWVzdBodLm5vcGFjcy52MS5DcmVhdGVOb2RlUmVzcG9uc2USRQoHR2V0Tm9kZRIZLm5vcGFjcy52MS5HZXROb2RlUmVxdWVzdBoaLm5vcGFjcy52MS5HZXROb2RlUmVzcG9uc2UiA5ACARJLCglMaXN0Tm9kZXMSGy5ub3BhY3MudjEuTGlzdE5vZGVzUmVxdWVzdBocLm5vcGFjcy52MS5MaXN0Tm9kZXNSZXNwb25zZSIDkAIBEk4KClVwZGF0ZU5vZGUSHC5ub3BhY3MudjEuVXBkYXRlTm9kZVJlcXVlc3QaHS5ub3BhY3MudjEuVXBkYXRlTm9kZVJlc3BvbnNlIgOQAgISTgoKRGVsZXRlTm9kZRIcLm5vcGFjcy52MS5EZWxldGVOb2RlUmVxdWVzdBodLm5vcGFjcy52MS5EZWxldGVOb2RlUmVzcG9uc2UiA5ACAhJICghFY2hvTm9kZRIaLm5vcGFjcy52MS5FY2hvTm9kZVJlcXVlc3QaGy5ub3BhY3MudjEuRWNob05vZGVSZXNwb25zZSIDkAICEkEKBVF1ZXJ5Ehcubm9wYWNzLnYxLlF1ZXJ5UmVxdWVzdBoYLm5vcGFjcy52MS5RdWVyeVJlc3BvbnNlIgOQAgEwARJDCghSZXRyaWV2ZRIaLm5vcGFjcy52MS5SZXRyaWV2ZVJlcXVlc3QaGy5ub3BhY3MudjEuUmV0cmlldmVSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_job, file_nopacs_v1_sender]);
 
 /**
  * Node is one archive a tenant queries and pulls studies in from. It never
@@ -135,6 +135,49 @@ export type Node = Message<"nopacs.v1.Node"> & {
    * @generated from field: bool allow_identified = 10;
    */
   allowIdentified: boolean;
+
+  /**
+   * When studies may be pulled in from the node, at most 32 windows; none
+   * is any time. Outside every window a study not yet begun waits, its
+   * job's reason "waiting for its window" and RetrieveJob.waits_until the
+   * time the next one opens: no attempt is counted, and one in progress when
+   * a window ends is finished. A change acts on the studies that wait.
+   * EchoNode, Query and Retrieve itself are answered at any time.
+   *
+   * @generated from field: repeated nopacs.v1.PullWindow pull_windows = 12;
+   */
+  pullWindows: PullWindow[];
+
+  /**
+   * The time zone pull_windows are read in, a name of the IANA database such
+   * as "Europe/Paris"; empty is the server's own zone. "Local" is refused.
+   *
+   * @generated from field: string pull_time_zone = 13;
+   */
+  pullTimeZone: string;
+
+  /**
+   * The most bytes per second read from a DICOMweb node by WADO-RS, over
+   * every retrieve of the node together, as an average over a few seconds:
+   * from 65536 (64 KiB/s) to 2^40. Zero for no bound. Refused for a DIMSE
+   * node, whose files the archive does not pace: it takes
+   * max_studies_per_hour.
+   *
+   * @generated from field: int64 max_bytes_per_second = 14;
+   */
+  maxBytesPerSecond: bigint;
+
+  /**
+   * The most studies begun from a DIMSE node, by C-MOVE or C-GET, in any
+   * hour, over every retrieve of the node together and across a restart of
+   * the server: 1 to 10000. Zero for no bound. A study past it waits as one
+   * outside its window does, its job's reason "waiting for its node's
+   * studies an hour". Refused for a DICOMweb node, which takes
+   * max_bytes_per_second.
+   *
+   * @generated from field: int32 max_studies_per_hour = 15;
+   */
+  maxStudiesPerHour: number;
 };
 
 /**
@@ -143,6 +186,48 @@ export type Node = Message<"nopacs.v1.Node"> & {
  */
 export const NodeSchema: GenMessage<Node> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_node, 0);
+
+/**
+ * PullWindow is a span of time, on days of the week, in which studies may
+ * be pulled in from a node (Node.pull_windows), in the node's
+ * pull_time_zone. A time that a daylight saving change skips is as much
+ * later as the clocks moved, and one it repeats is the first of the two
+ * (RFC 5545 3.3.5).
+ *
+ * @generated from message nopacs.v1.PullWindow
+ */
+export type PullWindow = Message<"nopacs.v1.PullWindow"> & {
+  /**
+   * The days it starts on, 1 to 7 of them, each once.
+   *
+   * @generated from field: repeated nopacs.v1.Weekday days = 1;
+   */
+  days: Weekday[];
+
+  /**
+   * The time of day it opens, "HH:MM" from "00:00" to "23:59". Required.
+   *
+   * @generated from field: string start = 2;
+   */
+  start: string;
+
+  /**
+   * The time of day it closes, "HH:MM" from "00:00" to "24:00", the end of
+   * the day. Required. One before start is the next day's, so 19:00 to
+   * 06:00 on Friday closes on Saturday morning; one equal to start is
+   * refused, since the window would never open.
+   *
+   * @generated from field: string end = 3;
+   */
+  end: string;
+};
+
+/**
+ * Describes the message nopacs.v1.PullWindow.
+ * Use `create(PullWindowSchema)` to create a new message.
+ */
+export const PullWindowSchema: GenMessage<PullWindow> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_node, 1);
 
 /**
  * DimseNode is a DICOM peer asked by C-FIND, C-MOVE and C-GET.
@@ -218,7 +303,7 @@ export type DimseNode = Message<"nopacs.v1.DimseNode"> & {
  * Use `create(DimseNodeSchema)` to create a new message.
  */
 export const DimseNodeSchema: GenMessage<DimseNode> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 1);
+  messageDesc(file_nopacs_v1_node, 2);
 
 /**
  * DicomwebNode is a DICOMweb service asked by QIDO-RS and WADO-RS.
@@ -302,7 +387,7 @@ export type DicomwebNode = Message<"nopacs.v1.DicomwebNode"> & {
  * Use `create(DicomwebNodeSchema)` to create a new message.
  */
 export const DicomwebNodeSchema: GenMessage<DicomwebNode> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 2);
+  messageDesc(file_nopacs_v1_node, 3);
 
 /**
  * CreateNodeRequest adds a node.
@@ -352,7 +437,7 @@ export type CreateNodeRequest = Message<"nopacs.v1.CreateNodeRequest"> & {
  * Use `create(CreateNodeRequestSchema)` to create a new message.
  */
 export const CreateNodeRequestSchema: GenMessage<CreateNodeRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 3);
+  messageDesc(file_nopacs_v1_node, 4);
 
 /**
  * CreateNodeResponse answers the node added.
@@ -390,7 +475,7 @@ export type CreateNodeResponse = Message<"nopacs.v1.CreateNodeResponse"> & {
  * Use `create(CreateNodeResponseSchema)` to create a new message.
  */
 export const CreateNodeResponseSchema: GenMessage<CreateNodeResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 4);
+  messageDesc(file_nopacs_v1_node, 5);
 
 /**
  * NodeTestResult is the outcome of one step of a node's try.
@@ -434,7 +519,7 @@ export type NodeTestResult = Message<"nopacs.v1.NodeTestResult"> & {
  * Use `create(NodeTestResultSchema)` to create a new message.
  */
 export const NodeTestResultSchema: GenMessage<NodeTestResult> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 5);
+  messageDesc(file_nopacs_v1_node, 6);
 
 /**
  * NodeTest is a node's try before it is saved.
@@ -481,7 +566,7 @@ export type NodeTest = Message<"nopacs.v1.NodeTest"> & {
  * Use `create(NodeTestSchema)` to create a new message.
  */
 export const NodeTestSchema: GenMessage<NodeTest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 6);
+  messageDesc(file_nopacs_v1_node, 7);
 
 /**
  * GetNodeRequest names a node.
@@ -509,7 +594,7 @@ export type GetNodeRequest = Message<"nopacs.v1.GetNodeRequest"> & {
  * Use `create(GetNodeRequestSchema)` to create a new message.
  */
 export const GetNodeRequestSchema: GenMessage<GetNodeRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 7);
+  messageDesc(file_nopacs_v1_node, 8);
 
 /**
  * GetNodeResponse answers one node.
@@ -530,7 +615,7 @@ export type GetNodeResponse = Message<"nopacs.v1.GetNodeResponse"> & {
  * Use `create(GetNodeResponseSchema)` to create a new message.
  */
 export const GetNodeResponseSchema: GenMessage<GetNodeResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 8);
+  messageDesc(file_nopacs_v1_node, 9);
 
 /**
  * ListNodesRequest asks for a page of nodes.
@@ -565,7 +650,7 @@ export type ListNodesRequest = Message<"nopacs.v1.ListNodesRequest"> & {
  * Use `create(ListNodesRequestSchema)` to create a new message.
  */
 export const ListNodesRequestSchema: GenMessage<ListNodesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 9);
+  messageDesc(file_nopacs_v1_node, 10);
 
 /**
  * ListNodesResponse answers a page of nodes.
@@ -593,7 +678,7 @@ export type ListNodesResponse = Message<"nopacs.v1.ListNodesResponse"> & {
  * Use `create(ListNodesResponseSchema)` to create a new message.
  */
 export const ListNodesResponseSchema: GenMessage<ListNodesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 10);
+  messageDesc(file_nopacs_v1_node, 11);
 
 /**
  * UpdateNodeRequest changes a node.
@@ -623,8 +708,10 @@ export type UpdateNodeRequest = Message<"nopacs.v1.UpdateNodeRequest"> & {
    * "dimse.model", "dimse.method", "dimse.store_ae_title", "dicomweb.url",
    * "dicomweb.authentication", "dicomweb.username",
    * "dicomweb.header_name", "dicomweb.credential", "dicomweb.tls",
-   * "allow_identified". Required,
-   * not empty; each once.
+   * "allow_identified", "pull_windows", "pull_time_zone",
+   * "max_bytes_per_second", "max_studies_per_hour". Required, not empty;
+   * each once. pull_windows is replaced whole, and named with no window
+   * removes them all; a field not named stays as stored.
    *
    * @generated from field: google.protobuf.FieldMask update_mask = 3;
    */
@@ -655,7 +742,7 @@ export type UpdateNodeRequest = Message<"nopacs.v1.UpdateNodeRequest"> & {
  * Use `create(UpdateNodeRequestSchema)` to create a new message.
  */
 export const UpdateNodeRequestSchema: GenMessage<UpdateNodeRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 11);
+  messageDesc(file_nopacs_v1_node, 12);
 
 /**
  * UpdateNodeResponse answers the node changed.
@@ -690,7 +777,7 @@ export type UpdateNodeResponse = Message<"nopacs.v1.UpdateNodeResponse"> & {
  * Use `create(UpdateNodeResponseSchema)` to create a new message.
  */
 export const UpdateNodeResponseSchema: GenMessage<UpdateNodeResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 12);
+  messageDesc(file_nopacs_v1_node, 13);
 
 /**
  * DeleteNodeRequest names the node to remove.
@@ -718,7 +805,7 @@ export type DeleteNodeRequest = Message<"nopacs.v1.DeleteNodeRequest"> & {
  * Use `create(DeleteNodeRequestSchema)` to create a new message.
  */
 export const DeleteNodeRequestSchema: GenMessage<DeleteNodeRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 13);
+  messageDesc(file_nopacs_v1_node, 14);
 
 /**
  * DeleteNodeResponse answers the node removed.
@@ -739,7 +826,7 @@ export type DeleteNodeResponse = Message<"nopacs.v1.DeleteNodeResponse"> & {
  * Use `create(DeleteNodeResponseSchema)` to create a new message.
  */
 export const DeleteNodeResponseSchema: GenMessage<DeleteNodeResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 14);
+  messageDesc(file_nopacs_v1_node, 15);
 
 /**
  * EchoNodeRequest names the node to try.
@@ -767,7 +854,7 @@ export type EchoNodeRequest = Message<"nopacs.v1.EchoNodeRequest"> & {
  * Use `create(EchoNodeRequestSchema)` to create a new message.
  */
 export const EchoNodeRequestSchema: GenMessage<EchoNodeRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 15);
+  messageDesc(file_nopacs_v1_node, 16);
 
 /**
  * EchoNodeResponse is what trying the node found.
@@ -815,7 +902,7 @@ export type EchoNodeResponse = Message<"nopacs.v1.EchoNodeResponse"> & {
  * Use `create(EchoNodeResponseSchema)` to create a new message.
  */
 export const EchoNodeResponseSchema: GenMessage<EchoNodeResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 16);
+  messageDesc(file_nopacs_v1_node, 17);
 
 /**
  * QueryRequest asks a node which studies, series or instances match.
@@ -879,7 +966,7 @@ export type QueryRequest = Message<"nopacs.v1.QueryRequest"> & {
  * Use `create(QueryRequestSchema)` to create a new message.
  */
 export const QueryRequestSchema: GenMessage<QueryRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 17);
+  messageDesc(file_nopacs_v1_node, 18);
 
 /**
  * QueryAttribute is one attribute of a match, as the node answered it.
@@ -917,7 +1004,7 @@ export type QueryAttribute = Message<"nopacs.v1.QueryAttribute"> & {
  * Use `create(QueryAttributeSchema)` to create a new message.
  */
 export const QueryAttributeSchema: GenMessage<QueryAttribute> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 18);
+  messageDesc(file_nopacs_v1_node, 19);
 
 /**
  * QueryMatch is one match.
@@ -938,7 +1025,7 @@ export type QueryMatch = Message<"nopacs.v1.QueryMatch"> & {
  * Use `create(QueryMatchSchema)` to create a new message.
  */
 export const QueryMatchSchema: GenMessage<QueryMatch> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 19);
+  messageDesc(file_nopacs_v1_node, 20);
 
 /**
  * QueryResponse is part of a node's answer.
@@ -988,7 +1075,7 @@ export type QueryResponse = Message<"nopacs.v1.QueryResponse"> & {
  * Use `create(QueryResponseSchema)` to create a new message.
  */
 export const QueryResponseSchema: GenMessage<QueryResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 20);
+  messageDesc(file_nopacs_v1_node, 21);
 
 /**
  * RetrieveRequest asks for studies of a node to be pulled in.
@@ -1056,6 +1143,16 @@ export type RetrieveRequest = Message<"nopacs.v1.RetrieveRequest"> & {
    * @generated from field: string idempotency_key = 7;
    */
   idempotencyKey: string;
+
+  /**
+   * The labels studies of the request are archived under, at most one entry
+   * for each study asked for and at most 200 in all, so more are split over
+   * several retrieves; the naming rule labels the others. A refusal names an
+   * entry by its place, from 0 ("labels[2]"), never by its values.
+   *
+   * @generated from field: repeated nopacs.v1.StudyLabels labels = 8;
+   */
+  labels: StudyLabels[];
 };
 
 /**
@@ -1063,7 +1160,47 @@ export type RetrieveRequest = Message<"nopacs.v1.RetrieveRequest"> & {
  * Use `create(RetrieveRequestSchema)` to create a new message.
  */
 export const RetrieveRequestSchema: GenMessage<RetrieveRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 21);
+  messageDesc(file_nopacs_v1_node, 22);
+
+/**
+ * StudyLabels are the labels one study is archived under.
+ *
+ * @generated from message nopacs.v1.StudyLabels
+ */
+export type StudyLabels = Message<"nopacs.v1.StudyLabels"> & {
+  /**
+   * The study, by its Study Instance UID as the node holds it: one of
+   * study_instance_uids, or one the condition matches. Required.
+   *
+   * @generated from field: string study_instance_uid = 1;
+   */
+  studyInstanceUid: string;
+
+  /**
+   * Its patient's label, as CreatePreparedStudyRequest.patient_label. It is
+   * archived and shown as it is, so never a value the patient could be known
+   * by. Required.
+   *
+   * @generated from field: string patient_label = 2;
+   */
+  patientLabel: string;
+
+  /**
+   * Its own label; empty for the receiver's naming rule to make it when the
+   * files arrive, but for a study that has one already, prepared or archived,
+   * which keeps it.
+   *
+   * @generated from field: string study_label = 3;
+   */
+  studyLabel: string;
+};
+
+/**
+ * Describes the message nopacs.v1.StudyLabels.
+ * Use `create(StudyLabelsSchema)` to create a new message.
+ */
+export const StudyLabelsSchema: GenMessage<StudyLabels> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_node, 23);
 
 /**
  * RetrieveResponse answers the job made.
@@ -1084,6 +1221,13 @@ export type RetrieveResponse = Message<"nopacs.v1.RetrieveResponse"> & {
    * @generated from field: int64 studies = 2;
    */
   studies: bigint;
+
+  /**
+   * How many of them the request gave labels.
+   *
+   * @generated from field: int64 labeled = 3;
+   */
+  labeled: bigint;
 };
 
 /**
@@ -1091,7 +1235,7 @@ export type RetrieveResponse = Message<"nopacs.v1.RetrieveResponse"> & {
  * Use `create(RetrieveResponseSchema)` to create a new message.
  */
 export const RetrieveResponseSchema: GenMessage<RetrieveResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_node, 22);
+  messageDesc(file_nopacs_v1_node, 24);
 
 /**
  * NodeModel is the query/retrieve information model a DIMSE node is asked
@@ -1130,6 +1274,75 @@ export const NodeModelSchema: GenEnum<NodeModel> = /*@__PURE__*/
   enumDesc(file_nopacs_v1_node, 0);
 
 /**
+ * Weekday is a day of the week.
+ *
+ * @generated from enum nopacs.v1.Weekday
+ */
+export enum Weekday {
+  /**
+   * Never answered; refused in a request.
+   *
+   * @generated from enum value: WEEKDAY_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Monday.
+   *
+   * @generated from enum value: WEEKDAY_MONDAY = 1;
+   */
+  MONDAY = 1,
+
+  /**
+   * Tuesday.
+   *
+   * @generated from enum value: WEEKDAY_TUESDAY = 2;
+   */
+  TUESDAY = 2,
+
+  /**
+   * Wednesday.
+   *
+   * @generated from enum value: WEEKDAY_WEDNESDAY = 3;
+   */
+  WEDNESDAY = 3,
+
+  /**
+   * Thursday.
+   *
+   * @generated from enum value: WEEKDAY_THURSDAY = 4;
+   */
+  THURSDAY = 4,
+
+  /**
+   * Friday.
+   *
+   * @generated from enum value: WEEKDAY_FRIDAY = 5;
+   */
+  FRIDAY = 5,
+
+  /**
+   * Saturday.
+   *
+   * @generated from enum value: WEEKDAY_SATURDAY = 6;
+   */
+  SATURDAY = 6,
+
+  /**
+   * Sunday.
+   *
+   * @generated from enum value: WEEKDAY_SUNDAY = 7;
+   */
+  SUNDAY = 7,
+}
+
+/**
+ * Describes the enum nopacs.v1.Weekday.
+ */
+export const WeekdaySchema: GenEnum<Weekday> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_node, 1);
+
+/**
  * NodeTestStep is one step of a node's try before it is saved.
  *
  * @generated from enum nopacs.v1.NodeTestStep
@@ -1163,7 +1376,7 @@ export enum NodeTestStep {
  * Describes the enum nopacs.v1.NodeTestStep.
  */
 export const NodeTestStepSchema: GenEnum<NodeTestStep> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_node, 1);
+  enumDesc(file_nopacs_v1_node, 2);
 
 /**
  * NodeTestOutcome is how one step of a node's try ended.
@@ -1205,7 +1418,7 @@ export enum NodeTestOutcome {
  * Describes the enum nopacs.v1.NodeTestOutcome.
  */
 export const NodeTestOutcomeSchema: GenEnum<NodeTestOutcome> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_node, 2);
+  enumDesc(file_nopacs_v1_node, 3);
 
 /**
  * QueryLevel is the level a node is asked at (PS3.4 C.6).
@@ -1246,7 +1459,7 @@ export enum QueryLevel {
  * Describes the enum nopacs.v1.QueryLevel.
  */
 export const QueryLevelSchema: GenEnum<QueryLevel> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_node, 3);
+  enumDesc(file_nopacs_v1_node, 4);
 
 /**
  * NodeService keeps a tenant's nodes, the other archives it queries and
@@ -1376,7 +1589,8 @@ export const NodeService: GenService<{
    * every rule CreateNode applies, and answers it with CreateNode's
    * warnings. A change of a DICOMweb node's URL or authentication names its
    * credential too, so a credential is never sent where it was not given
-   * for. A retrieve running keeps the node as it read it at its start.
+   * for. A retrieve running keeps the node as it read it at its start, but
+   * for when and how fast studies are pulled in, read again before each.
    *
    * Role: admin on the tenant.
    * Audit: one entry in the tenant's log, with the node's name as its
@@ -1528,17 +1742,35 @@ export const NodeService: GenService<{
    * that ends the job, a cancel included; a retrieve job is therefore
    * never retried (JobService.RetryJob refuses it): a new one asks again.
    *
+   * The request may say the patient and study label of any of its studies
+   * (labels), for a receiver whose accept_given_labels is on. Each is kept as
+   * a prepared study (PreparedService) made with the job, found by a keyed
+   * digest of the study's UID; no list of originals and labels is kept. All of
+   * them are taken, or none is and no job is made. The labels a study already
+   * has, prepared or archived, are taken again and change nothing but a waiting
+   * one's expiry, to the later; others are refused, since a pull relabels
+   * nothing. A prepared study outlasts its expiry while the job waits, for a
+   * pull window, a rate or another try. That of a
+   * study that does not arrive, because the node lacks it or the job failed or
+   * was canceled, waits until it expires (prepared.expire) or is removed.
+   *
    * Role: operator on the tenant.
    * Audit: one entry in the tenant's log, with the job's id as its object
-   * and the node, the count of studies, verify_instances and the reason in
-   * details; never a UID.
+   * and the node, the count of studies, how many were given labels when any
+   * was, verify_instances and the reason in details; never a UID or a label.
+   * One more for each prepared study the labels made or changed, with its id
+   * as its object.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant; also a masked
    * key, since the selection is made of original identifiers), invalid
    * (neither or both of study_instance_uids and condition, a UID that is not
-   * one, more than 1000 studies, a missing or too long reason, a condition
-   * Query refuses), not found (the tenant has no node with that name), failed
-   * precondition (the node's receiver is gone, disabled or of the wrong type;
+   * one, more than 1000 studies or 200 labels, a missing or too long reason, a
+   * condition Query refuses, labels that are not valid, given twice or for a study not
+   * asked for), not found (the tenant has no node with that name), conflict
+   * (labels another study has, or for a study that has others), failed
+   * precondition (the node's receiver is gone, disabled or of the wrong type,
+   * or takes no given labels; labels the tenant has no room for, or that a
+   * delete still names;
    * the query matched no study; the node refused the query; a tenant moved or
    * fenced, with ErrorInfo reason TENANT_MOVED or TENANT_FENCED),
    * precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key was given

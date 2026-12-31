@@ -48,6 +48,7 @@ var metricLabels = map[string][]string{
 	// steps, states, codes, drivers and classes are fixed lists of the server.
 	"nopacs_receive_files_landed_total":         {"tenant"},
 	"nopacs_receive_files_held_total":           {"tenant"},
+	"nopacs_receive_files_dropped_total":        {"tenant", "receiver"},
 	"nopacs_receive_files_refused_total":        {"tenant"},
 	"nopacs_receive_step_failures_total":        {"tenant"},
 	"nopacs_send_failures_total":                {"code"},

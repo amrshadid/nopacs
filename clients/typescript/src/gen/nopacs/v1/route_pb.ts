@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/route.proto.
  */
 export const file_nopacs_v1_route: GenFile = /*@__PURE__*/
-  fileDesc("ChVub3BhY3MvdjEvcm91dGUucHJvdG8SCW5vcGFjcy52MSKSAgoHUnVsZVNldBIQCghyZWNlaXZlchgBIAEoCRIPCgd2ZXJzaW9uGAIgASgFEi0KDWFyY2hpdmVfcnVsZXMYAyADKAsyFi5ub3BhY3MudjEuQXJjaGl2ZVJ1bGUSHAoUcXVhcmFudGluZV91bm1hdGNoZWQYBCABKAgSLQoNZm9yd2FyZF9ydWxlcxgFIAMoCzIWLm5vcGFjcy52MS5Gb3J3YXJkUnVsZRIPCgdjb21tZW50GAYgASgJEi8KC2NyZWF0ZV90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCg5jcmVhdGVkX2J5X2tleRgIIAEoCRIOCgZhY3RpdmUYCSABKAgitwEKC0FyY2hpdmVSdWxlEgwKBG5hbWUYASABKAkSDAoEd2hlbhgCIAEoCRIPCgdzdG9yYWdlGAMgASgJEi0KB3Byb2ZpbGUYBCABKAsyHC5ub3BhY3MudjEuUHJvZmlsZVZlcnNpb25SZWYSJQoGbmFtaW5nGAUgASgLMhUubm9wYWNzLnYxLk5hbWluZ1J1bGUSJQoGZGVmYWNlGAYgASgOMhUubm9wYWNzLnYxLkRlZmFjZU1vZGUihQEKC0ZvcndhcmRSdWxlEgwKBG5hbWUYASABKAkSDAoEd2hlbhgCIAEoCRIOCgZzZXJpZXMYAyABKAkSDwoHc2VuZGVycxgEIAMoCRI5ChNkZXN0aW5hdGlvbl9wcm9maWxlGAUgASgLMhwubm9wYWNzLnYxLlByb2ZpbGVWZXJzaW9uUmVmItABChRDcmVhdGVSdWxlU2V0UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSJAoIcnVsZV9zZXQYAyABKAsyEi5ub3BhY3MudjEuUnVsZVNldBIQCghhY3RpdmF0ZRgEIAEoCBINCgVmb3JjZRgFIAEoCBIUCgxmb3JjZV9yZWFzb24YBiABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAcgASgJEiAKGGFsbG93X2lkZW50aWZ5aW5nX2xhYmVscxgIIAEoCCI9ChVDcmVhdGVSdWxlU2V0UmVzcG9uc2USJAoIcnVsZV9zZXQYASABKAsyEi5ub3BhY3MudjEuUnVsZVNldCJGChFHZXRSdWxlU2V0UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSDwoHdmVyc2lvbhgDIAEoBSI6ChJHZXRSdWxlU2V0UmVzcG9uc2USJAoIcnVsZV9zZXQYASABKAsyEi5ub3BhY3MudjEuUnVsZVNldCJeChNMaXN0UnVsZVNldHNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIQCghyZWNlaXZlchgCIAEoCRIRCglwYWdlX3NpemUYAyABKAUSEgoKcGFnZV90b2tlbhgEIAEoCSJWChRMaXN0UnVsZVNldHNSZXNwb25zZRIlCglydWxlX3NldHMYASADKAsyEi5ub3BhY3MudjEuUnVsZVNldBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkikgEKFkFjdGl2YXRlUnVsZVNldFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhAKCHJlY2VpdmVyGAIgASgJEg8KB3ZlcnNpb24YAyABKAUSDQoFZm9yY2UYBCABKAgSFAoMZm9yY2VfcmVhc29uGAUgASgJEiAKGGFsbG93X2lkZW50aWZ5aW5nX2xhYmVscxgGIAEoCCI/ChdBY3RpdmF0ZVJ1bGVTZXRSZXNwb25zZRIkCghydWxlX3NldBgBIAEoCzISLm5vcGFjcy52MS5SdWxlU2V0It0BChNFeHBsYWluUm91dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIQCghyZWNlaXZlchgCIAEoCRIPCgd2ZXJzaW9uGAMgASgFEhMKBGZpbGUYBCABKAxCA4ABAUgAEiwKCGluc3RhbmNlGAUgASgLMhgubm9wYWNzLnYxLlJvdXRlSW5zdGFuY2VIABIYChBjYWxsaW5nX2FlX3RpdGxlGAYgASgJEhcKD2NhbGxlZF9hZV90aXRsZRgHIAEoCRITCgtzaG93X3ZhbHVlcxgIIAEoCEIICgZzb3VyY2UiZgoNUm91dGVJbnN0YW5jZRIVCg1wYXRpZW50X2xhYmVsGAEgASgJEhMKC3N0dWR5X2xhYmVsGAIgASgJEhQKDHNlcmllc19sYWJlbBgDIAEoCRITCgtpbnN0YW5jZV9pZBgEIAEoCSJ5ChRFeHBsYWluUm91dGVSZXNwb25zZRIPCgd2ZXJzaW9uGAEgASgFEioKCGRlY2lzaW9uGAIgASgLMhgubm9wYWNzLnYxLlJvdXRlRGVjaXNpb24SJAoFcnVsZXMYAyADKAsyFS5ub3BhY3MudjEuUnVsZVJlc3VsdCLAAQoNUm91dGVEZWNpc2lvbhIUCgxhcmNoaXZlX3J1bGUYASABKAkSDwoHc3RvcmFnZRgCIAEoCRItCgdwcm9maWxlGAMgASgLMhwubm9wYWNzLnYxLlByb2ZpbGVWZXJzaW9uUmVmEhAKCHVucm91dGVkGAQgASgJEhcKD2FyY2hpdmVfdW5rbm93bhgFIAEoCBIVCg1mb3J3YXJkX3J1bGVzGAYgAygJEhcKD2ZvcndhcmRfdW5rbm93bhgHIAMoCSKqAQoKUnVsZVJlc3VsdBIjCgVwaGFzZRgBIAEoDjIULm5vcGFjcy52MS5SdWxlUGhhc2USDAoEcnVsZRgCIAEoCRIkCgV0cnV0aBgDIAEoDjIVLm5vcGFjcy52MS5Sb3V0ZVRydXRoEhAKCHVudXNhYmxlGAQgASgJEjEKCmRlY2lkZWRfYnkYBSABKAsyHS5ub3BhY3MudjEuRGVjaWRpbmdDb21wYXJpc29uIpwBChJEZWNpZGluZ0NvbXBhcmlzb24SEgoKY29tcGFyaXNvbhgBIAEoCRINCgVmaWVsZBgCIAEoCRILCgN0YWcYAyABKAkSCgoCdnIYBCABKAkSDwoHcHJlc2VudBgFIAEoCBIkCgV0cnV0aBgGIAEoDjIVLm5vcGFjcy52MS5Sb3V0ZVRydXRoEhMKBnZhbHVlcxgHIAMoCUIDgAEBIlkKE0RyeVJ1blJvdXRlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhAKCHJlY2VpdmVyGAIgASgJEg8KB3ZlcnNpb24YAyABKAUSDwoHc3R1ZGllcxgEIAEoBSKAAQoURHJ5UnVuUm91dGVzUmVzcG9uc2USDwoHdmVyc2lvbhgBIAEoBRInCgdzdHVkaWVzGAIgAygLMhYubm9wYWNzLnYxLkRyeVJ1blN0dWR5EgwKBHNhbWUYAyABKAUSDwoHY2hhbmdlZBgEIAEoBRIPCgd1bmtub3duGAUgASgFIrACCgtEcnlSdW5TdHVkeRIVCg1wYXRpZW50X2xhYmVsGAEgASgJEhMKC3N0dWR5X2xhYmVsGAIgASgJEhgKEHJlY29yZGVkX3ZlcnNpb24YAyABKAUSHQoVcmVjb3JkZWRfYXJjaGl2ZV9ydWxlGAQgASgJEh4KFnJlY29yZGVkX2ZvcndhcmRfcnVsZXMYBSADKAkSFAoMYXJjaGl2ZV9ydWxlGAYgASgJEhcKD2FyY2hpdmVfdW5rbm93bhgHIAEoCBIVCg1mb3J3YXJkX3J1bGVzGAggAygJEhcKD2ZvcndhcmRfdW5rbm93bhgJIAMoCRIpCgdvdXRjb21lGAogASgOMhgubm9wYWNzLnYxLkRyeVJ1bk91dGNvbWUSEgoKdW5yZWFkYWJsZRgLIAEoCSJIChNHZXRSb3V0ZUhpdHNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIQCghyZWNlaXZlchgCIAEoCRIPCgd2ZXJzaW9uGAMgASgFIjkKFEdldFJvdXRlSGl0c1Jlc3BvbnNlEiEKBGhpdHMYASADKAsyEy5ub3BhY3MudjEuUm91dGVIaXQiugEKCFJvdXRlSGl0Eg8KB3ZlcnNpb24YASABKAUSIwoFcGhhc2UYAiABKA4yFC5ub3BhY3MudjEuUnVsZVBoYXNlEgwKBHJ1bGUYAyABKAkSEgoKcmVjZXB0aW9ucxgEIAEoAxIOCgZzZXJpZXMYBSABKAMSLQoJbGFzdF90aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg9jb3VudHNfd2l0aGhlbGQYByABKAgqbgoJUnVsZVBoYXNlEhoKFlJVTEVfUEhBU0VfVU5TUEVDSUZJRUQQABIWChJSVUxFX1BIQVNFX0FSQ0hJVkUQARIWChJSVUxFX1BIQVNFX0ZPUldBUkQQAhIVChFSVUxFX1BIQVNFX1NFUklFUxADKokBCgpSb3V0ZVRydXRoEhsKF1JPVVRFX1RSVVRIX1VOU1BFQ0lGSUVEEAASFAoQUk9VVEVfVFJVVEhfVFJVRRABEhUKEVJPVVRFX1RSVVRIX0ZBTFNFEAISFwoTUk9VVEVfVFJVVEhfVU5LTk9XThADEhgKFFJPVVRFX1RSVVRIX1VOVVNBQkxFEAQqhAEKDURyeVJ1bk91dGNvbWUSHwobRFJZX1JVTl9PVVRDT01FX1VOU1BFQ0lGSUVEEAASGAoURFJZX1JVTl9PVVRDT01FX1NBTUUQARIbChdEUllfUlVOX09VVENPTUVfQ0hBTkdFRBACEhsKF0RSWV9SVU5fT1VUQ09NRV9VTktOT1dOEAMy6QQKDFJvdXRlU2VydmljZRJSCg1DcmVhdGVSdWxlU2V0Eh8ubm9wYWNzLnYxLkNyZWF0ZVJ1bGVTZXRSZXF1ZXN0GiAubm9wYWNzLnYxLkNyZWF0ZVJ1bGVTZXRSZXNwb25zZRJOCgpHZXRSdWxlU2V0Ehwubm9wYWNzLnYxLkdldFJ1bGVTZXRSZXF1ZXN0Gh0ubm9wYWNzLnYxLkdldFJ1bGVTZXRSZXNwb25zZSIDkAIBElQKDExpc3RSdWxlU2V0cxIeLm5vcGFjcy52MS5MaXN0UnVsZVNldHNSZXF1ZXN0Gh8ubm9wYWNzLnYxLkxpc3RSdWxlU2V0c1Jlc3BvbnNlIgOQAgESXQoPQWN0aXZhdGVSdWxlU2V0EiEubm9wYWNzLnYxLkFjdGl2YXRlUnVsZVNldFJlcXVlc3QaIi5ub3BhY3MudjEuQWN0aXZhdGVSdWxlU2V0UmVzcG9uc2UiA5ACAhJUCgxFeHBsYWluUm91dGUSHi5ub3BhY3MudjEuRXhwbGFpblJvdXRlUmVxdWVzdBofLm5vcGFjcy52MS5FeHBsYWluUm91dGVSZXNwb25zZSIDkAIBElQKDERyeVJ1blJvdXRlcxIeLm5vcGFjcy52MS5EcnlSdW5Sb3V0ZXNSZXF1ZXN0Gh8ubm9wYWNzLnYxLkRyeVJ1blJvdXRlc1Jlc3BvbnNlIgOQAgESVAoMR2V0Um91dGVIaXRzEh4ubm9wYWNzLnYxLkdldFJvdXRlSGl0c1JlcXVlc3QaHy5ub3BhY3MudjEuR2V0Um91dGVIaXRzUmVzcG9uc2UiA5ACAWIGcHJvdG8z", [file_google_protobuf_timestamp, file_nopacs_v1_receiver]);
+  fileDesc("ChVub3BhY3MvdjEvcm91dGUucHJvdG8SCW5vcGFjcy52MSLBAgoHUnVsZVNldBIQCghyZWNlaXZlchgBIAEoCRIPCgd2ZXJzaW9uGAIgASgFEi0KDWFyY2hpdmVfcnVsZXMYAyADKAsyFi5ub3BhY3MudjEuQXJjaGl2ZVJ1bGUSHAoUcXVhcmFudGluZV91bm1hdGNoZWQYBCABKAgSLQoNZm9yd2FyZF9ydWxlcxgFIAMoCzIWLm5vcGFjcy52MS5Gb3J3YXJkUnVsZRIPCgdjb21tZW50GAYgASgJEi8KC2NyZWF0ZV90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCg5jcmVhdGVkX2J5X2tleRgIIAEoCRIOCgZhY3RpdmUYCSABKAgSLQoNZGlzY2FyZF9ydWxlcxgKIAMoCzIWLm5vcGFjcy52MS5EaXNjYXJkUnVsZSI5CgtEaXNjYXJkUnVsZRIMCgRuYW1lGAEgASgJEgwKBHdoZW4YAiABKAkSDgoGcmVhc29uGAMgASgJIrcBCgtBcmNoaXZlUnVsZRIMCgRuYW1lGAEgASgJEgwKBHdoZW4YAiABKAkSDwoHc3RvcmFnZRgDIAEoCRItCgdwcm9maWxlGAQgASgLMhwubm9wYWNzLnYxLlByb2ZpbGVWZXJzaW9uUmVmEiUKBm5hbWluZxgFIAEoCzIVLm5vcGFjcy52MS5OYW1pbmdSdWxlEiUKBmRlZmFjZRgGIAEoDjIVLm5vcGFjcy52MS5EZWZhY2VNb2RlIoUBCgtGb3J3YXJkUnVsZRIMCgRuYW1lGAEgASgJEgwKBHdoZW4YAiABKAkSDgoGc2VyaWVzGAMgASgJEg8KB3NlbmRlcnMYBCADKAkSOQoTZGVzdGluYXRpb25fcHJvZmlsZRgFIAEoCzIcLm5vcGFjcy52MS5Qcm9maWxlVmVyc2lvblJlZiLQAQoUQ3JlYXRlUnVsZVNldFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhAKCHJlY2VpdmVyGAIgASgJEiQKCHJ1bGVfc2V0GAMgASgLMhIubm9wYWNzLnYxLlJ1bGVTZXQSEAoIYWN0aXZhdGUYBCABKAgSDQoFZm9yY2UYBSABKAgSFAoMZm9yY2VfcmVhc29uGAYgASgJEhcKD2lkZW1wb3RlbmN5X2tleRgHIAEoCRIgChhhbGxvd19pZGVudGlmeWluZ19sYWJlbHMYCCABKAgiPQoVQ3JlYXRlUnVsZVNldFJlc3BvbnNlEiQKCHJ1bGVfc2V0GAEgASgLMhIubm9wYWNzLnYxLlJ1bGVTZXQiRgoRR2V0UnVsZVNldFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhAKCHJlY2VpdmVyGAIgASgJEg8KB3ZlcnNpb24YAyABKAUiOgoSR2V0UnVsZVNldFJlc3BvbnNlEiQKCHJ1bGVfc2V0GAEgASgLMhIubm9wYWNzLnYxLlJ1bGVTZXQiXgoTTGlzdFJ1bGVTZXRzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSEQoJcGFnZV9zaXplGAMgASgFEhIKCnBhZ2VfdG9rZW4YBCABKAkiVgoUTGlzdFJ1bGVTZXRzUmVzcG9uc2USJQoJcnVsZV9zZXRzGAEgAygLMhIubm9wYWNzLnYxLlJ1bGVTZXQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIpIBChZBY3RpdmF0ZVJ1bGVTZXRSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIQCghyZWNlaXZlchgCIAEoCRIPCgd2ZXJzaW9uGAMgASgFEg0KBWZvcmNlGAQgASgIEhQKDGZvcmNlX3JlYXNvbhgFIAEoCRIgChhhbGxvd19pZGVudGlmeWluZ19sYWJlbHMYBiABKAgiPwoXQWN0aXZhdGVSdWxlU2V0UmVzcG9uc2USJAoIcnVsZV9zZXQYASABKAsyEi5ub3BhY3MudjEuUnVsZVNldCLdAQoTRXhwbGFpblJvdXRlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSDwoHdmVyc2lvbhgDIAEoBRITCgRmaWxlGAQgASgMQgOAAQFIABIsCghpbnN0YW5jZRgFIAEoCzIYLm5vcGFjcy52MS5Sb3V0ZUluc3RhbmNlSAASGAoQY2FsbGluZ19hZV90aXRsZRgGIAEoCRIXCg9jYWxsZWRfYWVfdGl0bGUYByABKAkSEwoLc2hvd192YWx1ZXMYCCABKAhCCAoGc291cmNlImYKDVJvdXRlSW5zdGFuY2USFQoNcGF0aWVudF9sYWJlbBgBIAEoCRITCgtzdHVkeV9sYWJlbBgCIAEoCRIUCgxzZXJpZXNfbGFiZWwYAyABKAkSEwoLaW5zdGFuY2VfaWQYBCABKAkieQoURXhwbGFpblJvdXRlUmVzcG9uc2USDwoHdmVyc2lvbhgBIAEoBRIqCghkZWNpc2lvbhgCIAEoCzIYLm5vcGFjcy52MS5Sb3V0ZURlY2lzaW9uEiQKBXJ1bGVzGAMgAygLMhUubm9wYWNzLnYxLlJ1bGVSZXN1bHQi7wEKDVJvdXRlRGVjaXNpb24SFAoMYXJjaGl2ZV9ydWxlGAEgASgJEg8KB3N0b3JhZ2UYAiABKAkSLQoHcHJvZmlsZRgDIAEoCzIcLm5vcGFjcy52MS5Qcm9maWxlVmVyc2lvblJlZhIQCgh1bnJvdXRlZBgEIAEoCRIXCg9hcmNoaXZlX3Vua25vd24YBSABKAgSFQoNZm9yd2FyZF9ydWxlcxgGIAMoCRIXCg9mb3J3YXJkX3Vua25vd24YByADKAkSFAoMZGlzY2FyZF9ydWxlGAggASgJEhcKD2Rpc2NhcmRfdW5rbm93bhgJIAMoCSKqAQoKUnVsZVJlc3VsdBIjCgVwaGFzZRgBIAEoDjIULm5vcGFjcy52MS5SdWxlUGhhc2USDAoEcnVsZRgCIAEoCRIkCgV0cnV0aBgDIAEoDjIVLm5vcGFjcy52MS5Sb3V0ZVRydXRoEhAKCHVudXNhYmxlGAQgASgJEjEKCmRlY2lkZWRfYnkYBSABKAsyHS5ub3BhY3MudjEuRGVjaWRpbmdDb21wYXJpc29uIpwBChJEZWNpZGluZ0NvbXBhcmlzb24SEgoKY29tcGFyaXNvbhgBIAEoCRINCgVmaWVsZBgCIAEoCRILCgN0YWcYAyABKAkSCgoCdnIYBCABKAkSDwoHcHJlc2VudBgFIAEoCBIkCgV0cnV0aBgGIAEoDjIVLm5vcGFjcy52MS5Sb3V0ZVRydXRoEhMKBnZhbHVlcxgHIAMoCUIDgAEBIlkKE0RyeVJ1blJvdXRlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhAKCHJlY2VpdmVyGAIgASgJEg8KB3ZlcnNpb24YAyABKAUSDwoHc3R1ZGllcxgEIAEoBSL6AQoURHJ5UnVuUm91dGVzUmVzcG9uc2USDwoHdmVyc2lvbhgBIAEoBRInCgdzdHVkaWVzGAIgAygLMhYubm9wYWNzLnYxLkRyeVJ1blN0dWR5EgwKBHNhbWUYAyABKAUSDwoHY2hhbmdlZBgEIAEoBRIPCgd1bmtub3duGAUgASgFEi8KDWRpc2NhcmRfcnVsZXMYBiADKAsyGC5ub3BhY3MudjEuRHJ5UnVuRGlzY2FyZBIRCglpbnN0YW5jZXMYByABKAMSGQoRZHJvcHBlZF9pbnN0YW5jZXMYCCABKAMSGQoRdW5rbm93bl9pbnN0YW5jZXMYCSABKAMiXAoNRHJ5UnVuRGlzY2FyZBIMCgRydWxlGAEgASgJEhEKCWluc3RhbmNlcxgCIAEoAxIPCgdzdHVkaWVzGAMgASgFEhkKEXVua25vd25faW5zdGFuY2VzGAQgASgDIvkCCgtEcnlSdW5TdHVkeRIVCg1wYXRpZW50X2xhYmVsGAEgASgJEhMKC3N0dWR5X2xhYmVsGAIgASgJEhgKEHJlY29yZGVkX3ZlcnNpb24YAyABKAUSHQoVcmVjb3JkZWRfYXJjaGl2ZV9ydWxlGAQgASgJEh4KFnJlY29yZGVkX2ZvcndhcmRfcnVsZXMYBSADKAkSFAoMYXJjaGl2ZV9ydWxlGAYgASgJEhcKD2FyY2hpdmVfdW5rbm93bhgHIAEoCBIVCg1mb3J3YXJkX3J1bGVzGAggAygJEhcKD2ZvcndhcmRfdW5rbm93bhgJIAMoCRIpCgdvdXRjb21lGAogASgOMhgubm9wYWNzLnYxLkRyeVJ1bk91dGNvbWUSEgoKdW5yZWFkYWJsZRgLIAEoCRIRCglpbnN0YW5jZXMYDCABKAMSGQoRZHJvcHBlZF9pbnN0YW5jZXMYDSABKAMSGQoRdW5rbm93bl9pbnN0YW5jZXMYDiABKAMidAoTR2V0Um91dGVIaXRzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSDwoHdmVyc2lvbhgDIAEoBRIVCg1wYXRpZW50X2xhYmVsGAQgASgJEhMKC3N0dWR5X2xhYmVsGAUgASgJIjkKFEdldFJvdXRlSGl0c1Jlc3BvbnNlEiEKBGhpdHMYASADKAsyEy5ub3BhY3MudjEuUm91dGVIaXQisQIKCFJvdXRlSGl0Eg8KB3ZlcnNpb24YASABKAUSIwoFcGhhc2UYAiABKA4yFC5ub3BhY3MudjEuUnVsZVBoYXNlEgwKBHJ1bGUYAyABKAkSEgoKcmVjZXB0aW9ucxgEIAEoAxIOCgZzZXJpZXMYBSABKAMSLQoJbGFzdF90aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg9jb3VudHNfd2l0aGhlbGQYByABKAgSDQoFZmlsZXMYCCABKAMSDQoFYnl0ZXMYCSABKAMSDwoHc3R1ZGllcxgKIAEoAxIWCg51bmp1ZGdlZF9maWxlcxgLIAEoAxIuCgpmaXJzdF90aW1lGAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCqGAQoJUnVsZVBoYXNlEhoKFlJVTEVfUEhBU0VfVU5TUEVDSUZJRUQQABIWChJSVUxFX1BIQVNFX0FSQ0hJVkUQARIWChJSVUxFX1BIQVNFX0ZPUldBUkQQAhIVChFSVUxFX1BIQVNFX1NFUklFUxADEhYKElJVTEVfUEhBU0VfRElTQ0FSRBAEKokBCgpSb3V0ZVRydXRoEhsKF1JPVVRFX1RSVVRIX1VOU1BFQ0lGSUVEEAASFAoQUk9VVEVfVFJVVEhfVFJVRRABEhUKEVJPVVRFX1RSVVRIX0ZBTFNFEAISFwoTUk9VVEVfVFJVVEhfVU5LTk9XThADEhgKFFJPVVRFX1RSVVRIX1VOVVNBQkxFEAQqhAEKDURyeVJ1bk91dGNvbWUSHwobRFJZX1JVTl9PVVRDT01FX1VOU1BFQ0lGSUVEEAASGAoURFJZX1JVTl9PVVRDT01FX1NBTUUQARIbChdEUllfUlVOX09VVENPTUVfQ0hBTkdFRBACEhsKF0RSWV9SVU5fT1VUQ09NRV9VTktOT1dOEAMy6QQKDFJvdXRlU2VydmljZRJSCg1DcmVhdGVSdWxlU2V0Eh8ubm9wYWNzLnYxLkNyZWF0ZVJ1bGVTZXRSZXF1ZXN0GiAubm9wYWNzLnYxLkNyZWF0ZVJ1bGVTZXRSZXNwb25zZRJOCgpHZXRSdWxlU2V0Ehwubm9wYWNzLnYxLkdldFJ1bGVTZXRSZXF1ZXN0Gh0ubm9wYWNzLnYxLkdldFJ1bGVTZXRSZXNwb25zZSIDkAIBElQKDExpc3RSdWxlU2V0cxIeLm5vcGFjcy52MS5MaXN0UnVsZVNldHNSZXF1ZXN0Gh8ubm9wYWNzLnYxLkxpc3RSdWxlU2V0c1Jlc3BvbnNlIgOQAgESXQoPQWN0aXZhdGVSdWxlU2V0EiEubm9wYWNzLnYxLkFjdGl2YXRlUnVsZVNldFJlcXVlc3QaIi5ub3BhY3MudjEuQWN0aXZhdGVSdWxlU2V0UmVzcG9uc2UiA5ACAhJUCgxFeHBsYWluUm91dGUSHi5ub3BhY3MudjEuRXhwbGFpblJvdXRlUmVxdWVzdBofLm5vcGFjcy52MS5FeHBsYWluUm91dGVSZXNwb25zZSIDkAIBElQKDERyeVJ1blJvdXRlcxIeLm5vcGFjcy52MS5EcnlSdW5Sb3V0ZXNSZXF1ZXN0Gh8ubm9wYWNzLnYxLkRyeVJ1blJvdXRlc1Jlc3BvbnNlIgOQAgESVAoMR2V0Um91dGVIaXRzEh4ubm9wYWNzLnYxLkdldFJvdXRlSGl0c1JlcXVlc3QaHy5ub3BhY3MudjEuR2V0Um91dGVIaXRzUmVzcG9uc2UiA5ACAWIGcHJvdG8z", [file_google_protobuf_timestamp, file_nopacs_v1_receiver]);
 
 /**
  * RuleSet is one version of a receiver's routing rules.
@@ -63,7 +63,7 @@ export type RuleSet = Message<"nopacs.v1.RuleSet"> & {
 
   /**
    * The forward rules: every one is evaluated. At most 64. A rule's name is
-   * unique across both phases.
+   * unique across every kind of rule.
    *
    * @generated from field: repeated nopacs.v1.ForwardRule forward_rules = 5;
    */
@@ -98,6 +98,14 @@ export type RuleSet = Message<"nopacs.v1.RuleSet"> & {
    * @generated from field: bool active = 9;
    */
   active: boolean;
+
+  /**
+   * The discard rules, in order: the first that holds for a file drops it.
+   * At most 64. A rule's name is unique across every kind of rule.
+   *
+   * @generated from field: repeated nopacs.v1.DiscardRule discard_rules = 10;
+   */
+  discardRules: DiscardRule[];
 };
 
 /**
@@ -106,6 +114,49 @@ export type RuleSet = Message<"nopacs.v1.RuleSet"> & {
  */
 export const RuleSetSchema: GenMessage<RuleSet> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_route, 0);
+
+/**
+ * DiscardRule is one rule that drops files as they arrive: each file its
+ * condition holds for, judged by itself.
+ *
+ * @generated from message nopacs.v1.DiscardRule
+ */
+export type DiscardRule = Message<"nopacs.v1.DiscardRule"> & {
+  /**
+   * The rule's name, under the rule of a tenant's name. Required. It names
+   * the rule in the counts, the audit entries and the events of what it
+   * dropped.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * The condition over the file, in the condition language. Required: no rule
+   * drops every file by saying nothing. An attribute the file does not hold
+   * makes a comparison false, so a condition with "not" holds for a file that
+   * lacks the attribute: say what is to be dropped, not what is to be kept.
+   *
+   * @generated from field: string when = 2;
+   */
+  when: string;
+
+  /**
+   * Why such files are not kept: 1 to 256 characters on one line. Required.
+   * It is the caller's own text, repeated in the audit entries and the events
+   * of what the rule drops; never put a value of a file in it.
+   *
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message nopacs.v1.DiscardRule.
+ * Use `create(DiscardRuleSchema)` to create a new message.
+ */
+export const DiscardRuleSchema: GenMessage<DiscardRule> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_route, 1);
 
 /**
  * ArchiveRule is one rule of a rule set's archive phase.
@@ -179,7 +230,7 @@ export type ArchiveRule = Message<"nopacs.v1.ArchiveRule"> & {
  * Use `create(ArchiveRuleSchema)` to create a new message.
  */
 export const ArchiveRuleSchema: GenMessage<ArchiveRule> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 1);
+  messageDesc(file_nopacs_v1_route, 2);
 
 /**
  * ForwardRule is one rule of a rule set's forward phase.
@@ -236,7 +287,7 @@ export type ForwardRule = Message<"nopacs.v1.ForwardRule"> & {
  * Use `create(ForwardRuleSchema)` to create a new message.
  */
 export const ForwardRuleSchema: GenMessage<ForwardRule> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 2);
+  messageDesc(file_nopacs_v1_route, 3);
 
 /**
  * CreateRuleSetRequest names the receiver and the rules of its next
@@ -329,7 +380,7 @@ export type CreateRuleSetRequest = Message<"nopacs.v1.CreateRuleSetRequest"> & {
  * Use `create(CreateRuleSetRequestSchema)` to create a new message.
  */
 export const CreateRuleSetRequestSchema: GenMessage<CreateRuleSetRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 3);
+  messageDesc(file_nopacs_v1_route, 4);
 
 /**
  * CreateRuleSetResponse is the version stored.
@@ -350,7 +401,7 @@ export type CreateRuleSetResponse = Message<"nopacs.v1.CreateRuleSetResponse"> &
  * Use `create(CreateRuleSetResponseSchema)` to create a new message.
  */
 export const CreateRuleSetResponseSchema: GenMessage<CreateRuleSetResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 4);
+  messageDesc(file_nopacs_v1_route, 5);
 
 /**
  * GetRuleSetRequest names a receiver and one of its versions.
@@ -385,7 +436,7 @@ export type GetRuleSetRequest = Message<"nopacs.v1.GetRuleSetRequest"> & {
  * Use `create(GetRuleSetRequestSchema)` to create a new message.
  */
 export const GetRuleSetRequestSchema: GenMessage<GetRuleSetRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 5);
+  messageDesc(file_nopacs_v1_route, 6);
 
 /**
  * GetRuleSetResponse is one version.
@@ -406,7 +457,7 @@ export type GetRuleSetResponse = Message<"nopacs.v1.GetRuleSetResponse"> & {
  * Use `create(GetRuleSetResponseSchema)` to create a new message.
  */
 export const GetRuleSetResponseSchema: GenMessage<GetRuleSetResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 6);
+  messageDesc(file_nopacs_v1_route, 7);
 
 /**
  * ListRuleSetsRequest asks for a page of a receiver's versions.
@@ -451,7 +502,7 @@ export type ListRuleSetsRequest = Message<"nopacs.v1.ListRuleSetsRequest"> & {
  * Use `create(ListRuleSetsRequestSchema)` to create a new message.
  */
 export const ListRuleSetsRequestSchema: GenMessage<ListRuleSetsRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 7);
+  messageDesc(file_nopacs_v1_route, 8);
 
 /**
  * ListRuleSetsResponse is a page of versions.
@@ -479,7 +530,7 @@ export type ListRuleSetsResponse = Message<"nopacs.v1.ListRuleSetsResponse"> & {
  * Use `create(ListRuleSetsResponseSchema)` to create a new message.
  */
 export const ListRuleSetsResponseSchema: GenMessage<ListRuleSetsResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 8);
+  messageDesc(file_nopacs_v1_route, 9);
 
 /**
  * ActivateRuleSetRequest names the version a receiver is to run.
@@ -542,7 +593,7 @@ export type ActivateRuleSetRequest = Message<"nopacs.v1.ActivateRuleSetRequest">
  * Use `create(ActivateRuleSetRequestSchema)` to create a new message.
  */
 export const ActivateRuleSetRequestSchema: GenMessage<ActivateRuleSetRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 9);
+  messageDesc(file_nopacs_v1_route, 10);
 
 /**
  * ActivateRuleSetResponse is the version the receiver runs after.
@@ -563,7 +614,7 @@ export type ActivateRuleSetResponse = Message<"nopacs.v1.ActivateRuleSetResponse
  * Use `create(ActivateRuleSetResponseSchema)` to create a new message.
  */
 export const ActivateRuleSetResponseSchema: GenMessage<ActivateRuleSetResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 10);
+  messageDesc(file_nopacs_v1_route, 11);
 
 /**
  * ExplainRouteRequest names a file and the rule set to explain it with.
@@ -650,7 +701,7 @@ export type ExplainRouteRequest = Message<"nopacs.v1.ExplainRouteRequest"> & {
  * Use `create(ExplainRouteRequestSchema)` to create a new message.
  */
 export const ExplainRouteRequestSchema: GenMessage<ExplainRouteRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 11);
+  messageDesc(file_nopacs_v1_route, 12);
 
 /**
  * RouteInstance names an instance of the archive.
@@ -692,7 +743,7 @@ export type RouteInstance = Message<"nopacs.v1.RouteInstance"> & {
  * Use `create(RouteInstanceSchema)` to create a new message.
  */
 export const RouteInstanceSchema: GenMessage<RouteInstance> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 12);
+  messageDesc(file_nopacs_v1_route, 13);
 
 /**
  * ExplainRouteResponse is what a rule set decides for a file.
@@ -715,9 +766,10 @@ export type ExplainRouteResponse = Message<"nopacs.v1.ExplainRouteResponse"> & {
   decision?: RouteDecision | undefined;
 
   /**
-   * Each rule evaluated: the archive rules in order up to the one that
-   * decided the phase, then every forward rule and, for one with a series
-   * filter, its filter over the file.
+   * Each rule evaluated: the discard rules in order up to the one that drops
+   * the file, and nothing after it; else the archive rules in order up to the
+   * one that decided the phase, then every forward rule and, for one with a
+   * series filter, its filter over the file.
    *
    * @generated from field: repeated nopacs.v1.RuleResult rules = 3;
    */
@@ -729,7 +781,7 @@ export type ExplainRouteResponse = Message<"nopacs.v1.ExplainRouteResponse"> & {
  * Use `create(ExplainRouteResponseSchema)` to create a new message.
  */
 export const ExplainRouteResponseSchema: GenMessage<ExplainRouteResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 13);
+  messageDesc(file_nopacs_v1_route, 14);
 
 /**
  * RouteDecision is what a rule set's phases decide for a file.
@@ -789,6 +841,23 @@ export type RouteDecision = Message<"nopacs.v1.RouteDecision"> & {
    * @generated from field: repeated string forward_unknown = 7;
    */
   forwardUnknown: string[];
+
+  /**
+   * The discard rule that drops the file; empty when none does. Every other
+   * field is empty when it is set.
+   *
+   * @generated from field: string discard_rule = 8;
+   */
+  discardRule: string;
+
+  /**
+   * The discard rules that cannot be judged over the file: a value was
+   * removed by de-identification, or the condition cannot be evaluated. A
+   * file that arrives so is kept, as far as they go.
+   *
+   * @generated from field: repeated string discard_unknown = 9;
+   */
+  discardUnknown: string[];
 };
 
 /**
@@ -796,7 +865,7 @@ export type RouteDecision = Message<"nopacs.v1.RouteDecision"> & {
  * Use `create(RouteDecisionSchema)` to create a new message.
  */
 export const RouteDecisionSchema: GenMessage<RouteDecision> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 14);
+  messageDesc(file_nopacs_v1_route, 15);
 
 /**
  * RuleResult is one rule's result over a file.
@@ -847,7 +916,7 @@ export type RuleResult = Message<"nopacs.v1.RuleResult"> & {
  * Use `create(RuleResultSchema)` to create a new message.
  */
 export const RuleResultSchema: GenMessage<RuleResult> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 15);
+  messageDesc(file_nopacs_v1_route, 16);
 
 /**
  * DecidingComparison is the comparison that decided a rule's result.
@@ -915,7 +984,7 @@ export type DecidingComparison = Message<"nopacs.v1.DecidingComparison"> & {
  * Use `create(DecidingComparisonSchema)` to create a new message.
  */
 export const DecidingComparisonSchema: GenMessage<DecidingComparison> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 16);
+  messageDesc(file_nopacs_v1_route, 17);
 
 /**
  * DryRunRoutesRequest names the rule set and how many studies to try it
@@ -958,7 +1027,7 @@ export type DryRunRoutesRequest = Message<"nopacs.v1.DryRunRoutesRequest"> & {
  * Use `create(DryRunRoutesRequestSchema)` to create a new message.
  */
 export const DryRunRoutesRequestSchema: GenMessage<DryRunRoutesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 17);
+  messageDesc(file_nopacs_v1_route, 18);
 
 /**
  * DryRunRoutesResponse is what a rule set would decide for the studies.
@@ -1000,6 +1069,35 @@ export type DryRunRoutesResponse = Message<"nopacs.v1.DryRunRoutesResponse"> & {
    * @generated from field: int32 unknown = 5;
    */
   unknown: number;
+
+  /**
+   * Each discard rule of the version, in order, with what it would have
+   * dropped; empty for a version with none.
+   *
+   * @generated from field: repeated nopacs.v1.DryRunDiscard discard_rules = 6;
+   */
+  discardRules: DryRunDiscard[];
+
+  /**
+   * How many instances the discard rules were judged over.
+   *
+   * @generated from field: int64 instances = 7;
+   */
+  instances: bigint;
+
+  /**
+   * How many of them would have been dropped.
+   *
+   * @generated from field: int64 dropped_instances = 8;
+   */
+  droppedInstances: bigint;
+
+  /**
+   * How many of them cannot be known.
+   *
+   * @generated from field: int64 unknown_instances = 9;
+   */
+  unknownInstances: bigint;
 };
 
 /**
@@ -1007,7 +1105,52 @@ export type DryRunRoutesResponse = Message<"nopacs.v1.DryRunRoutesResponse"> & {
  * Use `create(DryRunRoutesResponseSchema)` to create a new message.
  */
 export const DryRunRoutesResponseSchema: GenMessage<DryRunRoutesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 18);
+  messageDesc(file_nopacs_v1_route, 19);
+
+/**
+ * DryRunDiscard is what one discard rule would have done with the instances of
+ * the studies.
+ *
+ * @generated from message nopacs.v1.DryRunDiscard
+ */
+export type DryRunDiscard = Message<"nopacs.v1.DryRunDiscard"> & {
+  /**
+   * The rule's name.
+   *
+   * @generated from field: string rule = 1;
+   */
+  rule: string;
+
+  /**
+   * How many instances it would have dropped.
+   *
+   * @generated from field: int64 instances = 2;
+   */
+  instances: bigint;
+
+  /**
+   * How many studies those are of.
+   *
+   * @generated from field: int32 studies = 3;
+   */
+  studies: number;
+
+  /**
+   * Over how many instances it cannot be judged: a value it reads was removed
+   * by de-identification, or it cannot be evaluated. A file that arrives with
+   * the value is judged by it.
+   *
+   * @generated from field: int64 unknown_instances = 4;
+   */
+  unknownInstances: bigint;
+};
+
+/**
+ * Describes the message nopacs.v1.DryRunDiscard.
+ * Use `create(DryRunDiscardSchema)` to create a new message.
+ */
+export const DryRunDiscardSchema: GenMessage<DryRunDiscard> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_route, 20);
 
 /**
  * DryRunStudy is one study's routing, as it went and as it would go.
@@ -1094,6 +1237,29 @@ export type DryRunStudy = Message<"nopacs.v1.DryRunStudy"> & {
    * @generated from field: string unreadable = 11;
    */
   unreadable: string;
+
+  /**
+   * How many of its instances the discard rules were judged over; 0 for a
+   * version with none.
+   *
+   * @generated from field: int64 instances = 12;
+   */
+  instances: bigint;
+
+  /**
+   * How many of them would have been dropped: all of them, and the study
+   * would not have been made.
+   *
+   * @generated from field: int64 dropped_instances = 13;
+   */
+  droppedInstances: bigint;
+
+  /**
+   * How many of them cannot be known.
+   *
+   * @generated from field: int64 unknown_instances = 14;
+   */
+  unknownInstances: bigint;
 };
 
 /**
@@ -1101,7 +1267,7 @@ export type DryRunStudy = Message<"nopacs.v1.DryRunStudy"> & {
  * Use `create(DryRunStudySchema)` to create a new message.
  */
 export const DryRunStudySchema: GenMessage<DryRunStudy> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 19);
+  messageDesc(file_nopacs_v1_route, 21);
 
 /**
  * GetRouteHitsRequest names a receiver and a version.
@@ -1129,6 +1295,21 @@ export type GetRouteHitsRequest = Message<"nopacs.v1.GetRouteHitsRequest"> & {
    * @generated from field: int32 version = 3;
    */
   version: number;
+
+  /**
+   * The patient label of a study, with study_label: only what the discard
+   * rules dropped of that study is answered.
+   *
+   * @generated from field: string patient_label = 4;
+   */
+  patientLabel: string;
+
+  /**
+   * The study's label, with patient_label.
+   *
+   * @generated from field: string study_label = 5;
+   */
+  studyLabel: string;
 };
 
 /**
@@ -1136,7 +1317,7 @@ export type GetRouteHitsRequest = Message<"nopacs.v1.GetRouteHitsRequest"> & {
  * Use `create(GetRouteHitsRequestSchema)` to create a new message.
  */
 export const GetRouteHitsRequestSchema: GenMessage<GetRouteHitsRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 20);
+  messageDesc(file_nopacs_v1_route, 22);
 
 /**
  * GetRouteHitsResponse is how often each rule routed.
@@ -1145,7 +1326,8 @@ export const GetRouteHitsRequestSchema: GenMessage<GetRouteHitsRequest> = /*@__P
  */
 export type GetRouteHitsResponse = Message<"nopacs.v1.GetRouteHitsResponse"> & {
   /**
-   * Each rule that routed a reception, in order of version, phase and name.
+   * Each rule that routed a reception, dropped a file or could not judge one,
+   * in order of version, phase and name.
    *
    * @generated from field: repeated nopacs.v1.RouteHit hits = 1;
    */
@@ -1157,7 +1339,7 @@ export type GetRouteHitsResponse = Message<"nopacs.v1.GetRouteHitsResponse"> & {
  * Use `create(GetRouteHitsResponseSchema)` to create a new message.
  */
 export const GetRouteHitsResponseSchema: GenMessage<GetRouteHitsResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 21);
+  messageDesc(file_nopacs_v1_route, 23);
 
 /**
  * RouteHit is how often one rule routed.
@@ -1173,7 +1355,7 @@ export type RouteHit = Message<"nopacs.v1.RouteHit"> & {
   version: number;
 
   /**
-   * The rule's phase: archive or forward.
+   * The rule's phase: archive, forward or discard.
    *
    * @generated from field: nopacs.v1.RulePhase phase = 2;
    */
@@ -1203,14 +1385,15 @@ export type RouteHit = Message<"nopacs.v1.RouteHit"> & {
   series: bigint;
 
   /**
-   * When it last routed a reception.
+   * When it last routed a reception, or last dropped or could not judge a
+   * file.
    *
    * @generated from field: google.protobuf.Timestamp last_time = 6;
    */
   lastTime?: Timestamp | undefined;
 
   /**
-   * True when receptions and series are 0 because this answer leaves them
+   * True when receptions, series and a discard rule's counts are 0 because this answer leaves them
    * out: set for a masked key while the tenant's mask is off (or cannot be
    * read), for a receiver that archives as received, whose receptions such
    * a key's reads leave out (TenantCounts.counts_withheld).
@@ -1218,6 +1401,45 @@ export type RouteHit = Message<"nopacs.v1.RouteHit"> & {
    * @generated from field: bool counts_withheld = 7;
    */
   countsWithheld: boolean;
+
+  /**
+   * Of a discard rule: how many files it dropped. A file sent again is
+   * dropped again and counted again, since no list of the instances dropped
+   * is kept.
+   *
+   * @generated from field: int64 files = 8;
+   */
+  files: bigint;
+
+  /**
+   * Of a discard rule: the size of those files, in bytes.
+   *
+   * @generated from field: int64 bytes = 9;
+   */
+  bytes: bigint;
+
+  /**
+   * Of a discard rule: how many studies those files are of.
+   *
+   * @generated from field: int64 studies = 10;
+   */
+  studies: bigint;
+
+  /**
+   * Of a discard rule: how many files were kept although it could not be
+   * evaluated over them, each one a sign that its condition reads a value the
+   * files do not hold as the condition expects.
+   *
+   * @generated from field: int64 unjudged_files = 11;
+   */
+  unjudgedFiles: bigint;
+
+  /**
+   * Of a discard rule: when it first dropped or could not judge a file.
+   *
+   * @generated from field: google.protobuf.Timestamp first_time = 12;
+   */
+  firstTime?: Timestamp | undefined;
 };
 
 /**
@@ -1225,7 +1447,7 @@ export type RouteHit = Message<"nopacs.v1.RouteHit"> & {
  * Use `create(RouteHitSchema)` to create a new message.
  */
 export const RouteHitSchema: GenMessage<RouteHit> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_route, 22);
+  messageDesc(file_nopacs_v1_route, 24);
 
 /**
  * The phase a rule's result belongs to.
@@ -1260,6 +1482,13 @@ export enum RulePhase {
    * @generated from enum value: RULE_PHASE_SERIES = 3;
    */
   SERIES = 3,
+
+  /**
+   * A discard rule.
+   *
+   * @generated from enum value: RULE_PHASE_DISCARD = 4;
+   */
+  DISCARD = 4,
 }
 
 /**
@@ -1338,7 +1567,7 @@ export enum DryRunOutcome {
   SAME = 1,
 
   /**
-   * Another archive rule, or other forward rules.
+   * Another archive rule, or other forward rules, or an instance dropped.
    *
    * @generated from enum value: DRY_RUN_OUTCOME_CHANGED = 2;
    */
@@ -1360,18 +1589,37 @@ export const DryRunOutcomeSchema: GenEnum<DryRunOutcome> = /*@__PURE__*/
   enumDesc(file_nopacs_v1_route, 2);
 
 /**
- * RouteService keeps each receiver's routing rule sets: which storage and
- * profile each study goes to, and which copies are forwarded to which
- * senders. It answers what the rules decide for a file (ExplainRoute), what
- * they would have decided for the receiver's latest studies (DryRunRoutes),
- * and how often each rule routed (GetRouteHits).
+ * RouteService keeps each receiver's routing rule sets: which files are
+ * dropped as they arrive, which storage and profile each study goes to, and
+ * which copies are forwarded to which senders. It answers what the rules
+ * decide for a file (ExplainRoute), what they would have decided for the
+ * receiver's latest studies (DryRunRoutes), and how often each rule routed or
+ * dropped (GetRouteHits).
  *
  * A rule set is a version, numbered from 1 per receiver, never changed once
  * made: a change is a new version, and a receiver runs the one it points at
  * (Receiver.rule_set_version), so the version a reception records always
  * means the rules it was routed by. A version outlives its receiver.
  *
- * Two phases. Archive rules run in order over the first file of the first
+ * Discard rules come first, and judge each file by itself, on its header as
+ * received, before it belongs to any reception: the first whose condition
+ * holds drops the file. A dropped file is never archived and never held: its
+ * bytes are removed once its count is written, in the transaction that writes
+ * its audit entry and its event (FilesDropped). A study all of whose files
+ * are dropped makes no reception, patient or study. A file is dropped only by
+ * a condition that was read and holds; one whose header cannot be read, or
+ * over which a rule cannot be evaluated, is kept, and the rule counts it
+ * (RouteHit.unjudged_files). No rule judges a file a person released from
+ * quarantine, nor one a transfer between two tenants of the archive copies;
+ * every other file is judged, however it came: DIMSE, STOW-RS, an import or a
+ * retrieve from a node. The sender of a dropped file by C-STORE is answered
+ * success, so it does not send the file for ever; Storage Commitment never
+ * commits the instance; a STOW-RS answer lists it in its Failed SOP Sequence
+ * with the Failure Reason D001H, this archive's own. What is dropped cannot be
+ * had back from the archive: try a version with DryRunRoutes before it is
+ * activated.
+ *
+ * Then two phases. Archive rules run in order over the first file of the first
  * reception of a new study (the first file, by SOP Instance UID, of its
  * first series, by Series Instance UID), as received, before any byte of it
  * is de-identified: the first whose condition holds chooses the study's
@@ -1529,6 +1777,9 @@ export const RouteService: GenService<{
    * be held for its labels, a prepared study's among them, or by its
    * de-identification.
    *
+   * A file a discard rule drops is explained by the discard rules alone: no
+   * other rule would see it.
+   *
    * Role: operator on the tenant.
    * Audit: one entry in the tenant's log, with the receiver as its object,
    * the source ("file" or the instance's path of labels) and show_values in
@@ -1561,6 +1812,11 @@ export const RouteService: GenService<{
    * replaces is unknown, and a study whose result depends on one is
    * counted as unknown, never as matching or not. Nothing changes.
    *
+   * For a version with discard rules every instance of those studies is
+   * judged by itself, from the metadata files read whole: how many each rule
+   * would have dropped, and for how many that cannot be known. The archive
+   * and forward rules are then tried over the instances left.
+   *
    * Role: operator on the tenant.
    * Audit: one entry in the tenant's log, with the receiver as its object,
    * and the version and the number of studies in details.
@@ -1581,15 +1837,18 @@ export const RouteService: GenService<{
   /**
    * GetRouteHits answers how many receptions each rule of a receiver
    * routed, from the record each reception keeps of its rule set version
-   * and the rules that chose for it: of one version, or of every version.
+   * and the rules that chose for it, and how many files each discard rule
+   * dropped: of one version, or of every version. With a study's labels it
+   * answers what the discard rules dropped of that study alone, so where a
+   * missing image of it went can be told.
    *
    * Role: reader on the tenant.
    * Audit: one entry in the tenant's log, with the receiver as its object.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid,
-   * not found (a tenant that does not exist, for a caller who may list every
-   * tenant), unavailable (the tenant's database does not answer, or the
-   * tenant is not ready).
+   * not found (the tenant holds no such study; a tenant that does not exist,
+   * for a caller who may list every tenant), unavailable (the tenant's
+   * database does not answer, or the tenant is not ready).
    *
    * @generated from rpc nopacs.v1.RouteService.GetRouteHits
    */

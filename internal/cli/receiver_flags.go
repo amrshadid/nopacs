@@ -54,6 +54,9 @@ type receiverFlags struct {
 	forwardTo     []string
 	profile       string
 	asReceived    bool
+	// givenLabels is whether files of a study prepared in advance are archived
+	// here under its labels.
+	givenLabels bool
 	// deface is the receiver's defacing mode (receiver_deface.go).
 	deface string
 	// joinArchived and joinUnknown file an application's result in the
@@ -88,9 +91,12 @@ var receiverFieldFlags = fieldFlags{
 	"naming":                   {"naming-patient", "naming-study", "naming-series"},
 	"naming.patient":           {"naming-patient"}, "naming.study": {"naming-study"}, "naming.series": {"naming-series"},
 	"naming.extractors": {"naming-extract"}, "naming.preset": {"naming-preset"},
-	"deidentification": {"profile", "as-received"}, "deface": {"deface"},
+	"deidentification": {"profile", "as-received"}, "deface": {"deface"}, "accept_given_labels": {"accept-given-labels"},
 	"join_archived": {"join-archived"}, "join_unknown": {"join-unknown"},
 }
+
+// givenLabelsHelp is the help of --accept-given-labels.
+const givenLabelsHelp = "archive the files of a study prepared in advance (\"prepared study create\") under its labels and ids; off by default, and such a file is then held. A given label is typed by a person: at a receiver that de-identifies, it is searched for the patient's names, numbers and dates the file carries, and a file whose label holds one is held. A change from --as-received to --profile turns it off unless it is given too"
 
 // add registers the flags on a command. The flags that only make sense when
 // changing a receiver (turning TLS off, admitting nobody, returning to the
@@ -134,6 +140,7 @@ func (f *receiverFlags) add(cmd *cobra.Command, forSet bool) {
 	fl.StringVar(&f.profile, "profile", "", "de-identify what it receives by this version of one of the tenant's profiles, written NAME@VERSION, such as research@3")
 	fl.BoolVar(&f.asReceived, "as-received", false, "archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it")
 	cmd.MarkFlagsMutuallyExclusive("profile", "as-received")
+	fl.BoolVar(&f.givenLabels, "accept-given-labels", false, givenLabelsHelp)
 	fl.StringVar(&f.deface, "deface", "", defaceFlagHelp)
 	addJoinFlags(cmd, f)
 	if forSet {
@@ -378,6 +385,9 @@ func (f *receiverFlags) receiver(cmd *cobra.Command, name string) (*v1.Receiver,
 	}
 	if touch("namespace", "namespace") {
 		r.Namespace = f.namespace
+	}
+	if touch("accept-given-labels", "accept_given_labels") {
+		r.AcceptGivenLabels = f.givenLabels
 	}
 	if touch("deface", "deface") {
 		if r.Deface, err = parseDeface(f.deface); err != nil {

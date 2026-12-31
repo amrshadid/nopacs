@@ -61,6 +61,9 @@ func (t *tenantRun) holdReadOnly(err error, now time.Time) {
 		}(run)
 	}
 	wg.Wait()
+	for _, run := range t.receivers {
+		run.forget()
+	}
 	// Woken again after SpaceInterval, not at once: the wake times left
 	// from before the hold are past, and would turn the loop into a spin.
 	next := time.Now().Add(t.sup.cfg.SpaceInterval)

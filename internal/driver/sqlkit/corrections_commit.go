@@ -28,6 +28,10 @@ func (k Sending) CommitCorrection(ctx context.Context, cc tenant.CorrectionCommi
 		if c.State != corr.StatePrepared {
 			return tenant.Precondition("the correction is " + string(c.State) + ", not prepared")
 		}
+		// Taken before any row of the catalog, which the publish locks.
+		if err := lockPreparedFor(ctx, tx, c.Kind); err != nil {
+			return err
+		}
 		// A correction prepared before a rebuild was made is not published
 		// while it runs: its shadow, read from the storages meanwhile, could
 		// miss the change, and a replace would drop it at its activation.
@@ -167,6 +171,9 @@ func (k Sending) switchLabels(ctx context.Context, tx SendingTx, c tenant.Correc
 		return fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "a series was added to the target while the relabel copied it")
 	}
 	level, to, folded := c.Level, c.ToLabel, label.Fold(c.ToLabel)
+	if err := checkLabelNotPrepared(ctx, tx, r, level, to); err != nil {
+		return err
+	}
 	if err := checkLabelFree(ctx, tx, r, level, to); err != nil {
 		return err
 	}

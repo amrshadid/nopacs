@@ -16,7 +16,8 @@ import (
 
 // TestStatusIsSuccessOnlyForAFileKeptWhole guards the mapping of what the
 // Sink answered, and how the file's writing ended, to the C-STORE status:
-// success only for a file received whose writing ended cleanly; A700 for a
+// success only for a file received whose writing ended cleanly, and for one a
+// discard rule dropped, which a failure would have sent for ever; A700 for a
 // refusal, a failure, or a file whose writing failed; 0117 and C000 for a
 // command that cannot be written as a file.
 func TestStatusIsSuccessOnlyForAFileKeptWhole(t *testing.T) {
@@ -29,6 +30,8 @@ func TestStatusIsSuccessOnlyForAFileKeptWhole(t *testing.T) {
 	}{
 		{"received", received, nil, 0x0000},
 		{"received but the writing failed", received, io.ErrUnexpectedEOF, 0xA700},
+		{"dropped by a rule", receive.Outcome{Status: receive.Dropped, Rule: "localizer"}, nil, 0x0000},
+		{"dropped but the writing failed", receive.Outcome{Status: receive.Dropped, Rule: "localizer"}, io.ErrUnexpectedEOF, 0xA700},
 		{"refused", receive.Outcome{Status: receive.Refused}, nil, 0xA700},
 		{"failed", receive.Outcome{Status: receive.Failed}, nil, 0xA700},
 		{"join refused", receive.Outcome{Status: receive.Failed, Reason: receive.ReasonJoinRefused}, nil, 0xA900},

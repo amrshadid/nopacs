@@ -490,6 +490,8 @@ func TestGrammar(t *testing.T) {
 		"retention rule create": true, "retention rule update": true, "retention rule delete": true, "retention rule list": true, "retention rule show": true,
 		"retention due": true, "retention dispose": true, "retention clock": true,
 		"hold list": true, "hold show": true, "hold place": true, "hold release": true,
+		"prepared patient create": true, "prepared patient show": true, "prepared patient list": true, "prepared patient update": true, "prepared patient remove": true,
+		"prepared study create": true, "prepared study show": true, "prepared study list": true, "prepared study update": true, "prepared study remove": true,
 	}
 	got := map[string]bool{}
 	for _, c := range cli.Command(cli.Env{}).Commands() {

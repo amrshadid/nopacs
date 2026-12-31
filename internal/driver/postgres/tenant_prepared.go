@@ -75,8 +75,13 @@ func (t *Tenant) WaitingPreparedStudyOf(ctx context.Context, patientLabel, study
 }
 
 // BindPreparedStudy implements tenant.Prepared.
-func (t *Tenant) BindPreparedStudy(ctx context.Context, id string, uid tenant.PreparedUID, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.PreparedStudy, error) {
-	return t.sending().BindPreparedStudy(ctx, id, uid, now, audit, guard)
+func (t *Tenant) BindPreparedStudy(ctx context.Context, id string, uid tenant.PreparedUID, minted tenant.MintedUID, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.PreparedStudy, error) {
+	return t.sending().BindPreparedStudy(ctx, id, uid, minted, now, audit, guard)
+}
+
+// GiveStudyLabels implements tenant.Prepared.
+func (t *Tenant) GiveStudyLabels(ctx context.Context, s tenant.NewPreparedStudy, remapped bool, minted tenant.MintedUID, audit master.AuditEntry, guard tenant.Guard) error {
+	return t.sending().GiveStudyLabels(ctx, s, remapped, minted, audit, guard)
 }
 
 // UpdatePreparedPatient implements tenant.Prepared.

@@ -25,6 +25,7 @@ func TestReceiverCommands(t *testing.T) {
 			"Admits:            PRISMA1 (any address); any caller from 10.20.0.0/24; SKYRA from 10.0.0.0/8\nTLS:               none (plain TCP)\n"+
 			"SOP classes:       the server's default set\nTransfer syntaxes: the server's default set\nNaming:            default\n"+
 			"Quiet period:      1m\nMax open time:     1h\nMax file size:     4GiB\nDe-identification: none: archived as received\n"+
+			"Given labels:      not accepted: files of a prepared study are held\n"+
 			"Created:           2026-11-17 15:00:00 +03:00\nUpdated:           2026-11-17 15:00:00 +03:00\n",
 		"nopacs: warning: --allow-aet and --allow-from are separate rules: a caller that matches either is admitted, so an AE title is admitted from any address. To admit a title only from a range, give --allow-aet-from TITLE@CIDR\n")
 
@@ -256,5 +257,36 @@ func TestReceiverAllowAETFromSplitsOnTheLastAt(t *testing.T) {
 	rules := document(t, res)["receiver"].(map[string]any)["dimse"].(map[string]any)["allowedCallers"].(map[string]any)["rules"].([]any)
 	if len(rules) != 1 || rules[0].(map[string]any)["callingAeTitle"] != "A@B" || rules[0].(map[string]any)["addressRange"] != "10.0.0.0/8" {
 		t.Errorf("the rule sent: %v", rules)
+	}
+}
+
+// TestReceiversThatShareAPort guards what the commands say of receivers on one
+// port: the one shown, and the one just added, name the others with the AE
+// title each is told apart by, a receiver alone on its port has no such line,
+// and a test of one that would share a port says so and passes.
+func TestReceiversThatShareAPort(t *testing.T) {
+	r := newRig(t)
+	r.must("tenant", "create", "lab1")
+	r.must("storage", "add", "lab1", "main", "--type", "dir", "--root", "fast")
+	r.must("receiver", "add", "lab1", "alone", "--storage", "main", "--port", "11113", "--aet", "ALONE", "--enabled")
+	r.must("receiver", "add", "lab1", "ct", "--storage", "main", "--port", "11112", "--aet", "CTIN", "--enabled")
+	second := []string{"receiver", "add", "lab1", "mr", "--storage", "main", "--port", "11112", "--aet", "MRIN"}
+	if res := r.run(append(second, "--test-only")...); res.code != 0 || !strings.Contains(res.stdout, "the port is shared with the receiver ct") {
+		t.Errorf("a test of a receiver that would share a port:\n%+v", res)
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{second, "Shares port with:  ct (AE title CTIN)\n"},
+		{[]string{"receiver", "show", "lab1", "ct"}, "Shares port with:  mr (AE title MRIN, disabled)\n"},
+		{[]string{"receiver", "set", "lab1", "mr", "--enabled"}, "Shares port with:  ct (AE title CTIN)\n"},
+	} {
+		if res := r.run(c.args...); res.code != 0 || !strings.Contains(res.stdout, c.want) {
+			t.Errorf("%v does not say %q:\n%s%s", c.args, c.want, res.stdout, res.stderr)
+		}
+	}
+	if res := r.run("receiver", "show", "lab1", "alone"); res.code != 0 || strings.Contains(res.stdout, "Shares port") {
+		t.Errorf("a receiver alone on its port:\n%s", res.stdout)
 	}
 }

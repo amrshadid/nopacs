@@ -182,6 +182,12 @@ func (f *fakeSTOW) requests() [][]stowPart {
 // command line holding a key, as an upload makes it.
 func (f *fakeSTOW) store(t *testing.T) Store {
 	t.Helper()
+	return f.labeled(t, Labels{})
+}
+
+// labeled is store with the labels given on each request.
+func (f *fakeSTOW) labeled(t *testing.T, labels Labels) Store {
+	t.Helper()
 	cl, err := client.New(client.Config{Server: f.srv.URL, Getenv: func(k string) string {
 		if k == client.EnvKey {
 			return "nopacs_k00000000001_SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
@@ -192,7 +198,7 @@ func (f *fakeSTOW) store(t *testing.T) Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(cl.Close)
-	st, err := NewSTOW(cl, "lab1")
+	st, err := NewSTOW(cl, "lab1", labels)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,6 +14,8 @@ const (
 	topicDatasets topic = "datasets"
 	// topicStudyLinks is the page of study links.
 	topicStudyLinks topic = "studylinks"
+	// topicPrepared is the page of prepared studies and patients.
+	topicPrepared topic = "prepared"
 )
 
 // pagesFeeds are the pages of the screens that schedule a modality's work,
@@ -123,6 +125,29 @@ func pagesFeeds() map[topic]helpPage {
 				cmd("nopacs dataset package create <tenant> --snapshot <id> --layout bagit", "export the files"),
 			},
 			more: "docs/use/datasets.md",
+		},
+		topicPrepared: {
+			name: "prepared studies",
+			what: []string{
+				"A prepared study or patient is made before any of its files arrive: labels and stable ids set aside, so a platform knows where the images will be. A prepared study is found by its Study Instance UID, one the server makes and shows once, or one given.",
+				"Files with that UID that arrive at a receiver that accepts given labels (the switch on the receiver's edit form) are archived under the prepared labels and ids. A receiver without it holds them.",
+				"Until its first file is archived a record is in no catalog: DICOMweb and C-FIND do not find it. A series cannot be prepared. A record is waiting, then filled, or expired when nothing arrived in time.",
+			},
+			keys: []keyHelp{
+				{"a", "prepare: a study asks for the patient, the study label, optionally the UID, and how long; a patient for its label"},
+				{"e", "change the label or the expiry of a waiting record"},
+				{"d", "remove a waiting record: asks for its id and a reason"},
+				{"enter", "the selected record: where it stands, what it is filed under and its life; changes nothing"},
+				{"f", "steps the state shown: every state, waiting, filled, expired; changes nothing"},
+				{"p", "from the studies, the prepared patients; changes nothing"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs receiver update <tenant> <receiver> --accept-given-labels", "archive a prepared study's files under its labels"),
+				cmd("nopacs prepared study create <tenant> <patient>/<study>", "prepare a study and print its UID once"),
+				cmd("nopacs prepared study list <tenant> --state waiting", "what still waits for files"),
+				cmd("nopacs prepared study remove <tenant> <id> --reason TEXT --yes", "free its labels and UID"),
+			},
+			more: "docs/use/prepared-studies.md",
 		},
 		topicStudyLinks: {
 			name: "study links",

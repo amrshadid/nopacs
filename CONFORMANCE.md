@@ -6,8 +6,8 @@
 |---|---|
 | Product name | nopacs: the server `nopacs-server` |
 | Product version | 1.1.1; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
-| Date of this statement | 2026-12-29 |
-| Document version | 1.1 |
+| Date of this statement | 2026-12-31 |
+| Document version | 1.2 |
 
 [Documentation index](docs/README.md) · [Query/Retrieve](docs/use/query-retrieve.md) · [Storage commitment](docs/use/commitment.md) · [Worklist and MPPS](docs/use/worklist.md) · [Pulling from other archives](docs/use/pulling.md) · [Sending data on](docs/use/sending.md) · [DICOMweb](docs/api/dicomweb.md)
 
@@ -20,8 +20,9 @@ network and with what it receives.
 
 nopacs is a medical imaging archive. Each **tenant** (an archive of its own
 inside one installation) has **receivers**, which take DICOM in, and
-**senders**, which send it out. A DIMSE receiver is one Application Entity on
-its own port and AE title. It always stores and answers Verification; a person
+**senders**, which send it out. A DIMSE receiver is one Application Entity with
+its own AE title, on a port of its own or one it shares with other receivers of
+the tenant. It always stores and answers Verification; a person
 may also turn on, for the callers they list, Query/Retrieve, Storage
 Commitment, and the Modality Worklist with MPPS. Every receiver either
 de-identifies each file before it is stored, or (only where an admin allows it)
@@ -77,6 +78,7 @@ DICOMweb (QIDO-RS, WADO-RS, WADO-URI and STOW-RS, PS3.18) is described in
 |---|---|---|---|
 | 1.0 | 2026-12-24 | 1.0.0 | The statement of the first stable release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. A later release that changes what this statement says adds a row |
 | 1.1 | 2026-12-29 | 1.1.0 | WADO-URI (PS3.18 9); JPEG XL Lossless and JPEG XL checked end to end, with frames of an instance stored uncompressed encoded in a compressed type on request; a C-MOVE converts only into the uncompressed syntaxes |
+| 1.2 | 2026-12-31 | the release after 1.1.1 | A receiver's rules may drop files: C-STORE answers them 0000, Storage Commitment reports them 0112, STOW-RS answers them D001H, a code defined here |
 
 A test of the repository (`internal/receive/dimse/conformance_test.go`) reads
 the tables of Storage SOP classes, of transfer syntaxes and of DIMSE statuses
@@ -200,7 +202,7 @@ These are known, and stated plainly:
 |---|---|
 | Installation | one nopacs server and the tenants it serves |
 | Tenant | an archive of its own inside an installation, with its own database, receivers, senders and keys |
-| Receiver | a way data comes into a tenant; a DIMSE receiver is one Application Entity listening on a port |
+| Receiver | a way data comes into a tenant; a DIMSE receiver is one Application Entity listening on a port, which others of the tenant may share |
 | Sender | a peer a tenant sends data to; a DIMSE sender is one Application Entity that calls it |
 | Node | another archive a tenant queries and pulls studies from |
 | Block | the part of a receiver's configuration that turns on one more service (Query/Retrieve, commitment, worklist) for the callers it lists |
@@ -284,11 +286,16 @@ flowchart LR
   node -- C-STORE --> recv
 ```
 
-One server process serves every tenant. Each receiver listens on its own port,
-one of those the installation allots to the tenant (`receiver.ports`). A
-receiver's configuration is stored in the tenant's database; a change of its
+One server process serves every tenant. Each receiver listens on a port
+the installation allots to the tenant (`receiver.ports`). Receivers of one
+tenant may share a port when their AE titles differ: the Called AE Title of the
+A-ASSOCIATE-RQ (PS3.8 9.3.2) names the Application Entity the association is
+with, and everything this statement says of a receiver then holds for that one
+alone. Receivers enabled on one port have the same bind address and TLS files.
+A receiver's configuration is stored in the tenant's database; a change of its
 port, AE title, TLS, callers, SOP classes, transfer syntaxes or blocks
-restarts its listener after the stores in flight end.
+restarts its listener after the stores in flight end, and leaves the
+associations of other receivers on the port alone.
 
 #### 4.1.2 Functional definition of AEs
 
@@ -431,13 +438,18 @@ stranger learns nothing of what the receiver accepts:
 |---|---|
 | No list admits the caller, whatever title it called | rejected-permanent, service-user, calling-AE-title-not-recognized (1, 1, 3) |
 | An admitted caller called another title | rejected-permanent, service-user, called-AE-title-not-recognized (1, 1, 7) |
+| On a port that receivers share: the title called is no receiver's, or that of one that does not admit the caller, and another receiver of the port admits it | the same, called-AE-title-not-recognized (1, 1, 7) |
+| On a port that receivers share: no receiver of the port admits the caller, whatever title it called | the same as for a receiver alone, calling-AE-title-not-recognized (1, 1, 3) |
 | An admitted caller none of whose proposed SOP classes is one it may use (every context for a class its lists do not admit it to, or that the receiver does not take) | rejected-permanent, service-user, no-reason-given (1, 1, 1) |
 | The receiver serves 64 associations already | rejected-transient, service-provider (presentation), local-limit-exceeded (2, 3, 2) |
 | A caller admitted to store while the archive cannot take files (disk or storage below the reserve, the tenant over its incoming limit or its database not ready), or the listener starting or stopping | rejected-transient, service-provider (presentation), temporary-congestion (2, 3, 1) |
+| On a port that receivers share: the receiver called is enabled, admits the caller and does not listen now, since it starts again or cannot start | the same, temporary-congestion (2, 3, 1) |
 
 A caller admitted only to query, ask for commitment or use the worklist takes
 no file, so a full disk does not turn it away. Every refused caller is
-reported as an event of the receiver, with why. At a receiver that answers
+reported as an event of the receiver, with why; on a port that receivers share,
+a caller of a title none of them has is reported with the port and no receiver.
+At a receiver that answers
 Query/Retrieve or the worklist, a caller refused at the association is also
 an entry of the tenant's audit log, and so is every refused Query/Retrieve,
 commitment, worklist or MPPS operation.
@@ -787,13 +799,60 @@ archived instance is not changed.
 
 | Status | When |
 |---|---|
-| 0000 Success | the file is whole and synced in the incoming area; de-identification and archiving follow |
+| 0000 Success | the file is whole and synced in the incoming area; de-identification and archiving follow. Also answered for a file that a discard rule of the receiver holds for, which is not archived (below) |
 | 0117 Invalid SOP Instance | the command's Affected SOP Instance UID is not a valid UID; nothing kept |
 | 0122 SOP Class not supported | a class the receiver negotiates only to send back by C-GET, or one left out of its own set, from a caller admitted to store |
 | 0124 Not authorized | a caller admitted only to query (checked with pynetdicom) |
 | A700 Out of resources | the archive cannot take files now, the file is past the receiver's largest, the listener is stopping, or the file could not be kept; at a receiver that joins results to their archived study, the study a result names could not be looked up (the file is not kept); the sender keeps its copy and may try again |
 | A900 Data Set does not match SOP Class | nopacs' own use of the code: at a receiver that joins results to their archived study (below), a file that names no study it can join it to, as far as its header shows (causes found only once the whole file is read are held after a 0000, below); the file is kept and held in quarantine (`join_refused`) |
 | C000 Cannot understand | a command that cannot be written as a file, or a transfer syntax the receiver takes only to send back by C-GET |
+
+###### Files a rule of the receiver drops
+
+An admin may give a receiver rules that drop files by a condition over their
+header (localizers, for example); without such a rule every file answered 0000
+is kept. A dropped file is taken from the network, counted, audited and removed: it is
+in no answer of Query/Retrieve or DICOMweb. It is answered 0000, though the archive
+does not keep it, because PS3.4 Table B.2-1 has no status for an instance
+taken and not kept, and a failure makes the sender stop or send it again for
+ever. An SCU that needs to know asks for Storage Commitment, which never
+commits such an instance: it is reported failed with 0112 once
+`commitment.timeout` passes. Checked with dcmtk's storescu and pynetdicom.
+
+###### Studies prepared before their files
+
+A platform may prepare a study through nopacs' own API before any file of it
+exists: a patient label, a study label and a Study Instance UID. Until a file
+of it is archived, no DICOM service shows it: C-FIND, C-MOVE, C-GET, QIDO-RS
+and WADO-RS answer as for a study the archive does not hold, the counts they
+answer do not include it, and it makes no worklist step.
+
+The UID is the platform's own, or one the server makes: `2.25.` and a
+UUID-derived number (PS3.5 9.1 and B.2), from a keyed hash of the record's
+id. The made UID is answered to the request that prepares the study, and to
+that request sent again as a repeat of itself; no list or record shows it.
+Files are matched to the study by their Study Instance UID alone, at a
+receiver that de-identifies as at one that does not.
+
+At a receiver told to accept prepared labels, the files are archived under
+them; at one that is not, they are answered as any file and then held in
+quarantine. At a receiver that de-identifies:
+
+- the Study Instance UID, given or made by the server, is remapped as every
+  UID is (`2.25.` UIDs), unless the profile retains UIDs: a query answers the
+  remapped UID, not the prepared one;
+- Patient ID (0010,0020) of the file is the patient label where the profile
+  left it empty, removed it or wrote a dummy (a label past 64 characters in a
+  short form of 64, PS3.5 6.2); a value a rule of the profile chose stays;
+- the study label is written into an attribute only where a text of the
+  profile's own rules names it;
+- a file whose identity is not that of the patient's first files, or in which
+  a value the profile removed is found in a prepared label, is held in
+  quarantine.
+
+A receiver that archives as received keeps the file, Study Instance UID and
+Patient ID as sent. At either, C-FIND and QIDO-RS answer the patient label as
+Patient ID.
 
 ###### Results joined to their archived study
 
@@ -881,7 +940,8 @@ Root models (both when neither is named), for the callers it lists.
 Matching is hierarchical (PS3.4 C.4.1.3.1.1), and relational (C.4.1.3.2.2) for
 a requestor that proposes it by Extended Negotiation. A relational query may
 hold keys of any level of its model and needs no unique key of the levels
-above. A key of a level above is matched and answered from that level's
+above. A study prepared before its files is not matched until one is
+archived. A key of a level above is matched and answered from that level's
 values; a key of a level below selects the rows with one series, and one
 image of that series, that holds for all of them, and is answered with no
 value.
@@ -1068,7 +1128,7 @@ instances.
 
 | Failure Reason | When |
 |---|---|
-| 0112 No such object instance | the catalog holds no instance of the UID |
+| 0112 No such object instance | the catalog holds no instance of the UID, one a discard rule of the receiver dropped among them (PS3.4 J.3.3) |
 | 0119 Class / Instance conflict | the catalog holds the instance, but under another SOP Class UID than the reference names |
 | 0110 Processing failure | the catalog holds it but cannot vouch for it (marked damaged, or a replica not in step with `--commit-protected`), or its series' metadata file is missing or cannot be read, or holds no line for it (a line that records no class is checked against the instance's search row instead, and, where that holds none either, the instance is reported committed) |
 
@@ -1077,7 +1137,9 @@ instances.
 Off until the receiver's worklist block turns it on (PS3.4 Annex K). Steps
 are given through the API by a platform, kept sealed, and answered only to
 the callers the block lists, and of those only the steps of the scheduled
-stations each caller's rule names.
+stations each caller's rule names. A study prepared before its files
+([Storage](#studies-prepared-before-their-files)) is not a step and is not
+answered here.
 
 | Keys matched | How |
 |---|---|
@@ -1120,7 +1182,7 @@ moves it to `COMPLETED` or `DISCONTINUED`, after which it no longer changes.
 Only the receiver that took an MPPS may change it. Nothing of the MPPS is
 kept but its status, modality, discontinuation reason and the study, series
 and instance UIDs mapped to those the receiver archives under. When a
-completed MPPS's instances are all archived (or held in quarantine) the
+completed MPPS's instances are all archived (or held in quarantine, or dropped by a rule of the receiver) the
 archive reports the study complete.
 
 N-GET, N-DELETE, N-EVENT-REPORT and N-ACTION other than a commitment
@@ -1293,7 +1355,7 @@ certificate. A node is reached with the node's TLS.
 
 | AE | AE title | Address |
 |---|---|---|
-| Receiver AE | the receiver's `--aet` | the receiver's port, one of the installation's `receiver.ports` for the tenant |
+| Receiver AE | the receiver's `--aet`, its own on its port | the receiver's port, which other receivers of the tenant may share, one of the installation's `receiver.ports` for the tenant |
 | Sender AE, C-MOVE sub-operation SCU, Commitment report SCU | the sender's calling AE title; the peer's called AE title | the sender's host and port, which `sender.destinations` must allow |
 | Node Query/Retrieve SCU | the node's calling AE title; the node's called AE title | the node's host and port, which `sender.destinations` must allow |
 
@@ -1401,15 +1463,30 @@ reports and documents among them, is 406.
 
 STOW-RS answers each part refused with a Failure Reason (0008,1197) in the
 Failed SOP Sequence (PS3.18 Annex I.2). PS3.18 I.2.2 allows codes beyond
-its own when the conformance statement defines them; 0111 is such a use.
+its own when the conformance statement defines them; 0111 and D001H are such uses.
 
 | Failure Reason | Meaning | When nopacs sends it |
 |---|---|---|
-| A700 | Refused: out of resources | The archive cannot take the part now (for example a quota is reached, or, at a receiver that joins results, the study a part names could not be looked up: a request none of whose parts was stored for that reason is answered 503 with `Retry-After`), or the part is larger than the receiver's largest file; the client keeps its copy and may send it again |
+| A700 | Refused: out of resources | The archive cannot take the part now (for example a quota is reached, or, at a receiver that joins results, the study a part names could not be looked up, or, at a receiver with discard rules, the part could not be judged by them: a request none of whose parts was stored for that reason is answered 503 with `Retry-After`), or the part is larger than the receiver's largest file; the client keeps its copy and may send it again |
 | A900 | Data Set does not match SOP Class (PS3.18 Table I.2-2, A9xx); nopacs' own use: the Study Instance UID does not match | The request stores into one study and the part belongs to another; or, at a receiver that joins results to their archived study, the part names no study it can join it to (the part is held in quarantine, `join_refused`) |
 | C000 | Cannot understand | The part is not a DICOM file, its media type is not `application/dicom`, or its four placing UIDs cannot be read or are not well formed |
 | 0110 | Processing failure | The part could not be kept for any other reason |
 | 0111 | Duplicate SOP Instance (PS3.7), used here as an implementation-specific STOW-RS code | The archive already holds the part's SOP Instance UID as another file or under another study or series. The part is held in quarantine for a person and is not archived. It is never sent by a receiver that de-identifies, so the archive's UIDs are not disclosed |
+| D001H | nopacs' own code: dropped by a rule of the receiver | A discard rule of the receiver holds for the part, so the archive did not keep it, by its admin's choice. Sending it again changes nothing. The request is answered 202 when another part was stored, 409 when none was |
+
+A request into one study may give the labels its files are archived under in
+two request headers of nopacs' own, `Nopacs-Patient-Label` and
+`Nopacs-Study-Label` (the study's only with the patient's), each the
+percent-encoded UTF-8 of one label (RFC 9110 5.5, RFC 3986 2.1). PS3.18 10.5.1
+defines no field for them, and a client that sends neither sees no difference.
+A request whose labels cannot be read is answered 400; one with a masked key,
+403; and one whose labels the receiver does not accept, or that the study or
+another study is in the way of, 409. Each of these is a JSON message in place of
+the Store Instances Response Module, and no instance of the request is stored.
+An answer to a request whose labels were taken has the header `Nopacs-Labels`
+with the value `accepted`. The labels are kept as a prepared study
+([Storage](#studies-prepared-before-their-files)), which no search or
+retrieve answers until a file of it is archived.
 
 A key that holds the uploader role (a key that can only upload) is answered
 without Retrieve URL (0008,1190), in the answer and in each Referenced SOP

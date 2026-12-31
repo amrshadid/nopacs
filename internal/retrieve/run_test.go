@@ -38,6 +38,16 @@ type fakeStore struct {
 	finished   []tenant.RetrieveArrival
 	ended      tenant.JobState
 	reason     string
+	// begun are the times studies were begun, for the node's rate; held
+	// counts the starts refused as held.
+	begun []time.Time
+	held  int
+	// dropped is what StudyDiscards answers.
+	dropped []tenant.RouteHit
+}
+
+func (f *fakeStore) StudyDiscards(context.Context, string, string) ([]tenant.RouteHit, error) {
+	return f.dropped, nil
 }
 
 func (f *fakeStore) RetrieveJob(context.Context, string) (tenant.RetrieveJob, error) {
@@ -47,7 +57,35 @@ func (f *fakeStore) RetrieveJob(context.Context, string) (tenant.RetrieveJob, er
 	if f.ended != "" {
 		j.Job.State = f.ended
 	}
+	j.Studies = map[tenant.RetrieveStudyState]int64{}
+	for _, s := range f.studyUIDs {
+		j.Studies[s.State]++
+	}
 	return j, nil
+}
+
+// RetrieveHold answers by the domain's rule, as a store does.
+func (f *fakeStore) RetrieveHold(_ context.Context, _ string, now time.Time) (tenant.RetrieveHold, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.hold(now), nil
+}
+
+// hold is what holds a queued study at now; f.mu is held.
+func (f *fakeStore) hold(now time.Time) tenant.RetrieveHold {
+	after, before := tenant.PullsKept(now)
+	var begun []time.Time
+	for _, b := range f.begun {
+		if b.After(after) && b.Before(before) {
+			begun = append(begun, b)
+		}
+	}
+	for _, s := range f.studyUIDs {
+		if s.State == tenant.RetrieveQueued {
+			return f.node.PullHold(f.job.Method, begun, now)
+		}
+	}
+	return tenant.RetrieveHold{}
 }
 
 func (f *fakeStore) RetrieveStudies(_ context.Context, _ string, after, _ int) ([]tenant.RetrieveStudy, error) {
@@ -66,10 +104,21 @@ func (f *fakeStore) RetrieveSelection(context.Context, string) ([]byte, error) {
 	return []byte("sealed"), nil
 }
 
-func (f *fakeStore) StartRetrieveStudy(_ context.Context, _ string, unit int, now time.Time) error {
+func (f *fakeStore) StartRetrieveStudy(_ context.Context, _ string, unit int, _ string, now time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.studyUIDs[unit].State == tenant.RetrieveQueued {
+		if h := f.hold(now); h.Held() {
+			f.held++
+			return fault.Wrap(fault.Precondition, &tenant.RetrieveHeldError{Hold: h}, "the study is "+h.Reason)
+		}
+		f.begun = append(f.begun, now)
+	}
 	f.studyUIDs[unit].State = tenant.RetrieveRetrieving
+	f.studyUIDs[unit].DroppedBefore = 0
+	for _, h := range f.dropped {
+		f.studyUIDs[unit].DroppedBefore += h.Files
+	}
 	if f.studyUIDs[unit].Started.IsZero() {
 		f.studyUIDs[unit].Started = now
 	}
@@ -480,5 +529,85 @@ func TestForeignFilesOfARetryAreCountedOnce(t *testing.T) {
 	defer f.mu.Unlock()
 	if len(f.answers) != 1 || f.answers[0].Foreign != 2 {
 		t.Errorf("answers %+v, want one with 2 foreign files", f.answers)
+	}
+}
+
+// TestAStudyDroppedWholeEndsAtOnce guards the end of a study all of whose
+// files the receiver's discard rules dropped: no reception of it will ever
+// open, so it ends without the wait for one, does not differ, and reports
+// how many were dropped by this retrieve alone, not before it.
+func TestAStudyDroppedWholeEndsAtOnce(t *testing.T) {
+	now := t0
+	f := newFake(1, tenant.NodeMove)
+	s := &f.studyUIDs[0]
+	s.State, s.Started, s.Answered, s.Expected, s.NodeCompleted, s.DroppedBefore = tenant.RetrieveArriving, t0, t0, 3, 3, 5
+	f.dropped = []tenant.RouteHit{{Rule: "localizer", Files: 6}, {Rule: "dose", Files: 2}}
+	r := runner(t, f, func(context.Context, tenant.Node) (*remote.Client, error) {
+		return nil, fault.New(fault.Internal, "no client")
+	}, &now)
+	if _, err := r.Run(context.Background(), "j1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.finished) != 1 || f.finished[0].Dropped != 3 || f.finished[0].Differs || f.finished[0].Detail != "" {
+		t.Fatalf("the study ended %+v, want 3 dropped and nothing differing", f.finished)
+	}
+}
+
+// TestAFileDroppedInEachTryIsCountedOnce guards a study the node dropped the
+// connection of and was asked again for: the file a discard rule dropped in
+// each try is one file of the study. Counted twice, it would explain an
+// instance that is truly lost.
+func TestAFileDroppedInEachTryIsCountedOnce(t *testing.T) {
+	now := t0
+	f := newFake(1, tenant.NodeWADO)
+	var asked atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		f.mu.Lock()
+		f.dropped = []tenant.RouteHit{{Rule: "localizer", Files: asked.Add(1)}}
+		f.mu.Unlock()
+		const boundary = "b"
+		w.Header().Set("Content-Type", `multipart/related; type="application/dicom"; boundary=`+boundary)
+		_, _ = fmt.Fprintf(w, "--%s\r\nContent-Type: application/dicom\r\n\r\nx\r\n", boundary)
+		if asked.Load() == 1 {
+			w.(http.Flusher).Flush()
+			if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
+				_ = conn.Close()
+			}
+			return
+		}
+		_, _ = fmt.Fprintf(w, "--%s--\r\n", boundary)
+	}))
+	t.Cleanup(srv.Close)
+	f.node = tenant.Node{Name: "pacs", Type: tenant.NodeDICOMweb, Receiver: "scanner", Web: tenant.WebNode{URL: srv.URL}}.Normalize()
+	r := runner(t, f, func(_ context.Context, n tenant.Node) (*remote.Client, error) {
+		return remote.New(remote.Config{Node: n, HTTP: http.DefaultClient})
+	}, &now)
+	r.cfg.RetryWaits = []time.Duration{time.Millisecond}
+	if _, err := r.Run(context.Background(), "j1"); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if asked.Load() != 2 || f.studyUIDs[0].DroppedBefore != 1 {
+		t.Errorf("asked %d times, %d files counted as dropped before the last, want 2 and 1", asked.Load(), f.studyUIDs[0].DroppedBefore)
+	}
+}
+
+// TestADroppedFileIsTakenFromTheNode guards what a node is told of a file a
+// discard rule dropped, and that a pulled file says it is one: the rules
+// judge what is pulled, and not what a transfer copies through the same
+// kind of receiver. Answered a failure, the node would count a file it sent
+// well as failed, and the study would differ.
+func TestADroppedFileIsTakenFromTheNode(t *testing.T) {
+	f := testkit.SearchFiles(t, filepath.Join("..", "receive", "testdata"), 1)[0]
+	pulled := false
+	accept := func(_ context.Context, a receive.Arrival) receive.Outcome {
+		pulled = a.Pulled
+		_, _ = io.Copy(io.Discard, a.Body)
+		return receive.Outcome{Status: receive.Dropped, Rule: "localizer"}
+	}
+	var foreign atomic.Int64
+	if !landChecked(context.Background(), accept, "pulled", f.Study, 1<<30, remote.Arrival{Body: bytesReader(f.Bytes)}, &foreign) || !pulled {
+		t.Errorf("a file dropped: told failed, or not said pulled (%v)", pulled)
 	}
 }

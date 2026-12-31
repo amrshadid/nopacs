@@ -11,6 +11,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/clock"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/pace"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/receive"
 	"github.com/amrshadid/nopacs/internal/remote"
@@ -39,7 +40,14 @@ type nodeClients struct {
 
 // Client returns the client of the tenant's node n.
 func (c nodeClients) Client(ctx context.Context, tenantName, tenantID string, n tenant.Node, sealed func(context.Context) ([]byte, error)) (*remote.Client, error) {
-	cfg := remote.Config{Node: n, Phrase: send.ConnectPhrase, Log: c.log}
+	return c.pacedClient(ctx, tenantName, tenantID, n, sealed, nil)
+}
+
+// pacedClient is Client with what its WADO-RS retrieves read paced
+// (remote.Config.Pace); a nil paced paces nothing.
+func (c nodeClients) pacedClient(ctx context.Context, tenantName, tenantID string, n tenant.Node, sealed func(context.Context) ([]byte, error),
+	paced func(context.Context) (*pace.Pacer, int64)) (*remote.Client, error) {
+	cfg := remote.Config{Node: n, Pace: paced, Phrase: send.ConnectPhrase, Log: c.log}
 	switch n.Type {
 	case tenant.NodeDIMSE:
 		dial, err := c.s.NodeDial(tenantName, n)
@@ -104,7 +112,30 @@ type tenantRetrieves struct {
 
 	mu      sync.Mutex
 	running map[string]bool
-	wg      sync.WaitGroup
+	// pacers holds one pacer per node, shared by every job that pulls from
+	// it, so a node's byte rate is over all of them.
+	pacers map[string]*pace.Pacer
+	wg     sync.WaitGroup
+}
+
+// paceOf returns what paces the bytes read from the node n and its rate as
+// the node is set now: a rate changed while a job runs holds from its next
+// study. A node that cannot be read keeps the rate n has.
+func (t *tenantRetrieves) paceOf(ctx context.Context, n tenant.Node) (*pace.Pacer, int64) {
+	if now, err := t.st.Node(ctx, n.Name); err == nil {
+		n = now
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	p := t.pacers[n.Name]
+	if p == nil {
+		if t.pacers == nil {
+			t.pacers = map[string]*pace.Pacer{}
+		}
+		p = pace.New(nil, nil)
+		t.pacers[n.Name] = p
+	}
+	return p, n.MaxBytesPerSecond
 }
 
 // run works the retrieves every retrieveInterval while a job is not ended,
@@ -159,11 +190,11 @@ func (t *tenantRetrieves) once(ctx context.Context) (bool, error) {
 
 // StartRetrieveStudy asks the fence, then starts the study: a tenant
 // fenced or moved records no more of a retrieve here.
-func (d fencedDB) StartRetrieveStudy(ctx context.Context, id string, unit int, now time.Time) error {
+func (d fencedDB) StartRetrieveStudy(ctx context.Context, id string, unit int, archivedUID string, now time.Time) error {
 	if err := d.fence(); err != nil {
 		return err
 	}
-	return d.tenantDB.StartRetrieveStudy(ctx, id, unit, now)
+	return d.tenantDB.StartRetrieveStudy(ctx, id, unit, archivedUID, now)
 }
 
 // RecordRetrieveAnswer asks the fence, then records.
@@ -190,6 +221,16 @@ func (d fencedDB) EndRetrieve(ctx context.Context, id string, state tenant.JobSt
 	return d.tenantDB.EndRetrieve(ctx, id, state, reason, now)
 }
 
+// client returns what makes the client a retrieve pulls through from a node:
+// it opens the node's credential when needed and reads at the node's rate.
+func (t *tenantRetrieves) client(nodes nodeClients, tenantID string) func(context.Context, tenant.Node) (*remote.Client, error) {
+	return func(ctx context.Context, n tenant.Node) (*remote.Client, error) {
+		return nodes.pacedClient(ctx, t.name, tenantID, n,
+			func(ctx context.Context) ([]byte, error) { return t.st.NodeCredential(ctx, n.Name) },
+			func(ctx context.Context) (*pace.Pacer, int64) { return t.paceOf(ctx, n) })
+	}
+}
+
 // work runs one pass of a retrieve job.
 func (t *tenantRetrieves) work(ctx context.Context, deps *retrieveDeps, jobID string) error {
 	w := t.w
@@ -206,9 +247,7 @@ func (t *tenantRetrieves) work(ctx context.Context, deps *retrieveDeps, jobID st
 		Selection: func(job string, sealed []byte) ([]string, error) {
 			return place.OpenRetrieveSelection(w.d.Keys, id, job, sealed)
 		},
-		Client: func(ctx context.Context, n tenant.Node) (*remote.Client, error) {
-			return deps.nodes.Client(ctx, t.name, id, n, func(ctx context.Context) ([]byte, error) { return t.st.NodeCredential(ctx, n.Name) })
-		},
+		Client: t.client(deps.nodes, id),
 		ArchivedUID: func(ctx context.Context, receiver, uid string) (string, error) {
 			row, err := p.TransferRow(ctx, receiver, uid, tenant.SHA256{})
 			return row.SOPInstanceUID, err

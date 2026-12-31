@@ -117,6 +117,11 @@ func (u PreparedUID) LogValue() slog.Value { return slog.StringValue(uidWithheld
 // MarshalJSON implements json.Marshaler: the placeholder.
 func (u PreparedUID) MarshalJSON() ([]byte, error) { return json.Marshal(uidWithheld) }
 
+// MintedUID returns the UID the server made for the prepared study of the id.
+// It is made from the id with the tenant's key and kept nowhere, so the caller
+// that has the key supplies it (prepared.Mint).
+type MintedUID func(id string) (PreparedUID, error)
+
 // NewPreparedPatient is a prepared patient as its maker gives it.
 type NewPreparedPatient struct {
 	// ID is the patient's stable id (NewPatientID), which the catalog's row
@@ -167,6 +172,10 @@ type NewPreparedStudy struct {
 	// MaxUnderPatient, when positive, is the most studies that may wait under
 	// one patient once this one is made (MaxStudiesUnderPatient).
 	MaxUnderPatient int64
+	// MakerKeys and MaxOfMaker bound what one maker prepares: with keys, the
+	// studies waiting that any of them made (MaxStudiesOfUploader).
+	MakerKeys  []string
+	MaxOfMaker int64
 	// OwnKey is as PreparedChange's: with it, a study that would move the
 	// expiry of a patient another prepared is refused.
 	OwnKey string
@@ -177,6 +186,11 @@ type NewPreparedStudy struct {
 // patient. A new label or a merge of the patient changes each of them in one
 // transaction, which other changes of the tenant wait for.
 const MaxStudiesUnderPatient = 1000
+
+// MaxStudiesOfUploader is the most prepared studies waiting that a key which
+// can only upload has made, with the keys it was rotated from: such a key makes
+// them with its files, and must not use up the tenant's bound for everybody.
+const MaxStudiesOfUploader = 1000
 
 // PreparedPatient is a prepared patient as the tenant keeps it.
 type PreparedPatient struct {
@@ -279,7 +293,9 @@ type Prepared interface {
 	// (master.DetailClientRequestID) is a Conflict as every other change's is.
 	CreatePreparedPatient(ctx context.Context, p NewPreparedPatient, audit master.AuditEntry, guard Guard) (PreparedPatient, error)
 	// CreatePreparedStudy stores s, and its prepared patient when the tenant
-	// has none of the label, as CreatePreparedPatient does. A UID the catalog
+	// has none of the label, as CreatePreparedPatient does. A label held by a
+	// study that waits under the patient, by the patient's label or by one the
+	// patient had before a relabel or a merge, is a Conflict. A UID the catalog
 	// holds, or a waiting record does, is a Conflict; one a reception not
 	// ended brings, or a delete still names, is a precondition failure. JudgePreparedStudy says what is
 	// refused, in which order.
@@ -323,8 +339,31 @@ type Prepared interface {
 	// UID again is answered as it stands with no entry; another UID than the
 	// one given is a Conflict; a record not waiting, or past its expiry, is a
 	// precondition failure; a UID archived, arriving or prepared elsewhere is
-	// refused as CreatePreparedStudy refuses it.
-	BindPreparedStudy(ctx context.Context, id string, uid PreparedUID, now time.Time, audit master.AuditEntry, guard Guard) (PreparedStudy, error)
+	// refused as CreatePreparedStudy refuses it. While files sent with the UID
+	// made for it (minted), in either form they could be archived under, can
+	// still be archived, the bind is a precondition failure that says what to
+	// do about them (MintedFiles): they would lose the labels they were sent
+	// for, and be archived under the naming rule's. Such files are in a
+	// reception not ended (or one given the study's id), in one that failed and
+	// was neither retried nor discarded, or held in quarantine with their
+	// bytes.
+	BindPreparedStudy(ctx context.Context, id string, uid PreparedUID, minted MintedUID, now time.Time, audit master.AuditEntry, guard Guard) (PreparedStudy, error)
+	// GiveStudyLabels takes the labels an upload gives the study of the UID of
+	// s, before its first file is kept, in one transaction: two uploads of one
+	// study cannot both name it. remapped says the receiver of the files
+	// archives them under UIDs of its own. A study waiting for the UID, or
+	// archived under it as this receiver archives, is answered as it stands
+	// when its labels are those given (JudgeGivenLabels), so an upload sent
+	// again is accepted, and with a Conflict when they are not: an upload
+	// relabels nothing. A waiting study near its expiry is kept for the time of
+	// a new one, so that it does not end between the answer and the archiving;
+	// for a retrieve it is, whenever that time is the later.
+	// A study waiting under these labels for a minted UID is given this one, as
+	// BindPreparedStudy does, and refused as it refuses it while files of the
+	// minted UID can still be archived. Otherwise s is stored as CreatePreparedStudy
+	// stores it, and refused as it refuses it. What changes a record writes the
+	// audit entry with the record's id as its object, and runs guard.
+	GiveStudyLabels(ctx context.Context, s NewPreparedStudy, remapped bool, minted MintedUID, audit master.AuditEntry, guard Guard) error
 	// UpdatePreparedPatient and UpdatePreparedStudy change the label and the
 	// expiry of a waiting record with the audit entry and guard, and return it
 	// as it is then. JudgePreparedChange says which record takes no change: one
@@ -364,7 +403,9 @@ type Prepared interface {
 	// MaxPreparedSweep) not filled whose expiry is at or before now, and
 	// returns how many: one that waited with its audit entry, one ended before
 	// without a second. A patient stays while a study of it waits, and either
-	// stays while a reception not ended has its id. None is removed while the
+	// stays while a reception not ended has its id. A study given its UID stays
+	// too while a retrieve job made at or before its expiry has not ended,
+	// however long that waits, and is found as one not past its expiry. None is removed while the
 	// clock is not trusted (RetentionClock.PreparedNow).
 	RemoveExpiredPrepared(ctx context.Context, now time.Time, limit int, audit PreparedAudit) (int, error)
 }

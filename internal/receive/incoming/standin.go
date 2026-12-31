@@ -14,7 +14,7 @@ import (
 // that names to is kept by a second copy of the same bytes. It replaces
 // whatever is at to, so the caller has asked that nothing is. The rename is
 // one step, so a crash leaves the file at one of the two, and it is durable
-// when StandIn returns. The mark beside from (MarkAsReceived) is let go:
+// when StandIn returns. A mark beside from (MarkAsReceived) is let go:
 // the row kept is to's, and the mark beside to, if any, is what was said of
 // it.
 func (a *Area) StandIn(from, to string) error {
@@ -38,6 +38,7 @@ func (a *Area) StandIn(from, to string) error {
 			// The file has moved whatever becomes of its mark: one left
 			// behind has no file, and the next start removes it.
 			_ = a.root.Remove(from + asReceivedSuffix)
+			_ = a.root.Remove(from + droppedSuffix)
 			return a.steps.syncDir(a.root, dir)
 		}
 		if !errors.Is(err, fs.ErrNotExist) {

@@ -95,3 +95,42 @@ func TestAMarkSaysOnlyWhatItWasWritten(t *testing.T) {
 		t.Errorf("the mark stays after its file was removed: %v", err)
 	}
 }
+
+// TestTheMarkOfADroppedFile guards the mark that a file's sender was told it
+// is dropped: it is read back whole and is not the other mark, cut short it
+// is none, and it goes with its file, or alone once its file is gone.
+func TestTheMarkOfADroppedFile(t *testing.T) {
+	a, dir := openArea(t)
+	f, err := a.Land(context.Background(), "stow", strings.NewReader("bytes"), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.MarkDropped(f.Path); err != nil || !a.MarkedDropped(f.Path) || a.MarkedAsReceived(f.Path) {
+		t.Fatalf("marked (%v): read dropped %v, as received %v", err, a.MarkedDropped(f.Path), a.MarkedAsReceived(f.Path))
+	}
+	mark := filepath.Join(dir, filepath.FromSlash(f.Path)) + droppedSuffix
+	if err := os.WriteFile(mark, droppedMark[1:], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if a.MarkedDropped(f.Path) {
+		t.Error("a mark cut short reads as marked")
+	}
+	if err := a.Remove(f.Path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(mark); !os.IsNotExist(err) {
+		t.Errorf("the mark stays after its file was removed: %v", err)
+	}
+	if err := a.MarkDropped(f.Path); err != nil {
+		t.Fatal(err)
+	}
+	strangers, err := a.Scan(func(e Entry) error {
+		if e.State != Mark || e.Path != f.Path {
+			t.Errorf("found %+v, want the mark", e)
+		}
+		return a.RemoveMark(e)
+	})
+	if _, serr := os.Stat(mark); err != nil || strangers != 0 || !os.IsNotExist(serr) {
+		t.Errorf("a mark with no file is still there: %v (%v), %d strangers", serr, err, strangers)
+	}
+}

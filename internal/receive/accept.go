@@ -145,7 +145,7 @@ func (p *Pipeline) Accept(ctx context.Context, a Arrival) Outcome {
 		}
 		return out
 	}
-	l.quota, batched = ticket, true
+	l.quota, batched, l.ruled = ticket, true, len(rcv.Routing.Discard) > 0
 	return p.intake(ctx, l)
 }
 
@@ -158,22 +158,35 @@ func (p *Pipeline) Accept(ctx context.Context, a Arrival) Outcome {
 // (ReasonJoinRefused), which is held with its bytes all the same, so the
 // sender learns now that the result is not in the study it names; or
 // Refused, the file let go, when the study it names could not be looked up
-// (joinUnavailable).
+// (joinUnavailable), or the file could not be judged by the receiver's discard
+// rules for a source told of each file; or Dropped, naming the rule, for one a discard rule
+// holds for, whose record and removal the batcher makes (writeDrops).
 func (p *Pipeline) intake(ctx context.Context, l landed) Outcome {
-	d, err := p.check(ctx, l)
+	d, err := p.decide(ctx, &l)
 	var unavailable *joinUnavailable
-	if errors.As(err, &unavailable) {
-		// The study a result names could not be looked up: the sender is
-		// answered a temporary failure and sends the file again, rather
-		// than told Received of a file whose join was never judged and that
-		// a later check might hold. Nothing of it is kept.
-		p.log.Warn("a result's archived study could not be looked up; the file is refused for now", "reason", safe(err))
+	unjudged := err != nil && l.ruled && l.told.ReportConflict
+	if errors.As(err, &unavailable) || unjudged {
+		// The study a result names could not be looked up, or the discard
+		// rules could not judge a file whose source is told what became of
+		// it: the sender is answered a temporary failure and sends the file
+		// again, rather than told Received of a file whose join was never
+		// judged and that a later check might hold, or one a rule drops.
+		// Nothing of it is kept.
+		if unavailable != nil {
+			p.log.Warn("a result's archived study could not be looked up; the file is refused for now", "reason", safe(err))
+		} else {
+			p.log.Warn("a received file could not be judged by the receiver's discard rules; it is refused for now", "reason", safe(err))
+		}
 		p.stats.Refused.Add(1)
 		l.quota.release()
 		return p.letGo(l, Outcome{Status: Refused, Reason: reasonUnavailable})
 	}
 	if err != nil {
 		p.log.Warn("a received file could not be checked yet; it is kept and checked again", "reason", safe(err))
+		// A source told of each file by itself says now that this one is
+		// kept, so no discard rule drops it later; nor does a start that
+		// finds it (Pipeline.toldKept).
+		l.kept = l.told.ReportConflict
 		p.batch.later(l)
 		return Outcome{Status: Received}
 	}
@@ -183,6 +196,14 @@ func (p *Pipeline) intake(ctx context.Context, l landed) Outcome {
 	}
 	if d.hold != nil && d.hold.Reason == tenant.QuarantineJoinRefused {
 		out = Outcome{Status: Failed, Reason: ReasonJoinRefused}
+	}
+	if d.drop != nil {
+		out = Outcome{Status: Dropped, Rule: d.drop.Rule}
+		if l.told.ReportConflict {
+			if err := p.area.MarkDropped(l.file.Path); err != nil {
+				p.log.Warn("a dropped file could not be marked as one; a restart before its record is written keeps it", "reason", safe(err))
+			}
+		}
 	}
 	p.batch.submit(ctx, batchItem{l: l, d: d})
 	return out

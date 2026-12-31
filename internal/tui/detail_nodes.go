@@ -19,8 +19,9 @@ const serverDefault = "the server's default"
 
 // receiverPanels are the panels of a receiver; a DICOM receiver's end with
 // its Query/Retrieve, worklist and storage commitment blocks, the refusals
-// and the commitment events seen of it (seen and recent may be nil).
-func receiverPanels(c *ctx, tenant string, rc *v1.Receiver, seen *qrRefusals, recent *recentEvents) []panelSpec {
+// and the commitment events seen of it (seen and recent may be nil). beside
+// names the receivers that share its port, "" for none.
+func receiverPanels(c *ctx, tenant string, rc *v1.Receiver, seen *qrRefusals, recent *recentEvents, beside string) []panelSpec {
 	// A block's key is named in its panel only to who may press it: an
 	// admin on the tenant whose key is not masked.
 	adds := func(words string) string {
@@ -32,7 +33,7 @@ func receiverPanels(c *ctx, tenant string, rc *v1.Receiver, seen *qrRefusals, re
 		return ""
 	}
 	ps := []panelSpec{
-		rowsPanel(c, "Listening", listeningPairs(rc)),
+		rowsPanel(c, "Listening", append(listeningPairs(rc), pair{"Shares its port with", beside})),
 		rowsPanel(c, "Health", append([]pair{
 			{"Health", output.ReceiverHealth(rc.GetHealth())},
 			{"Since", whenText(c, rc.GetHealth().GetSince())},
@@ -149,7 +150,7 @@ func intoPairs(rc *v1.Receiver) []pair {
 		rules = "version " + itoa(int64(v)) + " (choose versions to list them)"
 	}
 	return []pair{{"Storage", rc.GetStorage()}, {"Naming", naming}, {"Naming warning", output.IdentifyingWords(rc)}, {"Namespace", rc.GetNamespace()},
-		{"De-identify", deid}, {"Deface", defaceWords(rc.GetDeface())}, {"Rule set", rules}}
+		{"De-identify", deid}, {"Given labels", output.GivenLabels(rc.GetAcceptGivenLabels())}, {"Deface", defaceWords(rc.GetDeface())}, {"Rule set", rules}}
 }
 
 // receiverLimits are a receiver's bounds: how long a study stays open, the

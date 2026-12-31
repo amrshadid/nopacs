@@ -32,6 +32,15 @@ const DATE_PRECISION_MS = 2_000;
 // Taken off this machine's clock when no answer said the server's, for a clock that runs fast.
 const CLOCK_MARGIN_MS = 60_000;
 
+// The request headers that give the labels the files of one study are archived under, each percent-encoded UTF-8.
+const PATIENT_LABEL_HEADER = "nopacs-patient-label";
+const STUDY_LABEL_HEADER = "nopacs-study-label";
+// The response header of a server that took the labels, always "accepted". One that does not know them, or a proxy that drops them, leaves it out.
+const LABELS_HEADER = "nopacs-labels";
+const LABELS_IGNORED =
+  "the server did not say that it took the labels (its answer has no Nopacs-Labels header): it is older than given labels, " +
+  "or a proxy dropped the headers. The files of this request may be archived under the naming rule's labels; no further request was sent";
+
 /** A file to store: the path of a Part 10 file, or its bytes held in memory. */
 export type StoreFile = string | Uint8Array;
 
@@ -55,6 +64,16 @@ export interface RefusedInstance {
   reasonText: string;
 }
 
+/** An instance a rule of the receiver drops: not stored, by the choice of the receiver's admin, so it is not a failure to send again. */
+export interface DroppedInstance {
+  sopClassUid: string;
+  sopInstanceUid: string;
+  /** The Failure Reason the server gave, 0xD001 ({@link DROPPED_REASON}). */
+  reason: number;
+  /** The reason in words, with its number. */
+  reasonText: string;
+}
+
 /** What the server said became of each file, from every request a call made. */
 export interface StoreResult {
   stored: StoredInstance[];
@@ -62,8 +81,8 @@ export interface StoreResult {
   /** How many requests the files went in. */
   requests: number;
   /**
-   * Files sent that the server's account does not list, neither stored nor
-   * refused (an answer with no account lists none); check them before sending
+   * Files sent that the server's account does not list, neither stored,
+   * refused nor dropped (an answer with no account lists none); check them before sending
    * them again.
    */
   unlisted: number;
@@ -78,6 +97,8 @@ export interface StoreResult {
    * URLs name them; none from a receiver that de-identifies, which gives no URL.
    */
   studyInstanceUids?: string[];
+  /** The instances a rule of the receiver drops: not stored, and not among `refused`; always set by {@link store}. */
+  dropped?: DroppedInstance[];
 }
 
 /**
@@ -116,6 +137,16 @@ export interface StoreOptions {
    * the one waited for is not sent again.
    */
   onWait?: (reason: string, seconds: number) => void;
+  /** The Study Instance UID every file has, to store into that one study; the server refuses a file of another. */
+  studyInstanceUid?: string;
+  /**
+   * The patient label the study is archived under, instead of the one the
+   * receiver's naming rule makes. It needs `studyInstanceUid` and a receiver
+   * that accepts given labels. Never a name, an id or a date of the patient.
+   */
+  patientLabel?: string;
+  /** The study's label, with `patientLabel`; when absent the naming rule makes it. */
+  studyLabel?: string;
   /** Node's own options for the connection, such as `{ ca }` for a private certificate authority, and `{ cert, key }` to present a TLS client certificate to a key bound to one. */
   nodeOptions?: RequestOptions;
   /** Send the key over plain `http:` to a host that is not this machine; off by default. */
@@ -125,6 +156,9 @@ export interface StoreOptions {
   /** Cancels the call. */
   signal?: AbortSignal;
 }
+
+/** The Failure Reason of an instance a rule of the receiver drops, which the server's Conformance Statement defines (PS3.18 I.2.2). */
+export const DROPPED_REASON = 0xd001;
 
 /** Says a Failure Reason of a refused instance (PS3.18 Table I.2-2, PS3.4 Annex B) in words, with its number. */
 export function failureWords(code: number): string {
@@ -136,6 +170,7 @@ export function failureWords(code: number): string {
   else if (code === 0x0122) words = "SOP class not supported";
   else if (code === 0x0124) words = "not authorized";
   else if (code === 0xc122) words = "transfer syntax not supported";
+  else if (code === DROPPED_REASON) words = "dropped by a rule of the receiver: not stored, and sending it again changes nothing";
   else if ((code & 0xff00) === 0xa700) words = "refused, out of resources: the archive cannot take it now, or it is larger than the receiver takes; send it again later";
   else if ((code & 0xff00) === 0xa900) words = "the file is not of the study the request named";
   else if ((code & 0xf000) === 0xc000) words = "the server cannot understand it as a DICOM file";
@@ -278,6 +313,24 @@ interface Sending {
   nodeOptions: RequestOptions | undefined;
   timeoutMs: number | undefined;
   signal: AbortSignal | undefined;
+  /** The headers that give the labels of the study stored into; none without labels. */
+  given: Record<string, string>;
+}
+
+/** The path after `/studies` and the headers of a store into one study under given labels. */
+function into(options: StoreOptions): { path: string; given: Record<string, string> } {
+  const { studyInstanceUid, patientLabel, studyLabel } = options;
+  if (studyInstanceUid !== undefined && !/^[0-9.]{1,64}$/.test(studyInstanceUid)) {
+    throw new TypeError("studyInstanceUid is a UID: 1 to 64 of digits and dots");
+  }
+  const path = studyInstanceUid === undefined ? "" : `/${studyInstanceUid}`;
+  if (patientLabel === undefined && studyLabel === undefined) return { path, given: {} };
+  if (patientLabel === undefined) throw new TypeError("studyLabel is given with patientLabel: a study's label is one of its patient's");
+  if (studyInstanceUid === undefined) throw new TypeError("labels are given to the files of one study: name it with studyInstanceUid");
+  if (patientLabel === "" || studyLabel === "") throw new TypeError("a label is not empty; leave it out for the receiver's naming rule to make it");
+  const given: Record<string, string> = { [PATIENT_LABEL_HEADER]: encodeURIComponent(patientLabel) };
+  if (studyLabel !== undefined) given[STUDY_LABEL_HEADER] = encodeURIComponent(studyLabel);
+  return { path, given };
 }
 
 /** Sends one request and answers its status, headers and body (at most 4 MiB). */
@@ -303,6 +356,7 @@ function post(url: URL, options: Sending, boundary: string, batch: Sized[]): Pro
           // reading it, and a body written to a connection it has closed would reset the
           // connection and lose that answer.
           expect: "100-continue",
+          ...options.given,
         },
         signal: options.signal,
       },
@@ -380,7 +434,7 @@ const number = (item: Item, tag: string): number => {
 };
 
 /** Reads the server's application/dicom+json account; undefined when the body is not one. */
-function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInstance[]; studies: string[] } | undefined {
+function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInstance[]; dropped: DroppedInstance[]; studies: string[] } | undefined {
   let answer: Record<string, { Value?: Item[] } | undefined>;
   try {
     answer = JSON.parse(body.toString("utf8")) as typeof answer;
@@ -401,11 +455,11 @@ function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInst
       warning: warningReason ? warningWords(warningReason) : "",
     };
   });
-  const refused = (answer["00081198"]?.Value ?? []).map((item): RefusedInstance => {
+  const failed = (answer["00081198"]?.Value ?? []).map((item): RefusedInstance => {
     const reason = number(item, "00081197");
     return { sopClassUid: text(item, "00081150"), sopInstanceUid: text(item, "00081155"), reason, reasonText: failureWords(reason) };
   });
-  return { stored, refused, studies };
+  return { stored, refused: failed.filter((f) => f.reason !== DROPPED_REASON), dropped: failed.filter((f) => f.reason === DROPPED_REASON), studies };
 }
 
 /**
@@ -424,12 +478,16 @@ function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInst
  * clear by itself): that throws a {@link StorageFullError} at once.
  *
  * The result lists, for each instance the server answered, its SOP Instance
- * UID and whether it was kept (`stored`) or refused (`refused`, with the
- * Failure Reason and its words). A refused instance is an answer, not an
+ * UID and whether it was kept (`stored`), refused (`refused`, with the
+ * Failure Reason and its words) or dropped by a rule of the receiver
+ * (`dropped`: not stored, and not to be sent again). A refused instance is an answer, not an
  * exception. A request that failed whole throws a {@link NopacsError} with the
  * server's code (`Code.PermissionDenied` for a key the receiver does not list
  * or a tenant with no STOW-RS service, `Code.Unauthenticated` for a key the
- * server does not know) and its words, or `Code.Unavailable` when the
+ * server does not know, `Code.Aborted` or `Code.AlreadyExists` for labels the
+ * receiver does not take or that the study does not have, with no file of the
+ * request kept, `Code.FailedPrecondition` when the server did not say it took
+ * the labels, whose files may then be under the naming rule's) and its words, or `Code.Unavailable` when the
  * connection broke or the server stayed busy past `maxWaits`. A request that
  * was answered is not sent again, so a call that throws may have stored the
  * files of its earlier requests; calling again with the same files is safe, and
@@ -450,6 +508,7 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
   if (!Number.isSafeInteger(maxParts) || maxParts < 1 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || !Number.isSafeInteger(maxWaits) || maxWaits < 0) {
     throw new TypeError("maxParts and maxBytes are at least 1, maxWaits at least 0");
   }
+  const { path, given } = into(options);
   const conn = resolveConnection<RequestOptions>(options);
   assertSecure(conn.baseUrl, conn.allowInsecure);
   const sending: Sending = {
@@ -457,8 +516,9 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
     nodeOptions: conn.nodeOptions,
     timeoutMs: options.timeoutMs ?? conn.timeoutMs,
     signal: options.signal,
+    given,
   };
-  const url = new URL(`/tenants/${encodeURIComponent(options.tenant)}/dicom-web/studies`, conn.baseUrl);
+  const url = new URL(`/tenants/${encodeURIComponent(options.tenant)}/dicom-web/studies${path}`, conn.baseUrl);
   const result: StoreResult = {
     stored: [],
     refused: [],
@@ -467,6 +527,8 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
     tenant: options.tenant,
     keyId: /^nopacs_([^_]+)_/.exec(conn.key)?.[1],
   };
+  const dropped: DroppedInstance[] = [];
+  result.dropped = dropped;
   const studies = new Set<string>();
   const began = Date.now();
   // How far the server's clock is ahead of this one, from the first answer that carried a Date.
@@ -526,7 +588,10 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
     const requestId = String(answer.headers[REQUEST_ID_HEADER] ?? "");
     const read = account(answer.body);
     const ok = answer.status >= 200 && answer.status < 300;
-    if (read === undefined || (read.stored.length === 0 && read.refused.length === 0)) {
+    if (ok && options.patientLabel !== undefined && String(answer.headers[LABELS_HEADER] ?? "").trim().toLowerCase() !== "accepted") {
+      throw new NopacsError(Code.FailedPrecondition, LABELS_IGNORED, requestId);
+    }
+    if (read === undefined || read.stored.length + read.refused.length + read.dropped.length === 0) {
       if (ok) {
         // Stored, and the server said no more: there is no per-instance account to read.
         if (read === undefined && answer.body.toString("utf8").trim() !== "") {
@@ -541,7 +606,8 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
     for (const uid of read.studies) studies.add(uid);
     result.studyInstanceUids = [...studies];
     result.refused.push(...read.refused);
-    result.unlisted += Math.max(0, batch.length - read.stored.length - read.refused.length);
+    dropped.push(...read.dropped);
+    result.unlisted += Math.max(0, batch.length - read.stored.length - read.refused.length - read.dropped.length);
   }
   return result;
 }

@@ -142,8 +142,10 @@ func httpStatusOf(err error) int {
 		return http.StatusForbidden
 	case connect.CodeNotFound:
 		return http.StatusNotFound
-	case connect.CodeInvalidArgument:
+	case connect.CodeInvalidArgument, connect.CodeFailedPrecondition:
 		return http.StatusBadRequest
+	case connect.CodeAlreadyExists, connect.CodeAborted:
+		return http.StatusConflict
 	case connect.CodeResourceExhausted:
 		return http.StatusTooManyRequests
 	case connect.CodeUnavailable:

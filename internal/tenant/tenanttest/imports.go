@@ -43,6 +43,7 @@ func runImporting(t *testing.T, open OpenEvents) {
 		{"ImportUnitGivesUp", testImportUnitGivesUp},
 		{"ImportSettlingTimesOut", testImportSettlingTimesOut},
 		{"ImportFilesBounded", testImportFilesBounded},
+		{"DiscardedImport", testDiscardedImport},
 		{"ImportHeldAtArrival", testImportHeldAtArrival},
 		{"ImportReleaseKeepsOutcome", testImportReleaseKeepsOutcome},
 		{"ImportPathBound", testImportPathBound},

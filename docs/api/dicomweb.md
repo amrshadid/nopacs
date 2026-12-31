@@ -20,7 +20,7 @@ key must hold writer or more, or the uploader role, a key that can only upload:
 | Retrieve frames and bulk data | `.../frames/<list>`, bulk data URIs | WADO-RS |
 | Rendered pictures | `.../rendered` of a study, a series, an instance, and `.../frames/<list>/rendered` | WADO-RS, PS3.18 10.4.1.1.3 |
 | Thumbnails | `.../thumbnail` of a study, a series, an instance, and `.../frames/<n>/thumbnail` | WADO-RS, PS3.18 10.4.1.1.6 |
-| Store | `POST .../studies` into a STOW-RS receiver | STOW-RS, PS3.18 10.5 |
+| Store | `POST .../studies`, or `.../studies/<uid>` for the files of one study, into a STOW-RS receiver ([labels](#labels-given-with-the-files)) | STOW-RS, PS3.18 10.5 |
 | One instance, or a picture of it, named by query parameters | `GET /tenants/<tenant>/wado?requestType=WADO&...` ([below](#wado-uri)) | WADO-URI, PS3.18 9 |
 
 Search answers come from the catalog, and the metadata from files kept beside each
@@ -65,6 +65,55 @@ writer's or an uploader's key a STOW-RS receiver lists, for storing. An
 uploader's store answer has no Retrieve URL (0008,1190): it names each file
 stored by its SOP Instance UID, and still marks one already there. A search that matches nothing
 answers `200` with `[]`, never `204` (PS3.18, CP-2473).
+
+## Labels given with the files
+
+A store into one study can say the patient and study label its files are archived
+under, in two request headers of nopacs' own (STOW-RS has no place for a label,
+PS3.18 10.5.1):
+
+```sh
+curl -X POST "https://archive.example.org:8443/tenants/lab1/dicom-web/studies/$STUDY_UID" \
+    -H "Authorization: Bearer $NOPACS_KEY" \
+    -H 'Content-Type: multipart/related; type="application/dicom"; boundary=part' \
+    -H 'Nopacs-Patient-Label: S-001' \
+    -H 'Nopacs-Study-Label: S-001-MR1' \
+    --data-binary @request.bin
+```
+
+- Each value is the label's UTF-8, percent-encoded (RFC 3986 2.1). A label holds
+  only letters, digits, `.`, `_` and `-`, so a valid one can be sent as it is.
+- The patient's label may be alone; the receiver's naming rule then makes the
+  study's. A study's label needs the patient's.
+- The receiver's `accept_given_labels` must be on. The labels are kept as a
+  [prepared study](../use/prepared-studies.md) before the first file is, and are
+  used when the files are archived: a `200` says the files are kept, and a file
+  whose label repeats a value of the patient still goes to quarantine after it.
+- Send the same headers on every request of a study. The same request sent again
+  gives the same result.
+
+| Answer | Why; no file of the request is kept |
+|---|---|
+| `400` | a header is empty, given twice, badly encoded or not a valid label; a study's label is without the patient's; or the request does not name one study in its path. The message names the header and never repeats its value |
+| `403` | the key is masked: labels go with the original Study Instance UID, which such a key may not ask about |
+| `409` | the receiver does not accept given labels; the study is prepared or archived under other labels; the study label is another study's; files sent with the Study Instance UID the server made for the study prepared under these labels are arriving, held in quarantine or in a reception that failed; or the tenant, the patient or a key that can only upload (1000) has as many studies waiting as it may. A key that can only upload is told only that the labels cannot be used |
+| `413` | the request's `Content-Length` is larger than the receiver's largest request; nothing of it was read |
+
+**Check that the labels were taken.** An answer to a request whose labels were
+taken has the header `Nopacs-Labels: accepted`, and never a label. When files were
+stored (`200` or `202`) and the header is missing, the server is older than these
+headers or a proxy dropped them, and the files may be archived under the naming
+rule's labels: stop, and look at the study before sending more. `nopacs upload` and
+the clients do this themselves, and stop after the first such answer. To know before
+sending, read the receiver: `accept_given_labels` is in the answer of
+`ReceiverService.GetReceiver`, to a key that can only upload too.
+
+The labels are kept only for a request that brings a file of the study: one whose
+files are all of another study, or that holds none, prepares nothing. A file found
+too large only after its first 64 KiB is refused and leaves the study prepared under
+its labels, so the same request with a smaller file is accepted.
+
+A web page of an allowed origin may send both headers and read the answer's.
 
 ## When a store is turned away
 

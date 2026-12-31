@@ -26,7 +26,11 @@ import (
 func (a *app) newRoute() *cobra.Command {
 	return group("route", "Make, read and try a receiver's routing rule sets",
 		`A receiver's routing is a rule set: a numbered version, never changed once
-made, which the receiver runs once it is activated. Archive rules run in order
+made, which the receiver runs once it is activated. Discard rules come first and
+judge each file by itself as it arrives: the first whose condition holds drops
+it. A dropped file is not archived and not held, and cannot be had back; how
+many each rule dropped is counted (route hits). A file no rule can be judged
+over is kept. Archive rules run in order
 over the first file of a new study's first reception, as received: the first
 whose condition holds chooses the storage and, optionally, the profile version
 its files are de-identified with in place of the receiver's. Forward rules all
@@ -44,7 +48,7 @@ A rule set is written as a JSON file (the API's RuleSet): create reads one,
 export writes one to edit. explain shows, rule by rule, the comparison that
 decided it, its tag and VR, never the file's values unless --show-values;
 dry-run tries a version over the receiver's latest studies; hits counts what
-each rule routed. Creating and activating need admin on the tenant; explain and
+each rule routed and dropped. Creating and activating need admin on the tenant; explain and
 dry-run operator; the rest reader.`,
 		a.newRouteCreate(), a.newRouteGet(), a.newRouteList(), a.newRouteActivate(), a.newRouteExport(),
 		a.newRouteExplain(), a.newRouteDryRun(), a.newRouteHits())
@@ -73,14 +77,14 @@ func (a *app) readRuleSetFile(from string) (*v1.RuleSet, error) {
 // newRouteCreate builds "route create".
 func (a *app) newRouteCreate() *cobra.Command {
 	var idempotencyKey string
-	var activate, force, existsOk, allowIdentifying bool
+	var activate, force, existsOk, allowIdentifying, yes bool
 	var comment, forceReason string
 	cmd := &cobra.Command{
-		Use:   "create <tenant> <receiver> FILE|- [--activate] [--comment TEXT]",
+		Use:   "create <tenant> <receiver> FILE|- [--activate [--yes]] [--comment TEXT]",
 		Short: "Make a receiver's next rule set version from a file, and activate it",
 		Long: `Make a receiver's next rule set version from a JSON file (the API's RuleSet:
-archiveRules, quarantineUnmatched, forwardRules, comment), as "route export"
-writes one. With --activate the receiver runs it at once, in the same change;
+discardRules, archiveRules, quarantineUnmatched, forwardRules, comment), as
+"route export" writes one. With --activate the receiver runs it at once, in the same change;
 an activation is refused (exit 5, nothing stored) when a rule names a storage,
 sender or profile version the tenant does not have, or a destination profile
 would keep more of a file than the archive does. An archive rule's profile
@@ -92,6 +96,18 @@ into a label as received ({PatientID}, any attribute the DICOM Basic Profile
 removes) is refused unless --allow-identifying-labels says it is meant, since
 labels are never withheld; {#PatientID} hashes it.
 
+A discard rule has a name, a condition ("when") and a reason, all required:
+  {"name": "no-localizers", "when": "ImageType[2] == \"LOCALIZER\"",
+   "reason": "scout images are not read"}
+It drops every file its condition holds for, as it arrives and for good. Say
+what is to be dropped, never what is to be kept: a condition with "not" also
+holds for a file that lacks the attribute. The reason is repeated in the audit
+log and in events, so never put a value of a file in it. With --activate, a
+version with discard rules is made first and not running; what its rules would
+have dropped of the receiver's latest studies is shown, and it is activated
+once the receiver's name is typed. --yes activates it in one step and shows
+nothing; without a terminal --yes is required.
+
 An archive rule may choose defacing for the studies it chooses with "deface":
 DEFACE_MODE_OFF, DEFACE_MODE_ON or DEFACE_MODE_REQUIRED, which win over the
 receiver's and the tenant's (left out, the rule follows them): off archives
@@ -100,7 +116,8 @@ a series that cannot be defaced as it came with the reason; required holds such
 a series (deface_failed). Off or on where the tenant requires defacing is the
 installation's admin's to set.`,
 		Example: `  nopacs route create lab1 scanner1 rules.json --activate --comment "MR to the research storage"
-  nopacs route create lab1 scanner2 scanner1-rules.json`,
+  nopacs route create lab1 scanner2 scanner1-rules.json
+  nopacs route create lab1 scanner1 no-localizers.json --activate --yes`,
 		Args: exactArgs(3),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			rs, err := a.readRuleSetFile(args[2])
@@ -124,23 +141,49 @@ installation's admin's to set.`,
 					return a.ruleSetOut(same)
 				}
 			}
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateRuleSetResponse, error) {
-				return c.Routes.CreateRuleSet(ctx, &v1.CreateRuleSetRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Receiver: args[1], RuleSet: rs, Activate: activate,
-					Force: force, ForceReason: forceReason, AllowIdentifyingLabels: allowIdentifying})
-			})
+			req := &v1.CreateRuleSetRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Receiver: args[1], RuleSet: rs, Activate: activate,
+				Force: force, ForceReason: forceReason, AllowIdentifyingLabels: allowIdentifying}
+			// Only a version that is stored can be tried, so one whose discard
+			// rules are asked about is made first and activated after the
+			// answer.
+			ask := activate && !yes && len(rs.GetDiscardRules()) > 0
+			if ask {
+				if a.env.Stdin == nil || !a.terminal() {
+					// Refused before a version is made that nobody activates.
+					return a.confirmTypedNamed(false, "the name of receiver", args[1], "made", discardEffect(args[1], 0, rs))
+				}
+				req.Activate, req.Force, req.ForceReason = false, false, ""
+			}
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateRuleSetResponse, error) { return c.Routes.CreateRuleSet(ctx, req) })
 			if err != nil {
 				return err
 			}
-			if err := a.ruleSetOut(res.GetRuleSet()); err != nil {
+			made := res.GetRuleSet()
+			if ask {
+				_, _ = fmt.Fprintf(a.env.Stderr, "Version %d is made, not running.\n", made.GetVersion())
+				if err := a.confirmDiscards(ctx, c, cmd, args[0], made, false); err != nil {
+					return err
+				}
+				run, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ActivateRuleSetResponse, error) {
+					return c.Routes.ActivateRuleSet(ctx, &v1.ActivateRuleSetRequest{Tenant: args[0], Receiver: args[1], Version: made.GetVersion(),
+						Force: force, ForceReason: forceReason, AllowIdentifyingLabels: allowIdentifying})
+				})
+				if err != nil {
+					return err
+				}
+				made = run.GetRuleSet()
+			}
+			if err := a.ruleSetOut(made); err != nil {
 				return err
 			}
-			a.next(nextAfterRoute(args[0], args[1], res.GetRuleSet()))
+			a.next(nextAfterRoute(args[0], args[1], made))
 			return nil
 		}),
 	}
 	cmd.Flags().BoolVar(&force, "force", false, "with --activate, run a profile version that was not tried or whose trial held files; needs --force-reason")
 	cmd.Flags().StringVar(&forceReason, "force-reason", "", "why the activation is forced; audited")
 	cmd.Flags().BoolVar(&activate, "activate", false, "make the receiver run the new version at once")
+	cmd.Flags().BoolVar(&yes, "yes", false, "with --activate, "+discardUsage)
 	cmd.Flags().BoolVar(&allowIdentifying, "allow-identifying-labels", false, "keep an archive rule's naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them")
 	cmd.Flags().StringVar(&comment, "comment", "", "why the version is made, at most 1024 bytes on one line")
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
@@ -260,6 +303,9 @@ func (a *app) ruleSetTable(w io.Writer, rs *v1.RuleSet) error {
 			return err
 		}
 	}
+	if err := a.discardTable(w, rs); err != nil {
+		return err
+	}
 	rows := make([][]string, 0, len(rs.GetArchiveRules()))
 	for i, r := range rs.GetArchiveRules() {
 		rows = append(rows, []string{strconv.Itoa(i + 1), r.GetName(), whenText(r.GetWhen(), "every study"), r.GetStorage(),
@@ -324,10 +370,10 @@ receiver runs.`,
 							running = "yes"
 						}
 						rows = append(rows, []string{strconv.Itoa(int(rs.GetVersion())), running, a.when(rs.GetCreateTime()),
-							output.Dash(rs.GetCreatedByKey()), strconv.Itoa(len(rs.GetArchiveRules())), strconv.Itoa(len(rs.GetForwardRules())),
+							output.Dash(rs.GetCreatedByKey()), strconv.Itoa(len(rs.GetDiscardRules())), strconv.Itoa(len(rs.GetArchiveRules())), strconv.Itoa(len(rs.GetForwardRules())),
 							output.Clean(rs.GetComment())})
 					}
-					return output.Table(w, a.style(), []string{"VERSION", "RUNNING", "MADE", "BY", "ARCHIVE", "FORWARD", "COMMENT"}, rows)
+					return output.Table(w, a.style(), []string{"VERSION", "RUNNING", "MADE", "BY", "DISCARD", "ARCHIVE", "FORWARD", "COMMENT"}, rows)
 				})
 			})
 		}),
@@ -338,17 +384,23 @@ receiver runs.`,
 
 // newRouteActivate builds "route activate".
 func (a *app) newRouteActivate() *cobra.Command {
-	var force, allowIdentifying bool
+	var force, allowIdentifying, yes bool
 	var forceReason string
 	cmd := &cobra.Command{
-		Use:   "activate <tenant> <receiver> <version>",
+		Use:   "activate <tenant> <receiver> <version> [--yes]",
 		Short: "Make a receiver run one of its rule set versions, or none (0)",
 		Long: `Make a receiver run one of its rule set versions: an older one to go back to
 it, or 0 to run none, every study then going as the receiver says. It applies
 to receptions identified from then on; a study already made keeps where it
 went. The activation is checked as "route create --activate" checks one,
---force, --force-reason and --allow-identifying-labels included.`,
+--force, --force-reason and --allow-identifying-labels included.
+
+A version with discard rules drops files as they arrive, for good: what its
+rules would have dropped of the receiver's latest studies is shown first, and it
+runs once the receiver's name is typed. --yes skips both; without a terminal it
+is required (exit 2 without it, nothing changed).`,
 		Example: `  nopacs route activate lab1 scanner1 2
+  nopacs route activate lab1 scanner1 3 --yes
   nopacs route activate lab1 scanner1 0`,
 		Args: exactArgs(3),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -365,6 +417,17 @@ went. The activation is checked as "route create --activate" checks one,
 				return err
 			}
 			defer closeClient()
+			if v > 0 && !yes {
+				got, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetRuleSetResponse, error) {
+					return c.Routes.GetRuleSet(ctx, &v1.GetRuleSetRequest{Tenant: args[0], Receiver: args[1], Version: v})
+				})
+				if err != nil {
+					return err
+				}
+				if err := a.confirmDiscards(ctx, c, cmd, args[0], got.GetRuleSet(), false); err != nil {
+					return err
+				}
+			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ActivateRuleSetResponse, error) {
 				return c.Routes.ActivateRuleSet(ctx, &v1.ActivateRuleSetRequest{Tenant: args[0], Receiver: args[1], Version: v,
 					Force: force, ForceReason: forceReason, AllowIdentifyingLabels: allowIdentifying})
@@ -381,6 +444,7 @@ went. The activation is checked as "route create --activate" checks one,
 			return a.ruleSetOut(res.GetRuleSet())
 		}),
 	}
+	cmd.Flags().BoolVar(&yes, "yes", false, discardUsage)
 	cmd.Flags().BoolVar(&force, "force", false, "run a profile version that was not tried or whose trial held files; needs --force-reason")
 	cmd.Flags().BoolVar(&allowIdentifying, "allow-identifying-labels", false, "keep an archive rule's naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them")
 	cmd.Flags().StringVar(&forceReason, "force-reason", "", "why the activation is forced; audited")
@@ -416,7 +480,7 @@ the server answers (its version and times). To standard output, or --out.`,
 				return err
 			}
 			rs := res.GetRuleSet()
-			edit := &v1.RuleSet{ArchiveRules: rs.GetArchiveRules(), QuarantineUnmatched: rs.GetQuarantineUnmatched(),
+			edit := &v1.RuleSet{DiscardRules: rs.GetDiscardRules(), ArchiveRules: rs.GetArchiveRules(), QuarantineUnmatched: rs.GetQuarantineUnmatched(),
 				ForwardRules: rs.GetForwardRules(), Comment: rs.GetComment()}
 			// Only what is set, so the file holds what create reads and
 			// nothing the server answers.

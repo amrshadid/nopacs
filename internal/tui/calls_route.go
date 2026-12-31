@@ -67,7 +67,7 @@ func ruleSetRow(rs *v1.RuleSet, loc *time.Location) row {
 		running = "yes"
 	}
 	return row{cells: []string{strconv.Itoa(int(rs.GetVersion())), running, listTime(rs.GetCreateTime(), loc), output.Dash(rs.GetCreatedByKey()),
-		strconv.Itoa(len(rs.GetArchiveRules())), strconv.Itoa(len(rs.GetForwardRules())), rs.GetComment()}, ref: rs}
+		strconv.Itoa(len(rs.GetDiscardRules())), strconv.Itoa(len(rs.GetArchiveRules())), strconv.Itoa(len(rs.GetForwardRules())), rs.GetComment()}, ref: rs}
 }
 
 // ruleSetsPage asks for one page of a receiver's rule set versions, the newest
@@ -202,7 +202,8 @@ func dryRunRoutes(c *ctx, owner int, tenant, receiver string, version, studies i
 	})
 }
 
-// routeHitsPage asks for the receptions each rule routed, in one page.
+// routeHitsPage asks for the receptions each rule routed and the files each
+// dropped, in one page.
 func routeHitsPage(c *ctx, owner, gen int, tenant, receiver string, version int32) tea.Cmd {
 	cl, loc := c.client, c.loc
 	return c.call(owner, func(ctx context.Context) tea.Msg {
@@ -219,8 +220,8 @@ func routeHitsPage(c *ctx, owner, gen int, tenant, receiver string, version int3
 	})
 }
 
-// ruleSetLines are the labeled lines of one rule set version: its archive
-// rules in the order tried, what happens to a study none chooses, and its
+// ruleSetLines are the labeled lines of one rule set version: its discard
+// rules, its archive rules in the order tried, what happens to a study none chooses, and its
 // forward rules.
 func ruleSetLines(c *ctx, ref any) []pair {
 	rs, _ := ref.(*v1.RuleSet)
@@ -232,6 +233,9 @@ func ruleSetLines(c *ctx, ref any) []pair {
 		{"Made", output.Time(rs.GetCreateTime(), c.loc)}, {"Made by", output.Dash(rs.GetCreatedByKey())}}
 	if rs.GetComment() != "" {
 		ps = append(ps, pair{"Comment", rs.GetComment()})
+	}
+	for i, d := range rs.GetDiscardRules() {
+		ps = append(ps, pair{"Discard rule " + strconv.Itoa(i+1), d.GetName() + ": drops a file when " + d.GetWhen() + ", because " + d.GetReason()})
 	}
 	for i, r := range rs.GetArchiveRules() {
 		ps = append(ps, pair{"Archive rule " + strconv.Itoa(i+1), r.GetName() + ": when " + whenOr(r.GetWhen(), "every study") + ", to " + r.GetStorage() +
@@ -257,6 +261,8 @@ func explainLines(c *ctx, ref any) []pair {
 	d := m.res.GetDecision()
 	var verdict string
 	switch {
+	case d.GetDiscardRule() != "":
+		verdict = "dropped by discard rule " + d.GetDiscardRule() + ": never archived"
 	case d.GetUnrouted() != "":
 		verdict = "held as unrouted (" + d.GetUnrouted() + ")"
 		if d.GetArchiveRule() != "" {
@@ -273,7 +279,11 @@ func explainLines(c *ctx, ref any) []pair {
 	if len(d.GetForwardUnknown()) > 0 {
 		forward += " (unknown: " + strings.Join(d.GetForwardUnknown(), ", ") + ")"
 	}
-	ps := []pair{{"Version", strconv.Itoa(int(m.res.GetVersion()))}, {"Decision", verdict}, {"Forward rules", forward}}
+	ps := []pair{{"Version", strconv.Itoa(int(m.res.GetVersion()))}, {"Decision", verdict}}
+	if n := d.GetDiscardUnknown(); len(n) > 0 {
+		ps = append(ps, pair{"Kept by", "discard rules that cannot be judged over it: " + strings.Join(n, ", ")})
+	}
+	ps = append(ps, pair{"Forward rules", forward})
 	for _, r := range m.res.GetRules() {
 		dc := r.GetDecidedBy()
 		by := "no condition"
@@ -322,8 +332,11 @@ func ruleWords(rule string, version int32) string {
 func dryRunLines(c *ctx, ref any) []pair {
 	m, _ := ref.(dryRunMsg)
 	r := m.res
-	ps := []pair{{"Version", strconv.Itoa(int(r.GetVersion()))},
-		{"Result", itoa(int64(r.GetSame())) + " the same, " + itoa(int64(r.GetChanged())) + " changed, " + itoa(int64(r.GetUnknown())) + " unknown"}}
+	ps := []pair{{"Version", strconv.Itoa(int(r.GetVersion()))}}
+	for _, l := range triedDiscards(r) {
+		ps = append(ps, pair{"Dropped", l})
+	}
+	ps = append(ps, pair{"Result", itoa(int64(r.GetSame())) + " the same, " + itoa(int64(r.GetChanged())) + " changed, " + itoa(int64(r.GetUnknown())) + " unknown"})
 	for i, s := range r.GetStudies() {
 		if i == maxDryRunStudies {
 			ps = append(ps, pair{"More", itoa(int64(len(r.GetStudies())-i)) + " studies not drawn here"})
@@ -341,6 +354,9 @@ func dryRunLines(c *ctx, ref any) []pair {
 			fwd += " ?" + strings.Join(s.GetForwardUnknown(), ", ?")
 		}
 		outcome := strings.ToLower(strings.TrimPrefix(s.GetOutcome().String(), "DRY_RUN_OUTCOME_"))
+		if n := s.GetDroppedInstances(); n > 0 {
+			outcome += ", " + itoa(n) + " of " + itoa(s.GetInstances()) + " instances dropped"
+		}
 		if s.GetUnreadable() != "" {
 			outcome += ": " + s.GetUnreadable()
 		}
@@ -353,7 +369,12 @@ func dryRunLines(c *ctx, ref any) []pair {
 // routeHitRow is the row of h in the route hits list: counts the server
 // withheld (counts_withheld) read "withheld", never 0.
 func routeHitRow(h *v1.RouteHit, loc *time.Location) row {
-	rule := whenOr(h.GetRule(), "(default)")
-	return row{cells: []string{strconv.Itoa(int(h.GetVersion())), rulePhaseWord(h.GetPhase()), rule, output.Count(h.GetReceptions(), h.GetCountsWithheld()), output.Count(h.GetSeries(), h.GetCountsWithheld()),
-		listTime(h.GetLastTime(), loc)}, ref: h}
+	n := func(v int64) string { return output.Count(v, h.GetCountsWithheld()) }
+	cells := []string{strconv.Itoa(int(h.GetVersion())), rulePhaseWord(h.GetPhase()), whenOr(h.GetRule(), "(default)")}
+	if h.GetPhase() == v1.RulePhase_RULE_PHASE_DISCARD {
+		cells = append(cells, "-", "-", n(h.GetFiles()), n(h.GetStudies()), n(h.GetUnjudgedFiles()))
+	} else {
+		cells = append(cells, n(h.GetReceptions()), n(h.GetSeries()), "-", "-", "-")
+	}
+	return row{cells: append(cells, listTime(h.GetLastTime(), loc)), ref: h}
 }

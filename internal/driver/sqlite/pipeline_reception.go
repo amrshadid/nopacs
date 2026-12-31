@@ -306,7 +306,7 @@ func (t *Tenant) StepReception(ctx context.Context, step tenant.ReceptionStep, h
 				return err
 			}
 			patient, study, storage, prepared = step.PatientLabel, step.StudyLabel, step.Storage, step.Prepared
-			if err := (sqlkit.Sending{D: sendingDialect}).KeepPreparedLabels(ctx, sendingTx{tx: tx}, prepared, patient, study); err != nil {
+			if err := (sqlkit.Sending{D: sendingDialect}).KeepPreparedLabels(ctx, sendingTx{tx: tx}, step); err != nil {
 				return err
 			}
 			// The routing's choice is kept with the step; a storage a

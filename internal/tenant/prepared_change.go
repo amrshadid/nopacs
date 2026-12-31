@@ -148,7 +148,8 @@ func PreparedOthersPatient() error {
 
 // PreparedMoved is the refusal of an identify step whose labels were a
 // prepared record's until it was changed: the step runs again and takes the
-// labels the record has now.
+// labels the record has now. So is a step whose study was given another UID than
+// the one its files were matched by.
 func PreparedMoved() error {
 	return fault.New(fault.Precondition, "the prepared record was changed while its files were being named; they are named again")
 }

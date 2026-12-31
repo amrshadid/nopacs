@@ -212,8 +212,8 @@ backup is due and which files are its own to remove past `backup.keep`.
 
 ## A tenant database
 
-A tenant database has 165 tables across the two drivers (163 on SQLite, of which three are
-virtual full-text tables, and 161 on Postgres; see
+A tenant database has 168 tables across the two drivers (166 on SQLite, of which three are
+virtual full-text tables, and 164 on Postgres; see
 [the differences](#where-sqlite-and-postgres-differ)). **No tenant table refers to another
 by a foreign key**: a reception and a quarantine record keep the name of a receiver that
 was removed, a job keeps the name of a sender that was removed, and every other reference
@@ -226,7 +226,7 @@ The tenant's tables are drawn in twenty-two areas. Every table is in exactly one
 | Area | Tables |
 |---|---|
 | [Identity, settings and audit](#identity-settings-and-audit) | 9 |
-| [Storages, receivers, senders and routing](#storages-receivers-senders-and-routing) | 8 |
+| [Storages, receivers, senders and routing](#storages-receivers-senders-and-routing) | 11 |
 | [Receptions and the quarantine](#receptions-and-the-quarantine) | 7 |
 | [The catalog](#the-catalog) | 13 |
 | [Work and events](#work-and-events) | 5 |
@@ -235,7 +235,7 @@ The tenant's tables are drawn in twenty-two areas. Every table is in exactly one
 | [Storage commitment](#storage-commitment) | 2 |
 | [Worklist and MPPS](#worklist-and-mpps) | 5 |
 | [Webhooks](#webhooks) | 3 |
-| [Nodes and retrieves](#nodes-and-retrieves) | 5 |
+| [Nodes and retrieves](#nodes-and-retrieves) | 6 |
 | [Imports and transfers](#imports-and-transfers) | 8 |
 | [Scrub and rebuild](#scrub-and-rebuild) | 5 |
 | [Replicas and repair](#replicas-and-repair) | 10 |
@@ -369,6 +369,26 @@ erDiagram
         text receiver "with version, names route_rule_sets"
         int version
     }
+    discard_counts {
+        text receiver PK "with version, names route_rule_sets"
+        int version PK
+        text rule PK
+        text study_uid PK "as archived"
+        int files
+        int bytes
+        int unjudged "files kept, the rule not evaluated"
+        time first_at
+        time last_at
+    }
+    discard_places {
+        text incoming PK "the file's place"
+    }
+    discard_traces {
+        text sop_instance_uid PK "as archived"
+        text series_uid PK
+        text study_uid PK
+        time at
+    }
     receptions
     storages ||..o| storages : "replica_of"
     storages ||..o{ storage_generations : "storage"
@@ -377,15 +397,21 @@ erDiagram
     storages ||..o{ receivers : "storage"
     receivers ||..o{ route_rule_sets : "receiver"
     route_rule_sets ||..o{ route_matches : "receiver, version"
+    route_rule_sets ||..o{ discard_counts : "receiver, version"
     receptions ||..o{ route_matches : "reception_id"
 ```
 
-A receiver is of type `dimse` on a port of its own, or of type `stow`, `import` or `job` on
+A receiver is of type `dimse` on a port, which receivers of other AE titles may share, or of type `stow`, `import` or `job` on
 no port; a check holds that. `replica_of` makes a storage a replica of another
 ([replicas and repair](#replicas-and-repair)). `route_rule_sets` holds each version of a
 receiver's routing rules, and two triggers (SQLite) or one trigger (Postgres) refuse any
 update or delete of a row, so a version never changes and still reads after its receiver is
-removed. `route_matches` records which rules a reception was routed by. `storage_owners` holds
+removed. `route_matches` records which rules a reception was routed by. `discard_counts` holds what
+discard rules dropped, by rule and study, and no instance. `discard_places` holds the place in
+the incoming area of a file whose drop is counted and whose bytes are not known to be removed, so
+that a start removes it and does not count it again. `discard_traces` holds the dropped
+instances of receivers that take MPPS for some days, so a performed step that names one can be
+complete ([worklist and MPPS](#worklist-and-mpps)). `storage_owners` holds
 the generation of the owner record this database last wrote on each storage, so a server finds
 that another installation has taken the storage over (`pending` marks a generation recorded
 before its record was written, until the write is recorded, and `previous` keeps the time of
@@ -999,7 +1025,7 @@ prefiltered by. A step and its stations are removed in one transaction at
 keeping no value of its data set: its UID, studies and instances are those
 the receiver archives under, its times the server's. A completed one owes
 its `study_completed` events until each instance of `mpps_instances` is in
-`instances` or `quarantine`: it is checked when `next_check` comes (each
+`instances`, `quarantine` or `discard_traces`: it is checked when `next_check` comes (each
 check that finds one missing moves it later, a reception of one of its
 studies settling makes it now, both in `mpps_owed`'s order), counted in a
 read and marked in a short write; it is removed at `remove_at` with its
@@ -1073,11 +1099,17 @@ erDiagram
     nodes {
         text name PK
         text type "dimse or dicomweb"
-        text config "JSON of the type's fields"
+        text config "JSON of the type's fields, the pull windows and rates"
         blob credential "sealed, never read back"
         text receiver "names receivers.name"
         int max_associations
         int allow_identified
+    }
+    node_pulls {
+        text node PK "names nodes.name"
+        int begun PK
+        text job_id PK
+        int unit PK
     }
     retrieve_jobs {
         text job_id PK "names jobs.id"
@@ -1123,6 +1155,8 @@ erDiagram
     }
     jobs ||..o| retrieve_jobs : "job_id"
     nodes ||..o{ retrieve_jobs : "node"
+    nodes ||..o{ node_pulls : "node"
+    retrieve_studies ||..o{ node_pulls : "job_id, unit"
     retrieve_jobs ||..o{ retrieve_studies : "job_id"
     retrieve_studies ||..o{ retrieve_quarantine : "job_id, unit"
     retrieve_studies ||..o{ retrieve_missing : "job_id, unit"
@@ -1142,7 +1176,10 @@ masked key. `study_key` is a keyed digest of the original UID, under a key deriv
 installation key, so a second retrieve of a study a retrieve not ended asks for is refused
 without the original kept in the clear. A receiver a node names is not removed. A study whose
 node could not be reached is asked for again at later passes: `attempts` counts the asks and
-`retry_after` is when the next pass may ask, null once the study is done or has failed for good.
+`retry_after` is when the next pass may ask, null once the study is done or has failed for good. `node_pulls` holds the studies begun by
+C-MOVE or C-GET from each node in the last hour, which its studies an hour are counted from, so
+the rate holds across jobs and a restart. That a study waits for its node's window or rate is
+written nowhere: it is worked out at each look from the node as it is set then.
 
 ### Imports and transfers
 

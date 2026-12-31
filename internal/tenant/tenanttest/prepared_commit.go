@@ -96,7 +96,7 @@ func testPreparedFilled(e *penv) {
 	e.wantPrecondition("removing a filled study", err)
 	_, err = e.p.RemovePreparedPatient(e.ctx, s.PatientID, e.audit(), nil)
 	e.wantPrecondition("removing a filled patient", err)
-	_, err = e.p.BindPreparedStudy(e.ctx, s.ID, preparedUID(8), at(2100), e.audit(), nil)
+	_, err = e.p.BindPreparedStudy(e.ctx, s.ID, preparedUID(8), mintedAs(1), at(2100), e.audit(), nil)
 	e.wantPrecondition("binding a filled study", err)
 	for what, c := range map[string]tenant.NewPreparedStudy{
 		"labels archived":               newPreparedStudy("pat-01", "STU-1", 3, 2100),
@@ -392,8 +392,8 @@ func testPreparedMeetsCommit(e *penv, other tenant.Pipeline) {
 }
 
 // testRebuildKeepsPrepared guards the prepared records across a rebuild of the
-// catalog: those waiting still wait and are found, and those filled stay
-// filled. When the storages hold files archived for a study the database has
+// catalog: those waiting still wait and are found, and those filled or ended
+// stay as they are. When the storages hold files archived for a study the database has
 // waiting, as after an older backup is restored and the catalog rebuilt, the
 // record is filled by the next look, not removed as one nothing arrived for.
 func testRebuildKeepsPrepared(e *renv) {
@@ -403,6 +403,17 @@ func testRebuildKeepsPrepared(e *renv) {
 	filled := e.prepare(newPreparedStudy("pat-60", "stu-1", 60, 11))
 	e.archiveAs(60, "pat-60", "stu-1", tenant.CatalogIDs{Patient: filled.PatientID, Study: filled.ID, Series: tenant.NewSeriesID()})
 	filled = e.wantStudyState("before the rebuild", filled.ID, tenant.PreparedFilled)
+	// One ended, its study archived under other labels; it expires late enough
+	// to outlast the sweep below.
+	late := newPreparedStudy("pat-70", "stu-1", 70, 12)
+	late.Expires = at(500000)
+	ended := e.prepare(late)
+	e.archiveAs(70, "pat-70", "stu-rule", freshIDs())
+	e.reconcile(13)
+	if n, err := e.p.EndPreparedStudies(e.ctx, []tenant.ArchivedElsewhere{{ID: ended.ID, StudyUID: uidOf(1, 70)}}, at(14), e.endAudit); err != nil || n != 1 {
+		e.Fatalf("EndPreparedStudies ended %d (%v), want 1", n, err)
+	}
+	ended = e.wantStudyState("before the rebuild", ended.ID, tenant.PreparedExpired)
 	rebuild := func(id string, start int, held []liveSeries) {
 		e.Helper()
 		e.createRebuild(id, tenant.RebuildReplace)
@@ -423,6 +434,9 @@ func testRebuildKeepsPrepared(e *renv) {
 	}
 	if got := e.wantStudyState("a rebuild", filled.ID, tenant.PreparedFilled); got != filled {
 		e.Errorf("after a rebuild the filled study is %+v, want %+v", got, filled)
+	}
+	if got := e.wantStudyState("a rebuild", ended.ID, tenant.PreparedExpired); got != ended {
+		e.Errorf("after a rebuild the ended study is %+v, want %+v", got, ended)
 	}
 	if got := e.matches(joinDigest(100), 20); !slices.Equal(got, []string{waiting.ID}) {
 		e.Errorf("after a rebuild the study waiting is found as %v", got)

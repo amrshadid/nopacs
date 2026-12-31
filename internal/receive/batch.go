@@ -352,7 +352,7 @@ func (b *batcher) recheck(ctx context.Context) []batchItem {
 	b.mu.Unlock()
 	var out []batchItem
 	for _, e := range list {
-		d, err := b.p.check(ctx, e.l)
+		d, err := b.p.decide(ctx, &e.l)
 		if err != nil {
 			b.mu.Lock()
 			b.retry = append(b.retry, e)
@@ -382,15 +382,26 @@ func (b *batcher) recheck(ctx context.Context) []batchItem {
 	return out
 }
 
-// flush writes one batch: the holds, then the received files.
+// flush writes one batch: the files dropped, the holds, then the received
+// files.
 func (b *batcher) flush(ctx context.Context, items []batchItem) {
-	var holds, received []batchItem
-	for _, it := range items {
-		if it.d.hold != nil {
+	var drops, holds, received []batchItem
+	var unjudged []tenant.UnjudgedFile
+	for i, it := range items {
+		unjudged = append(unjudged, it.l.unjudged...)
+		items[i].l.unjudged, it.l.unjudged = nil, nil
+		switch {
+		case it.d.drop != nil:
+			drops = append(drops, it)
+		case it.d.hold != nil:
 			holds = append(holds, it)
-		} else {
+		default:
 			received = append(received, it)
 		}
+	}
+	b.p.countUnjudged(ctx, unjudged)
+	if len(drops) > 0 {
+		b.writeDrops(ctx, drops)
 	}
 	if len(holds) > 0 {
 		b.writeHolds(ctx, holds)
@@ -493,7 +504,7 @@ func (b *batcher) writeReceived(ctx context.Context, items []batchItem) {
 		b.p.receptions.drop(closed)
 		var again []batchItem
 		for _, it := range items {
-			d, cerr := b.p.check(ctx, it.l)
+			d, cerr := b.p.decide(ctx, &it.l)
 			if cerr != nil || (d.received != nil && d.received.ReceptionID == closed) {
 				// No open reception is known for it: the closed one
 				// takes nothing more.

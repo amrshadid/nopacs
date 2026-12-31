@@ -72,19 +72,25 @@ var routeFieldItems = sync.OnceValue(func() []pickItem {
 var ruleNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 
 // ruleNameOK checks a rule's name before it is kept: well formed and unique
-// among the set's archive rules (but the one at skip) and forward rules.
+// among the set's rules, but the one at skip, counted over the discard rules
+// and then the archive rules, as the editor lists them.
 func ruleNameOK(name string, doc *v1.RuleSet, skip int) error {
 	if !ruleNamePattern.MatchString(name) {
 		return fault.New(fault.Invalid, "a rule's name is 1 to 63 of a-z, 0-9 and -, starting with a letter")
 	}
-	for i, r := range doc.GetArchiveRules() {
+	for i, r := range doc.GetDiscardRules() {
 		if i != skip && r.GetName() == name {
+			return fault.New(fault.Invalid, "another rule is named "+name+": a rule's name is unique in the version")
+		}
+	}
+	for i, r := range doc.GetArchiveRules() {
+		if i+len(doc.GetDiscardRules()) != skip && r.GetName() == name {
 			return fault.New(fault.Invalid, "another rule is named "+name+": a rule's name is unique in the version")
 		}
 	}
 	for _, r := range doc.GetForwardRules() {
 		if r.GetName() == name {
-			return fault.New(fault.Invalid, "a forward rule is named "+name+": a rule's name is unique across both kinds")
+			return fault.New(fault.Invalid, "a forward rule is named "+name+": a rule's name is unique across every kind")
 		}
 	}
 	return nil
@@ -144,18 +150,14 @@ func storageItems(set choiceSet) []pickItem {
 // ruleFormFields are the archive rule form's fields, preset from prev (nil for
 // a new rule).
 func ruleFormFields(set choiceSet, prev *v1.ArchiveRule, name, tenant string) []formField {
-	match, written := 1, ""
+	match, written := matchAField, ""
 	if prev != nil {
 		switch {
 		case prev.GetWhen() == "":
-			match = 0
+			match = matchEveryStudy
 		default:
-			match, written = 2, prev.GetWhen()
+			match, written = matchWritten, prev.GetWhen()
 		}
-	}
-	tests := make([]string, len(ruleTests))
-	for i, t := range ruleTests {
-		tests[i] = t.word
 	}
 	storage := emptyChoice(lblArchStorage, "the tenant has no primary storage of the online tier for a rule to name")
 	if items := storageItems(set); len(items) > 0 {
@@ -173,15 +175,27 @@ func ruleFormFields(set choiceSet, prev *v1.ArchiveRule, name, tenant string) []
 	profile := pickerField(lblArchProfile, "optional: de-identify a study this rule chooses with this profile in place of the receiver's; only a receiver that de-identifies may run one", "profile", profiles, preset)
 	version := pickerField(lblArchVersion, "the version of that profile, newest first; none when the receiver's own profile stays", "profile version", nil, "")
 	version.pick.parent, version.pick.read = lblArchProfile, ruleProfileVersions(tenant)
+	fields := []formField{filled(lblArchName, "1 to 63 of a-z, 0-9 and -, starting with a letter; unique in the version; kept in a reception's record as the rule that routed it", name)}
+	fields = append(fields, matchFields([]string{matchEveryStudy, matchAField, matchWritten}, match, written,
+		"every study takes this rule when no earlier one did; a field is read from the file's header; written out is a condition in the language a search uses",
+		"such as Modality in (\"CT\", \"MR\") and SeriesDescription contains \"t1\"")...)
+	return append(fields, storage, profile, version, defaceField(prev.GetDeface()))
+}
+
+// matchFields are the fields that say what a rule matches: the kind of match,
+// one of matches, then the field, test and value of matchAField and the
+// condition of matchWritten. example is one such condition.
+func matchFields(matches []string, match, written, hint, example string) []formField {
+	tests := make([]string, len(ruleTests))
+	for i, t := range ruleTests {
+		tests[i] = t.word
+	}
 	return []formField{
-		filled(lblArchName, "1 to 63 of a-z, 0-9 and -, starting with a letter; unique in the version; kept in a reception's record as the rule that routed it", name),
-		{label: lblArchMatch, choices: []string{matchEveryStudy, matchAField, matchWritten}, sel: match,
-			hint: "every study takes this rule when no earlier one did; a field is read from the file's header; written out is a condition in the language a search uses"},
+		{label: lblArchMatch, choices: matches, sel: max(slices.Index(matches, match), 0), hint: hint},
 		pickerField(lblArchField, "the field to read: a catalog field or a standard element, by keyword, name or tag as you type it; never a patient's name or ID", "field", routeFieldItems(), ""),
 		{label: lblArchTest, choices: tests, hint: "how the field is compared with the value"},
 		filled(lblArchValue, "the text the test compares with; empty for is present and is absent", ""),
-		filled(lblArchWritten, "only for written out, such as Modality in (\"CT\", \"MR\") and SeriesDescription contains \"t1\"; the server checks it when the version is made", written),
-		storage, profile, version, defaceField(prev.GetDeface()),
+		filled(lblArchWritten, "only for written out, "+example+"; the server checks it when the version is made", written),
 	}
 }
 
@@ -251,7 +265,7 @@ func newArchiveRuleForm(c *ctx, e ruleSetEditor, prev *v1.ArchiveRule, at int, a
 // archiveRuleFromForm is the rule the form describes, keeping what the form
 // does not show of prev (its naming rule).
 func archiveRuleFromForm(f formScreen, prev *v1.ArchiveRule, doc *v1.RuleSet, at int, add bool) (*v1.ArchiveRule, error) {
-	skip := at
+	skip := at + len(doc.GetDiscardRules())
 	if add {
 		skip = -1
 	}

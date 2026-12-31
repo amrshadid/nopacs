@@ -74,8 +74,22 @@ func (e *penv) arrive(n int, patient, study string, ids tenant.PreparedIDs) (str
 	r, err := e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Quiet, At: at(20 + n)}, nil)
 	e.ok("StepReception quiet", err)
 	_, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Identify, At: at(30 + n),
-		PatientLabel: patient, StudyLabel: study, Storage: "store", Prepared: ids}, nil)
+		PatientLabel: patient, StudyLabel: study, Storage: "store", Prepared: ids, PreparedUIDGiven: e.uidGiven(ids)}, nil)
 	return r.ID, err
+}
+
+// uidGiven answers what an identify step says of the record it matched, as the
+// record is now; false when there is none.
+func (e *penv) uidGiven(ids tenant.PreparedIDs) bool {
+	e.Helper()
+	if ids.Study == "" {
+		return false
+	}
+	s, err := e.p.PreparedStudy(e.ctx, ids.Study)
+	if err != nil && fault.KindOf(err) != fault.NotFound {
+		e.Fatalf("PreparedStudy: %v", err)
+	}
+	return s.UIDGiven
 }
 
 // testPreparedChanged guards a change that is taken: the label, the expiry or
@@ -333,7 +347,7 @@ func testPreparedEvents(e *penv) {
 	s := e.prepare(minted)
 	s, err := e.changeStudy(expiryOf(s.ID, 150000, s.Updated, 11))
 	e.ok("UpdatePreparedStudy", err)
-	_, err = e.p.BindPreparedStudy(e.ctx, s.ID, preparedUID(1), at(12), e.audit(), nil)
+	_, err = e.p.BindPreparedStudy(e.ctx, s.ID, preparedUID(1), mintedAs(1), at(12), e.audit(), nil)
 	e.ok("BindPreparedStudy", err)
 	e.archiveAs(1, "pat-01", "stu-1", tenant.CatalogIDs{Patient: s.PatientID, Study: s.ID, Series: tenant.NewSeriesID()})
 	gone := e.prepare(newPreparedStudy("pat-02", "stu-1", 2, 13))
@@ -425,7 +439,7 @@ func testPreparedChangeAtOnce(e *penv, other tenant.Pipeline) {
 		wg.Go(func() {
 			named = whileBusy(func() error {
 				_, err := e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Identify, At: at(30 + n),
-					PatientLabel: s.PatientLabel, StudyLabel: s.Label, Storage: "store", Prepared: tenant.PreparedIDs{Patient: s.PatientID, Study: s.ID}}, nil)
+					PatientLabel: s.PatientLabel, StudyLabel: s.Label, Storage: "store", Prepared: tenant.PreparedIDs{Patient: s.PatientID, Study: s.ID}, PreparedUIDGiven: s.UIDGiven}, nil)
 				return err
 			})
 		})

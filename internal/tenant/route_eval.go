@@ -75,6 +75,7 @@ type Evaluation struct {
 // file it routes. It is never changed after it is made.
 type CompiledRules struct {
 	set       RuleSet
+	discard   []compiledCondition
 	archive   []compiledCondition
 	forward   []compiledCondition
 	seriesUID []compiledCondition
@@ -105,6 +106,9 @@ func (r RuleSet) Compile() *CompiledRules {
 			return compiledCondition{why: "its condition cannot be read by this version"}
 		}
 		return compiledCondition{node: n}
+	}
+	for _, d := range r.Discard {
+		c.discard = append(c.discard, parse(d.When))
 	}
 	for _, a := range r.Archive {
 		c.archive = append(c.archive, parse(a.When))

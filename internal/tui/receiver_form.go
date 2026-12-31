@@ -45,6 +45,7 @@ const (
 	lblForward  = "Forward to"
 	lblForceWhy = "Force reason"
 	lblSample   = "Sample file"
+	lblGiven    = "Given labels"
 	lblNaming   = "Naming"
 	lblQuiet    = "Quiet period"
 	lblOpenMost = "Max open time"
@@ -337,6 +338,7 @@ func receiverFromAddForm(f formScreen, name string, kind receiverKind) (*v1.Rece
 		rc.Naming = &v1.NamingRule{Preset: p}
 	}
 	rc.Deface = defaceModeOf(f.valueOf(lblDeface))
+	rc.AcceptGivenLabels = f.valueOf(lblGiven) == givenWords[1]
 	switch kind {
 	case kindDimse:
 		var port int32
@@ -407,6 +409,13 @@ func receiverChanges(f, start formScreen, rc *v1.Receiver) (*v1.Receiver, []stri
 	}
 	if changed(lblDeface) {
 		next.Deface, paths = defaceModeOf(f.valueOf(lblDeface)), append(paths, "deface")
+	}
+	// A move from as received to a profile turns given labels off unless the
+	// change names them, so keeping them on is said even when the switch is
+	// where it started.
+	kept := rc.GetAsReceived() != nil && next.GetProfile() != nil && f.valueOf(lblGiven) == givenWords[1]
+	if changed(lblGiven) || kept {
+		next.AcceptGivenLabels, paths = f.valueOf(lblGiven) == givenWords[1], append(paths, "accept_given_labels")
 	}
 	var err error
 	if changed(lblQuiet) {

@@ -155,7 +155,8 @@ moves no purge already set, and no date read from a file is used.
   purges at once (`--wait` waits until it ends). Each object is read for its
   size and SHA-256, compared with what was archived, removed through its
   storage, and recorded with what the storage said it did; the manifests and
-  metadata last; then the catalog's rows. Nothing is undone once a purge has
+  metadata last; then the catalog's rows, and the records of the
+  [prepared studies](prepared-studies.md) it deletes. Nothing is undone once a purge has
   started. A purge stopped midway (a restart, a storage that does not answer)
   goes on by itself.
 - **The clock.** A purge whose time came by itself waits while the server's
@@ -307,7 +308,9 @@ is never purged for you: the purge is refused, naming it, so the decision on
 that note stays its own.
 
 The note's own instance is archived as evidence (but for 113039), whatever
-the outcome. A named instance that has not arrived yet waits for it (`pending`)
+the outcome. A [discard rule](routing.md#drop-files-with-a-rule) of the receiver
+never drops a note the policy applies; any other note is a document to it, and is
+dropped when a rule holds for it. A named instance that has not arrived yet waits for it (`pending`)
 for `--rejection-before-storage` (1h by default, at most 24h) and is hidden
 when it arrives; one held or kept by a retention minimum is left and reported
 so. A note may name at most `rejection.max-targets` instances (10,000 by
@@ -346,6 +349,11 @@ data, the old label answers a bare not found to everyone. The old objects stay,
 unserved, until the correction's purge after the grace period. A relabel still
 copying is stopped with `correction undo`, which removes its copies. A relabel
 of the same target to the same label asked again answers the same correction.
+
+A label that an archived patient or study has is refused, whatever the case of its
+letters. So is the label of a [prepared](prepared-studies.md) patient or study that waits
+for its files, since those files would lose the label they were promised: change that
+record's label or remove it (`nopacs prepared`), or choose another label.
 
 The objects are copied as they are, so a de-identified file that carries the patient's label as its
 Patient ID still carries the old one. `nopacs deid check` then refuses the file with
@@ -510,7 +518,7 @@ counts, the storages, the holds and the study labels that refuse it, and a
 token that holds an hour, and only while what moves (the catalog's rows and
 each series' manifest) and the destination are unchanged. Refused: a study
 label the other patient already holds, compared case folded (relabel one
-first); a hold on either patient; a correction on either not ended; a reception
+first), or that a study [prepared](prepared-studies.md) under the other patient waits by; a hold on either patient; a correction on either not ended; a reception
 of what moves in progress; a patient's last study (that is a merge); and a
 masked key, its preview too: where archived data is filed is a person's choice.
 

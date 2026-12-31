@@ -72,6 +72,9 @@ func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantNam
 		log = slog.New(slog.DiscardHandler)
 	}
 	values := settingvalue.Reader{Master: d.Master}
+	// One set of ports for every tenant's receivers, so those of one tenant
+	// share a port and those of two never do.
+	dicomPorts := dimse.NewPorts()
 	// The pipeline keeps a storage open across steps (tenantStorages); what
 	// a crash left on it is removed by the first store of the process that
 	// opens it (writingOpener). The supervisor's look at a storage's space
@@ -205,7 +208,8 @@ func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantNam
 			return dimse.New(dimse.Config{
 				Receiver: spec.Receiver, BindAddress: spec.BindAddress, Sink: spec.Sink,
 				TLSDir:  installation.TLSDir(d.DataDir, spec.Tenant),
-				Refusal: dimse.Refusal(spec.Refusal), Report: dimse.Report(spec.Report), NoContext: dimse.NoContext(spec.NoContext), Refused: dimse.Refused(spec.Refused),
+				Ports:   dicomPorts,
+				Refusal: dimse.Refusal(spec.Refusal), Report: dimse.Report(spec.Report), ReportPort: dimse.ReportPort(spec.ReportPort), NoContext: dimse.NoContext(spec.NoContext), Refused: dimse.Refused(spec.Refused),
 				Audit:  refusalAudit(d, reg, spec.Tenant),
 				Logger: log.With("tenant", spec.Tenant),
 				QR:     qrw.config(spec.Tenant), Tenant: spec.Tenant, Senders: qrw.outbounds,

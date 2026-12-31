@@ -3,7 +3,9 @@
 package sqlkit
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"strconv"
 	"time"
 
@@ -313,7 +315,7 @@ func (k Sending) RouteHits(ctx context.Context, receiver string, version int32) 
 	var out []tenant.RouteHit
 	err := k.Host.Read(ctx, "the rules' hits cannot be read", func(tx SendingTx) error {
 		out = nil
-		return tx.Query(ctx, q, args, func(row Row) error {
+		err := tx.Query(ctx, q, args, func(row Row) error {
 			var h tenant.RouteHit
 			var v int64
 			var phase string
@@ -325,6 +327,22 @@ func (k Sending) RouteHits(ctx context.Context, receiver string, version int32) 
 			out = append(out, h)
 			return nil
 		})
+		if err != nil {
+			return err
+		}
+		where, dargs := `receiver = ?`, []any{receiver}
+		if version != 0 {
+			where, dargs = where+` AND version = ?`, append(dargs, version)
+		}
+		dropped, err := discardHits(ctx, tx, where, dargs...)
+		if err != nil {
+			return err
+		}
+		out = append(out, dropped...)
+		slices.SortStableFunc(out, func(a, b tenant.RouteHit) int {
+			return cmp.Or(cmp.Compare(a.Version, b.Version), cmp.Compare(a.Phase, b.Phase), cmp.Compare(a.Rule, b.Rule))
+		})
+		return nil
 	})
 	return out, err
 }

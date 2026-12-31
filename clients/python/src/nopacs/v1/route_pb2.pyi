@@ -17,6 +17,7 @@ class RulePhase(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     RULE_PHASE_ARCHIVE: _ClassVar[RulePhase]
     RULE_PHASE_FORWARD: _ClassVar[RulePhase]
     RULE_PHASE_SERIES: _ClassVar[RulePhase]
+    RULE_PHASE_DISCARD: _ClassVar[RulePhase]
 
 class RouteTruth(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -36,6 +37,7 @@ RULE_PHASE_UNSPECIFIED: RulePhase
 RULE_PHASE_ARCHIVE: RulePhase
 RULE_PHASE_FORWARD: RulePhase
 RULE_PHASE_SERIES: RulePhase
+RULE_PHASE_DISCARD: RulePhase
 ROUTE_TRUTH_UNSPECIFIED: RouteTruth
 ROUTE_TRUTH_TRUE: RouteTruth
 ROUTE_TRUTH_FALSE: RouteTruth
@@ -47,7 +49,7 @@ DRY_RUN_OUTCOME_CHANGED: DryRunOutcome
 DRY_RUN_OUTCOME_UNKNOWN: DryRunOutcome
 
 class RuleSet(_message.Message):
-    __slots__ = ("receiver", "version", "archive_rules", "quarantine_unmatched", "forward_rules", "comment", "create_time", "created_by_key", "active")
+    __slots__ = ("receiver", "version", "archive_rules", "quarantine_unmatched", "forward_rules", "comment", "create_time", "created_by_key", "active", "discard_rules")
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     VERSION_FIELD_NUMBER: _ClassVar[int]
     ARCHIVE_RULES_FIELD_NUMBER: _ClassVar[int]
@@ -57,6 +59,7 @@ class RuleSet(_message.Message):
     CREATE_TIME_FIELD_NUMBER: _ClassVar[int]
     CREATED_BY_KEY_FIELD_NUMBER: _ClassVar[int]
     ACTIVE_FIELD_NUMBER: _ClassVar[int]
+    DISCARD_RULES_FIELD_NUMBER: _ClassVar[int]
     receiver: str
     version: int
     archive_rules: _containers.RepeatedCompositeFieldContainer[ArchiveRule]
@@ -66,7 +69,18 @@ class RuleSet(_message.Message):
     create_time: _timestamp_pb2.Timestamp
     created_by_key: str
     active: bool
-    def __init__(self, receiver: _Optional[str] = ..., version: _Optional[int] = ..., archive_rules: _Optional[_Iterable[_Union[ArchiveRule, _Mapping]]] = ..., quarantine_unmatched: _Optional[bool] = ..., forward_rules: _Optional[_Iterable[_Union[ForwardRule, _Mapping]]] = ..., comment: _Optional[str] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., created_by_key: _Optional[str] = ..., active: _Optional[bool] = ...) -> None: ...
+    discard_rules: _containers.RepeatedCompositeFieldContainer[DiscardRule]
+    def __init__(self, receiver: _Optional[str] = ..., version: _Optional[int] = ..., archive_rules: _Optional[_Iterable[_Union[ArchiveRule, _Mapping]]] = ..., quarantine_unmatched: _Optional[bool] = ..., forward_rules: _Optional[_Iterable[_Union[ForwardRule, _Mapping]]] = ..., comment: _Optional[str] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., created_by_key: _Optional[str] = ..., active: _Optional[bool] = ..., discard_rules: _Optional[_Iterable[_Union[DiscardRule, _Mapping]]] = ...) -> None: ...
+
+class DiscardRule(_message.Message):
+    __slots__ = ("name", "when", "reason")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    WHEN_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    when: str
+    reason: str
+    def __init__(self, name: _Optional[str] = ..., when: _Optional[str] = ..., reason: _Optional[str] = ...) -> None: ...
 
 class ArchiveRule(_message.Message):
     __slots__ = ("name", "when", "storage", "profile", "naming", "deface")
@@ -225,7 +239,7 @@ class ExplainRouteResponse(_message.Message):
     def __init__(self, version: _Optional[int] = ..., decision: _Optional[_Union[RouteDecision, _Mapping]] = ..., rules: _Optional[_Iterable[_Union[RuleResult, _Mapping]]] = ...) -> None: ...
 
 class RouteDecision(_message.Message):
-    __slots__ = ("archive_rule", "storage", "profile", "unrouted", "archive_unknown", "forward_rules", "forward_unknown")
+    __slots__ = ("archive_rule", "storage", "profile", "unrouted", "archive_unknown", "forward_rules", "forward_unknown", "discard_rule", "discard_unknown")
     ARCHIVE_RULE_FIELD_NUMBER: _ClassVar[int]
     STORAGE_FIELD_NUMBER: _ClassVar[int]
     PROFILE_FIELD_NUMBER: _ClassVar[int]
@@ -233,6 +247,8 @@ class RouteDecision(_message.Message):
     ARCHIVE_UNKNOWN_FIELD_NUMBER: _ClassVar[int]
     FORWARD_RULES_FIELD_NUMBER: _ClassVar[int]
     FORWARD_UNKNOWN_FIELD_NUMBER: _ClassVar[int]
+    DISCARD_RULE_FIELD_NUMBER: _ClassVar[int]
+    DISCARD_UNKNOWN_FIELD_NUMBER: _ClassVar[int]
     archive_rule: str
     storage: str
     profile: _receiver_pb2.ProfileVersionRef
@@ -240,7 +256,9 @@ class RouteDecision(_message.Message):
     archive_unknown: bool
     forward_rules: _containers.RepeatedScalarFieldContainer[str]
     forward_unknown: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, archive_rule: _Optional[str] = ..., storage: _Optional[str] = ..., profile: _Optional[_Union[_receiver_pb2.ProfileVersionRef, _Mapping]] = ..., unrouted: _Optional[str] = ..., archive_unknown: _Optional[bool] = ..., forward_rules: _Optional[_Iterable[str]] = ..., forward_unknown: _Optional[_Iterable[str]] = ...) -> None: ...
+    discard_rule: str
+    discard_unknown: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, archive_rule: _Optional[str] = ..., storage: _Optional[str] = ..., profile: _Optional[_Union[_receiver_pb2.ProfileVersionRef, _Mapping]] = ..., unrouted: _Optional[str] = ..., archive_unknown: _Optional[bool] = ..., forward_rules: _Optional[_Iterable[str]] = ..., forward_unknown: _Optional[_Iterable[str]] = ..., discard_rule: _Optional[str] = ..., discard_unknown: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class RuleResult(_message.Message):
     __slots__ = ("phase", "rule", "truth", "unusable", "decided_by")
@@ -287,21 +305,41 @@ class DryRunRoutesRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., version: _Optional[int] = ..., studies: _Optional[int] = ...) -> None: ...
 
 class DryRunRoutesResponse(_message.Message):
-    __slots__ = ("version", "studies", "same", "changed", "unknown")
+    __slots__ = ("version", "studies", "same", "changed", "unknown", "discard_rules", "instances", "dropped_instances", "unknown_instances")
     VERSION_FIELD_NUMBER: _ClassVar[int]
     STUDIES_FIELD_NUMBER: _ClassVar[int]
     SAME_FIELD_NUMBER: _ClassVar[int]
     CHANGED_FIELD_NUMBER: _ClassVar[int]
     UNKNOWN_FIELD_NUMBER: _ClassVar[int]
+    DISCARD_RULES_FIELD_NUMBER: _ClassVar[int]
+    INSTANCES_FIELD_NUMBER: _ClassVar[int]
+    DROPPED_INSTANCES_FIELD_NUMBER: _ClassVar[int]
+    UNKNOWN_INSTANCES_FIELD_NUMBER: _ClassVar[int]
     version: int
     studies: _containers.RepeatedCompositeFieldContainer[DryRunStudy]
     same: int
     changed: int
     unknown: int
-    def __init__(self, version: _Optional[int] = ..., studies: _Optional[_Iterable[_Union[DryRunStudy, _Mapping]]] = ..., same: _Optional[int] = ..., changed: _Optional[int] = ..., unknown: _Optional[int] = ...) -> None: ...
+    discard_rules: _containers.RepeatedCompositeFieldContainer[DryRunDiscard]
+    instances: int
+    dropped_instances: int
+    unknown_instances: int
+    def __init__(self, version: _Optional[int] = ..., studies: _Optional[_Iterable[_Union[DryRunStudy, _Mapping]]] = ..., same: _Optional[int] = ..., changed: _Optional[int] = ..., unknown: _Optional[int] = ..., discard_rules: _Optional[_Iterable[_Union[DryRunDiscard, _Mapping]]] = ..., instances: _Optional[int] = ..., dropped_instances: _Optional[int] = ..., unknown_instances: _Optional[int] = ...) -> None: ...
+
+class DryRunDiscard(_message.Message):
+    __slots__ = ("rule", "instances", "studies", "unknown_instances")
+    RULE_FIELD_NUMBER: _ClassVar[int]
+    INSTANCES_FIELD_NUMBER: _ClassVar[int]
+    STUDIES_FIELD_NUMBER: _ClassVar[int]
+    UNKNOWN_INSTANCES_FIELD_NUMBER: _ClassVar[int]
+    rule: str
+    instances: int
+    studies: int
+    unknown_instances: int
+    def __init__(self, rule: _Optional[str] = ..., instances: _Optional[int] = ..., studies: _Optional[int] = ..., unknown_instances: _Optional[int] = ...) -> None: ...
 
 class DryRunStudy(_message.Message):
-    __slots__ = ("patient_label", "study_label", "recorded_version", "recorded_archive_rule", "recorded_forward_rules", "archive_rule", "archive_unknown", "forward_rules", "forward_unknown", "outcome", "unreadable")
+    __slots__ = ("patient_label", "study_label", "recorded_version", "recorded_archive_rule", "recorded_forward_rules", "archive_rule", "archive_unknown", "forward_rules", "forward_unknown", "outcome", "unreadable", "instances", "dropped_instances", "unknown_instances")
     PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
     STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
     RECORDED_VERSION_FIELD_NUMBER: _ClassVar[int]
@@ -313,6 +351,9 @@ class DryRunStudy(_message.Message):
     FORWARD_UNKNOWN_FIELD_NUMBER: _ClassVar[int]
     OUTCOME_FIELD_NUMBER: _ClassVar[int]
     UNREADABLE_FIELD_NUMBER: _ClassVar[int]
+    INSTANCES_FIELD_NUMBER: _ClassVar[int]
+    DROPPED_INSTANCES_FIELD_NUMBER: _ClassVar[int]
+    UNKNOWN_INSTANCES_FIELD_NUMBER: _ClassVar[int]
     patient_label: str
     study_label: str
     recorded_version: int
@@ -324,17 +365,24 @@ class DryRunStudy(_message.Message):
     forward_unknown: _containers.RepeatedScalarFieldContainer[str]
     outcome: DryRunOutcome
     unreadable: str
-    def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., recorded_version: _Optional[int] = ..., recorded_archive_rule: _Optional[str] = ..., recorded_forward_rules: _Optional[_Iterable[str]] = ..., archive_rule: _Optional[str] = ..., archive_unknown: _Optional[bool] = ..., forward_rules: _Optional[_Iterable[str]] = ..., forward_unknown: _Optional[_Iterable[str]] = ..., outcome: _Optional[_Union[DryRunOutcome, str]] = ..., unreadable: _Optional[str] = ...) -> None: ...
+    instances: int
+    dropped_instances: int
+    unknown_instances: int
+    def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., recorded_version: _Optional[int] = ..., recorded_archive_rule: _Optional[str] = ..., recorded_forward_rules: _Optional[_Iterable[str]] = ..., archive_rule: _Optional[str] = ..., archive_unknown: _Optional[bool] = ..., forward_rules: _Optional[_Iterable[str]] = ..., forward_unknown: _Optional[_Iterable[str]] = ..., outcome: _Optional[_Union[DryRunOutcome, str]] = ..., unreadable: _Optional[str] = ..., instances: _Optional[int] = ..., dropped_instances: _Optional[int] = ..., unknown_instances: _Optional[int] = ...) -> None: ...
 
 class GetRouteHitsRequest(_message.Message):
-    __slots__ = ("tenant", "receiver", "version")
+    __slots__ = ("tenant", "receiver", "version", "patient_label", "study_label")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     VERSION_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     receiver: str
     version: int
-    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., version: _Optional[int] = ...) -> None: ...
+    patient_label: str
+    study_label: str
+    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., version: _Optional[int] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ...) -> None: ...
 
 class GetRouteHitsResponse(_message.Message):
     __slots__ = ("hits",)
@@ -343,7 +391,7 @@ class GetRouteHitsResponse(_message.Message):
     def __init__(self, hits: _Optional[_Iterable[_Union[RouteHit, _Mapping]]] = ...) -> None: ...
 
 class RouteHit(_message.Message):
-    __slots__ = ("version", "phase", "rule", "receptions", "series", "last_time", "counts_withheld")
+    __slots__ = ("version", "phase", "rule", "receptions", "series", "last_time", "counts_withheld", "files", "bytes", "studies", "unjudged_files", "first_time")
     VERSION_FIELD_NUMBER: _ClassVar[int]
     PHASE_FIELD_NUMBER: _ClassVar[int]
     RULE_FIELD_NUMBER: _ClassVar[int]
@@ -351,6 +399,11 @@ class RouteHit(_message.Message):
     SERIES_FIELD_NUMBER: _ClassVar[int]
     LAST_TIME_FIELD_NUMBER: _ClassVar[int]
     COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
+    FILES_FIELD_NUMBER: _ClassVar[int]
+    BYTES_FIELD_NUMBER: _ClassVar[int]
+    STUDIES_FIELD_NUMBER: _ClassVar[int]
+    UNJUDGED_FILES_FIELD_NUMBER: _ClassVar[int]
+    FIRST_TIME_FIELD_NUMBER: _ClassVar[int]
     version: int
     phase: RulePhase
     rule: str
@@ -358,4 +411,9 @@ class RouteHit(_message.Message):
     series: int
     last_time: _timestamp_pb2.Timestamp
     counts_withheld: bool
-    def __init__(self, version: _Optional[int] = ..., phase: _Optional[_Union[RulePhase, str]] = ..., rule: _Optional[str] = ..., receptions: _Optional[int] = ..., series: _Optional[int] = ..., last_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
+    files: int
+    bytes: int
+    studies: int
+    unjudged_files: int
+    first_time: _timestamp_pb2.Timestamp
+    def __init__(self, version: _Optional[int] = ..., phase: _Optional[_Union[RulePhase, str]] = ..., rule: _Optional[str] = ..., receptions: _Optional[int] = ..., series: _Optional[int] = ..., last_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., counts_withheld: _Optional[bool] = ..., files: _Optional[int] = ..., bytes: _Optional[int] = ..., studies: _Optional[int] = ..., unjudged_files: _Optional[int] = ..., first_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...

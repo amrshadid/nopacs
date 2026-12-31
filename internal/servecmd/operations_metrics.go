@@ -4,6 +4,7 @@ package servecmd
 
 import (
 	"context"
+	"maps"
 	"path/filepath"
 	"slices"
 	"time"
@@ -16,12 +17,13 @@ import (
 )
 
 // The names of the metrics an operator alerts on. Every label comes from a
-// fixed set of the server or is a name an admin made (tenant, webhook,
-// storage's driver), never a value of a file or of a request, so no label
+// fixed set of the server or is a name an admin made (tenant, receiver,
+// webhook, storage's driver), never a value of a file or of a request, so no label
 // holds anything of a patient and the number of series is bounded.
 const (
 	metricFilesLanded   = "nopacs_receive_files_landed_total"
 	metricFilesHeld     = "nopacs_receive_files_held_total"
+	metricFilesDropped  = "nopacs_receive_files_dropped_total"
 	metricFilesRefused  = "nopacs_receive_files_refused_total"
 	metricStepFailures  = "nopacs_receive_step_failures_total"
 	metricSendFailures  = "nopacs_send_failures_total"
@@ -85,6 +87,19 @@ func operationsCounters(pipes *runningPipelines, ops *operationsWatches, masterS
 		for i, s := range stats {
 			out = append(out, obs.Counter{Name: f.name, Help: f.help, Value: uint64(max(f.value(s), 0)), Labels: []string{"tenant", names[i]}})
 		}
+	}
+	const dropHelp = "Files a receiver's discard rules dropped since its tenant's pipeline started, by tenant and receiver: not archived, their bytes removed, counted in the receiver's rule hits."
+	dropped := false
+	for i, s := range stats {
+		n := s.Dropped.Load()
+		for _, receiver := range slices.Sorted(maps.Keys(n)) {
+			dropped = true
+			out = append(out, obs.Counter{Name: metricFilesDropped, Help: dropHelp, Value: uint64(max(n[receiver], 0)),
+				Labels: []string{"tenant", names[i], "receiver", receiver}})
+		}
+	}
+	if !dropped {
+		out = append(out, obs.Counter{Name: metricFilesDropped, Help: dropHelp, Empty: true})
 	}
 	const sendHelp = "Instances a send did not deliver whole since the server started, by the failure's code (peer_refused, peer_warning, damaged_in_storage and the rest of the contract's list)."
 	if fails := send.FailureCounts(); len(fails) > 0 {

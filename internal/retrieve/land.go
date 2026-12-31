@@ -45,8 +45,10 @@ func landChecked(ctx context.Context, accept func(context.Context, receive.Arriv
 	}
 	out := accept(ctx, receive.Arrival{Receiver: receiver, SOPClassUID: id.SOPClassUID, SOPInstanceUID: id.SOPInstanceUID,
 		TransferSyntaxUID: id.TransferSyntaxUID, StudyUID: id.StudyUID, SeriesUID: id.SeriesUID,
-		Body: io.MultiReader(bytes.NewReader(prefix), a.Body)})
-	return out.Status == receive.Received
+		Pulled: true, Body: io.MultiReader(bytes.NewReader(prefix), a.Body)})
+	// A file a discard rule dropped was taken all the same: a failure told
+	// to the node would have it counted as one that did not come.
+	return out.Status == receive.Received || out.Status == receive.Dropped
 }
 
 // readPrefix reads the first bytes of a file: firstPrefix, then up to

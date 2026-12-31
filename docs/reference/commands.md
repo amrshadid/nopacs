@@ -1561,9 +1561,13 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destinat
 | `--host` | string |  | dimse: the node's host name or address |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 | `--max-associations` | int |  | the most associations or requests a retrieve holds open to the node at once, one study each, from 1 to 16 (default 2) |
+| `--max-bytes-per-second` | string |  | dicomweb: the most bytes a second read from the node, over every retrieve together: a number of bytes or one with a unit, such as 10MiB, from 64KiB; 0 for no bound (default 0) |
+| `--max-studies-per-hour` | int |  | dimse: the most studies begun from the node in any hour, over every retrieve together, from 1 to 10000; 0 for no bound |
 | `--method` | string |  | dimse: how studies are pulled in: move (C-MOVE to the tenant's DIMSE receiver, the default) or get (C-GET, landed through a receiver of type job) |
 | `--model` | string |  | dimse: the information model queries are asked in: study-root (default) or patient-root |
 | `--port` | int |  | dimse: the node's TCP port |
+| `--pull-time-zone` | string |  | the time zone the windows are read in, an IANA name such as Europe/Paris (default the server's own) |
+| `--pull-window` | stringArray |  | when studies may be pulled from the node: DAYS START-END, such as "mon-fri 19:00-06:00", "sat,sun 00:00-24:00" or "daily 22:00-05:00"; an end before the start is the next day's; repeat for more (default at any time) |
 | `--receiver` | string |  | the tenant's receiver the node's files come in through: a DIMSE receiver for --method move, a receiver of type job for --method get and a dicomweb node |
 | `--response-timeout` | string |  | how long to wait for one answer of the node: a number and s, m, h, d or w, from 5s to 1h (default 5m) |
 | `--store-aet` | string |  | dimse: the AE title the node calls the receiver with when it sends a C-MOVE's files; default its --called-aet |
@@ -1628,16 +1632,20 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers or writes 
 
 Pull whole studies in from a node, as a job
 
-Usage: `nopacs node retrieve <tenant> <node> (--study UID ... | --from-query '<condition>') --reason TEXT [--verify-instances] [--wait] [--idempotency-key KEY] [flags]`
+Usage: `nopacs node retrieve <tenant> <node> (--study UID ... | --from-query '<condition>' | --labels FILE) --reason TEXT [--patient-label LABEL [--study-label LABEL]] [--verify-instances] [--dry-run] [--wait] [--idempotency-key KEY] [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers or writes values); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--dry-run` | bool |  | show how many studies would be pulled and the labels each line gives; nothing is sent and the node is not asked |
 | `--from-query` | string |  | a STUDY-level condition, as "node query" takes; the studies it matches now |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
+| `--labels` | string |  | a CSV of the labels each study is archived under, its first line study_instance_uid,patient_label,study_label; at most 200 studies; without --study or --from-query the studies are the file's |
+| `--patient-label` | string |  | archive the one study of --study under this patient label instead of the naming rule's; never a name, an id or a date of the patient |
 | `--reason` | string |  | why, in your own words, kept with the job (required) |
 | `--study` | stringSlice |  | a Study Instance UID as the node holds it; repeat, or separate by commas |
+| `--study-label` | string |  | the one study's label; with --patient-label |
 | `--verify-instances` | bool |  | ask the node for each study's instances and list those the catalog lacks |
 | `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
 
@@ -1671,10 +1679,15 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destinat
 | `--host` | string |  | dimse: the node's host name or address |
 | `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
 | `--max-associations` | int |  | the most associations or requests a retrieve holds open to the node at once, one study each, from 1 to 16 (default 2) |
+| `--max-bytes-per-second` | string |  | dicomweb: the most bytes a second read from the node, over every retrieve together: a number of bytes or one with a unit, such as 10MiB, from 64KiB; 0 for no bound (default 0) |
+| `--max-studies-per-hour` | int |  | dimse: the most studies begun from the node in any hour, over every retrieve together, from 1 to 10000; 0 for no bound |
 | `--method` | string |  | dimse: how studies are pulled in: move (C-MOVE to the tenant's DIMSE receiver, the default) or get (C-GET, landed through a receiver of type job) |
 | `--model` | string |  | dimse: the information model queries are asked in: study-root (default) or patient-root |
+| `--no-pull-windows` | bool |  | remove every pull window, so studies are pulled at any time |
 | `--no-tls` | bool |  | turn TLS off |
 | `--port` | int |  | dimse: the node's TCP port |
+| `--pull-time-zone` | string |  | the time zone the windows are read in, an IANA name such as Europe/Paris (default the server's own) |
+| `--pull-window` | stringArray |  | when studies may be pulled from the node: DAYS START-END, such as "mon-fri 19:00-06:00", "sat,sun 00:00-24:00" or "daily 22:00-05:00"; an end before the start is the next day's; repeat for more (default at any time) |
 | `--receiver` | string |  | the tenant's receiver the node's files come in through: a DIMSE receiver for --method move, a receiver of type job for --method get and a dicomweb node |
 | `--response-timeout` | string |  | how long to wait for one answer of the node: a number and s, m, h, d or w, from 5s to 1h (default 5m) |
 | `--store-aet` | string |  | dimse: the AE title the node calls the receiver with when it sends a C-MOVE's files; default its --called-aet |
@@ -1703,6 +1716,153 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `show_record`.
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--ids` | stringSlice |  | show the patients of these stable ids (pat_...), comma-separated, at most 100 |
+
+### `nopacs prepared`
+
+Prepare a patient or a study before its files arrive
+
+Usage: `nopacs prepared`
+
+#### `nopacs prepared patient`
+
+Prepare, list, change and remove patients that wait for their files
+
+Usage: `nopacs prepared patient`
+
+##### `nopacs prepared patient create`
+
+Prepare a patient: set a label and a patient id aside
+
+Usage: `nopacs prepared patient create <tenant> <patient> [--expires 90d] [--idempotency-key KEY] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--expires` | string |  | remove it if nothing arrived within this long from now, such as 30d, from 1d to 3650d (default: the tenant's setting prepared.expire) |
+| `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
+
+##### `nopacs prepared patient list`
+
+List a tenant's prepared patients, newest first, with their state
+
+Usage: `nopacs prepared patient list <tenant> [--state waiting|filled|expired] [--patient LABEL] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--patient` | string |  | only those of the patient of this label |
+| `--state` | string |  | only those waiting, filled or expired (default: every state) |
+
+##### `nopacs prepared patient remove`
+
+Remove a waiting prepared patient: its label is free again
+
+Usage: `nopacs prepared patient remove <tenant> <id> --reason TEXT [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--reason` | string |  | why, for the audit log, in words that hold no patient's value |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+##### `nopacs prepared patient show`
+
+Show one prepared patient: where it stands and when it is removed
+
+Usage: `nopacs prepared patient show <tenant> <id>`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+##### `nopacs prepared patient update`
+
+Change the label or the expiry of a waiting prepared patient
+
+Usage: `nopacs prepared patient update <tenant> <id> [--label LABEL] [--expires 90d] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--expires` | string |  | remove it if nothing arrived within this long from now, such as 30d, from 1d to 3650d (default: the tenant's setting prepared.expire) |
+| `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
+| `--label` | string |  | the new label; never a patient's name, identifier or birth date |
+
+#### `nopacs prepared study`
+
+Prepare, list, change and remove studies that wait for their files
+
+Usage: `nopacs prepared study`
+
+##### `nopacs prepared study create`
+
+Prepare a study, and print the Study Instance UID to write into its files
+
+Usage: `nopacs prepared study create <tenant> <patient>[/<study>] [--study-uid UID] [--expires 90d] [--idempotency-key KEY] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--expires` | string |  | remove it if nothing arrived within this long from now, such as 30d, from 1d to 3650d (default: the tenant's setting prepared.expire) |
+| `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
+| `--study-uid` | string |  | the Study Instance UID the files will carry, or - to read it from standard input (default: the server makes one and it is printed) |
+
+##### `nopacs prepared study list`
+
+List a tenant's prepared studies, newest first, with their state
+
+Usage: `nopacs prepared study list <tenant> [--state waiting|filled|expired] [--patient LABEL] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--patient` | string |  | only those of the patient of this label |
+| `--state` | string |  | only those waiting, filled or expired (default: every state) |
+
+##### `nopacs prepared study remove`
+
+Remove a waiting prepared study: its labels and UID are free again
+
+Usage: `nopacs prepared study remove <tenant> <id> --reason TEXT [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--reason` | string |  | why, for the audit log, in words that hold no patient's value |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+##### `nopacs prepared study show`
+
+Show one prepared study: where it stands and when it is removed
+
+Usage: `nopacs prepared study show <tenant> <id>`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+##### `nopacs prepared study update`
+
+Change the label or the expiry of a waiting prepared study
+
+Usage: `nopacs prepared study update <tenant> <id> [--label LABEL] [--expires 90d] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_prepared`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--expires` | string |  | remove it if nothing arrived within this long from now, such as 30d, from 1d to 3650d (default: the tenant's setting prepared.expire) |
+| `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
+| `--label` | string |  | the study's new label; never a patient's name, identifier or birth date |
 
 ### `nopacs profile`
 
@@ -2065,6 +2225,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--accept-given-labels` | bool |  | archive the files of a study prepared in advance ("prepared study create") under its labels and ids; off by default, and such a file is then held. A given label is typed by a person: at a receiver that de-identifies, it is searched for the patient's names, numbers and dates the file carries, and a file whose label holds one is held. A change from --as-received to --profile turns it off unless it is given too |
 | `--allow-identifying-labels` | bool |  | keep a naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them |
 | `--as-received` | bool |  | archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it |
 | `--deface` | string |  | whether the face and ears of head MR and CT series it archives are removed: off; on, a series that cannot be is archived as it came with the reason; required, such a series is held (deface_failed), and so is an RT Structure Set drawn on a defaced series; follow, the default, takes the tenant's setting deface. Off or on where the tenant requires defacing is the installation's admin's to set |
@@ -2283,6 +2444,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--accept-given-labels` | bool |  | archive the files of a study prepared in advance ("prepared study create") under its labels and ids; off by default, and such a file is then held. A given label is typed by a person: at a receiver that de-identifies, it is searched for the patient's names, numbers and dates the file carries, and a file whose label holds one is held. A change from --as-received to --profile turns it off unless it is given too |
 | `--allow-identifying-labels` | bool |  | keep a naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them |
 | `--as-received` | bool |  | archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it |
 | `--deface` | string |  | whether the face and ears of head MR and CT series it archives are removed: off; on, a series that cannot be is archived as it came with the reason; required, such a series is held (deface_failed), and so is an RT Structure Set drawn on a defaced series; follow, the default, takes the tenant's setting deface. Off or on where the tenant requires defacing is the installation's admin's to set |
@@ -2734,7 +2896,7 @@ Usage: `nopacs route`
 
 Make a receiver run one of its rule set versions, or none (0)
 
-Usage: `nopacs route activate <tenant> <receiver> <version> [flags]`
+Usage: `nopacs route activate <tenant> <receiver> <version> [--yes] [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
 
@@ -2743,12 +2905,13 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destinat
 | `--allow-identifying-labels` | bool |  | keep an archive rule's naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them |
 | `--force` | bool |  | run a profile version that was not tried or whose trial held files; needs --force-reason |
 | `--force-reason` | string |  | why the activation is forced; audited |
+| `--yes` | bool |  | run a version with discard rules without showing what they would have dropped of the latest studies and asking |
 
 #### `nopacs route create`
 
 Make a receiver's next rule set version from a file, and activate it
 
-Usage: `nopacs route create <tenant> <receiver> FILE|- [--activate] [--comment TEXT] [flags]`
+Usage: `nopacs route create <tenant> <receiver> FILE|- [--activate [--yes]] [--comment TEXT] [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): the tool `manage_routes`.
 
@@ -2761,6 +2924,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_routes`.
 | `--force` | bool |  | with --activate, run a profile version that was not tried or whose trial held files; needs --force-reason |
 | `--force-reason` | string |  | why the activation is forced; audited |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
+| `--yes` | bool |  | with --activate, run a version with discard rules without showing what they would have dropped of the latest studies and asking |
 
 #### `nopacs route dry-run`
 
@@ -2819,14 +2983,15 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `read_routes`.
 
 #### `nopacs route hits`
 
-Count the receptions each rule routed
+Count the receptions each rule routed and the files each dropped
 
-Usage: `nopacs route hits <tenant> <receiver> [--version N] [flags]`
+Usage: `nopacs route hits <tenant> <receiver> [--version N] [--study PATIENT/STUDY] [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): the tool `read_routes`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--study` | string |  | count only what the discard rules dropped of this study: PATIENT/STUDY |
 | `--version` | int |  | the version to count; 0, the default, for every version |
 
 #### `nopacs route list`
@@ -3748,7 +3913,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
 
 Upload DICOM files from this computer to a tenant, and see what became of each
 
-Usage: `nopacs upload <tenant> [PATH...] [--dicomdir PATH] [--tree] [--select ORDINAL|UID...] [--receiver NAME] [--dry-run] [--no-wait] [--report FILE] [--parallel N] [--quiet] [flags]`
+Usage: `nopacs upload <tenant> [PATH...] [--dicomdir PATH] [--tree] [--select ORDINAL|UID...] [--receiver NAME] [--patient-label LABEL [--study-label LABEL]] [--dry-run] [--no-wait] [--report FILE] [--parallel N] [--quiet] [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): no tool runs it (moves data); the assistant gives the person the command line.
 
@@ -3758,10 +3923,12 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (moves data); the a
 | `--dry-run` | bool |  | scan the files and show the plan: what would be sent and what is left out; nothing is sent |
 | `--no-wait` | bool |  | end once every file is sent, without following the receptions to the end |
 | `--parallel` | int | `2` | how many requests are in flight at once, from 1 to 8 |
+| `--patient-label` | string |  | archive the files under this patient label instead of the naming rule's; never a name, an id or a date of the patient |
 | `--quiet` | bool |  | show neither the plan nor the progress on standard error; the report is still written |
 | `--receiver` | string |  | the STOW-RS receiver to upload through, when more than one lists your key |
 | `--report` | string |  | also write the report as a JSON document to this new file, readable by you alone; it never replaces a file |
 | `--select` | stringSlice |  | upload only these records of the disc: ordinals of --tree (P1, P1.ST2, P1.ST2.SE3), Study or Series Instance UIDs, comma separated or repeated, or @FILE with one per line |
+| `--study-label` | string |  | archive the files, of one study, under this study label; with --patient-label |
 | `--tree` | bool |  | show the DICOMDIR's patients, studies and series with the ordinal to select each by, their UIDs, dates, modalities, counts and sizes, and send nothing; no tenant or key is used |
 
 ### `nopacs version`

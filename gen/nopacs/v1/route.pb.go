@@ -40,6 +40,8 @@ const (
 	RulePhase_RULE_PHASE_FORWARD RulePhase = 2
 	// A forward rule's series filter.
 	RulePhase_RULE_PHASE_SERIES RulePhase = 3
+	// A discard rule.
+	RulePhase_RULE_PHASE_DISCARD RulePhase = 4
 )
 
 // Enum value maps for RulePhase.
@@ -49,12 +51,14 @@ var (
 		1: "RULE_PHASE_ARCHIVE",
 		2: "RULE_PHASE_FORWARD",
 		3: "RULE_PHASE_SERIES",
+		4: "RULE_PHASE_DISCARD",
 	}
 	RulePhase_value = map[string]int32{
 		"RULE_PHASE_UNSPECIFIED": 0,
 		"RULE_PHASE_ARCHIVE":     1,
 		"RULE_PHASE_FORWARD":     2,
 		"RULE_PHASE_SERIES":      3,
+		"RULE_PHASE_DISCARD":     4,
 	}
 )
 
@@ -155,7 +159,7 @@ const (
 	DryRunOutcome_DRY_RUN_OUTCOME_UNSPECIFIED DryRunOutcome = 0
 	// The same archive rule and forward rules.
 	DryRunOutcome_DRY_RUN_OUTCOME_SAME DryRunOutcome = 1
-	// Another archive rule, or other forward rules.
+	// Another archive rule, or other forward rules, or an instance dropped.
 	DryRunOutcome_DRY_RUN_OUTCOME_CHANGED DryRunOutcome = 2
 	// A result that depends on a value the archive's header does not hold,
 	// or a study that could not be read.
@@ -222,7 +226,7 @@ type RuleSet struct {
 	// releasing its files naming a storage.
 	QuarantineUnmatched bool `protobuf:"varint,4,opt,name=quarantine_unmatched,json=quarantineUnmatched,proto3" json:"quarantine_unmatched,omitempty"`
 	// The forward rules: every one is evaluated. At most 64. A rule's name is
-	// unique across both phases.
+	// unique across every kind of rule.
 	ForwardRules []*ForwardRule `protobuf:"bytes,5,rep,name=forward_rules,json=forwardRules,proto3" json:"forward_rules,omitempty"`
 	// Why the version was made: at most 1024 bytes of text on one line. It
 	// is the caller's own text; never put a value of a file in it.
@@ -233,7 +237,10 @@ type RuleSet struct {
 	// socket. Answered by the server.
 	CreatedByKey string `protobuf:"bytes,8,opt,name=created_by_key,json=createdByKey,proto3" json:"created_by_key,omitempty"`
 	// Whether the receiver runs this version now. Answered by the server.
-	Active        bool `protobuf:"varint,9,opt,name=active,proto3" json:"active,omitempty"`
+	Active bool `protobuf:"varint,9,opt,name=active,proto3" json:"active,omitempty"`
+	// The discard rules, in order: the first that holds for a file drops it.
+	// At most 64. A rule's name is unique across every kind of rule.
+	DiscardRules  []*DiscardRule `protobuf:"bytes,10,rep,name=discard_rules,json=discardRules,proto3" json:"discard_rules,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -331,6 +338,85 @@ func (x *RuleSet) GetActive() bool {
 	return false
 }
 
+func (x *RuleSet) GetDiscardRules() []*DiscardRule {
+	if x != nil {
+		return x.DiscardRules
+	}
+	return nil
+}
+
+// DiscardRule is one rule that drops files as they arrive: each file its
+// condition holds for, judged by itself.
+type DiscardRule struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The rule's name, under the rule of a tenant's name. Required. It names
+	// the rule in the counts, the audit entries and the events of what it
+	// dropped.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The condition over the file, in the condition language. Required: no rule
+	// drops every file by saying nothing. An attribute the file does not hold
+	// makes a comparison false, so a condition with "not" holds for a file that
+	// lacks the attribute: say what is to be dropped, not what is to be kept.
+	When string `protobuf:"bytes,2,opt,name=when,proto3" json:"when,omitempty"`
+	// Why such files are not kept: 1 to 256 characters on one line. Required.
+	// It is the caller's own text, repeated in the audit entries and the events
+	// of what the rule drops; never put a value of a file in it.
+	Reason        string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiscardRule) Reset() {
+	*x = DiscardRule{}
+	mi := &file_nopacs_v1_route_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiscardRule) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiscardRule) ProtoMessage() {}
+
+func (x *DiscardRule) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_route_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiscardRule.ProtoReflect.Descriptor instead.
+func (*DiscardRule) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *DiscardRule) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DiscardRule) GetWhen() string {
+	if x != nil {
+		return x.When
+	}
+	return ""
+}
+
+func (x *DiscardRule) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 // ArchiveRule is one rule of a rule set's archive phase.
 type ArchiveRule struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -370,7 +456,7 @@ type ArchiveRule struct {
 
 func (x *ArchiveRule) Reset() {
 	*x = ArchiveRule{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[1]
+	mi := &file_nopacs_v1_route_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -382,7 +468,7 @@ func (x *ArchiveRule) String() string {
 func (*ArchiveRule) ProtoMessage() {}
 
 func (x *ArchiveRule) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[1]
+	mi := &file_nopacs_v1_route_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -395,7 +481,7 @@ func (x *ArchiveRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArchiveRule.ProtoReflect.Descriptor instead.
 func (*ArchiveRule) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{1}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ArchiveRule) GetName() string {
@@ -467,7 +553,7 @@ type ForwardRule struct {
 
 func (x *ForwardRule) Reset() {
 	*x = ForwardRule{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[2]
+	mi := &file_nopacs_v1_route_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -479,7 +565,7 @@ func (x *ForwardRule) String() string {
 func (*ForwardRule) ProtoMessage() {}
 
 func (x *ForwardRule) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[2]
+	mi := &file_nopacs_v1_route_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -492,7 +578,7 @@ func (x *ForwardRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForwardRule.ProtoReflect.Descriptor instead.
 func (*ForwardRule) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{2}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ForwardRule) GetName() string {
@@ -578,7 +664,7 @@ type CreateRuleSetRequest struct {
 
 func (x *CreateRuleSetRequest) Reset() {
 	*x = CreateRuleSetRequest{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[3]
+	mi := &file_nopacs_v1_route_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -590,7 +676,7 @@ func (x *CreateRuleSetRequest) String() string {
 func (*CreateRuleSetRequest) ProtoMessage() {}
 
 func (x *CreateRuleSetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[3]
+	mi := &file_nopacs_v1_route_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -603,7 +689,7 @@ func (x *CreateRuleSetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRuleSetRequest.ProtoReflect.Descriptor instead.
 func (*CreateRuleSetRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{3}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CreateRuleSetRequest) GetTenant() string {
@@ -673,7 +759,7 @@ type CreateRuleSetResponse struct {
 
 func (x *CreateRuleSetResponse) Reset() {
 	*x = CreateRuleSetResponse{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[4]
+	mi := &file_nopacs_v1_route_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -685,7 +771,7 @@ func (x *CreateRuleSetResponse) String() string {
 func (*CreateRuleSetResponse) ProtoMessage() {}
 
 func (x *CreateRuleSetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[4]
+	mi := &file_nopacs_v1_route_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -698,7 +784,7 @@ func (x *CreateRuleSetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRuleSetResponse.ProtoReflect.Descriptor instead.
 func (*CreateRuleSetResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{4}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CreateRuleSetResponse) GetRuleSet() *RuleSet {
@@ -723,7 +809,7 @@ type GetRuleSetRequest struct {
 
 func (x *GetRuleSetRequest) Reset() {
 	*x = GetRuleSetRequest{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[5]
+	mi := &file_nopacs_v1_route_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -735,7 +821,7 @@ func (x *GetRuleSetRequest) String() string {
 func (*GetRuleSetRequest) ProtoMessage() {}
 
 func (x *GetRuleSetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[5]
+	mi := &file_nopacs_v1_route_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -748,7 +834,7 @@ func (x *GetRuleSetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRuleSetRequest.ProtoReflect.Descriptor instead.
 func (*GetRuleSetRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{5}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetRuleSetRequest) GetTenant() string {
@@ -783,7 +869,7 @@ type GetRuleSetResponse struct {
 
 func (x *GetRuleSetResponse) Reset() {
 	*x = GetRuleSetResponse{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[6]
+	mi := &file_nopacs_v1_route_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -795,7 +881,7 @@ func (x *GetRuleSetResponse) String() string {
 func (*GetRuleSetResponse) ProtoMessage() {}
 
 func (x *GetRuleSetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[6]
+	mi := &file_nopacs_v1_route_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -808,7 +894,7 @@ func (x *GetRuleSetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRuleSetResponse.ProtoReflect.Descriptor instead.
 func (*GetRuleSetResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{6}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetRuleSetResponse) GetRuleSet() *RuleSet {
@@ -838,7 +924,7 @@ type ListRuleSetsRequest struct {
 
 func (x *ListRuleSetsRequest) Reset() {
 	*x = ListRuleSetsRequest{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[7]
+	mi := &file_nopacs_v1_route_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -850,7 +936,7 @@ func (x *ListRuleSetsRequest) String() string {
 func (*ListRuleSetsRequest) ProtoMessage() {}
 
 func (x *ListRuleSetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[7]
+	mi := &file_nopacs_v1_route_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -863,7 +949,7 @@ func (x *ListRuleSetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRuleSetsRequest.ProtoReflect.Descriptor instead.
 func (*ListRuleSetsRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{7}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListRuleSetsRequest) GetTenant() string {
@@ -907,7 +993,7 @@ type ListRuleSetsResponse struct {
 
 func (x *ListRuleSetsResponse) Reset() {
 	*x = ListRuleSetsResponse{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[8]
+	mi := &file_nopacs_v1_route_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -919,7 +1005,7 @@ func (x *ListRuleSetsResponse) String() string {
 func (*ListRuleSetsResponse) ProtoMessage() {}
 
 func (x *ListRuleSetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[8]
+	mi := &file_nopacs_v1_route_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -932,7 +1018,7 @@ func (x *ListRuleSetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRuleSetsResponse.ProtoReflect.Descriptor instead.
 func (*ListRuleSetsResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{8}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListRuleSetsResponse) GetRuleSets() []*RuleSet {
@@ -977,7 +1063,7 @@ type ActivateRuleSetRequest struct {
 
 func (x *ActivateRuleSetRequest) Reset() {
 	*x = ActivateRuleSetRequest{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[9]
+	mi := &file_nopacs_v1_route_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -989,7 +1075,7 @@ func (x *ActivateRuleSetRequest) String() string {
 func (*ActivateRuleSetRequest) ProtoMessage() {}
 
 func (x *ActivateRuleSetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[9]
+	mi := &file_nopacs_v1_route_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1002,7 +1088,7 @@ func (x *ActivateRuleSetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivateRuleSetRequest.ProtoReflect.Descriptor instead.
 func (*ActivateRuleSetRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{9}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ActivateRuleSetRequest) GetTenant() string {
@@ -1058,7 +1144,7 @@ type ActivateRuleSetResponse struct {
 
 func (x *ActivateRuleSetResponse) Reset() {
 	*x = ActivateRuleSetResponse{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[10]
+	mi := &file_nopacs_v1_route_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1070,7 +1156,7 @@ func (x *ActivateRuleSetResponse) String() string {
 func (*ActivateRuleSetResponse) ProtoMessage() {}
 
 func (x *ActivateRuleSetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[10]
+	mi := &file_nopacs_v1_route_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1083,7 +1169,7 @@ func (x *ActivateRuleSetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivateRuleSetResponse.ProtoReflect.Descriptor instead.
 func (*ActivateRuleSetResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{10}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ActivateRuleSetResponse) GetRuleSet() *RuleSet {
@@ -1125,7 +1211,7 @@ type ExplainRouteRequest struct {
 
 func (x *ExplainRouteRequest) Reset() {
 	*x = ExplainRouteRequest{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[11]
+	mi := &file_nopacs_v1_route_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1137,7 +1223,7 @@ func (x *ExplainRouteRequest) String() string {
 func (*ExplainRouteRequest) ProtoMessage() {}
 
 func (x *ExplainRouteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[11]
+	mi := &file_nopacs_v1_route_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1150,7 +1236,7 @@ func (x *ExplainRouteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExplainRouteRequest.ProtoReflect.Descriptor instead.
 func (*ExplainRouteRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{11}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ExplainRouteRequest) GetTenant() string {
@@ -1259,7 +1345,7 @@ type RouteInstance struct {
 
 func (x *RouteInstance) Reset() {
 	*x = RouteInstance{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[12]
+	mi := &file_nopacs_v1_route_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1271,7 +1357,7 @@ func (x *RouteInstance) String() string {
 func (*RouteInstance) ProtoMessage() {}
 
 func (x *RouteInstance) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[12]
+	mi := &file_nopacs_v1_route_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1284,7 +1370,7 @@ func (x *RouteInstance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteInstance.ProtoReflect.Descriptor instead.
 func (*RouteInstance) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{12}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *RouteInstance) GetPatientLabel() string {
@@ -1322,9 +1408,10 @@ type ExplainRouteResponse struct {
 	Version int32 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
 	// What the archive phase decides.
 	Decision *RouteDecision `protobuf:"bytes,2,opt,name=decision,proto3" json:"decision,omitempty"`
-	// Each rule evaluated: the archive rules in order up to the one that
-	// decided the phase, then every forward rule and, for one with a series
-	// filter, its filter over the file.
+	// Each rule evaluated: the discard rules in order up to the one that drops
+	// the file, and nothing after it; else the archive rules in order up to the
+	// one that decided the phase, then every forward rule and, for one with a
+	// series filter, its filter over the file.
 	Rules         []*RuleResult `protobuf:"bytes,3,rep,name=rules,proto3" json:"rules,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1332,7 +1419,7 @@ type ExplainRouteResponse struct {
 
 func (x *ExplainRouteResponse) Reset() {
 	*x = ExplainRouteResponse{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[13]
+	mi := &file_nopacs_v1_route_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1344,7 +1431,7 @@ func (x *ExplainRouteResponse) String() string {
 func (*ExplainRouteResponse) ProtoMessage() {}
 
 func (x *ExplainRouteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[13]
+	mi := &file_nopacs_v1_route_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1357,7 +1444,7 @@ func (x *ExplainRouteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExplainRouteResponse.ProtoReflect.Descriptor instead.
 func (*ExplainRouteResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{13}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ExplainRouteResponse) GetVersion() int32 {
@@ -1402,13 +1489,20 @@ type RouteDecision struct {
 	ForwardRules []string `protobuf:"bytes,6,rep,name=forward_rules,json=forwardRules,proto3" json:"forward_rules,omitempty"`
 	// The forward rules whose condition is unknown.
 	ForwardUnknown []string `protobuf:"bytes,7,rep,name=forward_unknown,json=forwardUnknown,proto3" json:"forward_unknown,omitempty"`
+	// The discard rule that drops the file; empty when none does. Every other
+	// field is empty when it is set.
+	DiscardRule string `protobuf:"bytes,8,opt,name=discard_rule,json=discardRule,proto3" json:"discard_rule,omitempty"`
+	// The discard rules that cannot be judged over the file: a value was
+	// removed by de-identification, or the condition cannot be evaluated. A
+	// file that arrives so is kept, as far as they go.
+	DiscardUnknown []string `protobuf:"bytes,9,rep,name=discard_unknown,json=discardUnknown,proto3" json:"discard_unknown,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RouteDecision) Reset() {
 	*x = RouteDecision{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[14]
+	mi := &file_nopacs_v1_route_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1420,7 +1514,7 @@ func (x *RouteDecision) String() string {
 func (*RouteDecision) ProtoMessage() {}
 
 func (x *RouteDecision) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[14]
+	mi := &file_nopacs_v1_route_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1433,7 +1527,7 @@ func (x *RouteDecision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteDecision.ProtoReflect.Descriptor instead.
 func (*RouteDecision) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{14}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RouteDecision) GetArchiveRule() string {
@@ -1485,6 +1579,20 @@ func (x *RouteDecision) GetForwardUnknown() []string {
 	return nil
 }
 
+func (x *RouteDecision) GetDiscardRule() string {
+	if x != nil {
+		return x.DiscardRule
+	}
+	return ""
+}
+
+func (x *RouteDecision) GetDiscardUnknown() []string {
+	if x != nil {
+		return x.DiscardUnknown
+	}
+	return nil
+}
+
 // RuleResult is one rule's result over a file.
 type RuleResult struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1506,7 +1614,7 @@ type RuleResult struct {
 
 func (x *RuleResult) Reset() {
 	*x = RuleResult{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[15]
+	mi := &file_nopacs_v1_route_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1518,7 +1626,7 @@ func (x *RuleResult) String() string {
 func (*RuleResult) ProtoMessage() {}
 
 func (x *RuleResult) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[15]
+	mi := &file_nopacs_v1_route_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1531,7 +1639,7 @@ func (x *RuleResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuleResult.ProtoReflect.Descriptor instead.
 func (*RuleResult) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{15}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RuleResult) GetPhase() RulePhase {
@@ -1597,7 +1705,7 @@ type DecidingComparison struct {
 
 func (x *DecidingComparison) Reset() {
 	*x = DecidingComparison{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[16]
+	mi := &file_nopacs_v1_route_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1609,7 +1717,7 @@ func (x *DecidingComparison) String() string {
 func (*DecidingComparison) ProtoMessage() {}
 
 func (x *DecidingComparison) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[16]
+	mi := &file_nopacs_v1_route_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1622,7 +1730,7 @@ func (x *DecidingComparison) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DecidingComparison.ProtoReflect.Descriptor instead.
 func (*DecidingComparison) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{16}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *DecidingComparison) GetComparison() string {
@@ -1692,7 +1800,7 @@ type DryRunRoutesRequest struct {
 
 func (x *DryRunRoutesRequest) Reset() {
 	*x = DryRunRoutesRequest{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[17]
+	mi := &file_nopacs_v1_route_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1704,7 +1812,7 @@ func (x *DryRunRoutesRequest) String() string {
 func (*DryRunRoutesRequest) ProtoMessage() {}
 
 func (x *DryRunRoutesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[17]
+	mi := &file_nopacs_v1_route_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1717,7 +1825,7 @@ func (x *DryRunRoutesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DryRunRoutesRequest.ProtoReflect.Descriptor instead.
 func (*DryRunRoutesRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{17}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DryRunRoutesRequest) GetTenant() string {
@@ -1760,14 +1868,23 @@ type DryRunRoutesResponse struct {
 	// How many would go otherwise.
 	Changed int32 `protobuf:"varint,4,opt,name=changed,proto3" json:"changed,omitempty"`
 	// How many cannot be known from the archive's headers.
-	Unknown       int32 `protobuf:"varint,5,opt,name=unknown,proto3" json:"unknown,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Unknown int32 `protobuf:"varint,5,opt,name=unknown,proto3" json:"unknown,omitempty"`
+	// Each discard rule of the version, in order, with what it would have
+	// dropped; empty for a version with none.
+	DiscardRules []*DryRunDiscard `protobuf:"bytes,6,rep,name=discard_rules,json=discardRules,proto3" json:"discard_rules,omitempty"`
+	// How many instances the discard rules were judged over.
+	Instances int64 `protobuf:"varint,7,opt,name=instances,proto3" json:"instances,omitempty"`
+	// How many of them would have been dropped.
+	DroppedInstances int64 `protobuf:"varint,8,opt,name=dropped_instances,json=droppedInstances,proto3" json:"dropped_instances,omitempty"`
+	// How many of them cannot be known.
+	UnknownInstances int64 `protobuf:"varint,9,opt,name=unknown_instances,json=unknownInstances,proto3" json:"unknown_instances,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *DryRunRoutesResponse) Reset() {
 	*x = DryRunRoutesResponse{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[18]
+	mi := &file_nopacs_v1_route_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1779,7 +1896,7 @@ func (x *DryRunRoutesResponse) String() string {
 func (*DryRunRoutesResponse) ProtoMessage() {}
 
 func (x *DryRunRoutesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[18]
+	mi := &file_nopacs_v1_route_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1792,7 +1909,7 @@ func (x *DryRunRoutesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DryRunRoutesResponse.ProtoReflect.Descriptor instead.
 func (*DryRunRoutesResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{18}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *DryRunRoutesResponse) GetVersion() int32 {
@@ -1830,6 +1947,110 @@ func (x *DryRunRoutesResponse) GetUnknown() int32 {
 	return 0
 }
 
+func (x *DryRunRoutesResponse) GetDiscardRules() []*DryRunDiscard {
+	if x != nil {
+		return x.DiscardRules
+	}
+	return nil
+}
+
+func (x *DryRunRoutesResponse) GetInstances() int64 {
+	if x != nil {
+		return x.Instances
+	}
+	return 0
+}
+
+func (x *DryRunRoutesResponse) GetDroppedInstances() int64 {
+	if x != nil {
+		return x.DroppedInstances
+	}
+	return 0
+}
+
+func (x *DryRunRoutesResponse) GetUnknownInstances() int64 {
+	if x != nil {
+		return x.UnknownInstances
+	}
+	return 0
+}
+
+// DryRunDiscard is what one discard rule would have done with the instances of
+// the studies.
+type DryRunDiscard struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The rule's name.
+	Rule string `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
+	// How many instances it would have dropped.
+	Instances int64 `protobuf:"varint,2,opt,name=instances,proto3" json:"instances,omitempty"`
+	// How many studies those are of.
+	Studies int32 `protobuf:"varint,3,opt,name=studies,proto3" json:"studies,omitempty"`
+	// Over how many instances it cannot be judged: a value it reads was removed
+	// by de-identification, or it cannot be evaluated. A file that arrives with
+	// the value is judged by it.
+	UnknownInstances int64 `protobuf:"varint,4,opt,name=unknown_instances,json=unknownInstances,proto3" json:"unknown_instances,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *DryRunDiscard) Reset() {
+	*x = DryRunDiscard{}
+	mi := &file_nopacs_v1_route_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DryRunDiscard) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DryRunDiscard) ProtoMessage() {}
+
+func (x *DryRunDiscard) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_route_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DryRunDiscard.ProtoReflect.Descriptor instead.
+func (*DryRunDiscard) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *DryRunDiscard) GetRule() string {
+	if x != nil {
+		return x.Rule
+	}
+	return ""
+}
+
+func (x *DryRunDiscard) GetInstances() int64 {
+	if x != nil {
+		return x.Instances
+	}
+	return 0
+}
+
+func (x *DryRunDiscard) GetStudies() int32 {
+	if x != nil {
+		return x.Studies
+	}
+	return 0
+}
+
+func (x *DryRunDiscard) GetUnknownInstances() int64 {
+	if x != nil {
+		return x.UnknownInstances
+	}
+	return 0
+}
+
 // DryRunStudy is one study's routing, as it went and as it would go.
 type DryRunStudy struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1857,14 +2078,22 @@ type DryRunStudy struct {
 	Outcome DryRunOutcome `protobuf:"varint,10,opt,name=outcome,proto3,enum=nopacs.v1.DryRunOutcome" json:"outcome,omitempty"`
 	// Why a study could not be read (its metadata file missing or
 	// damaged), naming no value; empty when it was.
-	Unreadable    string `protobuf:"bytes,11,opt,name=unreadable,proto3" json:"unreadable,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Unreadable string `protobuf:"bytes,11,opt,name=unreadable,proto3" json:"unreadable,omitempty"`
+	// How many of its instances the discard rules were judged over; 0 for a
+	// version with none.
+	Instances int64 `protobuf:"varint,12,opt,name=instances,proto3" json:"instances,omitempty"`
+	// How many of them would have been dropped: all of them, and the study
+	// would not have been made.
+	DroppedInstances int64 `protobuf:"varint,13,opt,name=dropped_instances,json=droppedInstances,proto3" json:"dropped_instances,omitempty"`
+	// How many of them cannot be known.
+	UnknownInstances int64 `protobuf:"varint,14,opt,name=unknown_instances,json=unknownInstances,proto3" json:"unknown_instances,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *DryRunStudy) Reset() {
 	*x = DryRunStudy{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[19]
+	mi := &file_nopacs_v1_route_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1876,7 +2105,7 @@ func (x *DryRunStudy) String() string {
 func (*DryRunStudy) ProtoMessage() {}
 
 func (x *DryRunStudy) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[19]
+	mi := &file_nopacs_v1_route_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1889,7 +2118,7 @@ func (x *DryRunStudy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DryRunStudy.ProtoReflect.Descriptor instead.
 func (*DryRunStudy) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{19}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *DryRunStudy) GetPatientLabel() string {
@@ -1969,6 +2198,27 @@ func (x *DryRunStudy) GetUnreadable() string {
 	return ""
 }
 
+func (x *DryRunStudy) GetInstances() int64 {
+	if x != nil {
+		return x.Instances
+	}
+	return 0
+}
+
+func (x *DryRunStudy) GetDroppedInstances() int64 {
+	if x != nil {
+		return x.DroppedInstances
+	}
+	return 0
+}
+
+func (x *DryRunStudy) GetUnknownInstances() int64 {
+	if x != nil {
+		return x.UnknownInstances
+	}
+	return 0
+}
+
 // GetRouteHitsRequest names a receiver and a version.
 type GetRouteHitsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1977,14 +2227,19 @@ type GetRouteHitsRequest struct {
 	// The receiver, by name. Required.
 	Receiver string `protobuf:"bytes,2,opt,name=receiver,proto3" json:"receiver,omitempty"`
 	// The version; 0 for every version.
-	Version       int32 `protobuf:"varint,3,opt,name=version,proto3" json:"version,omitempty"`
+	Version int32 `protobuf:"varint,3,opt,name=version,proto3" json:"version,omitempty"`
+	// The patient label of a study, with study_label: only what the discard
+	// rules dropped of that study is answered.
+	PatientLabel string `protobuf:"bytes,4,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The study's label, with patient_label.
+	StudyLabel    string `protobuf:"bytes,5,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetRouteHitsRequest) Reset() {
 	*x = GetRouteHitsRequest{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[20]
+	mi := &file_nopacs_v1_route_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1996,7 +2251,7 @@ func (x *GetRouteHitsRequest) String() string {
 func (*GetRouteHitsRequest) ProtoMessage() {}
 
 func (x *GetRouteHitsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[20]
+	mi := &file_nopacs_v1_route_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2009,7 +2264,7 @@ func (x *GetRouteHitsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRouteHitsRequest.ProtoReflect.Descriptor instead.
 func (*GetRouteHitsRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{20}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetRouteHitsRequest) GetTenant() string {
@@ -2033,10 +2288,25 @@ func (x *GetRouteHitsRequest) GetVersion() int32 {
 	return 0
 }
 
+func (x *GetRouteHitsRequest) GetPatientLabel() string {
+	if x != nil {
+		return x.PatientLabel
+	}
+	return ""
+}
+
+func (x *GetRouteHitsRequest) GetStudyLabel() string {
+	if x != nil {
+		return x.StudyLabel
+	}
+	return ""
+}
+
 // GetRouteHitsResponse is how often each rule routed.
 type GetRouteHitsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Each rule that routed a reception, in order of version, phase and name.
+	// Each rule that routed a reception, dropped a file or could not judge one,
+	// in order of version, phase and name.
 	Hits          []*RouteHit `protobuf:"bytes,1,rep,name=hits,proto3" json:"hits,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2044,7 +2314,7 @@ type GetRouteHitsResponse struct {
 
 func (x *GetRouteHitsResponse) Reset() {
 	*x = GetRouteHitsResponse{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[21]
+	mi := &file_nopacs_v1_route_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2056,7 +2326,7 @@ func (x *GetRouteHitsResponse) String() string {
 func (*GetRouteHitsResponse) ProtoMessage() {}
 
 func (x *GetRouteHitsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[21]
+	mi := &file_nopacs_v1_route_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2069,7 +2339,7 @@ func (x *GetRouteHitsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRouteHitsResponse.ProtoReflect.Descriptor instead.
 func (*GetRouteHitsResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{21}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetRouteHitsResponse) GetHits() []*RouteHit {
@@ -2084,7 +2354,7 @@ type RouteHit struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The rule set version.
 	Version int32 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
-	// The rule's phase: archive or forward.
+	// The rule's phase: archive, forward or discard.
 	Phase RulePhase `protobuf:"varint,2,opt,name=phase,proto3,enum=nopacs.v1.RulePhase" json:"phase,omitempty"`
 	// The rule's name; empty in the archive phase for the version's default,
 	// a reception no archive rule chose.
@@ -2094,20 +2364,35 @@ type RouteHit struct {
 	// How many series its forwards sent: 0 for an archive rule, and for a
 	// forward of whole studies.
 	Series int64 `protobuf:"varint,5,opt,name=series,proto3" json:"series,omitempty"`
-	// When it last routed a reception.
+	// When it last routed a reception, or last dropped or could not judge a
+	// file.
 	LastTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_time,json=lastTime,proto3" json:"last_time,omitempty"`
-	// True when receptions and series are 0 because this answer leaves them
+	// True when receptions, series and a discard rule's counts are 0 because this answer leaves them
 	// out: set for a masked key while the tenant's mask is off (or cannot be
 	// read), for a receiver that archives as received, whose receptions such
 	// a key's reads leave out (TenantCounts.counts_withheld).
 	CountsWithheld bool `protobuf:"varint,7,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Of a discard rule: how many files it dropped. A file sent again is
+	// dropped again and counted again, since no list of the instances dropped
+	// is kept.
+	Files int64 `protobuf:"varint,8,opt,name=files,proto3" json:"files,omitempty"`
+	// Of a discard rule: the size of those files, in bytes.
+	Bytes int64 `protobuf:"varint,9,opt,name=bytes,proto3" json:"bytes,omitempty"`
+	// Of a discard rule: how many studies those files are of.
+	Studies int64 `protobuf:"varint,10,opt,name=studies,proto3" json:"studies,omitempty"`
+	// Of a discard rule: how many files were kept although it could not be
+	// evaluated over them, each one a sign that its condition reads a value the
+	// files do not hold as the condition expects.
+	UnjudgedFiles int64 `protobuf:"varint,11,opt,name=unjudged_files,json=unjudgedFiles,proto3" json:"unjudged_files,omitempty"`
+	// Of a discard rule: when it first dropped or could not judge a file.
+	FirstTime     *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=first_time,json=firstTime,proto3" json:"first_time,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RouteHit) Reset() {
 	*x = RouteHit{}
-	mi := &file_nopacs_v1_route_proto_msgTypes[22]
+	mi := &file_nopacs_v1_route_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2119,7 +2404,7 @@ func (x *RouteHit) String() string {
 func (*RouteHit) ProtoMessage() {}
 
 func (x *RouteHit) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_route_proto_msgTypes[22]
+	mi := &file_nopacs_v1_route_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2132,7 +2417,7 @@ func (x *RouteHit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteHit.ProtoReflect.Descriptor instead.
 func (*RouteHit) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{22}
+	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *RouteHit) GetVersion() int32 {
@@ -2184,11 +2469,46 @@ func (x *RouteHit) GetCountsWithheld() bool {
 	return false
 }
 
+func (x *RouteHit) GetFiles() int64 {
+	if x != nil {
+		return x.Files
+	}
+	return 0
+}
+
+func (x *RouteHit) GetBytes() int64 {
+	if x != nil {
+		return x.Bytes
+	}
+	return 0
+}
+
+func (x *RouteHit) GetStudies() int64 {
+	if x != nil {
+		return x.Studies
+	}
+	return 0
+}
+
+func (x *RouteHit) GetUnjudgedFiles() int64 {
+	if x != nil {
+		return x.UnjudgedFiles
+	}
+	return 0
+}
+
+func (x *RouteHit) GetFirstTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FirstTime
+	}
+	return nil
+}
+
 var File_nopacs_v1_route_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_route_proto_rawDesc = "" +
 	"\n" +
-	"\x15nopacs/v1/route.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18nopacs/v1/receiver.proto\"\x81\x03\n" +
+	"\x15nopacs/v1/route.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18nopacs/v1/receiver.proto\"\xbe\x03\n" +
 	"\aRuleSet\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x05R\aversion\x12;\n" +
@@ -2199,7 +2519,13 @@ const file_nopacs_v1_route_proto_rawDesc = "" +
 	"\vcreate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12$\n" +
 	"\x0ecreated_by_key\x18\b \x01(\tR\fcreatedByKey\x12\x16\n" +
-	"\x06active\x18\t \x01(\bR\x06active\"\xe5\x01\n" +
+	"\x06active\x18\t \x01(\bR\x06active\x12;\n" +
+	"\rdiscard_rules\x18\n" +
+	" \x03(\v2\x16.nopacs.v1.DiscardRuleR\fdiscardRules\"M\n" +
+	"\vDiscardRule\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04when\x18\x02 \x01(\tR\x04when\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"\xe5\x01\n" +
 	"\vArchiveRule\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04when\x18\x02 \x01(\tR\x04when\x12\x18\n" +
@@ -2269,7 +2595,7 @@ const file_nopacs_v1_route_proto_rawDesc = "" +
 	"\x14ExplainRouteResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x05R\aversion\x124\n" +
 	"\bdecision\x18\x02 \x01(\v2\x18.nopacs.v1.RouteDecisionR\bdecision\x12+\n" +
-	"\x05rules\x18\x03 \x03(\v2\x15.nopacs.v1.RuleResultR\x05rules\"\x97\x02\n" +
+	"\x05rules\x18\x03 \x03(\v2\x15.nopacs.v1.RuleResultR\x05rules\"\xe3\x02\n" +
 	"\rRouteDecision\x12!\n" +
 	"\farchive_rule\x18\x01 \x01(\tR\varchiveRule\x12\x18\n" +
 	"\astorage\x18\x02 \x01(\tR\astorage\x126\n" +
@@ -2277,7 +2603,9 @@ const file_nopacs_v1_route_proto_rawDesc = "" +
 	"\bunrouted\x18\x04 \x01(\tR\bunrouted\x12'\n" +
 	"\x0farchive_unknown\x18\x05 \x01(\bR\x0earchiveUnknown\x12#\n" +
 	"\rforward_rules\x18\x06 \x03(\tR\fforwardRules\x12'\n" +
-	"\x0fforward_unknown\x18\a \x03(\tR\x0eforwardUnknown\"\xd3\x01\n" +
+	"\x0fforward_unknown\x18\a \x03(\tR\x0eforwardUnknown\x12!\n" +
+	"\fdiscard_rule\x18\b \x01(\tR\vdiscardRule\x12'\n" +
+	"\x0fdiscard_unknown\x18\t \x03(\tR\x0ediscardUnknown\"\xd3\x01\n" +
 	"\n" +
 	"RuleResult\x12*\n" +
 	"\x05phase\x18\x01 \x01(\x0e2\x14.nopacs.v1.RulePhaseR\x05phase\x12\x12\n" +
@@ -2300,13 +2628,22 @@ const file_nopacs_v1_route_proto_rawDesc = "" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +
 	"\aversion\x18\x03 \x01(\x05R\aversion\x12\x18\n" +
-	"\astudies\x18\x04 \x01(\x05R\astudies\"\xaa\x01\n" +
+	"\astudies\x18\x04 \x01(\x05R\astudies\"\xe1\x02\n" +
 	"\x14DryRunRoutesResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x05R\aversion\x120\n" +
 	"\astudies\x18\x02 \x03(\v2\x16.nopacs.v1.DryRunStudyR\astudies\x12\x12\n" +
 	"\x04same\x18\x03 \x01(\x05R\x04same\x12\x18\n" +
 	"\achanged\x18\x04 \x01(\x05R\achanged\x12\x18\n" +
-	"\aunknown\x18\x05 \x01(\x05R\aunknown\"\xd6\x03\n" +
+	"\aunknown\x18\x05 \x01(\x05R\aunknown\x12=\n" +
+	"\rdiscard_rules\x18\x06 \x03(\v2\x18.nopacs.v1.DryRunDiscardR\fdiscardRules\x12\x1c\n" +
+	"\tinstances\x18\a \x01(\x03R\tinstances\x12+\n" +
+	"\x11dropped_instances\x18\b \x01(\x03R\x10droppedInstances\x12+\n" +
+	"\x11unknown_instances\x18\t \x01(\x03R\x10unknownInstances\"\x88\x01\n" +
+	"\rDryRunDiscard\x12\x12\n" +
+	"\x04rule\x18\x01 \x01(\tR\x04rule\x12\x1c\n" +
+	"\tinstances\x18\x02 \x01(\x03R\tinstances\x12\x18\n" +
+	"\astudies\x18\x03 \x01(\x05R\astudies\x12+\n" +
+	"\x11unknown_instances\x18\x04 \x01(\x03R\x10unknownInstances\"\xce\x04\n" +
 	"\vDryRunStudy\x12#\n" +
 	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
 	"\vstudy_label\x18\x02 \x01(\tR\n" +
@@ -2322,13 +2659,19 @@ const file_nopacs_v1_route_proto_rawDesc = "" +
 	" \x01(\x0e2\x18.nopacs.v1.DryRunOutcomeR\aoutcome\x12\x1e\n" +
 	"\n" +
 	"unreadable\x18\v \x01(\tR\n" +
-	"unreadable\"c\n" +
+	"unreadable\x12\x1c\n" +
+	"\tinstances\x18\f \x01(\x03R\tinstances\x12+\n" +
+	"\x11dropped_instances\x18\r \x01(\x03R\x10droppedInstances\x12+\n" +
+	"\x11unknown_instances\x18\x0e \x01(\x03R\x10unknownInstances\"\xa9\x01\n" +
 	"\x13GetRouteHitsRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +
-	"\aversion\x18\x03 \x01(\x05R\aversion\"?\n" +
+	"\aversion\x18\x03 \x01(\x05R\aversion\x12#\n" +
+	"\rpatient_label\x18\x04 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x05 \x01(\tR\n" +
+	"studyLabel\"?\n" +
 	"\x14GetRouteHitsResponse\x12'\n" +
-	"\x04hits\x18\x01 \x03(\v2\x13.nopacs.v1.RouteHitR\x04hits\"\xfe\x01\n" +
+	"\x04hits\x18\x01 \x03(\v2\x13.nopacs.v1.RouteHitR\x04hits\"\xa6\x03\n" +
 	"\bRouteHit\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x05R\aversion\x12*\n" +
 	"\x05phase\x18\x02 \x01(\x0e2\x14.nopacs.v1.RulePhaseR\x05phase\x12\x12\n" +
@@ -2338,12 +2681,20 @@ const file_nopacs_v1_route_proto_rawDesc = "" +
 	"receptions\x12\x16\n" +
 	"\x06series\x18\x05 \x01(\x03R\x06series\x127\n" +
 	"\tlast_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\blastTime\x12'\n" +
-	"\x0fcounts_withheld\x18\a \x01(\bR\x0ecountsWithheld*n\n" +
+	"\x0fcounts_withheld\x18\a \x01(\bR\x0ecountsWithheld\x12\x14\n" +
+	"\x05files\x18\b \x01(\x03R\x05files\x12\x14\n" +
+	"\x05bytes\x18\t \x01(\x03R\x05bytes\x12\x18\n" +
+	"\astudies\x18\n" +
+	" \x01(\x03R\astudies\x12%\n" +
+	"\x0eunjudged_files\x18\v \x01(\x03R\runjudgedFiles\x129\n" +
+	"\n" +
+	"first_time\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tfirstTime*\x86\x01\n" +
 	"\tRulePhase\x12\x1a\n" +
 	"\x16RULE_PHASE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12RULE_PHASE_ARCHIVE\x10\x01\x12\x16\n" +
 	"\x12RULE_PHASE_FORWARD\x10\x02\x12\x15\n" +
-	"\x11RULE_PHASE_SERIES\x10\x03*\x89\x01\n" +
+	"\x11RULE_PHASE_SERIES\x10\x03\x12\x16\n" +
+	"\x12RULE_PHASE_DISCARD\x10\x04*\x89\x01\n" +
 	"\n" +
 	"RouteTruth\x12\x1b\n" +
 	"\x17ROUTE_TRUTH_UNSPECIFIED\x10\x00\x12\x14\n" +
@@ -2382,84 +2733,89 @@ func file_nopacs_v1_route_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_route_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_nopacs_v1_route_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_nopacs_v1_route_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_nopacs_v1_route_proto_goTypes = []any{
 	(RulePhase)(0),                  // 0: nopacs.v1.RulePhase
 	(RouteTruth)(0),                 // 1: nopacs.v1.RouteTruth
 	(DryRunOutcome)(0),              // 2: nopacs.v1.DryRunOutcome
 	(*RuleSet)(nil),                 // 3: nopacs.v1.RuleSet
-	(*ArchiveRule)(nil),             // 4: nopacs.v1.ArchiveRule
-	(*ForwardRule)(nil),             // 5: nopacs.v1.ForwardRule
-	(*CreateRuleSetRequest)(nil),    // 6: nopacs.v1.CreateRuleSetRequest
-	(*CreateRuleSetResponse)(nil),   // 7: nopacs.v1.CreateRuleSetResponse
-	(*GetRuleSetRequest)(nil),       // 8: nopacs.v1.GetRuleSetRequest
-	(*GetRuleSetResponse)(nil),      // 9: nopacs.v1.GetRuleSetResponse
-	(*ListRuleSetsRequest)(nil),     // 10: nopacs.v1.ListRuleSetsRequest
-	(*ListRuleSetsResponse)(nil),    // 11: nopacs.v1.ListRuleSetsResponse
-	(*ActivateRuleSetRequest)(nil),  // 12: nopacs.v1.ActivateRuleSetRequest
-	(*ActivateRuleSetResponse)(nil), // 13: nopacs.v1.ActivateRuleSetResponse
-	(*ExplainRouteRequest)(nil),     // 14: nopacs.v1.ExplainRouteRequest
-	(*RouteInstance)(nil),           // 15: nopacs.v1.RouteInstance
-	(*ExplainRouteResponse)(nil),    // 16: nopacs.v1.ExplainRouteResponse
-	(*RouteDecision)(nil),           // 17: nopacs.v1.RouteDecision
-	(*RuleResult)(nil),              // 18: nopacs.v1.RuleResult
-	(*DecidingComparison)(nil),      // 19: nopacs.v1.DecidingComparison
-	(*DryRunRoutesRequest)(nil),     // 20: nopacs.v1.DryRunRoutesRequest
-	(*DryRunRoutesResponse)(nil),    // 21: nopacs.v1.DryRunRoutesResponse
-	(*DryRunStudy)(nil),             // 22: nopacs.v1.DryRunStudy
-	(*GetRouteHitsRequest)(nil),     // 23: nopacs.v1.GetRouteHitsRequest
-	(*GetRouteHitsResponse)(nil),    // 24: nopacs.v1.GetRouteHitsResponse
-	(*RouteHit)(nil),                // 25: nopacs.v1.RouteHit
-	(*timestamppb.Timestamp)(nil),   // 26: google.protobuf.Timestamp
-	(*ProfileVersionRef)(nil),       // 27: nopacs.v1.ProfileVersionRef
-	(*NamingRule)(nil),              // 28: nopacs.v1.NamingRule
-	(DefaceMode)(0),                 // 29: nopacs.v1.DefaceMode
+	(*DiscardRule)(nil),             // 4: nopacs.v1.DiscardRule
+	(*ArchiveRule)(nil),             // 5: nopacs.v1.ArchiveRule
+	(*ForwardRule)(nil),             // 6: nopacs.v1.ForwardRule
+	(*CreateRuleSetRequest)(nil),    // 7: nopacs.v1.CreateRuleSetRequest
+	(*CreateRuleSetResponse)(nil),   // 8: nopacs.v1.CreateRuleSetResponse
+	(*GetRuleSetRequest)(nil),       // 9: nopacs.v1.GetRuleSetRequest
+	(*GetRuleSetResponse)(nil),      // 10: nopacs.v1.GetRuleSetResponse
+	(*ListRuleSetsRequest)(nil),     // 11: nopacs.v1.ListRuleSetsRequest
+	(*ListRuleSetsResponse)(nil),    // 12: nopacs.v1.ListRuleSetsResponse
+	(*ActivateRuleSetRequest)(nil),  // 13: nopacs.v1.ActivateRuleSetRequest
+	(*ActivateRuleSetResponse)(nil), // 14: nopacs.v1.ActivateRuleSetResponse
+	(*ExplainRouteRequest)(nil),     // 15: nopacs.v1.ExplainRouteRequest
+	(*RouteInstance)(nil),           // 16: nopacs.v1.RouteInstance
+	(*ExplainRouteResponse)(nil),    // 17: nopacs.v1.ExplainRouteResponse
+	(*RouteDecision)(nil),           // 18: nopacs.v1.RouteDecision
+	(*RuleResult)(nil),              // 19: nopacs.v1.RuleResult
+	(*DecidingComparison)(nil),      // 20: nopacs.v1.DecidingComparison
+	(*DryRunRoutesRequest)(nil),     // 21: nopacs.v1.DryRunRoutesRequest
+	(*DryRunRoutesResponse)(nil),    // 22: nopacs.v1.DryRunRoutesResponse
+	(*DryRunDiscard)(nil),           // 23: nopacs.v1.DryRunDiscard
+	(*DryRunStudy)(nil),             // 24: nopacs.v1.DryRunStudy
+	(*GetRouteHitsRequest)(nil),     // 25: nopacs.v1.GetRouteHitsRequest
+	(*GetRouteHitsResponse)(nil),    // 26: nopacs.v1.GetRouteHitsResponse
+	(*RouteHit)(nil),                // 27: nopacs.v1.RouteHit
+	(*timestamppb.Timestamp)(nil),   // 28: google.protobuf.Timestamp
+	(*ProfileVersionRef)(nil),       // 29: nopacs.v1.ProfileVersionRef
+	(*NamingRule)(nil),              // 30: nopacs.v1.NamingRule
+	(DefaceMode)(0),                 // 31: nopacs.v1.DefaceMode
 }
 var file_nopacs_v1_route_proto_depIdxs = []int32{
-	4,  // 0: nopacs.v1.RuleSet.archive_rules:type_name -> nopacs.v1.ArchiveRule
-	5,  // 1: nopacs.v1.RuleSet.forward_rules:type_name -> nopacs.v1.ForwardRule
-	26, // 2: nopacs.v1.RuleSet.create_time:type_name -> google.protobuf.Timestamp
-	27, // 3: nopacs.v1.ArchiveRule.profile:type_name -> nopacs.v1.ProfileVersionRef
-	28, // 4: nopacs.v1.ArchiveRule.naming:type_name -> nopacs.v1.NamingRule
-	29, // 5: nopacs.v1.ArchiveRule.deface:type_name -> nopacs.v1.DefaceMode
-	27, // 6: nopacs.v1.ForwardRule.destination_profile:type_name -> nopacs.v1.ProfileVersionRef
-	3,  // 7: nopacs.v1.CreateRuleSetRequest.rule_set:type_name -> nopacs.v1.RuleSet
-	3,  // 8: nopacs.v1.CreateRuleSetResponse.rule_set:type_name -> nopacs.v1.RuleSet
-	3,  // 9: nopacs.v1.GetRuleSetResponse.rule_set:type_name -> nopacs.v1.RuleSet
-	3,  // 10: nopacs.v1.ListRuleSetsResponse.rule_sets:type_name -> nopacs.v1.RuleSet
-	3,  // 11: nopacs.v1.ActivateRuleSetResponse.rule_set:type_name -> nopacs.v1.RuleSet
-	15, // 12: nopacs.v1.ExplainRouteRequest.instance:type_name -> nopacs.v1.RouteInstance
-	17, // 13: nopacs.v1.ExplainRouteResponse.decision:type_name -> nopacs.v1.RouteDecision
-	18, // 14: nopacs.v1.ExplainRouteResponse.rules:type_name -> nopacs.v1.RuleResult
-	27, // 15: nopacs.v1.RouteDecision.profile:type_name -> nopacs.v1.ProfileVersionRef
-	0,  // 16: nopacs.v1.RuleResult.phase:type_name -> nopacs.v1.RulePhase
-	1,  // 17: nopacs.v1.RuleResult.truth:type_name -> nopacs.v1.RouteTruth
-	19, // 18: nopacs.v1.RuleResult.decided_by:type_name -> nopacs.v1.DecidingComparison
-	1,  // 19: nopacs.v1.DecidingComparison.truth:type_name -> nopacs.v1.RouteTruth
-	22, // 20: nopacs.v1.DryRunRoutesResponse.studies:type_name -> nopacs.v1.DryRunStudy
-	2,  // 21: nopacs.v1.DryRunStudy.outcome:type_name -> nopacs.v1.DryRunOutcome
-	25, // 22: nopacs.v1.GetRouteHitsResponse.hits:type_name -> nopacs.v1.RouteHit
-	0,  // 23: nopacs.v1.RouteHit.phase:type_name -> nopacs.v1.RulePhase
-	26, // 24: nopacs.v1.RouteHit.last_time:type_name -> google.protobuf.Timestamp
-	6,  // 25: nopacs.v1.RouteService.CreateRuleSet:input_type -> nopacs.v1.CreateRuleSetRequest
-	8,  // 26: nopacs.v1.RouteService.GetRuleSet:input_type -> nopacs.v1.GetRuleSetRequest
-	10, // 27: nopacs.v1.RouteService.ListRuleSets:input_type -> nopacs.v1.ListRuleSetsRequest
-	12, // 28: nopacs.v1.RouteService.ActivateRuleSet:input_type -> nopacs.v1.ActivateRuleSetRequest
-	14, // 29: nopacs.v1.RouteService.ExplainRoute:input_type -> nopacs.v1.ExplainRouteRequest
-	20, // 30: nopacs.v1.RouteService.DryRunRoutes:input_type -> nopacs.v1.DryRunRoutesRequest
-	23, // 31: nopacs.v1.RouteService.GetRouteHits:input_type -> nopacs.v1.GetRouteHitsRequest
-	7,  // 32: nopacs.v1.RouteService.CreateRuleSet:output_type -> nopacs.v1.CreateRuleSetResponse
-	9,  // 33: nopacs.v1.RouteService.GetRuleSet:output_type -> nopacs.v1.GetRuleSetResponse
-	11, // 34: nopacs.v1.RouteService.ListRuleSets:output_type -> nopacs.v1.ListRuleSetsResponse
-	13, // 35: nopacs.v1.RouteService.ActivateRuleSet:output_type -> nopacs.v1.ActivateRuleSetResponse
-	16, // 36: nopacs.v1.RouteService.ExplainRoute:output_type -> nopacs.v1.ExplainRouteResponse
-	21, // 37: nopacs.v1.RouteService.DryRunRoutes:output_type -> nopacs.v1.DryRunRoutesResponse
-	24, // 38: nopacs.v1.RouteService.GetRouteHits:output_type -> nopacs.v1.GetRouteHitsResponse
-	32, // [32:39] is the sub-list for method output_type
-	25, // [25:32] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	5,  // 0: nopacs.v1.RuleSet.archive_rules:type_name -> nopacs.v1.ArchiveRule
+	6,  // 1: nopacs.v1.RuleSet.forward_rules:type_name -> nopacs.v1.ForwardRule
+	28, // 2: nopacs.v1.RuleSet.create_time:type_name -> google.protobuf.Timestamp
+	4,  // 3: nopacs.v1.RuleSet.discard_rules:type_name -> nopacs.v1.DiscardRule
+	29, // 4: nopacs.v1.ArchiveRule.profile:type_name -> nopacs.v1.ProfileVersionRef
+	30, // 5: nopacs.v1.ArchiveRule.naming:type_name -> nopacs.v1.NamingRule
+	31, // 6: nopacs.v1.ArchiveRule.deface:type_name -> nopacs.v1.DefaceMode
+	29, // 7: nopacs.v1.ForwardRule.destination_profile:type_name -> nopacs.v1.ProfileVersionRef
+	3,  // 8: nopacs.v1.CreateRuleSetRequest.rule_set:type_name -> nopacs.v1.RuleSet
+	3,  // 9: nopacs.v1.CreateRuleSetResponse.rule_set:type_name -> nopacs.v1.RuleSet
+	3,  // 10: nopacs.v1.GetRuleSetResponse.rule_set:type_name -> nopacs.v1.RuleSet
+	3,  // 11: nopacs.v1.ListRuleSetsResponse.rule_sets:type_name -> nopacs.v1.RuleSet
+	3,  // 12: nopacs.v1.ActivateRuleSetResponse.rule_set:type_name -> nopacs.v1.RuleSet
+	16, // 13: nopacs.v1.ExplainRouteRequest.instance:type_name -> nopacs.v1.RouteInstance
+	18, // 14: nopacs.v1.ExplainRouteResponse.decision:type_name -> nopacs.v1.RouteDecision
+	19, // 15: nopacs.v1.ExplainRouteResponse.rules:type_name -> nopacs.v1.RuleResult
+	29, // 16: nopacs.v1.RouteDecision.profile:type_name -> nopacs.v1.ProfileVersionRef
+	0,  // 17: nopacs.v1.RuleResult.phase:type_name -> nopacs.v1.RulePhase
+	1,  // 18: nopacs.v1.RuleResult.truth:type_name -> nopacs.v1.RouteTruth
+	20, // 19: nopacs.v1.RuleResult.decided_by:type_name -> nopacs.v1.DecidingComparison
+	1,  // 20: nopacs.v1.DecidingComparison.truth:type_name -> nopacs.v1.RouteTruth
+	24, // 21: nopacs.v1.DryRunRoutesResponse.studies:type_name -> nopacs.v1.DryRunStudy
+	23, // 22: nopacs.v1.DryRunRoutesResponse.discard_rules:type_name -> nopacs.v1.DryRunDiscard
+	2,  // 23: nopacs.v1.DryRunStudy.outcome:type_name -> nopacs.v1.DryRunOutcome
+	27, // 24: nopacs.v1.GetRouteHitsResponse.hits:type_name -> nopacs.v1.RouteHit
+	0,  // 25: nopacs.v1.RouteHit.phase:type_name -> nopacs.v1.RulePhase
+	28, // 26: nopacs.v1.RouteHit.last_time:type_name -> google.protobuf.Timestamp
+	28, // 27: nopacs.v1.RouteHit.first_time:type_name -> google.protobuf.Timestamp
+	7,  // 28: nopacs.v1.RouteService.CreateRuleSet:input_type -> nopacs.v1.CreateRuleSetRequest
+	9,  // 29: nopacs.v1.RouteService.GetRuleSet:input_type -> nopacs.v1.GetRuleSetRequest
+	11, // 30: nopacs.v1.RouteService.ListRuleSets:input_type -> nopacs.v1.ListRuleSetsRequest
+	13, // 31: nopacs.v1.RouteService.ActivateRuleSet:input_type -> nopacs.v1.ActivateRuleSetRequest
+	15, // 32: nopacs.v1.RouteService.ExplainRoute:input_type -> nopacs.v1.ExplainRouteRequest
+	21, // 33: nopacs.v1.RouteService.DryRunRoutes:input_type -> nopacs.v1.DryRunRoutesRequest
+	25, // 34: nopacs.v1.RouteService.GetRouteHits:input_type -> nopacs.v1.GetRouteHitsRequest
+	8,  // 35: nopacs.v1.RouteService.CreateRuleSet:output_type -> nopacs.v1.CreateRuleSetResponse
+	10, // 36: nopacs.v1.RouteService.GetRuleSet:output_type -> nopacs.v1.GetRuleSetResponse
+	12, // 37: nopacs.v1.RouteService.ListRuleSets:output_type -> nopacs.v1.ListRuleSetsResponse
+	14, // 38: nopacs.v1.RouteService.ActivateRuleSet:output_type -> nopacs.v1.ActivateRuleSetResponse
+	17, // 39: nopacs.v1.RouteService.ExplainRoute:output_type -> nopacs.v1.ExplainRouteResponse
+	22, // 40: nopacs.v1.RouteService.DryRunRoutes:output_type -> nopacs.v1.DryRunRoutesResponse
+	26, // 41: nopacs.v1.RouteService.GetRouteHits:output_type -> nopacs.v1.GetRouteHitsResponse
+	35, // [35:42] is the sub-list for method output_type
+	28, // [28:35] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_route_proto_init() }
@@ -2468,7 +2824,7 @@ func file_nopacs_v1_route_proto_init() {
 		return
 	}
 	file_nopacs_v1_receiver_proto_init()
-	file_nopacs_v1_route_proto_msgTypes[11].OneofWrappers = []any{
+	file_nopacs_v1_route_proto_msgTypes[12].OneofWrappers = []any{
 		(*ExplainRouteRequest_File)(nil),
 		(*ExplainRouteRequest_Instance)(nil),
 	}
@@ -2478,7 +2834,7 @@ func file_nopacs_v1_route_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_route_proto_rawDesc), len(file_nopacs_v1_route_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   23,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -74,6 +74,10 @@ func (s *scanner) add(path string, size int64, f scanned, reason SkipReason) err
 		s.studies[f.study] = st
 		s.series[f.study] = map[string]bool{}
 	}
+	if st.patients == nil {
+		st.patients = map[string]bool{}
+	}
+	st.patients[f.patient] = true
 	st.Files = append(st.Files, f.file)
 	st.Bytes += f.file.Size
 	s.series[f.study][f.file.SeriesUID] = true
@@ -87,6 +91,7 @@ func (s *scanner) add(path string, size int64, f scanned, reason SkipReason) err
 type scanned struct {
 	file                               File
 	study, date, description, modality string
+	patient                            string
 }
 
 // readFile reads the header of the file at f.Path (through f's content when
@@ -137,9 +142,11 @@ func classify(r io.ReaderAt, base string, f File) (scanned, SkipReason, error) {
 	}
 	date, modality, _, _ := h.CatalogText()
 	description, _ := h.Lookup(tagStudyDescription)
+	patient, _ := h.Lookup(tagPatientID)
 	return scanned{
 		file:  File{Path: f.Path, Size: f.Size, SOPInstanceUID: sop, SOPClassUID: class, SeriesUID: series, src: f.src},
 		study: study, date: date, description: description, modality: modality,
+		patient: strings.TrimSpace(patient),
 	}, "", nil
 }
 

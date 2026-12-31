@@ -70,7 +70,7 @@ func (c *core) stow(ctx context.Context, w http.ResponseWriter, r *http.Request)
 	}
 	_, facts := STOWNeed(r)
 	name := r.PathValue("tenant")
-	_, st, err := c.inTenant(ctx, d, name, facts.Details)
+	p, st, err := c.inTenant(ctx, d, name, facts.Details)
 	if err != nil {
 		return err
 	}
@@ -93,6 +93,14 @@ func (c *core) stow(ctx context.Context, w http.ResponseWriter, r *http.Request)
 		// a masked key sends with every original value.
 		return c.failWith(d, st, access.Facts{Details: facts.Details}, fault.New(fault.Denied, messageMaskedKeyUploadAsReceived))
 	}
+	labels, err := headerLabels(r.Header, studyUID)
+	var rcv tenant.Receiver
+	if err == nil && labels.any() {
+		rcv, err = labelReceiver(ctx, d, p, ep.Receiver().Name)
+	}
+	if err != nil {
+		return c.failWith(d, st, access.Facts{Details: withDetails(facts.Details, map[string]string{detailReceiver: ep.Receiver().Name})}, err)
+	}
 	// A request may take as long as its client sends: the caller's key and
 	// grant are checked again every RecheckInterval, as for a long read,
 	// and a request whose caller may no longer store ends at its next read
@@ -113,10 +121,14 @@ func (c *core) stow(ctx context.Context, w http.ResponseWriter, r *http.Request)
 			_, refused := refusedWhileOpen(ctx)
 			return refused
 		},
+		Before: c.beforeParts(w.Header(), d, p, name, rcv, studyUID, labels),
 	})
 	if refusal, refused := refusedWhileOpen(ctx); refused && res.Unanswered {
 		// Confirm recorded the refusal.
 		return c.toAPI(d, refusal)
+	}
+	if res.Err != nil {
+		return c.failGivenLabels(d, st, access.Facts{Details: withDetails(facts.Details, map[string]string{detailReceiver: ep.Receiver().Name})}, res.Err)
 	}
 	details := withDetails(facts.Details, map[string]string{
 		detailReceiver: ep.Receiver().Name, detailStored: strconv.Itoa(res.Stored), detailRefused: strconv.Itoa(res.Refused),

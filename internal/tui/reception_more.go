@@ -238,11 +238,11 @@ func mppsWords(m *v1.MppsSummary) string {
 	case v1.MppsState_MPPS_STATE_NONE:
 		return "none names the study: it is complete when it settles (its quiet period)"
 	case v1.MppsState_MPPS_STATE_IN_PROGRESS:
-		return "in progress: " + num(m.GetArrived()) + " of " + num(m.GetExpected()) + " instance(s) it names arrived so far"
+		return "in progress: " + num(m.GetArrived()) + " of " + num(m.GetExpected()) + " instance(s) it names arrived so far" + droppedWords(m.GetDropped())
 	case v1.MppsState_MPPS_STATE_COMPLETED:
-		return "completed: " + num(m.GetArrived()) + " of " + num(m.GetExpected()) + " instance(s) it names arrived; the event study-completed says when every one is archived or quarantined"
+		return "completed: " + num(m.GetArrived()) + " of " + num(m.GetExpected()) + " instance(s) it names arrived; the event study-completed says when every one is archived or quarantined" + droppedWords(m.GetDropped())
 	case v1.MppsState_MPPS_STATE_DISCONTINUED:
-		return "discontinued: " + num(m.GetArrived()) + " of " + num(m.GetExpected()) + " instance(s) it names arrived"
+		return "discontinued: " + num(m.GetArrived()) + " of " + num(m.GetExpected()) + " instance(s) it names arrived" + droppedWords(m.GetDropped())
 	}
 	return ""
 }

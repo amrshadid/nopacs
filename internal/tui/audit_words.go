@@ -325,6 +325,7 @@ var auditMethods = map[string]methodWords{
 	"backup.remove":                          {"removed an old scheduled backup", false},
 	"backup.found":                           {"found a missing scheduled backup again", false},
 	"reception.ended":                        {"finished receiving a study", false},
+	"reception.files_dropped":                {"dropped files by a discard rule", false},
 	"server/started":                         {"started serving", false},
 	"server/stopped":                         {"began to stop serving", false},
 	"scrub.request":                          {"asked for a scrub", false},

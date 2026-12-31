@@ -175,6 +175,10 @@ Things that are easy to get wrong, and what the contract does about them:
   inside it that another program on the server holds is not refused; the
   receiver is down with `RECEIVER_DOWN_REASON_ADDRESS_IN_USE`, and its
   `detail` is a fixed phrase, never the operating system's text.
+- Receivers of a tenant may share a port when their `aeTitle` differs
+  ([how](../use/receiving.md#several-receivers-on-one-port)). The title of another
+  receiver on the port is answered `FAILED_PRECONDITION`, as is, for one that is
+  enabled, another `bindAddress` or other `tls` files.
 
 ### De-identify instead
 

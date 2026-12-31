@@ -41,6 +41,10 @@ type nodes struct {
 	// answer a precondition failure with these words, as the server refuses a
 	// destination the installation's list does not allow.
 	refusal string
+	// waitReason and waitUntil are what the job Retrieve answers waits for;
+	// empty, it waits for nothing.
+	waitReason string
+	waitUntil  time.Time
 	// batches and gate make Query stream its matches a batch at a time, the
 	// stream waiting on gate between batches, so a test sees the first rows
 	// while the node is still answering.
@@ -157,6 +161,14 @@ func (s *Server) SetQueryMatches(matches []*v1.QueryMatch) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.nds.matches = matches
+}
+
+// SetRetrieveWait makes Retrieve answer a job its node holds: why, and until
+// when.
+func (s *Server) SetRetrieveWait(reason string, until time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nds.waitReason, s.nds.waitUntil = reason, until
 }
 
 // SetRetrieveReport makes GetJobReport answer report for the retrieve job of
@@ -311,6 +323,14 @@ func (h nodeHandler) UpdateNode(_ context.Context, req *v1.UpdateNodeRequest) (*
 			n.ConnectTimeout = req.GetNode().GetConnectTimeout()
 		case "response_timeout":
 			n.ResponseTimeout = req.GetNode().GetResponseTimeout()
+		case "pull_windows":
+			n.PullWindows = req.GetNode().GetPullWindows()
+		case "pull_time_zone":
+			n.PullTimeZone = req.GetNode().GetPullTimeZone()
+		case "max_bytes_per_second":
+			n.MaxBytesPerSecond = req.GetNode().GetMaxBytesPerSecond()
+		case "max_studies_per_hour":
+			n.MaxStudiesPerHour = req.GetNode().GetMaxStudiesPerHour()
 		case "dimse.host":
 			n.GetDimse().Host = req.GetNode().GetDimse().GetHost()
 		case "dimse.port":
@@ -458,8 +478,11 @@ func (h nodeHandler) Retrieve(_ context.Context, req *v1.RetrieveRequest) (*v1.R
 		CreateTime: timestamppb.New(s.now()), StateTime: timestamppb.New(s.now()),
 		Kind: &v1.Job_Retrieve{Retrieve: &v1.RetrieveJob{Node: n.GetName(), Receiver: n.GetReceiver(), Studies: studyUIDs,
 			VerifyInstances: req.GetVerifyInstances(), Reason: req.GetReason()}}}
+	if s.nds.waitReason != "" {
+		j.Reason, j.GetRetrieve().WaitsUntil = s.nds.waitReason, timestamppb.New(s.nds.waitUntil)
+	}
 	s.arch.jobs[key(req.GetTenant(), j.GetId())] = j
-	return &v1.RetrieveResponse{Job: j, Studies: studyUIDs}, nil
+	return &v1.RetrieveResponse{Job: j, Studies: studyUIDs, Labeled: int64(len(req.GetLabels()))}, nil
 }
 
 // GetJobReport answers the report SetRetrieveReport set for a retrieve job,

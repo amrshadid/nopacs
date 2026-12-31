@@ -130,6 +130,7 @@ func (l *Listener) narrow(_ context.Context, req *network.AssociationRequest) []
 		return nil
 	}
 	addr, _ := hostOf(req.RemoteAddr)
+	cert := certOf(req.VerifiedChains, req.RemoteAddr)
 	out := []string{network.VerificationSOPClassUID}
 	if d.Admits(req.CallingAE, addr) {
 		out = union(out, abstractSyntaxes(d.SOPClasses))
@@ -148,7 +149,7 @@ func (l *Listener) narrow(_ context.Context, req *network.AssociationRequest) []
 		}
 		l.cfg.Refused(service, c)
 	}
-	if q != nil && q.Admits(req.CallingAE, addr, leafSHA256(req.VerifiedChains)) {
+	if q != nil && q.Admits(req.CallingAE, addr, cert) {
 		out = union(out, qrClasses(q))
 		if q.Get {
 			out = union(out, storageClasses())
@@ -159,12 +160,12 @@ func (l *Listener) narrow(_ context.Context, req *network.AssociationRequest) []
 	}
 	// The Storage Commitment Push Model only to the callers its block lists
 	// (commitment.go).
-	if d.Commitment.Admits(req.CallingAE, addr, leafSHA256(req.VerifiedChains)) {
+	if d.Commitment.Admits(req.CallingAE, addr, cert) {
 		out = union(out, []string{network.StorageCommitmentPushModelUID})
 	}
 	// The worklist and MPPS classes only to the callers its block lists
 	// (worklist.go).
-	if _, ok := d.Worklist.Admits(req.CallingAE, addr, leafSHA256(req.VerifiedChains)); ok {
+	if _, ok := d.Worklist.Admits(req.CallingAE, addr, cert); ok {
 		out = union(out, worklistClasses(d.Worklist))
 	} else if refusedService(tenant.DIMSEReceiver{Worklist: d.Worklist}, req.CallingAE) == tenant.RefusedWorklist {
 		refused(tenant.RefusedWorklist)

@@ -401,7 +401,9 @@ func (w *walker) handIn(f *os.File, p string, size int64, parts map[string]strin
 		Import: &tenant.ImportArrival{Fence: w.u.fence, Path: p, Size: size, Parts: parts}})
 	now := w.u.sup.cfg.Now()
 	switch {
-	case out.Status == receive.Received:
+	case out.Status == receive.Received, out.Status == receive.Dropped:
+		// Recorded as handed in, or as skipped by a discard rule of the
+		// receiver, with the unit's cursor.
 		w.judged(p)
 		return outcome{}, false
 	case out.Status == receive.Failed && out.Reason == receive.ReasonTooLarge:

@@ -24,6 +24,12 @@ func ruleSetValues(field, receiver string, m *v1.RuleSet) (tenant.RuleSet, error
 	if len(m.GetForwardRules()) > tenant.MaxForwardRules {
 		return out, invalid(field+".forward_rules", "holds at most "+strconv.Itoa(tenant.MaxForwardRules)+" rules")
 	}
+	if len(m.GetDiscardRules()) > tenant.MaxDiscardRules {
+		return out, invalid(field+".discard_rules", "holds at most "+strconv.Itoa(tenant.MaxDiscardRules)+" rules")
+	}
+	for _, d := range m.GetDiscardRules() {
+		out.Discard = append(out.Discard, tenant.DiscardRule{Name: d.GetName(), When: d.GetWhen(), Reason: d.GetReason()})
+	}
 	for i, a := range m.GetArchiveRules() {
 		rule := tenant.ArchiveRule{Name: a.GetName(), When: a.GetWhen(), Storage: a.GetStorage(), Profile: profileRefOf(a.GetProfile())}
 		var err error
@@ -74,6 +80,9 @@ func profileRefMessage(r tenant.ProfileRef) *v1.ProfileVersionRef {
 func ruleSetMessage(rs tenant.RuleSet, active int32) *v1.RuleSet {
 	m := &v1.RuleSet{Receiver: rs.Receiver, Version: rs.Version, QuarantineUnmatched: rs.QuarantineUnmatched, Comment: rs.Comment,
 		CreateTime: timestamp(rs.Created), CreatedByKey: rs.CreatedBy, Active: rs.Version != 0 && rs.Version == active}
+	for _, d := range rs.Discard {
+		m.DiscardRules = append(m.DiscardRules, &v1.DiscardRule{Name: d.Name, When: d.When, Reason: d.Reason})
+	}
 	for _, a := range rs.Archive {
 		m.ArchiveRules = append(m.ArchiveRules, &v1.ArchiveRule{Name: a.Name, When: a.When, Storage: a.Storage, Profile: profileRefMessage(a.Profile),
 			Naming: namingRuleMessage(a.Naming), Deface: defaceModeMessage(a.Deface)})
@@ -94,6 +103,8 @@ func phaseMessage(p tenant.RulePhase) v1.RulePhase {
 		return v1.RulePhase_RULE_PHASE_FORWARD
 	case tenant.PhaseSeries:
 		return v1.RulePhase_RULE_PHASE_SERIES
+	case tenant.PhaseDiscard:
+		return v1.RulePhase_RULE_PHASE_DISCARD
 	}
 	return v1.RulePhase_RULE_PHASE_UNSPECIFIED
 }
@@ -112,7 +123,7 @@ func truthMessage(t query.Truth) v1.RouteTruth {
 // hitMessage returns a rule's hits as the contract writes them.
 func hitMessage(h tenant.RouteHit) *v1.RouteHit {
 	return &v1.RouteHit{Version: h.Version, Phase: phaseMessage(h.Phase), Rule: h.Rule, Receptions: h.Receptions, Series: h.Series,
-		LastTime: timestamp(h.Last)}
+		LastTime: timestamp(h.Last), Files: h.Files, Bytes: h.Bytes, Studies: h.Studies, UnjudgedFiles: h.Unjudged, FirstTime: timestamp(h.First)}
 }
 
 // receiverObject returns a receiver's name as an audit entry's object

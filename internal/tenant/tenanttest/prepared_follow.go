@@ -76,7 +76,7 @@ func (e *penv) identifyWith(n int, patient, study string, ids tenant.PreparedIDs
 	r, err := e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Quiet, At: at(901 + n)}, nil)
 	e.ok("StepReception quiet", err)
 	r, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Identify, At: at(902 + n),
-		PatientLabel: patient, StudyLabel: study, Storage: "store", Prepared: ids}, nil)
+		PatientLabel: patient, StudyLabel: study, Storage: "store", Prepared: ids, PreparedUIDGiven: e.uidGiven(ids)}, nil)
 	e.ok("StepReception identify", err)
 	return r
 }

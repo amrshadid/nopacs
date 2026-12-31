@@ -20,6 +20,17 @@ class NodeModel(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     NODE_MODEL_STUDY_ROOT: _ClassVar[NodeModel]
     NODE_MODEL_PATIENT_ROOT: _ClassVar[NodeModel]
 
+class Weekday(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WEEKDAY_UNSPECIFIED: _ClassVar[Weekday]
+    WEEKDAY_MONDAY: _ClassVar[Weekday]
+    WEEKDAY_TUESDAY: _ClassVar[Weekday]
+    WEEKDAY_WEDNESDAY: _ClassVar[Weekday]
+    WEEKDAY_THURSDAY: _ClassVar[Weekday]
+    WEEKDAY_FRIDAY: _ClassVar[Weekday]
+    WEEKDAY_SATURDAY: _ClassVar[Weekday]
+    WEEKDAY_SUNDAY: _ClassVar[Weekday]
+
 class NodeTestStep(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     NODE_TEST_STEP_UNSPECIFIED: _ClassVar[NodeTestStep]
@@ -42,6 +53,14 @@ class QueryLevel(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
 NODE_MODEL_UNSPECIFIED: NodeModel
 NODE_MODEL_STUDY_ROOT: NodeModel
 NODE_MODEL_PATIENT_ROOT: NodeModel
+WEEKDAY_UNSPECIFIED: Weekday
+WEEKDAY_MONDAY: Weekday
+WEEKDAY_TUESDAY: Weekday
+WEEKDAY_WEDNESDAY: Weekday
+WEEKDAY_THURSDAY: Weekday
+WEEKDAY_FRIDAY: Weekday
+WEEKDAY_SATURDAY: Weekday
+WEEKDAY_SUNDAY: Weekday
 NODE_TEST_STEP_UNSPECIFIED: NodeTestStep
 NODE_TEST_STEP_ECHO: NodeTestStep
 NODE_TEST_STEP_FIND: NodeTestStep
@@ -55,7 +74,7 @@ QUERY_LEVEL_SERIES: QueryLevel
 QUERY_LEVEL_IMAGE: QueryLevel
 
 class Node(_message.Message):
-    __slots__ = ("name", "dimse", "dicomweb", "receiver", "max_associations", "connect_timeout", "response_timeout", "create_time", "update_time", "etag", "allow_identified")
+    __slots__ = ("name", "dimse", "dicomweb", "receiver", "max_associations", "connect_timeout", "response_timeout", "create_time", "update_time", "etag", "allow_identified", "pull_windows", "pull_time_zone", "max_bytes_per_second", "max_studies_per_hour")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DIMSE_FIELD_NUMBER: _ClassVar[int]
     DICOMWEB_FIELD_NUMBER: _ClassVar[int]
@@ -67,6 +86,10 @@ class Node(_message.Message):
     UPDATE_TIME_FIELD_NUMBER: _ClassVar[int]
     ETAG_FIELD_NUMBER: _ClassVar[int]
     ALLOW_IDENTIFIED_FIELD_NUMBER: _ClassVar[int]
+    PULL_WINDOWS_FIELD_NUMBER: _ClassVar[int]
+    PULL_TIME_ZONE_FIELD_NUMBER: _ClassVar[int]
+    MAX_BYTES_PER_SECOND_FIELD_NUMBER: _ClassVar[int]
+    MAX_STUDIES_PER_HOUR_FIELD_NUMBER: _ClassVar[int]
     name: str
     dimse: DimseNode
     dicomweb: DicomwebNode
@@ -78,7 +101,21 @@ class Node(_message.Message):
     update_time: _timestamp_pb2.Timestamp
     etag: str
     allow_identified: bool
-    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseNode, _Mapping]] = ..., dicomweb: _Optional[_Union[DicomwebNode, _Mapping]] = ..., receiver: _Optional[str] = ..., max_associations: _Optional[int] = ..., connect_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., response_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., allow_identified: _Optional[bool] = ...) -> None: ...
+    pull_windows: _containers.RepeatedCompositeFieldContainer[PullWindow]
+    pull_time_zone: str
+    max_bytes_per_second: int
+    max_studies_per_hour: int
+    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseNode, _Mapping]] = ..., dicomweb: _Optional[_Union[DicomwebNode, _Mapping]] = ..., receiver: _Optional[str] = ..., max_associations: _Optional[int] = ..., connect_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., response_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., allow_identified: _Optional[bool] = ..., pull_windows: _Optional[_Iterable[_Union[PullWindow, _Mapping]]] = ..., pull_time_zone: _Optional[str] = ..., max_bytes_per_second: _Optional[int] = ..., max_studies_per_hour: _Optional[int] = ...) -> None: ...
+
+class PullWindow(_message.Message):
+    __slots__ = ("days", "start", "end")
+    DAYS_FIELD_NUMBER: _ClassVar[int]
+    START_FIELD_NUMBER: _ClassVar[int]
+    END_FIELD_NUMBER: _ClassVar[int]
+    days: _containers.RepeatedScalarFieldContainer[Weekday]
+    start: str
+    end: str
+    def __init__(self, days: _Optional[_Iterable[_Union[Weekday, str]]] = ..., start: _Optional[str] = ..., end: _Optional[str] = ...) -> None: ...
 
 class DimseNode(_message.Message):
     __slots__ = ("host", "port", "called_ae_title", "calling_ae_title", "tls", "model", "method", "store_ae_title")
@@ -303,7 +340,7 @@ class QueryResponse(_message.Message):
     def __init__(self, matches: _Optional[_Iterable[_Union[QueryMatch, _Mapping]]] = ..., last: _Optional[bool] = ..., total: _Optional[int] = ..., truncated: _Optional[bool] = ..., keys_not_supported: _Optional[bool] = ...) -> None: ...
 
 class RetrieveRequest(_message.Message):
-    __slots__ = ("tenant", "node", "study_instance_uids", "condition", "verify_instances", "reason", "idempotency_key")
+    __slots__ = ("tenant", "node", "study_instance_uids", "condition", "verify_instances", "reason", "idempotency_key", "labels")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     NODE_FIELD_NUMBER: _ClassVar[int]
     STUDY_INSTANCE_UIDS_FIELD_NUMBER: _ClassVar[int]
@@ -311,6 +348,7 @@ class RetrieveRequest(_message.Message):
     VERIFY_INSTANCES_FIELD_NUMBER: _ClassVar[int]
     REASON_FIELD_NUMBER: _ClassVar[int]
     IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
+    LABELS_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     node: str
     study_instance_uids: _containers.RepeatedScalarFieldContainer[str]
@@ -318,12 +356,25 @@ class RetrieveRequest(_message.Message):
     verify_instances: bool
     reason: str
     idempotency_key: str
-    def __init__(self, tenant: _Optional[str] = ..., node: _Optional[str] = ..., study_instance_uids: _Optional[_Iterable[str]] = ..., condition: _Optional[str] = ..., verify_instances: _Optional[bool] = ..., reason: _Optional[str] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
+    labels: _containers.RepeatedCompositeFieldContainer[StudyLabels]
+    def __init__(self, tenant: _Optional[str] = ..., node: _Optional[str] = ..., study_instance_uids: _Optional[_Iterable[str]] = ..., condition: _Optional[str] = ..., verify_instances: _Optional[bool] = ..., reason: _Optional[str] = ..., idempotency_key: _Optional[str] = ..., labels: _Optional[_Iterable[_Union[StudyLabels, _Mapping]]] = ...) -> None: ...
+
+class StudyLabels(_message.Message):
+    __slots__ = ("study_instance_uid", "patient_label", "study_label")
+    STUDY_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    study_instance_uid: str
+    patient_label: str
+    study_label: str
+    def __init__(self, study_instance_uid: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ...) -> None: ...
 
 class RetrieveResponse(_message.Message):
-    __slots__ = ("job", "studies")
+    __slots__ = ("job", "studies", "labeled")
     JOB_FIELD_NUMBER: _ClassVar[int]
     STUDIES_FIELD_NUMBER: _ClassVar[int]
+    LABELED_FIELD_NUMBER: _ClassVar[int]
     job: _job_pb2.Job
     studies: int
-    def __init__(self, job: _Optional[_Union[_job_pb2.Job, _Mapping]] = ..., studies: _Optional[int] = ...) -> None: ...
+    labeled: int
+    def __init__(self, job: _Optional[_Union[_job_pb2.Job, _Mapping]] = ..., studies: _Optional[int] = ..., labeled: _Optional[int] = ...) -> None: ...

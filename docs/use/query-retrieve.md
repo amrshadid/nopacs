@@ -137,7 +137,9 @@ studies. So who may ask is decided more strictly than who may store:
   destinations, so every caller it lists may move to every destination it
   lists (always the tenant's own senders, never an address a caller names).
   To give each site only its own destinations, give each site a receiver of
-  its own, on its own port or AE title.
+  its own: on one port with an AE title each
+  ([several receivers on one port](receiving.md#several-receivers-on-one-port)),
+  or on a port each.
 - **Bounds per caller.** One caller (by its certificate when it presents
   one, otherwise by its address, an IPv6 address by its `/64`) may hold
   `qr.caller-associations` (8) Query/Retrieve associations open and make

@@ -78,6 +78,7 @@
   "why": "needs a service, a tool or a size its target gives it",
   "where": "make check-commitment",
   "tests": [
+   "internal/servecmd TestACommitmentFailsADroppedInstance",
    "internal/servecmd TestStorageCommitmentWithPynetdicom"
   ]
  },
@@ -377,6 +378,7 @@
    "internal/receive/dimse TestAllowedCallerStoresAStudyAsSent",
    "internal/receive/dimse TestAnInstanceDecodedFromALossySyntaxArrivesMarkedLossy",
    "internal/receive/dimse TestCallersNotListedAreRefusedWithTheirReason",
+   "internal/receive/dimse TestDcmtkSendsToTwoProfilesOnOnePort",
    "internal/receive/dimse TestDcmtkStoresARetiredClass",
    "internal/receive/dimse TestEchoscuIsAnsweredForAnAdmittedCallerOnly",
    "internal/receive/dimse TestNearlyFullRefusesAndRecovers",
@@ -397,12 +399,14 @@
    "internal/receive/dimse TestUnknownSyntaxesAreTakenOnlyWhereAsked",
    "internal/remote TestFindOneStudyAgainstDcmqrscp",
    "internal/send TestStowSendsJPEGXLLosslessToAPeerThatTakesOnlyIt",
+   "internal/servecmd TestADiscardRuleOverDIMSE",
    "internal/servecmd TestAMovedTenantReleasesItsPort",
    "internal/servecmd TestAReceiverRefusesAssociationsWhileItsStorageSwitches",
    "internal/servecmd TestAReplicaIsFilledThroughServe",
    "internal/servecmd TestAnOnlineBackupRestoresLikeAnOfflineOne",
    "internal/servecmd TestCorrectionsThroughServe",
    "internal/servecmd TestHandoffThroughServe",
+   "internal/servecmd TestPullUnderGivenLabels",
    "internal/servecmd TestQueryRetrieveLeavesOutWhatIsArchivedAsReceived",
    "internal/servecmd TestSwitchAndStatusThroughTheAPI",
    "internal/servecmd TestUploadReportsWhatBecameOfEachFile",
@@ -573,6 +577,7 @@
    "internal/driver/postgres TestMigrateHelperProcess",
    "internal/driver/sqlite TestMigrateHelperProcess",
    "internal/receive TestDeidReleaseCrashChild",
+   "internal/receive TestDropCrashChild",
    "internal/receive TestPreparedCrashChild",
    "internal/receive TestReceiveCrashChild",
    "internal/receive TestRouteCrashChild",

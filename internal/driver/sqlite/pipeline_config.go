@@ -402,8 +402,8 @@ func checkReceiver(ctx context.Context, tx *sql.Tx, r tenant.Receiver) error {
 		return err
 	}
 	for _, o := range others {
-		if tenant.ReceiversClash(r, o) {
-			return tenant.ClashError(o)
+		if err := tenant.ReceiversClash(r, o); err != nil {
+			return err
 		}
 	}
 	return nil

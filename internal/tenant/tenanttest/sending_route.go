@@ -13,11 +13,15 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// suiteRuleSet is a rule set of receiver recv with archive rules (one with
+// suiteRuleSet is a rule set of receiver recv with discard rules, archive rules (one with
 // a profile and a defacing mode an admin of the installation set), its
 // default, and forward rules (one filtered, one with a destination profile).
 func suiteRuleSet() tenant.RuleSet {
 	return tenant.RuleSet{Receiver: "recv", QuarantineUnmatched: true, Comment: "split by site",
+		Discard: []tenant.DiscardRule{
+			{Name: "localizer", When: `ImageType[2] == "LOCALIZER"`, Reason: "planning images are not read"},
+			{Name: "dose", When: `Modality == "SR"`, Reason: "dose reports go to another system"},
+		},
 		Archive: []tenant.ArchiveRule{
 			{Name: "lab-a", When: `calling_ae == "LAB A" and Modality in ("CT", "MR")`, Storage: "other",
 				Profile: tenant.ProfileRef{Name: "strict", Version: 2}, Deface: tenant.DefaceRequired, DefaceByInstallation: true,

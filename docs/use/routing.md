@@ -1,6 +1,6 @@
 # Routing studies with rule sets
 
-<!-- description: Route each received study to a storage, a sender or quarantine with versioned rule sets: write, test, explain and activate them. -->
+<!-- description: Drop files as they arrive, and route each study to a storage, a sender or quarantine, with versioned rule sets: write, test and activate them. -->
 
 [Documentation index](../README.md) · [A reception, end to end](receiving.md) · [De-identification](../concepts/deidentification.md) · [The command line](command-line.md)
 
@@ -9,8 +9,11 @@
 A receiver's routing is a **rule set**: a numbered version, never changed
 once made. A change is a new version, and the receiver runs the version it is
 pointed at, so the version a reception records always means the rules it was
-routed by. A rule set has two phases:
+routed by. A rule set has three phases:
 
+- **Discard rules** judge each file by itself as it arrives, before anything
+  else is decided about it. The first whose condition holds drops the file: it
+  is counted and never archived ([Drop files with a rule](#drop-files-with-a-rule)).
 - **Archive rules** run in order over the first file of a new study's first
   reception, as received (the first, by SOP Instance UID, of its first series,
   by Series Instance UID), before any byte of it is de-identified. The first
@@ -41,6 +44,96 @@ routed by. A rule set has two phases:
   receiver and route.
 
 The receiver's own `--forward-to` senders still receive every reception.
+
+### Drop files with a rule
+
+Some files a scanner sends are never wanted: localizers, a vendor's screen
+captures, a series sent twice under another description. A discard rule drops them at
+the receiver:
+
+```json
+{
+  "discardRules": [
+    {"name": "no-localizers", "when": "ImageType[2] == \"LOCALIZER\"",
+     "reason": "scout images are not read"}
+  ]
+}
+```
+
+All three fields are required. The condition is written in the language below,
+over the file's header as received. The reason is one line of at most 256
+characters, repeated in the audit log, the events and the assistant's answers:
+it is your own text, so never write a value of a file in it.
+
+**A dropped file cannot be had back.** Its sender is told success (see
+[what a sender is told](#what-the-sender-of-a-dropped-file-is-told)) and may delete
+its own copy. So:
+
+- Say what is to be dropped, not what is to be kept. An attribute the file does
+  not hold makes a comparison false, so `not (ImageType[2] == "AXIAL")` drops
+  every file without a third image type.
+- Try the version first. `nopacs route dry-run` judges every instance of the
+  receiver's latest studies and says how many each rule would have dropped, and for
+  how many that cannot be known because de-identification removed what the
+  condition reads.
+- `nopacs route activate`, and `route create --activate`, show the same before a
+  version with discard rules runs, and ask for the receiver's name. `--yes`
+  skips both. The terminal program shows and asks the same.
+
+**In doubt a file is kept.** A rule drops a file only when its condition was read
+and holds. A file whose header cannot be read is held or kept, never dropped. An
+attribute that is there but cannot be read for certain keeps the file, whatever the
+condition asks of it, `absent` and `not` too:
+
+- bytes that give no value: only blanks or, in a comparison, a representation (VR)
+  that holds no text or number, or a wrong length;
+- text that does not decode in the character set the file declares, or past ASCII
+  when it declares none;
+- a number, date or time that is not one. One bad value of several is enough;
+- a private attribute whose representation the file does not say (UN, as every one
+  in an implicit VR file may be), when it is compared and is not plain text, or is
+  compared with a number. A private attribute whose creator is missing is not read either;
+- something else in a sequence's place, or a file that writes an attribute twice.
+
+Such a file is counted as not judged, and `nopacs route hits` shows how many each
+rule has. An attribute that is there with no bytes at all is absent. Archive and
+forward rules, and searches, read all these as no value, as they always have.
+
+**What is judged.** Every file that arrives: by DICOM, STOW-RS, an import, or a pull from
+another archive. Three kinds are not: a file a person released from quarantine,
+since the person decided; a copy of a study from another tenant of the
+installation; and a [rejection note](correcting.md#rejection-notes-from-a-sender) the
+receiver's rejection policy applies, since the images it rejects would stay in use.
+A dry run counts an archived note like any file. A file sent by STOW-RS that the server
+had not told dropped before it stopped is kept when it starts again, and counted as not
+judged. A change of version applies to files that arrive about a second
+after it, and a drop is always decided by the version that runs at that moment.
+
+**What is kept** of a dropped file is a count: by rule, version and study, with
+the size and the first and last time. At a receiver that de-identifies the study is
+kept under the UID the archive gave it, never the original. Which instances were
+dropped is not kept, so a file sent twice is dropped twice and counted twice.
+While a receiver of the tenant takes MPPS, the archive's UIDs of dropped instances are kept
+for some days, so that a performed step that names them can be complete.
+Each batch written adds one entry to the audit log (`reception.files_dropped`)
+and one event ([`FILES_DROPPED`](../reference/events.md#filesdropped)) per rule. A masked
+key is not sent the event.
+
+A study whose files are all dropped makes no patient, no study and no reception. A
+[prepared study](prepared-studies.md) they were meant for goes on waiting.
+
+#### What the sender of a dropped file is told
+
+| How it came | What is answered |
+|---|---|
+| C-STORE | 0000, success. No status of the standard says "taken and not kept" (PS3.4 Table B.2-1), and any other makes a modality stop or send the file again |
+| Storage commitment | the instance is never committed: it is reported failed with `0112H`, no such object, when the request's time runs out ([Storage commitment](commitment.md)) |
+| STOW-RS | in the Failed SOP Sequence with the Failure Reason `D001H`, nopacs' own ([Conformance Statement](../../CONFORMANCE.md#45-dicomweb-services)); 409 when no file of the request was stored. A file the rules cannot judge for now, because the database is away, is refused as a temporary failure |
+| `nopacs upload`, `client.store`, `store` | listed as dropped, apart from stored and refused; never sent again |
+| An import, a pull | a count of its own in the job and its report; it does not make the job partial |
+
+A modality that deletes its images on a success status deletes the dropped ones
+too. Have it ask for storage commitment if it must keep what the archive does not.
 
 ### A route's own naming rule
 
@@ -76,10 +169,17 @@ elements, whose contents are not known from their tags; values are never shown
 without `--show-values`, which a masked key may not use. A field is a keyword, a tag,
 a value index, a sequence path (any item), a private tag by its creator, or
 the catalog fields `calling_ae` and `called_ae` (absent for a file not
-received by DIMSE). **An attribute the file does not hold makes a comparison
-false, never an error.** A value longer than 1024 bytes cannot be evaluated: an
+received by DIMSE; a discard rule that reads one keeps a file the server finds
+again after a crash, whose caller is no longer known). `TransferSyntaxUID` and
+`SpecificCharacterSet` are read as the file declared them; `route dry-run` and
+`route explain` cannot tell them of an archived instance. No other field of the
+file meta information (group 0002) is read: a discard rule that names one is
+refused, and in an archive or a forward rule it is absent. **An attribute the file does not hold makes a comparison
+false, never an error.** `present` holds for any attribute with bytes that are more than blanks, binary and
+long ones too. A value longer than 1024 bytes cannot be compared: an
 archive rule that reads one holds the study as `unrouted` (`route_unusable`),
 whatever rules come after it; a forward rule that reads one forwards nothing.
+In a discard rule such a value leaves the file kept.
 **No condition may read who the patient is**: Patient's Name and ID, other
 patient IDs, birth date and time, addresses, telephone numbers and any
 attribute whose VR is PN are refused, at any depth.
@@ -149,7 +249,8 @@ reason is audited.
   refused a run that would read a study archived as received.
 - `nopacs route hits lab1 scanner1` counts, per rule and version, the
   receptions it routed and the series its forwards sent, from the record
-  each reception keeps.
+  each reception keeps; and what each discard rule dropped or could not judge.
+  `--study PATIENT/STUDY` counts what was dropped of one study.
 - `nopacs profile try --receiver NAME` applies the receiver's archive rules,
   as before.
 
@@ -165,7 +266,8 @@ reason is audited.
   rules the receiver runs when it is identified, over its own series.
 - **A release** naming a storage (`nopacs quarantine release ... --storage`)
   chooses the storage only; the archive rules still choose the profile.
-- **Limits.** 64 archive rules and 64 forward rules per version, 16 senders
+- **Limits.** 64 discard rules, 64 archive rules and 64 forward rules per version, 16 senders
   per forward rule; a condition at most 16 KiB, 16 levels and 64
   comparisons; a version's conditions at most 256 KiB together; a dry run
-  at most 1000 studies and 20,000 metadata files.
+  at most 1000 studies and 20,000 metadata files, and, for a version with discard
+  rules, 200,000 instances.

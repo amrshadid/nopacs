@@ -281,7 +281,7 @@ func (c Config) withDefaults() (Config, error) {
 	if c.BatchSize <= 0 {
 		c.BatchSize = DefaultBatchSize
 	}
-	c.BatchSize = min(c.BatchSize, tenant.MaxReceivedBatch, tenant.MaxQuarantineBatch, tenant.MaxDuplicateBatch)
+	c.BatchSize = min(c.BatchSize, tenant.MaxReceivedBatch, tenant.MaxQuarantineBatch, tenant.MaxDuplicateBatch, tenant.MaxDiscardBatch)
 	if c.BatchInterval <= 0 {
 		c.BatchInterval = DefaultBatchInterval
 	}

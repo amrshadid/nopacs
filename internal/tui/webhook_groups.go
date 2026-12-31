@@ -39,6 +39,7 @@ const (
 	evReceptionStep       = v1.EventType_EVENT_TYPE_RECEPTION_STEP
 	evReceptionProgress   = v1.EventType_EVENT_TYPE_RECEPTION_PROGRESS
 	evFileQuarantined     = v1.EventType_EVENT_TYPE_FILE_QUARANTINED
+	evFilesDropped        = v1.EventType_EVENT_TYPE_FILES_DROPPED
 	evQuarantineDecided   = v1.EventType_EVENT_TYPE_QUARANTINE_DECIDED
 	evReceiverHealth      = v1.EventType_EVENT_TYPE_RECEIVER_HEALTH
 	evStorageSpace        = v1.EventType_EVENT_TYPE_STORAGE_SPACE
@@ -103,7 +104,7 @@ const (
 // tenantEventGroups are the types a tenant's webhook may deliver, each once,
 // under the heading a person looks for it by.
 var tenantEventGroups = []eventGroup{
-	{"Reception", []v1.EventType{evReceptionStep, evReceptionProgress, evReceiverHealth}},
+	{"Reception", []v1.EventType{evReceptionStep, evReceptionProgress, evFilesDropped, evReceiverHealth}},
 	{"Archive and study settled", []v1.EventType{evStudySettled, evStudyCompleted, evCatalogRebuilt, evStorageSpace, evStorageSwitched, evReplicaBehind,
 		evScrubFinding, evQuota, evFramesAdded}},
 	{"Quarantine", []v1.EventType{evFileQuarantined, evQuarantineDecided, evQuarantineAging}},
@@ -149,6 +150,7 @@ var eventMeaning = map[v1.EventType]string{
 	evReceptionStep:       "a reception reached a step",
 	evReceptionProgress:   "a reception's counts as it receives or archives, at most every 5 seconds; only when named",
 	evFileQuarantined:     "a file was quarantined",
+	evFilesDropped:        "a discard rule dropped files as they arrived",
 	evQuarantineDecided:   "a quarantined file was released or rejected",
 	evReceiverHealth:      "a receiver went up or down",
 	evStorageSpace:        "a storage became nearly full, or recovered",
@@ -213,7 +215,7 @@ var eventMeaning = map[v1.EventType]string{
 // groupAbout says, by group name, when its types fire and what a platform does
 // with them, so a person marks a group knowing what will be delivered.
 var groupAbout = map[string]string{
-	"Reception":                 "A reception is one incoming transfer. These fire when one reaches a step, such as stored or done, and when a receiver goes up or down.",
+	"Reception":                 "A reception is one incoming transfer. These fire when one reaches a step, such as stored or done, when a discard rule drops files as they arrive, and when a receiver goes up or down.",
 	"Archive and study settled": "These fire when an arrival ends and its study is settled, a storage fills or switches, a replica falls behind, a scrub finds something or a quota is passed.",
 	"Quarantine":                "These fire when a file is held back, when someone releases or rejects it, and when what is held grows old or large.",
 	"Jobs":                      "These fire when a background job is made or changes state, and, when named, with its running counts.",

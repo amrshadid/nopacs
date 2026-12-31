@@ -134,6 +134,9 @@ var patientDataFields = []string{
 	"nopacs.v1.QueryAttribute.value",
 	"nopacs.v1.RetrieveRequest.study_instance_uids",
 	"nopacs.v1.RetrieveRequest.condition",
+	// Beside the labels a retrieve gives, it would tie an original study to
+	// the archive's: kept as digests alone.
+	"nopacs.v1.StudyLabels.study_instance_uid",
 	// A worklist step is an order's values as its system holds them,
 	// never de-identified: written by a writer, answered to an operator
 	// only, never logged or recorded.
@@ -481,6 +484,9 @@ var textFields = []string{
 	"nopacs.v1.StudySettled.patient_label",
 	"nopacs.v1.StudySettled.study_label",
 	"nopacs.v1.StudySettled.retry_of",
+	"nopacs.v1.FilesDropped.receiver",
+	"nopacs.v1.FilesDropped.rule",
+	"nopacs.v1.FilesDropped.reason",
 	"nopacs.v1.FileQuarantined.file",
 	"nopacs.v1.FileQuarantined.reception",
 	"nopacs.v1.FileQuarantined.receiver",
@@ -1613,6 +1619,9 @@ var textFields = []string{
 	"nopacs.v1.RuleSet.receiver",
 	"nopacs.v1.RuleSet.comment",
 	"nopacs.v1.RuleSet.created_by_key",
+	"nopacs.v1.DiscardRule.name",
+	"nopacs.v1.DiscardRule.when",
+	"nopacs.v1.DiscardRule.reason",
 	"nopacs.v1.ArchiveRule.name",
 	"nopacs.v1.ArchiveRule.when",
 	"nopacs.v1.ArchiveRule.storage",
@@ -1646,6 +1655,8 @@ var textFields = []string{
 	"nopacs.v1.RouteDecision.unrouted",
 	"nopacs.v1.RouteDecision.forward_rules",
 	"nopacs.v1.RouteDecision.forward_unknown",
+	"nopacs.v1.RouteDecision.discard_rule",
+	"nopacs.v1.RouteDecision.discard_unknown",
 	"nopacs.v1.RuleResult.rule",
 	"nopacs.v1.RuleResult.unusable",
 	"nopacs.v1.DecidingComparison.comparison",
@@ -1655,6 +1666,7 @@ var textFields = []string{
 	"nopacs.v1.DecidingComparison.values",
 	"nopacs.v1.DryRunRoutesRequest.tenant",
 	"nopacs.v1.DryRunRoutesRequest.receiver",
+	"nopacs.v1.DryRunDiscard.rule",
 	"nopacs.v1.DryRunStudy.patient_label",
 	"nopacs.v1.DryRunStudy.study_label",
 	"nopacs.v1.DryRunStudy.recorded_archive_rule",
@@ -1665,6 +1677,8 @@ var textFields = []string{
 	"nopacs.v1.DryRunStudy.unreadable",
 	"nopacs.v1.GetRouteHitsRequest.tenant",
 	"nopacs.v1.GetRouteHitsRequest.receiver",
+	"nopacs.v1.GetRouteHitsRequest.patient_label",
+	"nopacs.v1.GetRouteHitsRequest.study_label",
 	"nopacs.v1.RouteHit.rule",
 
 	// search.proto, a search's tenant, page tokens and facet field, and the
@@ -1932,6 +1946,9 @@ var textFields = []string{
 	"nopacs.v1.RetrieveStudyReport.detail",
 	"nopacs.v1.Node.name",
 	"nopacs.v1.Node.receiver",
+	"nopacs.v1.Node.pull_time_zone",
+	"nopacs.v1.PullWindow.start",
+	"nopacs.v1.PullWindow.end",
 	"nopacs.v1.DimseNode.host",
 	"nopacs.v1.DimseNode.called_ae_title",
 	"nopacs.v1.DimseNode.calling_ae_title",
@@ -1971,6 +1988,9 @@ var textFields = []string{
 	"nopacs.v1.RetrieveRequest.condition",
 	"nopacs.v1.RetrieveRequest.reason",
 	"nopacs.v1.RetrieveRequest.idempotency_key",
+	"nopacs.v1.StudyLabels.study_instance_uid",
+	"nopacs.v1.StudyLabels.patient_label",
+	"nopacs.v1.StudyLabels.study_label",
 
 	// worklist.proto, the receiver's worklist block in receiver.proto and
 	// the worklist's events in monitor.proto. A step's values are

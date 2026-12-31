@@ -1447,6 +1447,17 @@ message RetrieveJob {
   // studies' archived UIDs are then the node's originals, which a masked
   // key is never answered (GetJobReport withholds them).
   bool as_received = 7;
+
+  // When a study that waits for the node may next be begun, while the
+  // job's reason is "waiting for its window" (Node.pull_windows) or
+  // "waiting for its node's studies an hour" (Node.max_studies_per_hour);
+  // computed from the node as it is set now. Unset while nothing is held.
+  // Output only.
+  google.protobuf.Timestamp waits_until = 8;
+
+  // Files of its studies that ended which a discard rule of the receiver
+  // dropped as they arrived (RouteService): in none of the job's counts.
+  int64 dropped = 9;
 }
 
 // RetrieveStudyState is where one study of a retrieve job is.
@@ -1555,9 +1566,9 @@ message RetrieveStudyReport {
   // Missing instances past the 1000 listed.
   int64 missing_not_listed = 19;
 
-  // Whether the study differs from what was expected: fewer archived and
-  // duplicate than expected, any failure the node reported, any file
-  // quarantined, or any instance missing.
+  // Whether the study differs from what was expected: fewer archived,
+  // duplicate and dropped than expected, any failure the node reported, any
+  // file quarantined, or any instance missing.
   bool differs = 20;
 
   // Why a failed study failed, or what made it differ, in the server's
@@ -1574,6 +1585,12 @@ message RetrieveStudyReport {
   // out of this answer: the job's receiver archived as received, so they
   // are originals, and the caller is a masked key.
   bool withheld = 23;
+
+  // Files a discard rule of the receiver dropped as they arrived, not among
+  // those received. Which instances they were is not kept, so with
+  // verify_instances as many missing instances as were dropped, or fewer, are
+  // taken for them and not listed.
+  int64 dropped = 24;
 }
 
 // RetrieveReport is what a retrieve job found, study by study.
@@ -1812,6 +1829,12 @@ enum ImportSkipCode {
   // The DICOMDIR could not be read (not a DICOMDIR, cut, past the bound of
   // records, or a cycle of records): the job fails before any file.
   IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE = 14;
+
+  // A discard rule of the receiver holds for it (RouteService): it was handed
+  // in, judged by its header, and dropped. Counted, not listed; which rule is
+  // in the receiver's rule hits (GetRouteHits). It is what the receiver was
+  // told to do, so it does not make the job partial.
+  IMPORT_SKIP_CODE_DROPPED_BY_RULE = 15;
 }
 
 // ImportSkipCount is how many files an import job skipped for one reason.
@@ -2033,8 +2056,10 @@ message Job {
   // reached" (its tenant at its storage quota, TenantQuota: its files are
   // refused for now and its units wait, their place kept); for a unit
   // waiting for an object's recall, "recalling"; for a dispose job of the
-  // daily pass while retention is paused, "clock jumped"; at most 256
-  // bytes. Empty while nothing holds it back, and for a job done.
+  // daily pass while retention is paused, "clock jumped"; for a retrieve
+  // job whose node holds the studies not yet begun, "waiting for its
+  // window" or "waiting for its node's studies an hour", which is no
+  // failure (RetrieveJob.waits_until says until when); at most 256 bytes. Empty while nothing holds it back, and for a job done.
   // It never holds a secret, a path or the peer's own words.
   string reason = 5;
 

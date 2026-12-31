@@ -85,6 +85,16 @@ type Checker interface {
 	Check(now time.Time) error
 }
 
+// Returner is a Listener whose port other receivers may share, so that the
+// port tells the callers of a receiver that is to listen again from those of a
+// title it does not know. The supervisor says Expect of each receiver it is
+// about to start, before it starts the first of them, and Forget once a
+// receiver is disabled or removed, or its tenant is no longer served here.
+type Returner interface {
+	Expect()
+	Forget()
+}
+
 // ListenerSpec is what a listener is made from.
 type ListenerSpec struct {
 	// Tenant names the tenant.
@@ -104,6 +114,9 @@ type ListenerSpec struct {
 	Refuse func() (tenant.AssociationFailure, tenant.RefusalGate)
 	// Report is told of each caller turned away; it never blocks.
 	Report func(failure tenant.AssociationFailure, caller tenant.GroupCaller)
+	// ReportPort is Report of a caller turned away at a port that several
+	// receivers share and at no receiver of it; it never blocks.
+	ReportPort func(port int, failure tenant.AssociationFailure, caller tenant.GroupCaller)
 	// NoContext is Report of a caller no presentation context of which was
 	// accepted, with the SOP classes it proposed; it never blocks.
 	NoContext func(caller tenant.GroupCaller, classes []string)

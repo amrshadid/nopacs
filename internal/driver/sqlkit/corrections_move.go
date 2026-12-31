@@ -157,8 +157,18 @@ func (k Sending) previewMoveIn(ctx context.Context, tx SendingTx, target tenant.
 	if p.Holds, err = moveHolds(ctx, tx, target, to); err != nil {
 		return p, err
 	}
-	if p.Clashes, err = clashesIn(ctx, tx, dest.id, labels); err != nil {
+	waiting, err := preparedClashes(ctx, tx, to, ids, labels)
+	if err != nil {
 		return p, err
+	}
+	held, err := clashesIn(ctx, tx, dest.id, labels)
+	if err != nil {
+		return p, err
+	}
+	for _, l := range labels {
+		if slices.Contains(waiting, l) || slices.Contains(held, l) {
+			p.Clashes = append(p.Clashes, l)
+		}
 	}
 	scope, arg := r.seriesScope()
 	// #nosec G202 -- the scope is a constant of resolveTarget; values are parameters.
@@ -273,12 +283,15 @@ func (k Sending) prepareMove(ctx context.Context, tx SendingTx, p tenant.Correct
 	if len(preview.Holds) > 0 {
 		return moveHeld(preview.Holds[0])
 	}
-	if len(preview.Clashes) > 0 {
-		return tenant.LabelConflictError(corr.LevelStudy, tenant.FaultHeldByAnotherStudy)
-	}
 	r, err := resolveTarget(ctx, tx, t, false)
 	if err != nil {
 		return err
+	}
+	if len(preview.Clashes) > 0 {
+		if err := checkMoveNotPrepared(ctx, tx, r, to); err != nil {
+			return err
+		}
+		return tenant.LabelConflictError(corr.LevelStudy, tenant.FaultHeldByAnotherStudy)
 	}
 	if err := k.checkReceptions(ctx, tx, r, t.Patient); err != nil {
 		return err
@@ -341,6 +354,9 @@ func (k Sending) publishMove(ctx context.Context, tx SendingTx, c tenant.Correct
 	// id as their patient's.
 	if c.ToID != "" && dest.ref != c.ToID {
 		return fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "the patient at the destination's label is no longer the one the move was made for")
+	}
+	if err := checkMoveNotPrepared(ctx, tx, r, dest.label); err != nil {
+		return err
 	}
 	ids, labels, err := movedStudies(ctx, tx, r)
 	if err != nil {

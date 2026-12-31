@@ -79,6 +79,10 @@ const result = await store({ baseUrl, key, tenant: "lab1", files: ["CT.dcm", "MR
 console.log(result.stored.length, "stored,", result.refused.length, "refused");
 ```
 
+An instance a [discard rule](../use/routing.md#drop-files-with-a-rule) of the receiver holds for is in
+`result.dropped`, not in `result.refused`: it is not stored, and sending it again
+changes nothing.
+
 A `503` that says a disk is below its free-space reserve (its
 `Nopacs-Refusal-Reason` header is `storage_nearly_full` or `incoming_nearly_full`)
 does not clear by itself, so the helper stops at once instead of waiting: Python

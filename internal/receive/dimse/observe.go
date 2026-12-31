@@ -43,25 +43,34 @@ func (l *Listener) observe(events *network.EventManager) {
 		}
 		l.cfg.NoContext(eventCaller(e), proposedClasses(proposed))
 	})
+	observeFaults(events, l.cfg.Report, func() {
+		l.log.Error("receiver: an association was aborted because the server failed while serving it")
+	})
+	// A Query/Retrieve caller's connection ending ends its association's
+	// count and the certificate kept for it (conns.go).
+	events.On(network.EVTConnClose, func(e *network.Event) {
+		l.untrack(e.RemoteAddr)
+	})
+}
+
+// observeFaults reports the callers a server aborted for breaking the
+// protocol and those whose TLS handshake failed, and says when it aborted one
+// for a failure of its own. failed logs a phrase only: a panic's text may
+// hold what a file said.
+func observeFaults(events *network.EventManager, report Report, failed func()) {
 	events.On(network.EVTPDUSent, func(e *network.Event) {
 		if e.PDUType != network.PDUTypeAbort || e.Role != "SCP" || e.LocalAbort == nil {
 			return
 		}
 		switch e.LocalAbort.Cause {
 		case network.AbortCauseProtocolViolation, network.AbortCauseTimeout:
-			l.cfg.Report(tenant.FailureProtocolError, eventCaller(e))
+			report(tenant.FailureProtocolError, eventCaller(e))
 		case network.AbortCauseHandlerPanic:
-			// The phrase only: the panic's text may hold what a file said.
-			l.log.Error("receiver: an association was aborted because the server failed while serving it")
+			failed()
 		}
 	})
 	events.On(network.EVTTLSHandshakeFailed, func(e *network.Event) {
-		l.cfg.Report(tenant.FailureTLSFailed, eventCaller(e))
-	})
-	// A Query/Retrieve caller's connection ending ends its association's
-	// count and the certificate kept for it (conns.go).
-	events.On(network.EVTConnClose, func(e *network.Event) {
-		l.untrack(e.RemoteAddr)
+		report(tenant.FailureTLSFailed, eventCaller(e))
 	})
 }
 

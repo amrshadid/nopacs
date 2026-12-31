@@ -306,7 +306,7 @@ func (e *LabelConflict) Error() string {
 // LabelConflictError returns the Conflict of a label conflict.
 func LabelConflictError(level, faultWord string) error {
 	return fault.Wrap(fault.Conflict, &LabelConflict{Label: level, Fault: faultWord},
-		"the "+level+"'s label conflicts with one the catalog holds ("+faultWord+")")
+		"the "+level+"'s label conflicts with one the tenant already has ("+faultWord+")")
 }
 
 // ErrSeriesElsewhere is in the chain of a commit whose series belongs to a

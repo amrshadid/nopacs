@@ -110,7 +110,7 @@ func (p *Pipeline) unkept(ctx context.Context, files []incoming.Entry, rep *Reco
 			return nil
 		}
 		from, via := releaseOf(e, v)
-		l := landed{file: f, receiver: via, releasedFrom: from}
+		l := landed{file: f, receiver: via, releasedFrom: from, kept: true}
 		rcv, err := p.receivers.get(ctx, via)
 		if fault.KindOf(err) == fault.NotFound {
 			// No receiver says in which form the file was to be archived,

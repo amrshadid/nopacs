@@ -24,6 +24,8 @@ type preparedRecords struct {
 	patients []preparedOf[*v1.PreparedPatient]
 	studies  []preparedOf[*v1.PreparedStudy]
 	next     int
+	// lose says the next study prepared is made and its answer lost.
+	lose bool
 }
 
 // preparedOf is a record of a tenant.
@@ -54,6 +56,29 @@ func (s *Server) expiry(given *timestamppb.Timestamp) *timestamppb.Timestamp {
 		return given
 	}
 	return timestamppb.New(s.now().Add(180 * 24 * time.Hour))
+}
+
+// AddPreparedStudy puts a study, as given, among a tenant's prepared records.
+func (s *Server) AddPreparedStudy(tenant string, st *v1.PreparedStudy) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prep.studies = append(s.prep.studies, preparedOf[*v1.PreparedStudy]{tenant, st})
+}
+
+// AddPreparedPatient puts a patient, as given, among a tenant's prepared
+// records.
+func (s *Server) AddPreparedPatient(tenant string, p *v1.PreparedPatient) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prep.patients = append(s.prep.patients, preparedOf[*v1.PreparedPatient]{tenant, p})
+}
+
+// LosePreparedAnswer makes the next study prepared, and then loses the answer:
+// the caller is told of a failure and cannot know the study was made.
+func (s *Server) LosePreparedAnswer() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prep.lose = true
 }
 
 // patientOf and studyOf return the tenant's record of an id. The caller holds
@@ -132,6 +157,10 @@ func (h preparedHandler) CreatePreparedStudy(_ context.Context, req *v1.CreatePr
 	out := &v1.CreatePreparedStudyResponse{Study: proto.CloneOf(st)}
 	if !given {
 		out.StudyInstanceUid = fmt.Sprintf("2.25.%d", 1000+s.prep.next)
+	}
+	if s.prep.lose {
+		s.prep.lose = false
+		return nil, fault.New(fault.Internal, "the answer was lost")
 	}
 	return out, nil
 }
@@ -212,6 +241,17 @@ func changeable(state v1.PreparedState, etag, given string) error {
 	return nil
 }
 
+// knownPaths refuses a mask path that names no field that can change, as the
+// server does.
+func knownPaths(paths []string, known ...string) error {
+	for _, p := range paths {
+		if !slices.Contains(known, p) {
+			return fault.New(fault.Invalid, "update_mask: "+p+" names no field that can change")
+		}
+	}
+	return nil
+}
+
 // UpdatePreparedPatient changes a waiting patient's label or expiry.
 func (h preparedHandler) UpdatePreparedPatient(_ context.Context, req *v1.UpdatePreparedPatientRequest) (*v1.UpdatePreparedPatientResponse, error) {
 	s := h.s
@@ -220,6 +260,9 @@ func (h preparedHandler) UpdatePreparedPatient(_ context.Context, req *v1.Update
 	p, err := s.prep.patientOf(req.GetTenant(), req.GetId())
 	if err == nil {
 		err = changeable(p.GetState(), p.GetEtag(), req.GetEtag())
+	}
+	if err == nil {
+		err = knownPaths(req.GetUpdateMask().GetPaths(), "label", "expire_time")
 	}
 	if err != nil {
 		return nil, err
@@ -248,6 +291,9 @@ func (h preparedHandler) UpdatePreparedStudy(_ context.Context, req *v1.UpdatePr
 	st, err := s.prep.studyOf(req.GetTenant(), req.GetId())
 	if err == nil {
 		err = changeable(st.GetState(), st.GetEtag(), req.GetEtag())
+	}
+	if err == nil {
+		err = knownPaths(req.GetUpdateMask().GetPaths(), "study_label", "expire_time")
 	}
 	if err != nil {
 		return nil, err

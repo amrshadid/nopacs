@@ -136,6 +136,10 @@ func (h *handler) HandleCStoreStream(ctx context.Context, req *network.CStoreReq
 //   - received: 0000H, success, given only when the Sink kept the file
 //     durably and the writer ended cleanly, which the Sink's reading to
 //     the end implies; a writer that did not is answered as a failure;
+//   - dropped by a discard rule: 0000H too. The archive decided not to keep
+//     the file, so a failure (PS3.4 Table B.2-1) would have the sender send
+//     it again for ever; the Conformance Statement says so. Storage
+//     Commitment never commits the instance;
 //   - refused or failed: A700H, out of resources. Refused is a temporary
 //     failure; failed is a file past the receiver's largest, or a receiver
 //     that no longer takes files, which the contract also answers A700H
@@ -149,7 +153,7 @@ func statusOf(out receive.Outcome, werr error) uint16 {
 		return network.StatusInvalidObjectInstance
 	case errors.Is(werr, network.ErrInvalidStoreCommand):
 		return network.StatusUnableToProcess
-	case out.Status == receive.Received && werr == nil:
+	case (out.Status == receive.Received || out.Status == receive.Dropped) && werr == nil:
 		return network.StatusSuccess
 	case out.Status == receive.Failed && out.Reason == receive.ReasonJoinRefused && werr == nil:
 		// A result that names no archived study this receiver joins it to:

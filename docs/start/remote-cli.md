@@ -414,8 +414,8 @@ expired cannot rotate itself: ask the administrator for a new one.
   `access.failure-limit` that slows and then blocks a caller that keeps failing; and a
   key's own `--network` limit. Behind a reverse proxy, `access.trusted-proxies` says
   which proxy's forwarded address to believe ([networks and limits](../concepts/security.md#networks-and-limits)).
-- **The DICOM ports** are not for people's computers: open each receiver's port only to
-  the scanners and systems that send, and list them on the receiver.
+- **The DICOM ports** are not for people's computers: open each receiver's port, which
+  receivers of one tenant may share, only to the scanners and systems that send, and list them on the receiver.
 
 The server writes every request into the audit log with the key's id and the address
 it came from, so an administrator can read what a laptop's key did

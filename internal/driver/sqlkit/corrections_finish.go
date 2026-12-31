@@ -42,7 +42,13 @@ func (k Sending) FinishPurge(ctx context.Context, f tenant.PurgeFinish) (tenant.
 		if err := k.checkCorrectionNotHeld(ctx, tx, c.ID, f.Now); err != nil {
 			return err
 		}
+		var emptied []string
 		if c.Kind == corr.KindDelete {
+			// While the hidden rows still say which studies it takes.
+			var err error
+			if emptied, err = dropPurgedStudies(ctx, tx, c.ID); err != nil {
+				return err
+			}
 			if err := k.dropDeleted(ctx, tx, *c, f.Manifest, f.ManifestBefore, f.Now); err != nil {
 				return err
 			}
@@ -103,6 +109,9 @@ func (k Sending) FinishPurge(ctx context.Context, f tenant.PurgeFinish) (tenant.
 			return err
 		}
 		if err := k.waitAgain(ctx, tx, *c, f.Now); err != nil {
+			return err
+		}
+		if err := dropPurgedPatients(ctx, tx, emptied); err != nil {
 			return err
 		}
 		if err := changedEvent(ctx, tx, *c, f.Now); err != nil {

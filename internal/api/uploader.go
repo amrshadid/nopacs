@@ -78,7 +78,7 @@ func listsLine(r tenant.Receiver, line []string) bool {
 func uploaderReceiver(m *v1.Receiver, line []string) *v1.Receiver {
 	out := &v1.Receiver{
 		Name: m.GetName(), Enabled: m.GetEnabled(), Health: m.GetHealth(),
-		QuietPeriod: m.GetQuietPeriod(), MaxFileBytes: m.GetMaxFileBytes(),
+		QuietPeriod: m.GetQuietPeriod(), MaxFileBytes: m.GetMaxFileBytes(), AcceptGivenLabels: m.GetAcceptGivenLabels(),
 	}
 	if s := m.GetStow(); s != nil {
 		out.Type = &v1.Receiver_Stow{Stow: &v1.StowReceiver{KeyIds: lineOnly(s.GetKeyIds(), line), MaxRequestBytes: s.GetMaxRequestBytes()}}

@@ -38,6 +38,9 @@ func (k Sending) retrieveJobIn(ctx context.Context, tx SendingTx, id, lock strin
 	}
 	out.Job = r.job
 	out.Studies = map[tenant.RetrieveStudyState]int64{}
+	if _, err := tx.QueryRow(ctx, `SELECT CAST(COALESCE(SUM(dropped), 0) AS BIGINT) FROM retrieve_studies WHERE job_id = ?`, []any{id}, &out.Dropped); err != nil {
+		return out, err
+	}
 	err = tx.Query(ctx, `SELECT state, count(*) FROM retrieve_studies WHERE job_id = ? GROUP BY state`, []any{id}, func(row Row) error {
 		var state string
 		var n int64
@@ -68,6 +71,12 @@ func (k Sending) QueueRetrieve(ctx context.Context, q tenant.RetrieveQueue, audi
 		if err := k.checkNoRebuild(ctx, tx); err != nil {
 			return err
 		}
+		if len(q.Labels) > 0 {
+			// Before any row is locked, as SendingTx.LockOwner asks.
+			if err := lockPrepared(ctx, tx); err != nil {
+				return err
+			}
+		}
 		if _, err := nodeInTx(ctx, tx, q.Node, k.D.Share); err != nil {
 			return err
 		}
@@ -85,6 +94,10 @@ func (k Sending) QueueRetrieve(ctx context.Context, q tenant.RetrieveQueue, audi
 			if busy {
 				return tenant.Precondition("a retrieve of the tenant that has not ended asks for one of these studies; two at once would count each other's files")
 			}
+		}
+		events, err := k.giveRetrieveLabels(ctx, tx, q)
+		if err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, patient_label, study_label, series_label, reception_id,
 			receiver, unique_key, state, ended, reason, created_by_key, created, started, state_at, ended_at, bound_at, retry_of,
@@ -120,7 +133,7 @@ func (k Sending) QueueRetrieve(ctx context.Context, q tenant.RetrieveQueue, audi
 			return err
 		}
 		out = r.job
-		if err := tx.WriteEvents(ctx, e); err != nil {
+		if err := tx.WriteEvents(ctx, append(events, e)...); err != nil {
 			return err
 		}
 		return tx.Audited(ctx, audit, guard)
@@ -178,7 +191,7 @@ func (k Sending) RetrieveSelection(ctx context.Context, id string) ([]byte, erro
 // retrieveStudyColumns are a study's columns as a read returns them.
 const retrieveStudyColumns = `unit, state, archived_study_uid, expected, started, answered, node_completed, node_failed, node_warning,
 	node_failed_uids, node_status, received, archived, duplicate, quarantined, receptions, foreign_files, patient_label, study_label,
-	missing_not_listed, differs, detail, attempts, retry_after`
+	missing_not_listed, differs, detail, attempts, retry_after, dropped_before, dropped`
 
 // scanRetrieveStudy reads one row of retrieveStudyColumns.
 func scanRetrieveStudy(row Row) (tenant.RetrieveStudy, error) {
@@ -187,7 +200,7 @@ func scanRetrieveStudy(row Row) (tenant.RetrieveStudy, error) {
 	var started, answered, retryAfter DBTime
 	err := row.Scan(&s.Unit, &state, &s.ArchivedStudyUID, &s.Expected, &started, &answered, &s.NodeCompleted, &s.NodeFailed,
 		&s.NodeWarning, &s.NodeFailedUIDs, &s.NodeStatus, &s.Received, &s.Archived, &s.Duplicate, &s.Quarantined, &s.Receptions,
-		&s.Foreign, &s.PatientLabel, &s.StudyLabel, &s.MissingNotListed, &s.Differs, &s.Detail, &s.Attempts, &retryAfter)
+		&s.Foreign, &s.PatientLabel, &s.StudyLabel, &s.MissingNotListed, &s.Differs, &s.Detail, &s.Attempts, &retryAfter, &s.DroppedBefore, &s.Dropped)
 	s.State, s.Started, s.Answered, s.RetryAfter = tenant.RetrieveStudyState(state), started.T, answered.T, retryAfter.T
 	return s, err
 }
@@ -317,9 +330,14 @@ func (k Sending) retrieveStudyState(ctx context.Context, tx SendingTx, id string
 }
 
 // StartRetrieveStudy implements tenant.Retrieves.
-func (k Sending) StartRetrieveStudy(ctx context.Context, id string, unit int, now time.Time) error {
+func (k Sending) StartRetrieveStudy(ctx context.Context, id string, unit int, archivedUID string, now time.Time) error {
 	if err := master.ValidateID("job id", id); err != nil {
 		return err
+	}
+	if archivedUID != "" {
+		if err := tenant.ValidateStudyUID(archivedUID); err != nil {
+			return err
+		}
 	}
 	if err := master.ValidateTime("time", now); err != nil {
 		return err
@@ -331,6 +349,24 @@ func (k Sending) StartRetrieveStudy(ctx context.Context, id string, unit int, no
 		}
 		if state != tenant.RetrieveQueued && state != tenant.RetrieveRetrieving {
 			return tenant.Precondition("a study " + string(state) + " is not started again")
+		}
+		if state == tenant.RetrieveQueued {
+			if err := k.beginPull(ctx, tx, rj, unit, now); err != nil {
+				return err
+			}
+		}
+		// What was dropped of the study before this start comes again with
+		// it, or was none of the pull's: what is dropped is counted from here
+		// (RetrieveStudy.Dropped).
+		if archivedUID != "" {
+			before, err := studyDropped(ctx, tx, rj.Receiver, archivedUID)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE retrieve_studies SET dropped_before = ? WHERE job_id = ? AND unit = ?`,
+				before, id, unit); err != nil {
+				return err
+			}
 		}
 		// The first Started is kept: files a cut-short attempt brought are
 		// still the study's.
@@ -428,9 +464,9 @@ func (k Sending) FinishRetrieveStudy(ctx context.Context, a tenant.RetrieveArriv
 			return tenant.Precondition("a study " + string(state) + " is not finished")
 		}
 		if _, err := tx.Exec(ctx, `UPDATE retrieve_studies SET state = 'done', archived_study_uid = ?, received = ?, archived = ?, duplicate = ?,
-			quarantined = ?, receptions = ?, patient_label = ?, study_label = ?, missing_not_listed = ?, differs = ?, detail = ?
+			quarantined = ?, dropped = ?, receptions = ?, patient_label = ?, study_label = ?, missing_not_listed = ?, differs = ?, detail = ?
 			WHERE job_id = ? AND unit = ?`,
-			a.ArchivedStudyUID, a.Received, a.Archived, a.Duplicate, a.Quarantined, a.Receptions, a.PatientLabel, a.StudyLabel,
+			a.ArchivedStudyUID, a.Received, a.Archived, a.Duplicate, a.Quarantined, a.Dropped, a.Receptions, a.PatientLabel, a.StudyLabel,
 			a.MissingNotListed, k.D.Bool(a.Differs), a.Detail, a.JobID, a.Unit); err != nil {
 			return err
 		}

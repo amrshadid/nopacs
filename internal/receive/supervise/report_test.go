@@ -51,6 +51,31 @@ func TestRefusedCallersAreGroupedByHost(t *testing.T) {
 	r.waitFor("a new group after the minute", func() bool { return len(r.failed()) == 4 })
 }
 
+// TestCallersOfASharedPortAreGroupedByThePort guards the grouping of callers
+// turned away at a port and at no receiver of it: they are one group, whose
+// events hold the port and no receiver, and a receiver's own failure of the
+// same host is another group.
+func TestCallersOfASharedPortAreGroupedByThePort(t *testing.T) {
+	r := newRig(t)
+	r.add("ct", 11112, true)
+	r.start()
+	r.waitFor("ct up", r.isUp("ct"))
+	spec := r.running("ct")[0].spec
+	caller := tenant.GroupCaller{CallingAETitle: "STRANGER", CalledAETitle: "NOBODY", Address: "192.0.2.7"}
+	for range 3 {
+		spec.ReportPort(11112, tenant.FailureCallerNotAllowed, caller)
+	}
+	spec.Report(tenant.FailureCallerNotAllowed, caller)
+	r.waitFor("an event of the port and one of the receiver", func() bool { return len(r.failed()) == 2 })
+	r.clock.advance(time.Minute + time.Second)
+	r.waitFor("the end-of-minute event", func() bool { return len(r.failed()) == 3 })
+	for i, want := range []tenant.AssociationFailed{{Port: 11112, Count: 1}, {Receiver: "ct", Count: 1}, {Port: 11112, Count: 2}} {
+		if got := r.failed()[i]; got.Port != want.Port || got.Receiver != want.Receiver || got.Count != want.Count {
+			t.Errorf("event %d is of port %d, receiver %q, count %d; want %+v", i, got.Port, got.Receiver, got.Count, want)
+		}
+	}
+}
+
 // TestManyHostsAreFoldedTogether guards the flood bound: past 64 distinct
 // hosts failing at one receiver in a minute, the rest are folded into one
 // event at the minute's end with no caller and the count of their hosts.

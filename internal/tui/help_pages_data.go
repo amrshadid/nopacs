@@ -64,6 +64,7 @@ func pagesData() map[topic]helpPage {
 				"A retrieve pulls whole studies in from a node as a job, one study per unit, at most as many at once as the node allows. Each file comes in through the receiver the node names, so routing, de-identification, quarantine and checksums apply as to any arrival.",
 				"The studies are named by the node's own Study Instance UIDs, marked in a query or typed. The server keeps them sealed until the job ends and never shows them again; the report names studies by the UID this archive gave them. A retrieve job is never retried: ask again with a new one.",
 				"The report says, for each study, how many instances the node said it holds and sent, and how many were received, archived, found already held or quarantined. A study that differs from what was expected is marked, with why; with verify instances, each instance the catalog lacks is listed by its archived UID.",
+				"One study may be given its patient and study label, which its files are archived under when the node's receiver accepts given labels. A label lasts as long as the pull waits; one whose study does not arrive stays, among the prepared studies, until it expires or is removed.",
 			},
 			keys: []keyHelp{
 				{"enter", "on the form: next field, then pulls; on the report, opens the study under the cursor"},
@@ -73,6 +74,7 @@ func pagesData() map[topic]helpPage {
 			cmds: []keyHelp{
 				cmd("nopacs node retrieve <tenant> <node> --study UID --reason TEXT", "pull studies in"),
 				cmd("nopacs node retrieve <tenant> <node> --from-query '<condition>' --verify-instances --reason TEXT", "pull the studies a query matches now"),
+				cmd("nopacs node retrieve <tenant> <node> --labels FILE --reason TEXT --dry-run", "show the labels a CSV gives its studies, at most 200; without --dry-run, pull them"),
 				cmd("nopacs job report <tenant> <id>", "what a retrieve found, study by study"),
 				cmd("nopacs job watch <tenant> <id>", "follow the job"),
 			},
@@ -82,7 +84,9 @@ func pagesData() map[topic]helpPage {
 			name: "receivers",
 			what: []string{
 				"A receiver is how data comes in: a DICOM listener (a port and an AE title), a DICOMweb endpoint, or an import from a folder. Each lists who may send (closed by default), the storage it writes to, and its de-identification.",
+				"Several DICOM receivers of the tenant may listen on one port, each under its own AE title: the title a sender calls names the receiver, and only that receiver's callers, profile and services apply. Those switched on share the address and TLS files too. A receiver's screen names who shares its port.",
 				"Health says whether it is up. When it is down the pane under the table says why and what to do.",
+				"Given labels: accepted archives the files of a prepared study under its labels and ids; held keeps them back. A receiver that de-identifies searches those labels for the patient's names, numbers and dates and holds a file whose label has one.",
 				"A DICOM receiver may also answer Query/Retrieve (C-FIND, C-MOVE, C-GET) on its own AE title and port, to the callers its block lists by address range or client certificate (never by AE title alone), with what the archive holds, de-identified. A C-MOVE sends only to the tenant's DICOM senders the block names. Its screen counts the callers it refused while the screen is open; each refusal is also in the audit log.",
 			},
 			keys: []keyHelp{

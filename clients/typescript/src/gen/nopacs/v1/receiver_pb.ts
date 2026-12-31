@@ -32,10 +32,10 @@ export const file_nopacs_v1_receiver: GenFile = /*@__PURE__*/
  *
  * An uploader (ROLE_UPLOADER) is told only name, the stow type with
  * max_request_bytes and, of key_ids, those of its own key and the keys it
- * was rotated from, enabled, health, quiet_period, max_file_bytes, and
- * whether it de-identifies: the deidentification case, as_received or an
- * empty profile, which profile it is being the tenant's own. Every other
- * field is empty.
+ * was rotated from, enabled, health, quiet_period, max_file_bytes,
+ * accept_given_labels, and whether it de-identifies: the deidentification
+ * case, as_received or an empty profile, which profile it is being the
+ * tenant's own. Every other field is empty.
  *
  * @generated from message nopacs.v1.Receiver
  */
@@ -649,7 +649,8 @@ export const ProfileVersionRefSchema: GenMessage<ProfileVersionRef> = /*@__PURE_
   messageDesc(file_nopacs_v1_receiver, 5);
 
 /**
- * DimseReceiver is a DICOM listener on one port of the server.
+ * DimseReceiver is a DICOM listener on one port of the server, its own or one
+ * it shares with other receivers of the tenant (port).
  *
  * @generated from message nopacs.v1.DimseReceiver
  */
@@ -660,9 +661,19 @@ export type DimseReceiver = Message<"nopacs.v1.DimseReceiver"> & {
    * precondition failure. Zero in CreateReceiver: the server gives the lowest
    * allotted port that no receiver of the tenant holds and that it can bind
    * now, answered in the receiver it returns; none such is a precondition
-   * failure. Two receivers of the
-   * tenant may share a port only on addresses that do not overlap; an empty
-   * bind address overlaps every address. A port the operating system does
+   * failure.
+   *
+   * Receivers of the tenant may share a port when their AE titles differ: an
+   * association goes to the receiver whose title it calls. The title of
+   * another receiver on the port is a precondition failure, whether or not
+   * either is enabled. So is, between two that are enabled, another
+   * bind_address or other files in tls, since the port has one of each; to
+   * change one of these on a shared port, first disable the other receivers of
+   * it. Everything else is each receiver's own. Receivers whose bind addresses
+   * do not overlap are on two ports of the server and share nothing; an empty
+   * bind address overlaps every address.
+   *
+   * A port the operating system does
    * not give (taken by another program, or below 1024 without the right to
    * bind it) is not refused here: the receiver is down, with
    * RECEIVER_DOWN_REASON_ADDRESS_IN_USE or
@@ -678,7 +689,8 @@ export type DimseReceiver = Message<"nopacs.v1.DimseReceiver"> & {
    * be one of the addresses the installation's setting
    * receiver.bind-addresses lists. Empty means the installation's default:
    * the first address that setting lists, or every address of the server
-   * when it lists none.
+   * when it lists none. When the default changes, every receiver on it is
+   * started again on the new one, after the stores in flight end.
    *
    * @generated from field: string bind_address = 2;
    */
@@ -690,7 +702,13 @@ export type DimseReceiver = Message<"nopacs.v1.DimseReceiver"> & {
    * than backslash, not only spaces (PS3.5 6.2, value representation AE).
    * Leading and trailing spaces are not significant and are removed. An
    * association that calls another title is rejected (PS3.8 9.3.4,
-   * "called-AE-title-not-recognized").
+   * "called-AE-title-not-recognized"). On a port that receivers share, the
+   * title says which of them an association is for, and a caller is answered
+   * the same for a title none of them has and for the title of one that does
+   * not admit it: "called-AE-title-not-recognized" when another receiver of the
+   * port admits it, "calling-AE-title-not-recognized" when none does. A caller
+   * the receiver admits is told "temporary-congestion" (rejected-transient)
+   * while the receiver is enabled and does not listen on the shared port.
    *
    * @generated from field: string ae_title = 3;
    */
@@ -3445,7 +3463,7 @@ export const ReceiverService: GenService<{
    * the tenant does not have; a profile version that cannot de-identify a
    * receiver's files; a port outside the tenant's allotted ports; a bind
    * address the installation does not list; another receiver of the tenant on
-   * the same port and an overlapping address; a root import.roots does not
+   * the port it cannot share it with (DimseReceiver, port); a root import.roots does not
    * name, or one import.allowed-roots does not allot to the tenant; a map key
    * part the layout does not give, or a map_gives part the layout already
    * gives), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
@@ -3458,7 +3476,8 @@ export const ReceiverService: GenService<{
    * name), then checks what can be checked without listening, each
    * answered in checks: a DIMSE receiver's port bound for a moment on its
    * address and let go (not when the request left the port to the server,
-   * which chose one it could bind); its TLS files read from the tenant's
+   * which chose one it could bind, nor when a receiver it would share the port
+   * with is enabled there, which the detail names); its TLS files read from the tenant's
    * TLS directory, the certificate parsed, matched with its key and within
    * its validity, and the client CA parsed; its profile version loaded
    * for a receiver's files. Nothing is saved, nothing listens and no event

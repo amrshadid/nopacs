@@ -722,13 +722,15 @@ check-disc-upload:
 # Storage commitment against pynetdicom on a real server process: stored
 # instances reported committed on a new association, a UID never received
 # failed after commitment.timeout, a receiver that de-identifies answered on
-# the association with the requestor's own UIDs and none of them kept.
+# the association with the requestor's own UIDs and none of them kept, and an
+# instance a rule of the receiver dropped failed (this one stores with dcmtk's
+# storescu too).
 .PHONY: check-commitment
 check-commitment:
 	@test -n "$(PYTHON)" || { echo "check-commitment: PYTHON is empty; name an interpreter that has pynetdicom and pydicom" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-commitment: no interpreter $(PYTHON)" >&2; exit 1; }
 	@test -n "$(PYDICOM_CORPUS)" || { echo "check-commitment: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
-	NOPACS_CHECK_COMMIT_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestStorageCommitmentWithPynetdicom$$' ./internal/servecmd
+	NOPACS_CHECK_COMMIT_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^(TestStorageCommitmentWithPynetdicom|TestACommitmentFailsADroppedInstance)$$' ./internal/servecmd
 
 # Defacing at reception on real public head scans (scripts/check/deface.py):
 # the real program built, served and given each series by dcmtk's storescu at

@@ -931,6 +931,10 @@ enum EventType {
   // A waiting prepared patient or study was removed by a request
   // (PreparedRecordChanged).
   EVENT_TYPE_PREPARED_REMOVED = 63;
+
+  // Files were dropped as they arrived by a discard rule of their receiver
+  // (FilesDropped): one event for each rule of a batch.
+  EVENT_TYPE_FILES_DROPPED = 64;
 }
 
 // WorklistOperation is what a refused worklist caller asked for. A value
@@ -1132,6 +1136,13 @@ enum AssociationFailure {
   // (ReplicaService.SwitchStorage); the caller tries again and lands on
   // the new place.
   ASSOCIATION_FAILURE_STORAGE_SWITCHING = 9;
+
+  // Rejected (A-ASSOCIATE-RJ, rejected-transient): the receiver is enabled
+  // and admits the caller, and does not listen now on the port it shares with
+  // others: it starts again after a change, or cannot start, which its health
+  // says. A receiver alone on its port has no such failure, since nothing
+  // answers there meanwhile.
+  ASSOCIATION_FAILURE_RECEIVER_UNAVAILABLE = 10;
 }
 
 // StorageSpaceState is whether a storage has room.
@@ -1148,7 +1159,7 @@ enum StorageSpaceState {
 }
 
 // AssociationFailed is a receiver turning callers away. Failures are grouped
-// by receiver, failure and the caller's host address (without its port):
+// by receiver (or port, when set), failure and the caller's host address (without its port):
 // the first failure of a group makes an event at once, and further ones in
 // the minute after it are counted and make one event at the end of that
 // minute. When more than 64 distinct hosts fail at one receiver within a
@@ -1156,7 +1167,7 @@ enum StorageSpaceState {
 // event at the end of the minute, with caller empty. So a caller trying
 // again and again, or many callers at once, cannot flood the feed.
 message AssociationFailed {
-  // The receiver's name.
+  // The receiver's name. Empty when port is set.
   string receiver = 1;
 
   // Who called, as far as it is known: the host's address without its port,
@@ -1179,6 +1190,11 @@ message AssociationFailed {
   // contexts was acceptable: the first 16 that are written as UIDs. Empty
   // for any other failure.
   repeated string sop_classes = 6;
+
+  // The port, when the caller was turned away at a port several receivers
+  // share and at none of them: it called an AE title none of them has, or its
+  // TLS handshake failed. 0 for a caller turned away at a receiver.
+  int32 port = 7;
 }
 
 // ReceptionStepReached is a reception reaching a step.
@@ -1620,6 +1636,33 @@ message RetentionClock {
   // The time of the last pass the server trusts: before the jump, or the
   // time an admin confirmed.
   google.protobuf.Timestamp last_pass_time = 3;
+}
+
+// FilesDropped is files a receiver's discard rule dropped as they arrived
+// (RouteService), written with their count: the rule and how much, and nothing
+// of a file. The files are not in the archive, and no list of their instances
+// is kept.
+message FilesDropped {
+  // The receiver they arrived at.
+  string receiver = 1;
+
+  // The version of its rule set that dropped them.
+  int32 rule_set = 2;
+
+  // The rule's name.
+  string rule = 3;
+
+  // The rule's own reason, as whoever made it wrote it.
+  string reason = 4;
+
+  // How many files.
+  int64 files = 5;
+
+  // Their size, in bytes.
+  int64 bytes = 6;
+
+  // How many studies they are of.
+  int64 studies = 7;
 }
 
 // RetentionDue is a study becoming due under a retention rule: its due
@@ -2102,6 +2145,9 @@ message Event {
 
     // A waiting prepared patient or study was removed.
     PreparedRecordChanged prepared_removed = 67;
+
+    // A discard rule dropped files.
+    FilesDropped files_dropped = 68;
   }
 }
 
@@ -2675,7 +2721,7 @@ message StudyCompleted {
   // Those quarantined, by reason, each reason once.
   repeated IngestQuarantine quarantined = 7;
 
-  // How many are neither: 0.
+  // How many are none of these: 0.
   int64 missing = 8;
 
   // The stable ids of the patient and the study named, beside their
@@ -2684,6 +2730,10 @@ message StudyCompleted {
   string patient_id = 9;
   // The study's stable id.
   string study_id = 10;
+
+  // How many of them a discard rule of the receiver dropped as they arrived:
+  // the archive does not hold them, and does not wait for them.
+  int64 dropped = 11;
 }
 
 // WatchKeepAlive opens every stream, and is sent again when no event has

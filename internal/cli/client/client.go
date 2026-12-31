@@ -422,6 +422,13 @@ func (e *CallError) Error() string {
 // Unwrap returns the fault error, so fault.KindOf sees its kind.
 func (e *CallError) Unwrap() error { return e.err }
 
+// Reworded returns e with message in place of the server's, its kind, its
+// detail and its request id kept: for a command that names what a person wrote
+// where the server names a field of the request.
+func (e *CallError) Reworded(message string) *CallError {
+	return &CallError{What: e.What, RequestID: e.RequestID, err: fault.Wrap(fault.KindOf(e.err), e.err, message)}
+}
+
 // Call runs one API call with the client's deadline and returns its answer. On
 // failure it returns a *CallError holding the kind from the table in the
 // codes package, the server's message and the request id from the response

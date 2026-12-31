@@ -4,6 +4,7 @@ package upload
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +25,10 @@ type attempt struct {
 	// lost says why the request got no usable answer, empty when it got one.
 	lost  string
 	fatal error
+	// whole says why the server refused the request's study with no part of
+	// it read, empty when it did not: every file of the request, those never
+	// reached too, is refused for it, since the same request is refused again.
+	whole string
 	// split says the request was too large for the server (413): its files
 	// go again in smaller requests.
 	split bool
@@ -73,6 +78,15 @@ func (s *sender) request(study int, files []int) attempt {
 	// them and a refused key settles them with its reason.
 	unreached := append([]int(nil), files[i:]...)
 	res := s.outcome(study, opened, started, ans, err)
+	if res.whole != "" {
+		s.settle(study, append(opened, unreached...), FileResult{Outcome: Refused, Detail: res.whole})
+		return attempt{}
+	}
+	if ans.LabelsIgnored {
+		// Every further request would put its files there too.
+		s.settle(study, res.again, FileResult{Outcome: Unconfirmed, Detail: labelsIgnored})
+		return attempt{again: unreached, fatal: fault.New(fault.Precondition, labelsIgnored)}
+	}
 	res.again = append(res.again, unreached...)
 	if len(opened) == 0 && len(unreached) > 0 && res.waitFor == 0 && res.lost == "" && res.fatal == nil && !res.split {
 		res.lost = "the server answered before any file was sent"
@@ -149,6 +163,11 @@ func (s *sender) answered(study int, opened []int, ans Answer) attempt {
 		return attempt{again: opened, lost: fmt.Sprintf("the server failed the request (HTTP %d)", code)}
 	}
 	if ans.Result == nil || len(ans.Result.Stored)+len(ans.Result.Failed) == 0 {
+		if ans.Status == http.StatusConflict {
+			// No instance is named, so none was judged: what the request asks
+			// for the study, its labels, is in the way.
+			return attempt{whole: "the server refused the request (HTTP 409)" + refusalWords(ans.Body)}
+		}
 		if ans.Status >= 200 && ans.Status < 300 {
 			// Stored, and the server said no more.
 			s.settle(study, opened, FileResult{Outcome: Stored})
@@ -177,7 +196,11 @@ func (s *sender) answered(study int, opened []int, ans Answer) attempt {
 			continue
 		}
 		if f, ok := failed[u]; ok {
-			s.settle(study, []int{idx}, FileResult{Outcome: Refused, Reason: f, Detail: FailureWords(f)})
+			r := FileResult{Outcome: Refused, Reason: f, Detail: FailureWords(f)}
+			if f == reasonDropped {
+				r.Outcome = Dropped
+			}
+			s.settle(study, []int{idx}, r)
 			continue
 		}
 		again = append(again, idx)
@@ -186,14 +209,22 @@ func (s *sender) answered(study int, opened []int, ans Answer) attempt {
 }
 
 // refusalWords is the start of the server's own words for a refusal, on
-// one line, for the detail: at most 200 characters.
+// one line, for the detail: at most 200 characters, but the message of an
+// error the API answers (a JSON object with one) up to 400.
 func refusalWords(body string) string {
+	most := 200
+	var said struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal([]byte(body), &said) == nil && said.Message != "" {
+		body, most = said.Message, 400
+	}
 	body = strings.Join(strings.Fields(body), " ")
 	if body == "" {
 		return ""
 	}
-	if len(body) > 200 {
-		cut := 200
+	if len(body) > most {
+		cut := most
 		for cut > 0 && !utf8.RuneStart(body[cut]) {
 			cut--
 		}
@@ -201,6 +232,11 @@ func refusalWords(body string) string {
 	}
 	return ": " + body
 }
+
+// reasonDropped (D001H) is the archive's own Failure Reason for an instance
+// a rule of the receiver drops; the standard leaves the number to a server
+// that has a reason of its own (PS3.18 I.2.2).
+const reasonDropped = 0xD001
 
 // FailureWords says a Failure Reason of a refused instance (PS3.18 Table
 // I.2-2, PS3.4 Annex B) in words, with its number.
@@ -221,6 +257,8 @@ func FailureWords(code uint16) string {
 		w = "not authorized"
 	case code == 0xC122:
 		w = "transfer syntax not supported"
+	case code == reasonDropped:
+		w = "dropped by a rule of the receiver: not stored, and sending it again changes nothing"
 	case code&0xFF00 == 0xA700:
 		w = "refused, out of resources: the archive cannot take it now, or it is larger than the receiver takes; send it again later"
 	case code&0xFF00 == 0xA900:

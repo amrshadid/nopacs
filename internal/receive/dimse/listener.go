@@ -4,11 +4,11 @@ package dimse
 
 import (
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"strconv"
 	"sync"
 	"time"
@@ -61,6 +61,11 @@ type Refusal func() tenant.AssociationFailure
 // supervisor groups the failures and writes their events behind.
 type Report func(failure tenant.AssociationFailure, caller tenant.GroupCaller)
 
+// ReportPort is Report of a caller turned away at a port that several
+// receivers share when it cannot be said which of them it wanted: it called
+// a title none of them has, or its TLS handshake failed. It names the port.
+type ReportPort func(port int, failure tenant.AssociationFailure, caller tenant.GroupCaller)
+
 // NoContext is Report of a caller no presentation context of which was
 // accepted (no_acceptable_context), with the SOP classes it proposed
 // (proposedClasses), which say what it wanted. It must not block.
@@ -91,6 +96,13 @@ type Config struct {
 	Refusal Refusal
 	// Report is told of each caller turned away; nil tells no one.
 	Report Report
+	// ReportPort is told of each caller turned away at a shared port and at no
+	// receiver of it; nil tells no one.
+	ReportPort ReportPort
+	// Ports are the ports of the server's receivers, the same for all of
+	// them, by which receivers of one tenant share a port; nil is a port of
+	// the listener's own.
+	Ports *Ports
 	// NoContext is told of each caller with no acceptable presentation
 	// context; nil tells Report.
 	NoContext NoContext
@@ -152,8 +164,13 @@ type Listener struct {
 	tag string
 
 	srv *network.Server
-	// leaf is the certificate the listener serves, nil without TLS; Check
-	// reads its validity.
+	// in is where its connections come from: its place on its port (port.go),
+	// set once it listens.
+	in *feed
+	// portLog is the log of what is the port's and no receiver's.
+	portLog *slog.Logger
+	// leaf is the certificate the listener read when it started, nil without
+	// TLS.
 	leaf *x509.Certificate
 	// caSum is the SHA-256 of the client CA file the listener verifies
 	// callers against, as it read it at its start; empty for none. Check
@@ -209,6 +226,9 @@ type seams struct {
 	// accessAlone leaves what a caller may negotiate to the access policy
 	// (access.go), for a test that it closes what narrow would miss.
 	accessAlone bool
+	// asked, when set, runs after a shared port that this listener opens
+	// has read a request and before it chooses the receiver.
+	asked func()
 }
 
 // discard is the logger the library's server is given. What its network
@@ -242,6 +262,12 @@ func New(cfg Config) (*Listener, error) {
 	if cfg.Report == nil {
 		cfg.Report = func(tenant.AssociationFailure, tenant.GroupCaller) {}
 	}
+	if cfg.ReportPort == nil {
+		cfg.ReportPort = func(int, tenant.AssociationFailure, tenant.GroupCaller) {}
+	}
+	if cfg.Ports == nil {
+		cfg.Ports = NewPorts()
+	}
 	if cfg.NoContext == nil {
 		cfg.NoContext = func(c tenant.GroupCaller, _ []string) { cfg.Report(tenant.FailureNoAcceptableContext, c) }
 	}
@@ -256,7 +282,7 @@ func New(cfg Config) (*Listener, error) {
 		log = slog.New(slog.DiscardHandler)
 	}
 	l := &Listener{
-		cfg: cfg, log: log.With("receiver", r.Name), tag: randid.Hex(4),
+		cfg: cfg, log: log.With("receiver", r.Name), portLog: log, tag: randid.Hex(4),
 		seams: seams{now: time.Now},
 	}
 	if cfg.QR != nil {
@@ -284,19 +310,23 @@ func New(cfg Config) (*Listener, error) {
 // A port it cannot have, or TLS files it cannot use, is a *DownError saying
 // why in the terms of the receiver's health; nothing is left listening then.
 func (l *Listener) Start(ctx context.Context) error {
+	l.Expect()
 	r := l.cfg.Receiver
-	var tlsCfg *network.TLSConfig
+	var conf *tls.Config
 	if r.DIMSE.TLS != nil {
+		// Summed before it is read: a file replaced in between is then found
+		// changed by Check, never taken for the one in use.
+		var sumErr error
+		if r.DIMSE.TLS.ClientCAFile != "" {
+			l.caSum, sumErr = fileSum(l.cfg.TLSDir, r.DIMSE.TLS.ClientCAFile)
+		}
 		c, leaf, err := loadTLS(l.cfg.TLSDir, *r.DIMSE.TLS, l.seams.now())
 		if err != nil {
 			return err
 		}
-		tlsCfg = &network.TLSConfig{Config: c}
-		l.leaf = leaf
-		if r.DIMSE.TLS.ClientCAFile != "" {
-			if l.caSum, err = fileSum(l.cfg.TLSDir, r.DIMSE.TLS.ClientCAFile); err != nil {
-				return &DownError{Reason: tenant.DownTLS, Detail: tenant.PhraseClientCAUnreadable, Err: err}
-			}
+		conf, l.leaf = c, leaf
+		if sumErr != nil {
+			return &DownError{Reason: tenant.DownTLS, Detail: tenant.PhraseClientCAUnreadable, Err: sumErr}
 		}
 	}
 	events := network.NewEventManager()
@@ -311,10 +341,8 @@ func (l *Listener) Start(ctx context.Context) error {
 	abstract = commitmentSyntaxes(r.DIMSE, abstract)
 	abstract = worklistSyntaxes(r.DIMSE, abstract)
 	scfg := network.SCPConfig{
-		AETitle:     r.DIMSE.AETitle,
-		Port:        r.DIMSE.Port,
-		BindAddress: bindHost(l.cfg.BindAddress),
-		Network:     listenerNetwork(r.MaxFileBytes),
+		AETitle: r.DIMSE.AETitle,
+		Network: listenerNetwork(r.MaxFileBytes),
 		// How long a commitment's association waits for its report after
 		// the N-ACTION's answer (reportWait).
 		StorageCommitmentReportWait: reportWait(r.DIMSE),
@@ -335,7 +363,6 @@ func (l *Listener) Start(ctx context.Context) error {
 		NarrowAbstractSyntaxes: l.narrow,
 		ResolveOutbound:        l.resolveOutbound,
 		Logger:                 discard,
-		TLS:                    tlsCfg,
 	}
 	l.acceptUnknown(&scfg)
 	scfg.Access = accessPolicy(r.DIMSE)
@@ -345,32 +372,20 @@ func (l *Listener) Start(ctx context.Context) error {
 	if q := r.DIMSE.QueryRetrieve; q != nil && q.Find {
 		scfg.AnswerSOPClassExtended = network.AnswerQueryRetrieveNegotiation(findOptions, network.RetrieveExtendedNegotiation{})
 	}
-	if l.seams.anyPort {
-		scfg.Port = 0
-	}
-	h := &handler{l: l}
-	var srv *network.Server
-	var err error
-	if l.cfg.BindAddress == "" {
-		// Every address: the listener's own sockets on both wildcards
-		// (listenEvery), which the library serves as they are.
-		ln, lerr := listenEvery(scfg.Port, l.seams.betweenBinds)
-		if lerr != nil {
-			return listenError(lerr)
-		}
-		if srv, err = network.StartServerOn(context.WithoutCancel(ctx), scfg, h, ln); err != nil {
-			_ = ln.Close()
-		}
-	} else {
-		srv, err = network.StartServer(context.WithoutCancel(ctx), scfg, h)
-	}
+	in, err := l.cfg.Ports.join(l, conf, l.leaf)
 	if err != nil {
+		return err
+	}
+	srv, err := network.StartServerOn(context.WithoutCancel(ctx), scfg, &handler{l: l}, in)
+	if err != nil {
+		_ = in.Close()
 		return listenError(err)
 	}
+	l.in = in
 	l.srv = srv
 	l.startPasses(ctx)
 	l.startWorklistPasses(ctx)
-	l.log.Info("receiver: listening", "port", r.DIMSE.Port, "tls", tlsCfg != nil)
+	l.log.Info("receiver: listening", "port", r.DIMSE.Port, "tls", conf != nil)
 	return nil
 }
 
@@ -384,7 +399,10 @@ func (l *Listener) Start(ctx context.Context) error {
 // A client CA file changed since the start (a CA added, or one removed to
 // revoke the callers it signed) is a restart, not a failure (restartError):
 // the CAs a caller is verified against are read once, when the listener
-// starts, and a removed CA must stop admitting its callers at once.
+// starts, and a removed CA must stop admitting its callers at once. On a
+// shared port the certificate is the one the port serves now, which another
+// receiver of it may have read again since, and each receiver starts again
+// for a changed CA, so that none keeps a caller the old one admitted.
 func (l *Listener) Check(now time.Time) error {
 	if l.leaf == nil {
 		return nil
@@ -395,7 +413,7 @@ func (l *Listener) Check(now time.Time) error {
 			return errRestart
 		}
 	}
-	return validAt(l.leaf, now)
+	return validAt(l.in.port.certificate(), now)
 }
 
 // restartError is a listener that must start again to apply what changed
@@ -480,19 +498,6 @@ func (l *Listener) isStopping() bool {
 // restart are told apart by the tag.
 func (l *Listener) associationID(n uint64) string {
 	return "a" + l.tag + "-" + strconv.FormatUint(n, 10)
-}
-
-// bindHost returns the host part the library joins with the port: an IPv6
-// address in brackets, so "::1" and port 104 make "[::1]:104", not
-// "::1:104".
-func bindHost(addr string) string {
-	if addr == "" {
-		return ""
-	}
-	if ip := net.ParseIP(addr); ip != nil && ip.To4() == nil {
-		return "[" + addr + "]"
-	}
-	return addr
 }
 
 // abstractSyntaxes returns the SOP classes a receiver negotiates: its own

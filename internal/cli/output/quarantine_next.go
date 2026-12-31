@@ -133,7 +133,7 @@ func (n nextSteps) words() (string, bool) {
 		return n.deidFailed()
 	case v1.QuarantineReason_QUARANTINE_REASON_RESIDUAL_VALUE:
 		if p := n.detail("path"); p == "patient" || p == "study" {
-			return "The " + p + " label holds " + withArticle(orWord(n.detail("kind"), "value")) + " the profile removes from the file, so the file was never archived under it. If its study was prepared with that label, remove the prepared study and prepare it again with a label that names nobody. If the receiver's naming rule made the label, change the rule. " + n.afterMend(), true
+			return "The " + p + " label holds " + withArticle(orWord(n.detail("kind"), "value")) + " the profile removes from the file, so the file was never archived under it. If its study was prepared with that label, give it one that names nobody (`nopacs prepared " + p + " update`, with --label). If the receiver's naming rule made the label, change the rule. " + n.afterMend(), true
 		}
 		return "The check after de-identification found " + withArticle(orWord(n.detail("kind"), "value")) + " the profile removes still in the file" + at(n.detail("path")) + ", so it was never archived. " + n.profileFix(), true
 	case v1.QuarantineReason_QUARANTINE_REASON_PROFILE_REFUSED:

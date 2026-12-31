@@ -44,6 +44,16 @@ var notThingLabels = map[string]string{
 	"newConnectForm/Key file":    "the path of a key file on this computer, for a server this program has no list for yet",
 	"newStepFields/Patient name": "the patient's name as the order writes it, a value of the order that no list holds",
 	"newStepFields/Patient ID":   "the patient's ID as the order writes it, a value of the order that no list holds",
+
+	"newPreparedPatientForm/Patient label":    "a new patient's label, which nothing has yet",
+	"newChangePreparedPatient/Patient label":  "the new label of a patient that waits",
+	"newPreparedStudyForm/Patient label":      "a patient's label, new when none waits; those that wait are picked from",
+	"newPreparedStudyForm/Study label":        "a new study's label, which nothing has yet",
+	"newPreparedStudyForm/Study Instance UID": "the UID files to come will carry, which no list holds, drawn as stars",
+	"newChangePreparedStudy/Study label":      "the new label of a study that waits",
+	"newRetrieveForm/Patient label":           "the label a study of the node is to have here, often new",
+	"newRetrieveForm/Study label":             "the label a study of the node is to have here, often new",
+	"nodePullFields/Studies an hour":          "how many studies an hour, a count",
 }
 
 // TestNoFreeTextNamesAThing guards the rule that a field naming something

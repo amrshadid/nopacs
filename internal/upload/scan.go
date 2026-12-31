@@ -27,11 +27,13 @@ const MaxFiles = 500000
 const minPart10 = 132
 
 // The attributes the scan reads besides the four UIDs that place a file
-// (PS3.6 Table 6-1): Study Description, shown in the plan, and the
-// Directory Record Sequence, which only a DICOMDIR holds (PS3.3 F.3.2.2).
+// (PS3.6 Table 6-1): Study Description, shown in the plan; the Directory
+// Record Sequence, which only a DICOMDIR holds (PS3.3 F.3.2.2); and Patient ID,
+// by which one patient's label is not put on the files of two (Labels.Check).
 var (
 	tagStudyDescription = naming.NewTag(0x0008, 0x1030)
 	tagDirectoryRecords = naming.NewTag(0x0004, 0x1220)
+	tagPatientID        = naming.NewTag(0x0010, 0x0020)
 )
 
 // SkipReason says why the scan left a file out. Its values are fixed words
@@ -176,6 +178,11 @@ type Study struct {
 	Files []File `json:"files"`
 	// Bytes is the sum of the files' sizes.
 	Bytes int64 `json:"bytes"`
+
+	// patients are the Patient IDs (0010,0020) of its files, "" for a file with
+	// none. They are counted
+	// and shown nowhere.
+	patients map[string]bool
 }
 
 // Skip is a file the scan left out, with why.

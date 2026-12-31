@@ -90,7 +90,7 @@ failed:
 
 | Failure Reason | When |
 |---|---|
-| `0112H` (no such object) | the catalog holds no instance of that UID |
+| `0112H` (no such object) | the catalog holds no instance of that UID: it never came, or a [discard rule](routing.md#drop-files-with-a-rule) of the receiver dropped it |
 | `0119H` (class / instance conflict) | the catalog holds the instance, but under another SOP Class UID than the reference names; it is reported failed at once, not after the timeout |
 | `0110H` (processing failure) | the catalog holds it but cannot vouch for it: a scrub marked it damaged, or, with `--commit-protected`, a replica does not yet hold it; or the class it was stored under cannot be read |
 
