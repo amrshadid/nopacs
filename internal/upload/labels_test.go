@@ -190,7 +190,11 @@ func (r *refusingStore) Store(_ context.Context, _ string, next func() (io.Reade
 		if err != nil {
 			return Answer{}, err
 		}
-		if _, err := io.Copy(io.Discard, f); err != nil {
+		_, err = io.Copy(io.Discard, f)
+		if c, ok := f.(io.Closer); ok {
+			_ = c.Close() // As the DICOMweb client does; Windows removes no open file.
+		}
+		if err != nil {
 			return Answer{}, err
 		}
 	}

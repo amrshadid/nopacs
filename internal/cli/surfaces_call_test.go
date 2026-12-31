@@ -27,6 +27,9 @@ var examplesDoNotReach = map[string]bool{
 	"MonitorService.Watch": true, "NodeService.UpdateNode": true, "ProfileService.ExplainProfile": true,
 	"QuarantineService.DecideQuarantinedFiles": true, "SenderService.TestSender": true, "TenantService.ReclaimTenant": true,
 	"WebhookService.SkipWebhookEvent": true, "WorklistService.CreateStep": true, "WorklistService.UpdateStep": true,
+	// A change reads the record first, which the fake does not hold here:
+	// prepared_test.go changes one it does.
+	"PreparedService.UpdatePreparedPatient": true, "PreparedService.UpdatePreparedStudy": true,
 	// A request is made to a server with no key, a request's status is asked
 	// with the key that request made, and an approval needs a request and its
 	// code: keyrequest_test.go runs all three against the fake.

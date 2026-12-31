@@ -25,6 +25,7 @@ func TestReceiverCommands(t *testing.T) {
 			"Admits:            PRISMA1 (any address); any caller from 10.20.0.0/24; SKYRA from 10.0.0.0/8\nTLS:               none (plain TCP)\n"+
 			"SOP classes:       the server's default set\nTransfer syntaxes: the server's default set\nNaming:            default\n"+
 			"Quiet period:      1m\nMax open time:     1h\nMax file size:     4GiB\nDe-identification: none: archived as received\n"+
+			"Given labels:      not accepted: files of a prepared study are held\n"+
 			"Created:           2026-11-17 15:00:00 +03:00\nUpdated:           2026-11-17 15:00:00 +03:00\n",
 		"nopacs: warning: --allow-aet and --allow-from are separate rules: a caller that matches either is admitted, so an AE title is admitted from any address. To admit a title only from a range, give --allow-aet-from TITLE@CIDR\n")
 
