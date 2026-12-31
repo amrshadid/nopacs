@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -25,6 +26,11 @@ type receiverRun struct {
 	// its own goroutine.
 	storage  atomic.Pointer[string]
 	listener Listener
+	// last is the listener made last, running or not, which is told when
+	// the receiver is not to listen again (forget).
+	last Listener
+	// bind is the address last was given.
+	bind string
 	// nextTry and backoff schedule the next start after a failure.
 	nextTry time.Time
 	backoff time.Duration
@@ -39,11 +45,25 @@ func (r *receiverRun) stop(ctx context.Context) {
 	r.listener = nil
 }
 
+// forget says that the receiver, whose listener is stopped, is not to listen
+// again.
+func (r *receiverRun) forget() {
+	if l, ok := r.last.(Returner); ok {
+		l.Forget()
+	}
+}
+
 // apply makes the listeners match rows: it stops the listeners of receivers
 // gone, disabled or changed in their listener's part first, so a port one
 // receiver leaves is free for another, then starts every enabled receiver
 // that is due.
-func (t *tenantRun) apply(rows []tenant.Receiver) {
+//
+// The installation's default address is read once for all of them, so the
+// receivers that listen on it and share a port are never on two addresses. One
+// that listens on what was the default before is started again, once every one
+// of them has stopped: the setting holds as soon as it is seen, and each stop
+// finishes the stores in flight. A default that cannot be read moves nothing.
+func (t *tenantRun) apply(rows []tenant.Receiver, read bool) {
 	now := t.sup.cfg.Now()
 	want := make(map[string]tenant.Receiver, len(rows))
 	for _, r := range rows {
@@ -56,10 +76,12 @@ func (t *tenantRun) apply(rows []tenant.Receiver) {
 		switch {
 		case !ok:
 			run.stop(t.sup.ctx)
+			run.forget()
 			delete(t.receivers, name)
 			t.forgetHealth(name)
 		case !r.Enabled:
 			run.stop(t.sup.ctx)
+			run.forget()
 			delete(t.receivers, name)
 		case run.listener != nil && !sameListener(run.made, r):
 			t.setHealth(r, Health{State: tenant.ReceiverStarting, Since: now})
@@ -101,19 +123,63 @@ func (t *tenantRun) apply(rows []tenant.Receiver) {
 				}
 			}
 		}
-		if run.listener == nil && !time.Now().Before(run.nextTry) {
-			t.start(run)
+	}
+	// One moment for the whole round, so what is due when the default is read
+	// is what is started.
+	at := time.Now()
+	isDue := func(run *receiverRun) bool { return run.listener == nil && !at.Before(run.nextTry) }
+	def, defErr := t.defaultAddress(rows, func(run *receiverRun) bool { return read || isDue(run) })
+	if defErr == nil && def != nil {
+		t.stopMoved(*def, now)
+	}
+	var due []*receiverRun
+	for _, r := range rows {
+		if run := t.receivers[r.Name]; run != nil && isDue(run) {
+			due = append(due, run)
 		}
-		if run.listener != nil {
+	}
+	// All made before the first is started: a port they share then knows the
+	// title of each.
+	made := make([]Listener, len(due))
+	for i, run := range due {
+		made[i] = t.newListener(run, def, defErr)
+	}
+	for i, run := range due {
+		if made[i] != nil {
+			t.start(run, made[i])
+		}
+	}
+	for _, r := range rows {
+		if run := t.receivers[r.Name]; run != nil && run.listener != nil {
 			t.setHealth(r, t.upHealth(r, now))
 		}
 	}
 }
 
-// start makes and starts the listener of run's row. A failure leaves the
-// receiver down with the reason the listener gave and schedules the next
-// try, doubling the wait each time.
-func (t *tenantRun) start(run *receiverRun) {
+// usesDefault reports whether r listens on the installation's default address.
+func usesDefault(r tenant.Receiver) bool {
+	return r.Type == tenant.ReceiverDIMSE && r.DIMSE.BindAddress == ""
+}
+
+// stopMoved stops, side by side, the listeners that run on a default address
+// that is no longer def, to be started again at once on def.
+func (t *tenantRun) stopMoved(def string, now time.Time) {
+	var wg sync.WaitGroup
+	for _, run := range t.receivers {
+		if run.listener == nil || !usesDefault(run.made) || run.bind == def {
+			continue
+		}
+		t.setHealth(run.made, Health{State: tenant.ReceiverStarting, Since: now})
+		run.nextTry, run.backoff = time.Time{}, 0
+		wg.Go(func() { run.stop(t.sup.ctx) })
+	}
+	wg.Wait()
+}
+
+// newListener makes the listener of run's row, not started, a receiver with no
+// address of its own given def, the default, unless reading it failed. A
+// failure leaves the receiver down (startFailed) and returns nil.
+func (t *tenantRun) newListener(run *receiverRun, def *string, defErr error) Listener {
 	r := run.row
 	now := t.sup.cfg.Now()
 	if run.backoff == 0 {
@@ -122,13 +188,15 @@ func (t *tenantRun) start(run *receiverRun) {
 		t.setHealth(r, Health{State: tenant.ReceiverStarting, Since: now})
 	}
 	run.made = r
-	var bind string
+	bind := r.DIMSE.BindAddress
 	var err error
-	if r.Type == tenant.ReceiverDIMSE {
-		bind, err = t.bindAddress(r)
+	if usesDefault(r) {
+		if err = defErr; err == nil {
+			bind = *def
+		}
 	}
+	var l Listener
 	if err == nil {
-		var l Listener
 		l, err = t.sup.cfg.NewListener(ListenerSpec{
 			Tenant: t.name, Receiver: r, BindAddress: bind, Sink: t.sink,
 			Refusal: func() tenant.AssociationFailure { return t.refusal(run) },
@@ -146,16 +214,29 @@ func (t *tenantRun) start(run *receiverRun) {
 				t.turnedAway(place{receiver: r.Name}, tenant.FailureNoAcceptableContext, c, classes)
 			},
 		})
-		if err == nil {
-			if err = l.Start(t.sup.ctx); err == nil {
-				run.listener = l
-				run.nextTry, run.backoff = time.Time{}, 0
-				t.log.Info("receiver: started", "receiver", r.Name)
-				return
-			}
-		}
 	}
-	t.startFailed(run, err, now)
+	if err != nil {
+		t.startFailed(run, err, now)
+		return nil
+	}
+	run.last, run.bind = l, bind
+	if e, ok := l.(Returner); ok {
+		e.Expect()
+	}
+	return l
+}
+
+// start starts l, made for run. A failure leaves the receiver down with the
+// reason the listener gave and schedules the next try, doubling the wait each
+// time.
+func (t *tenantRun) start(run *receiverRun, l Listener) {
+	if err := l.Start(t.sup.ctx); err != nil {
+		t.startFailed(run, err, t.sup.cfg.Now())
+		return
+	}
+	run.listener = l
+	run.nextTry, run.backoff = time.Time{}, 0
+	t.log.Info("receiver: started", "receiver", run.row.Name)
 }
 
 // startFailed leaves run's receiver down with the reason err gives and
@@ -187,20 +268,28 @@ func downOf(err error) (tenant.ReceiverDownReason, string) {
 	return tenant.DownOther, tenant.PhraseCouldNotStart
 }
 
-// bindAddress returns the address a receiver listens on: its own, or the
-// first the installation's receiver.bind-addresses lists, or every address
-// when it lists none (receiver.proto, bind_address).
-func (t *tenantRun) bindAddress(r tenant.Receiver) (string, error) {
-	if r.DIMSE.BindAddress != "" {
-		return r.DIMSE.BindAddress, nil
+// defaultAddress returns the address a receiver that names none listens on:
+// the first the installation's receiver.bind-addresses lists, or every address
+// ("") when it lists none (receiver.proto, bind_address). It is read only when
+// a receiver of rows listens on it and is wanted; nil says it was not.
+func (t *tenantRun) defaultAddress(rows []tenant.Receiver, wanted func(*receiverRun) bool) (*string, error) {
+	if !slices.ContainsFunc(rows, func(r tenant.Receiver) bool {
+		run := t.receivers[r.Name]
+		return run != nil && usesDefault(r) && wanted(run)
+	}) {
+		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(t.sup.ctx, opTimeout)
 	defer cancel()
 	addrs, err := t.sup.values().BindAddresses(ctx)
-	if err != nil || len(addrs) == 0 {
-		return "", err
+	if err != nil {
+		return nil, err
 	}
-	return addrs[0].String(), nil
+	def := ""
+	if len(addrs) > 0 {
+		def = addrs[0].String()
+	}
+	return &def, nil
 }
 
 // nextRetry returns how long until the next receiver is due to be tried

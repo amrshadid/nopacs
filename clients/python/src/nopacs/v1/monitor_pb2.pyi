@@ -174,6 +174,7 @@ class AssociationFailure(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     ASSOCIATION_FAILURE_PROTOCOL_ERROR: _ClassVar[AssociationFailure]
     ASSOCIATION_FAILURE_INCOMING_LIMIT: _ClassVar[AssociationFailure]
     ASSOCIATION_FAILURE_STORAGE_SWITCHING: _ClassVar[AssociationFailure]
+    ASSOCIATION_FAILURE_RECEIVER_UNAVAILABLE: _ClassVar[AssociationFailure]
 
 class StorageSpaceState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -363,6 +364,7 @@ ASSOCIATION_FAILURE_TLS_FAILED: AssociationFailure
 ASSOCIATION_FAILURE_PROTOCOL_ERROR: AssociationFailure
 ASSOCIATION_FAILURE_INCOMING_LIMIT: AssociationFailure
 ASSOCIATION_FAILURE_STORAGE_SWITCHING: AssociationFailure
+ASSOCIATION_FAILURE_RECEIVER_UNAVAILABLE: AssociationFailure
 STORAGE_SPACE_STATE_UNSPECIFIED: StorageSpaceState
 STORAGE_SPACE_STATE_NEARLY_FULL: StorageSpaceState
 STORAGE_SPACE_STATE_RECOVERED: StorageSpaceState

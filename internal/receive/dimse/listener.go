@@ -226,6 +226,9 @@ type seams struct {
 	// accessAlone leaves what a caller may negotiate to the access policy
 	// (access.go), for a test that it closes what narrow would miss.
 	accessAlone bool
+	// asked, when set, runs after a shared port that this listener opens
+	// has read a request and before it chooses the receiver.
+	asked func()
 }
 
 // discard is the logger the library's server is given. What its network
@@ -307,18 +310,23 @@ func New(cfg Config) (*Listener, error) {
 // A port it cannot have, or TLS files it cannot use, is a *DownError saying
 // why in the terms of the receiver's health; nothing is left listening then.
 func (l *Listener) Start(ctx context.Context) error {
+	l.Expect()
 	r := l.cfg.Receiver
 	var conf *tls.Config
 	if r.DIMSE.TLS != nil {
+		// Summed before it is read: a file replaced in between is then found
+		// changed by Check, never taken for the one in use.
+		var sumErr error
+		if r.DIMSE.TLS.ClientCAFile != "" {
+			l.caSum, sumErr = fileSum(l.cfg.TLSDir, r.DIMSE.TLS.ClientCAFile)
+		}
 		c, leaf, err := loadTLS(l.cfg.TLSDir, *r.DIMSE.TLS, l.seams.now())
 		if err != nil {
 			return err
 		}
 		conf, l.leaf = c, leaf
-		if r.DIMSE.TLS.ClientCAFile != "" {
-			if l.caSum, err = fileSum(l.cfg.TLSDir, r.DIMSE.TLS.ClientCAFile); err != nil {
-				return &DownError{Reason: tenant.DownTLS, Detail: tenant.PhraseClientCAUnreadable, Err: err}
-			}
+		if sumErr != nil {
+			return &DownError{Reason: tenant.DownTLS, Detail: tenant.PhraseClientCAUnreadable, Err: sumErr}
 		}
 	}
 	events := network.NewEventManager()

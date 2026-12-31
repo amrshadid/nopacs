@@ -960,21 +960,28 @@ const (
 	// (ReplicaService.SwitchStorage); the caller tries again and lands on
 	// the new place.
 	AssociationFailure_ASSOCIATION_FAILURE_STORAGE_SWITCHING AssociationFailure = 9
+	// Rejected (A-ASSOCIATE-RJ, rejected-transient): the receiver is enabled
+	// and admits the caller, and does not listen now on the port it shares with
+	// others: it starts again after a change, or cannot start, which its health
+	// says. A receiver alone on its port has no such failure, since nothing
+	// answers there meanwhile.
+	AssociationFailure_ASSOCIATION_FAILURE_RECEIVER_UNAVAILABLE AssociationFailure = 10
 )
 
 // Enum value maps for AssociationFailure.
 var (
 	AssociationFailure_name = map[int32]string{
-		0: "ASSOCIATION_FAILURE_UNSPECIFIED",
-		1: "ASSOCIATION_FAILURE_CALLER_NOT_ALLOWED",
-		2: "ASSOCIATION_FAILURE_CALLED_AE_TITLE_NOT_RECOGNIZED",
-		3: "ASSOCIATION_FAILURE_NO_ACCEPTABLE_CONTEXT",
-		4: "ASSOCIATION_FAILURE_NEARLY_FULL",
-		5: "ASSOCIATION_FAILURE_TENANT_NOT_READY",
-		6: "ASSOCIATION_FAILURE_TLS_FAILED",
-		7: "ASSOCIATION_FAILURE_PROTOCOL_ERROR",
-		8: "ASSOCIATION_FAILURE_INCOMING_LIMIT",
-		9: "ASSOCIATION_FAILURE_STORAGE_SWITCHING",
+		0:  "ASSOCIATION_FAILURE_UNSPECIFIED",
+		1:  "ASSOCIATION_FAILURE_CALLER_NOT_ALLOWED",
+		2:  "ASSOCIATION_FAILURE_CALLED_AE_TITLE_NOT_RECOGNIZED",
+		3:  "ASSOCIATION_FAILURE_NO_ACCEPTABLE_CONTEXT",
+		4:  "ASSOCIATION_FAILURE_NEARLY_FULL",
+		5:  "ASSOCIATION_FAILURE_TENANT_NOT_READY",
+		6:  "ASSOCIATION_FAILURE_TLS_FAILED",
+		7:  "ASSOCIATION_FAILURE_PROTOCOL_ERROR",
+		8:  "ASSOCIATION_FAILURE_INCOMING_LIMIT",
+		9:  "ASSOCIATION_FAILURE_STORAGE_SWITCHING",
+		10: "ASSOCIATION_FAILURE_RECEIVER_UNAVAILABLE",
 	}
 	AssociationFailure_value = map[string]int32{
 		"ASSOCIATION_FAILURE_UNSPECIFIED":                    0,
@@ -987,6 +994,7 @@ var (
 		"ASSOCIATION_FAILURE_PROTOCOL_ERROR":                 7,
 		"ASSOCIATION_FAILURE_INCOMING_LIMIT":                 8,
 		"ASSOCIATION_FAILURE_STORAGE_SWITCHING":              9,
+		"ASSOCIATION_FAILURE_RECEIVER_UNAVAILABLE":           10,
 	}
 )
 
@@ -9586,7 +9594,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x16QR_OPERATION_ASSOCIATE\x10\x01\x12\x15\n" +
 	"\x11QR_OPERATION_FIND\x10\x02\x12\x15\n" +
 	"\x11QR_OPERATION_MOVE\x10\x03\x12\x14\n" +
-	"\x10QR_OPERATION_GET\x10\x04*\xba\x03\n" +
+	"\x10QR_OPERATION_GET\x10\x04*\xe8\x03\n" +
 	"\x12AssociationFailure\x12#\n" +
 	"\x1fASSOCIATION_FAILURE_UNSPECIFIED\x10\x00\x12*\n" +
 	"&ASSOCIATION_FAILURE_CALLER_NOT_ALLOWED\x10\x01\x126\n" +
@@ -9597,7 +9605,9 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x1eASSOCIATION_FAILURE_TLS_FAILED\x10\x06\x12&\n" +
 	"\"ASSOCIATION_FAILURE_PROTOCOL_ERROR\x10\a\x12&\n" +
 	"\"ASSOCIATION_FAILURE_INCOMING_LIMIT\x10\b\x12)\n" +
-	"%ASSOCIATION_FAILURE_STORAGE_SWITCHING\x10\t*\x80\x01\n" +
+	"%ASSOCIATION_FAILURE_STORAGE_SWITCHING\x10\t\x12,\n" +
+	"(ASSOCIATION_FAILURE_RECEIVER_UNAVAILABLE\x10\n" +
+	"*\x80\x01\n" +
 	"\x11StorageSpaceState\x12#\n" +
 	"\x1fSTORAGE_SPACE_STATE_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fSTORAGE_SPACE_STATE_NEARLY_FULL\x10\x01\x12!\n" +

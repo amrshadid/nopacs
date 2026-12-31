@@ -298,7 +298,7 @@ when it starts do not change until it is started again.
 | `storage.directory-roots` | At the next use of a directory storage: adding or changing a storage, and every time a storage is opened |
 | `storage.s3-endpoints` | At the next use of an S3 storage, in the same places |
 | `receiver.ports` | At the next `CreateReceiver` or `UpdateReceiver` on the tenant; a listener that is running keeps its port, and a value that would take the port from a receiver is refused |
-| `receiver.bind-addresses` | When a receiver that names no address of its own is started or started again (the first address listed is used); a listener that is running keeps the address it has |
+| `receiver.bind-addresses` | Within half a minute, for every receiver that names no address of its own: all of them stop, after the stores in flight end, and start again on the first address listed; a receiver with an address of its own is not touched |
 | `storage.reserve` | Within five seconds, by default: the free space of the incoming area and of each storage a receiver writes to is checked on that interval |
 | `incoming.limit` | Within five seconds, by default, on the same check |
 | `quota.bytes`, `quota.instances` | Within a second, for the next file received; within a minute for the warning, the event and the metrics |

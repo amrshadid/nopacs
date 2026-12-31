@@ -6,9 +6,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -247,7 +249,7 @@ func TestChangingOneReceiverLeavesTheOthersAlone(t *testing.T) {
 }
 
 // TestAReceiverLeftAloneAnswersAsOneAlone guards a receiver whose port no
-// longer has another: a stranger is refused by its calling title and a caller
+// longer has another, disabled or removed: a stranger is refused by its calling title and a caller
 // of another title by the called one, both told at the receiver, as for a
 // receiver that never shared its port.
 func TestAReceiverLeftAloneAnswersAsOneAlone(t *testing.T) {
@@ -257,6 +259,7 @@ func TestAReceiverLeftAloneAnswersAsOneAlone(t *testing.T) {
 	if err := two.l.Stop(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	two.l.Forget()
 	if got := p.rejection("CT", "TWO"); got[2] != rjCalledNotKnown {
 		t.Errorf("a title that is not the receiver's is answered %v", got)
 	}
@@ -374,4 +377,96 @@ func TestASharedPortOutlastsCallersThatSayNothing(t *testing.T) {
 			t.Errorf("a stop with silent connections open took %v", d)
 		}
 	}
+}
+
+// TestAReceiverAwayTellsItsCallersToTryAgain guards the callers of a receiver
+// that is enabled and does not listen now on a port another has open, because
+// it cannot start or starts again: the caller it admits is refused as
+// transient (PS3.8 9.3.4), told as the receiver unavailable and audited as
+// nothing, while every other caller is answered as for a title nobody has, so
+// the title is told to none of them. Once it listens it takes its callers, and
+// once it is disabled its title is unknown to them too.
+func TestAReceiverAwayTellsItsCallersToTryAgain(t *testing.T) {
+	p := newSharedPort(t)
+	busy := [3]int{rjTransient, rjSourcePresentation, rjCongestion}
+	calledUnknown := [3]int{rjPermanent, rjSourceUser, rjCalledNotKnown}
+	callingUnknown := [3]int{rjPermanent, rjSourceUser, rjCallingNotKnown}
+	answers := func(when string, own [3]int) {
+		t.Helper()
+		for _, c := range []struct {
+			calling, called string
+			want            [3]int
+		}{{"MR", "TWO", own}, {"CT", "TWO", calledUnknown}, {"CT", "NOBODY", calledUnknown}, {"STRANGER", "TWO", callingUnknown}, {"STRANGER", "NOBODY", callingUnknown}} {
+			if got := p.rejection(c.calling, c.called); got != c.want {
+				t.Errorf("%s: %s calling %s is answered %v, want %v", when, c.calling, c.called, got, c.want)
+			}
+		}
+	}
+	// It fails before the port is open, which is then opened by the other.
+	broken := p.make("two", "TWO", "MR", nil, func(r *tenant.Receiver) {
+		r.DIMSE.TLS = &tenant.ReceiverTLS{CertificateFile: "none.pem", PrivateKeyFile: "none.key"}
+	}, func(c *dimse.Config) { c.TLSDir = t.TempDir() })
+	if err := broken.l.Start(context.Background()); err == nil {
+		t.Fatal("a receiver with no certificate file started")
+	}
+	p.add("one", "ONE", "CT")
+	answers("while it cannot start", busy)
+	if reps := broken.reports.get(); len(reps) != 1 || reps[0].failure != tenant.FailureReceiverUnavailable || reps[0].caller.CallingAETitle != "MR" {
+		t.Errorf("told at the receiver: %+v, want its own caller as unavailable", reps)
+	}
+	for _, e := range p.audited() {
+		if e.Details["calling_ae"] == "MR" {
+			t.Errorf("its caller is audited as refused: %+v", e)
+		}
+	}
+	two := p.add("two", "TWO", "MR")
+	if err := echo(p.open("MR", "TWO")); err != nil {
+		t.Errorf("its caller once it listens: %v", err)
+	}
+	if err := two.l.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	answers("while it starts again", busy)
+	two.l.Forget()
+	answers("after it is disabled", callingUnknown)
+}
+
+// TestAFaultWhileARequestIsReadEndsItsConnectionAlone guards the server
+// against a panic met in the reading of a shared port's request: the
+// connection is closed, it is logged, and the port serves the next caller.
+func TestAFaultWhileARequestIsReadEndsItsConnectionAlone(t *testing.T) {
+	p := newSharedPort(t)
+	var log syncBuffer
+	var once sync.Once
+	p.start(p.make("one", "ONE", "CT", func(l *dimse.Listener) {
+		dimse.SetAsked(l, func() { once.Do(func() { panic("a fault") }) })
+	}, func(c *dimse.Config) { c.Logger = slog.New(slog.NewTextHandler(&log, nil)) }))
+	p.add("two", "TWO", "MR", func(c *dimse.Config) { c.Logger = slog.New(slog.NewTextHandler(&log, nil)) })
+	if _, err := call(p.addr, "CT", "ONE"); err == nil {
+		t.Error("the caller of the fault was accepted")
+	}
+	if err := echo(p.open("CT", "ONE")); err != nil {
+		t.Errorf("the next caller: %v", err)
+	}
+	if got := log.String(); !strings.Contains(got, "failed while reading its request") || strings.Contains(got, "a fault") {
+		t.Errorf("logged %q, want the phrase and not the fault's value", got)
+	}
+}
+
+// syncBuffer is a buffer several goroutines write.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.String()
 }

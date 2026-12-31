@@ -43,6 +43,10 @@ func SetBetweenBinds(l *Listener, f func(port int)) { l.seams.betweenBinds = f }
 // SetBeforeAccept sets what runs in a store just before the Sink is asked.
 func SetBeforeAccept(l *Listener, f func()) { l.seams.beforeAccept = f }
 
+// SetAsked sets what runs when the shared port l opens has read a request and
+// not yet chosen its receiver.
+func SetAsked(l *Listener, f func()) { l.seams.asked = f }
+
 // StatusOf exposes the mapping of an outcome to a C-STORE status.
 func StatusOf(out receive.Outcome, werr error) uint16 { return statusOf(out, werr) }
 

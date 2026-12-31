@@ -333,12 +333,16 @@ const (
 	// every write to it waits until the switch ends, so the caller is told
 	// to send again rather than held.
 	FailureStorageSwitching AssociationFailure = "storage_switching"
+	// FailureReceiverUnavailable is a caller of a receiver that shares its
+	// port and does not listen on it now, though it is enabled: it starts
+	// again, or cannot start, and the caller is told to try again.
+	FailureReceiverUnavailable AssociationFailure = "receiver_unavailable"
 )
 
 // associationFailures is the closed list of failures.
 var associationFailures = []AssociationFailure{FailureCallerNotAllowed, FailureCalledAETitleNotRecognized,
 	FailureNoAcceptableContext, FailureNearlyFull, FailureTenantNotReady, FailureTLSFailed, FailureProtocolError,
-	FailureIncomingLimit, FailureStorageSwitching}
+	FailureIncomingLimit, FailureStorageSwitching, FailureReceiverUnavailable}
 
 // GroupCaller is who called, in an event that groups connections: the AE
 // titles when they were read, and the host's address without its port.

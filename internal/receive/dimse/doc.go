@@ -27,7 +27,9 @@
 //     the association alone, chosen in one place (port.route) before any of
 //     them sees it and compared again by the one chosen. Whatever is not
 //     certain is refused by the port, with an answer that depends on who
-//     calls and not on whether the title called exists.
+//     calls and not on whether the title called exists. Only a caller the
+//     receiver called admits is told, while that receiver starts again or
+//     cannot start, to try again (away.go).
 //   - Only the receiver's SOP classes and transfer syntaxes are negotiated,
 //     with Verification and Implicit VR Little Endian always (PS3.5 10.1).
 //     No storage commitment or N-service is answered.

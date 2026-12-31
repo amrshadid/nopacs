@@ -19,10 +19,10 @@ import (
 
 // Which receiver of a port a connection is for. A port with one receiver
 // asks nothing: every connection is that receiver's, untouched, as if it held
-// the socket itself. A port with more reads the connection's first PDU, the
-// A-ASSOCIATE-RQ, and gives the connection, that PDU still to be read, to the
-// server of the receiver whose AE title it calls, when that receiver admits
-// the caller.
+// the socket itself. A port with more, or with one that is to listen again
+// (away.go), reads the connection's first PDU, the A-ASSOCIATE-RQ, and gives
+// the connection, that PDU still to be read, to the server of the receiver
+// whose AE title it calls, when that receiver admits the caller.
 //
 // Every other connection goes to the port's refuser, a server that admits
 // nobody. What it answers depends on who calls and never on which title was
@@ -30,7 +30,8 @@ import (
 // title is not recognized, whether the title is nobody's or that of a
 // receiver that does not admit it; a caller no receiver admits is told its
 // calling title is not (PS3.8 9.3.4, Table 9-21). So neither can find the
-// titles of a port by trying them.
+// titles of a port by trying them. One answer more is given to a caller that
+// a receiver away admits, when it calls that receiver: try again.
 
 // requestBound is how long a connection may take to send its whole request,
 // its TLS handshake included: the ARTIM timer of PS3.8 9.1.5, as the library
@@ -44,8 +45,8 @@ const maxRequest = int64(network.MaxAssociatePDULength) + 6
 // take starts on a connection just accepted.
 func (p *port) take(c net.Conn) {
 	p.mu.Lock()
-	conf := p.tls
-	if len(p.members) <= 1 {
+	conf, by := p.tls, p.trust
+	if len(p.members) == 0 || len(p.members) == 1 && len(p.away) == 0 {
 		var only *feed
 		for _, f := range p.members {
 			only = f
@@ -72,11 +73,24 @@ func (p *port) take(c net.Conn) {
 	p.mu.Unlock()
 	go func() {
 		defer p.work.Done()
-		to, conn := p.ask(c, conf)
-		leave()
-		p.mu.Lock()
-		delete(p.asking, c)
-		p.mu.Unlock()
+		// What a caller sends is read here, outside the library's own
+		// goroutine for a connection: a fault met in it ends this
+		// connection and not the server, as there.
+		defer func() {
+			if recover() != nil {
+				_ = c.Close()
+				p.teller().log.Error("receiver: a connection was closed because the server failed while reading its request", "port", p.number)
+			}
+		}()
+		to, conn := func() (*feed, net.Conn) {
+			defer func() {
+				leave()
+				p.mu.Lock()
+				delete(p.asking, c)
+				p.mu.Unlock()
+			}()
+			return p.ask(c, conf, by)
+		}()
 		if to == nil {
 			_ = c.Close()
 			return
@@ -88,8 +102,9 @@ func (p *port) take(c net.Conn) {
 // ask reads the request of a connection of a shared port and returns the
 // feed it goes to and the connection as that server is to read it, from its
 // first byte. No feed is a connection to close: one that sent no whole
-// request in time, which PS3.8 9.2 (AA-2) closes with no answer.
-func (p *port) ask(raw net.Conn, conf *tls.Config) (*feed, net.Conn) {
+// request in time, which PS3.8 9.2 (AA-2) closes with no answer, or one whose
+// handshake no longer counts (route). by is what conf verifies callers by.
+func (p *port) ask(raw net.Conn, conf *tls.Config, by trust) (*feed, net.Conn) {
 	if raw.SetDeadline(time.Now().Add(requestBound)) != nil {
 		return nil, nil
 	}
@@ -115,7 +130,10 @@ func (p *port) ask(raw net.Conn, conf *tls.Config) (*feed, net.Conn) {
 		// Not a request: the library answers it as the standard says.
 		return p.refuser.feed, asked
 	}
-	return p.route(rq.CallingAE, rq.CalledAE, asked.remote), asked
+	if p.asked != nil {
+		p.asked()
+	}
+	return p.route(rq.CallingAE, rq.CalledAE, asked.remote, by), asked
 }
 
 // route returns the feed of the receiver a request is for: the one place a
@@ -123,13 +141,23 @@ func (p *port) ask(raw net.Conn, conf *tls.Config) (*feed, net.Conn) {
 // its insignificant spaces taken off (PS3.5 6.2) and compared exactly, and
 // only when that receiver admits the caller; otherwise the refuser. When the
 // others have left the port since the connection came, it is the one left's,
-// which answers as a receiver alone does.
-func (p *port) route(calling, called string, remote net.Addr) *feed {
+// which answers as a receiver alone does, unless another is to listen again.
+//
+// by is what the connection's handshake verified the caller by. When the port
+// has another client CA since, or asks for certificates where it did not, the
+// caller has proved nothing that counts now, and nil closes its connection, as
+// the restart of a receiver alone on its port does: a CA taken away must admit
+// nobody, however long before the caller had connected. A restart with the
+// files unchanged changes nothing here.
+func (p *port) route(calling, called string, remote net.Addr, by trust) *feed {
 	calling, one := network.CleanAETitle(calling)
 	called, two := network.CleanAETitle(called)
 	p.mu.RLock()
 	defer p.mu.RUnlock()
-	if len(p.members) == 1 {
+	if by != p.trust {
+		return nil
+	}
+	if len(p.members) == 1 && len(p.away) == 0 {
 		for _, f := range p.members {
 			return f
 		}
@@ -215,14 +243,14 @@ func newRefuser(p *port) (*refuser, error) {
 func (r *refuser) stop() { r.srv.Stop() }
 
 // refuse answers a request no receiver of the port is to have, always with a
-// refusal. Every receiver is asked whether it admits the caller, whichever
-// title was called, so that the answer and the work are the same for a title
-// that exists and one that does not.
+// refusal. Every receiver, those away too, is asked whether it admits the
+// caller, whichever title was called, so that the answer and the work are the
+// same for a title that exists and one that does not.
 func (p *port) refuse(_ context.Context, req *network.AssociationRequest) *network.AssociationRejection {
 	cert := certOf(req.VerifiedChains, req.RemoteAddr)
 	var named *feed
 	known, chosen := false, false
-	feeds := p.feeds()
+	feeds, away := p.feeds(), p.awayNow()
 	for _, f := range feeds {
 		admits := f.l.admits(req.CallingAE, req.RemoteAddr, cert).any()
 		known = known || admits
@@ -230,7 +258,16 @@ func (p *port) refuse(_ context.Context, req *network.AssociationRequest) *netwo
 			named, chosen = f, admits
 		}
 	}
+	unavailable := false
+	for title, l := range away {
+		admits := l.admits(req.CallingAE, req.RemoteAddr, cert).any()
+		known = known || admits
+		unavailable = unavailable || admits && title == req.CalledAE && named == nil
+	}
 	switch {
+	case unavailable:
+		away[req.CalledAE].cfg.Report(tenant.FailureReceiverUnavailable, requestCaller(req))
+		return network.RejectBusy()
 	case chosen || len(feeds) == 0:
 		// The receiver called started, or the last one left, since the
 		// connection was read: the caller tries again and finds it so.
@@ -251,6 +288,14 @@ func (p *port) refuse(_ context.Context, req *network.AssociationRequest) *netwo
 		return network.RejectCalledAE()
 	}
 	return network.RejectCallingAE()
+}
+
+// awayNow returns the receivers that are to listen on the port again, by AE
+// title.
+func (p *port) awayNow() map[string]*Listener {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.away
 }
 
 // teller returns where the port says what is no receiver's.

@@ -442,6 +442,7 @@ stranger learns nothing of what the receiver accepts:
 | An admitted caller none of whose proposed SOP classes is one it may use (every context for a class its lists do not admit it to, or that the receiver does not take) | rejected-permanent, service-user, no-reason-given (1, 1, 1) |
 | The receiver serves 64 associations already | rejected-transient, service-provider (presentation), local-limit-exceeded (2, 3, 2) |
 | A caller admitted to store while the archive cannot take files (disk or storage below the reserve, the tenant over its incoming limit or its database not ready), or the listener starting or stopping | rejected-transient, service-provider (presentation), temporary-congestion (2, 3, 1) |
+| On a port that receivers share: the receiver called is enabled, admits the caller and does not listen now, since it starts again or cannot start | the same, temporary-congestion (2, 3, 1) |
 
 A caller admitted only to query, ask for commitment or use the worklist takes
 no file, so a full disk does not turn it away. Every refused caller is

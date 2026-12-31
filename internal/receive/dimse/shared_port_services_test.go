@@ -14,8 +14,10 @@ import (
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
+	"io"
 	"log/slog"
 	"math/big"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -192,5 +194,88 @@ func TestASharedPortOverTLS(t *testing.T) {
 	}
 	if err := one.l.Check(time.Now().Add(24 * time.Hour)); err != nil {
 		t.Errorf("the receiver that did not start again is checked by the certificate replaced: %v", err)
+	}
+}
+
+// TestARevokedCAAdmitsNobodyWhoConnectedBefore guards a client CA taken away
+// from a port that stays open while its receivers start again one after the
+// other: a caller that made its handshake before, and sends its request after,
+// is closed and not admitted by a certificate that counts no more; each
+// receiver asks to be started again, which ends the associations it has open;
+// and a caller that waits through a restart with the files unchanged is
+// admitted as if there had been none.
+func TestARevokedCAAdmitsNobodyWhoConnectedBefore(t *testing.T) {
+	dir := t.TempDir()
+	writePair(t, dir, time.Now().Add(-time.Hour), time.Now().Add(time.Hour), false)
+	pair, proven := clientPair(t, filepath.Join(dir, "clients.pem"))
+	p := newSharedPort(t)
+	add := func(name, title string) *behind {
+		return p.add(name, title, "CT", func(r *tenant.Receiver) {
+			r.DIMSE.TLS = &tenant.ReceiverTLS{CertificateFile: "cert.pem", PrivateKeyFile: "key.pem", ClientCAFile: "clients.pem"}
+			r.DIMSE.QueryRetrieve = &tenant.QueryRetrieve{Find: true, StudyRoot: true,
+				Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER", CertificateSHA256: proven}}}
+		}, func(c *dimse.Config) { c.TLSDir = dir })
+	}
+	one, two := add("one", "ONE"), add("two", "TWO")
+	restart := func() {
+		t.Helper()
+		if err := one.l.Stop(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		one = add("one", "ONE")
+		if err := two.l.Stop(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		two = add("two", "TWO")
+	}
+	// connect makes a handshake and sends nothing yet.
+	connect := func() net.Conn {
+		t.Helper()
+		c, err := tls.Dial("tcp", p.addr, &tls.Config{Certificates: []tls.Certificate{pair}, InsecureSkipVerify: true}) // #nosec G402 -- the test's own server.
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = c.Close() })
+		return c
+	}
+	ask := func(c net.Conn) (byte, error) {
+		t.Helper()
+		b, err := (&network.AssociateRQ{ProtocolVersion: 1, CallingAE: "VIEWER", CalledAE: "ONE", ApplicationContextUID: "1.2.840.10008.3.1.1.1",
+			PresentationContexts: []network.PresentationContextItem{{ID: 1, AbstractSyntax: network.StudyRootQueryRetrieveFind,
+				TransferSyntaxes: []string{network.ImplicitVRLittleEndianUID}}},
+			UserInformation: network.UserInformationItem{MaxPDULength: 16384, ImplementationClassUID: "1.2.3.4"}}).Encode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Write(b); err != nil {
+			return 0, err
+		}
+		return firstPDU(c, callFor)
+	}
+
+	waits := connect()
+	restart()
+	if first, err := ask(waits); err != nil || first != network.PDUTypeAssociateAC {
+		t.Errorf("a caller through a restart with the same files is answered %02X, %v, want accepted", first, err)
+	}
+
+	waits, open := connect(), connect()
+	if first, err := ask(open); err != nil || first != network.PDUTypeAssociateAC {
+		t.Fatalf("a caller before the CA is taken away is answered %02X, %v", first, err)
+	}
+	clientPair(t, filepath.Join(dir, "clients.pem"))
+	for _, b := range []*behind{one, two} {
+		var again interface{ Restart() bool }
+		if err := b.l.Check(time.Now()); !errors.As(err, &again) || !again.Restart() {
+			t.Errorf("a receiver of the port is checked %v after the CA changed, want a restart", err)
+		}
+	}
+	restart()
+	if first, err := ask(waits); err == nil {
+		t.Errorf("a caller proved by the CA taken away is answered %02X, want its connection closed", first)
+	}
+	_ = open.SetReadDeadline(time.Now().Add(callFor))
+	if _, err := io.Copy(io.Discard, open); errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Error("an association open when the CA was taken away is still open after the restart")
 	}
 }

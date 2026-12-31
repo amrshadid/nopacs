@@ -1132,6 +1132,13 @@ enum AssociationFailure {
   // (ReplicaService.SwitchStorage); the caller tries again and lands on
   // the new place.
   ASSOCIATION_FAILURE_STORAGE_SWITCHING = 9;
+
+  // Rejected (A-ASSOCIATE-RJ, rejected-transient): the receiver is enabled
+  // and admits the caller, and does not listen now on the port it shares with
+  // others: it starts again after a change, or cannot start, which its health
+  // says. A receiver alone on its port has no such failure, since nothing
+  // answers there meanwhile.
+  ASSOCIATION_FAILURE_RECEIVER_UNAVAILABLE = 10;
 }
 
 // StorageSpaceState is whether a storage has room.

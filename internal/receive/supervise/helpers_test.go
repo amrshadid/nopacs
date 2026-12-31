@@ -156,6 +156,8 @@ type listener struct {
 	expires *time.Time
 	// restart, when set, has Check ask to be started again.
 	restart atomic.Bool
+	// say records what the supervisor does with it, in the rig's order.
+	say func(what string)
 }
 
 // restartError asks for a start again, as a listener whose client CA file
@@ -177,8 +179,10 @@ func (l *listener) Check(now time.Time) error {
 	return nil
 }
 
-func (l *listener) Start(context.Context) error { return nil }
-func (l *listener) Stop(context.Context) error  { l.stopped.Store(true); return nil }
+func (l *listener) Start(context.Context) error { l.say("start"); return nil }
+func (l *listener) Stop(context.Context) error  { l.say("stop"); l.stopped.Store(true); return nil }
+func (l *listener) Expect()                     { l.say("expect") }
+func (l *listener) Forget()                     { l.say("forget") }
 
 // downError is a start failure that says its reason as a listener's does.
 type downError struct {
@@ -232,8 +236,10 @@ type rig struct {
 	listeners []*listener
 	pipelines []*pipeline
 	taken     map[int]bool
-	seq       atomic.Int64
-	wakes     atomic.Int64
+	// said is what the listeners were told, as "start ct@192.0.2.1".
+	said  []string
+	seq   atomic.Int64
+	wakes atomic.Int64
 	// expires, when set, is the certificate end of every listener made.
 	expires atomic.Pointer[time.Time]
 	// startWait, when set, runs at the start of every pipeline, which
@@ -287,6 +293,11 @@ func (r *rig) start() {
 				return nil, &downError{reason: "address_in_use", detail: "the port is taken by another program"}
 			}
 			l := &listener{spec: spec, expires: r.expires.Load()}
+			l.say = func(what string) {
+				r.mu.Lock()
+				defer r.mu.Unlock()
+				r.said = append(r.said, what+" "+spec.Receiver.Name+"@"+spec.BindAddress)
+			}
 			r.listeners = append(r.listeners, l)
 			return l, nil
 		},
@@ -382,6 +393,13 @@ func (r *rig) running(name string) []*listener {
 		}
 	}
 	return out
+}
+
+// toldSince returns what the listeners were told after the first n.
+func (r *rig) toldSince(n int) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.said[n:]...)
 }
 
 // made returns every listener made for a receiver.

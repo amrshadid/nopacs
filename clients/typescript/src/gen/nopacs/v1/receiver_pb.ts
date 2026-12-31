@@ -689,7 +689,8 @@ export type DimseReceiver = Message<"nopacs.v1.DimseReceiver"> & {
    * be one of the addresses the installation's setting
    * receiver.bind-addresses lists. Empty means the installation's default:
    * the first address that setting lists, or every address of the server
-   * when it lists none.
+   * when it lists none. When the default changes, every receiver on it is
+   * started again on the new one, after the stores in flight end.
    *
    * @generated from field: string bind_address = 2;
    */
@@ -705,7 +706,9 @@ export type DimseReceiver = Message<"nopacs.v1.DimseReceiver"> & {
    * title says which of them an association is for, and a caller is answered
    * the same for a title none of them has and for the title of one that does
    * not admit it: "called-AE-title-not-recognized" when another receiver of the
-   * port admits it, "calling-AE-title-not-recognized" when none does.
+   * port admits it, "calling-AE-title-not-recognized" when none does. A caller
+   * the receiver admits is told "temporary-congestion" (rejected-transient)
+   * while the receiver is enabled and does not listen on the shared port.
    *
    * @generated from field: string ae_title = 3;
    */

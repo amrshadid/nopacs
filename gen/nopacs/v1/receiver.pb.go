@@ -1429,7 +1429,8 @@ type DimseReceiver struct {
 	// be one of the addresses the installation's setting
 	// receiver.bind-addresses lists. Empty means the installation's default:
 	// the first address that setting lists, or every address of the server
-	// when it lists none.
+	// when it lists none. When the default changes, every receiver on it is
+	// started again on the new one, after the stores in flight end.
 	BindAddress string `protobuf:"bytes,2,opt,name=bind_address,json=bindAddress,proto3" json:"bind_address,omitempty"`
 	// The receiver's own AE title: the Called AE Title a caller must give
 	// (PS3.8 9.3.2). Required; 1 to 16 characters of printable ASCII other
@@ -1440,7 +1441,9 @@ type DimseReceiver struct {
 	// title says which of them an association is for, and a caller is answered
 	// the same for a title none of them has and for the title of one that does
 	// not admit it: "called-AE-title-not-recognized" when another receiver of the
-	// port admits it, "calling-AE-title-not-recognized" when none does.
+	// port admits it, "calling-AE-title-not-recognized" when none does. A caller
+	// the receiver admits is told "temporary-congestion" (rejected-transient)
+	// while the receiver is enabled and does not listen on the shared port.
 	AeTitle string `protobuf:"bytes,3,opt,name=ae_title,json=aeTitle,proto3" json:"ae_title,omitempty"`
 	// Who may open an association with the receiver. When neither field is
 	// set, nobody may: a new receiver is closed until its callers are listed.

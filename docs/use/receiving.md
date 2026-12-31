@@ -115,10 +115,31 @@ A certificate renewed in the same files needs none of that: the port serves it
 for every receiver from the next time one of them starts.
 
 Adding, changing, disabling or removing one receiver leaves the associations of
-the others alone, and the port stays open while one of them uses it. A sender
-that calls the receiver being changed, in the moment it is not listening, is
-refused as for a title that does not exist. If the port cannot be opened, each
-of its receivers is shown down with the reason.
+the others alone, and the port stays open while one of them uses it. While a
+receiver starts again, or is enabled and cannot start, the callers it admits are
+told to try again (rejected-transient, "temporary congestion"), and its events
+name the failure `receiver unavailable`. Everyone else is answered as for a
+title that does not exist, and so are its own callers once it is disabled or
+removed. If the port cannot be opened, each of its receivers is shown down with
+the reason.
+
+When the client CA of a shared port changes, a caller that had connected before
+and not yet sent its request is disconnected, and connects again under the new
+one.
+
+Receivers that name no bind address listen on the first address of the
+installation's `receiver.bind-addresses`. When that changes, they are all
+started again on the new address within half a minute, after the stores in
+flight end, whether they share a port or not. So they stay together on one port,
+and none goes on listening on the old address.
+
+One thing is shared that a port of its own would keep apart: the places for
+callers whose request has not arrived. A shared port holds 256 of them, 64 for
+one address, each for at most 30 seconds, and closes further connections at
+once. Callers who open connections and stay silent can so use up the places of
+every receiver on the port. Give a receiver that must not depend on the others'
+networks a port of its own, and let the firewall admit only the senders you
+know.
 
 ## What a receiver takes
 

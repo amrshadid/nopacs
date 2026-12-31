@@ -70,7 +70,13 @@ All notable changes to nopacs are written here. The form is
   that differs, or has another's AE title, is refused with the setting and the
   other receiver named. `receiver show` and the program name who shares the
   port. A caller refused for a title no receiver of the port has is told as an
-  `association_failed` event with the new field `port` and no receiver.
+  `association_failed` event with the new field `port` and no receiver. A
+  caller of a receiver of the port that starts again, or cannot start, is told
+  to try again (the new failure `receiver_unavailable`).
+- A change of `receiver.bind-addresses` takes effect within half a minute:
+  every receiver that names no address of its own is started again on the
+  first address, after the stores in flight end. Before, one that was running
+  kept the old address until it was next started.
 
 ### Fixed
 

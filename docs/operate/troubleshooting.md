@@ -108,7 +108,10 @@ and `nopacs receiver show <tenant> <name>`.
   incoming limit. On a port that receivers share, an event with a port and no receiver
   is a caller of an AE title none of them has, or a failed TLS handshake; "called AE
   title not recognized" is also what a sender is told when it calls a receiver of the
-  port that does not list it and another one does. A sender told "rejected, no reason given" is listed but asked only
+  port that does not list it and another one does. `receiver unavailable` is a
+  caller of a receiver that is enabled and not listening on its shared port: it is
+  starting again, or its health says why it cannot start; the sender is told to try
+  again. A sender told "rejected, no reason given" is listed but asked only
   for SOP classes the receiver does not take, or does not let that caller use.
   The server's log line `receiver: a caller was turned away` names the classes it
   proposed (`sop_classes`).

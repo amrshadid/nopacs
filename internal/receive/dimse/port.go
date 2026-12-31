@@ -34,6 +34,9 @@ import (
 type Ports struct {
 	mu   sync.Mutex
 	open map[portKey]*port
+	// away are the receivers that are enabled and do not listen now: one
+	// that starts again, or that cannot start (away.go).
+	away map[receiverKey]*Listener
 }
 
 // portKey is what makes a port one: receivers of two tenants never share it,
@@ -44,10 +47,11 @@ type portKey struct {
 }
 
 // NewPorts returns Ports with none open.
-func NewPorts() *Ports { return &Ports{open: map[portKey]*port{}} }
+func NewPorts() *Ports { return &Ports{open: map[portKey]*port{}, away: map[receiverKey]*Listener{}} }
 
 // port is one open socket and the receivers behind it.
 type port struct {
+	place  place
 	number int
 	ln     net.Listener
 	// refuser answers every connection no receiver is to have (route.go).
@@ -60,12 +64,19 @@ type port struct {
 	mu sync.RWMutex
 	// members are the receivers now listening, by AE title.
 	members map[string]*feed
+	// away are the receivers of the port that are to listen on it again, by
+	// AE title; the map is replaced and never changed.
+	away map[string]*Listener
 	// tls and leaf are what a new connection's handshake is made with, those
 	// of the receiver that started last: its files are the same as every
 	// other's (tenant.ReceiversClash), read again when it started, so a
 	// renewed certificate is served from then on.
 	tls  *tls.Config
 	leaf *x509.Certificate
+	// trust is what tls verifies callers by (route).
+	trust trust
+	// asked, when set, runs before a request read is routed (seams).
+	asked func()
 	// asking are the connections whose request is being read (route.go).
 	asking map[net.Conn]bool
 	// tell is where the port says what belongs to no receiver.
@@ -79,6 +90,14 @@ type portTeller struct {
 	report ReportPort
 	audit  func(master.AuditEntry)
 	log    *slog.Logger
+}
+
+// trust is what a handshake proved a caller by: whether there was one, and
+// the SHA-256 of the client CA file its certificate was verified against,
+// empty when none is asked for.
+type trust struct {
+	tls bool
+	ca  string
 }
 
 // join puts l behind its port, opening it for the first receiver of it, and
@@ -108,7 +127,9 @@ func (ps *Ports) join(l *Listener, conf *tls.Config, leaf *x509.Certificate) (*f
 	}
 	f.port = p
 	p.members[d.AETitle] = f
-	p.tls, p.leaf = conf, leaf
+	p.tls, p.leaf, p.trust = conf, leaf, trust{tls: conf != nil, ca: l.caSum}
+	delete(ps.away, keyOf(l))
+	p.away = ps.awayAt(p.place)
 	p.tell = portTeller{tenant: l.cfg.Tenant, report: l.cfg.ReportPort, audit: l.cfg.Audit, log: l.portLog}
 	if len(p.members) == 1 {
 		p.work.Add(1)
@@ -141,7 +162,7 @@ func openPort(l *Listener) (*port, error) {
 	if err != nil {
 		return nil, listenError(err)
 	}
-	p := &port{number: l.cfg.Receiver.DIMSE.Port, ln: ln, done: make(chan struct{}),
+	p := &port{place: placeOf(l), asked: l.seams.asked, number: l.cfg.Receiver.DIMSE.Port, ln: ln, done: make(chan struct{}),
 		members: map[string]*feed{}, asking: map[net.Conn]bool{}}
 	if p.refuser, err = newRefuser(p); err != nil {
 		_ = ln.Close()
@@ -157,6 +178,8 @@ func (ps *Ports) leave(f *feed) {
 	p := f.port
 	p.mu.Lock()
 	delete(p.members, f.l.cfg.Receiver.DIMSE.AETitle)
+	ps.away[keyOf(f.l)] = f.l
+	p.away = ps.awayAt(p.place)
 	last := len(p.members) == 0
 	if last {
 		close(p.done)
