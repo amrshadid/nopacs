@@ -18,6 +18,13 @@ All notable changes to nopacs are written here. The form is
   `BackupService.ListBackupRuns` and `RunBackup`. The installation's feed and
   webhooks tell each one's end (`backup-ended`), and
   `nopacs_backup_failures_total` counts those not made.
+- A de-identification profile that takes the Clean Structured Content option
+  without the basic profile says, when it is checked, stored or described,
+  that text typed into a structured report stays (warning
+  `keeps_report_text`). Nothing is refused.
+- The report of a restore, and of a reconcile, lists for each tenant the
+  receivers whose naming rule puts identifying values into labels, with the
+  commands that show and change it. Nothing is changed.
 
 ## [1.1.1] - 2026-12-30
 
