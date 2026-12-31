@@ -185,7 +185,9 @@ type PreparedServiceClient interface {
 	// or a waiting study of the labels, or of the UID; a patient whose label
 	// differs from patient_label only in the case of its letters), precondition
 	// (no enabled receiver of the tenant accepts given labels; files of the UID,
-	// or of another study under the labels, are arriving now).
+	// or of another study under the labels, are arriving now; 1000 studies wait
+	// under the patient; for a masked key, an expire_time later than that of a
+	// patient it did not prepare).
 	CreatePreparedStudy(context.Context, *v1.CreatePreparedStudyRequest) (*v1.CreatePreparedStudyResponse, error)
 	// GetPreparedPatient answers one prepared patient, whatever its state.
 	//
@@ -244,9 +246,9 @@ type PreparedServiceClient interface {
 	// expires later than the new expire_time; the new label, as CreatePreparedPatient's;
 	// for a masked key, a study waiting under it that the key did not make),
 	// aborted (STALE_ETAG: etag is not the patient's), unavailable (the tenant's
-	// database does not answer, or the tenant is not ready). A masked key that
-	// changes a label is answered precondition, with one message, for every
-	// refusal that depends on what the tenant holds.
+	// database does not answer, or the tenant is not ready). A masked key is
+	// answered precondition, with one message, for every refusal that depends on
+	// what the tenant holds.
 	UpdatePreparedPatient(context.Context, *v1.UpdatePreparedPatientRequest) (*v1.UpdatePreparedPatientResponse, error)
 	// UpdatePreparedStudy changes the label and the expiry of a waiting prepared study.
 	// Its id, its Study Instance UID and its patient never change: remove it and
@@ -256,7 +258,8 @@ type PreparedServiceClient interface {
 	// Role: writer on the tenant.
 	// Audit: one entry in the tenant's log, with the study's id as its object
 	// and update_mask in details; never a label.
-	// Errors: as UpdatePreparedPatient's, of a study.
+	// Errors: as UpdatePreparedPatient's, of a study; and precondition, for a
+	// masked key, an expire_time later than that of a patient it did not prepare.
 	UpdatePreparedStudy(context.Context, *v1.UpdatePreparedStudyRequest) (*v1.UpdatePreparedStudyResponse, error)
 	// RemovePreparedPatient removes a waiting prepared patient: its label is free again,
 	// and files that arrive later are named by the naming rule. One under which
@@ -269,8 +272,9 @@ type PreparedServiceClient interface {
 	// does not exist, for a caller who may not list every tenant), invalid (an
 	// id that is not a patient's, a reason that breaks its rule), not found (as
 	// GetPreparedPatient's), precondition (the patient is not waiting, a study waits
-	// under it, or its files are arriving now), unavailable (the tenant's
-	// database does not answer, or the tenant is not ready).
+	// under it, or its files are arriving now; one message for them all to a
+	// masked key), unavailable (the tenant's database does not answer, or the
+	// tenant is not ready).
 	RemovePreparedPatient(context.Context, *v1.RemovePreparedPatientRequest) (*v1.RemovePreparedPatientResponse, error)
 	// RemovePreparedStudy removes a waiting prepared study: its labels and its Study
 	// Instance UID are free again. The patient prepared with it stays.
@@ -335,7 +339,9 @@ type PreparedServiceHandler interface {
 	// or a waiting study of the labels, or of the UID; a patient whose label
 	// differs from patient_label only in the case of its letters), precondition
 	// (no enabled receiver of the tenant accepts given labels; files of the UID,
-	// or of another study under the labels, are arriving now).
+	// or of another study under the labels, are arriving now; 1000 studies wait
+	// under the patient; for a masked key, an expire_time later than that of a
+	// patient it did not prepare).
 	CreatePreparedStudy(context.Context, *v1.CreatePreparedStudyRequest) (*v1.CreatePreparedStudyResponse, error)
 	// GetPreparedPatient answers one prepared patient, whatever its state.
 	//
@@ -394,9 +400,9 @@ type PreparedServiceHandler interface {
 	// expires later than the new expire_time; the new label, as CreatePreparedPatient's;
 	// for a masked key, a study waiting under it that the key did not make),
 	// aborted (STALE_ETAG: etag is not the patient's), unavailable (the tenant's
-	// database does not answer, or the tenant is not ready). A masked key that
-	// changes a label is answered precondition, with one message, for every
-	// refusal that depends on what the tenant holds.
+	// database does not answer, or the tenant is not ready). A masked key is
+	// answered precondition, with one message, for every refusal that depends on
+	// what the tenant holds.
 	UpdatePreparedPatient(context.Context, *v1.UpdatePreparedPatientRequest) (*v1.UpdatePreparedPatientResponse, error)
 	// UpdatePreparedStudy changes the label and the expiry of a waiting prepared study.
 	// Its id, its Study Instance UID and its patient never change: remove it and
@@ -406,7 +412,8 @@ type PreparedServiceHandler interface {
 	// Role: writer on the tenant.
 	// Audit: one entry in the tenant's log, with the study's id as its object
 	// and update_mask in details; never a label.
-	// Errors: as UpdatePreparedPatient's, of a study.
+	// Errors: as UpdatePreparedPatient's, of a study; and precondition, for a
+	// masked key, an expire_time later than that of a patient it did not prepare.
 	UpdatePreparedStudy(context.Context, *v1.UpdatePreparedStudyRequest) (*v1.UpdatePreparedStudyResponse, error)
 	// RemovePreparedPatient removes a waiting prepared patient: its label is free again,
 	// and files that arrive later are named by the naming rule. One under which
@@ -419,8 +426,9 @@ type PreparedServiceHandler interface {
 	// does not exist, for a caller who may not list every tenant), invalid (an
 	// id that is not a patient's, a reason that breaks its rule), not found (as
 	// GetPreparedPatient's), precondition (the patient is not waiting, a study waits
-	// under it, or its files are arriving now), unavailable (the tenant's
-	// database does not answer, or the tenant is not ready).
+	// under it, or its files are arriving now; one message for them all to a
+	// masked key), unavailable (the tenant's database does not answer, or the
+	// tenant is not ready).
 	RemovePreparedPatient(context.Context, *v1.RemovePreparedPatientRequest) (*v1.RemovePreparedPatientResponse, error)
 	// RemovePreparedStudy removes a waiting prepared study: its labels and its Study
 	// Instance UID are free again. The patient prepared with it stays.

@@ -707,9 +707,10 @@ type Receiver struct {
 	// a person's or a platform's words, archived as they are: on a receiver that
 	// de-identifies, a file whose given labels repeat a patient's value it
 	// carries is held, but a value the file does not carry cannot be found (a
-	// nickname, initials, a married name, a number from another system), so
-	// whoever gives labels keeps every value of a patient out of them. A change that
-	// makes the receiver de-identify and does not name this field turns it off.
+	// nickname, initials, a married name, a name in another alphabet, a year
+	// alone, a number from another system), so whoever gives labels keeps every
+	// value of a patient out of them. A change that makes the receiver
+	// de-identify and does not name this field turns it off.
 	// Turning it on is a person's decision, never a masked key's.
 	AcceptGivenLabels bool `protobuf:"varint,26,opt,name=accept_given_labels,json=acceptGivenLabels,proto3" json:"accept_given_labels,omitempty"`
 	unknownFields     protoimpl.UnknownFields

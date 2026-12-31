@@ -5,6 +5,7 @@ package receive
 import (
 	"context"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -329,34 +330,35 @@ func TestPreparingDoesNotBringBackDeletedData(t *testing.T) {
 	}
 }
 
-// TestIDsOfAPreparedStudyOutliveItsRecord guards the ids once a reception was
-// given them: the record is removed just before the identify step keeps them,
-// when no reception has them to refuse the removal for, and the commit refused
-// once, and the study is archived with the labels and ids it was identified
-// with all the same.
-func TestIDsOfAPreparedStudyOutliveItsRecord(t *testing.T) {
-	db := &faultyDB{}
-	db.commitFails.Store(1)
+// TestAStudyRemovedBeforeTheIdentifyStepGivesNoLabels guards a record removed
+// after the identify step read it and before the step is taken, when no
+// reception has its id to refuse the removal for: the labels were given back,
+// and another study may be prepared under them at once. The step is run again,
+// and the files have the labels the rule makes and ids of their own.
+func TestAStudyRemovedBeforeTheIdentifyStepGivesNoLabels(t *testing.T) {
 	var e *env
 	var s tenant.PreparedStudy
 	removed := make(chan error, 1)
+	var once sync.Once
 	hook := func(point string) {
 		if point == "identify.before-step" {
-			_, err := e.store.RemovePreparedStudy(e.ctx, s.ID, e.audit(), nil)
-			removed <- err
+			once.Do(func() {
+				_, err := e.store.RemovePreparedStudy(e.ctx, s.ID, e.audit(), nil)
+				removed <- err
+			})
 		}
 	}
-	e = newPreparedEnv(t, true, envOptions{hook: hook, db: func(p tenant.Pipeline) tenant.Pipeline { db.Pipeline = p; return db }})
+	e = newPreparedEnv(t, true, envOptions{hook: hook})
 	s = e.prepare("cohort-7", "visit-1", "2.25.10")
 	e.sendBytes(withUIDs(t, "2.25.10", "2.25.11", "2.25.111", "20250101"), Received)
 	rs := e.settle(1)
 	if err := <-removed; err != nil {
 		t.Fatal(err)
 	}
-	if rs[0].Prepared != (tenant.PreparedIDs{Patient: s.PatientID, Study: s.ID}) {
-		t.Errorf("the reception keeps %+v", rs[0].Prepared)
+	if rs[0].Prepared != (tenant.PreparedIDs{}) {
+		t.Errorf("the reception keeps %+v, want no prepared record's id", rs[0].Prepared)
 	}
-	e.archivedAt("cohort-7", "visit-1", "2.25.10", s.PatientID, s.ID)
+	e.archivedAt("Pat-4MR1", "Stu-20250101", "2.25.10", "", "")
 }
 
 // TestAStudyPreparedAfterItsIdentifyStepEnds guards a study prepared while

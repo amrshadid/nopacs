@@ -402,6 +402,60 @@ func testPreparedBound(e *penv) {
 	e.wantPrecondition("a study whose patient would be past the bound", err)
 	_, err = bounded("pat-02", "stu-1", 5)
 	e.ok("a study of a patient waiting, once there is room", err)
+	under := func(patient string, n int) error {
+		s := newPreparedStudy(patient, fmt.Sprintf("stu-%d", n), n, 30+n)
+		s.MaxUnderPatient = 2
+		_, err := e.p.CreatePreparedStudy(e.ctx, s, e.audit(), nil)
+		return err
+	}
+	e.ok("the first under a new patient", under("pat-06", 60))
+	e.ok("the second under it", under("pat-06", 61))
+	err = under("pat-06", 62)
+	e.wantPrecondition("a third under it", err)
+	if err != nil && !strings.Contains(fault.Message(err), "under this patient") {
+		e.Errorf("the refusal says %q", fault.Message(err))
+	}
+	e.ok("one under another patient", under("pat-05", 63))
+}
+
+// otherPreparedKey is the id of a second key.
+const otherPreparedKey = "K1234567890b"
+
+// testPreparedUnderAnothers guards the expiry of a patient against a key that
+// changes only what it made: a study it prepares, or whose expiry it changes,
+// does not wait longer than a patient another key prepared, and is refused
+// with nothing written; one that waits no longer is taken, and the patient
+// stays as it was. Under a patient of its own the expiry moves as ever.
+func testPreparedUnderAnothers(e *penv) {
+	p := newPreparedPatient("pat-01", 10)
+	theirs, err := e.p.CreatePreparedPatient(e.ctx, p, e.audit(), nil)
+	e.ok("CreatePreparedPatient", err)
+	own := func(patient string, n, expires int) (tenant.PreparedStudy, error) {
+		s := newPreparedStudy(patient, fmt.Sprintf("stu-%d", n), n, 10+n)
+		s.KeyID, s.OwnKey, s.Expires = otherPreparedKey, otherPreparedKey, at(expires)
+		return e.p.CreatePreparedStudy(e.ctx, s, e.audit(), nil)
+	}
+	_, err = own("pat-01", 1, 100001)
+	e.wantPrecondition("a study that waits longer than another's patient", err)
+	s, err := own("pat-01", 2, 100000)
+	e.ok("a study that waits no longer", err)
+	c := expiryOf(s.ID, 100001, s.Updated, 50)
+	c.OwnKey = otherPreparedKey
+	_, err = e.changeStudy(c)
+	e.wantPrecondition("its expiry moved past that of another's patient", err)
+	c.Expires = at(90000)
+	_, err = e.changeStudy(c)
+	e.ok("its expiry moved earlier", err)
+	if got, err := e.p.PreparedPatient(e.ctx, theirs.ID); err != nil || got != theirs {
+		e.Errorf("another's patient is now %+v (%v), want %+v", got, err, theirs)
+	}
+	mine, err := own("pat-02", 3, 100000)
+	e.ok("a study of its own patient", err)
+	_, err = own("pat-02", 4, 100001)
+	e.ok("a later one", err)
+	if got, err := e.p.PreparedPatient(e.ctx, mine.PatientID); err != nil || !got.Expires.Equal(at(100001)) {
+		e.Errorf("its own patient waits until %v (%v), want its last study's expiry", got.Expires, err)
+	}
 }
 
 // testPreparedBind guards the one replacement of a minted UID: the study is

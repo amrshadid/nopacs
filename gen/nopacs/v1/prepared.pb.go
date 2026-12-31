@@ -340,7 +340,9 @@ type PreparedStudy struct {
 	// Its stable id, "stu_" and 16 characters of a-z and 2-7: the one its row
 	// of the catalog has once its first files are archived.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// The stable id of its patient, prepared or archived.
+	// The stable id of its patient, prepared or archived. Empty for a masked key
+	// (Key.masked): the patient may be another's, and it finds one it prepared
+	// itself by ListPreparedPatients.
 	PatientId string `protobuf:"bytes,2,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
 	// Its patient's label.
 	PatientLabel string `protobuf:"bytes,3,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`

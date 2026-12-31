@@ -67,13 +67,11 @@ func (c *core) preparedChange(ctx context.Context, d access.Decision, p tenant.P
 	return ch, err
 }
 
-// failPreparedChange is failPrepared of a change: one that names no label tells
-// nothing of what others filed, so its own refusal is answered.
-func (c *core) failPreparedChange(d access.Decision, st tenant.Store, ch tenant.PreparedChange, err error) error {
-	if !ch.SetLabel {
-		return c.failIn(d, st, err)
-	}
-	return c.failPrepared(d, st, messageMaskedPreparedChange, fault.Precondition, err)
+// failPreparedChange is failPrepared of a change. One of the expiry alone is
+// refused for others' records too: a patient another prepared, or a study of
+// another's under the patient.
+func (c *core) failPreparedChange(d access.Decision, st tenant.Store, err error) error {
+	return c.failPrepared(d, st, access.Facts{}, messageMaskedPreparedChange, fault.Precondition, err)
 }
 
 // UpdatePreparedPatient changes the label or the expiry of a waiting patient.
@@ -95,7 +93,7 @@ func (s preparedService) UpdatePreparedPatient(ctx context.Context, req *v1.Upda
 	}
 	out, err := p.UpdatePreparedPatient(ctx, ch, changeEntry(d, access.Facts{Details: details}), c.roleGuard(d, master.RoleWriter))
 	if err != nil {
-		return nil, c.failPreparedChange(d, st, ch, err)
+		return nil, c.failPreparedChange(d, st, err)
 	}
 	return &v1.UpdatePreparedPatientResponse{Patient: preparedPatientMessage(out)}, nil
 }
@@ -119,9 +117,9 @@ func (s preparedService) UpdatePreparedStudy(ctx context.Context, req *v1.Update
 	}
 	out, err := p.UpdatePreparedStudy(ctx, ch, changeEntry(d, access.Facts{Details: details}), c.roleGuard(d, master.RoleWriter))
 	if err != nil {
-		return nil, c.failPreparedChange(d, st, ch, err)
+		return nil, c.failPreparedChange(d, st, err)
 	}
-	return &v1.UpdatePreparedStudyResponse{Study: preparedStudyMessage(out)}, nil
+	return &v1.UpdatePreparedStudyResponse{Study: preparedStudyFor(d, out)}, nil
 }
 
 // RemovePreparedPatient removes a waiting patient. Who made a record never
@@ -145,7 +143,7 @@ func (s preparedService) RemovePreparedPatient(ctx context.Context, req *v1.Remo
 	}
 	facts := access.Facts{Details: map[string]string{detailReason: req.GetReason()}}
 	if _, err := p.RemovePreparedPatient(ctx, req.GetId(), changeEntry(d, facts), c.roleGuard(d, master.RoleWriter)); err != nil {
-		return nil, c.failWith(d, st, facts, err)
+		return nil, c.failPrepared(d, st, facts, messageMaskedPreparedRemoval, fault.Precondition, err)
 	}
 	return &v1.RemovePreparedPatientResponse{}, nil
 }

@@ -90,6 +90,12 @@ func (s NewPreparedStudy) Validate() error {
 	if err := s.UID.Validate(); err != nil {
 		return err
 	}
+	if s.MaxUnderPatient < 0 {
+		return invalid("the bound of studies waiting under a patient is not negative")
+	}
+	if s.OwnKey != "" && !validKeyID(s.OwnKey) {
+		return invalid("a prepared record's maker is a key's id")
+	}
 	return validatePreparedMaker(s.Source, s.KeyID, s.Expires, s.Now, s.MaxWaiting)
 }
 
@@ -147,8 +153,9 @@ type PreparedFacts struct {
 	// Deleted is the delete that still names the patient's label or the
 	// study's UID, and the level it names.
 	Deleted CorrectionHold
-	// WaitingPatients and WaitingStudies count the records waiting.
-	WaitingPatients, WaitingStudies int64
+	// WaitingPatients and WaitingStudies count the records waiting, and
+	// StudiesUnderPatient the studies waiting under a new study's patient.
+	WaitingPatients, WaitingStudies, StudiesUnderPatient int64
 }
 
 // labelClash returns the Conflict of a label wanted where held is, nil when
@@ -233,6 +240,10 @@ func JudgePreparedStudy(s NewPreparedStudy, f PreparedFacts) error {
 	}
 	if f.LabelsArriving {
 		return labelsArriving()
+	}
+	if s.MaxUnderPatient > 0 && f.StudiesUnderPatient >= s.MaxUnderPatient {
+		return Precondition(strconv.FormatInt(f.StudiesUnderPatient, 10) + " prepared studies wait under this patient, the most one patient can have: " +
+			"remove one, or wait for files to arrive")
 	}
 	if err := atPreparedBound("studies", f.WaitingStudies, s.MaxWaiting); err != nil {
 		return err

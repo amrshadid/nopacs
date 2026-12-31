@@ -494,11 +494,27 @@ must not use the patient's name, numbers or dates. At a receiver that
 de-identifies, the labels are searched for the patient's names, identifiers,
 birth date and study dates that the profile removes from the file, in the ways
 people write them (`obrien-1` for O'BRIEN, `wu-li` for LI^WU, `31-01-1970`,
-the number `0042` of `HOSP-0042`), and a file whose label holds one is held as
-`residual_value`. The search finds only what the file itself carries: not a
-nickname, initials, a married or misspelled name, a relative, or a number from
-another system. A station's name, a Study ID or a physician's name in a label
+the number `42` of `HOSP-0042`), and a file whose label holds one is held as
+`residual_value`. A station's name, a Study ID or a physician's name in a label
 does not hold the file.
+
+The search finds only what the file itself carries, so it does not find:
+
+- a nickname, initials, a married or misspelled name, a relative, or a number
+  from another system;
+- a name written in another alphabet than the file's (`ivanov` for ИВАНОВ);
+- a telephone number without the country code the file has;
+- a year, or a year and a month, of a birth or study date (`1970-01`);
+- the one digit left of a number such as `PID-0001` without its letters
+  (`s-1`), or the number of a site or a year at the start of a Patient ID with
+  another number (`SITE01-0007`, `2025-00123`).
+
+It also holds some files whose label names nobody: a surname of four letters or
+more is found inside a word (`parkinson-01` for a patient named PARK), a short
+surname and an initial can make a word (`lid-1` for LI^DA), a short number
+equal to the patient's is taken for it, and so is the number of a site written
+as digits only (`101-0042`) or apart from its letters (`SITE-12-0007`). Change
+the label and release the file.
 
 Files archived as received are not put under a prepared patient whose files were
 de-identified, which would show the name again beside them: they are held as

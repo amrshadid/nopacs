@@ -108,7 +108,7 @@ func (k Sending) CreatePreparedStudy(ctx context.Context, s tenant.NewPreparedSt
 				return err
 			}
 			out.PatientID = made.ID
-		} else if err := k.extendPreparedPatient(ctx, tx, patient, out.Expires, s.Now); err != nil {
+		} else if err := k.extendPreparedPatient(ctx, tx, patient, s.OwnKey, out.Expires, s.Now); err != nil {
 			return err
 		}
 		remapped, asReceived := s.UID.JoinKeys()
@@ -216,10 +216,12 @@ func (k Sending) preparedStudyFacts(ctx context.Context, tx SendingTx, s tenant.
 			return "", f, err
 		}
 	}
+	patient := prepared
 	if archived != "" {
-		return archived, f, nil
+		patient = archived
 	}
-	return prepared, f, nil
+	_, err = tx.QueryRow(ctx, `SELECT COUNT(*) FROM prepared_studies WHERE patient_id = ? AND state = 'waiting'`, []any{patient}, &f.StudiesUnderPatient)
+	return patient, f, err
 }
 
 // ArrivingLabelsSQL finds a reception not ended that was given the labels, both

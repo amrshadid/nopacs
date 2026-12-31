@@ -5,6 +5,7 @@ package receive
 import (
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
@@ -37,7 +38,9 @@ var patientNameTags = map[string]bool{
 }
 
 // patientIDTags are the attributes that hold an identifier of the patient, by
-// whose number alone a person may write it, and patientNumberTags the numbers
+// whose number alone a person may write it (Patient ID in the Other Patient
+// IDs Sequence (0010,1002) too, and nothing else there: an issuer names who
+// gave an identifier, and no patient), and patientNumberTags the numbers
 // given to the patient's requests, stays and telephones, which are searched for
 // only when they are no short ones: an accession number of 2 names nobody in
 // "visit-2".
@@ -53,15 +56,12 @@ var (
 		"00102155": true, // Patient's Telecom Information
 		"00380010": true, // Admission ID
 		"00380060": true, // Service Episode ID
+		"00402017": true, // Filler Order Number / Imaging Service Request
 	}
 )
 
-// otherPatientIDs is the sequence each of whose identifiers is the patient's
-// (0010,1002), at any depth of a needle's path.
-const otherPatientIDs = "00101002["
-
-// issuerOfPatientID names who gave an identifier, and no patient.
-const issuerOfPatientID = "00100021"
+// patientBirthDate is the date people write shortest, "1-2-1970".
+const patientBirthDate = "00100030"
 
 // patientDateGroups are the groups whose dates are the patient's or of the
 // patient's studies and visits: those of a device (group 0018) are not.
@@ -75,6 +75,12 @@ const (
 	minJoined = 6
 	// maxNameWords bounds the orders tried of a name's words.
 	maxNameWords = 8
+	// nameComponents are the components of a name that name a person: family,
+	// given and middle. The prefix and suffix after them (PS3.5 6.2.1.1) are
+	// titles, and MR is a scanner too.
+	nameComponents = 3
+	// maxSiteDigits is the most digits of the number of a site ("SITE01").
+	maxSiteDigits = 3
 )
 
 // givenResidual returns the level of the first label a person gave (g) that
@@ -122,23 +128,25 @@ func (t typedLabel) names(n engine.Needle) bool {
 	case engine.NeedleUID:
 		return n.Value != "" && standsAmongDigits(strings.ToLower(t.text), strings.ToLower(n.Value))
 	case engine.NeedleDate:
-		return len(tag) >= 4 && slices.Contains(patientDateGroups, tag[:4]) && t.holdsDate(n.Value)
+		return len(tag) >= 4 && slices.Contains(patientDateGroups, tag[:4]) && t.holdsDate(n.Value, tag == patientBirthDate)
 	}
 	switch {
 	case patientNameTags[tag]:
 		return t.holdsName(n.Value)
-	case patientIDTags[tag] || strings.Contains(n.Path, otherPatientIDs) && tag != issuerOfPatientID:
-		return t.holdsNumber(n.Value) || t.holdsDigitsOf(n.Value)
+	case patientIDTags[tag]:
+		return t.holdsPatientID(n.Value)
 	}
 	return patientNumberTags[tag] && len(bareOf(n.Value)) >= minInside && t.holdsNumber(n.Value)
 }
 
 // holdsName reports whether a person's name is in the label: a word of it, in
 // any component group, or words of it joined in any order. A word of two or
-// three letters is found only as a word of the label, since it is in ordinary
-// ones, and a single letter not at all: "S-001" names nobody whose name has
-// an S. A letter with an accent is taken without it and as it is spelled out.
+// three letters is found only as letters that stand by themselves, since it is
+// in ordinary words, or with the initial of the other name; and a single
+// letter not at all: "S-001" names nobody whose name has an S. A letter with
+// an accent is taken without it and as it is spelled out.
 func (t typedLabel) holdsName(name string) bool {
+	name = personOf(name)
 	for _, v := range []string{spelledOut(name), name} {
 		for _, f := range engine.NameForms(v) {
 			if words := wordsOf(foldLetters(f.Text)); len(words) > 1 && t.holdsJoined(strings.Join(words, "")) {
@@ -154,12 +162,24 @@ func (t typedLabel) holdsName(name string) bool {
 					return true
 				}
 			}
-			if t.holdsWordsInAnyOrder(words) {
+			if t.holdsWordsInAnyOrder(words) || t.holdsWithInitial(words) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// personOf returns the components of a name that name the person, of every
+// component group.
+func personOf(name string) string {
+	groups := strings.Split(name, "=")
+	for i, g := range groups {
+		if parts := strings.Split(g, "^"); len(parts) > nameComponents {
+			groups[i] = strings.Join(parts[:nameComponents], "^")
+		}
+	}
+	return strings.Join(groups, "=")
 }
 
 // holdsWord reports whether one word of a name is in the label.
@@ -168,10 +188,33 @@ func (t typedLabel) holdsWord(w string) bool {
 	case len(w) < 2 || !strings.ContainsFunc(w, unicode.IsLetter):
 		return false
 	case len(w) >= minInside:
-		return strings.Contains(t.bare, w)
+		// A name stored with its umlaut spelled out is written with none too.
+		plain := plainUmlauts.Replace(w)
+		return strings.Contains(t.bare, w) || len(plain) >= minInside && strings.Contains(t.bare, plain)
 	}
-	// "li" is in "li-1" and "li01", and in neither "validation" nor "ali-1".
-	return slices.ContainsFunc(t.words, func(l string) bool { return l == w || strings.Trim(l, "0123456789") == w })
+	// "li" is in "li-1", "s1li" and "ptli", and in neither "validation" nor
+	// "ali-1".
+	return slices.Contains(t.words, w) || slices.ContainsFunc(t.atoms, func(a string) bool { return a == w || a == patientPrefix+w })
+}
+
+// patientPrefix is what people write before a patient's name or number, run
+// together with it.
+const patientPrefix = "pt"
+
+// holdsWithInitial reports whether a short surname, the first of a name's
+// words, stands in the label with the initial of another of them beside it
+// ("jlee", "leej"). A longer one is found wherever it is.
+func (t typedLabel) holdsWithInitial(words []string) bool {
+	if len(words) < 2 || len(words[0]) < 2 || len(words[0]) >= minInside {
+		return false
+	}
+	return slices.ContainsFunc(words[1:min(len(words), maxNameWords)], func(w string) bool {
+		if w == "" {
+			return false
+		}
+		initial := string([]rune(w)[:1])
+		return slices.Contains(t.atoms, initial+words[0]) || slices.Contains(t.atoms, words[0]+initial)
+	})
 }
 
 // holdsWordsInAnyOrder reports whether two or three of a name's words stand
@@ -206,47 +249,137 @@ func (t typedLabel) holdsJoined(joined string) bool {
 // holdsNumber reports whether an identifier is in the label: as the label, as
 // whole words of it at any length, or anywhere once it is no short one.
 func (t typedLabel) holdsNumber(id string) bool {
-	words := wordsOf(foldLetters(id))
-	bare := strings.Join(words, "")
-	if bare == "" {
-		return false
-	}
-	if t.bare == bare || len(bare) >= minInside && strings.Contains(t.bare, bare) || standInARow(t.words, words) {
-		return true
-	}
-	return slices.ContainsFunc(words, func(w string) bool {
-		return len(w) >= minInside && strings.ContainsFunc(w, unicode.IsDigit) && slices.Contains(t.words, w)
-	})
+	return t.holdsWhole(id) || slices.ContainsFunc(wordsOf(foldLetters(id)), t.holdsNumberedWord)
 }
 
-// holdsDigitsOf reports whether a number of four digits or more in a Patient
-// ID is one of the label's, the zeros it starts with counting for nothing:
-// "0042" of "HOSP-0042", "123456" of "MRN123456". Zeros dropped, one digit is
-// left of "0001", which every count of visits has: that is found only as it is
-// written.
-func (t typedLabel) holdsDigitsOf(id string) bool {
-	for _, d := range atomsOf(foldLetters(id)) {
-		if len(d) < minInside || !unicode.IsDigit(rune(d[0])) {
+// holdsWhole is holdsNumber of the identifier whole.
+func (t typedLabel) holdsWhole(id string) bool {
+	words := wordsOf(foldLetters(id))
+	bare := strings.Join(words, "")
+	return bare != "" && (t.bare == bare || len(bare) >= minInside && strings.Contains(t.bare, bare) || standInARow(t.words, words))
+}
+
+// holdsNumberedWord reports whether a word of an identifier that has a digit,
+// and is no short one, is a word of the label.
+func (t typedLabel) holdsNumberedWord(w string) bool {
+	return len(w) >= minInside && strings.ContainsFunc(w, unicode.IsDigit) && slices.Contains(t.words, w)
+}
+
+// holdsPatientID is holdsNumber of an identifier of the patient, whose number
+// alone people write, with the zeros it starts with or without them: "0042" of
+// "HOSP-0042", "123" of "A123". Zeros dropped, one digit is left of
+// "PID-0001", which every count of visits has: that is found only with its
+// letters ("pid-1") or as it is written. The number of a site or of a year
+// before the patient's own ("SITE01-0007", "2025-00123") is on the labels of
+// everyone there or of that year, and does not count alone.
+func (t typedLabel) holdsPatientID(id string) bool {
+	if t.holdsWhole(id) || t.holdsRun(id) {
+		return true
+	}
+	words := wordsOf(foldLetters(id))
+	for i, w := range words {
+		if i == 0 && isSite(w, words[1:]) {
 			continue
 		}
-		short := strings.TrimLeft(d, "0")
-		if slices.ContainsFunc(t.atoms, func(a string) bool {
-			return a == d || len(short) >= 2 && strings.TrimLeft(a, "0") == short
-		}) {
+		numbers := slices.DeleteFunc(atomsOf(w), func(a string) bool { return !isNumber(a) || isYear(a) && hasNumberBut(words, a) })
+		if len(numbers) > 0 && t.holdsNumberedWord(w) || slices.ContainsFunc(numbers, t.holdsDigits) {
 			return true
 		}
 	}
 	return false
 }
 
+// holdsDigits reports whether a run of digits of an identifier is one of the
+// label's: the same but for the zeros before it, with two digits or more left,
+// or as it is written once it is no short one.
+func (t typedLabel) holdsDigits(d string) bool {
+	short := noZeros(d)
+	return slices.ContainsFunc(t.atoms, func(a string) bool {
+		return a == d && len(d) >= minInside || len(short) >= 2 && isNumber(a) && noZeros(a) == short
+	})
+}
+
+// holdsRun reports whether an identifier whole, letters and number, is some
+// atoms of the label beside each other, the zeros its numbers start with
+// counting for nothing: "pid1" of "PID-0001". One of digits alone is taken
+// apart only when it is no short one: "12-345" is 0012345, and "S-1-01" is not
+// 101.
+func (t typedLabel) holdsRun(id string) bool {
+	want := plainNumbers(bareOf(foldLetters(id)))
+	if len(want) < 2 || isNumber(want) && len(want) < minInside {
+		return false
+	}
+	for i := range t.atoms {
+		joined := ""
+		for _, a := range t.atoms[i:] {
+			if joined += a; plainNumbers(joined) == want {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// plainNumbers returns v, letters and digits, with no zeros before a number.
+func plainNumbers(v string) string {
+	atoms := atomsOf(v)
+	for i, a := range atoms {
+		if isNumber(a) {
+			atoms[i] = noZeros(a)
+		}
+	}
+	return strings.Join(atoms, "")
+}
+
+// noZeros returns a number without the zeros before it; "0" for none left.
+func noZeros(d string) string {
+	if short := strings.TrimLeft(d, "0"); short != "" {
+		return short
+	}
+	return "0"
+}
+
+// isNumber reports whether an atom is a run of digits.
+func isNumber(atom string) bool {
+	return atom != "" && !strings.ContainsFunc(atom, func(r rune) bool { return !unicode.IsDigit(r) })
+}
+
+// isYear reports whether a run of digits is plausibly a year.
+func isYear(d string) bool { return len(d) == 4 && (d[:2] == "19" || d[:2] == "20") }
+
+// hasNumberBut reports whether words have a number that is neither the year
+// given nor another.
+func hasNumberBut(words []string, year string) bool {
+	return slices.ContainsFunc(atomsOf(strings.Join(words, "-")), func(a string) bool { return isNumber(a) && a != year && !isYear(a) })
+}
+
+// isSite reports whether w, the word an identifier starts with, is a site's:
+// letters and a short number, with a longer number in what comes after it.
+func isSite(w string, after []string) bool {
+	atoms := atomsOf(w)
+	if len(atoms) != 2 || isNumber(atoms[0]) || len(atoms[1]) > maxSiteDigits {
+		return false
+	}
+	return slices.ContainsFunc(atomsOf(strings.Join(after, "-")), func(a string) bool { return isNumber(a) && len(a) > len(atoms[1]) })
+}
+
 // holdsDate reports whether a date (DA, or a DT by its day) is in the label in
 // a form a person writes it (engine.DateForms), or as its two-digit year,
-// month and day. Eight digits are a date wherever they stand; a shorter form
-// is one only by itself, since its digits are found in ordinary numbers.
-func (t typedLabel) holdsDate(v string) bool {
+// month and day, or with the year first and the day before the month or the
+// month by its name. Eight digits are a date wherever they stand; a shorter
+// form is one only by itself, since its digits are found in ordinary numbers.
+// In numbers alone, a day or a month of one digit counts only for the birth
+// date, and beside a year of four: "S-1-1-25" is a count, and studies of
+// everyone fall on one day. A year, or a year and month, is no date.
+func (t typedLabel) holdsDate(v string, birth bool) bool {
 	forms, _ := engine.DateForms(v)
 	if len(v) >= 8 && len(forms) > 0 {
 		forms = append(forms, engine.WrittenForm{Text: v[2:8]}, engine.WrittenForm{Text: v[2:4] + "-" + v[4:6] + "-" + v[6:8]})
+		if day, err := time.Parse("20060102", v[:8]); err == nil {
+			for _, f := range []string{"2006-Jan-02", "2006-Jan-2", "2006-January-02", "2006-January-2", "2006-02-01", "2006-2-1"} {
+				forms = append(forms, engine.WrittenForm{Text: day.Format(f)})
+			}
+		}
 	}
 	for _, f := range forms {
 		text := strings.ToLower(f.Text)
@@ -254,14 +387,16 @@ func (t typedLabel) holdsDate(v string) bool {
 			continue
 		}
 		bare, digits := bareOf(text), !strings.ContainsFunc(text, unicode.IsLetter)
+		short := digits && len(bare) != len(digitsPadded(text))
 		switch {
+		case short && !(birth && slices.ContainsFunc(atomsOf(text), func(a string) bool { return len(a) == 4 })):
 		case digits && len(bare) == 8 && (f.Edge == engine.EdgeAny || f.Edge == engine.EdgeDigits):
 			if strings.Contains(t.bare, bare) {
 				return true
 			}
 		case digits:
 			// The parts of the date as they are written, or in one number.
-			if standInARow(t.atoms, atomsOf(text)) || len(bare) >= 4 && slices.Contains(t.atoms, bare) && len(bare) == len(digitsPadded(text)) {
+			if standInARow(t.atoms, atomsOf(text)) || len(bare) >= 4 && slices.Contains(t.atoms, bare) && !short {
 				return true
 			}
 		case inARow(t.atoms, bare):
@@ -290,6 +425,7 @@ func digitsPadded(text string) string {
 var (
 	spelledLetters = strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "Ä", "ae", "Ö", "oe", "Ü", "ue", "ø", "oe", "Ø", "oe", "å", "aa", "Å", "aa")
 	plainLetters   = strings.NewReplacer("ø", "o", "æ", "ae", "œ", "oe", "ł", "l", "đ", "d", "ð", "d", "þ", "th", "ı", "i")
+	plainUmlauts   = strings.NewReplacer("ae", "a", "oe", "o", "ue", "u")
 )
 
 // spelledOut returns v with the letters people spell with two so spelled.

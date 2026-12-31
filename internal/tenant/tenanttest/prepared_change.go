@@ -260,7 +260,9 @@ func freshIDsOf(patient string) tenant.CatalogIDs {
 // testPreparedChangeMeetsFiles guards a change against files on their way: a
 // reception given the record's ids refuses it until the reception ends; the
 // identify step of a reception that read the labels before a change is refused
-// and takes the new ones; and a study filled or ended takes no change.
+// and takes the new ones; one whose study was removed meanwhile is refused, and
+// one whose patient has no record is not; and a study filled or ended takes no
+// change.
 func testPreparedChangeMeetsFiles(e *penv) {
 	e.createReceiver("recv-a", "store", 11112)
 	s := e.prepare(newPreparedStudy("pat-01", "stu-1", 1, 10))
@@ -288,6 +290,17 @@ func testPreparedChangeMeetsFiles(e *penv) {
 	if r.PatientLabel != "pat-one" || r.StudyLabel != "stu-one" {
 		e.Errorf("the reception is under %s/%s", r.PatientLabel, r.StudyLabel)
 	}
+
+	gone := e.prepare(newPreparedStudy("pat-05", "stu-1", 50, 10))
+	goneIDs := tenant.PreparedIDs{Patient: gone.PatientID, Study: gone.ID}
+	_, err = e.p.RemovePreparedStudy(e.ctx, gone.ID, e.audit(), nil)
+	e.ok("RemovePreparedStudy", err)
+	_, err = e.arrive(50, "pat-05", "stu-1", goneIDs)
+	e.wantPrecondition("an identify step with the labels of a study removed", err)
+	_, err = e.p.RemovePreparedPatient(e.ctx, gone.PatientID, e.audit(), nil)
+	e.ok("RemovePreparedPatient", err)
+	_, err = e.arrive(51, "pat-05", "stu-rule", tenant.PreparedIDs{Patient: gone.PatientID})
+	e.ok("an identify step with the id of a patient no record has", err)
 
 	filled := e.prepare(newPreparedStudy("pat-03", "stu-1", 30, 10))
 	e.archiveAs(30, "pat-03", "stu-1", tenant.CatalogIDs{Patient: filled.PatientID, Study: filled.ID, Series: tenant.NewSeriesID()})

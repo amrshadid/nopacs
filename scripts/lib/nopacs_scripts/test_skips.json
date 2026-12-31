@@ -256,6 +256,13 @@
  },
  {
   "why": "needs a service, a tool or a size its target gives it",
+  "where": "make check-prepared",
+  "tests": [
+   "internal/receive TestAMintedUIDIsArchivedForPydicom"
+  ]
+ },
+ {
+  "why": "needs a service, a tool or a size its target gives it",
   "where": "make check-send",
   "tests": [
    "internal/send TestOutsidePynetdicom",
@@ -566,6 +573,7 @@
    "internal/driver/postgres TestMigrateHelperProcess",
    "internal/driver/sqlite TestMigrateHelperProcess",
    "internal/receive TestDeidReleaseCrashChild",
+   "internal/receive TestPreparedCrashChild",
    "internal/receive TestReceiveCrashChild",
    "internal/receive TestRouteCrashChild",
    "internal/receive/header TestQuietChild",

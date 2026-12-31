@@ -23,11 +23,14 @@ const (
 	// messageMaskedPrepared is the one answer of a masked key for every refusal
 	// of a new record that depends on what the tenant holds. The tenant's log
 	// keeps the real one.
-	messageMaskedPrepared = "a record cannot be prepared with these labels: they are in use or held, or as many records wait as the tenant allows; " +
-		"choose other labels, or ask a person"
+	messageMaskedPrepared = "a record cannot be prepared with these labels: they are in use or held, or as many records wait as the tenant or the patient allows; " +
+		"choose other labels or an earlier expiry, or ask a person"
 	// messageMaskedPreparedChange is messageMaskedPrepared of a change.
-	messageMaskedPreparedChange = "the prepared record cannot take this label: the label is in use or held, the record no longer waits, or its files are arriving; " +
-		"choose another label, or ask a person"
+	messageMaskedPreparedChange = "the prepared record cannot be changed so: the label is in use or held, the record no longer waits, its files are arriving, " +
+		"or another record does not allow the expiry; choose another label or expiry, or ask a person"
+	// messageMaskedPreparedRemoval is messageMaskedPrepared of a removal.
+	messageMaskedPreparedRemoval = "the prepared patient cannot be removed: it no longer waits, a study waits under it, or its files are arriving; " +
+		"remove the studies you prepared under it, or ask a person"
 	// messageNoGivenLabels refuses a study no receiver would archive files
 	// for: they would all be held.
 	messageNoGivenLabels = "no enabled receiver of the tenant accepts given labels, so files of a prepared study would be held: " +
@@ -83,6 +86,17 @@ func preparedStudyMessage(s tenant.PreparedStudy) *v1.PreparedStudy {
 	return &v1.PreparedStudy{Id: s.ID, PatientId: s.PatientID, PatientLabel: s.PatientLabel, StudyLabel: s.Label, State: preparedStates[s.State],
 		Cause: preparedCauses[s.Cause], Source: preparedSources[s.Source], UidGiven: s.UIDGiven, CreateTime: timestamp(s.Created),
 		UpdateTime: timestamp(s.Updated), ExpireTime: timestamp(s.Expires), FillTime: timestamp(s.Filled), Etag: tenant.ETag(s.Updated)}
+}
+
+// preparedStudyFor is preparedStudyMessage for the caller of d. A masked key
+// is not told the id of any study's patient: it may be one another prepared,
+// and to leave out only that id would tell which are.
+func preparedStudyFor(d access.Decision, s tenant.PreparedStudy) *v1.PreparedStudy {
+	m := preparedStudyMessage(s)
+	if ownPrepared(d) != "" {
+		m.PatientId = ""
+	}
+	return m
 }
 
 // preparedEventMessage sets m's payload when p is a prepared record's event;
@@ -153,23 +167,23 @@ func (c *core) preparedLimits(ctx context.Context, p tenant.Pipeline, given *tim
 	return expires, int64(most), err
 }
 
-// failPrepared records and answers a refused create or change of a prepared
-// record. A masked key is told only message for a refusal that depends on what
+// failPrepared records, with the facts, and answers a refused create, change
+// or removal of a prepared record. A masked key is told only message for a refusal that depends on what
 // the tenant holds: which label is taken, by an archived patient, a prepared
 // one or a correction, is what others filed. The tenant's log keeps the real
 // refusal.
-func (c *core) failPrepared(d access.Decision, st tenant.Store, message string, kind fault.Kind, err error) error {
+func (c *core) failPrepared(d access.Decision, st tenant.Store, facts access.Facts, message string, kind fault.Kind, err error) error {
 	switch fault.KindOf(err) {
 	case fault.Conflict, fault.Precondition:
 	default:
-		return c.failIn(d, st, err)
+		return c.failWith(d, st, facts, err)
 	}
 	ref, _ := d.Tenant()
 	if reason, _ := access.RefusedAtChange(err); reason != "" || !d.Masked() || c.writable(ref.Name) != nil {
-		return c.failIn(d, st, err)
+		return c.failWith(d, st, facts, err)
 	}
 	outcome, reason := outcomeOf(err)
-	c.record(d, st, outcome, reason, access.Facts{})
+	c.record(d, st, outcome, reason, facts)
 	return c.toAPI(d, fault.New(kind, message))
 }
 
@@ -235,7 +249,7 @@ func (s preparedService) servePatient(ctx context.Context, req *v1.CreatePrepare
 		Expires: expires, MaxWaiting: most, Now: now}
 	out, err := p.CreatePreparedPatient(ctx, n, changeEntry(d, access.Facts{Object: n.ID}), c.roleGuard(d, master.RoleWriter))
 	if err != nil {
-		return nil, c.failPrepared(d, st, messageMaskedPrepared, fault.Conflict, err)
+		return nil, c.failPrepared(d, st, access.Facts{}, messageMaskedPrepared, fault.Conflict, err)
 	}
 	return &v1.CreatePreparedPatientResponse{Patient: preparedPatientMessage(out)}, nil
 }
@@ -279,7 +293,7 @@ func (s preparedService) serveStudy(ctx context.Context, req *v1.CreatePreparedS
 			return nil, c.failIn(d, st, err)
 		}
 		c.record(d, st, master.OutcomeDone, "", repeatFacts(first))
-		return createdStudy(key, got), nil
+		return createdStudy(d, key, got), nil
 	}
 	n, err := c.newPreparedStudy(ctx, d, p, req, key)
 	if err != nil {
@@ -287,16 +301,16 @@ func (s preparedService) serveStudy(ctx context.Context, req *v1.CreatePreparedS
 	}
 	out, err := p.CreatePreparedStudy(ctx, n, changeEntry(d, access.Facts{Object: n.ID}), c.roleGuard(d, master.RoleWriter))
 	if err != nil {
-		return nil, c.failPrepared(d, st, messageMaskedPrepared, fault.Conflict, err)
+		return nil, c.failPrepared(d, st, access.Facts{}, messageMaskedPrepared, fault.Conflict, err)
 	}
-	return createdStudy(key, out), nil
+	return createdStudy(d, key, out), nil
 }
 
 // createdStudy answers a study prepared with the UID the server made for it;
 // none for one whose UID was given, by its maker or since by its files. The
 // minted UID is made again from the id, so it is kept nowhere.
-func createdStudy(uidKey []byte, s tenant.PreparedStudy) *v1.CreatePreparedStudyResponse {
-	out := &v1.CreatePreparedStudyResponse{Study: preparedStudyMessage(s)}
+func createdStudy(d access.Decision, uidKey []byte, s tenant.PreparedStudy) *v1.CreatePreparedStudyResponse {
+	out := &v1.CreatePreparedStudyResponse{Study: preparedStudyFor(d, s)}
 	if !s.UIDGiven {
 		out.StudyInstanceUid = prepared.Mint(uidKey, s.ID)
 	}
@@ -308,7 +322,8 @@ func createdStudy(uidKey []byte, s tenant.PreparedStudy) *v1.CreatePreparedStudy
 // UID.
 func (c *core) newPreparedStudy(ctx context.Context, d access.Decision, p tenant.Pipeline, req *v1.CreatePreparedStudyRequest, uidKey []byte) (tenant.NewPreparedStudy, error) {
 	n := tenant.NewPreparedStudy{ID: tenant.NewStudyID(), NewPatientID: tenant.NewPatientID(), PatientLabel: req.GetPatientLabel(), Label: req.GetStudyLabel(),
-		UIDGiven: req.GetStudyInstanceUid() != "", Source: tenant.PreparedByAPI, KeyID: callerKeyID(d), Now: c.now().UTC().Truncate(time.Microsecond)}
+		UIDGiven: req.GetStudyInstanceUid() != "", Source: tenant.PreparedByAPI, KeyID: callerKeyID(d), OwnKey: ownPrepared(d),
+		MaxUnderPatient: tenant.MaxStudiesUnderPatient, Now: c.now().UTC().Truncate(time.Microsecond)}
 	if err := tenant.ValidateLabel("patient", n.PatientLabel); err != nil {
 		return n, fieldOf("patient_label", err)
 	}
@@ -370,7 +385,7 @@ func (s preparedService) GetPreparedStudy(ctx context.Context, req *v1.GetPrepar
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
-	return &v1.GetPreparedStudyResponse{Study: preparedStudyMessage(got)}, nil
+	return &v1.GetPreparedStudyResponse{Study: preparedStudyFor(d, got)}, nil
 }
 
 // ownedPatient returns the prepared patient of the id, one the caller may be
@@ -466,7 +481,7 @@ func (s preparedService) ListPreparedStudies(ctx context.Context, req *v1.ListPr
 	c.done(d, st)
 	out := &v1.ListPreparedStudiesResponse{Studies: make([]*v1.PreparedStudy, 0, len(items)), NextPageToken: next}
 	for _, it := range items {
-		out.Studies = append(out.Studies, preparedStudyMessage(it))
+		out.Studies = append(out.Studies, preparedStudyFor(d, it))
 	}
 	return out, nil
 }

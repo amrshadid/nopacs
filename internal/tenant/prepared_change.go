@@ -139,6 +139,13 @@ func PreparedOthersWait() error {
 	return Precondition("studies this key did not prepare wait under this patient; its label is changed by a person")
 }
 
+// PreparedOthersPatient is the precondition failure of a key that changes only
+// what it made moving the expiry of a patient another prepared, by a study
+// that would wait longer than it.
+func PreparedOthersPatient() error {
+	return Precondition("the study would wait longer than its patient, which this key did not prepare; give it an earlier expiry")
+}
+
 // PreparedMoved is the refusal of an identify step whose labels were a
 // prepared record's until it was changed: the step runs again and takes the
 // labels the record has now.

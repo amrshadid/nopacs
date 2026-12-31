@@ -164,8 +164,19 @@ type NewPreparedStudy struct {
 	KeyID      string
 	Expires    time.Time
 	MaxWaiting int64
-	Now        time.Time
+	// MaxUnderPatient, when positive, is the most studies that may wait under
+	// one patient once this one is made (MaxStudiesUnderPatient).
+	MaxUnderPatient int64
+	// OwnKey is as PreparedChange's: with it, a study that would move the
+	// expiry of a patient another prepared is refused.
+	OwnKey string
+	Now    time.Time
 }
+
+// MaxStudiesUnderPatient is the most prepared studies that wait under one
+// patient. A new label or a merge of the patient changes each of them in one
+// transaction, which other changes of the tenant wait for.
+const MaxStudiesUnderPatient = 1000
 
 // PreparedPatient is a prepared patient as the tenant keeps it.
 type PreparedPatient struct {

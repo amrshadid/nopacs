@@ -20,7 +20,8 @@ All notable changes to nopacs are written here. The form is
   `nopacs_backup_failures_total` counts those not made.
 - Patients and studies can be prepared through the API before their files
   arrive (`PreparedService`): create, get, list, change and remove, with a
-  writer's or reader's key of the one tenant. Files that arrive are archived
+  writer's or reader's key of the one tenant, at most 1000 studies waiting
+  under one patient. Files that arrive are archived
   under the prepared labels and ids. A Study Instance UID given with a study is
   never stored in clear, answered or logged.
 - A receiver takes prepared labels only when its `accept_given_labels` is on.

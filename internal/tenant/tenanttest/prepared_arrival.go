@@ -43,7 +43,8 @@ func testAcceptGivenLabels(e *penv) {
 // for one given none, and refused when they are not ids of their level.
 func testReceptionPreparedIDs(e *penv) {
 	e.createReceiver("recv-a", "store", 11112)
-	ids := tenant.PreparedIDs{Patient: tenant.NewPatientID(), Study: tenant.NewStudyID()}
+	s := e.prepare(newPreparedStudy("pat-01", "stu-1", 90, 5))
+	ids := tenant.PreparedIDs{Patient: s.PatientID, Study: s.ID}
 	step := func(n int, p tenant.PreparedIDs) (string, error) {
 		e.Helper()
 		r := e.openReception("recv-a", n, at(10+n))
