@@ -676,6 +676,29 @@ again: make new ones, with the keys you reinstated, for the people who still nee
 them. Links of one instance ([download links](../use/links.md)) are not kept in
 the database and live for minutes; they end with the key they were made by.
 
+### Naming rules with identifying labels are listed
+
+A naming rule that puts a value identifying a person into labels as received,
+such as a plain `{PatientID}`, is refused when it is set unless someone allows
+it (`--allow-identifying-labels`). A restore brings rules back as they were
+saved and judges none, so for each tenant the report lists the receivers whose
+rule makes such labels: the receiver's own rule, or an archive rule of the rule
+set it runs, with the placeholders and never a value. A reconcile (below) does
+the same. Nothing is changed, since a rule may be meant.
+
+Labels are never withheld: every key that lists the archive, a masked key's
+too, reads them, and so do the logs, events, audit entries and webhooks. Once
+the server runs, look at a rule and change it where it is not meant:
+
+```sh
+nopacs receiver show <tenant> <receiver>
+nopacs receiver update <tenant> <receiver> --naming-patient 'pat-{#PatientIdentity}' \
+  --naming-study 'stu-{#StudyInstanceUID}' --naming-series 'ser-{#SeriesInstanceUID}'
+nopacs route get <tenant> <receiver>    # an archive rule's; a new version: nopacs route create
+```
+
+A new rule labels what arrives from then on; labels already made stay.
+
 ## Prove a restore is whole
 
 A restore that ends with exit 0 says the databases came back, the catalog was

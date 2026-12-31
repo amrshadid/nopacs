@@ -2,6 +2,8 @@
 
 package naming
 
+import "strings"
+
 // Identifying returns the placeholders Plain lists whose value is read from
 // an attribute that identifies reports true for, as Plain writes them
 // ("PatientID", or "site of PatientComments" for an extractor's part), each
@@ -35,4 +37,14 @@ func (r *Rule) Identifying(identifies func(Tag) bool) []string {
 		return true
 	})
 	return out
+}
+
+// PlaceholderForms writes a placeholder as Plain and Identifying name it
+// ("PatientID", or "site of PatientComments" for an extractor's part) as a
+// template writes it plainly and hashed.
+func PlaceholderForms(name string) (plain, hashed string) {
+	if part, attr, ok := strings.Cut(name, " of "); ok {
+		return "{" + part + "} (a part of " + attr + ")", "{#" + part + "}"
+	}
+	return "{" + name + "}", "{#" + name + "}"
 }
