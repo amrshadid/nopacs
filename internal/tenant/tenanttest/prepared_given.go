@@ -20,7 +20,7 @@ func (e *penv) give(p tenant.Pipeline, patient, study string, n, seconds int) (s
 	s.Source, s.Expires = tenant.PreparedByUpload, at(seconds+100000)
 	a := e.audit()
 	a.Object = s.ID
-	return s.ID, a.ID, p.GiveStudyLabels(e.ctx, s, true, a, nil)
+	return s.ID, a.ID, p.GiveStudyLabels(e.ctx, s, true, mintedAs(1), a, nil)
 }
 
 // entryOf returns the audit entry of the id, and false when there is none.
@@ -135,6 +135,61 @@ func testPreparedGivenToMinted(e *penv) {
 	e.wantKind("a second UID for the labels", err, fault.Conflict)
 }
 
+// testPreparedMintedArriving guards files sent with the UID the server made for
+// a study: while a reception not ended brings that UID, in either form it could
+// be archived under, or was given the study's id, neither a bind nor an
+// upload's labels give the study another UID, which would leave those files to
+// the naming rule's labels; the study stays as it was.
+func testPreparedMintedArriving(e *penv) {
+	e.createReceiver("recv-a", "store", 11112)
+	made := func(study string, n int) tenant.PreparedStudy {
+		s := newPreparedStudy("pat-01", study, n, 10)
+		s.UIDGiven = false
+		return e.prepare(s)
+	}
+	remapped, asReceived, named := made("stu-1", 1), made("stu-2", 2), made("stu-3", 3)
+	e.openReception("recv-a", 1, at(11))
+	_, archivedAs := preparedUID(2).ArchivedForms()
+	_, _, err := e.p.OpenReception(e.ctx, "recv-a", archivedAs, e.id("rc"), at(11))
+	e.ok("OpenReception as received", err)
+	// The reception given the id is of another UID here, so that its id alone
+	// is what refuses.
+	_, err = e.arrive(8, "pat-01", "stu-3", tenant.PreparedIDs{Patient: named.PatientID, Study: named.ID})
+	e.ok("the reception given the study's id", err)
+	for i, c := range []struct {
+		what  string
+		study tenant.PreparedStudy
+	}{{"the made UID arriving remapped", remapped}, {"the made UID arriving as received", asReceived}, {"a reception given the study's id", named}} {
+		_, err := e.p.BindPreparedStudy(e.ctx, c.study.ID, preparedUID(20+i), mintedAs(i+1), at(50), e.audit(), nil)
+		e.wantPrecondition(c.what+", a bind", err)
+		s := newPreparedStudy("pat-01", c.study.Label, 20+i, 50)
+		s.Source = tenant.PreparedByUpload
+		e.wantPrecondition(c.what+", an upload's labels", e.p.GiveStudyLabels(e.ctx, s, true, mintedAs(i+1), e.audit(), nil))
+		if got := e.wantStudyState(c.what, c.study.ID, tenant.PreparedWaiting); got != c.study {
+			e.Errorf("%s: the study is %+v, want it as it was, %+v", c.what, got, c.study)
+		}
+	}
+}
+
+// testPreparedOfOneMaker guards the bound of the studies one maker prepares:
+// those waiting that any of its keys made are counted, and nobody else's; past
+// it a new one is a precondition failure, while the labels of one that waits
+// are still taken.
+func testPreparedOfOneMaker(e *penv) {
+	const first, next = "k00000000071", "k00000000072"
+	give := func(key, study string, n int, keys ...string) error {
+		s := newPreparedStudy("pat-01", study, n, 10)
+		s.Source, s.KeyID, s.MakerKeys, s.MaxOfMaker = tenant.PreparedByUpload, key, keys, 2
+		return e.p.GiveStudyLabels(e.ctx, s, true, mintedAs(90), e.audit(), nil)
+	}
+	e.prepare(newPreparedStudy("pat-01", "stu-9", 9, 10))
+	e.ok("the first", give(first, "stu-1", 1, first))
+	e.ok("the second, by the key it was rotated to", give(next, "stu-2", 2, next, first))
+	e.wantPrecondition("a third", give(next, "stu-3", 3, next, first))
+	e.ok("the second again", give(next, "stu-2", 2, next, first))
+	e.ok("another maker's", give("k00000000073", "stu-3", 3, "k00000000073"))
+}
+
 // testPreparedGivenArchived guards labels an upload gives a study the catalog
 // has: the ones it has are taken and store nothing, so files sent again or
 // late join it; others are a Conflict, whether the study was archived under
@@ -164,7 +219,7 @@ func testPreparedGivenArchived(e *penv) {
 	e.wantOtherLabels("another study with the archived one's labels", err)
 	plain := newPreparedStudy("pat-01", "stu-1", 1, 2003)
 	plain.Source = tenant.PreparedByUpload
-	e.wantOtherLabels("the study at a receiver that archives as received", e.p.GiveStudyLabels(e.ctx, plain, false, e.audit(), nil))
+	e.wantOtherLabels("the study at a receiver that archives as received", e.p.GiveStudyLabels(e.ctx, plain, false, mintedAs(1), e.audit(), nil))
 	if a, b := e.countPrepared(); a != studies || b != patients {
 		e.Errorf("the uploads left %d studies and %d patients, want %d and %d", a, b, studies, patients)
 	}

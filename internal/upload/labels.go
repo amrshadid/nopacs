@@ -17,7 +17,16 @@ import (
 const (
 	patientLabelHeader = "Nopacs-Patient-Label"
 	studyLabelHeader   = "Nopacs-Study-Label"
+	// labelsHeader is the answer's header by which the server says it took
+	// them, with the value labelsAccepted.
+	labelsHeader   = "Nopacs-Labels"
+	labelsAccepted = "accepted"
 )
+
+// labelsIgnored is what is said of files stored by an answer that does not say
+// the labels were taken.
+const labelsIgnored = "the server did not say that it took the labels (its answer has no Nopacs-Labels header): it is older than given labels, or a proxy " +
+	"dropped the headers. The files already sent may be archived under the naming rule's labels; no new request is sent"
 
 // Labels are the labels an upload gives its files; the zero value gives none,
 // and the receiver's naming rule makes them.
@@ -67,8 +76,13 @@ func (l Labels) Check(p *Plan, rc Receiver, who Caller, tenantName string) error
 	if n := len(p.Studies); l.Study != "" && n > 1 {
 		return fault.New(fault.Invalid, "--study-label names one study, and the paths hold "+strconv.Itoa(n)+": upload each by itself, or give --patient-label alone")
 	}
-	if n := p.patients(); n > 1 {
-		return fault.New(fault.Invalid, "--patient-label names one patient, and the files hold "+strconv.Itoa(n)+" different Patient IDs: upload each patient by itself")
+	switch ids, without := p.patients(); {
+	case ids > 1:
+		return fault.New(fault.Invalid, "--patient-label names one patient, and the files hold "+strconv.Itoa(ids)+" different Patient IDs: upload each patient by itself")
+	case ids == 1 && without > 0:
+		return fault.New(fault.Invalid, "--patient-label names one patient, and some files have a Patient ID while others have none, so they may be of two: upload them apart")
+	case without > 1:
+		return fault.New(fault.Invalid, "--patient-label names one patient, and "+strconv.Itoa(without)+" studies have no Patient ID, so they may be of several: upload each by itself")
 	}
 	return nil
 }
@@ -85,14 +99,19 @@ func (l Labels) headers() http.Header {
 	return h
 }
 
-// patients counts the different Patient IDs of the plan's files, those with
-// none apart.
-func (p *Plan) patients() int {
-	ids := map[string]bool{}
+// patients counts the different Patient IDs of the plan's files, and the studies
+// that hold a file with none: nothing in such a file says whose it is.
+func (p *Plan) patients() (ids, without int) {
+	all := map[string]bool{}
 	for _, s := range p.Studies {
+		if s.patients[""] {
+			without++
+		}
 		for id := range s.patients {
-			ids[id] = true
+			if id != "" {
+				all[id] = true
+			}
 		}
 	}
-	return len(ids)
+	return len(all), without
 }

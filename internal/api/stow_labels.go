@@ -25,6 +25,16 @@ const (
 	StudyLabelHeader   = "Nopacs-Study-Label"
 )
 
+// LabelsHeader is the response header of a STOW-RS request whose labels were
+// taken for the files it stores, always LabelsAccepted and never a label. A
+// server that does not know the request's headers, or a proxy that drops them,
+// leaves it out, and only by that can a client tell that its files go under
+// labels it did not give (RFC 9110 5.1: an unknown field is ignored).
+const (
+	LabelsHeader   = "Nopacs-Labels"
+	LabelsAccepted = "accepted"
+)
+
 const (
 	// messageMaskedKeyGivesLabels refuses labels sent with a masked key: they
 	// go with the original Study Instance UID the path names, and the answer
@@ -117,8 +127,8 @@ func labelReceiver(ctx context.Context, d access.Decision, p tenant.Pipeline, na
 
 // giveLabels sets the labels g aside for the study of the UID, as a prepared
 // study: the one way files come under labels a caller gave. It is called
-// before the first part is read, so the record is committed before a file is
-// kept, and what is then done with it (the search of the labels for what a
+// before the first part the pipeline could keep is handed to it, so the record
+// is committed before a file is kept, and what is then done with it (the search of the labels for what a
 // receiver removes, the comparison of the patient, the holds) is what is done
 // for every prepared study when its files are identified.
 func (c *core) giveLabels(ctx context.Context, d access.Decision, p tenant.Pipeline, tenantName string, rcv tenant.Receiver, studyUID string, g givenLabels) error {
@@ -142,8 +152,13 @@ func (c *core) giveLabels(ctx context.Context, d access.Decision, p tenant.Pipel
 	if d.Uploader() {
 		// An uploader is no writer (master.Role.Meets).
 		role = master.RoleUploader
+		if n.MakerKeys, err = c.uploaderLine(ctx, d); err != nil {
+			return err
+		}
+		n.MaxOfMaker = tenant.MaxStudiesOfUploader
 	}
-	return p.GiveStudyLabels(ctx, n, rcv.Deidentifies(), changeEntry(d, access.Facts{Object: n.ID}), c.roleGuard(d, role))
+	minted := func(id string) (tenant.PreparedUID, error) { return prepared.UID(key, prepared.Mint(key, id)) }
+	return p.GiveStudyLabels(ctx, n, rcv.Deidentifies(), minted, changeEntry(d, access.Facts{Object: n.ID}), c.roleGuard(d, role))
 }
 
 // failGivenLabels records and answers a request whose labels were refused.
@@ -167,14 +182,18 @@ func (c *core) failGivenLabels(d access.Decision, st tenant.Store, facts access.
 	return c.failWith(d, st, facts, err)
 }
 
-// beforeParts returns what a STOW-RS request does once it is known to be well
-// formed and before its first part is read, nil for one that gives no labels
-// (stow.Request.Before).
-func (c *core) beforeParts(d access.Decision, p tenant.Pipeline, tenantName string, rcv tenant.Receiver, studyUID string, g givenLabels) func(context.Context) error {
+// beforeParts returns what a STOW-RS request does before its first part that
+// could be kept, nil for one that gives no labels (stow.Request.Before). It
+// says in the answer's header h that the labels were taken.
+func (c *core) beforeParts(h http.Header, d access.Decision, p tenant.Pipeline, tenantName string, rcv tenant.Receiver, studyUID string, g givenLabels) func(context.Context) error {
 	if !g.any() {
 		return nil
 	}
 	return func(ctx context.Context) error {
-		return c.giveLabels(ctx, d, p, tenantName, rcv, studyUID, g)
+		if err := c.giveLabels(ctx, d, p, tenantName, rcv, studyUID, g); err != nil {
+			return err
+		}
+		h.Set(LabelsHeader, LabelsAccepted)
+		return nil
 	}
 }

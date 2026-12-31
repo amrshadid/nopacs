@@ -35,6 +35,11 @@ const CLOCK_MARGIN_MS = 60_000;
 // The request headers that give the labels the files of one study are archived under, each percent-encoded UTF-8.
 const PATIENT_LABEL_HEADER = "nopacs-patient-label";
 const STUDY_LABEL_HEADER = "nopacs-study-label";
+// The response header of a server that took the labels, always "accepted". One that does not know them, or a proxy that drops them, leaves it out.
+const LABELS_HEADER = "nopacs-labels";
+const LABELS_IGNORED =
+  "the server did not say that it took the labels (its answer has no Nopacs-Labels header): it is older than given labels, " +
+  "or a proxy dropped the headers. The files of this request may be archived under the naming rule's labels; no further request was sent";
 
 /** A file to store: the path of a Part 10 file, or its bytes held in memory. */
 export type StoreFile = string | Uint8Array;
@@ -464,7 +469,8 @@ function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInst
  * or a tenant with no STOW-RS service, `Code.Unauthenticated` for a key the
  * server does not know, `Code.Aborted` or `Code.AlreadyExists` for labels the
  * receiver does not take or that the study does not have, with no file of the
- * request kept) and its words, or `Code.Unavailable` when the
+ * request kept, `Code.FailedPrecondition` when the server did not say it took
+ * the labels, whose files may then be under the naming rule's) and its words, or `Code.Unavailable` when the
  * connection broke or the server stayed busy past `maxWaits`. A request that
  * was answered is not sent again, so a call that throws may have stored the
  * files of its earlier requests; calling again with the same files is safe, and
@@ -563,6 +569,9 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
     const requestId = String(answer.headers[REQUEST_ID_HEADER] ?? "");
     const read = account(answer.body);
     const ok = answer.status >= 200 && answer.status < 300;
+    if (ok && options.patientLabel !== undefined && String(answer.headers[LABELS_HEADER] ?? "").trim().toLowerCase() !== "accepted") {
+      throw new NopacsError(Code.FailedPrecondition, LABELS_IGNORED, requestId);
+    }
     if (read === undefined || (read.stored.length === 0 && read.refused.length === 0)) {
       if (ok) {
         // Stored, and the server said no more: there is no per-instance account to read.

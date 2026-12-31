@@ -149,7 +149,7 @@ func TestSTOWLabelsOutliveTheServer(t *testing.T) {
 	}
 	s := newLabelSite(t, true)
 	head, body := s.curlStore(ctSmallStudyUID, "CT_small.dcm", "Nopacs-Patient-Label: cohort%2D007", "Nopacs-Study-Label: baseline%2D1")
-	if !strings.HasPrefix(head, "HTTP/1.1 200 ") || !strings.Contains(body, `"00081199"`) {
+	if !strings.HasPrefix(head, "HTTP/1.1 200 ") || !strings.Contains(body, `"00081199"`) || !strings.Contains(head, "\r\nNopacs-Labels: accepted") {
 		t.Fatalf("the labeled request: %s\n%s", head, body)
 	}
 	if err := s.child.cmd.Process.Kill(); err != nil {

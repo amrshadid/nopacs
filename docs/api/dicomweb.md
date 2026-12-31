@@ -96,13 +96,23 @@ curl -X POST "https://archive.example.org:8443/tenants/lab1/dicom-web/studies/$S
 |---|---|
 | `400` | a header is empty, given twice, badly encoded or not a valid label; a study's label is without the patient's; or the request does not name one study in its path. The message names the header and never repeats its value |
 | `403` | the key is masked: labels go with the original Study Instance UID, which such a key may not ask about |
-| `409` | the receiver does not accept given labels; the study is prepared or archived under other labels; the study label is another study's; or the tenant holds as many prepared studies as it may. A key that can only upload is told only that the labels cannot be used |
+| `409` | the receiver does not accept given labels; the study is prepared or archived under other labels; the study label is another study's; files sent for the study prepared under these labels are arriving under the Study Instance UID the server made for it; or the tenant, the patient or a key that can only upload (1000) has as many studies waiting as it may. A key that can only upload is told only that the labels cannot be used |
 
-A server older than these headers ignores them and answers `200`. Where that can
-happen, read the receiver first: `accept_given_labels` is in the answer of
+**Check that the labels were taken.** An answer to a request whose labels were
+taken has the header `Nopacs-Labels: accepted`, and never a label. When files were
+stored (`200` or `202`) and the header is missing, the server is older than these
+headers or a proxy dropped them, and the files may be archived under the naming
+rule's labels: stop, and look at the study before sending more. `nopacs upload` and
+the clients do this themselves, and stop after the first such answer. To know before
+sending, read the receiver: `accept_given_labels` is in the answer of
 `ReceiverService.GetReceiver`, to a key that can only upload too.
 
-A web page of an allowed origin may send both headers.
+The labels are kept only for a request that brings a file of the study: one whose
+files are all of another study, or that holds none, prepares nothing. A file found
+too large only after its first 64 KiB is refused and leaves the study prepared under
+its labels, so the same request with a smaller file is accepted.
+
+A web page of an allowed origin may send both headers and read the answer's.
 
 ## When a store is turned away
 

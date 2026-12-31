@@ -14,7 +14,7 @@ import (
 // GiveStudyLabels implements tenant.Prepared. The waiting records are read
 // before the catalog, as a create reads them: a commit that fills one between
 // the two reads is met in one of them.
-func (k Sending) GiveStudyLabels(ctx context.Context, s tenant.NewPreparedStudy, remapped bool, audit master.AuditEntry, guard tenant.Guard) error {
+func (k Sending) GiveStudyLabels(ctx context.Context, s tenant.NewPreparedStudy, remapped bool, minted tenant.MintedUID, audit master.AuditEntry, guard tenant.Guard) error {
 	if err := s.Validate(); err != nil {
 		return err
 	}
@@ -42,18 +42,18 @@ func (k Sending) GiveStudyLabels(ctx context.Context, s tenant.NewPreparedStudy,
 		if s.Label != "" {
 			// The labels in the case given: in another case they clash, which the
 			// create below says.
-			minted, err := preparedStudies(ctx, tx, `state = 'waiting' AND folded <> '' AND patient_folded = ? AND folded = ?`+k.D.Lock,
+			made, err := preparedStudies(ctx, tx, `state = 'waiting' AND folded <> '' AND patient_folded = ? AND folded = ?`+k.D.Lock,
 				label.Fold(s.PatientLabel), label.Fold(s.Label))
 			if err != nil {
 				return err
 			}
-			for _, m := range minted {
+			for _, m := range made {
 				if m.UIDGiven || m.PatientLabel != s.PatientLabel || m.Label != s.Label {
 					continue
 				}
 				entry := audit
 				entry.Object = m.ID
-				bound, err := k.bindPreparedStudyInTx(ctx, tx, m, s.UID, s.Now, entry, guard)
+				bound, err := k.bindPreparedStudyInTx(ctx, tx, m, s.UID, minted, s.Now, entry, guard)
 				if err != nil {
 					return err
 				}

@@ -131,7 +131,7 @@ func testPreparedDeleted(e *cenv) {
 	}
 	refused("a study of a deleted UID", create(newPreparedStudy("pat-09", "stu-9", 1, 600)))
 	refused("a study of a deleted UID as received", create(received))
-	_, err = e.p.BindPreparedStudy(e.ctx, minted.ID, preparedUID(1), at(600), e.audit(), nil)
+	_, err = e.p.BindPreparedStudy(e.ctx, minted.ID, preparedUID(1), mintedAs(1), at(600), e.audit(), nil)
 	refused("a deleted UID bound", err)
 	e.wantStudyState("a study prepared elsewhere before", early.ID, tenant.PreparedWaiting)
 

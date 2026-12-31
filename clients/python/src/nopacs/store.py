@@ -44,6 +44,12 @@ _UID = re.compile(r"[0-9.]{1,64}")
 #: The request headers that give the labels the files of one study are archived under, each percent-encoded UTF-8.
 PATIENT_LABEL_HEADER = "Nopacs-Patient-Label"
 STUDY_LABEL_HEADER = "Nopacs-Study-Label"
+#: The response header of a server that took the labels, always "accepted". One that does not know them, or a proxy that drops them, leaves it out.
+LABELS_HEADER = "Nopacs-Labels"
+_LABELS_IGNORED = (
+    "the server did not say that it took the labels (its answer has no Nopacs-Labels header): it is older than given labels, "
+    "or a proxy dropped the headers. The files of this request may be archived under the naming rule's labels; no further request was sent"
+)
 
 _log = logging.getLogger("nopacs")
 
@@ -517,6 +523,8 @@ def store(
                 sleep(seconds)
                 continue
             break
+        if given and 200 <= status < 300 and (response.getheader(LABELS_HEADER) or "").strip().lower() != "accepted":
+            raise Error(grpc.StatusCode.FAILED_PRECONDITION, _LABELS_IGNORED, request_id)
         result.requests += 1
         account = _account(data)
         if account is None or (not account[0] and not account[1]):

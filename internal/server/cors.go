@@ -50,7 +50,8 @@ import (
 // the run a page's requests belong to in their audit entries
 // (access.WithClientRun); not being safelisted, it must be allowed for a
 // page to send it. So must Nopacs-Patient-Label and Nopacs-Study-Label, in
-// which a STOW-RS request gives the labels its files are archived under.
+// which a STOW-RS request gives the labels its files are archived under; its
+// page reads in Nopacs-Labels that the server took them.
 //
 // No answer ever carries Access-Control-Allow-Credentials. A key travels
 // in the Authorization header, set by the page's own code, which the Fetch
@@ -64,7 +65,7 @@ const (
 		"Grpc-Timeout, X-Grpc-Web, X-User-Agent, Range, If-Range, Accept, Nopacs-Refresh, Nopacs-Client-Run, " +
 		"Nopacs-Patient-Label, Nopacs-Study-Label"
 	corsExposeHeaders = "Nopacs-Request-Id, Grpc-Status, Grpc-Message, Grpc-Status-Details-Bin, " +
-		"ETag, Content-Range, Accept-Ranges, Warning"
+		"ETag, Content-Range, Accept-Ranges, Warning, Nopacs-Labels"
 	// corsMaxAge is how long a browser may keep a preflight's answer: two
 	// hours, the most Chromium keeps one (Connect's documentation gives
 	// the same number), so a page does not send a preflight before every

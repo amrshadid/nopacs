@@ -93,6 +93,9 @@ func (s NewPreparedStudy) Validate() error {
 	if s.MaxUnderPatient < 0 {
 		return invalid("the bound of studies waiting under a patient is not negative")
 	}
+	if s.MaxOfMaker < 0 || slices.ContainsFunc(s.MakerKeys, func(id string) bool { return !validKeyID(id) }) {
+		return invalid("the bound of studies one maker prepares is not negative, and its keys are keys' ids")
+	}
 	if s.OwnKey != "" && !validKeyID(s.OwnKey) {
 		return invalid("a prepared record's maker is a key's id")
 	}
@@ -156,6 +159,9 @@ type PreparedFacts struct {
 	// WaitingPatients and WaitingStudies count the records waiting, and
 	// StudiesUnderPatient the studies waiting under a new study's patient.
 	WaitingPatients, WaitingStudies, StudiesUnderPatient int64
+	// StudiesOfMaker counts the studies waiting that the keys of
+	// NewPreparedStudy.MakerKeys made.
+	StudiesOfMaker int64
 }
 
 // labelClash returns the Conflict of a label wanted where held is, nil when
@@ -245,6 +251,10 @@ func JudgePreparedStudy(s NewPreparedStudy, f PreparedFacts) error {
 		return Precondition(strconv.FormatInt(f.StudiesUnderPatient, 10) + " prepared studies wait under this patient, the most one patient can have: " +
 			"remove one, or wait for files to arrive")
 	}
+	if s.MaxOfMaker > 0 && f.StudiesOfMaker >= s.MaxOfMaker {
+		return Precondition(strconv.FormatInt(f.StudiesOfMaker, 10) + " prepared studies of this key wait, the most a key that can only upload can have: " +
+			"remove one, or wait for files to arrive")
+	}
 	if err := atPreparedBound("studies", f.WaitingStudies, s.MaxWaiting); err != nil {
 		return err
 	}
@@ -309,6 +319,12 @@ func PreparedPatientInUse() error {
 // named by the naming rule, and one study would have two names.
 func PreparedArriving(level string) error {
 	return Precondition("files of this prepared " + level + " are being archived now; it cannot be removed")
+}
+
+// PreparedMintedArriving is the precondition failure of giving a prepared study
+// another UID while files of the one made for it are on their way.
+func PreparedMintedArriving() error {
+	return Precondition("files sent with the Study Instance UID made for this prepared study are arriving now, so it does not take another")
 }
 
 // PreparedDeleted is the precondition failure of preparing what the delete d

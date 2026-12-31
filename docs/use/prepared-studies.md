@@ -95,7 +95,12 @@ Everything on this page holds for such a study: the receiver must accept given
 labels, the labels are searched for the patient's own values, and the record is
 in `nopacs prepared study list` until the files are archived. An upload also
 fills a study you prepared without giving a UID, when it names exactly its
-patient and study labels.
+patient and study labels: the study then takes the upload's Study Instance UID, and
+the one the server made is no longer its own. While files sent with the made UID are
+arriving, the upload is refused, so that they keep the labels they were sent for.
+
+A key that can only upload has at most 1000 studies waiting, those of the keys it
+was rotated from included, so it cannot use up the tenant's `prepared.max-waiting`.
 
 An upload never changes a label. When the study already waits or is archived
 under other labels, or the study label is another study's, the request is refused

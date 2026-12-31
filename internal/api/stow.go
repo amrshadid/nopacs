@@ -121,7 +121,7 @@ func (c *core) stow(ctx context.Context, w http.ResponseWriter, r *http.Request)
 			_, refused := refusedWhileOpen(ctx)
 			return refused
 		},
-		Before: c.beforeParts(d, p, name, rcv, studyUID, labels),
+		Before: c.beforeParts(w.Header(), d, p, name, rcv, studyUID, labels),
 	})
 	if refusal, refused := refusedWhileOpen(ctx); refused && res.Unanswered {
 		// Confirm recorded the refusal.

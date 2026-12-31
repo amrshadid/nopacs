@@ -1420,6 +1420,8 @@ A request whose labels cannot be read is answered 400; one with a masked key,
 403; and one whose labels the receiver does not accept, or that the study or
 another study is in the way of, 409. Each of these is a JSON message in place of
 the Store Instances Response Module, and no instance of the request is stored.
+An answer to a request whose labels were taken has the header `Nopacs-Labels`
+with the value `accepted`.
 
 A key that holds the uploader role (a key that can only upload) is answered
 without Retrieve URL (0008,1190), in the answer and in each Referenced SOP

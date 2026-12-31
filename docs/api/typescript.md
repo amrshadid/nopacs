@@ -306,7 +306,9 @@ await store({ client, tenant: "lab1", files, studyInstanceUid: uid, patientLabel
 
 A study that has other labels throws a `NopacsError` with `Code.AlreadyExists`, and
 a receiver that takes none with `Code.Aborted`; no file of the refused request is
-kept.
+kept. An answer that does not say the labels were taken (an older server, or a proxy
+that drops the headers) throws `Code.FailedPrecondition` after the first request,
+whose files may be under the naming rule's labels.
 
 Give each sending system its own key and its own receiver: files of one study
 sent by two keys to one receiver can arrive in one reception, whose counts

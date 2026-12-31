@@ -82,6 +82,11 @@ func (s *sender) request(study int, files []int) attempt {
 		s.settle(study, append(opened, unreached...), FileResult{Outcome: Refused, Detail: res.whole})
 		return attempt{}
 	}
+	if ans.LabelsIgnored {
+		// Every further request would put its files there too.
+		s.settle(study, res.again, FileResult{Outcome: Unconfirmed, Detail: labelsIgnored})
+		return attempt{again: unreached, fatal: fault.New(fault.Precondition, labelsIgnored)}
+	}
 	res.again = append(res.again, unreached...)
 	if len(opened) == 0 && len(unreached) > 0 && res.waitFor == 0 && res.lost == "" && res.fatal == nil && !res.split {
 		res.lost = "the server answered before any file was sent"

@@ -66,7 +66,9 @@ All notable changes to nopacs are written here. The form is
   first file is, so they are searched and compared as prepared ones are and
   outlive a restart. The receiver's `accept_given_labels` must be on. Labels the
   study does not have are refused with 409 and no file is kept: an upload
-  relabels nothing.
+  relabels nothing. The answer's header `Nopacs-Labels: accepted` says they were
+  taken; `nopacs upload` and both clients stop with an error when it is missing.
+  At most 1000 studies wait that a key which can only upload has made.
 - A key that can only upload is told whether its receiver accepts given labels.
 - A pull from a node can say which patient and study label each study gets.
   `nopacs node retrieve` takes `--labels` with a CSV file

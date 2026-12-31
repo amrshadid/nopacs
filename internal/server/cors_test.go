@@ -124,7 +124,7 @@ func TestCORSPreflight(t *testing.T) {
 				t.Errorf("%s: %s is not an allowed header: %q", path, name, h.Get("Access-Control-Allow-Headers"))
 			}
 		}
-		for _, name := range []string{"nopacs-request-id", "grpc-status", "grpc-message", "grpc-status-details-bin", "etag", "content-range", "accept-ranges", "warning"} {
+		for _, name := range []string{"nopacs-request-id", "grpc-status", "grpc-message", "grpc-status-details-bin", "etag", "content-range", "accept-ranges", "warning", "nopacs-labels"} {
 			if !hasToken(h.Get("Access-Control-Expose-Headers"), name) {
 				t.Errorf("%s: %s is not exposed: %q", path, name, h.Get("Access-Control-Expose-Headers"))
 			}

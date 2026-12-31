@@ -285,10 +285,30 @@ describe("store against a stand-in service", () => {
       await expect(store({ ...call, ...bad })).rejects.toThrow(TypeError);
     }
     expect(seen).toHaveLength(0);
-    script = ["1.2.3", "1.2.4"].map((u) => ({ status: 200, headers: { "content-type": "application/dicom+json" }, body: account([u], []) }));
+    script = ["1.2.3", "1.2.4"].map((u) => ({ status: 200, headers: { "content-type": "application/dicom+json", "nopacs-labels": "accepted" }, body: account([u], []) }));
     await store({ ...call, maxParts: 1, studyInstanceUid: "1.2", patientLabel: "P 1/\u00e9", studyLabel: "V1" });
     expect(seen.map((s) => s.path)).toEqual(["/tenants/t1/dicom-web/studies/1.2", "/tenants/t1/dicom-web/studies/1.2"]);
     expect(seen.map((s) => s.labels)).toEqual([["P%201%2F%C3%A9", "V1"], ["P%201%2F%C3%A9", "V1"]]);
+  });
+
+  it("ends at the first request whose answer stored files and does not say the labels were taken", async () => {
+    // As an older server's answer, or one behind a proxy that drops the headers.
+    const call = { baseUrl: base, key: "nopacs_a_b", tenant: "t1", files: [Buffer.from("AAAA"), Buffer.from("BBBB")], maxParts: 1 };
+    const given = { studyInstanceUid: "1.2", patientLabel: "P-001" };
+    for (const [status, body] of [[200, account(["1.2.3"], [])], [202, account(["1.2.3"], [["1.2.4", 0xa700]])], [200, ""]] as const) {
+      seen = [];
+      script = [{ status, headers: {}, body }, { status, headers: {}, body }];
+      const err = await failure(() => store({ ...call, ...given }));
+      expect(err.code).toBe(Code.FailedPrecondition);
+      expect(err.rawMessage).toContain("naming rule's labels");
+      expect(err.rawMessage).not.toContain("P-001");
+      expect(seen).toHaveLength(1);
+    }
+    // Without labels the same answer is a result, and so is a refusal of every file with them.
+    script = [{ status: 200, headers: {}, body: account(["1.2.3"], []) }, { status: 409, headers: {}, body: account([], [["1.2.4", 0xa900]]) }];
+    const files = [Buffer.from("AAAA")];
+    expect((await store({ ...call, files })).stored).toHaveLength(1);
+    expect((await store({ ...call, ...given, files })).refused).toHaveLength(1);
   });
 
   it("takes the server and the key from the client it is given; what the call names wins", async () => {
