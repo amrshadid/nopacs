@@ -97,6 +97,7 @@ const (
 	detailStudyDateEnd      = "study_date_end"
 	detailChangedSince      = "changed_since"
 	detailModality          = "modality"
+	detailWithoutDefacing   = "without_defacing_record"
 	detailDescriptionPrefix = "series_description_prefix"
 	detailInstance          = "instance"
 	detailStartAfter        = "start_after"
@@ -271,6 +272,9 @@ func seriesFilterDetails(r *v1.ListSeriesRequest) map[string]string {
 	}
 	if r.GetReceiver() != "" {
 		d[detailReceiver] = receiverName(r.GetReceiver())
+	}
+	if r.GetWithoutDefacingRecord() {
+		d[detailWithoutDefacing] = strconv.FormatBool(true)
 	}
 	timeDetails(d, r.GetStartTime().AsTime(), r.GetStartTime() != nil, r.GetEndTime().AsTime(), r.GetEndTime() != nil)
 	return d

@@ -23,6 +23,9 @@ func TestDefacingTexts(t *testing.T) {
 	if got := defacingText(tilted); got != "not removed: tilt; archived as it came" {
 		t.Errorf("a series not defaced reads %q", got)
 	}
+	if got := defacingText(&v1.Defacing{Reason: "partly_defaced", VoxelsChanged: 9}); strings.Contains(got, "not removed") || !strings.Contains(got, "some of its images only") {
+		t.Errorf("a series defaced but for its scout reads %q", got)
+	}
 	if defacingText(nil) != "-" || defacedCell(nil) != "-" || defacedCell(removed) != "yes" || defacedCell(tilted) != "no (tilt)" {
 		t.Errorf("the cells read %q %q %q", defacedCell(nil), defacedCell(removed), defacedCell(tilted))
 	}

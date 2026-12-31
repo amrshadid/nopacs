@@ -4,12 +4,15 @@ package api_test
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 
 	connect "connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/proto"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -163,11 +166,18 @@ func TestDefaceMarkFollowsWhoSetTheMode(t *testing.T) {
 // as defaced, the record a reception that defaced it would commit.
 type defacingInjector struct {
 	tenant.Pipeline
+	// record, when set, is committed instead, an empty one as none.
+	record *tenant.SeriesDefacing
 }
 
 func (d defacingInjector) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenant.Series, error) {
 	c.Defacing = &tenant.SeriesDefacing{Defaced: true, Method: "NoPACs test defacing, MNI ICBM152 2009c", HeadOverlap: 0.97,
 		MaskInView: 1, VoxelsChanged: 1234}
+	if d.record != nil {
+		if c.Defacing = nil; *d.record != (tenant.SeriesDefacing{}) {
+			c.Defacing = d.record
+		}
+	}
 	return d.Pipeline.CommitSeries(ctx, c)
 }
 
@@ -198,6 +208,152 @@ func TestCatalogAnswersASeriesDefacing(t *testing.T) {
 			&v1.GetSeriesRequest{Tenant: "lab1", Id: one.GetId()}))
 		if !got.GetSeries().GetDefacing().GetDefaced() {
 			t.Fatalf("GetSeries answers defacing %v", got.GetSeries().GetDefacing())
+		}
+	}
+}
+
+// TestCatalogHidesWhyASeriesWasLeftAlone guards what a masked key learns of
+// a series archived as received that defacing left alone: not_a_head tells
+// the body part or the field of view, not_a_volume the images' geometry and
+// localizer the Image Type, none of which the key is given, so the catalog
+// answers it no record, while a plain key reads the reason. A reason that
+// says how removing the face went tells no such value and is answered to
+// both. No caller reads either as defaced.
+func TestCatalogHidesWhyASeriesWasLeftAlone(t *testing.T) {
+	t.Parallel()
+	for reason, hidden := range map[string]bool{"not_a_head": true, "not_a_volume": true, "localizer": true, "tilt": false, "partly_defaced": false} {
+		t.Run(reason, func(t *testing.T) {
+			t.Parallel()
+			f := newPlaceFixture(t)
+			files, _ := metaFiles(t)
+			receiveArchiveVia(t, f, files, func(p tenant.Pipeline) tenant.Pipeline {
+				return defacingInjector{Pipeline: p, record: &tenant.SeriesDefacing{Reason: reason, Method: "test"}}
+			})
+			masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
+			for name, as := range map[string]caller{"plain": f.lab1Reader, "masked": masked} {
+				list := mustCall[*v1.ListSeriesResponse](t, "list series", call(f.as(as).catalog.ListSeries, &v1.ListSeriesRequest{Tenant: "lab1", PageSize: 100}))
+				if len(list.GetSeries()) == 0 {
+					t.Fatal("no series archived")
+				}
+				for _, s := range list.GetSeries() {
+					one := mustCall[*v1.GetSeriesResponse](t, "get series", call(f.as(as).catalog.GetSeries, &v1.GetSeriesRequest{Tenant: "lab1", Id: s.GetId()}))
+					for _, d := range []*v1.Defacing{s.GetDefacing(), one.GetSeries().GetDefacing()} {
+						if name == "masked" && hidden {
+							if d != nil {
+								t.Errorf("a masked key is answered %v", d)
+							}
+						} else if d.GetReason() != reason || d.GetDefaced() {
+							t.Errorf("a %s key is answered %v", name, d)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestListSeriesWithoutDefacingRecord guards the list that finds what was
+// archived with nothing saying it was judged: a CT or MR series with no
+// record is in it and one with a record is not; and a masked key is not told of the series archived as
+// received, since the list would say which of them hold a record the catalog
+// keeps from it. A modality defacing never looks at is refused.
+func TestListSeriesWithoutDefacingRecord(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		record tenant.SeriesDefacing
+		found  bool
+	}{"no record": {found: true}, "left alone": {record: tenant.SeriesDefacing{Reason: "not_a_head", Method: "test"}}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newPlaceFixture(t)
+			files, _ := metaFiles(t)
+			receiveArchiveVia(t, f, files, func(p tenant.Pipeline) tenant.Pipeline { return defacingInjector{Pipeline: p, record: &c.record} })
+			masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
+			req := &v1.ListSeriesRequest{Tenant: "lab1", PageSize: 100}
+			judged := 0
+			for _, s := range mustCall[*v1.ListSeriesResponse](t, "list series", call(f.as(f.lab1Reader).catalog.ListSeries, req)).GetSeries() {
+				if tenant.DefacedModality(s.GetModality()) {
+					judged++
+				}
+			}
+			if judged == 0 {
+				t.Fatal("the fixture archives no CT or MR series")
+			}
+			req.WithoutDefacingRecord = true
+			got := mustCall[*v1.ListSeriesResponse](t, "list series", call(f.as(f.lab1Reader).catalog.ListSeries, req))
+			if want := map[bool]int{true: judged}[c.found]; len(got.GetSeries()) != want || got.TotalCount != nil || got.GetNextPageToken() != "" {
+				t.Errorf("the list answers %d of %d CT and MR series, total %v, next %q; want %d", len(got.GetSeries()), judged, got.TotalCount, got.GetNextPageToken(), want)
+			}
+			for _, mask := range []string{"off", "on"} {
+				f.setSetting(tenantScope("lab1"), settings.Mask, mask)
+				if got := mustCall[*v1.ListSeriesResponse](t, "list series", call(f.as(masked).catalog.ListSeries, req)); len(got.GetSeries()) != 0 {
+					t.Errorf("with the mask %s a masked key is answered %d series archived as received", mask, len(got.GetSeries()))
+				}
+			}
+			req.Modality = "PT"
+			if _, err := f.as(f.lab1Reader).catalog.ListSeries(context.Background(), req); err == nil {
+				t.Error("a modality defacing never looks at was taken")
+			}
+		})
+	}
+}
+
+// TestMaskedKeyCannotTellAScoutFromAShortSeries guards what a masked key
+// reads of a file held because defacing is required: localizer tells its
+// Image Type, and awaiting_series that it is none, so both read as
+// not_a_volume, in a listing, alone, and under a filter, where not_a_volume
+// finds both and either true cause finds none, as a cause no record has. A
+// cause that says how removing the face went stays, and a key that is not
+// masked reads the true ones.
+func TestMaskedKeyCannotTellAScoutFromAShortSeries(t *testing.T) {
+	t.Parallel()
+	f := newPlaceFixture(t)
+	f.receiving(t)
+	ids := map[string]string{}
+	for _, cause := range []string{"localizer", "awaiting_series", "tilt"} {
+		id := f.newID()
+		q := tenant.QuarantinedFile{ID: id, Reason: tenant.QuarantineDefaceFailed, Receiver: "scanner1", Details: map[string]string{"cause": cause},
+			Size: 10, SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", Incoming: "q/" + id, ContentKept: true, Quarantined: f.now()}
+		if _, err := f.pipelineOf("lab1").HoldFiles(ctx, []tenant.QuarantinedFile{q}, nil); err != nil {
+			t.Fatal(err)
+		}
+		ids[cause] = id
+	}
+	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleOperator))
+	list := func(c caller, r *v1.ListQuarantinedFilesRequest) *v1.ListQuarantinedFilesResponse {
+		r.Tenant = "lab1"
+		return mustCall[*v1.ListQuarantinedFilesResponse](t, "list", call(f.as(c).quarantine.ListQuarantinedFiles, r))
+	}
+	const failed = v1.QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED
+	for _, reason := range []v1.QuarantineReason{0, failed} {
+		for cause, want := range map[string]map[string]string{
+			"":             {ids["localizer"]: "not_a_volume", ids["awaiting_series"]: "not_a_volume", ids["tilt"]: "tilt"},
+			"not_a_volume": {ids["localizer"]: "not_a_volume", ids["awaiting_series"]: "not_a_volume"},
+			"tilt":         {ids["tilt"]: "tilt"},
+		} {
+			got := map[string]string{}
+			for _, q := range list(masked, &v1.ListQuarantinedFilesRequest{Cause: cause, Reason: reason}).GetFiles() {
+				got[q.GetId()] = q.GetDetails()["cause"]
+			}
+			if !maps.Equal(got, want) {
+				t.Errorf("a masked key listing by %q and %s reads %v, want %v", cause, reason, got, want)
+			}
+		}
+		none := list(masked, &v1.ListQuarantinedFilesRequest{Cause: "no_such_cause", Reason: reason, PageSize: 1})
+		for _, cause := range []string{"localizer", "awaiting_series"} {
+			if got := list(masked, &v1.ListQuarantinedFilesRequest{Cause: cause, Reason: reason, PageSize: 1}); !proto.Equal(got, none) {
+				t.Errorf("a masked key listing by %s is answered %v, want the answer of a cause no record has, %v", cause, got, none)
+			}
+		}
+	}
+	for cause, id := range ids {
+		read := mustCall[*v1.GetQuarantinedFileResponse](t, "get", call(f.as(masked).quarantine.GetQuarantinedFile,
+			&v1.GetQuarantinedFileRequest{Tenant: "lab1", Id: id})).GetFile().GetDetails()["cause"]
+		if want := map[string]string{"tilt": "tilt"}[cause]; want == "" && read != "not_a_volume" || want != "" && read != want {
+			t.Errorf("a masked key reads the record held for %s as %q", cause, read)
+		}
+		if got := list(f.lab1Reader, &v1.ListQuarantinedFilesRequest{Cause: cause}).GetFiles(); len(got) != 1 || got[0].GetDetails()["cause"] != cause {
+			t.Errorf("a key that is not masked listing by %s reads %v", cause, got)
 		}
 	}
 }

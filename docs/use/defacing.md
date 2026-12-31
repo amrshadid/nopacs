@@ -28,7 +28,7 @@ nopacs setting set deface required --tenant lab1
 |---|---|
 | `off` (the default) | archived as it came |
 | `on` | its face removed; a series that cannot be defaced is archived as it came, with the reason recorded |
-| `required` | its face removed; a series that cannot be defaced is held in quarantine as `deface_failed`. A series judged not to be a head is archived as it came, [with a face if it shows one](#what-is-judged-not-to-be-a-head) |
+| `required` | its face removed; a series that cannot be defaced is held in quarantine as `deface_failed`, and so is a [scout image](#scout-images) that may show a face. A series judged not to be a head is archived as it came with the reason recorded, [with a face if it shows one](#what-is-judged-not-to-be-a-head) |
 
 A receiver may name its own mode in place of the tenant's:
 
@@ -89,27 +89,67 @@ enhanced image may each have their own rescale.
 
 ### What is judged not to be a head
 
-Such a series is archived as it came and gets no record, **under `required`
-too**. It is judged by these, before its pixels are looked at, so a series that
-does show a face can be among them:
+Such a series is archived as it came, **under `required` too**. It is judged by
+these, before its pixels are looked at, so a series that does show a face can be
+among them:
 
-- one of its images is a localizer (Image Type `LOCALIZER`): the whole series is
-  left alone, a head scan that holds its own scout image included;
 - its Body Part Examined names another part of the body, such as `CSPINE` or
   `WHOLEBODY`;
 - its field of view is larger than 450 mm along any axis, as a CT for planning
   radiotherapy often is;
 - its modality is neither MR nor CT, such as PET.
 
-So do not rely on `required` alone for such scans. Look for the MR and CT series
-with no defacing record (`nopacs catalog series` shows it in its `DEFACED`
-column), and keep them from people who may not see a face.
+A CT or MR series among them is recorded with the reason `not_a_head`. **The
+record hides nothing: a face such a series shows is in the archive.** So do not
+rely on `required` alone for such scans. Look for that reason (`nopacs catalog
+series` shows it in its `DEFACED` column), and keep those series from people who
+may not see a face. A series that is neither CT nor MR is not looked at and has
+no record.
+
+### Scout images
+
+A scout (localizer) image, one whose Image Type (0008,0008) holds `LOCALIZER`,
+is no part of a volume, so it cannot be defaced; a scout of a head from the side
+draws the profile of the face. Scouts are judged apart from the rest of their
+series, by the rule that says which images
+[a masked key is refused](#pictures-for-masked-keys): one whose Body Part
+Examined names the head or the neck, or no part nopacs knows (none at all, a
+local word), may show a face.
+
+| The scout | Under `on` | Under `required` |
+|---|---|---|
+| may show a face | archived as it came, with the reason recorded | held as `deface_failed`, cause `localizer` |
+| names another part of the body | archived as it came, with the reason recorded | the same |
+
+A scout whose modality is not that of the images beside it (a CT scout among MR
+slices) makes the series a mixed one, held whole under `required` as
+`awaiting_series`.
+
+The other images of the series are judged without it: a head scan that holds its
+own scout is defaced and archived, and only the scout is held. A scout does not
+have to be a head's to be held: **many scanners name no body part, so under
+`required` the scout of an abdomen may be held too.** A scout archived beside a
+defaced head leaves the series recorded `partly_defaced`, since not every image
+of it is defaced.
+
+If you never need scouts, have the route
+[discard them](routing.md) before they are archived; one held already is
+rejected, or released with its face by an admin of the installation
+([a held series](#a-held-series)).
+
+Only the Image Type tells a scout. An image of another plane or size with no
+`LOCALIZER` in it makes the whole series `mixed_geometry`, held under
+`required`.
+
+### A series too short
 
 A single image, fewer than 20 slices, slices too far apart, or a series that
 mixes MR and CT is not a volume (`not_a_volume`). It may be only the first
 part of a series still coming, so under `required` it is held, with cause
-`awaiting_series`, never archived with its face; under `on` and `off` it is
-archived as it came.
+`awaiting_series`, never archived with its face; under `on` it is archived as
+it came, recorded `not_a_volume`, and under `off` with no record.
+
+### How the face is found
 
 A head stack is fitted to a template head (the MNI ICBM152 2009c head at 2 mm)
 by an affine map that maximizes the mutual information of the two. A mask of
@@ -160,6 +200,7 @@ its `cause`:
 
 | Reason | What it means |
 |---|---|
+| `localizer` | a scout image that may show the profile of a face ([above](#scout-images)) |
 | `missing_geometry`, `mixed_geometry` | a slice has no position or orientation, or the slices disagree |
 | `duplicate_position`, `gap`, `uneven_spacing` | the slices do not make one regular stack, or their pictures do not seem to be in the order of their positions |
 | `tilt` | the slices are stacked more than 32 degrees off their normal, or the tilt recorded, of the image or of a frame, is not the one their positions show |
@@ -195,20 +236,44 @@ that finds them would take a file that keeps every identifier for a
 de-identified one. Its pixels are defaced all the same, and its series'
 record (below) says so.
 
-The catalog keeps a record for each series defacing looked at: whether the
-face was removed or why not, the method, how many voxels were filled, how well
+The catalog keeps a record for every CT and MR image series defacing looked at, those
+it left alone included: whether the face was removed or why not, the method, how many voxels were filled, how well
 the head outlines overlapped, and how much of the template's face was in the
 field of view. The series' answer in the API carries it as `defacing`;
 `nopacs series show` shows it, `nopacs catalog series` adds a `DEFACED`
-column when any series has a record, and the program's series page has a
-**Defacing** panel. A series with no record was not looked at: defacing was
-off, or it was [judged not to be a head](#what-is-judged-not-to-be-a-head).
+column when any series has a record, and the program's list of series has the
+same column and its series page a **Defacing** panel. Only a record that says
+defaced says a face was removed; `not_a_head`, `not_a_volume` and `localizer`
+say the series was left as it came for what its headers say. To a masked key
+these three are not shown for a series archived as received, whose headers it
+may not read.
+
+A CT or MR series with **no record** was archived while defacing was off, or by
+an earlier version, which left a series alone without saying so: one judged not
+to be a head, or a head series that held a scout image, archived whole with its
+face even under `required`. Find them with:
+
+```sh
+nopacs catalog series lab1 --no-defacing-record --all
+```
+
+It lists the CT and MR series with no record, newest first, and takes
+`--modality`, `--receiver`, `--since` and `--until` (`without_defacing_record` in
+the API's `ListSeries`). Each may show a face. Two kinds stay in it with
+defacing on: a series of other objects than CT and MR images under these
+modalities, such as secondary captures, which defacing never looks at, and a
+series that held instances with no record before, until a head in it is judged.
+To a masked key the list leaves out the series archived as received. A series nothing is added to
+stays in the list: defacing works on what arrives, not on what is archived. To
+have one judged, [delete it](correcting.md) and send it again from where its
+original is kept (what matches a deleted file is held until a person allows it),
+or keep it from people who may not see a face.
 
 A series' record says defaced only while none of its instances is archived
 with its face. Under `on`, a part defaced into a series that already holds
 instances archived as they came, or a part archived as it came into a series
 defaced before, leaves the series recorded as not defaced, with the reason
-`partly_defaced`.
+`partly_defaced`. So does a scout archived beside a defaced head.
 
 The defaced slices of a series received in a lossless transfer syntax, or
 uncompressed, are written in the same one. Those of a series received in a
@@ -280,12 +345,14 @@ into that reception before it is archived (each release audited as
 `reception.deface_gathered`), and the parts and the new slices are fitted as
 one volume: defaced together, or held again together. A restart in between
 changes nothing: the held parts are in the database, and the fit gives the
-same bytes. An RT Structure Set held for its contours,
-or for references it cannot read, is not taken this way.
+same bytes. A scout image held as `localizer`, and an RT Structure Set held for
+its contours or for references it cannot read, are not taken this way.
 
 ## A held series
 
-A `deface_failed` file keeps its bytes. A release runs it through the same
+A `deface_failed` file keeps its bytes. A masked key reads the causes `localizer`
+and `awaiting_series` as `not_a_volume`, since they tell what the file's headers
+say it is. A release runs it through the same
 mode again, together with every other part of its series its receiver holds:
 releasing one slice of a held series brings the rest with it. Release it once
 something has changed (the server given the memory a `too_large` series
@@ -312,7 +379,8 @@ repeating after a lost answer) is answered as it stands, with nothing audited
 again. The release names the file by its SOP Instance UID and its checksum,
 so another held file with the same UID and other bytes, released plainly, is
 still defaced. The series is then recorded `released_undefaced`, or
-`partly_defaced` when other instances were defaced; the other held parts of
+`partly_defaced`, with the measures of what was defaced, when other instances
+were defaced; the other held parts of
 the series stay held.
 
 ```sh

@@ -181,6 +181,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"StorageSeriesCount", testStorageSeriesCount},
 		{"CatalogOriginals", testCatalogOriginals},
 		{"CatalogOriginalsOmitted", testCatalogOriginalsOmitted},
+		{"CatalogWithoutDefacing", testCatalogWithoutDefacing},
 		{"SearchMatchesRouting", testSearchMatchesRouting},
 		{"SearchWritten", testSearchWritten},
 		{"SearchFields", testSearchFields},
@@ -246,6 +247,9 @@ type penv struct {
 	// row is the search row the next commits of the catalog fixtures give
 	// their series; the zero row gives none.
 	row search.Row
+	// judged is the record of defacing the next commits of the catalog
+	// fixtures give their series; nil gives none.
+	judged *tenant.SeriesDefacing
 }
 
 // at returns T0 plus seconds.

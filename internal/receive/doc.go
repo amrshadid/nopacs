@@ -94,7 +94,9 @@
 // a volume is held awaiting_series under required, and the quiet step of a
 // later reception of its series releases the series' held parts into it
 // (gatherDefaceParts), so the series is decided whole; a series the engine
-// does not take for good (not CT or MR, a localizer) has no record.
+// does not take for good (not a head) is archived with the reason recorded.
+// The localizers of a series are judged apart from its slices: one that may
+// show a face is held under required, and archived with the record under on.
 // An RT Structure Set referencing a series defaced in the same reception,
 // or one the catalog records defaced, is held under required
 // (contours_reference_defaced): its body contour draws the face; one whose

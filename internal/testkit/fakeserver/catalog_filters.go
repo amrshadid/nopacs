@@ -96,8 +96,8 @@ func checkSeriesFilter(req *v1.ListSeriesRequest) error {
 	f := tenant.SeriesFilter{
 		PatientLabel: req.GetPatientLabel(), StudyLabel: req.GetStudyLabel(), LabelPrefix: req.GetLabelPrefix(),
 		Modality: req.GetModality(), DescriptionPrefix: tenant.FoldDescriptionPrefix(req.GetSeriesDescriptionPrefix()),
-		Receiver: req.GetReceiver(),
-		Order:    order, Range: filterRange(req.GetStartTime(), req.GetEndTime()),
+		Receiver: req.GetReceiver(), WithoutDefacing: req.GetWithoutDefacingRecord(),
+		Order: order, Range: filterRange(req.GetStartTime(), req.GetEndTime()),
 	}
 	return validated(f.Validate())
 }

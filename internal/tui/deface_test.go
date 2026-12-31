@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
 // TestReceiverFormCarriesTheDefaceMode guards the defacing choice of the
@@ -54,5 +55,30 @@ func TestReceiverFormCarriesTheDefaceMode(t *testing.T) {
 	}
 	if w := strings.Join(changeFlags(paths, next), " "); w != "--deface follow" {
 		t.Errorf("the change's flags are %q", w)
+	}
+}
+
+// TestSeriesListSaysWhichWereDefaced guards the DEFACED column of a study's
+// series: yes, no with the reason, and a dash for a series no record says
+// was judged, so one that was never looked at is told from one left alone.
+func TestSeriesListSaysWhichWereDefaced(t *testing.T) {
+	r := newRig(t, 160, 40, func(f *fakeserver.Server) {
+		seedReading(f)
+		for label, d := range map[string]*v1.Defacing{"ser-face": {Defaced: true, Method: "test"}, "ser-body": {Reason: "not_a_head", Method: "test"}} {
+			f.AddSeries("t000", &v1.Series{PatientLabel: "pat-a", StudyLabel: "stu-1", Label: label, Modality: "CT", Defacing: d})
+		}
+	})
+	r.key("enter", "enter", "c", "enter", "enter")
+	r.expect("Series of pat-a/stu-1", "DEFACED")
+	for label, want := range map[string]string{"ser-face": "yes", "ser-body": "no: not_a_head", "ser-1": "-"} {
+		found := false
+		for _, l := range r.lines() {
+			if strings.Contains(l, label+" ") && strings.Contains(l, " "+want) {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("no row of %s says %q:\n%s", label, want, strings.Join(r.lines(), "\n"))
+		}
 	}
 }

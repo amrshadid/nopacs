@@ -193,6 +193,65 @@ func headSlice(s HeadSpec, k int, px []byte) (*dataset.Dataset, error) {
 	return ds, nil
 }
 
+// scoutInstance is the first instance number of a scout image, past any
+// slice's.
+const scoutInstance = 9001
+
+// HeadScout renders the nth scout image (from 0) of the head s lays out, as
+// a scanner takes one before the scan and may file it in the scan's own
+// series: one sagittal plane through the middle of the head, which shows the
+// profile of the face, of another orientation and matrix than the slices and
+// typed LOCALIZER (Image Type, PS3.3 C.7.6.1.1.2). part is its Body Part
+// Examined, none for "".
+func HeadScout(s HeadSpec, n int, part string) (*dataset.Dataset, error) {
+	tpl, err := deface.Embedded()
+	if err != nil {
+		return nil, err
+	}
+	const size, pixel = 100, 2.6
+	x, y, z := s.Shift[0]+4*float64(n), -130.0, 130.0
+	px := make([]byte, 2*size*size)
+	for j := range size {
+		for i := range size {
+			v, _ := tpl.Intensity(s.toTemplate([3]float64{x, y + float64(i)*pixel, z - float64(j)*pixel}))
+			stored := math.Round(1000 * v)
+			if s.Modality == "CT" {
+				stored = math.Round(-1000 + 1080*v + 1024)
+			}
+			binary.LittleEndian.PutUint16(px[2*(j*size+i):], uint16(max(0, min(stored, 65535))))
+		}
+	}
+	plane := s
+	plane.Rows, plane.Cols, plane.Pixel = size, size, pixel
+	ds, err := headSlice(plane, scoutInstance-1+n, px)
+	if err != nil {
+		return nil, err
+	}
+	f := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+	for _, e := range []struct {
+		t  uint32
+		vr dataelem.VR
+		v  string
+	}{
+		{0x00080008, dataelem.CS, `ORIGINAL\PRIMARY\LOCALIZER`},
+		{0x00180015, dataelem.CS, part},
+		{0x00200032, dataelem.DS, f(x) + `\` + f(y) + `\` + f(z)},
+		{0x00200037, dataelem.DS, `0\1\0\0\0\-1`},
+	} {
+		ds.Remove(tag.Tag(e.t))
+		if e.v == "" {
+			continue
+		}
+		if len(e.v)%2 == 1 {
+			e.v += " "
+		}
+		if err := ds.Add(dataelem.NewDataElement(tag.Tag(e.t), e.vr, []byte(e.v))); err != nil {
+			return nil, err
+		}
+	}
+	return ds, nil
+}
+
 // StructureSet is a synthetic RT Structure Set of the study s places whose
 // one region of interest is drawn on the series s lays out: its Referenced
 // Frame of Reference Sequence names that series (PS3.3 C.8.8.5), as a
