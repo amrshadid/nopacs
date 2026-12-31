@@ -229,9 +229,21 @@ func coverageWords(cv *v1.ScrubCoverage) string {
 // writes a small object, reads it back, compares and removes it, and says which
 // step failed and why. A failed step is a result, not an error.
 func newStorageTest(c *ctx, tenant, name string) (screen, tea.Cmd) {
-	d := detailScreen{base: base{c.newID()}, heading: "Test of storage " + clean(name), ref: (*v1.TestStorageResponse)(nil), loading: true}
-	d.topic = topicStorages
-	d.cmd = "nopacs storage test " + clean(tenant) + " " + clean(name)
+	return storageTestScreen(c, "Test of storage "+clean(name), "nopacs storage test "+clean(tenant)+" "+clean(name), topicStorages,
+		func(ctx context.Context, cl *client.Client) (*v1.TestStorageResponse, error) {
+			return client.Call(ctx, cl, "storage test", func(ctx context.Context) (*v1.TestStorageResponse, error) {
+				return cl.Storages.TestStorage(ctx, &v1.TestStorageRequest{Tenant: tenant, Name: name})
+			})
+		})
+}
+
+// storageTestScreen is the screen of a test the server runs on a place it
+// writes to, a storage or the backup bucket: it runs test, shows its steps,
+// and runs it again when asked.
+func storageTestScreen(c *ctx, heading, command string, page topic, test func(context.Context, *client.Client) (*v1.TestStorageResponse, error)) (screen, tea.Cmd) {
+	d := detailScreen{base: base{c.newID()}, heading: heading, ref: (*v1.TestStorageResponse)(nil), loading: true}
+	d.topic = page
+	d.cmd = command
 	d.panels = func(c *ctx, ref any) []panelSpec {
 		res, _ := ref.(*v1.TestStorageResponse)
 		if res == nil {
@@ -239,7 +251,7 @@ func newStorageTest(c *ctx, tenant, name string) (screen, tea.Cmd) {
 		}
 		verdict := "passed: the server can write, read and remove there"
 		if !res.GetPassed() {
-			verdict = "failed: see the step that failed; the storage is kept, fix it and choose test again"
+			verdict = "failed: see the step that failed; it is kept as it is, fix it and choose test again"
 		}
 		ps := []pair{{"Outcome", verdict}}
 		for _, r := range res.GetResults() {
@@ -257,9 +269,7 @@ func newStorageTest(c *ctx, tenant, name string) (screen, tea.Cmd) {
 	cl := c.client
 	d.refetch = func(c *ctx, owner int, _ any) tea.Cmd {
 		return c.call(owner, func(ctx context.Context) tea.Msg {
-			res, err := client.Call(ctx, cl, "storage test", func(ctx context.Context) (*v1.TestStorageResponse, error) {
-				return cl.Storages.TestStorage(ctx, &v1.TestStorageRequest{Tenant: tenant, Name: name})
-			})
+			res, err := test(ctx, cl)
 			return answer(res, err, func(r *v1.TestStorageResponse) tea.Msg { return detailMsg{ref: r} })
 		})
 	}

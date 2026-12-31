@@ -52,6 +52,7 @@ var MasterSealed = []SealedColumn{
 	{Kind: master.SealedTenantAddress, Table: "tenants", Column: "address", Row: []string{"id"}},
 	{Kind: master.SealedWebhookCredential, Table: "webhooks", Column: "credential", Row: []string{"name"}},
 	{Kind: master.SealedWebhookSecret, Table: "webhook_secrets", Column: "sealed", Row: []string{"name", "version"}, Number: "version"},
+	{Kind: master.SealedBackupSecret, Table: "backup_bucket", Column: "secret", Row: []string{"name"}},
 }
 
 // TenantSealed are the sealed values' columns of a tenant's database.

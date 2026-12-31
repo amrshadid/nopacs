@@ -34,6 +34,7 @@ var secretFields = []string{
 	"nopacs.v1.RestoreTenantRequest.database_address",
 	"nopacs.v1.RotateKeyResponse.secret",
 	"nopacs.v1.S3Storage.secret_access_key",
+	"nopacs.v1.BackupBucket.secret_access_key",
 	"nopacs.v1.StowSender.credential",
 	"nopacs.v1.TenantExportSummary.transfer_key",
 	"nopacs.v1.CreateWebhookResponse.secret",
@@ -1197,6 +1198,12 @@ var textFields = []string{
 	// backup.directory holds (an administrator's alone), the file's name of
 	// the installation's id and a time, its checksum, and a fixed phrase
 	// for why a run is not whole, which names no path.
+	"nopacs.v1.BackupBucket.endpoint",
+	"nopacs.v1.BackupBucket.region",
+	"nopacs.v1.BackupBucket.bucket",
+	"nopacs.v1.BackupBucket.prefix",
+	"nopacs.v1.BackupBucket.access_key_id",
+	"nopacs.v1.BackupBucket.secret_access_key",
 	"nopacs.v1.BackupRun.id",
 	"nopacs.v1.BackupRun.directory",
 	"nopacs.v1.BackupRun.file",

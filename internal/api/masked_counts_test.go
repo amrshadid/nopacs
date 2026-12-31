@@ -254,7 +254,8 @@ var maskedRolePattern = regexp.MustCompile(`(?s)// Role: (.*?)\n\s*// (?:Audit|E
 // the server's own table (Methods), which refuses them as answering
 // original values or as a person's decision.
 var refusedToMasked = []string{
-	"BackupService.CreateBackup", "BackupService.ExportTenant", "BackupService.RunBackup", "BackupService.ListBackupRuns", "TenantService.RestoreTenant",
+	"BackupService.CreateBackup", "BackupService.ExportTenant", "BackupService.RunBackup", "BackupService.ListBackupRuns",
+	"BackupService.GetBackupBucket", "BackupService.SetBackupBucket", "BackupService.DeleteBackupBucket", "TenantService.RestoreTenant",
 	"DeidService.ImportLookupCodes", "DeidService.CreatePixelTemplates",
 }
 

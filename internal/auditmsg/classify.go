@@ -142,6 +142,8 @@ var rules = map[string]rule{
 	"StorageService/CreateStorage":          {class: classAlert, action: actExecute, alert: etSoftwareConfig},
 	"StorageService/UpdateStorage":          {class: classAlert, action: actExecute, alert: etSoftwareConfig},
 	"StorageService/DeleteStorage":          {class: classAlert, action: actExecute, alert: etSoftwareConfig},
+	"BackupService/SetBackupBucket":         {class: classAlert, action: actExecute, alert: etSoftwareConfig},
+	"BackupService/DeleteBackupBucket":      {class: classAlert, action: actExecute, alert: etSoftwareConfig},
 	"SettingsService/SetSetting":            {class: classAlert, action: actExecute, alert: etSoftwareConfig},
 	"SettingsService/UnsetSetting":          {class: classAlert, action: actExecute, alert: etSoftwareConfig},
 	"AuditService/ListAuditEntries":         {class: classAuditUsed, action: actRead},

@@ -10,17 +10,19 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/driver"
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // TestRestoreTurnsScheduledBackupsOff guards the installation a copy was made
 // from: a restore, and a reconcile of a site's own copy, turn the scheduled
-// backups off, with an audit entry, and say so in the report, as the dry run
-// does; and the backup on record as running, which the server's first look
-// would settle in the directory both name, is recorded interrupted. The
-// directory and the record of the whole backups come back as they were. One
-// that finds them off already, as a second reconcile does, says so too.
+// backups off and leave no backup directory set, each with an audit entry, and
+// say so with the directory in the report, as the dry run does; and the backup
+// on record as running, which the server's first look would settle in the
+// directory both name, is recorded interrupted. The record of the whole
+// backups comes back as it was. One that finds it all done already, as a
+// second reconcile does, says that no place is set.
 func TestRestoreTurnsScheduledBackupsOff(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		r := newRig(t, pg)
@@ -52,13 +54,16 @@ func TestRestoreTurnsScheduledBackupsOff(t *testing.T) {
 				t.Fatalf("%s: %v", what, err)
 			}
 			var out strings.Builder
-			if err := rep.Print(&out); err != nil || rep.ScheduleOff != "7d" || !strings.Contains(out.String(), "Scheduled backups: turned OFF; one was made every 7d") {
-				t.Errorf("%s: %v, the report says %q off:\n%s", what, err, rep.ScheduleOff, out.String())
+			if err := rep.Print(&out); err != nil || rep.BackupsStopped != (BackupsStopped{Interval: "7d", Directory: dir}) ||
+				!strings.Contains(out.String(), "Scheduled backups: turned OFF; one was made every 7d") ||
+				!strings.Contains(out.String(), "REMOVED from the configuration; it was the directory "+dir) {
+				t.Errorf("%s: %v, the report says %+v:\n%s", what, err, rep.BackupsStopped, out.String())
 			}
-			for name, want := range map[string]string{settings.BackupInterval: "0", settings.BackupDirectory: dir} {
-				if got, err := r.m.Setting(ctx, name); err != nil || got != want {
-					t.Errorf("%s: %s is %q, %v; want %q", what, name, got, err, want)
-				}
+			if got, err := r.m.Setting(ctx, settings.BackupInterval); err != nil || got != "0" {
+				t.Errorf("%s: %s is %q, %v; want 0", what, settings.BackupInterval, got, err)
+			}
+			if got, err := r.m.Setting(ctx, settings.BackupDirectory); fault.KindOf(err) != fault.NotFound {
+				t.Errorf("%s: %s is %q, %v; want it not set", what, settings.BackupDirectory, got, err)
 			}
 			for id, want := range map[string]master.BackupRunState{"whole": master.BackupWhole, "running": master.BackupInterrupted} {
 				if run, err := r.m.BackupRun(ctx, id); err != nil || run.State != want || !run.Removed.IsZero() {
@@ -75,16 +80,16 @@ func TestRestoreTurnsScheduledBackupsOff(t *testing.T) {
 					said[e.Object] = true
 				}
 			}
-			if !said[settings.BackupInterval] || !said["running"] {
-				t.Errorf("%s: the audit log says %v, want an entry for the setting and one for the run", what, said)
+			if !said[settings.BackupInterval] || !said[settings.BackupDirectory] || !said["running"] {
+				t.Errorf("%s: the audit log says %v, want an entry for each setting and one for the run", what, said)
 			}
 		}
 
 		again := func(what string, rep Report, err error) {
 			t.Helper()
 			var out strings.Builder
-			if err != nil || rep.Print(&out) != nil || rep.ScheduleOff != "0" || !strings.Contains(out.String(), "Scheduled backups: OFF") {
-				t.Errorf("%s: %v, the report says %q off:\n%s", what, err, rep.ScheduleOff, out.String())
+			if err != nil || rep.Print(&out) != nil || !strings.Contains(out.String(), "Scheduled backups: OFF") || !strings.Contains(out.String(), "Backup target: NONE is set") {
+				t.Errorf("%s: %v, the report says %+v:\n%s", what, err, rep.BackupsStopped, out.String())
 			}
 		}
 
@@ -113,7 +118,8 @@ func TestRestoreTurnsScheduledBackupsOff(t *testing.T) {
 		}
 		plan, err := DryRun(ctx, cfg)
 		var said strings.Builder
-		if err != nil || plan.Print(&said) != nil || !strings.Contains(said.String(), "would turn them off; one is made every 7d") {
+		if err != nil || plan.Print(&said) != nil || !strings.Contains(said.String(), "would turn them off; one is made every 7d") ||
+			!strings.Contains(said.String(), "would remove it from the configuration; it is the directory "+dir) {
 			t.Errorf("the dry run: %v\n%s", err, said.String())
 		}
 		rep, err = Restore(ctx, cfg)

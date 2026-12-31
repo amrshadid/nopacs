@@ -400,6 +400,7 @@ BLOCKS = {
             {"sqlite": "DROP TABLE grants_new",
              "postgres": "ALTER TABLE grants ADD CONSTRAINT grants_role_check CHECK (role IN ('reader', 'writer', 'operator', 'admin'))"}),
         4: ("0004_backup_runs.sql", "CREATE TABLE backup_runs (in_the_way integer)", "DROP TABLE backup_runs"),
+        5: ("0005_backup_bucket.sql", "CREATE TABLE backup_bucket (in_the_way integer)", "DROP TABLE backup_bucket"),
     },
     "tenant": {
         17: ("0017_datasets.sql", "CREATE TABLE datasets (in_the_way integer)", "DROP TABLE datasets"),
