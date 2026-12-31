@@ -410,6 +410,32 @@ func (f *fixture) waitEndedWithin(s *Supervisor, id string, bound time.Duration)
 	}
 }
 
+// waitEndedWhileMoving waits until a long job has ended, failing the test
+// once its counts have stood still for still: how fast a machine syncs its
+// disk then does not decide the test, and a job that hangs still fails it.
+func (f *fixture) waitEndedWhileMoving(s *Supervisor, id string, still time.Duration) tenant.Job {
+	f.t.Helper()
+	var last tenant.JobCounts
+	moved := time.Now()
+	for {
+		j, err := f.p.Job(f.ctx, id)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		if j.State.Ended() {
+			return j
+		}
+		if j.Counts != last {
+			last, moved = j.Counts, time.Now()
+		}
+		if time.Since(moved) > still {
+			f.t.Fatalf("job %s has not moved for %s: %+v", id, still, j)
+		}
+		s.Poke("lab")
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 // scrub runs a scrub of the storage "main" to its end with cfg.
 func (f *fixture) scrub(cfg Config) tenant.Job {
 	f.t.Helper()

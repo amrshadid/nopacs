@@ -35,9 +35,9 @@ func (f *fixture) markedIn(p label.Path) int {
 	}
 }
 
-// clearBound is how long TestScrubClearsEveryMarkReadGoodAgain waits for
-// each of its scrubs.
-const clearBound = 5 * time.Minute
+// clearStill is how long each scrub of TestScrubClearsEveryMarkReadGoodAgain
+// may go without counting one more instance.
+const clearStill = 2 * time.Minute
 
 // TestScrubClearsEveryMarkReadGoodAgain guards that a scrub clears the
 // mark of every instance it reads good again, however many findings its
@@ -61,8 +61,8 @@ func TestScrubClearsEveryMarkReadGoodAgain(t *testing.T) {
 	first := f.createScrub("main")
 	s := f.start(cfg)
 	// Each scrub reads and marks about 1000 instances, each a commit synced
-	// to the disk: a shared runner under the race detector takes minutes.
-	if j := f.waitEndedWithin(s, first.ID, clearBound); j.Counts.InstancesRefused != int64(len(files)) {
+	// to the disk: a shared Windows runner took over five minutes for one.
+	if j := f.waitEndedWhileMoving(s, first.ID, clearStill); j.Counts.InstancesRefused != int64(len(files)) {
 		t.Fatalf("the first scrub ended as %+v, want every instance refused", j.Counts)
 	}
 	if n := f.markedIn(p); n != len(files) {
@@ -74,7 +74,7 @@ func TestScrubClearsEveryMarkReadGoodAgain(t *testing.T) {
 		}
 	}
 	second := f.createScrub("main")
-	j := f.waitEndedWithin(s, second.ID, clearBound)
+	j := f.waitEndedWhileMoving(s, second.ID, clearStill)
 	if j.State != tenant.JobDone || j.Counts.InstancesSent != int64(len(files)) {
 		t.Errorf("the scrub after the objects were put back ended as %s %+v", j.State, j.Counts)
 	}
