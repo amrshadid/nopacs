@@ -66,17 +66,17 @@ func (r *Runner) now() time.Time { return r.cfg.Now().UTC().Truncate(time.Micros
 type Result struct {
 	// Ended says the job ended (or had).
 	Ended bool
-	// Waiting says some study's receptions have not ended: the job goes on
-	// at a later pass.
+	// Waiting says some study's receptions have not ended, or its node
+	// holds it: the job goes on at a later pass.
 	Waiting bool
 }
 
 // Run takes the job as far as it goes now: it counts what arrived of each
-// study whose receptions ended, retrieves the queued studies, at most the
-// node's max associations at once, and ends the job once every study
-// ended. It may run again at any time and after any stop: every step
-// reads the job's saved state first, and a study a stop cut short while
-// retrieving is asked of the node again.
+// study whose receptions ended, retrieves the queued studies its node does
+// not hold (tenant.Node.PullHold), at most the node's max associations at
+// once, and ends the job once every study ended. It may run again at any
+// time and after any stop: every step reads the job's saved state first, and
+// a study a stop cut short while retrieving is asked of the node again.
 func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 	rj, err := r.cfg.Store.RetrieveJob(ctx, jobID)
 	if err != nil {
@@ -95,6 +95,15 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	hold, err := r.cfg.Store.RetrieveHold(ctx, jobID, r.now())
+	if err != nil {
+		return Result{}, err
+	}
+	if hold.Held() && rj.Studies[tenant.RetrieveRetrieving]+rj.Studies[tenant.RetrieveArriving] == 0 {
+		// Every study left waits for the node's window or rate: nothing is
+		// opened, read or asked until a look finds it open.
+		return Result{Waiting: true}, nil
+	}
 	studyUIDs, err := r.studyUIDs(ctx, jobID)
 	if err != nil {
 		return Result{}, err
@@ -110,11 +119,11 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 			return r.end(ctx, rj, tenant.JobFailed, reasonNoSelection)
 		}
 	}
-	u := &unitRun{r: r, job: rj, node: node, originals: originals, archived: map[int]string{}}
+	u := &unitRun{r: r, job: rj, node: node, originals: originals, archived: map[int]string{}, held: hold.Held()}
 	// The client is made only when a study needs the node: a node that
 	// cannot be reached for good (refused by sender.destinations, a TLS file
 	// gone) fails what needs it, and a study arriving is still counted.
-	if needsNode(rj, studyUIDs, r.now()) {
+	if u.needsNode(studyUIDs, r.now()) {
 		client, err := r.cfg.Client(ctx, node)
 		switch {
 		case err == nil:
@@ -166,12 +175,12 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 	return r.end(ctx, rj, tenant.JobDone, "")
 }
 
-// needsNode reports whether a study needs the node now: one queued and
-// due, one a stop cut short while retrieving, or one arriving with a
-// verification to make.
-func needsNode(rj tenant.RetrieveJob, studyUIDs []tenant.RetrieveStudy, now time.Time) bool {
+// needsNode reports whether a study needs the node now: one queued, due and
+// not held by it, one a stop cut short while retrieving, or one arriving
+// with a verification to make.
+func (u *unitRun) needsNode(studyUIDs []tenant.RetrieveStudy, now time.Time) bool {
 	for _, s := range studyUIDs {
-		if due(s, now) || s.State == tenant.RetrieveRetrieving || (s.State == tenant.RetrieveArriving && rj.Verify) {
+		if due(s, now) && !u.nodeHolds() || s.State == tenant.RetrieveRetrieving || (s.State == tenant.RetrieveArriving && u.job.Verify) {
 			return true
 		}
 	}
@@ -197,11 +206,12 @@ func permanent(err error) bool {
 
 // failNeedingNode fails each study queued or cut short, the node not
 // reachable; a study arriving with a verification is counted without it
-// (finishOne, noVerify).
+// (finishOne, noVerify). A queued study the node holds is left to wait: it
+// was not to be asked now.
 func (u *unitRun) failNeedingNode(ctx context.Context, studyUIDs []tenant.RetrieveStudy) error {
 	u.noVerify = true
 	for _, s := range studyUIDs {
-		if s.State != tenant.RetrieveQueued && s.State != tenant.RetrieveRetrieving {
+		if s.State != tenant.RetrieveQueued && s.State != tenant.RetrieveRetrieving || s.State == tenant.RetrieveQueued && u.nodeHolds() {
 			continue
 		}
 		if err := u.r.cfg.Store.RecordRetrieveAnswer(ctx, tenant.RetrieveAnswer{JobID: u.job.Job.ID, Unit: s.Unit, Failed: true,
@@ -294,6 +304,44 @@ type unitRun struct {
 	// it, so a node that is down is waited for once in a pass, not once per
 	// study. Guarded by mu.
 	down *remote.NodeError
+	// held says the node holds the queued studies (tenant.Node.PullHold):
+	// none is begun for the rest of the pass, and nothing about them is
+	// recorded, so a wait is never counted as an attempt. Guarded by mu.
+	held bool
+}
+
+// nodeHolds reports whether the node was found to hold the queued studies
+// this pass.
+func (u *unitRun) nodeHolds() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.held
+}
+
+// checkHold looks again whether the node holds the queued studies, as it
+// is set now: a pass over many studies can outlast the window it began in.
+// It reports whether it does.
+func (u *unitRun) checkHold(ctx context.Context) (bool, error) {
+	if u.nodeHolds() {
+		return true, nil
+	}
+	hold, err := u.r.cfg.Store.RetrieveHold(ctx, u.job.Job.ID, u.r.now())
+	if err != nil || !hold.Held() {
+		return false, err
+	}
+	u.markHeld(hold)
+	return true, nil
+}
+
+// markHeld records that the node holds the queued studies.
+func (u *unitRun) markHeld(hold tenant.RetrieveHold) {
+	u.mu.Lock()
+	first := !u.held
+	u.held = true
+	u.mu.Unlock()
+	if first {
+		u.r.log.Info("retrieve: the studies not yet begun wait", "job", u.job.Job.ID, "reason", hold.Reason)
+	}
 }
 
 // nodeDown returns the answer that marked the node unreachable this pass,
@@ -353,7 +401,7 @@ func (u *unitRun) retrieveQueued(ctx context.Context, studyUIDs []tenant.Retriev
 	var todo []tenant.RetrieveStudy
 	now := u.r.now()
 	for _, s := range studyUIDs {
-		if due(s, now) || s.State == tenant.RetrieveRetrieving {
+		if due(s, now) && !u.nodeHolds() || s.State == tenant.RetrieveRetrieving {
 			todo = append(todo, s)
 		}
 	}
@@ -407,6 +455,13 @@ func (u *unitRun) retrieveOne(ctx context.Context, s tenant.RetrieveStudy, rcv t
 		answer.Failed, answer.Detail, answer.NodeStatus, answer.Now = true, detail, int32(min(max(status, 0), 1<<16)), u.r.now() // #nosec G115 -- a status, within 0 to 65536
 		return cfg.Store.RecordRetrieveAnswer(ctx, answer)
 	}
+	if s.State == tenant.RetrieveQueued {
+		// First of all: a study that waits for its node is neither failed
+		// nor put off for a receiver or a node it was not to be asked with now.
+		if held, err := u.checkHold(ctx); err != nil || held {
+			return err
+		}
+	}
 	if !receiverOK {
 		return fail(tenant.RetrieveDetailNoReceiver, 0)
 	}
@@ -417,6 +472,11 @@ func (u *unitRun) retrieveOne(ctx context.Context, s tenant.RetrieveStudy, rcv t
 		return u.unreachable(ctx, s, func() error { return fail(tenant.RetrieveDetailUnreachable, ne.Status) })
 	}
 	if err := cfg.Store.StartRetrieveStudy(ctx, u.job.Job.ID, s.Unit, u.r.now()); err != nil {
+		var held *tenant.RetrieveHeldError
+		if errors.As(err, &held) {
+			u.markHeld(held.Hold)
+			return nil
+		}
 		return err
 	}
 	s.State = tenant.RetrieveRetrieving

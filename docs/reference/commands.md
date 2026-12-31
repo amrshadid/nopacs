@@ -166,6 +166,61 @@ Back up the installation while the server runs
 
 Usage: `nopacs backup`
 
+#### `nopacs backup bucket`
+
+The S3 bucket the server's backups go to
+
+Usage: `nopacs backup bucket`
+
+##### `nopacs backup bucket delete`
+
+Stop using the backup bucket (nothing in it is deleted)
+
+Usage: `nopacs backup bucket delete [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+##### `nopacs backup bucket set`
+
+Set or change the bucket the server's backups go to
+
+Usage: `nopacs backup bucket set [--endpoint URL] [--region R] [--bucket B] [--prefix P] [--access-key-id ID (--credential-env VAR | --credential-file PATH)] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--access-key-id` | string |  | the access key id of the credentials the server uses (it is not a secret) |
+| `--bucket` | string |  | the bucket's name; it must exist, the server never makes one |
+| `--credential-env` | string |  | name of the environment variable that holds the secret access key that goes with --access-key-id |
+| `--credential-file` | string |  | path of a file, readable only by you, that holds the secret access key that goes with --access-key-id |
+| `--endpoint` | string |  | the store's base URL, one the setting storage.s3-endpoints lists |
+| `--path-style` | bool |  | address the bucket in the URL's path rather than its host name; most stores other than AWS need it |
+| `--prefix` | string |  | the prefix every backup's key begins with, ending in "/", such as site-a/; empty for the whole bucket |
+| `--region` | string |  | the region the bucket is in, such as eu-central-1 |
+| `--test-only` | bool |  | check everything the change checks and run the write, read, compare and remove test on the bucket as it would be, and save nothing; exits 9 when the peer cannot be reached, 5 when the installation does not allow its address, 1 when another step fails |
+
+##### `nopacs backup bucket show`
+
+Show the bucket the server's backups go to
+
+Usage: `nopacs backup bucket show`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
+##### `nopacs backup bucket test`
+
+Write, read back, compare and remove one test object in the backup bucket
+
+Usage: `nopacs backup bucket test`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
 #### `nopacs backup create`
 
 Write an encrypted backup of the running installation to a file
@@ -180,7 +235,7 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this comp
 
 #### `nopacs backup run`
 
-Make a backup into the server's backup directory now
+Make a backup into the server's backup directory or bucket now
 
 Usage: `nopacs backup run [--wait] [flags]`
 
@@ -192,7 +247,7 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked 
 
 #### `nopacs backup runs`
 
-List the backups the server made into its backup directory
+List the backups the server made into its backup directory or bucket
 
 Usage: `nopacs backup runs [--state STATE] [flags]`
 
@@ -1506,9 +1561,13 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destinat
 | `--host` | string |  | dimse: the node's host name or address |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 | `--max-associations` | int |  | the most associations or requests a retrieve holds open to the node at once, one study each, from 1 to 16 (default 2) |
+| `--max-bytes-per-second` | string |  | dicomweb: the most bytes a second read from the node, over every retrieve together: a number of bytes or one with a unit, such as 10MiB, from 64KiB; 0 for no bound (default 0) |
+| `--max-studies-per-hour` | int |  | dimse: the most studies begun from the node in any hour, over every retrieve together, from 1 to 10000; 0 for no bound |
 | `--method` | string |  | dimse: how studies are pulled in: move (C-MOVE to the tenant's DIMSE receiver, the default) or get (C-GET, landed through a receiver of type job) |
 | `--model` | string |  | dimse: the information model queries are asked in: study-root (default) or patient-root |
 | `--port` | int |  | dimse: the node's TCP port |
+| `--pull-time-zone` | string |  | the time zone the windows are read in, an IANA name such as Europe/Paris (default the server's own) |
+| `--pull-window` | stringArray |  | when studies may be pulled from the node: DAYS START-END, such as "mon-fri 19:00-06:00", "sat,sun 00:00-24:00" or "daily 22:00-05:00"; an end before the start is the next day's; repeat for more (default at any time) |
 | `--receiver` | string |  | the tenant's receiver the node's files come in through: a DIMSE receiver for --method move, a receiver of type job for --method get and a dicomweb node |
 | `--response-timeout` | string |  | how long to wait for one answer of the node: a number and s, m, h, d or w, from 5s to 1h (default 5m) |
 | `--store-aet` | string |  | dimse: the AE title the node calls the receiver with when it sends a C-MOVE's files; default its --called-aet |
@@ -1616,10 +1675,15 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destinat
 | `--host` | string |  | dimse: the node's host name or address |
 | `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
 | `--max-associations` | int |  | the most associations or requests a retrieve holds open to the node at once, one study each, from 1 to 16 (default 2) |
+| `--max-bytes-per-second` | string |  | dicomweb: the most bytes a second read from the node, over every retrieve together: a number of bytes or one with a unit, such as 10MiB, from 64KiB; 0 for no bound (default 0) |
+| `--max-studies-per-hour` | int |  | dimse: the most studies begun from the node in any hour, over every retrieve together, from 1 to 10000; 0 for no bound |
 | `--method` | string |  | dimse: how studies are pulled in: move (C-MOVE to the tenant's DIMSE receiver, the default) or get (C-GET, landed through a receiver of type job) |
 | `--model` | string |  | dimse: the information model queries are asked in: study-root (default) or patient-root |
+| `--no-pull-windows` | bool |  | remove every pull window, so studies are pulled at any time |
 | `--no-tls` | bool |  | turn TLS off |
 | `--port` | int |  | dimse: the node's TCP port |
+| `--pull-time-zone` | string |  | the time zone the windows are read in, an IANA name such as Europe/Paris (default the server's own) |
+| `--pull-window` | stringArray |  | when studies may be pulled from the node: DAYS START-END, such as "mon-fri 19:00-06:00", "sat,sun 00:00-24:00" or "daily 22:00-05:00"; an end before the start is the next day's; repeat for more (default at any time) |
 | `--receiver` | string |  | the tenant's receiver the node's files come in through: a DIMSE receiver for --method move, a receiver of type job for --method get and a dicomweb node |
 | `--response-timeout` | string |  | how long to wait for one answer of the node: a number and s, m, h, d or w, from 5s to 1h (default 5m) |
 | `--store-aet` | string |  | dimse: the AE title the node calls the receiver with when it sends a C-MOVE's files; default its --called-aet |

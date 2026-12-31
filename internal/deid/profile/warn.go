@@ -23,8 +23,10 @@ const maxNamed = 5
 // specific rule of a base decides instead, with another action, for some
 // of the elements it selects (CodeShadowedByBase), such as a group 0010
 // remove under a base that keeps Patient's Sex by its tag; and a rule that
-// keeps elements a base changes or removes (CodeKeepsBaseChange). Each
-// names the document's rule by its position among the document's own
+// keeps elements a base changes or removes (CodeKeepsBaseChange). Before
+// them, a version that keeps the text of a structured report under the
+// Clean Structured Content Option (CodeKeepsReportText). Each of the first
+// two names the document's rule by its position among the document's own
 // rules and its name. Conditions are not weighed: a warning says that a
 // base's rule may decide, when its conditions hold.
 //
@@ -95,6 +97,11 @@ func Warnings(e *v1.ExpandedProfile) (Problems, error) {
 	}
 	if more > 0 {
 		out = append(out, Problem{Code: CodeMoreWarnings, Message: fmt.Sprintf("%d more warnings are not listed", more)})
+	}
+	// About the whole document, so before the rules' warnings and outside
+	// their bound.
+	if keepsReportText(e, p) {
+		out = slices.Insert(out, 0, Problem{Field: "bases", Code: CodeKeepsReportText, Message: reportTextMessage})
 	}
 	return out, nil
 }

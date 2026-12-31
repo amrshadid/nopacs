@@ -178,7 +178,7 @@ machine.
 ## Backup on a schedule
 
 There are two ways: [the server makes the backups itself](#let-the-server-make-them),
-into a directory on its own disks, or [your own timer](#from-your-own-timer) asks for
+into a directory on its own disks or [a bucket](#into-a-bucket), or [your own timer](#from-your-own-timer) asks for
 them and writes them where it runs.
 
 ### Let the server make them
@@ -215,6 +215,68 @@ place is left where it is, and the log names it. So is one that a stop left unde
 name and that is damaged, or cannot be read for an hour, at the next start: its run is
 recorded failed, the log names the file at error level, and removing it is yours.
 
+#### Into a bucket
+
+The same backups can go to a bucket of an S3 object store in place of a directory. An
+installation has one place for them, so a directory that is set is taken away first:
+
+```sh
+nopacs setting set backup.interval 0            # only when a directory is in use now
+nopacs setting unset backup.directory
+nopacs backup bucket set --endpoint https://s3.eu-central-1.amazonaws.com --region eu-central-1 \
+  --bucket nopacs-backups --prefix site-a/ --access-key-id AKIAEXAMPLE \
+  --credential-file /etc/nopacs/backup.s3 --test-only    # tests it, saves nothing
+nopacs backup bucket set ...                    # the same without --test-only: saves it
+nopacs setting set backup.interval 1d
+```
+
+The endpoint is one the setting `storage.s3-endpoints` lists, and the bucket exists: the
+server makes none. The secret access key is read from a file or a variable, sealed with
+the installation key, and never shown again; `nopacs backup bucket show` says only that
+one is held. `test` tries the bucket as it stands, and `delete` stops using it and deletes
+nothing in it. The program has the same under `backup bucket`.
+
+The names, the record, the retries, `backup run` and `backup.keep` are those of a
+directory. What differs:
+
+- **It is made on the server's disk first.** A backup is written and proven in
+  `backup-staging` in the data directory, then uploaded, so that disk needs room for one
+  whole backup. A bucket has no rename: an upload from a proven file is what makes the
+  object appear whole or not at all.
+- **It is read back whole from the bucket** before it is recorded whole, and again before
+  it is removed as an old one: a store that charges for reads or traffic out charges for
+  both.
+- **A store that does not answer is not a lost backup.** The run fails and is tried again; no
+  backup on record is called missing or damaged for it. An upload it does not give back
+  whole is read again, twice at most, before it is removed.
+- **Nothing in the bucket is replaced.** The server looks whether the name is free, and asks
+  the store to refuse the upload if something came to lie there since (`If-None-Match`). A
+  store that does not know that condition has the look alone.
+- **A backup the store will not let go is kept.** Where the store refuses the delete, the
+  log says so once, and the server tries again after the next backup, one old backup
+  at a time. On a bucket that keeps versions a removal leaves a delete marker, and the older version stays until
+  the bucket's own rules remove it.
+
+**Choose the bucket so that what ruins the archive cannot reach it:**
+
+- in **another account or at another site** than the storages', so that one lost account or
+  site does not take the images and the backups together. The bucket and prefix may not
+  share a place with a tenant's storage, in either direction; the server refuses that when
+  either is set. It cannot see that two endpoint names reach the same bucket;
+- with **versioning or an object lock**, so that whoever holds the server's credentials cannot
+  destroy the backups. Set a rule of the bucket that removes older versions after some time
+  (past the lock's end), or they stay and are charged for;
+- with **credentials for that prefix alone**: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`
+  and `s3:AbortMultipartUpload` on its objects, `s3:ListBucket` and
+  `s3:ListBucketMultipartUploads` on the bucket. Without the two rights on
+  multipart uploads backups still work, but the parts of an upload cut short stay and are
+  charged for, and the log says so;
+- **never with the installation key file in it.** Whoever has the bucket would then have
+  everything, and if it is lost, so is the key. Keep the key in a third place.
+
+Do not move the backups to a storage class that must be recalled before it is read: the
+server then cannot check an old one and never removes it.
+
 #### See them
 
 ```sh
@@ -235,10 +297,10 @@ that is not whole, the reason; it names no file and no directory. The metrics
 nopacs backup run --wait            # exits 1 unless the file was proven whole
 ```
 
-It needs `backup.directory`, not `backup.interval`: it works while nothing is
-scheduled. It is written, proven and recorded as a scheduled one is. The newest
+It needs `backup.directory` or a backup bucket, not `backup.interval`: it works while
+nothing is scheduled. It is written, proven and recorded as a scheduled one is. The newest
 `backup.keep` of those asked for are kept beside the schedule's own, so asking for
-several never removes a scheduled one; the directory can hold twice `backup.keep`
+several never removes a scheduled one; the directory or bucket can hold twice `backup.keep`
 files. It takes no time of the schedule: the next scheduled backup is made at its time all the same,
 and one asked for that fails is not tried again.
 
@@ -251,20 +313,33 @@ nopacs-server backup verify /var/backups/nopacs/nopacs-...backup --data-dir /var
 nopacs-server backup restore /var/backups/nopacs/nopacs-...backup --key-file KEY --data-dir /new/dir
 ```
 
+A backup in a bucket is fetched to a file first, with any S3 tool and credentials that may
+read it; `nopacs backup runs --json` gives its name and its SHA-256:
+
+```sh
+aws s3 cp s3://nopacs-backups/site-a/nopacs-...backup /safe/nopacs-...backup
+nopacs-server backup verify /safe/nopacs-...backup --key-file KEY
+nopacs-server backup restore /safe/nopacs-...backup --key-file KEY --data-dir /new/dir
+```
+
 - **The key file is never beside the backup.** The server refuses a backup directory
   that holds it, and a backup opens with the key file alone: keep a copy of it
   somewhere else than the backups, or they open for nobody.
 - **A backup on the server's disk is lost with that disk.** Name a directory on
-  another machine or disk, or copy the files off.
-- **A restore turns the schedule off** (`backup.interval` becomes `0`), and says so:
-  a copy restored beside the installation it came from would remove that one's
-  backups as its own. Turn it on again once the copy is the only one, or name another
-  directory. A restore or a reconcile that finds it off already, with a directory
-  named, says that too.
+  another machine or disk or [a bucket](#into-a-bucket), or copy the files off.
+- **A restore, and a reconcile, leave no backups of their own**: `backup.interval`
+  becomes `0`, and `backup.directory` or the backup bucket is removed from the
+  configuration, its credentials with it. A copy that still named the place would, at its
+  first backup, remove the backups of the installation it came from as its own old ones.
+  Nothing in the directory or bucket is touched. The report names what was removed, and
+  the last lines print the commands that set it again; the bucket's credentials you give
+  yourself. Run them once the copy is the only one, or name another directory or bucket.
+  Until then `nopacs backup run` is refused. A second run says that no place is set.
 - **A data directory copied by hand** (a snapshot of the disk, a clone of the
-  machine) is not a restore, and nothing turns its schedule off. Before the copy is
-  served where it can reach the same directory, or at once after, run
-  `nopacs setting set backup.interval 0` on it.
+  machine) is not a restore, and nothing stops its backups. Before the copy is
+  served where it can reach the same directory or bucket, or at once after, run on it
+  `nopacs setting set backup.interval 0`, then `nopacs setting unset backup.directory` or
+  `nopacs backup bucket delete`, and ask it for no backup before.
 
 ### From your own timer
 
@@ -675,6 +750,29 @@ and so does the audit entry (`links_revoked`). An ended link is never opened
 again: make new ones, with the keys you reinstated, for the people who still need
 them. Links of one instance ([download links](../use/links.md)) are not kept in
 the database and live for minutes; they end with the key they were made by.
+
+### Naming rules with identifying labels are listed
+
+A naming rule that puts a value identifying a person into labels as received,
+such as a plain `{PatientID}`, is refused when it is set unless someone allows
+it (`--allow-identifying-labels`). A restore brings rules back as they were
+saved and judges none, so for each tenant the report lists the receivers whose
+rule makes such labels: the receiver's own rule, or an archive rule of the rule
+set it runs, with the placeholders and never a value. A reconcile (below) does
+the same. Nothing is changed, since a rule may be meant.
+
+Labels are never withheld: every key that lists the archive, a masked key's
+too, reads them, and so do the logs, events, audit entries and webhooks. Once
+the server runs, look at a rule and change it where it is not meant:
+
+```sh
+nopacs receiver show <tenant> <receiver>
+nopacs receiver update <tenant> <receiver> --naming-patient 'pat-{#PatientIdentity}' \
+  --naming-study 'stu-{#StudyInstanceUID}' --naming-series 'ser-{#SeriesInstanceUID}'
+nopacs route get <tenant> <receiver>    # an archive rule's; a new version: nopacs route create
+```
+
+A new rule labels what arrives from then on; labels already made stay.
 
 ## Prove a restore is whole
 

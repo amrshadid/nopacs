@@ -183,7 +183,7 @@ var relations = map[string]relation{
 		example: `  nopacs audit list`,
 	},
 	"backup": {
-		needs:   "the admin role on the installation; a place on the server for the backup",
+		needs:   "the admin role on the installation; a place on the server for the backup, or a bucket",
 		usedBy:  "nopacs-server backup verify and restore, run on the server's machine",
 		example: `  nopacs backup create --out /backups/nopacs-2026-11-24.backup`,
 	},

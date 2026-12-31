@@ -14,6 +14,8 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
+
+	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // TestCleanupNeverFailsOpen guards that Open succeeds whatever the cleanup of
@@ -328,4 +330,66 @@ func mustUploads(t *testing.T, s *Store, prefix string) []string {
 		keys = append(keys, aws.ToString(u.Key))
 	}
 	return keys
+}
+
+// TestAbortUploadsTouchesOnlyWhatIsNamed guards the cleanup a caller asks for
+// by name on a store opened without its probe: the uploads named are aborted
+// however new they are, another's under the same prefix is left, an abort
+// refused is an error, and opening the store and asking puts no object.
+func TestAbortUploadsTouchesOnlyWhatIsNamed(t *testing.T) {
+	f := newFakeS3(t)
+	f.listMode = "exact"
+	now := time.Now()
+	f.stale = []fakeUpload{{"b/mine-1", "u1", now}, {"b/other", "u2", now.Add(-72 * time.Hour)}, {"outside", "u3", now}}
+	cfg := f.config()
+	cfg.Prefix, cfg.NoProbe = "b/", true
+	s, err := Open(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	mine := func(key string) bool { return strings.HasPrefix(key, "mine-") }
+	if err := s.AbortUploads(context.Background(), mine); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(f.abortedIDs, []string{"u1"}) {
+		t.Errorf("aborted %v, want u1 alone", f.abortedIDs)
+	}
+	if n := f.count(http.MethodPut, ""); n != 0 {
+		t.Errorf("%d objects put", n)
+	}
+	f.stale = []fakeUpload{{"b/mine-2", "u4", now}}
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
+		if r.Method == http.MethodDelete {
+			xmlError(w, 403, "AccessDenied", "x")
+			return true
+		}
+		return false
+	})
+	if err := s.AbortUploads(context.Background(), mine); err == nil {
+		t.Error("an abort that was refused is no error")
+	}
+}
+
+// TestAbortUploadsSaysWhatItDidNotSee guards the cleanup by name in a bucket
+// that lists more unfinished uploads than one call reads: that is an error,
+// since those named may be among the ones not looked at.
+func TestAbortUploadsSaysWhatItDidNotSee(t *testing.T) {
+	f := newFakeS3(t)
+	f.listMode = "paging-only"
+	f.stale = append(uploadsFor("a/", sweepPages*sweepPageSize+500, time.Now()), fakeUpload{"t/obj/mine", "u1", time.Now()})
+	cfg := f.config()
+	cfg.Prefix, cfg.NoProbe, cfg.StaleUploadAge = "t", true, -1
+	s, err := Open(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	all := func(string) bool { return true }
+	if err := s.AbortUploads(context.Background(), all); fault.KindOf(err) != fault.Unavailable || len(f.abortedIDs) != 0 {
+		t.Errorf("a listing cut short: %v, aborted %v; want an error", err, f.abortedIDs)
+	}
+	if err := s.AbortUploads(context.Background(), all); err != nil || !slices.Equal(f.abortedIDs, []string{"u1"}) {
+		t.Errorf("the next call: %v, aborted %v; want it to go on to the end", err, f.abortedIDs)
+	}
 }

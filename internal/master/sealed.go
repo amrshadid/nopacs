@@ -24,6 +24,9 @@ const (
 	// SealedWebhookCredential is a webhook's bearer credential, in the same
 	// two databases; its row is the webhook's name.
 	SealedWebhookCredential SealedKind = "webhook-credential" //nolint:gosec // G101: the name of a place, not a credential.
+	// SealedBackupSecret is the secret access key of the bucket the
+	// installation's backups go to; its row is BackupBucketName.
+	SealedBackupSecret SealedKind = "backup-secret"
 )
 
 // The places of a tenant's database, beside SealedWebhookSecret and

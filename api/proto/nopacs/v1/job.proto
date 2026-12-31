@@ -1447,6 +1447,13 @@ message RetrieveJob {
   // studies' archived UIDs are then the node's originals, which a masked
   // key is never answered (GetJobReport withholds them).
   bool as_received = 7;
+
+  // When a study that waits for the node may next be begun, while the
+  // job's reason is "waiting for its window" (Node.pull_windows) or
+  // "waiting for its node's studies an hour" (Node.max_studies_per_hour);
+  // computed from the node as it is set now. Unset while nothing is held.
+  // Output only.
+  google.protobuf.Timestamp waits_until = 8;
 }
 
 // RetrieveStudyState is where one study of a retrieve job is.
@@ -2033,8 +2040,10 @@ message Job {
   // reached" (its tenant at its storage quota, TenantQuota: its files are
   // refused for now and its units wait, their place kept); for a unit
   // waiting for an object's recall, "recalling"; for a dispose job of the
-  // daily pass while retention is paused, "clock jumped"; at most 256
-  // bytes. Empty while nothing holds it back, and for a job done.
+  // daily pass while retention is paused, "clock jumped"; for a retrieve
+  // job whose node holds the studies not yet begun, "waiting for its
+  // window" or "waiting for its node's studies an hour", which is no
+  // failure (RetrieveJob.waits_until says until when); at most 256 bytes. Empty while nothing holds it back, and for a job done.
   // It never holds a secret, a path or the peer's own words.
   string reason = 5;
 

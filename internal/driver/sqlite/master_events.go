@@ -228,14 +228,20 @@ func (masterTx) CheckFence(context.Context, tenant.WorkFence) error {
 // its feed (tenant.ConfigEvent). The caller was checked at the start of the
 // transaction (masterHost.Write); the guard the shared code hands is nil.
 func (x masterTx) Audited(ctx context.Context, audit master.AuditEntry, _ tenant.Guard) error {
-	if err := insertAudit(ctx, x.tx, x.s, audit); err != nil {
+	return auditConfig(ctx, x.tx, x.s, audit)
+}
+
+// auditConfig writes the audit entry of a change of the installation's
+// configuration and its config_changed event (tenant.ConfigEvent).
+func auditConfig(ctx context.Context, tx *sql.Tx, s *statements, audit master.AuditEntry) error {
+	if err := insertAudit(ctx, tx, s, audit); err != nil {
 		return err
 	}
 	e, ok, err := tenant.ConfigEvent(audit)
 	if err != nil || !ok {
 		return err
 	}
-	_, err = writeEvent(ctx, x.tx, e, nil)
+	_, err = writeEvent(ctx, tx, e, nil)
 	return err
 }
 

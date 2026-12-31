@@ -202,7 +202,7 @@ var eventMeaning = map[v1.EventType]string{
 	evStudyLinkMade:       "a study link was made: someone outside may read a study",
 	evStudyLinkRevoked:    "a study link was revoked",
 	evStudyLinkExpired:    "a study link reached its end without being revoked",
-	evBackupEnded:         "a backup into the backup directory ended: whole, failed or interrupted",
+	evBackupEnded:         "a backup of the server's own ended: whole, failed or interrupted",
 	evStudyPrepared:       "a study was prepared before its files arrive: its labels and stable id are set aside",
 	evPreparedChanged:     "a waiting prepared patient or study was given another label or expiry, or the UID its files came with",
 	evStudyFilled:         "a prepared study's first files were archived, under the id it was prepared with",
@@ -227,7 +227,7 @@ var groupAbout = map[string]string{
 	"Study links":               "These fire when a link that opens a study in an outside viewer is made, revoked or expires. They name the link's id alone, so a platform knows who may read what from outside without asking again.",
 	"Network refusals":          "These fire when a receiver turns a caller away: a failed association, or a refused Query/Retrieve, storage commitment or worklist request.",
 	"Configuration":             "These fire when a setting, receiver, storage or webhook changes, and when a webhook itself is paused, expired or active again.",
-	"The installation's feed":   "These fire when a key is made or changed, a grant set or removed, a tenant made or changed, the configuration changes, or a backup into the backup directory ends.",
+	"The installation's feed":   "These fire when a key is made or changed, a grant set or removed, a tenant made or changed, the configuration changes, or a backup of the server's own ends.",
 }
 
 // presetAbout says, by preset name, what marking it picks and when it fires.
@@ -235,7 +235,7 @@ var presetAbout = map[string]string{
 	"a study is archived and settled":  "Marks study-settled alone. It fires once when a study's arrival has ended: the usual cue that the study can be read.",
 	"anything that failed or was held": "Marks the types that report trouble: a held file, a refused caller, a scrub finding, a replica behind, a full storage or quota, a sender, receiver or webhook that went down.",
 	"configuration changes":            "Marks the types that report a changed setting, receiver, storage or webhook, or a sender's allow-identified mark.",
-	"backups ended":                    "Marks backup-ended alone: it fires when a backup into the backup directory ends, whole, failed or interrupted, with the reason of one that is not whole.",
+	"backups ended":                    "Marks backup-ended alone: it fires when a backup of the server's own ends, whole, failed or interrupted, with the reason of one that is not whole.",
 	"keys, grants and tenants":         "Marks key-changed, grant-changed and tenant-changed: who may call the API, and which tenants exist.",
 }
 

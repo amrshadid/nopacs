@@ -202,7 +202,7 @@ func Restore(ctx context.Context, cfg RestoreConfig) (Report, error) {
 	if rep.KeysSuspended, err = suspendKeys(ctx, l.master, restoreMethod, restoreUser, now); err != nil {
 		return rep, err
 	}
-	if rep.ScheduleOff, err = stopSchedule(ctx, l.master, restoreMethod, restoreUser, now); err != nil {
+	if rep.BackupsStopped, err = stopBackups(ctx, l.master, restoreMethod, restoreUser, now); err != nil {
 		return rep, err
 	}
 	lost := map[string]TenantLoss{}

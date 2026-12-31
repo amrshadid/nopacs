@@ -5,17 +5,15 @@ package servecmd
 import (
 	"context"
 	"maps"
-	"os"
 	"sync"
 
 	"github.com/amrshadid/nopacs/internal/backup"
-	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 )
 
 // A backup asked for (BackupService.RunBackup) is one more backup into the
-// backup directory, made by the schedule's own steps: the one maker, a
+// backup directory or bucket, made by the schedule's own steps: the one maker, a
 // partial name, the file read back and proven, the record, and the removal of
 // the older ones past backup.keep. It has no slot, so the schedule neither
 // counts it as the backup of a time nor tries it again.
@@ -61,14 +59,14 @@ type askedBackup struct {
 	run     master.BackupRun
 	held    map[string]string
 	session *backup.Session
-	dir     *os.Root
+	target  backupTarget
 }
 
-// StartBackup begins a backup into the backup directory now and returns its
+// StartBackup begins a backup into the backup directory or bucket now and returns its
 // run, running, without waiting for it: the backup goes on whatever becomes of
 // ctx. The run is recorded by by, checked in the same transaction, with the
-// entry opened returns for it. Refused, with nothing recorded, when no
-// directory is set or it cannot be used, when a backup or an export runs, and
+// entry opened returns for it. Refused, with nothing recorded, when neither
+// is set or it cannot be used, when a backup or an export runs, and
 // when a run a stop left is not settled yet.
 func (s *backupSchedule) StartBackup(ctx context.Context, by master.Actor,
 	opened func(run string, details map[string]string) master.AuditEntry,
@@ -92,11 +90,11 @@ func (s *backupSchedule) StartBackup(ctx context.Context, by master.Actor,
 	}
 	go func() {
 		defer release()
-		defer func() { _ = b.dir.Close() }()
+		defer b.target.close()
 		defer b.session.End()
-		proven, err := s.produce(life, b.session, b.dir, b.run.File)
+		proven, err := s.produce(life, b.session, b.target, b.run.File)
 		if s.finish(life, b.run, b.held, proven, err) {
-			s.retain(life, b.dir, b.run.Directory)
+			s.retain(life, b.target)
 		}
 	}()
 	return b.run, nil
@@ -117,33 +115,30 @@ func (s *backupSchedule) beginAsked(ctx, life context.Context, by master.Actor,
 		return askedBackup{}, fault.New(fault.Precondition, "the backup run "+left[0].ID+" is still on record as running, left by a stop or an outage, "+
 			"and is being looked at; ask again in a few minutes, or follow it in the list of backup runs")
 	}
-	path, err := s.values.BackupDirectory(ctx)
+	at, err := s.backupPlace(ctx)
 	if err != nil {
 		return askedBackup{}, err
 	}
-	if path == "" {
-		return askedBackup{}, fault.New(fault.Precondition, settings.BackupDirectory+" names no directory, so there is nowhere to write a backup: "+
-			"set it on the installation first; it needs no "+settings.BackupInterval)
-	}
 	started := s.now()
 	b := askedBackup{run: master.BackupRun{ID: "backup-now-" + s.newID(), State: master.BackupRunning, Started: started,
-		Directory: path, File: s.names().file(started)}}
-	if b.dir, err = s.openDirectory(ctx, path); err != nil {
+		Directory: at.where(), File: s.names().file(started)}}
+	s.cleanStaging()
+	if b.target, err = s.open(ctx, at); err != nil {
 		return askedBackup{}, err
 	}
 	defer func() {
 		if err != nil {
-			_ = b.dir.Close()
+			b.target.close()
 		}
 	}()
-	if err := s.names().removePartials(b.dir); err != nil {
+	if err := b.target.clean(ctx); err != nil {
 		return askedBackup{}, err
 	}
 	// Names are told apart to the second.
-	if _, serr := b.dir.Lstat(b.run.File); serr == nil {
+	if _, serr := b.target.size(ctx, b.run.File); serr == nil {
 		return askedBackup{}, fault.New(fault.Conflict, "a backup was made in this same second; ask again")
 	}
-	if err := s.checkRoom(ctx, path); err != nil {
+	if err := s.checkRoom(ctx, b.target.disk()); err != nil {
 		return askedBackup{}, err
 	}
 	if b.session, err = s.maker.Begin(life); err != nil {

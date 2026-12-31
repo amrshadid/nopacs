@@ -47,11 +47,11 @@ file. It needs the reader role on the tenant.
 With --installation, and no tenant, it follows the installation's own feed
 instead: a key created, revoked, rotated, its rules changed, extended,
 suspended, reinstated, expiring, expired or blocked; a grant set or removed; a
-tenant created, removed or its state changed; an installation setting or
-webhook changed; a backup into the backup directory ended; and every tenant's changes of configuration (receivers,
-senders, storages, nodes, webhooks, routes, retention rules, profiles,
-settings), each naming its tenant. Each names ids, the acting key and the audit
-entry, never a key's value. It needs the admin role on the installation.`,
+tenant created, removed or its state changed; an installation setting,
+webhook or the backup bucket changed; a backup of the server's own ended; and
+every tenant's changes of configuration (receivers, senders, storages, nodes,
+webhooks, routes, retention rules, profiles, settings), each naming its tenant.
+Each names ids, the acting key and the audit entry, never a key's value. It needs the admin role on the installation.`,
 		Example: `  nopacs tenant watch lab1
   nopacs tenant watch lab1 --type job-step --type sender-health
   nopacs tenant watch lab1 --type reception-step --type reception-progress

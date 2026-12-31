@@ -38,6 +38,10 @@ type fakeStore struct {
 	finished   []tenant.RetrieveArrival
 	ended      tenant.JobState
 	reason     string
+	// begun are the times studies were begun, for the node's rate; held
+	// counts the starts refused as held.
+	begun []time.Time
+	held  int
 }
 
 func (f *fakeStore) RetrieveJob(context.Context, string) (tenant.RetrieveJob, error) {
@@ -47,7 +51,35 @@ func (f *fakeStore) RetrieveJob(context.Context, string) (tenant.RetrieveJob, er
 	if f.ended != "" {
 		j.Job.State = f.ended
 	}
+	j.Studies = map[tenant.RetrieveStudyState]int64{}
+	for _, s := range f.studyUIDs {
+		j.Studies[s.State]++
+	}
 	return j, nil
+}
+
+// RetrieveHold answers by the domain's rule, as a store does.
+func (f *fakeStore) RetrieveHold(_ context.Context, _ string, now time.Time) (tenant.RetrieveHold, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.hold(now), nil
+}
+
+// hold is what holds a queued study at now; f.mu is held.
+func (f *fakeStore) hold(now time.Time) tenant.RetrieveHold {
+	after, before := tenant.PullsKept(now)
+	var begun []time.Time
+	for _, b := range f.begun {
+		if b.After(after) && b.Before(before) {
+			begun = append(begun, b)
+		}
+	}
+	for _, s := range f.studyUIDs {
+		if s.State == tenant.RetrieveQueued {
+			return f.node.PullHold(f.job.Method, begun, now)
+		}
+	}
+	return tenant.RetrieveHold{}
 }
 
 func (f *fakeStore) RetrieveStudies(_ context.Context, _ string, after, _ int) ([]tenant.RetrieveStudy, error) {
@@ -69,6 +101,13 @@ func (f *fakeStore) RetrieveSelection(context.Context, string) ([]byte, error) {
 func (f *fakeStore) StartRetrieveStudy(_ context.Context, _ string, unit int, now time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.studyUIDs[unit].State == tenant.RetrieveQueued {
+		if h := f.hold(now); h.Held() {
+			f.held++
+			return fault.Wrap(fault.Precondition, &tenant.RetrieveHeldError{Hold: h}, "the study is "+h.Reason)
+		}
+		f.begun = append(f.begun, now)
+	}
 	f.studyUIDs[unit].State = tenant.RetrieveRetrieving
 	if f.studyUIDs[unit].Started.IsZero() {
 		f.studyUIDs[unit].Started = now

@@ -265,7 +265,7 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (_ Report, err erro
 	if rep.KeysSuspended, err = suspendKeys(ctx, l.master, reconcileMethod, reconcileUser, now); err != nil {
 		return rep, err
 	}
-	if rep.ScheduleOff, err = stopSchedule(ctx, l.master, reconcileMethod, reconcileUser, now); err != nil {
+	if rep.BackupsStopped, err = stopBackups(ctx, l.master, reconcileMethod, reconcileUser, now); err != nil {
 		return rep, err
 	}
 	for i, t := range l.tenants {
@@ -294,8 +294,8 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (_ Report, err erro
 }
 
 // notReconciled is err, a refusal of a reconcile that changed nothing, with
-// what must not follow it: only a reconcile turns the copy's scheduled backups
-// off (stopSchedule).
+// what must not follow it: only a reconcile takes the copy's own backups from
+// it (stopBackups).
 func notReconciled(err error) error {
 	cause := err
 	if e, ok := errors.AsType[*fault.Error](err); ok {

@@ -87,7 +87,10 @@ func (h backupHandler) RunBackup(_ context.Context, _ *v1.RunBackupRequest) (*v1
 	}
 	id := fmt.Sprintf("backup-now-%d", len(s.backupRuns.runs)+1)
 	run := &v1.BackupRun{Id: id, State: v1.BackupRunState_BACKUP_RUN_STATE_RUNNING, StartTime: timestamppb.New(time.Date(2026, 12, 31, 9, 0, 0, 0, time.UTC)),
-		Directory: "/var/backups/nopacs", File: id + ".backup"}
+		Directory: "/var/backups/nopacs", File: id + ".backup", TargetType: v1.BackupTargetType_BACKUP_TARGET_TYPE_DIRECTORY}
+	if b := s.backupBucket.bucket; b != nil {
+		run.TargetType, run.Directory = v1.BackupTargetType_BACKUP_TARGET_TYPE_BUCKET, b.GetEndpoint()+"/"+b.GetBucket()+"/"+b.GetPrefix()
+	}
 	s.backupRuns.runs = slices.Insert(s.backupRuns.runs, 0, run)
 	return &v1.RunBackupResponse{Run: proto.CloneOf(run)}, nil
 }

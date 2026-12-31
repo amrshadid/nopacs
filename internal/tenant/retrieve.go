@@ -365,8 +365,22 @@ type Retrieves interface {
 	// cut short, to retrieving, with Started now the first time (a retrieve
 	// asked again keeps its first Started, so files of the first attempt
 	// are still counted), and the job queued to running. A study in another state, and a job ended,
-	// refuse it (ErrRetrieveEnded for the second).
+	// refuse it (ErrRetrieveEnded for the second). A queued study its node
+	// holds now (Node.PullHold, with the node as it is stored) is refused
+	// with a *RetrieveHeldError in the chain and nothing changed: no attempt
+	// is counted. The check and the start are one step whatever number of
+	// jobs pull from the node, and a study begun by C-MOVE or C-GET is
+	// recorded for the node's studies an hour with it. One retrieving
+	// already is never held, nor counted again.
 	StartRetrieveStudy(ctx context.Context, id string, unit int, now time.Time) error
+	// RetrieveHold answers what holds the queued studies of the job at now,
+	// read from the node as it is stored, so a changed window shows at once;
+	// the zero RetrieveHold for a job ended or with no study queued, and for
+	// one whose node is gone.
+	RetrieveHold(ctx context.Context, id string, now time.Time) (RetrieveHold, error)
+	// RetrieveJobsHeld counts the retrieve jobs still queued, none of their
+	// studies begun yet, that their nodes hold at now.
+	RetrieveJobsHeld(ctx context.Context, now time.Time) (int64, error)
 	// DeferRetrieveStudy queues again a study queued or retrieving whose
 	// node could not be reached in a pass, one more attempt counted and
 	// asked no earlier than retryAfter, so a node down for longer than one

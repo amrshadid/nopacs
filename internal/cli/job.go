@@ -95,7 +95,7 @@ func (a *app) jobDetails(j *v1.Job) []output.Pair {
 		}
 	}
 	if r := j.GetRetrieve(); r != nil {
-		pairs = append(pairs, retrieveJobPairs(r)...)
+		pairs = append(pairs, a.retrieveJobPairs(r)...)
 	}
 	pairs = append(pairs, output.ReplicationJobPairs(j)...)
 	sentLabel, refusedLabel := countLabels(j)

@@ -904,8 +904,8 @@ enum EventType {
   // (StudyLinkChanged).
   EVENT_TYPE_STUDY_LINK_EXPIRED = 57;
 
-  // A backup into the installation's backup directory ended, scheduled or
-  // asked for (BackupEnded). Only in the installation's feed.
+  // A backup into the installation's backup directory or bucket ended,
+  // scheduled or asked for (BackupEnded). Only in the installation's feed.
   EVENT_TYPE_BACKUP_ENDED = 58;
 
   // A study was prepared before its files arrive (PreparedRecordChanged). A
@@ -2085,7 +2085,7 @@ message Event {
     // A study link expired.
     StudyLinkChanged study_link_expired = 61;
 
-    // A backup into the backup directory ended.
+    // A backup into the backup directory or bucket ended.
     BackupEnded backup_ended = 62;
 
     // A study was prepared.
@@ -2273,8 +2273,8 @@ message TenantChanged {
   string audit_entry = 7;
 }
 
-// BackupEnded is a backup into the installation's backup directory that
-// ended: never the directory, a file's name or a key.
+// BackupEnded is a backup into the installation's backup directory or bucket
+// that ended: never the directory or the bucket, a file's name or a key.
 message BackupEnded {
   // The run's id (BackupService.ListBackupRuns).
   string run = 1;
@@ -2334,6 +2334,10 @@ enum ConfigKind {
 
   // A setting (SettingsService), set or unset on the scope of the feed.
   CONFIG_KIND_SETTING = 10;
+
+  // The bucket the installation's backups go to (BackupService), set or
+  // removed; on the installation's feed only.
+  CONFIG_KIND_BACKUP_BUCKET = 11;
 }
 
 // ConfigChange is whether a configuration was made, changed or removed. A

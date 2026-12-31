@@ -134,7 +134,7 @@ func (v *jobViews) view(ctx context.Context, j tenant.Job) *v1.Job {
 	}
 	if j.Kind == tenant.JobRetrieve {
 		m := jobMessage(j, "")
-		retrieveView(ctx, v.p, j, m)
+		retrieveView(ctx, v.p, j, m, v.c.now())
 		return m
 	}
 	if j.Kind == tenant.JobReplicate {

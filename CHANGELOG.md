@@ -11,13 +11,29 @@ All notable changes to nopacs are written here. The form is
 - Scheduled backups: the server makes a backup of the installation into
   `backup.directory` every `backup.interval`, at `backup.time` in
   `backup.zone`, reads it back to prove it whole, and keeps the newest
-  `backup.keep`, those made by hand counted apart. One that fails is tried again up to three times, an hour
-  apart. A restore turns the schedule off.
+  `backup.keep`, those made by hand counted apart. One that fails is tried
+  again up to three times, an hour apart. A restore, and a reconcile, turn the
+  schedule off, remove the directory or bucket from the configuration, and
+  print the commands that set them again.
 - `nopacs backup runs` lists those backups and `nopacs backup run [--wait]`
   makes one at once; the terminal program has both, and the API
   `BackupService.ListBackupRuns` and `RunBackup`. The installation's feed and
   webhooks tell each one's end (`backup-ended`), and
   `nopacs_backup_failures_total` counts those not made.
+- The server's own backups can go to a bucket of an S3 object store in place
+  of a directory: `nopacs backup bucket set`, `show`, `test` and `delete`, the
+  same in the program, and `GetBackupBucket`, `SetBackupBucket` and
+  `DeleteBackupBucket` in the API. Each backup is proven on the server's disk,
+  uploaded, and read back whole from the bucket before it is recorded whole.
+  The bucket's secret is sealed and never shown, and the bucket must lie apart
+  from every tenant's storages.
+- A de-identification profile that takes the Clean Structured Content option
+  without the basic profile says, when it is checked, stored or described,
+  that text typed into a structured report stays (warning
+  `keeps_report_text`). Nothing is refused.
+- The report of a restore, and of a reconcile, lists for each tenant the
+  receivers whose naming rule puts identifying values into labels, with the
+  commands that show and change it. Nothing is changed.
 - Patients and studies can be prepared through the API before their files
   arrive (`PreparedService`): create, get, list, change and remove, with a
   writer's or reader's key of the one tenant, at most 1000 studies waiting
@@ -52,6 +68,17 @@ All notable changes to nopacs are written here. The form is
   study does not have are refused with 409 and no file is kept: an upload
   relabels nothing.
 - A key that can only upload is told whether its receiver accepts given labels.
+- A node can have pull windows, the days and hours studies may be pulled from
+  it, in a time zone of its own (`nopacs node create` and `node update`:
+  `--pull-window`, `--pull-time-zone`, `--no-pull-windows`). Outside them a
+  study not yet begun waits, its job saying "waiting for its window" and until
+  when; that is no failure and uses up no try, and a study in progress is
+  finished.
+- A node can have a rate over all its retrieves: `--max-bytes-per-second` for a
+  DICOMweb node, `--max-studies-per-hour` for one pulled by C-MOVE or C-GET. A
+  rate that does not fit the node is refused. Queries and echoes are never held.
+- `nopacs_jobs_in_progress` counts retrieves with no study begun yet, held by
+  their node's windows or rate, under the state `waiting`, not `queued`.
 
 ### Fixed
 

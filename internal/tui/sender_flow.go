@@ -179,6 +179,22 @@ func flagWords(v trialValues, flags map[string]string, add bool) []string {
 				out = append(out, flag+"="+map[string]string{"yes": "true", "no": "false"}[val])
 			}
 			continue
+		case lblNWindows:
+			for one := range strings.SplitSeq(val, ";") {
+				if one = strings.TrimSpace(one); one != "" {
+					out = append(out, flag, flagArg(one))
+				}
+			}
+			if val == "" && !add {
+				out = append(out, "--no-pull-windows")
+			}
+			continue
+		case lblNZone, lblNStudies:
+			// Emptied, each goes back to its default, which the command
+			// line asks for in so many words.
+			if val == "" && !add {
+				out = append(out, flag, map[string]string{lblNZone: `""`, lblNStudies: "0"}[fld.label])
+			}
 		}
 		if val == "" || (add && len(fld.choices) > 0 && !fld.multi && fld.pick == nil && fld.sel == 0 && fld.label != lblSAuth) {
 			continue

@@ -216,6 +216,15 @@ masked key.`,
 				return a.followJob(ctx, c, cmd, args[0], res.GetJob().GetId(), cursor)
 			}
 			return messageOut(a, res, func(w io.Writer) error {
+				if why := res.GetJob().GetReason(); why != "" {
+					until := ""
+					if u := res.GetJob().GetRetrieve().GetWaitsUntil(); u != nil {
+						until = ", until " + a.when(u)
+					}
+					if _, err := fmt.Fprintf(w, "the studies are %s%s\n", output.Clean(why), until); err != nil {
+						return err
+					}
+				}
 				_, err := fmt.Fprintf(w, "retrieve %s is %s: %d studies from node %s\nfollow it with: nopacs job watch %s %s\nwhat arrived: nopacs job report %s %s\n",
 					output.Clean(res.GetJob().GetId()), output.JobState(res.GetJob().GetState()), res.GetStudies(), output.Clean(args[1]),
 					output.Clean(args[0]), output.Clean(res.GetJob().GetId()), output.Clean(args[0]), output.Clean(res.GetJob().GetId()))
@@ -234,15 +243,19 @@ masked key.`,
 }
 
 // retrieveJobPairs lists a retrieve job's own part as labeled values.
-func retrieveJobPairs(r *v1.RetrieveJob) []output.Pair {
+func (a *app) retrieveJobPairs(r *v1.RetrieveJob) []output.Pair {
 	method := strings.ToLower(strings.TrimPrefix(r.GetMethod().String(), "NODE_RETRIEVE_METHOD_"))
-	return []output.Pair{
+	pairs := []output.Pair{
 		{Label: "Pulls from", Value: "node " + output.Clean(r.GetNode()) + " by " + method},
 		{Label: "Through", Value: "receiver " + output.Clean(r.GetReceiver())},
 		{Label: "Studies", Value: strconv.FormatInt(r.GetStudies(), 10)},
 		{Label: "Verifies instances", Value: strconv.FormatBool(r.GetVerifyInstances())},
 		{Label: "Why", Value: output.Dash(output.Clean(r.GetReason()))},
 	}
+	if r.GetWaitsUntil() != nil {
+		pairs = append(pairs, output.Pair{Label: "Waits until", Value: a.when(r.GetWaitsUntil())})
+	}
+	return pairs
 }
 
 // newJobReport builds "job report".

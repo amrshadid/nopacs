@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"strconv"
 
 	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/smithy-go"
@@ -199,7 +200,16 @@ func failCode(code string, status int, what string) error {
 	case code == "EntityTooLarge", code == "KeyTooLongError":
 		return fault.Wrap(fault.Invalid, inClass(ErrRefused, cause), what+" failed: the storage refused the object's size or name")
 	case code == "SlowDown", code == "RequestTimeout", code == "ServiceUnavailable", status == http.StatusTooManyRequests, status >= 500:
-		return fault.Wrap(fault.Unavailable, cause, what+" failed: the storage is busy or failing")
+		return fault.Wrap(fault.Unavailable, cause, what+" failed: the storage is busy or failing"+statusText(status))
 	}
-	return fault.Wrap(fault.Unavailable, inClass(ErrRefused, cause), what+" failed: the storage refused the request")
+	return fault.Wrap(fault.Unavailable, inClass(ErrRefused, cause), what+" failed: the storage refused the request"+statusText(status))
+}
+
+// statusText is the HTTP status an answer had, for a message, "" when there
+// was none.
+func statusText(status int) string {
+	if status == 0 {
+		return ""
+	}
+	return " (HTTP status " + strconv.Itoa(status) + ")"
 }

@@ -14,10 +14,10 @@ import (
 
 // BackupStarter begins the backups RunBackup asks for: the part of the server
 // that also makes the scheduled ones, so there is one way a backup is written
-// into the backup directory.
+// into the backup directory or bucket.
 type BackupStarter interface {
-	// StartBackup begins a backup into the installation's backup directory and
-	// returns its run, running, without waiting for its end, which does not
+	// StartBackup begins a backup into the installation's backup directory or
+	// bucket and returns its run, running, without waiting for its end, which does not
 	// hang on ctx. The run's record is written for by, checked in the same
 	// transaction, with the audit entry opened returns for the run's id and
 	// details.
@@ -54,8 +54,8 @@ func (s backupService) ListBackupRuns(ctx context.Context, req *v1.ListBackupRun
 	return out, nil
 }
 
-// RunBackup begins a backup into the backup directory now and answers its run
-// (backup.proto). The entry of the request is written with the run's record,
+// RunBackup begins a backup into the backup directory or bucket now and answers
+// its run (backup.proto). The entry of the request is written with the run's record,
 // so there is no run without it.
 func (s backupService) RunBackup(ctx context.Context, _ *v1.RunBackupRequest) (*v1.RunBackupResponse, error) {
 	c := s.c
@@ -64,7 +64,7 @@ func (s backupService) RunBackup(ctx context.Context, _ *v1.RunBackupRequest) (*
 		return nil, err
 	}
 	if c.backupRuns == nil {
-		return nil, c.fail(d, fault.New(fault.Unavailable, "this server makes no backups into a directory"))
+		return nil, c.fail(d, fault.New(fault.Unavailable, "this server makes no backups by itself"))
 	}
 	run, err := c.backupRuns.StartBackup(ctx, d.Actor(master.Installation, master.RoleAdmin), func(id string, details map[string]string) master.AuditEntry {
 		return changeEntry(d, access.Facts{Object: id, Details: details})
@@ -90,7 +90,11 @@ func backupRunState(s master.BackupRunState) v1.BackupRunState {
 
 // backupRunMessage is r as the contract answers it.
 func backupRunMessage(r master.BackupRun) *v1.BackupRun {
+	target := v1.BackupTargetType_BACKUP_TARGET_TYPE_DIRECTORY
+	if r.InBucket() {
+		target = v1.BackupTargetType_BACKUP_TARGET_TYPE_BUCKET
+	}
 	return &v1.BackupRun{Id: r.ID, State: backupRunState(r.State), SlotTime: timestamp(r.Slot), StartTime: timestamp(r.Started),
 		EndTime: timestamp(r.Ended), Directory: r.Directory, File: r.File, SizeBytes: r.Size, Sha256: r.SHA256, Reason: r.Reason,
-		RemovedTime: timestamp(r.Removed), Missing: r.Missing}
+		RemovedTime: timestamp(r.Removed), Missing: r.Missing, TargetType: target}
 }

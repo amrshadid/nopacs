@@ -54,6 +54,46 @@ lab1 pacs --allow-identified`), never a masked key; changing the receiver of a
 node that has it needs the same. A receiver a node names cannot be removed
 until the node is changed or removed.
 
+## Choose when and how fast
+
+A busy archive can be pulled from at night only, and slowly:
+
+```sh
+nopacs node update lab1 pacs --pull-window "mon-fri 19:00-06:00" \
+    --pull-window "sat,sun 00:00-24:00" --pull-time-zone Europe/Paris
+nopacs node update lab1 pacs --max-studies-per-hour 40
+nopacs node update lab1 cloud --max-bytes-per-second 10MiB
+nopacs node update lab1 pacs --no-pull-windows
+```
+
+A **pull window** is days of the week, a start and an end. An end before the
+start is the next day's, and the days name the day a window starts on:
+`fri 19:00-06:00` ends on Saturday morning. A node has up to 32 windows, read in
+one time zone, by default the server's own. With none, studies are pulled at any
+time.
+
+Outside its windows, a study not yet begun waits. The job says
+`waiting for its window` and when the next one opens (`nopacs job show`). This is
+no failure: it uses up none of the study's tries, and it goes on after a restart
+of the server. A study in progress when a window ends is finished. A change of
+the windows acts on the studies that wait within seconds.
+
+When the clocks change, a window that starts at a time the day skips opens as
+much later as the clocks moved, and one that starts at a time the day has twice
+opens at the first of the two (RFC 5545 3.3.5), as scheduled backups do.
+
+The rate depends on how the node is reached, and one that does not fit is
+refused:
+
+| Node | Rate | What it holds |
+|---|---|---|
+| DICOMweb | `--max-bytes-per-second`, from 64KiB | What is read from the node, over every retrieve from it together. A change holds from the next study |
+| DICOM (C-MOVE, C-GET) | `--max-studies-per-hour`, 1 to 10,000 | The studies begun in any one hour, over every retrieve from it together. The others wait, and the job says until when |
+
+With C-MOVE and C-GET the node decides how fast it sends, so nopacs holds the
+studies it asks for and not their bytes. A study asked for again after its node
+could not be reached counts again. Queries and echoes are never held.
+
 ## Ask a node
 
 ```sh

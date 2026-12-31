@@ -41,7 +41,7 @@ the few that explain the table, not all of them.
 
 ## The master database
 
-Nineteen tables. The diagram draws the ten that hold the installation's access, settings,
+Twenty tables. The diagram draws the eleven that hold the installation's access, settings,
 audit log and backups; the other nine are the installation's event feed and its webhooks, described
 [after it](#the-installation-feed-and-webhooks). The only foreign keys in either kind of
 database are the two of `grants`: a grant refers to a key, and, for a grant on one tenant,
@@ -145,6 +145,18 @@ erDiagram
         int removed_at
         int missing
     }
+    backup_bucket {
+        text name PK "always backup: one row at most"
+        text endpoint
+        text region
+        text bucket
+        text prefix
+        int path_style
+        text access_key_id
+        blob secret "sealed"
+        int created
+        int updated
+    }
     api_keys ||--o{ grants : "key_id"
     tenants |o--o{ grants : "tenant_id"
     api_keys ||..o{ audit : "key_id, no foreign key"
@@ -176,11 +188,13 @@ inherits requests, and an approval finds the tenant gone. The role is never admi
 keeps `decided_at` null exactly while the state is pending. A decided or expired request is
 removed an hour after.
 
-`backup_runs` holds the backups the server makes into `backup.directory`, scheduled or
-asked for: the slot a scheduled one was due at (none for one asked for), where it stands,
-and its file's name, size and checksum. At most one runs at a time and a slot has one
+`backup_runs` holds the backups the server makes into `backup.directory` or the backup
+bucket, scheduled or asked for: the slot a scheduled one was due at (none for one asked
+for), where it stands, the directory, or the bucket's place as a URL (`directory`), and its
+file's name, size and checksum. At most one runs at a time and a slot has one
 whole backup at most, each held by a unique index. The server reads it to know which
 backup is due and which files are its own to remove past `backup.keep`.
+`backup_bucket` holds that bucket, one row at most, with its secret access key sealed.
 
 ### The installation feed and webhooks
 
@@ -221,7 +235,7 @@ The tenant's tables are drawn in twenty-two areas. Every table is in exactly one
 | [Storage commitment](#storage-commitment) | 2 |
 | [Worklist and MPPS](#worklist-and-mpps) | 5 |
 | [Webhooks](#webhooks) | 3 |
-| [Nodes and retrieves](#nodes-and-retrieves) | 5 |
+| [Nodes and retrieves](#nodes-and-retrieves) | 6 |
 | [Imports and transfers](#imports-and-transfers) | 8 |
 | [Scrub and rebuild](#scrub-and-rebuild) | 5 |
 | [Replicas and repair](#replicas-and-repair) | 10 |
@@ -1059,11 +1073,17 @@ erDiagram
     nodes {
         text name PK
         text type "dimse or dicomweb"
-        text config "JSON of the type's fields"
+        text config "JSON of the type's fields, the pull windows and rates"
         blob credential "sealed, never read back"
         text receiver "names receivers.name"
         int max_associations
         int allow_identified
+    }
+    node_pulls {
+        text node PK "names nodes.name"
+        int begun PK
+        text job_id PK
+        int unit PK
     }
     retrieve_jobs {
         text job_id PK "names jobs.id"
@@ -1109,6 +1129,8 @@ erDiagram
     }
     jobs ||..o| retrieve_jobs : "job_id"
     nodes ||..o{ retrieve_jobs : "node"
+    nodes ||..o{ node_pulls : "node"
+    retrieve_studies ||..o{ node_pulls : "job_id, unit"
     retrieve_jobs ||..o{ retrieve_studies : "job_id"
     retrieve_studies ||..o{ retrieve_quarantine : "job_id, unit"
     retrieve_studies ||..o{ retrieve_missing : "job_id, unit"
@@ -1128,7 +1150,10 @@ masked key. `study_key` is a keyed digest of the original UID, under a key deriv
 installation key, so a second retrieve of a study a retrieve not ended asks for is refused
 without the original kept in the clear. A receiver a node names is not removed. A study whose
 node could not be reached is asked for again at later passes: `attempts` counts the asks and
-`retry_after` is when the next pass may ask, null once the study is done or has failed for good.
+`retry_after` is when the next pass may ask, null once the study is done or has failed for good. `node_pulls` holds the studies begun by
+C-MOVE or C-GET from each node in the last hour, which its studies an hour are counted from, so
+the rate holds across jobs and a restart. That a study waits for its node's window or rate is
+written nowhere: it is worked out at each look from the node as it is set then.
 
 ### Imports and transfers
 

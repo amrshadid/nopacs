@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strconv"
 	"time"
+
+	"github.com/amrshadid/nopacs/internal/core/walltime"
 )
 
 // BackupMaxDuration is the longest a backup over the API may run
@@ -35,9 +37,9 @@ const (
 	BackupZone = "backup.zone"
 	// BackupDirectory is the absolute path of the directory scheduled
 	// backups are written in (ParseBackupDirectory); empty when there is
-	// none, and then none is scheduled.
+	// none, and then none is scheduled unless a backup bucket is set.
 	BackupDirectory = "backup.directory"
-	// BackupKeep is how many whole backups are kept in the directory of each
+	// BackupKeep is how many whole backups are kept in the directory or bucket of each
 	// kind, the schedule's and those asked for; an older one is removed once
 	// a newer one is proven whole (ParseBackupKeep).
 	BackupKeep = "backup.keep"
@@ -62,13 +64,10 @@ const (
 	// one, so the newest backup always stays.
 	MinBackupKeep = 1
 	MaxBackupKeep = 1000
-	// maxZoneLength bounds the name of a time zone, past any of the IANA
-	// database.
-	maxZoneLength = 64
 )
 
 // ClockTime is a time of day, to the minute.
-type ClockTime struct{ Hour, Minute int }
+type ClockTime = walltime.Clock
 
 // backupDefinitions returns the definitions of the backup's settings, for
 // Builtin.
@@ -121,37 +120,16 @@ func ParseBackupInterval(v string) (int, error) {
 // ParseBackupTime reads backup.time: "HH:MM", two digits each, from 00:00 to
 // 23:59.
 func ParseBackupTime(v string) (ClockTime, error) {
-	bad := errors.New("is a time of day written HH:MM, from 00:00 to 23:59, such as 02:00")
-	if len(v) != 5 || v[2] != ':' {
-		return ClockTime{}, bad
+	c, ok := walltime.ParseClock(v)
+	if !ok {
+		return ClockTime{}, errors.New("is a time of day written HH:MM, from 00:00 to 23:59, such as 02:00")
 	}
-	for _, i := range []int{0, 1, 3, 4} {
-		if v[i] < '0' || v[i] > '9' {
-			return ClockTime{}, bad
-		}
-	}
-	h, m := int(v[0]-'0')*10+int(v[1]-'0'), int(v[3]-'0')*10+int(v[4]-'0')
-	if h > 23 || m > 59 {
-		return ClockTime{}, bad
-	}
-	return ClockTime{Hour: h, Minute: m}, nil
+	return c, nil
 }
 
 // ParseBackupZone reads backup.zone: a name of the IANA time zone database,
-// such as Europe/Paris. "Local" is refused: it is whatever the server's own
-// machine says, which another machine the installation is restored on would
-// say differently.
-func ParseBackupZone(v string) (*time.Location, error) {
-	bad := errors.New("is a time zone's name in the IANA database, such as UTC or Europe/Paris")
-	if v == "" || v == "Local" || len(v) > maxZoneLength {
-		return nil, bad
-	}
-	loc, err := time.LoadLocation(v)
-	if err != nil {
-		return nil, bad
-	}
-	return loc, nil
-}
+// such as Europe/Paris (walltime.ParseZone).
+func ParseBackupZone(v string) (*time.Location, error) { return walltime.ParseZone(v) }
 
 // ParseBackupDirectory applies the rule of backup.directory: empty for none,
 // or an absolute path under the rule of a storage root's

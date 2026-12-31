@@ -37,6 +37,15 @@ const (
 	BackupServiceListBackupRunsProcedure = "/nopacs.v1.BackupService/ListBackupRuns"
 	// BackupServiceRunBackupProcedure is the procedure name of the BackupService's RunBackup RPC.
 	BackupServiceRunBackupProcedure = "/nopacs.v1.BackupService/RunBackup"
+	// BackupServiceGetBackupBucketProcedure is the procedure name of the BackupService's
+	// GetBackupBucket RPC.
+	BackupServiceGetBackupBucketProcedure = "/nopacs.v1.BackupService/GetBackupBucket"
+	// BackupServiceSetBackupBucketProcedure is the procedure name of the BackupService's
+	// SetBackupBucket RPC.
+	BackupServiceSetBackupBucketProcedure = "/nopacs.v1.BackupService/SetBackupBucket"
+	// BackupServiceDeleteBackupBucketProcedure is the procedure name of the BackupService's
+	// DeleteBackupBucket RPC.
+	BackupServiceDeleteBackupBucketProcedure = "/nopacs.v1.BackupService/DeleteBackupBucket"
 )
 
 var (
@@ -68,6 +77,28 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_nopacs_v1_backup_proto.Services().ByName("BackupService").Methods().ByName("RunBackup"),
 			Procedure:  BackupServiceRunBackupProcedure,
+		}
+	})
+	backupServiceGetBackupBucketSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_backup_proto.Services().ByName("BackupService").Methods().ByName("GetBackupBucket"),
+			Procedure:        BackupServiceGetBackupBucketProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	backupServiceSetBackupBucketSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_backup_proto.Services().ByName("BackupService").Methods().ByName("SetBackupBucket"),
+			Procedure:  BackupServiceSetBackupBucketProcedure,
+		}
+	})
+	backupServiceDeleteBackupBucketSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_backup_proto.Services().ByName("BackupService").Methods().ByName("DeleteBackupBucket"),
+			Procedure:  BackupServiceDeleteBackupBucketProcedure,
 		}
 	})
 )
@@ -147,10 +178,11 @@ type BackupServiceClient interface {
 	// resource exhausted.
 	ExportTenant(context.Context, *v1.ExportTenantRequest) (BackupServiceExportTenantClientStream, error)
 	// ListBackupRuns answers the backups the server made, or tried to make,
-	// into its backup directory (the setting backup.directory), the one begun
-	// last first: those of the schedule and those asked for by RunBackup. A
-	// backup streamed by CreateBackup is not among them: it is in the client's
-	// file, and in the installation's audit log.
+	// into its backup directory (the setting backup.directory) or its backup
+	// bucket (SetBackupBucket), the one begun last first: those of the
+	// schedule and those asked for by RunBackup. A backup streamed by
+	// CreateBackup is not among them: it is in the client's file, and in the
+	// installation's audit log.
 	//
 	// Role: admin on the installation.
 	// Audit: one entry in the installation's log.
@@ -158,29 +190,76 @@ type BackupServiceClient interface {
 	// made with another state filter), unavailable (the master database does
 	// not answer).
 	ListBackupRuns(context.Context, *v1.ListBackupRunsRequest) (*v1.ListBackupRunsResponse, error)
-	// RunBackup begins a backup into the installation's backup directory now,
-	// without waiting for the schedule, and answers once the run is on record
-	// as running; the backup goes on whatever becomes of the call. Follow it
+	// RunBackup begins a backup into the installation's backup directory or
+	// backup bucket now, without waiting for the schedule, and answers once the
+	// run is on record as running; the backup goes on whatever becomes of the call. Follow it
 	// with ListBackupRuns, or by the event EVENT_TYPE_BACKUP_ENDED of the
 	// installation's feed. It is written, read back, named and recorded as a
 	// scheduled backup is, and the older ones past backup.keep are removed
 	// once it is whole, each of the two kinds apart. It takes no time of the
 	// schedule: the next scheduled backup is made at its time all the same,
-	// and one that fails is not tried again. It needs backup.directory, and no
-	// backup.interval: it works while nothing is scheduled.
+	// and one that fails is not tried again. It needs backup.directory or a
+	// backup bucket, and no backup.interval: it works while nothing is
+	// scheduled.
 	//
 	// Role: admin on the installation.
 	// Audit: one entry in the installation's log when the run begins, naming
 	// the run, its file and the tenants it holds, written with the run's
 	// record; one by the server when it ends.
-	// Errors: unauthenticated, permission denied, precondition (no
-	// backup.directory is set; the directory cannot be used; a backup a stop
-	// left is not settled yet), resource exhausted (a backup or an export is
-	// running on this server; the directory's disk has not the room),
-	// conflict (a backup was made in this same second; try again),
-	// unavailable (a database or the directory does not answer, or the server
-	// is stopping or makes no backups).
+	// Errors: unauthenticated, permission denied, precondition (neither
+	// backup.directory nor a backup bucket is set; it cannot be used; a backup
+	// a stop left is not settled yet), resource exhausted (a backup or an
+	// export is running on this server; the disk a backup is written on, the
+	// directory's or for a bucket the server's data directory's, has not the
+	// room), conflict (a backup was made in this same second; try again),
+	// unavailable (a database, the directory or the bucket does not answer, or
+	// the server is stopping or makes no backups).
 	RunBackup(context.Context, *v1.RunBackupRequest) (*v1.RunBackupResponse, error)
+	// GetBackupBucket answers the bucket the installation's backups go to,
+	// without its secret, or no bucket when none is set.
+	//
+	// Role: admin on the installation.
+	// Audit: one entry in the installation's log.
+	// Errors: unauthenticated, permission denied, unavailable (the master
+	// database does not answer).
+	GetBackupBucket(context.Context, *v1.GetBackupBucketRequest) (*v1.GetBackupBucketResponse, error)
+	// SetBackupBucket sets the bucket of an S3 object store the installation's
+	// backups go to, scheduled or asked for, in place of the one set before. An
+	// installation has one place for its backups: a bucket or
+	// backup.directory, never both. The backups are the same, with the same
+	// names, record, checks and removal past backup.keep. Each is made and
+	// proven in the server's data directory, uploaded under its final name in
+	// one step, and read back whole from the bucket before it is recorded
+	// whole. A backup made in the place of before stays there, and is not
+	// counted nor removed any more.
+	//
+	// With validate_only the server checks the bucket and tests it (write,
+	// read, compare, remove an object of its own) and saves nothing.
+	//
+	// The bucket and prefix must lie apart from every tenant's S3 storage;
+	// CreateStorage and UpdateStorage refuse a place inside them from then on.
+	// The same bucket reached by another endpoint name is not known to be the
+	// same.
+	//
+	// Role: admin on the installation.
+	// Audit: one entry in the installation's log, with the endpoint, bucket and
+	// prefix, never a credential.
+	// Errors: unauthenticated, permission denied, invalid, precondition
+	// (backup.directory is set; the endpoint is not in storage.s3-endpoints, or
+	// its entry does not allow what is asked; a tenant's storage shares the
+	// bucket and prefix; no secret is given and none is held for this endpoint
+	// and access key id), unavailable (the master database does not answer; a
+	// tenant is not ready, so whether its storages lie apart cannot be known).
+	SetBackupBucket(context.Context, *v1.SetBackupBucketRequest) (*v1.SetBackupBucketResponse, error)
+	// DeleteBackupBucket removes the bucket from the installation's
+	// configuration, with its credentials. Nothing in the bucket is touched.
+	//
+	// Role: admin on the installation.
+	// Audit: one entry in the installation's log.
+	// Errors: unauthenticated, permission denied, not found (none is set),
+	// precondition (backup.interval schedules backups into it: set it to 0
+	// first), unavailable (the master database does not answer).
+	DeleteBackupBucket(context.Context, *v1.DeleteBackupBucketRequest) (*v1.DeleteBackupBucketResponse, error)
 }
 
 // NewBackupServiceClient constructs a client for the nopacs.v1.BackupService service. Multiple
@@ -306,10 +385,11 @@ type BackupServiceHandler interface {
 	// resource exhausted.
 	ExportTenant(context.Context, *v1.ExportTenantRequest, BackupServiceExportTenantServerStream) error
 	// ListBackupRuns answers the backups the server made, or tried to make,
-	// into its backup directory (the setting backup.directory), the one begun
-	// last first: those of the schedule and those asked for by RunBackup. A
-	// backup streamed by CreateBackup is not among them: it is in the client's
-	// file, and in the installation's audit log.
+	// into its backup directory (the setting backup.directory) or its backup
+	// bucket (SetBackupBucket), the one begun last first: those of the
+	// schedule and those asked for by RunBackup. A backup streamed by
+	// CreateBackup is not among them: it is in the client's file, and in the
+	// installation's audit log.
 	//
 	// Role: admin on the installation.
 	// Audit: one entry in the installation's log.
@@ -317,29 +397,76 @@ type BackupServiceHandler interface {
 	// made with another state filter), unavailable (the master database does
 	// not answer).
 	ListBackupRuns(context.Context, *v1.ListBackupRunsRequest) (*v1.ListBackupRunsResponse, error)
-	// RunBackup begins a backup into the installation's backup directory now,
-	// without waiting for the schedule, and answers once the run is on record
-	// as running; the backup goes on whatever becomes of the call. Follow it
+	// RunBackup begins a backup into the installation's backup directory or
+	// backup bucket now, without waiting for the schedule, and answers once the
+	// run is on record as running; the backup goes on whatever becomes of the call. Follow it
 	// with ListBackupRuns, or by the event EVENT_TYPE_BACKUP_ENDED of the
 	// installation's feed. It is written, read back, named and recorded as a
 	// scheduled backup is, and the older ones past backup.keep are removed
 	// once it is whole, each of the two kinds apart. It takes no time of the
 	// schedule: the next scheduled backup is made at its time all the same,
-	// and one that fails is not tried again. It needs backup.directory, and no
-	// backup.interval: it works while nothing is scheduled.
+	// and one that fails is not tried again. It needs backup.directory or a
+	// backup bucket, and no backup.interval: it works while nothing is
+	// scheduled.
 	//
 	// Role: admin on the installation.
 	// Audit: one entry in the installation's log when the run begins, naming
 	// the run, its file and the tenants it holds, written with the run's
 	// record; one by the server when it ends.
-	// Errors: unauthenticated, permission denied, precondition (no
-	// backup.directory is set; the directory cannot be used; a backup a stop
-	// left is not settled yet), resource exhausted (a backup or an export is
-	// running on this server; the directory's disk has not the room),
-	// conflict (a backup was made in this same second; try again),
-	// unavailable (a database or the directory does not answer, or the server
-	// is stopping or makes no backups).
+	// Errors: unauthenticated, permission denied, precondition (neither
+	// backup.directory nor a backup bucket is set; it cannot be used; a backup
+	// a stop left is not settled yet), resource exhausted (a backup or an
+	// export is running on this server; the disk a backup is written on, the
+	// directory's or for a bucket the server's data directory's, has not the
+	// room), conflict (a backup was made in this same second; try again),
+	// unavailable (a database, the directory or the bucket does not answer, or
+	// the server is stopping or makes no backups).
 	RunBackup(context.Context, *v1.RunBackupRequest) (*v1.RunBackupResponse, error)
+	// GetBackupBucket answers the bucket the installation's backups go to,
+	// without its secret, or no bucket when none is set.
+	//
+	// Role: admin on the installation.
+	// Audit: one entry in the installation's log.
+	// Errors: unauthenticated, permission denied, unavailable (the master
+	// database does not answer).
+	GetBackupBucket(context.Context, *v1.GetBackupBucketRequest) (*v1.GetBackupBucketResponse, error)
+	// SetBackupBucket sets the bucket of an S3 object store the installation's
+	// backups go to, scheduled or asked for, in place of the one set before. An
+	// installation has one place for its backups: a bucket or
+	// backup.directory, never both. The backups are the same, with the same
+	// names, record, checks and removal past backup.keep. Each is made and
+	// proven in the server's data directory, uploaded under its final name in
+	// one step, and read back whole from the bucket before it is recorded
+	// whole. A backup made in the place of before stays there, and is not
+	// counted nor removed any more.
+	//
+	// With validate_only the server checks the bucket and tests it (write,
+	// read, compare, remove an object of its own) and saves nothing.
+	//
+	// The bucket and prefix must lie apart from every tenant's S3 storage;
+	// CreateStorage and UpdateStorage refuse a place inside them from then on.
+	// The same bucket reached by another endpoint name is not known to be the
+	// same.
+	//
+	// Role: admin on the installation.
+	// Audit: one entry in the installation's log, with the endpoint, bucket and
+	// prefix, never a credential.
+	// Errors: unauthenticated, permission denied, invalid, precondition
+	// (backup.directory is set; the endpoint is not in storage.s3-endpoints, or
+	// its entry does not allow what is asked; a tenant's storage shares the
+	// bucket and prefix; no secret is given and none is held for this endpoint
+	// and access key id), unavailable (the master database does not answer; a
+	// tenant is not ready, so whether its storages lie apart cannot be known).
+	SetBackupBucket(context.Context, *v1.SetBackupBucketRequest) (*v1.SetBackupBucketResponse, error)
+	// DeleteBackupBucket removes the bucket from the installation's
+	// configuration, with its credentials. Nothing in the bucket is touched.
+	//
+	// Role: admin on the installation.
+	// Audit: one entry in the installation's log.
+	// Errors: unauthenticated, permission denied, not found (none is set),
+	// precondition (backup.interval schedules backups into it: set it to 0
+	// first), unavailable (the master database does not answer).
+	DeleteBackupBucket(context.Context, *v1.DeleteBackupBucketRequest) (*v1.DeleteBackupBucketResponse, error)
 }
 
 // RegisterBackupServiceHandler registers svc as the nopacs.v1.BackupService implementation on
@@ -351,6 +478,9 @@ func RegisterBackupServiceHandler(server *connect.Server, svc BackupServiceHandl
 		connect.Method{Spec: backupServiceExportTenantSpec(), Handler: adapter.exportTenant},
 		connect.Method{Spec: backupServiceListBackupRunsSpec(), Handler: adapter.listBackupRuns},
 		connect.Method{Spec: backupServiceRunBackupSpec(), Handler: adapter.runBackup},
+		connect.Method{Spec: backupServiceGetBackupBucketSpec(), Handler: adapter.getBackupBucket},
+		connect.Method{Spec: backupServiceSetBackupBucketSpec(), Handler: adapter.setBackupBucket},
+		connect.Method{Spec: backupServiceDeleteBackupBucketSpec(), Handler: adapter.deleteBackupBucket},
 	)
 }
 
@@ -405,6 +535,18 @@ func (UnimplementedBackupServiceHandler) RunBackup(context.Context, *v1.RunBacku
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.BackupService.RunBackup is not implemented")
 }
 
+func (UnimplementedBackupServiceHandler) GetBackupBucket(context.Context, *v1.GetBackupBucketRequest) (*v1.GetBackupBucketResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.BackupService.GetBackupBucket is not implemented")
+}
+
+func (UnimplementedBackupServiceHandler) SetBackupBucket(context.Context, *v1.SetBackupBucketRequest) (*v1.SetBackupBucketResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.BackupService.SetBackupBucket is not implemented")
+}
+
+func (UnimplementedBackupServiceHandler) DeleteBackupBucket(context.Context, *v1.DeleteBackupBucketRequest) (*v1.DeleteBackupBucketResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.BackupService.DeleteBackupBucket is not implemented")
+}
+
 type backupServiceClient struct {
 	client *connect.Client
 }
@@ -436,6 +578,30 @@ func (c *backupServiceClient) ListBackupRuns(ctx context.Context, req *v1.ListBa
 func (c *backupServiceClient) RunBackup(ctx context.Context, req *v1.RunBackupRequest) (*v1.RunBackupResponse, error) {
 	var res v1.RunBackupResponse
 	if err := c.client.CallUnary(ctx, backupServiceRunBackupSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *backupServiceClient) GetBackupBucket(ctx context.Context, req *v1.GetBackupBucketRequest) (*v1.GetBackupBucketResponse, error) {
+	var res v1.GetBackupBucketResponse
+	if err := c.client.CallUnary(ctx, backupServiceGetBackupBucketSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *backupServiceClient) SetBackupBucket(ctx context.Context, req *v1.SetBackupBucketRequest) (*v1.SetBackupBucketResponse, error) {
+	var res v1.SetBackupBucketResponse
+	if err := c.client.CallUnary(ctx, backupServiceSetBackupBucketSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *backupServiceClient) DeleteBackupBucket(ctx context.Context, req *v1.DeleteBackupBucketRequest) (*v1.DeleteBackupBucketResponse, error) {
+	var res v1.DeleteBackupBucketResponse
+	if err := c.client.CallUnary(ctx, backupServiceDeleteBackupBucketSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -477,6 +643,42 @@ func (h backupServiceHandler) runBackup(ctx context.Context, _ connect.Spec, str
 		return err
 	}
 	res, err := h.svc.RunBackup(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h backupServiceHandler) getBackupBucket(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetBackupBucketRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetBackupBucket(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h backupServiceHandler) setBackupBucket(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SetBackupBucketRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SetBackupBucket(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h backupServiceHandler) deleteBackupBucket(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DeleteBackupBucketRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.DeleteBackupBucket(ctx, &req)
 	if err != nil {
 		return err
 	}

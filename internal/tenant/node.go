@@ -94,6 +94,17 @@ type Node struct {
 	// that archives as received; only the installation's admin sets or
 	// clears it, as a sender's AllowIdentified.
 	AllowIdentified bool
+	// PullWindows are when studies are pulled in from it, none for any time,
+	// read in the zone named PullZone (walltime.ParseZone), the server's own
+	// when empty. They hold only the retrieves: an echo and a query are
+	// answered at any time.
+	PullWindows []PullWindow
+	PullZone    string
+	// MaxBytesPerSecond paces what a WADO-RS retrieve reads, over every
+	// retrieve of the node together; MaxStudiesPerHour is how many studies
+	// are begun by C-MOVE or C-GET in any hour. Zero is no bound.
+	MaxBytesPerSecond int64
+	MaxStudiesPerHour int
 	// Created and Updated are when it was added and last changed.
 	Created, Updated time.Time
 	// IfUpdated, in a change given to ApplyNode, when not zero, is the
@@ -185,6 +196,7 @@ func (n Node) Normalize() Node {
 	if n.ResponseTimeout == 0 {
 		n.ResponseTimeout = DefaultResponseTimeout
 	}
+	n.PullWindows = normalizeWindows(n.PullWindows)
 	if n.Type == NodeDIMSE {
 		d := &n.DIMSE
 		d.Host = strings.ToLower(d.Host)
@@ -263,14 +275,23 @@ func (n Node) Validate() error {
 		if !n.Web.isZero() {
 			return invalid("a dimse node has no dicomweb configuration")
 		}
-		return n.DIMSE.validate()
+		if err := n.DIMSE.validate(); err != nil {
+			return err
+		}
 	case NodeDICOMweb:
 		if n.DIMSE != (DIMSENode{}) {
 			return invalid("a dicomweb node has no dimse configuration")
 		}
-		return n.Web.validate()
+		if err := n.Web.validate(); err != nil {
+			return err
+		}
+	default:
+		return invalid("a node's type is dimse or dicomweb")
 	}
-	return invalid("a node's type is dimse or dicomweb")
+	if field, why := n.PullFault(); field != "" {
+		return invalid(string(field) + " " + why)
+	}
+	return nil
 }
 
 func (d DIMSENode) validate() error {
@@ -336,13 +357,18 @@ const (
 	FieldNodeCredential      NodeField = "dicomweb.credential" //nolint:gosec // G101: the name of a mask's path, not a credential.
 	FieldNodeWebTLS          NodeField = "dicomweb.tls"
 	FieldNodeAllowIdentified NodeField = "allow_identified"
+	FieldNodePullWindows     NodeField = "pull_windows"
+	FieldNodePullZone        NodeField = "pull_time_zone"
+	FieldNodeByteRate        NodeField = "max_bytes_per_second"
+	FieldNodeStudyRate       NodeField = "max_studies_per_hour"
 )
 
 // nodeFields is every field a change can name.
 var nodeFields = []NodeField{FieldNodeReceiver, FieldNodeAssociations, FieldNodeConnectTimeout, FieldNodeResponseTimeout,
 	FieldNodeHost, FieldNodePort, FieldNodeCalledAETitle, FieldNodeCallingAETitle, FieldNodeDIMSETLS, FieldNodeModel,
 	FieldNodeMethod, FieldNodeStoreAETitle, FieldNodeURL, FieldNodeAuthentication, FieldNodeUsername, FieldNodeHeaderName,
-	FieldNodeCredential, FieldNodeWebTLS, FieldNodeAllowIdentified}
+	FieldNodeCredential, FieldNodeWebTLS, FieldNodeAllowIdentified, FieldNodePullWindows, FieldNodePullZone, FieldNodeByteRate,
+	FieldNodeStudyRate}
 
 // ApplyNode returns stored with the fields named set to their values in
 // change, checked by the contract's rules of a partial change and then as a
@@ -360,6 +386,7 @@ func ApplyNode(stored, change Node, fields []NodeField) (out Node, cleared bool,
 	}
 	seen := map[NodeField]bool{}
 	out = stored
+	out.PullWindows = normalizeWindows(stored.PullWindows)
 	out.Web.SealedCredential = nil
 	copyTLS := func(t *SenderTLS) *SenderTLS {
 		if t == nil {
@@ -419,6 +446,14 @@ func ApplyNode(stored, change Node, fields []NodeField) (out Node, cleared bool,
 			out.Web.TLS = copyTLS(change.Web.TLS)
 		case FieldNodeAllowIdentified:
 			out.AllowIdentified = change.AllowIdentified
+		case FieldNodePullWindows:
+			out.PullWindows = normalizeWindows(change.PullWindows)
+		case FieldNodePullZone:
+			out.PullZone = change.PullZone
+		case FieldNodeByteRate:
+			out.MaxBytesPerSecond = change.MaxBytesPerSecond
+		case FieldNodeStudyRate:
+			out.MaxStudiesPerHour = change.MaxStudiesPerHour
 		}
 	}
 	if stored.Type == NodeDICOMweb {

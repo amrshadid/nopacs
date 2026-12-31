@@ -402,7 +402,7 @@ class QueryRetrieveJob(_message.Message):
     def __init__(self, receiver: _Optional[str] = ..., calling_ae_title: _Optional[str] = ..., address: _Optional[str] = ..., destination: _Optional[str] = ..., level: _Optional[str] = ...) -> None: ...
 
 class RetrieveJob(_message.Message):
-    __slots__ = ("node", "receiver", "method", "studies", "verify_instances", "reason", "as_received")
+    __slots__ = ("node", "receiver", "method", "studies", "verify_instances", "reason", "as_received", "waits_until")
     NODE_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     METHOD_FIELD_NUMBER: _ClassVar[int]
@@ -410,6 +410,7 @@ class RetrieveJob(_message.Message):
     VERIFY_INSTANCES_FIELD_NUMBER: _ClassVar[int]
     REASON_FIELD_NUMBER: _ClassVar[int]
     AS_RECEIVED_FIELD_NUMBER: _ClassVar[int]
+    WAITS_UNTIL_FIELD_NUMBER: _ClassVar[int]
     node: str
     receiver: str
     method: NodeRetrieveMethod
@@ -417,7 +418,8 @@ class RetrieveJob(_message.Message):
     verify_instances: bool
     reason: str
     as_received: bool
-    def __init__(self, node: _Optional[str] = ..., receiver: _Optional[str] = ..., method: _Optional[_Union[NodeRetrieveMethod, str]] = ..., studies: _Optional[int] = ..., verify_instances: _Optional[bool] = ..., reason: _Optional[str] = ..., as_received: _Optional[bool] = ...) -> None: ...
+    waits_until: _timestamp_pb2.Timestamp
+    def __init__(self, node: _Optional[str] = ..., receiver: _Optional[str] = ..., method: _Optional[_Union[NodeRetrieveMethod, str]] = ..., studies: _Optional[int] = ..., verify_instances: _Optional[bool] = ..., reason: _Optional[str] = ..., as_received: _Optional[bool] = ..., waits_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class RetrieveQuarantineCount(_message.Message):
     __slots__ = ("reason", "files")

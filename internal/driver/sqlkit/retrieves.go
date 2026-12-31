@@ -332,6 +332,11 @@ func (k Sending) StartRetrieveStudy(ctx context.Context, id string, unit int, no
 		if state != tenant.RetrieveQueued && state != tenant.RetrieveRetrieving {
 			return tenant.Precondition("a study " + string(state) + " is not started again")
 		}
+		if state == tenant.RetrieveQueued {
+			if err := k.beginPull(ctx, tx, rj, unit, now); err != nil {
+				return err
+			}
+		}
 		// The first Started is kept: files a cut-short attempt brought are
 		// still the study's.
 		if _, err := tx.Exec(ctx, `UPDATE retrieve_studies SET state = 'retrieving', started = coalesce(started, ?) WHERE job_id = ? AND unit = ?`,

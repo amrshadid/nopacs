@@ -85,7 +85,7 @@ it is ready or failed, for the change of state), and the status shows it unreach
 | `STUDY_LINK_MADE` | 55 | [StudyLinkChanged](#studylinkchanged) | A study link was made (StudyLinkChanged). |
 | `STUDY_LINK_REVOKED` | 56 | [StudyLinkChanged](#studylinkchanged) | A study link was revoked, told once (StudyLinkChanged). |
 | `STUDY_LINK_EXPIRED` | 57 | [StudyLinkChanged](#studylinkchanged) | A study link reached its expiry without being revoked, told once (StudyLinkChanged). |
-| `BACKUP_ENDED` | 58 | [BackupEnded](#backupended) | A backup into the installation's backup directory ended, scheduled or asked for (BackupEnded). Only in the installation's feed. |
+| `BACKUP_ENDED` | 58 | [BackupEnded](#backupended) | A backup into the installation's backup directory or bucket ended, scheduled or asked for (BackupEnded). Only in the installation's feed. |
 | `STUDY_PREPARED` | 59 | [PreparedRecordChanged](#preparedrecordchanged) | A study was prepared before its files arrive (PreparedRecordChanged). A patient prepared alone has no event. |
 | `PREPARED_CHANGED` | 60 | [PreparedRecordChanged](#preparedrecordchanged) | A waiting prepared patient or study was given another label or expiry, or a study the Study Instance UID its files came with (PreparedRecordChanged). A patient's new label is that of every study waiting under it, told by this one event. A patient whose archived studies were all deleted for good while others still wait under it waits again, which this tells too. |
 | `STUDY_FILLED` | 61 | [PreparedRecordChanged](#preparedrecordchanged) | The first files of a prepared study were archived: the catalog has it under the id it was prepared with (PreparedRecordChanged). |
@@ -685,7 +685,7 @@ Carried by `STUDY_LINK_EXPIRED`, `STUDY_LINK_MADE`, `STUDY_LINK_REVOKED`. StudyL
 
 ### BackupEnded
 
-Carried by `BACKUP_ENDED`. BackupEnded is a backup into the installation's backup directory that ended: never the directory, a file's name or a key.
+Carried by `BACKUP_ENDED`. BackupEnded is a backup into the installation's backup directory or bucket that ended: never the directory or the bucket, a file's name or a key.
 
 | Field | Type | Meaning |
 |---|---|---|

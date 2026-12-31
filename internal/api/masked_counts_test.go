@@ -165,7 +165,8 @@ var maskedNumbers = map[string]string{
 	"ExplainProfileResponse.elements_omitted": notCount, "ExplainRouteResponse.version": notCount, "ExplainedCandidate.rule": notCount,
 	"ExplainedElement.others_omitted": notCount, "ExplainedElement.rule": notCount, "ImportReceiver.unit_depth": notCount,
 	"InstanceMetadata.revision": notCount, "InstanceProvenance.revision": notCount, "InstanceRef.revision": notCount, "JobFailure.peer_status": notCount,
-	"JobFailure.revision": notCount, "LookupTable.codes": notCount, "Node.max_associations": notCount, "PixelRectangle.height": notCount,
+	"JobFailure.revision": notCount, "LookupTable.codes": notCount, "Node.max_associations": notCount, "Node.max_bytes_per_second": notCount,
+	"Node.max_studies_per_hour": notCount, "PixelRectangle.height": notCount,
 	"PixelRectangle.width": notCount, "PixelRectangle.x": notCount, "PixelRectangle.y": notCount, "PixelRule.columns": notCount,
 	"PixelRule.rows": notCount, "PixelTemplate.columns": notCount, "PixelTemplate.rows": notCount,
 	"ProfileClassEffect.elements_omitted": notCount, "ProfileDocument.date_shift_days": notCount,
@@ -253,7 +254,8 @@ var maskedRolePattern = regexp.MustCompile(`(?s)// Role: (.*?)\n\s*// (?:Audit|E
 // the server's own table (Methods), which refuses them as answering
 // original values or as a person's decision.
 var refusedToMasked = []string{
-	"BackupService.CreateBackup", "BackupService.ExportTenant", "BackupService.RunBackup", "BackupService.ListBackupRuns", "TenantService.RestoreTenant",
+	"BackupService.CreateBackup", "BackupService.ExportTenant", "BackupService.RunBackup", "BackupService.ListBackupRuns",
+	"BackupService.GetBackupBucket", "BackupService.SetBackupBucket", "BackupService.DeleteBackupBucket", "TenantService.RestoreTenant",
 	"DeidService.ImportLookupCodes", "DeidService.CreatePixelTemplates",
 }
 

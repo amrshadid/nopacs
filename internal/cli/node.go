@@ -15,6 +15,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/cli/pullwindow"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
@@ -55,6 +56,7 @@ type nodeFlags struct {
 	tlsCAFile, tlsCertificate, tlsPrivateKey, tlsSN string
 	noTLS                                           bool
 	allowIdentified                                 bool
+	pull                                            nodePullFlags
 }
 
 // The flags of each type, so a command that mixes them is refused before
@@ -70,6 +72,8 @@ var (
 var nodeFieldFlags = fieldFlags{
 	"receiver": {"receiver"}, "allow_identified": {"allow-identified"}, "max_associations": {"max-associations"},
 	"connect_timeout": {"connect-timeout"}, "response_timeout": {"response-timeout"},
+	"pull_windows": {"pull-window"}, "pull_time_zone": {"pull-time-zone"},
+	"max_bytes_per_second": {"max-bytes-per-second"}, "max_studies_per_hour": {"max-studies-per-hour"},
 	"dimse.host": {"host"}, "dimse.port": {"port"}, "dimse.called_ae_title": {"called-aet"}, "dimse.calling_ae_title": {"calling-aet"},
 	"dimse.model": {"model"}, "dimse.method": {"method"}, "dimse.store_ae_title": {"store-aet"},
 	"dicomweb.url": {"url"}, "dicomweb.authentication": {"authentication"}, "dicomweb.username": {"username"},
@@ -103,6 +107,7 @@ func (f *nodeFlags) add(cmd *cobra.Command, forUpdate bool) {
 	fl.Int64Var(&f.maxAssociations, "max-associations", 0, "the most associations or requests a retrieve holds open to the node at once, one study each, from 1 to 16 (default 2)")
 	fl.StringVar(&f.connectTimeout, "connect-timeout", "", "how long to wait for a connection, the TLS handshake and an association: a number and s, m, h, d or w, from 1s to 5m (default 30s)")
 	fl.StringVar(&f.responseTimeout, "response-timeout", "", "how long to wait for one answer of the node: a number and s, m, h, d or w, from 5s to 1h (default 5m)")
+	f.pull.add(cmd, forUpdate)
 	fl.StringVar(&f.tlsCAFile, "tls-ca-file", "", "the name of the PEM file of authorities the node's certificate must chain to, in the tenant's TLS directory on the server; required for a dimse node with TLS")
 	fl.StringVar(&f.tlsCertificate, "tls-certificate-file", "", "the name of the PEM certificate chain the server shows the node, in the tenant's TLS directory")
 	fl.StringVar(&f.tlsPrivateKey, "tls-private-key-file", "", "the name of that certificate's private key file, in the tenant's TLS directory")
@@ -171,6 +176,9 @@ func (f *nodeFlags) node(cmd *cobra.Command, name, typ string) (*v1.Node, []stri
 		if n.ResponseTimeout, err = parseDuration("response-timeout", f.responseTimeout); err != nil {
 			return nil, nil, err
 		}
+	}
+	if err := f.pull.set(n, touch); err != nil {
+		return nil, nil, err
 	}
 	if touch("host", "dimse.host") {
 		dm.Host = f.host
@@ -260,6 +268,8 @@ func (a *app) nodeDetails(n *v1.Node) []output.Pair {
 		{Label: "Max associations", Value: strconv.Itoa(int(n.GetMaxAssociations()))},
 		{Label: "Connect timeout", Value: n.GetConnectTimeout().AsDuration().String()},
 		{Label: "Response timeout", Value: n.GetResponseTimeout().AsDuration().String()},
+		{Label: "Pulls studies", Value: output.Clean(pullwindow.Describe(n))},
+		{Label: "Pull rate", Value: pullRateText(n)},
 	}
 	if d := n.GetDimse(); d != nil {
 		model := "study root"
@@ -324,6 +334,12 @@ in through: a DIMSE receiver for move, a receiver of type job for get and for a
 DICOMweb node. A receiver that archives as received, with no profile, takes a
 node's files only with --allow-identified, which an admin on the installation
 sets.
+
+--pull-window says when studies may be pulled from the node, --pull-time-zone in
+which zone, and --max-bytes-per-second (a DICOMweb service) or
+--max-studies-per-hour (a DICOM peer) how fast. Outside its windows a study not
+yet begun waits, its job saying until when; a query and an echo are answered at
+any time.
 
 The server checks the host and port against sender.destinations, and says, as
 a warning, when the receiver would refuse what the node sends (its callers do
@@ -482,8 +498,10 @@ func (a *app) newNodeUpdate() *cobra.Command {
 		Long: `Change the fields of a node that the flags name; every other field stays. A
 change of a DICOMweb node's --url or --authentication gives its credential too,
 so a credential is never sent where it was not given for. --no-tls turns TLS
-off.`,
+off. --pull-window replaces every window the node has, and --no-pull-windows
+removes them; either acts at once on the studies that wait.`,
 		Example: `  nopacs node update lab1 pacs --port 11112
+  nopacs node update lab1 pacs --pull-window "mon-fri 19:00-06:00" --pull-window "sat,sun 00:00-24:00" --pull-time-zone Europe/Paris
   nopacs node update lab1 cloud --url https://dicom2.example/dicom-web --authentication bearer --credential-env CLOUD_TOKEN`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {

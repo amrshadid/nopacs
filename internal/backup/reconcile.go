@@ -57,6 +57,9 @@ func reconcile(ctx context.Context, cfg RestoreConfig, m master.Store, installat
 	if res.Credentials, err = missingCredentials(ctx, p, cfg.DataDir, t.row.Name); err != nil {
 		return res, err
 	}
+	if res.IdentifyingRules, err = identifyingRules(ctx, p); err != nil {
+		return res, err
+	}
 	var keep []string
 	if cfg.reconcileOnly {
 		if keep, err = keptQuarantine(ctx, p, cfg.incoming, t.row.Name); err != nil {
