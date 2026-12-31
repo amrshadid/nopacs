@@ -583,6 +583,9 @@ message MppsSummary {
 
   // How many of them the catalog holds.
   int64 arrived = 3;
+
+  // How many of them a discard rule of the receiver dropped as they arrived.
+  int64 dropped = 4;
 }
 
 // StudyArrival is one arrival of a study, as GetStudyIngest lists it.

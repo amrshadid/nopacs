@@ -4,6 +4,7 @@ package query
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -54,6 +55,11 @@ type Input struct {
 	// the file kept does not hold the value received, so a leaf on it is
 	// Unknown. Nil when the file is the one received.
 	Removed func(Field) bool
+	// Strict makes a comparison of numbers, dates or times over a value that
+	// is none a *ReadError, where it is false otherwise. Under a "not" that
+	// false becomes true, so what a condition decides for good (to keep
+	// nothing of a file) is never decided by a value that could not be read.
+	Strict bool
 	// Values, when not nil, gives an attribute's values as text in place of
 	// Dataset, which is then not read: a row a search already holds as text
 	// (the catalog's values, a line of a series' metadata file in DICOM JSON)
@@ -172,7 +178,27 @@ func (e *evaluator) leaf(l *Leaf) (Truth, error) {
 			return True, nil
 		}
 	}
+	if e.s.Strict && slices.ContainsFunc(vals, func(v string) bool { return !readable(l.Values[0].Kind, v) }) {
+		return False, &ReadError{Field: FieldString(l.Field), Why: "the value is not the number, date or time the condition compares"}
+	}
 	return False, nil
+}
+
+// readable reports whether v is of the kind a comparison with a value of
+// kind k reads: a number, a date, a time, or both; any text is, for text.
+func readable(k Kind, v string) bool {
+	ok := true
+	switch sortOf(k) {
+	case KindNumber:
+		_, ok = parseNumber(v)
+	case KindDate:
+		_, ok = normalDate(v)
+	case KindTime:
+		_, ok = normalTime(v)
+	case KindDateTime:
+		_, ok = normalDateTime(v)
+	}
+	return ok
 }
 
 // truth returns True or False.

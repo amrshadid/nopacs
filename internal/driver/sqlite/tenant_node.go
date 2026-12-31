@@ -75,8 +75,8 @@ func (t *Tenant) ListRetrieveStudies(ctx context.Context, id string, page master
 }
 
 // StartRetrieveStudy implements tenant.Retrieves.
-func (t *Tenant) StartRetrieveStudy(ctx context.Context, id string, unit int, now time.Time) error {
-	return t.sending().StartRetrieveStudy(ctx, id, unit, now)
+func (t *Tenant) StartRetrieveStudy(ctx context.Context, id string, unit int, archivedUID string, now time.Time) error {
+	return t.sending().StartRetrieveStudy(ctx, id, unit, archivedUID, now)
 }
 
 // RetrieveHold implements tenant.Retrieves.

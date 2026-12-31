@@ -111,8 +111,22 @@ func (s routeService) ExplainRoute(ctx context.Context, req *v1.ExplainRouteRequ
 		return nil, fail(invalid("source", "is required: a file or an instance"))
 	}
 	compiled := rs.Compile()
+	discard := compiled.EvaluateDiscard(subj)
+	out := &v1.ExplainRouteResponse{Version: rs.Version, Decision: &v1.RouteDecision{}}
+	for _, o := range discard.Outcomes {
+		out.Rules = append(out.Rules, ruleResult(o, subj, req.GetShowValues()))
+	}
+	if discard.Rule >= 0 {
+		// Dropped as it arrives: no other rule sees it.
+		out.Decision.DiscardRule = compiled.DiscardRule(discard.Rule).Name
+		c.record(d, st, master.OutcomeDone, "", facts)
+		return out, nil
+	}
 	ev := compiled.Evaluate(subj)
-	out := &v1.ExplainRouteResponse{Version: rs.Version, Decision: decisionMessage(rs, rcv, ev)}
+	out.Decision = decisionMessage(rs, rcv, ev)
+	for _, i := range append(discard.Unknown, discard.Unusable...) {
+		out.Decision.DiscardUnknown = append(out.Decision.DiscardUnknown, compiled.DiscardRule(i).Name)
+	}
 	for _, o := range ev.Outcomes {
 		out.Rules = append(out.Rules, ruleResult(o, subj, req.GetShowValues()))
 		if o.Phase == tenant.PhaseForward && compiled.SeriesFiltered(o.Index) {

@@ -163,7 +163,7 @@ conformance:
   are not required there, because the store keeps the end only from the final
   N-SET. An MPPS whose study never arrives is removed at `mpps.keep` with the event
   `mpps_expired`; one whose every instance is accounted for while none of its studies is in
-  the archive (deleted, or every file held) ends with `mpps_expired` at that check.
+  the archive (deleted, or every file held or dropped) ends with `mpps_expired` at that check.
 - **Nothing of an MPPS's data set is kept** but its UIDs as the receiver
   archives them, its status, modality and discontinuation reason: no patient
   value, no operator, no date (a date-shifting profile would otherwise leak
@@ -187,9 +187,10 @@ Without MPPS, a study is *settled* when its quiet period passes
 ([Knowing a study has arrived](study-complete.md)). With MPPS:
 
 - When a completed MPPS's every instance is archived (or a duplicate of one
-  held) or quarantined, the archive writes one event **`study_completed`**
+  held), quarantined or dropped, the archive writes one event **`study_completed`**
   per study it names, with the counts: expected, archived, quarantined by
-  reason, and missing (0). It is checked at the final N-SET, at once again
+  reason, dropped by a [discard rule](routing.md#drop-files-with-a-rule) of the
+  receiver, and missing (0). It is checked at the final N-SET, at once again
   when a reception of one of its studies settles, and otherwise less and
   less often (a quarter of the time since it ended, from ten seconds to
   fifteen minutes) while the receiver runs, since images often arrive after

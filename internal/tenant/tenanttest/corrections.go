@@ -39,6 +39,7 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"SeriesDefacingGoesWithThePurge", testSeriesDefacingGoesWithThePurge},
 		{"UndoAfterItsIDsWereTaken", testUndoAfterIDsTaken},
 		{"PurgeRecordsObjects", testPurgeRecordsObjects},
+		{"DiscardsWithdrawn", testDiscardsWithdrawn},
 		{"CountersGoWithThePurge", testCountersGoWithThePurge},
 		{"RelabelDropsAStaleRun", testRelabelDropsAStaleRun},
 		{"AbandonAndPending", testAbandonAndPending},

@@ -26,7 +26,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// The Failure Reasons of a refused part (PS3.18 Table I.2-2).
+// The Failure Reasons of a part not stored: those of PS3.18 Table I.2-2, and
+// one of this archive's own (ReasonDiscarded).
 const (
 	// ReasonOutOfResources (A700H): the archive cannot take the part now,
 	// or it is larger than the receiver's largest file; the client keeps
@@ -46,6 +47,14 @@ const (
 	// another study or series. The part is kept in quarantine for a person,
 	// not archived, so it is not listed as stored.
 	ReasonDuplicateInstance = 0x0111
+	// ReasonDiscarded (D001H): a discard rule of the receiver holds for the
+	// part, so the archive does not keep it, and would not if it were sent
+	// again. No code of Table I.2-2 says so, and the standard lets a server
+	// use others for what its own do not say, each defined in its
+	// Conformance Statement (PS3.18 I.2.2). The number lies outside every
+	// range the standard gives a meaning (Axxx, Bxxx and Cxxx, 01xx, 02xx,
+	// FExx and FFxx), so no client takes it for a failure it knows.
+	ReasonDiscarded = 0xD001
 )
 
 // The phrases of a request refused whole, sent as its answer's text and
@@ -502,7 +511,7 @@ func (e *Endpoint) storePart(ctx context.Context, part *multipart.Part, req Requ
 		// part (receive.Sink); the request ends here.
 		return outcome{}, body.err
 	}
-	if err := ctx.Err(); err != nil && out.Status != receive.Received {
+	if err := ctx.Err(); err != nil && out.Status != receive.Received && out.Status != receive.Dropped {
 		// Cut by Stop or by a refusal of the caller: the request ends. A
 		// part the Sink kept before is durable and counted stored; the
 		// next read of the body ends the request.
@@ -512,6 +521,8 @@ func (e *Endpoint) storePart(ctx context.Context, part *multipart.Part, req Requ
 	case out.Status == receive.Received && out.Conflict != receive.ConflictNone:
 		o.reason = ReasonDuplicateInstance
 	case out.Status == receive.Received:
+	case out.Status == receive.Dropped:
+		o.reason = ReasonDiscarded
 	case out.Status == receive.Refused, body.n > limit:
 		o.reason = ReasonOutOfResources
 		o.overQuota = out.Reason == receive.ReasonOverQuota
@@ -572,7 +583,8 @@ func unlistedCount(m map[uint16]int) int {
 
 // refusalNote returns the text of a request's refused parts, by Failure
 // Reason in ascending order, e.g. "2 refused: 1 with C000H, 1 with A900H";
-// it holds counts and codes only.
+// it holds counts and codes only. Those a discard rule dropped are named
+// first, as what they are.
 func refusalNote(t tally) string {
 	if t.refused == 0 {
 		return ""
@@ -587,7 +599,16 @@ func refusalNote(t tally) string {
 		byReason[r] += c
 	}
 	var b strings.Builder
-	b.WriteString(strconv.Itoa(t.refused) + " refused:")
+	dropped := byReason[ReasonDiscarded]
+	delete(byReason, ReasonDiscarded)
+	if dropped > 0 {
+		b.WriteString(strconv.Itoa(dropped) + " dropped by a discard rule")
+		if len(byReason) == 0 {
+			return b.String()
+		}
+		b.WriteString("; ")
+	}
+	b.WriteString(strconv.Itoa(t.refused-dropped) + " refused:")
 	for i, r := range slices.Sorted(maps.Keys(byReason)) {
 		if i > 0 {
 			b.WriteString(",")

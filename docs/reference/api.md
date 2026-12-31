@@ -415,7 +415,7 @@ RetentionService keeps a tenant's rules of how long its data must be kept and wh
 
 ### RouteService
 
-RouteService keeps each receiver's routing rule sets: which storage and profile each study goes to, and which copies are forwarded to which senders.
+RouteService keeps each receiver's routing rule sets.
 
 | Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
 |---|---|---|---|---|

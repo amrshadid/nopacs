@@ -341,7 +341,9 @@ type StudyCompleted struct {
 	Archived int64 `json:"archived"`
 	// Quarantined are those quarantined, by reason, each reason once.
 	Quarantined []QuarantineCount `json:"quarantined"`
-	// Missing is how many are neither: 0 when the event is written.
+	// Dropped is how many a discard rule dropped as they arrived.
+	Dropped int64 `json:"dropped,omitempty"`
+	// Missing is how many are none of these: 0 when the event is written.
 	Missing int64 `json:"missing"`
 }
 
@@ -364,7 +366,7 @@ func (p *StudyCompleted) validate() error {
 			return invalid("an event's labels are valid labels")
 		}
 	}
-	if p.Expected < 0 || p.Archived < 0 || p.Missing < 0 || p.Archived > p.Expected {
+	if p.Expected < 0 || p.Archived < 0 || p.Missing < 0 || p.Dropped < 0 || p.Archived > p.Expected {
 		return invalid("a completed study's counts are not negative, and it archived no more than expected")
 	}
 	for _, q := range p.Quarantined {
@@ -386,6 +388,8 @@ type MPPSSummary struct {
 	Expected int64 `json:"expected"`
 	// Arrived is how many of them the catalog holds.
 	Arrived int64 `json:"arrived"`
+	// Dropped is how many of them a discard rule dropped.
+	Dropped int64 `json:"dropped,omitempty"`
 }
 
 // MPPSSummaryNone is the state of a summary of a study no MPPS names.

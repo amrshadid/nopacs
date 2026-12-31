@@ -107,7 +107,7 @@ func TestOperationsMetricsAreDescribedAndKeepToFixedLabels(t *testing.T) {
 	})
 	want := map[string]string{
 		"nopacs_receive_files_landed_total": "counter", "nopacs_receive_files_held_total": "counter",
-		"nopacs_receive_files_refused_total": "counter", "nopacs_receive_step_failures_total": "counter",
+		"nopacs_receive_files_dropped_total": "counter", "nopacs_receive_files_refused_total": "counter", "nopacs_receive_step_failures_total": "counter",
 		"nopacs_send_failures_total": "counter", "nopacs_storage_errors_total": "counter",
 		"nopacs_postgres_pool_waits_total": "counter", "nopacs_receptions_in_progress": "gauge",
 		"nopacs_jobs_in_progress": "gauge", "nopacs_receptions_failed": "gauge", "nopacs_webhook_oldest_undelivered_seconds": "gauge",

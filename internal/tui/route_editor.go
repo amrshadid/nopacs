@@ -4,6 +4,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -17,14 +18,15 @@ import (
 
 // This file is the rule set editor: a new version of a receiver's routing
 // rules made from one of its versions (or from none) by adding, changing,
-// moving and removing archive rules, each rule built from a match, a storage
-// and a profile version picked from what the tenant holds. Nothing is stored
+// moving and removing discard and archive rules, each archive rule built from
+// a match, a storage and a profile version picked from what the tenant holds. Nothing is stored
 // until the version is made, and a made version is not running: it is tried
 // on the receiver's latest studies, and only the result of that offers to run
 // it. The forward rules of the version it came from are kept as they are.
 
 // ruleSetEditor is the editor's screen. doc is the working copy; undo holds
-// the copies before each change, newest last.
+// the copies before each change, newest last. cursor is a place in the rules
+// as they are drawn: the discard rules, then the archive rules.
 type ruleSetEditor struct {
 	base
 	tenant, receiver string
@@ -57,7 +59,8 @@ type ruleSetRuleMsg struct {
 }
 
 // ruleSetOpMsg asks the editor for an operation of its menu: "up" or "down"
-// to move the rule chosen, "unmatched" or "make".
+// to move the rule chosen, "discard" to add a discard rule, "unmatched" or
+// "make".
 type ruleSetOpMsg struct{ op string }
 
 // newRuleSetEditor makes the editor and the read it opens with. start is the
@@ -112,7 +115,7 @@ func (ruleSetEditor) editing() bool { return false }
 
 // keys lists the editor's keys.
 func (ruleSetEditor) keys() []keyHelp {
-	return []keyHelp{{"up/down", "choose a rule"}, {"a", "add a rule after the one chosen"}, {"e/enter", "change the rule chosen"},
+	return []keyHelp{{"up/down", "choose a rule"}, {"a", "add an archive rule after the one chosen"}, {"x", "add a discard rule, which drops files as they arrive"}, {"e/enter", "change the rule chosen"},
 		{"d", "remove the rule chosen (u brings it back)"}, {"u", "undo the last change"},
 		{"m", "make the version from these rules: not running until you run it"},
 		{"tab", "more: move the rule up or down, what happens to a study no rule chooses"},
@@ -141,11 +144,13 @@ func (e ruleSetEditor) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		case msg.add:
 			at := min(max(msg.at, 0), len(next.ArchiveRules))
 			next.ArchiveRules = append(next.ArchiveRules[:at], append([]*v1.ArchiveRule{msg.rule}, next.ArchiveRules[at:]...)...)
-			e.cursor = at
+			e.cursor = at + len(next.DiscardRules)
 		case msg.at >= 0 && msg.at < len(next.ArchiveRules):
 			next.ArchiveRules[msg.at] = msg.rule
 		}
 		return e.apply(next, ""), nil
+	case discardRuleMsg:
+		return e.putDiscard(msg), nil
 	case ruleSetOpMsg:
 		if !e.loaded {
 			return e, nil
@@ -164,9 +169,12 @@ func (e ruleSetEditor) clone() *v1.RuleSet { return proto.Clone(e.doc).(*v1.Rule
 func (e ruleSetEditor) apply(next *v1.RuleSet, note string) ruleSetEditor {
 	e.undo = append(e.undo, e.doc)
 	e.doc, e.msg, e.leaving = next, note, false
-	e.cursor = min(e.cursor, max(len(next.GetArchiveRules())-1, 0))
+	e.cursor = min(e.cursor, max(ruleCount(next)-1, 0))
 	return e
 }
+
+// ruleCount is how many rules the cursor moves over.
+func ruleCount(rs *v1.RuleSet) int { return len(rs.GetDiscardRules()) + len(rs.GetArchiveRules()) }
 
 // key applies a key press.
 func (e ruleSetEditor) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
@@ -183,38 +191,51 @@ func (e ruleSetEditor) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	if !e.loaded {
 		return e, nil
 	}
-	rules := e.doc.GetArchiveRules()
-	n := len(rules)
+	n, discards := ruleCount(e.doc), len(e.doc.GetDiscardRules())
+	// at is the cursor's place among the archive rules, below 0 on a discard
+	// rule.
+	at := e.cursor - discards
 	switch name {
 	case "up":
 		e.cursor = max(e.cursor-1, 0)
 	case "down":
 		e.cursor = min(e.cursor+1, max(n-1, 0))
 	case "a":
-		s, cmd := newArchiveRuleForm(c, e, nil, min(e.cursor+1, n), true)
+		s, cmd := newArchiveRuleForm(c, e, nil, min(max(at+1, 0), n-discards), true)
 		return e, push(s, cmd)
+	case "x":
+		return e.operate(c, "discard")
 	case "e", "enter":
 		if n == 0 {
 			e.msg = "no rule yet: a adds one"
 			return e, nil
 		}
-		s, cmd := newArchiveRuleForm(c, e, rules[e.cursor], e.cursor, false)
+		if at < 0 {
+			s, cmd := newDiscardRuleForm(c, e, e.doc.GetDiscardRules()[e.cursor], e.cursor, false)
+			return e, push(s, cmd)
+		}
+		s, cmd := newArchiveRuleForm(c, e, e.doc.GetArchiveRules()[at], at, false)
 		return e, push(s, cmd)
 	case "d":
 		if n == 0 {
 			return e, nil
 		}
 		next := e.clone()
-		gone := next.ArchiveRules[e.cursor]
-		next.ArchiveRules = append(next.ArchiveRules[:e.cursor], next.ArchiveRules[e.cursor+1:]...)
-		return e.apply(next, "removed rule "+strconv.Itoa(e.cursor+1)+" "+clean(gone.GetName())+": u brings it back"), nil
+		if at < 0 {
+			gone := next.DiscardRules[e.cursor]
+			next.DiscardRules = slices.Delete(next.DiscardRules, e.cursor, e.cursor+1)
+			return e.apply(next, "removed discard rule "+strconv.Itoa(e.cursor+1)+" "+clean(gone.GetName())+": u brings it back"), nil
+		}
+		gone := next.ArchiveRules[at]
+		next.ArchiveRules = append(next.ArchiveRules[:at], next.ArchiveRules[at+1:]...)
+		return e.apply(next, "removed rule "+strconv.Itoa(at+1)+" "+clean(gone.GetName())+": u brings it back"), nil
 	case "u":
 		if len(e.undo) == 0 {
 			e.msg = "nothing to undo"
 			return e, nil
 		}
 		e.doc, e.undo = e.undo[len(e.undo)-1], e.undo[:len(e.undo)-1]
-		e.cursor = min(e.cursor, max(len(e.doc.GetArchiveRules())-1, 0))
+		e.cursor = min(e.cursor, max(ruleCount(e.doc)-1, 0))
 		e.msg = "undone"
 	case "m":
 		return e.operate(c, "make")
@@ -238,23 +259,34 @@ func (e ruleSetEditor) menu() []action {
 		unmatched = "a study no rule chooses: send it as the receiver says"
 	}
 	return []action{op("[", "move the rule chosen up", "up"), op("]", "move the rule chosen down", "down"),
+		op("x", "add a discard rule: files it holds for are dropped as they arrive", "discard"),
 		op("o", unmatched, "unmatched"), op("m", "make the version: not running until you run it", "make")}
 }
 
 // operate does an operation of the menu.
 func (e ruleSetEditor) operate(c *ctx, op string) (screen, tea.Cmd) {
-	n := len(e.doc.GetArchiveRules())
+	discards := len(e.doc.GetDiscardRules())
 	switch op {
+	case "discard":
+		// After the discard rule chosen; the last, from an archive rule.
+		s, cmd := newDiscardRuleForm(c, e, nil, min(e.cursor+1, discards), true)
+		return e, push(s, cmd)
 	case "up", "down":
 		to := e.cursor - 1
 		if op == "down" {
 			to = e.cursor + 1
 		}
-		if to < 0 || to >= n {
+		// A rule stays among the rules of its kind.
+		if to < 0 || to >= ruleCount(e.doc) || (to < discards) != (e.cursor < discards) {
 			return e, nil
 		}
 		next := e.clone()
-		next.ArchiveRules[e.cursor], next.ArchiveRules[to] = next.ArchiveRules[to], next.ArchiveRules[e.cursor]
+		if to < discards {
+			next.DiscardRules[e.cursor], next.DiscardRules[to] = next.DiscardRules[to], next.DiscardRules[e.cursor]
+		} else {
+			at, to := e.cursor-discards, to-discards
+			next.ArchiveRules[at], next.ArchiveRules[to] = next.ArchiveRules[to], next.ArchiveRules[at]
+		}
 		e.cursor = to
 		return e.apply(next, "moved: the first rule that holds chooses, so the order is the priority"), nil
 	case "unmatched":
@@ -318,16 +350,27 @@ func (e ruleSetEditor) view(c *ctx) []string {
 		trunc("A study no rule chooses "+otherwise+" (tab changes it)", w))
 	var body []string
 	at := 0
-	for i, r := range e.doc.GetArchiveRules() {
+	discards := len(e.doc.GetDiscardRules())
+	draw := func(place, n int, text string) {
 		prefix := "  "
-		if i == e.cursor {
+		if place == e.cursor {
 			prefix, at = selMarker, len(body)
 		}
-		line := trunc(prefix+strconv.Itoa(i+1)+" "+ruleLine(r), w)
-		if i == e.cursor {
+		line := trunc(prefix+strconv.Itoa(n)+" "+text, w)
+		if place == e.cursor {
 			line = c.st.bold(line)
 		}
 		body = append(body, line)
+	}
+	if discards > 0 {
+		body = append(body, c.st.faint(trunc("Discard rules ("+itoa(int64(discards))+"): each file by itself, before the archive rules; dropped for good", w)))
+		for i, d := range e.doc.GetDiscardRules() {
+			draw(i, i+1, discardLine(d))
+		}
+		body = append(body, c.st.faint("Archive rules"))
+	}
+	for i, r := range e.doc.GetArchiveRules() {
+		draw(discards+i, i+1, ruleLine(r))
 	}
 	if len(e.doc.GetArchiveRules()) == 0 {
 		body = append(body, c.st.faint("  no rule yet: a adds one; without one every study goes as the receiver says"))

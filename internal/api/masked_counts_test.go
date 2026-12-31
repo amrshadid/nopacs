@@ -37,6 +37,7 @@ const (
 	ofJobs         = "a count of jobs a change meets, not of data held"
 	ofJobReport    = "of a job's report, which withholds a study archived as received (GetJobReport)"
 	neverCarried   = "of a rejection, never carried to a masked key (maskedNever)"
+	ofDrops        = "of the files a discard rule dropped, never carried to a masked key (maskedNever)"
 	ofBackup       = "of a backup's end, never carried to a masked key (maskedNever), as the backups' methods refuse one"
 	ofOneDueStudy  = "of one due study the key may read: ListDueStudies leaves out a study the catalog withholds"
 	ofRulesAndHold = "of the tenant's retention rules and holds: its decisions, not data held"
@@ -85,6 +86,8 @@ var maskedNumbers = map[string]string{
 	"RetentionRulePreview.studies_due_now_before": withheldTotal, "RetentionRulePreview.studies_held_back": withheldTotal,
 	"RetentionStatus.studies_due": withheldTotal, "RetentionStatus.studies_due_held": withheldTotal,
 	"RetentionStatus.studies_due_review": withheldTotal, "RetrieveJob.studies": withheldTotal, "RouteHit.receptions": withheldTotal,
+	"RetrieveJob.dropped": withheldTotal, "RouteHit.bytes": withheldTotal, "RouteHit.files": withheldTotal,
+	"RouteHit.studies": withheldTotal, "RouteHit.unjudged_files": withheldTotal,
 	"RouteHit.series": withheldTotal, "ScrubCoverage.objects": withheldTotal, "ScrubCoverage.overdue": withheldTotal,
 	"ScrubCoverage.presence_only": withheldTotal, "ScrubCoverage.share": withheldTotal, "ScrubCoverage.verified": withheldTotal,
 	"ScrubFindingCount.findings": withheldTotal, "SearchAttribute.series_skipped": withheldTotal,
@@ -109,9 +112,9 @@ var maskedNumbers = map[string]string{
 	// judgedEvent.
 	"CatalogChanged.instances": judgedEvent, "CatalogChanged.revision": judgedEvent, "FramesAdded.instances": judgedEvent,
 	"FramesAdded.instances_done": judgedEvent, "FramesAdded.series_done": judgedEvent, "MppsChanged.instances": judgedEvent,
-	"MppsChanged.series": judgedEvent, "MppsSummary.arrived": judgedEvent, "MppsSummary.expected": judgedEvent,
+	"MppsChanged.series": judgedEvent, "MppsSummary.arrived": judgedEvent, "MppsSummary.dropped": judgedEvent, "MppsSummary.expected": judgedEvent,
 	"PatientMerged.instances": judgedEvent, "PatientMerged.series": judgedEvent, "PatientMerged.studies": judgedEvent,
-	"StudyCompleted.archived": judgedEvent, "StudyCompleted.expected": judgedEvent, "StudyCompleted.missing": judgedEvent,
+	"StudyCompleted.archived": judgedEvent, "StudyCompleted.dropped": judgedEvent, "StudyCompleted.expected": judgedEvent, "StudyCompleted.missing": judgedEvent,
 	"StudyMoved.instances": judgedEvent, "StudyMoved.series": judgedEvent,
 	// ofReception.
 	"IngestQuarantine.files": ofReception, "IngestSeries.bytes": ofReception, "IngestSeries.instances_archived_now": ofReception,
@@ -147,6 +150,12 @@ var maskedNumbers = map[string]string{
 	"DownloadPackage.files": ownRecord, "DownloadPackage.part_bytes": ownRecord, "DownloadPackage.parts": ownRecord,
 	"PackagePart.archive_bytes": ownRecord, "PackagePart.files": ownRecord, "PackagePart.number": ownRecord,
 	"ResolvedDatasetMember.current_revision": ownRecord,
+	"DryRunDiscard.instances":                ownRequest, "DryRunDiscard.studies": ownRequest, "DryRunDiscard.unknown_instances": ownRequest,
+	"DryRunRoutesResponse.dropped_instances": ownRequest, "DryRunRoutesResponse.instances": ownRequest,
+	"DryRunRoutesResponse.unknown_instances": ownRequest, "DryRunStudy.dropped_instances": ownRequest,
+	"DryRunStudy.instances": ownRequest, "DryRunStudy.unknown_instances": ownRequest,
+	// ofDrops.
+	"FilesDropped.bytes": ofDrops, "FilesDropped.files": ofDrops, "FilesDropped.rule_set": ofDrops, "FilesDropped.studies": ofDrops,
 	// notArchived.
 	"FileQuarantined.held_bytes": notArchived, "FileQuarantined.held_files": notArchived, "FileQuarantined.size_bytes": notArchived,
 	"QuarantineAging.held_bytes": notArchived, "QuarantineAging.held_files": notArchived, "QuarantineDecided.held_bytes": notArchived,
@@ -214,7 +223,7 @@ var maskedNumbers = map[string]string{
 	// ofJobs.
 	"DeleteSenderResponse.jobs_canceled": ofJobs,
 	// ofJobReport.
-	"RetrieveQuarantineCount.files": ofJobReport, "RetrieveStudyReport.archived": ofJobReport, "RetrieveStudyReport.duplicate": ofJobReport,
+	"RetrieveQuarantineCount.files": ofJobReport, "RetrieveStudyReport.archived": ofJobReport, "RetrieveStudyReport.dropped": ofJobReport, "RetrieveStudyReport.duplicate": ofJobReport,
 	"RetrieveStudyReport.expected": ofJobReport, "RetrieveStudyReport.foreign": ofJobReport,
 	"RetrieveStudyReport.missing_not_listed": ofJobReport, "RetrieveStudyReport.node_completed": ofJobReport,
 	"RetrieveStudyReport.node_failed": ofJobReport, "RetrieveStudyReport.node_failed_uids": ofJobReport,

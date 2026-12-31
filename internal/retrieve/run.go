@@ -471,7 +471,11 @@ func (u *unitRun) retrieveOne(ctx context.Context, s tenant.RetrieveStudy, rcv t
 		u.r.log.Info("retrieve: the node is unreachable; the study is not asked", "job", u.job.Job.ID, "unit", s.Unit)
 		return u.unreachable(ctx, s, func() error { return fail(tenant.RetrieveDetailUnreachable, ne.Status) })
 	}
-	if err := cfg.Store.StartRetrieveStudy(ctx, u.job.Job.ID, s.Unit, u.r.now()); err != nil {
+	archivedUID, err := u.archivedOf(ctx, s.Unit)
+	if err != nil {
+		return err
+	}
+	if err := cfg.Store.StartRetrieveStudy(ctx, u.job.Job.ID, s.Unit, archivedUID, u.r.now()); err != nil {
 		var held *tenant.RetrieveHeldError
 		if errors.As(err, &held) {
 			u.markHeld(held.Hold)
@@ -485,7 +489,6 @@ func (u *unitRun) retrieveOne(ctx context.Context, s tenant.RetrieveStudy, rcv t
 		return landChecked(ctx, cfg.Accept, u.job.Receiver, original, rcv.MaxFileBytes, a, &foreign)
 	}
 	var out remote.Outcome
-	var err error
 	for try := 0; ; try++ {
 		// A retry sends the whole study again, so the foreign files of the
 		// tries before it are counted again by this one, not added to it.

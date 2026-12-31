@@ -51,7 +51,8 @@ const maxClosedRetries = 4
 //     lets it go (Recover) instead of guessing what was required of it; the
 //     job, whose item is still listed, hands it in again.
 //
-// It answers Received once the row is written; otherwise nothing is kept,
+// It answers Received once the row is written, or Dropped once the drop is
+// (a discard rule holds for the file); otherwise nothing is kept,
 // the copy landed is let go, and the job hands the file in again: Failed
 // with ReasonImportEnded for an import job that has ended, Refused with
 // ReasonLeaseLost for a lease lost, and Refused for anything else (the
@@ -68,11 +69,17 @@ func (p *Pipeline) intakeAtOnce(ctx context.Context, l landed, imp *tenant.Impor
 		}
 	}
 	for range maxClosedRetries {
-		d, err := p.check(ctx, l)
+		d, err := p.decide(ctx, &l)
 		if err != nil {
 			p.log.Warn("a file a job handed in could not be checked; it is let go and handed in again", "reason", safe(err))
 			return p.letGo(l, Outcome{Status: Refused, Reason: reasonUnavailable})
 		}
+		if d.drop != nil {
+			d.drop.Import = imp
+			return p.dropAtOnce(ctx, l, *d.drop)
+		}
+		p.countUnjudged(ctx, l.unjudged)
+		l.unjudged = nil
 		if d.hold != nil {
 			d.hold.Import = imp
 			return p.holdAtOnce(ctx, l, *d.hold)
@@ -122,6 +129,21 @@ func (p *Pipeline) recordAtOnce(ctx context.Context, l landed, f tenant.Received
 	}
 	p.batch.commitName(l)
 	return Outcome{Status: Received}, false
+}
+
+// dropAtOnce records the drop of one file a job handed in, with its arrival,
+// then removes its bytes. Unless the drop is recorded the copy is let go
+// unrecorded and the job hands the file in again.
+func (p *Pipeline) dropAtOnce(ctx context.Context, l landed, d tenant.DiscardedFile) Outcome {
+	p.at("import.before-drop")
+	if err := p.store.RecordDiscards(ctx, p.cfg.Tenant, []tenant.DiscardedFile{d}, p.now()); err != nil {
+		return p.refusedAtOnce(l, err)
+	}
+	p.at("import.after-drop")
+	p.countUnjudged(ctx, l.unjudged)
+	p.wake()
+	p.letDropped(ctx, []landed{l})
+	return Outcome{Status: Dropped, Rule: d.Rule}
 }
 
 // holdAtOnce writes the hold of one file a job handed in, held as it

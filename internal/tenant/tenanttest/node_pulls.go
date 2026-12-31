@@ -43,7 +43,7 @@ func (e *tenv) wantHold(what, id string, now time.Time, reason string, until tim
 // as held for reason, leaving the study queued with no attempt.
 func (e *tenv) wantHeldStart(what, id string, unit int, now time.Time, reason string) {
 	e.Helper()
-	err := e.p.StartRetrieveStudy(e.ctx, id, unit, now)
+	err := e.p.StartRetrieveStudy(e.ctx, id, unit, "", now)
 	var held *tenant.RetrieveHeldError
 	if !errors.As(err, &held) || held.Hold.Reason != reason || fault.KindOf(err) != fault.Precondition {
 		e.Fatalf("%s: %v, want it held: %s", what, err, reason)
@@ -118,9 +118,9 @@ func testRetrieveWindow(e *tenv) {
 	held(1, at(4))
 	held(0, opens)
 	e.wantHold("in the window", id, opens, "", time.Time{})
-	e.ok("StartRetrieveStudy in the window", e.p.StartRetrieveStudy(e.ctx, id, 0, opens))
+	e.ok("StartRetrieveStudy in the window", e.p.StartRetrieveStudy(e.ctx, id, 0, "", opens))
 	closed := opens.Add(12 * time.Hour)
-	e.ok("StartRetrieveStudy of one retrieving, the window closed", e.p.StartRetrieveStudy(e.ctx, id, 0, closed))
+	e.ok("StartRetrieveStudy of one retrieving, the window closed", e.p.StartRetrieveStudy(e.ctx, id, 0, "", closed))
 	e.wantHeldStart("after the window", id, 1, closed, tenant.RetrieveWaitWindow)
 
 	n.PullWindows[0].Start, n.PullWindows[0].End = walltime.Clock{Hour: 10}, walltime.Clock{Hour: 11}
@@ -128,7 +128,7 @@ func testRetrieveWindow(e *tenv) {
 	e.wantHold("the window changed", id, at(6), tenant.RetrieveWaitWindow, time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC))
 	e.setPulling(tenant.Node{}, 7, tenant.FieldNodePullWindows)
 	e.wantHold("the window removed", id, at(8), "", time.Time{})
-	e.ok("StartRetrieveStudy with no window", e.p.StartRetrieveStudy(e.ctx, id, 1, at(8)))
+	e.ok("StartRetrieveStudy with no window", e.p.StartRetrieveStudy(e.ctx, id, 1, "", at(8)))
 
 	e.setPulling(n, 9, tenant.FieldNodePullWindows)
 	_, err = e.p.EndRetrieve(e.ctx, id, tenant.JobFailed, "no study could be retrieved", at(10))
@@ -148,19 +148,19 @@ func testRetrieveRate(e *tenv) {
 	e.ok("AddNode", err)
 	first, _ := e.queueRetrieve(3, 2)
 	second, _ := e.queueRetrieve(3, 3)
-	e.ok("StartRetrieveStudy before the rate", e.p.StartRetrieveStudy(e.ctx, first, 0, at(10)))
+	e.ok("StartRetrieveStudy before the rate", e.p.StartRetrieveStudy(e.ctx, first, 0, "", at(10)))
 	e.setPulling(tenant.Node{MaxStudiesPerHour: 2}, 11, tenant.FieldNodeStudyRate)
-	e.ok("StartRetrieveStudy again after a stop", e.p.StartRetrieveStudy(e.ctx, first, 0, at(20)))
-	e.ok("StartRetrieveStudy of another job", e.p.StartRetrieveStudy(e.ctx, second, 0, at(30)))
+	e.ok("StartRetrieveStudy again after a stop", e.p.StartRetrieveStudy(e.ctx, first, 0, "", at(20)))
+	e.ok("StartRetrieveStudy of another job", e.p.StartRetrieveStudy(e.ctx, second, 0, "", at(30)))
 	e.wantHeldStart("a third in the hour", first, 1, at(40), tenant.RetrieveWaitRate)
 	e.wantHold("a third in the hour", second, at(40), tenant.RetrieveWaitRate, at(10+3600))
 	e.wantHeldStart("a second before the hour is over", second, 1, at(9+3600), tenant.RetrieveWaitRate)
-	e.ok("StartRetrieveStudy an hour later", e.p.StartRetrieveStudy(e.ctx, second, 1, at(10+3600)))
+	e.ok("StartRetrieveStudy an hour later", e.p.StartRetrieveStudy(e.ctx, second, 1, "", at(10+3600)))
 	e.wantHold("two again", first, at(11+3600), tenant.RetrieveWaitRate, at(30+3600))
 
 	// The clock was hours ahead and is set back: what it recorded ahead of
 	// now does not count, and is cleared by the next study begun.
-	e.ok("StartRetrieveStudy by a clock ahead", e.p.StartRetrieveStudy(e.ctx, first, 1, at(9*3600)))
+	e.ok("StartRetrieveStudy by a clock ahead", e.p.StartRetrieveStudy(e.ctx, first, 1, "", at(9*3600)))
 	e.wantHold("the clock set back", first, at(3*3600), "", time.Time{})
 
 	for _, id := range []string{first, second} {
@@ -194,7 +194,7 @@ func testRetrieveRateAtOnce(e *tenv) {
 	for unit := range 4 {
 		for _, id := range []string{first, second} {
 			wg.Go(func() {
-				err := e.p.StartRetrieveStudy(e.ctx, id, unit, at(10))
+				err := e.p.StartRetrieveStudy(e.ctx, id, unit, "", at(10))
 				var h *tenant.RetrieveHeldError
 				switch {
 				case err == nil:

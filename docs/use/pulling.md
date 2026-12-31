@@ -159,7 +159,8 @@ counted in the report. A DICOMweb study larger than the installation setting
 of the study arrived) and where it was filed,
 what the node said the study holds, what the node said it sent (completed,
 failed, warning), and what arrived (received, archived, already held,
-quarantined by reason). With `--verify-instances` the node is also asked for
+quarantined by reason, and dropped by a [discard rule](routing.md#drop-files-with-a-rule)
+of the receiver). With `--verify-instances` the node is also asked for
 each study's instances, and those the catalog does not hold are listed by
 their archived UID. A study that differs — fewer arrived than expected, the
 node reported failures, files were quarantined, instances are missing — is
@@ -238,6 +239,10 @@ or without.
 - A study is found at its receiver among the receptions still receiving when
   its retrieve began or opened after; files of the same study arriving at the
   same receiver from elsewhere at that moment are counted with it.
+- A file a discard rule of the receiver drops is counted and is not missing, but
+  which instances were dropped is not kept. So with `--verify-instances` missing
+  instances are listed only when they are more than the files dropped, and the
+  report then counts the difference as missing.
 - C-GET proposes the study's SOP classes in common syntaxes when the node says
   them (SOP Classes in Study), and otherwise 14 common image classes each in
   the uncompressed syntaxes and in seven compressed ones (JPEG Lossless,

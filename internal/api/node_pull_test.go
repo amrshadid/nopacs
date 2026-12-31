@@ -143,7 +143,7 @@ func TestARetrieveSaysWhatItWaitsFor(t *testing.T) {
 	f.advance(opens.Add(time.Hour).Sub(f.now()))
 	read("the window open", "", time.Time{})
 	begun := f.now()
-	if err := f.pipelineOf("lab1").StartRetrieveStudy(ctx, made.GetId(), 0, begun); err != nil {
+	if err := f.pipelineOf("lab1").StartRetrieveStudy(ctx, made.GetId(), 0, "", begun); err != nil {
 		t.Fatal(err)
 	}
 	read("the hour's one study begun", "waiting for its node's studies an hour", begun.Add(time.Hour))

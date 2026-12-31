@@ -158,9 +158,10 @@ func (p *Pipeline) Accept(ctx context.Context, a Arrival) Outcome {
 // (ReasonJoinRefused), which is held with its bytes all the same, so the
 // sender learns now that the result is not in the study it names; or
 // Refused, the file let go, when the study it names could not be looked up
-// (joinUnavailable).
+// (joinUnavailable); or Dropped, naming the rule, for one a discard rule
+// holds for, whose record and removal the batcher makes (writeDrops).
 func (p *Pipeline) intake(ctx context.Context, l landed) Outcome {
-	d, err := p.check(ctx, l)
+	d, err := p.decide(ctx, &l)
 	var unavailable *joinUnavailable
 	if errors.As(err, &unavailable) {
 		// The study a result names could not be looked up: the sender is
@@ -174,6 +175,9 @@ func (p *Pipeline) intake(ctx context.Context, l landed) Outcome {
 	}
 	if err != nil {
 		p.log.Warn("a received file could not be checked yet; it is kept and checked again", "reason", safe(err))
+		// A source told of each file by itself says now that this one is
+		// kept, so no discard rule drops it later.
+		l.kept = l.told.ReportConflict
 		p.batch.later(l)
 		return Outcome{Status: Received}
 	}
@@ -183,6 +187,9 @@ func (p *Pipeline) intake(ctx context.Context, l landed) Outcome {
 	}
 	if d.hold != nil && d.hold.Reason == tenant.QuarantineJoinRefused {
 		out = Outcome{Status: Failed, Reason: ReasonJoinRefused}
+	}
+	if d.drop != nil {
+		out = Outcome{Status: Dropped, Rule: d.drop.Rule}
 	}
 	p.batch.submit(ctx, batchItem{l: l, d: d})
 	return out

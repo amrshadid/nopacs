@@ -247,6 +247,17 @@ func keyWords(id string) string {
 	return "key " + id
 }
 
+// importDropped is how many files of an import a discard rule of its
+// receiver dropped.
+func importDropped(c *v1.ImportCounts) int64 {
+	for _, s := range c.GetSkipped() {
+		if s.GetCode() == v1.ImportSkipCode_IMPORT_SKIP_CODE_DROPPED_BY_RULE {
+			return s.GetCount()
+		}
+	}
+	return 0
+}
+
 // jobWhatPairs say what a job works on, by its kind.
 func jobWhatPairs(c *ctx, j *v1.Job) []pair {
 	ps := []pair{{"Kind", jobKindWord(j)}}
@@ -260,7 +271,7 @@ func jobWhatPairs(c *ctx, j *v1.Job) []pair {
 		ic := ij.GetCounts()
 		ps = append(ps, pair{"Imports", ij.GetPath()}, pair{"Receiver", ij.GetReceiver()},
 			pair{"Files", num(ic.GetFound()) + " found, " + num(ic.GetHandedIn()) + " handed in, " + num(ic.GetArchived()) + " archived, " +
-				num(ic.GetAlreadyHeld()) + " already held, " + num(ic.GetProcessing()) + " in progress"})
+				num(ic.GetAlreadyHeld()) + " already held, " + num(ic.GetProcessing()) + " in progress" + droppedWords(importDropped(ic))})
 	}
 	for _, p := range output.ReplicationJobPairs(j) {
 		ps = append(ps, pair{p.Label, p.Value})

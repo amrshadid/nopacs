@@ -65,6 +65,10 @@ def _wait_reason(header: Optional[str]) -> str:
 File = Union[str, "os.PathLike[str]", bytes, bytearray, memoryview]
 
 
+#: The Failure Reason of an instance a rule of the receiver drops, which the server's Conformance Statement defines (PS3.18 I.2.2).
+DROPPED_REASON = 0xD001
+
+
 def failure_words(code: int) -> str:
     """Say a Failure Reason of a refused instance (PS3.18 Table I.2-2, PS3.4 Annex B) in words, with its number."""
     if code == 0x0110:
@@ -81,6 +85,8 @@ def failure_words(code: int) -> str:
         words = "not authorized"
     elif code == 0xC122:
         words = "transfer syntax not supported"
+    elif code == DROPPED_REASON:
+        words = "dropped by a rule of the receiver: not stored, and sending it again changes nothing"
     elif code & 0xFF00 == 0xA700:
         words = "refused, out of resources: the archive cannot take it now, or it is larger than the receiver takes; send it again later"
     elif code & 0xFF00 == 0xA900:
@@ -132,6 +138,21 @@ class RefusedInstance:
         return failure_words(self.reason)
 
 
+@dataclass(frozen=True)
+class DroppedInstance:
+    """An instance a rule of the receiver drops: not stored, by the choice of the receiver's admin, so it is not a failure to send again."""
+
+    sop_class_uid: str
+    sop_instance_uid: str
+    #: The Failure Reason the server gave, 0xD001.
+    reason: int = DROPPED_REASON
+
+    @property
+    def reason_text(self) -> str:
+        """The reason in words, with its number."""
+        return failure_words(self.reason)
+
+
 @dataclass
 class StoreResult:
     """What the server said became of each file, from every request a call made."""
@@ -140,7 +161,7 @@ class StoreResult:
     refused: list = field(default_factory=list)
     #: How many requests the files went in.
     requests: int = 0
-    #: Files sent that the server's account does not list, neither stored nor refused (an answer with no account lists none); check them before sending them again.
+    #: Files sent that the server's account does not list, neither stored, refused nor dropped (an answer with no account lists none); check them before sending them again.
     unlisted: int = 0
     #: The tenant stored into; set by the store.
     tenant: str = ""
@@ -150,6 +171,8 @@ class StoreResult:
     since: Optional[datetime] = None
     #: The Study Instance UIDs of the stored instances, as the answer's Retrieve URLs name them; none from a receiver that de-identifies, which gives no URL.
     study_instance_uids: list = field(default_factory=list)
+    #: The instances a rule of the receiver drops, as DroppedInstance: not stored, and not among ``refused``.
+    dropped: list = field(default_factory=list)
 
     @property
     def stored_count(self) -> int:
@@ -160,6 +183,11 @@ class StoreResult:
     def refused_count(self) -> int:
         """How many instances the server refused."""
         return len(self.refused)
+
+    @property
+    def dropped_count(self) -> int:
+        """How many instances a rule of the receiver dropped."""
+        return len(self.dropped)
 
     def to_dict(self) -> dict:
         """The result as plain data for ``json.dumps``, to follow later, from another process if need be.
@@ -197,6 +225,15 @@ class StoreResult:
             "keyId": self.key_id,
             "since": since,
             "studyInstanceUids": list(self.study_instance_uids),
+            "dropped": [
+                {
+                    "sopClassUid": d.sop_class_uid,
+                    "sopInstanceUid": d.sop_instance_uid,
+                    "reason": d.reason,
+                    "reasonText": d.reason_text,
+                }
+                for d in self.dropped
+            ],
         }
 
     @classmethod
@@ -231,6 +268,10 @@ class StoreResult:
                 key_id=data.get("keyId") or "",
                 since=since,
                 study_instance_uids=list(data.get("studyInstanceUids") or []),
+                dropped=[
+                    DroppedInstance(d.get("sopClassUid", ""), d.get("sopInstanceUid", ""), d.get("reason", DROPPED_REASON))
+                    for d in data.get("dropped") or []
+                ],
             )
         except (AttributeError, KeyError, TypeError, ValueError) as err:
             raise ValueError(f"not a saved store result: {type(err).__name__}: {err}") from None
@@ -388,22 +429,24 @@ def _number(item: dict, tag: str) -> int:
 
 
 def _account(body: bytes) -> Optional[tuple]:
-    """Read the server's application/dicom+json account: (stored, refused, studies), or None when the body is not one."""
+    """Read the server's application/dicom+json account: (stored, refused, studies, dropped), or None when the body is not one."""
     try:
         answer = json.loads(body)
     except ValueError:
         return None
     if not isinstance(answer, dict) or not ({"00081199", "00081198"} & answer.keys()):
         return None
-    stored, refused, studies = [], [], []
+    stored, refused, studies, dropped = [], [], [], []
     for item in (answer.get("00081199") or {}).get("Value") or []:
         stored.append(StoredInstance(_text(item, "00081150"), _text(item, "00081155"), _number(item, "00081196")))
         study = _STUDY_URL.search(_text(item, "00081190"))
         if study:
             studies.append(study.group(1))
     for item in (answer.get("00081198") or {}).get("Value") or []:
-        refused.append(RefusedInstance(_text(item, "00081150"), _text(item, "00081155"), _number(item, "00081197")))
-    return stored, refused, studies
+        reason = _number(item, "00081197")
+        kind, into = (DroppedInstance, dropped) if reason == DROPPED_REASON else (RefusedInstance, refused)
+        into.append(kind(_text(item, "00081150"), _text(item, "00081155"), reason))
+    return stored, refused, studies, dropped
 
 
 def _post(target: HttpTarget, path: str, boundary: str, batch: list, given: Mapping) -> tuple:
@@ -527,7 +570,7 @@ def store(
             raise Error(grpc.StatusCode.FAILED_PRECONDITION, _LABELS_IGNORED, request_id)
         result.requests += 1
         account = _account(data)
-        if account is None or (not account[0] and not account[1]):
+        if account is None or not (account[0] or account[1] or account[3]):
             if 200 <= status < 300:
                 # Stored, and the server said no more: there is no per-instance account to read.
                 if account is None and data.strip():
@@ -538,5 +581,6 @@ def store(
         result.stored.extend(account[0])
         result.study_instance_uids = list(dict.fromkeys(result.study_instance_uids + account[2]))
         result.refused.extend(account[1])
-        result.unlisted += max(0, len(batch) - len(account[0]) - len(account[1]))
+        result.dropped.extend(account[3])
+        result.unlisted += max(0, len(batch) - len(account[0]) - len(account[1]) - len(account[3]))
     return result

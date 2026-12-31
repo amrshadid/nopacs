@@ -50,6 +50,8 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"MPPS", testMPPS},
 		{"MPPSStuckDoNotStarve", testMPPSStuckDoNotStarve},
 		{"MPPSExpired", testMPPSExpired},
+		{"Discards", testDiscards},
+		{"DiscardedMPPS", testDiscardedMPPS},
 		{"MPPSGrouped", testMPPSGrouped},
 		{"Commitments", testCommitments},
 		{"CommitmentsEndWithTheirReceiver", testCommitmentsEndWithTheirReceiver},

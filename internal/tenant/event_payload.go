@@ -85,7 +85,8 @@ func EventTypes() []EventType {
 		EventRejectionReceived, EventRejectionApplied, EventRejectionIgnored, EventRejectionWithdrawn, EventRejectionExpired,
 		EventDownloadReady, EventDownloadExpired, EventDownloadRevoked, EventDownloadGone,
 		EventStudyLinkMade, EventStudyLinkRevoked, EventStudyLinkExpired, EventBackupEnded,
-		EventStudyPrepared, EventPreparedChanged, EventStudyFilled, EventPreparedExpired, EventPreparedRemoved}
+		EventStudyPrepared, EventPreparedChanged, EventStudyFilled, EventPreparedExpired, EventPreparedRemoved,
+		EventFilesDropped}
 }
 
 // Valid reports whether t is one of EventTypes.
@@ -308,6 +309,8 @@ func NewEventPayload(t EventType) EventPayload {
 		return &DownloadChanged{typ: t}
 	case EventStudyLinkMade, EventStudyLinkRevoked, EventStudyLinkExpired:
 		return &StudyLinkChanged{typ: t}
+	case EventFilesDropped:
+		return &FilesDropped{}
 	case EventStudyPrepared, EventPreparedChanged, EventStudyFilled, EventPreparedExpired, EventPreparedRemoved:
 		return &PreparedRecordChanged{typ: t}
 	}

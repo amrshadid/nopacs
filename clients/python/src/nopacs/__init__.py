@@ -19,7 +19,7 @@ from nopacs.links import Link
 from nopacs.package import fetch_package
 from nopacs.reasons import Reason
 from nopacs.retry import Retry
-from nopacs.store import RefusedInstance, StorageFullError, StoredInstance, StoreResult
+from nopacs.store import DroppedInstance, RefusedInstance, StorageFullError, StoredInstance, StoreResult
 from nopacs.thumbnail import Thumbnail
 from nopacs.webhook import WebhookVerificationError, verify_webhook
 
@@ -27,6 +27,7 @@ __all__ = [
     "Client",
     "Download",
     "DownloadedFile",
+    "DroppedInstance",
     "Error",
     "EventsLostError",
     "FollowTimeoutError",

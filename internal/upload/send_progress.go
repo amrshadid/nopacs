@@ -80,6 +80,8 @@ func (s *sender) settle(study int, files []int, r FileResult) {
 			sp.Stored++
 		case Refused:
 			sp.Refused++
+		case Dropped:
+			sp.Dropped++
 		}
 	}
 	s.mu.Unlock()

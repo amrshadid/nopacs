@@ -141,7 +141,7 @@ var placePurposes = map[string]string{
 	"tenant/receiver/rule-set":   "One version of this receiver's routing rules, rule by rule, and whether it is the one running.",
 	"tenant/receiver/versions":   "Every version of this receiver's routing rules. One runs; a new version is made from one of these and kept until you activate it.",
 	"tenant/receiver/route/new":  "Make a new version of the routing rules: add, move or remove rules, then try it on the archive before it is activated.",
-	"tenant/receiver/route/hits": "Which rule routed the receptions of this version of the rules, and how many, so a rule that never matches shows.",
+	"tenant/receiver/route/hits": "Which rule routed the receptions of this version of the rules or dropped files as they arrived, and how many, so a rule that never matches shows.",
 	"tenant/senders":             "A sender is a place this tenant sends studies to: a DICOM peer or a DICOMweb server. Add one, test it, or send to it.",
 	"tenant/sender":              "One sender: where it sends, how, and whether it may send identified data. Test it, change it or turn it on or off.",
 	"tenant/sender/test":         "The result of testing the sender from the server: whether the peer answered, and where a step stopped if it did not.",

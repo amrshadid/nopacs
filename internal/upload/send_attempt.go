@@ -196,7 +196,11 @@ func (s *sender) answered(study int, opened []int, ans Answer) attempt {
 			continue
 		}
 		if f, ok := failed[u]; ok {
-			s.settle(study, []int{idx}, FileResult{Outcome: Refused, Reason: f, Detail: FailureWords(f)})
+			r := FileResult{Outcome: Refused, Reason: f, Detail: FailureWords(f)}
+			if f == reasonDropped {
+				r.Outcome = Dropped
+			}
+			s.settle(study, []int{idx}, r)
 			continue
 		}
 		again = append(again, idx)
@@ -229,6 +233,11 @@ func refusalWords(body string) string {
 	return ": " + body
 }
 
+// reasonDropped (D001H) is the archive's own Failure Reason for an instance
+// a rule of the receiver drops; the standard leaves the number to a server
+// that has a reason of its own (PS3.18 I.2.2).
+const reasonDropped = 0xD001
+
 // FailureWords says a Failure Reason of a refused instance (PS3.18 Table
 // I.2-2, PS3.4 Annex B) in words, with its number.
 func FailureWords(code uint16) string {
@@ -248,6 +257,8 @@ func FailureWords(code uint16) string {
 		w = "not authorized"
 	case code == 0xC122:
 		w = "transfer syntax not supported"
+	case code == reasonDropped:
+		w = "dropped by a rule of the receiver: not stored, and sending it again changes nothing"
 	case code&0xFF00 == 0xA700:
 		w = "refused, out of resources: the archive cannot take it now, or it is larger than the receiver takes; send it again later"
 	case code&0xFF00 == 0xA900:

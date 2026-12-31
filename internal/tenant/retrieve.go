@@ -216,6 +216,9 @@ type RetrieveJob struct {
 	Reason string
 	// Studies counts its studies in each state.
 	Studies map[RetrieveStudyState]int64
+	// Dropped is how many files of its studies that ended the receiver's
+	// discard rules dropped: in none of the job's counts.
+	Dropped int64
 	// SelectionHeld says the sealed selection is still kept: false once the
 	// job ended.
 	SelectionHeld bool
@@ -253,6 +256,10 @@ type RetrieveStudy struct {
 	// What arrived over every reception its files opened after Started, and
 	// Foreign, the files of another study a C-GET or WADO-RS refused.
 	Received, Archived, Duplicate, Quarantined, Receptions, Foreign int64
+	// Dropped is how many of its files the receiver's discard rules dropped
+	// since it began: part of what the node sent, and none of it missing.
+	// DroppedBefore is the receiver's count of the study when it began.
+	Dropped, DroppedBefore int64
 	// QuarantinedByReason counts the quarantined files by reason.
 	QuarantinedByReason map[QuarantineReason]int64
 	// PatientLabel and StudyLabel are where it was archived.
@@ -318,6 +325,8 @@ type RetrieveArrival struct {
 	Unit  int
 	// What arrived, over every reception its files opened.
 	Received, Archived, Duplicate, Quarantined, Receptions int64
+	// Dropped is how many files the receiver's discard rules dropped of it.
+	Dropped int64
 	// ArchivedStudyUID is the study's archived UID, recorded only when
 	// something arrived (Receptions > 0); empty otherwise.
 	ArchivedStudyUID string
@@ -345,7 +354,7 @@ func (a RetrieveArrival) Validate() error {
 	if a.Unit < 0 || a.Unit >= MaxRetrieveStudies {
 		return invalid("a study's unit is 0 to 999")
 	}
-	if a.Received < 0 || a.Archived < 0 || a.Duplicate < 0 || a.Quarantined < 0 || a.Receptions < 0 || a.MissingNotListed < 0 {
+	if a.Received < 0 || a.Archived < 0 || a.Duplicate < 0 || a.Quarantined < 0 || a.Receptions < 0 || a.Dropped < 0 || a.MissingNotListed < 0 {
 		return invalid("a study's counts are not negative")
 	}
 	if (a.ArchivedStudyUID != "") != (a.Receptions > 0) {
@@ -427,7 +436,10 @@ type Retrieves interface {
 	// jobs pull from the node, and a study begun by C-MOVE or C-GET is
 	// recorded for the node's studies an hour with it. One retrieving
 	// already is never held, nor counted again.
-	StartRetrieveStudy(ctx context.Context, id string, unit int, now time.Time) error
+	// archivedUID is the study's UID as the receiver archives it, empty when
+	// not known: with it, the first start keeps what the receiver's discard
+	// rules had dropped of the study until then (RetrieveStudy.DroppedBefore).
+	StartRetrieveStudy(ctx context.Context, id string, unit int, archivedUID string, now time.Time) error
 	// RetrieveHold answers what holds the queued studies of the job at now,
 	// read from the node as it is stored, so a changed window shows at once;
 	// the zero RetrieveHold for a job ended or with no study queued, and for

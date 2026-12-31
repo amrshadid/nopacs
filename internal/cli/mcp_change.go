@@ -168,6 +168,9 @@ func (t *mcpTools) readCall(tool string, args mcp.Args) (*mcpCommandCall, error)
 	} else if c.document == "arg" {
 		return nil, mcpInvalid(`%s reads a document: give it in the "document" argument`, path)
 	}
+	if err := refuseUnseenDiscards(cc); err != nil {
+		return nil, err
+	}
 	return cc, nil
 }
 

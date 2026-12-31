@@ -65,7 +65,7 @@ computer enter the archive is otherwise a person's decision.
 
 A program can do the same through the Python and TypeScript clients' `store`
 helper, which sends files to the same STOW-RS service and answers, for each
-instance, whether it was stored or refused ([the clients](../api/clients.md#storing-files)).
+instance, whether it was stored, refused or dropped by a rule of the receiver ([the clients](../api/clients.md#storing-files)).
 
 ## Setting up the receiver
 
@@ -286,10 +286,10 @@ a file swapped since (another file, a link, a pipe) is reported not sent.
 ```text
 Uploaded to tenant lab1 through receiver web (STOW-RS, de-identifies with research@1, archives to main): 5 files stored of 5 files sent in 3 studies, 2 left out
 
-STUDY DATE  MODALITY  DESCRIPTION  FILES  STORED  REFUSED  NOT CONFIRMED  RECEPTION
-2001-01-01  CT        -            3      3       0        0              -
-2004-08-26  MR        -            1      1       0        0              -
-2017-01-01  OT        -            1      1       0        0              -
+STUDY DATE  MODALITY  DESCRIPTION  FILES  STORED  REFUSED  DROPPED  NOT CONFIRMED  RECEPTION
+2001-01-01  CT        -            3      3       0        0        0              -
+2004-08-26  MR        -            1      1       0        0        0              -
+2017-01-01  OT        -            1      1       0        0        0              -
 
 What the archive did
 RECEPTION                         STEP         RECEIVED  ARCHIVED  DUPLICATE  QUARANTINED  FILED AS
@@ -331,6 +331,7 @@ without following the receptions. `--quiet` draws no progress line.
 | held in quarantine | the archive kept the file aside, with its reason (a burned-in risk, a profile that refused it, a different file under a known UID) | the report's `next:` line says what to do; an operator releases or rejects it ([what a person can do about it](receiving.md#what-a-person-can-do-about-it)) |
 | refused (0110H, 0122H, C000H ...) | the server's answer listed the file as not kept, with its Failure Reason (PS3.18 Table I.2-2) | the reason's words say why; a file the server cannot read is damaged or not DICOM |
 | refused, duplicate SOP instance (0111H) | the archive holds this instance as another file, or under another study or series | the file is held in quarantine: decide about it there |
+| dropped (D001H) | a [discard rule](routing.md#drop-files-with-a-rule) of the receiver holds for the file: it is not stored, by its admin's choice | nothing: sending it again changes nothing. `nopacs route get` shows the rules |
 | refused, out of resources (A7xxH) | the archive cannot take it now, or it is larger than the receiver takes | send it again later |
 | refused, larger than the server takes in one request (HTTP 413) | the file alone is past what the server, or a proxy before it, takes in one request | an admin raises the bound, or the file goes in another way |
 | refused, the study has other labels or the labels are another study's (HTTP 409) | the labels given cannot be the study's; none of its files was kept | give the labels the study has, or none; to change them, [relabel](correcting.md) the study |
@@ -349,7 +350,7 @@ the files that were archived come back as duplicates.
 
 | Code | Meaning |
 |---|---|
-| 0 | every file sent was archived or is a duplicate |
+| 0 | every file sent was archived, is a duplicate, or was dropped by a rule of the receiver |
 | 1 | something was refused, held, not confirmed, not sent or is still being handled: the report says what to do; or the `--report` file could not be written (the report is on standard output) |
 | 2 | invalid arguments, no DICOM file in the paths named, or several receivers take your key and none was named with `--receiver`, or labels that the files cannot all have |
 | 3 | the key was refused, or none was used (the local socket) |

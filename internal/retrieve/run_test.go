@@ -42,6 +42,12 @@ type fakeStore struct {
 	// counts the starts refused as held.
 	begun []time.Time
 	held  int
+	// dropped is what StudyDiscards answers.
+	dropped []tenant.RouteHit
+}
+
+func (f *fakeStore) StudyDiscards(context.Context, string, string) ([]tenant.RouteHit, error) {
+	return f.dropped, nil
 }
 
 func (f *fakeStore) RetrieveJob(context.Context, string) (tenant.RetrieveJob, error) {
@@ -98,7 +104,7 @@ func (f *fakeStore) RetrieveSelection(context.Context, string) ([]byte, error) {
 	return []byte("sealed"), nil
 }
 
-func (f *fakeStore) StartRetrieveStudy(_ context.Context, _ string, unit int, now time.Time) error {
+func (f *fakeStore) StartRetrieveStudy(_ context.Context, _ string, unit int, _ string, now time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.studyUIDs[unit].State == tenant.RetrieveQueued {
@@ -519,5 +525,45 @@ func TestForeignFilesOfARetryAreCountedOnce(t *testing.T) {
 	defer f.mu.Unlock()
 	if len(f.answers) != 1 || f.answers[0].Foreign != 2 {
 		t.Errorf("answers %+v, want one with 2 foreign files", f.answers)
+	}
+}
+
+// TestAStudyDroppedWholeEndsAtOnce guards the end of a study all of whose
+// files the receiver's discard rules dropped: no reception of it will ever
+// open, so it ends without the wait for one, does not differ, and reports
+// how many were dropped by this retrieve alone, not before it.
+func TestAStudyDroppedWholeEndsAtOnce(t *testing.T) {
+	now := t0
+	f := newFake(1, tenant.NodeMove)
+	s := &f.studyUIDs[0]
+	s.State, s.Started, s.Answered, s.Expected, s.NodeCompleted, s.DroppedBefore = tenant.RetrieveArriving, t0, t0, 3, 3, 5
+	f.dropped = []tenant.RouteHit{{Rule: "localizer", Files: 6}, {Rule: "dose", Files: 2}}
+	r := runner(t, f, func(context.Context, tenant.Node) (*remote.Client, error) {
+		return nil, fault.New(fault.Internal, "no client")
+	}, &now)
+	if _, err := r.Run(context.Background(), "j1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.finished) != 1 || f.finished[0].Dropped != 3 || f.finished[0].Differs || f.finished[0].Detail != "" {
+		t.Fatalf("the study ended %+v, want 3 dropped and nothing differing", f.finished)
+	}
+}
+
+// TestADroppedFileIsTakenFromTheNode guards what a node is told of a file a
+// discard rule dropped, and that a pulled file says it is one: the rules
+// judge what is pulled, and not what a transfer copies through the same
+// kind of receiver. Answered a failure, the node would count a file it sent
+// well as failed, and the study would differ.
+func TestADroppedFileIsTakenFromTheNode(t *testing.T) {
+	f := testkit.SearchFiles(t, filepath.Join("..", "receive", "testdata"), 1)[0]
+	pulled := false
+	accept := func(_ context.Context, a receive.Arrival) receive.Outcome {
+		pulled = a.Pulled
+		_, _ = io.Copy(io.Discard, a.Body)
+		return receive.Outcome{Status: receive.Dropped, Rule: "localizer"}
+	}
+	var foreign atomic.Int64
+	if !landChecked(context.Background(), accept, "pulled", f.Study, 1<<30, remote.Arrival{Body: bytesReader(f.Bytes)}, &foreign) || !pulled {
+		t.Errorf("a file dropped: told failed, or not said pulled (%v)", pulled)
 	}
 }

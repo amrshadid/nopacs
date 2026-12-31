@@ -75,6 +75,10 @@ func EventSummaryIn(e *v1.Event, loc *time.Location) string {
 	case *v1.Event_FileQuarantined:
 		q := p.FileQuarantined
 		return fmt.Sprintf("file %s of reception %s held: %s", q.GetFile(), q.GetReception(), QuarantineReason(q.GetReason()))
+	case *v1.Event_FilesDropped:
+		f := p.FilesDropped
+		return fmt.Sprintf("rule %s@%d/%s dropped %d files of %d studies (%s): %s", f.GetReceiver(), f.GetRuleSet(), f.GetRule(), f.GetFiles(),
+			f.GetStudies(), Human(f.GetBytes()), Clean(f.GetReason()))
 	case *v1.Event_QuarantineDecided:
 		q := p.QuarantineDecided
 		return fmt.Sprintf("held file %s is %s", q.GetFile(), QuarantineState(q.GetState()))
@@ -237,8 +241,13 @@ func WorklistEventLine(e *v1.Event) string {
 		return mpps("expired at its keep time", p.MppsExpired)
 	case *v1.Event_StudyCompleted:
 		s := p.StudyCompleted
-		return fmt.Sprintf("study %s/%s complete by MPPS %s of receiver %s: %d of %d archived, %d quarantined", s.GetPatientLabel(),
-			s.GetStudyLabel(), s.GetMpps(), s.GetReceiver(), s.GetArchived(), s.GetExpected(), s.GetExpected()-s.GetArchived()-s.GetMissing())
+		line := fmt.Sprintf("study %s/%s complete by MPPS %s of receiver %s: %d of %d archived, %d quarantined", s.GetPatientLabel(),
+			s.GetStudyLabel(), s.GetMpps(), s.GetReceiver(), s.GetArchived(), s.GetExpected(),
+			s.GetExpected()-s.GetArchived()-s.GetMissing()-s.GetDropped())
+		if n := s.GetDropped(); n > 0 {
+			line += fmt.Sprintf(", %d dropped by a discard rule", n)
+		}
+		return line
 	}
 	return ""
 }

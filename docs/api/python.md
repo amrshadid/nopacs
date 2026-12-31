@@ -240,6 +240,10 @@ for refused in result.refused:
     print(refused.sop_instance_uid, refused.reason_text)
 ```
 
+An instance a [discard rule](../use/routing.md#drop-files-with-a-rule) of the receiver holds for is in
+`result.dropped`, not in `result.refused`: it is not stored, and sending it again
+changes nothing.
+
 What happens to the result: by default the receiver files it as a **new study**,
 not inside the study it came from, with the receiver's own naming and
 de-identification. A receiver an admin set to join results files it in its source

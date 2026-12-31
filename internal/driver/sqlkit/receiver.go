@@ -166,10 +166,18 @@ func importReceiverOf(c *importConfig) tenant.ImportReceiver {
 // keeps it, and as a receiver's config column copies the version it runs.
 type ruleSetConfig struct {
 	Version             int32               `json:"version"`
+	Discard             []discardRuleConfig `json:"discard,omitempty"`
 	Archive             []archiveRuleConfig `json:"archive,omitempty"`
 	QuarantineUnmatched bool                `json:"quarantine_unmatched,omitempty"`
 	Forward             []forwardRuleConfig `json:"forward,omitempty"`
 	Comment             string              `json:"comment,omitempty"`
+}
+
+// discardRuleConfig is one discard rule of a rule set.
+type discardRuleConfig struct {
+	Name   string `json:"name"`
+	When   string `json:"when"`
+	Reason string `json:"reason"`
 }
 
 // archiveRuleConfig is one archive rule of a rule set.
@@ -200,6 +208,9 @@ func ruleSetConfigOf(rs tenant.RuleSet) *ruleSetConfig {
 		return nil
 	}
 	c := &ruleSetConfig{Version: rs.Version, QuarantineUnmatched: rs.QuarantineUnmatched, Comment: rs.Comment}
+	for _, d := range rs.Discard {
+		c.Discard = append(c.Discard, discardRuleConfig(d))
+	}
 	for _, a := range rs.Archive {
 		ac := archiveRuleConfig{Name: a.Name, When: a.When, Storage: a.Storage, Profile: ProfileRefText(a.Profile), Deface: string(a.Deface),
 			DefaceByInstallation: a.DefaceByInstallation}
@@ -223,6 +234,9 @@ func ruleSetOf(receiver string, c *ruleSetConfig) (tenant.RuleSet, error) {
 		return tenant.RuleSet{}, nil
 	}
 	out := tenant.RuleSet{Receiver: receiver, Version: c.Version, QuarantineUnmatched: c.QuarantineUnmatched, Comment: c.Comment}
+	for _, d := range c.Discard {
+		out.Discard = append(out.Discard, tenant.DiscardRule(d))
+	}
 	for _, a := range c.Archive {
 		p, err := ReadProfileRef(a.Profile)
 		if err != nil {

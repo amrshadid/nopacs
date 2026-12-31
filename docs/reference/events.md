@@ -91,6 +91,7 @@ it is ready or failed, for the change of state), and the status shows it unreach
 | `STUDY_FILLED` | 61 | [PreparedRecordChanged](#preparedrecordchanged) | The first files of a prepared study were archived: the catalog has it under the id it was prepared with (PreparedRecordChanged). |
 | `PREPARED_EXPIRED` | 62 | [PreparedRecordChanged](#preparedrecordchanged) | A prepared patient or study ended with no file archived for it (PreparedRecordChanged; cause says why). |
 | `PREPARED_REMOVED` | 63 | [PreparedRecordChanged](#preparedrecordchanged) | A waiting prepared patient or study was removed by a request (PreparedRecordChanged). |
+| `FILES_DROPPED` | 64 | [FilesDropped](#filesdropped) | Files were dropped as they arrived by a discard rule of their receiver (FilesDropped): one event for each rule of a batch. |
 
 ## Payloads
 
@@ -548,9 +549,10 @@ Carried by `STUDY_COMPLETED`. StudyCompleted is a study whose completed MPPS's e
 | `expected` | `int64` | How many instances the MPPS names (series, for one that names series alone). |
 | `archived` | `int64` | How many of them the catalog holds. |
 | `quarantined` | `repeated IngestQuarantine` | Those quarantined, by reason, each reason once. |
-| `missing` | `int64` | How many are neither: 0. |
+| `missing` | `int64` | How many are none of these: 0. |
 | `patient_id` | `string` | The stable ids of the patient and the study named, beside their labels: kept by every relabel and move, so a platform follows the data by them. Empty when the catalog held none when the event was written. |
 | `study_id` | `string` | The study's stable id. |
+| `dropped` | `int64` | How many of them a discard rule of the receiver dropped as they arrived: the archive does not hold them, and does not wait for them. |
 
 ### RetentionDue
 
@@ -711,3 +713,17 @@ Carried by `PREPARED_CHANGED`, `PREPARED_EXPIRED`, `PREPARED_REMOVED`, `STUDY_FI
 | `uid_given` | `bool` | Whether a study's Study Instance UID was given. |
 | `expire_time` | `google.protobuf.Timestamp` | When it is, or was to be, removed if nothing arrived. |
 | `cause` | `PreparedCause` | Why it ended unfilled; unspecified unless the event is prepared_expired. |
+
+### FilesDropped
+
+Carried by `FILES_DROPPED`. FilesDropped is files a receiver's discard rule dropped as they arrived (RouteService), written with their count: the rule and how much, and nothing of a file. The files are not in the archive, and no list of their instances is kept.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `receiver` | `string` | The receiver they arrived at. |
+| `rule_set` | `int32` | The version of its rule set that dropped them. |
+| `rule` | `string` | The rule's name. |
+| `reason` | `string` | The rule's own reason, as whoever made it wrote it. |
+| `files` | `int64` | How many files. |
+| `bytes` | `int64` | Their size, in bytes. |
+| `studies` | `int64` | How many studies they are of. |

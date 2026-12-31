@@ -241,7 +241,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 652 events.
+Every line the server can write, by message, with its level and the package that writes it. 658 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -249,6 +249,7 @@ Every line the server can write, by message, with its level and the package that
 | `a correction record that lags its row could not be rewritten before a rebuild; the build reads its row` | warn | `internal/correct` |
 | `a database driver panicked` | error | `internal/registry` |
 | `a de-identified copy could not be removed; it goes with its original or at the next start` | warn | `internal/receive` |
+| `a discard rule could not be evaluated over a file, which is kept` | warn | `internal/receive` |
 | `a failed attempt could not be recorded; its lease ends on its own` | warn | `internal/receive` |
 | `a failed creation could not be undone` | warn | `internal/registry` |
 | `a failed creation's database could not be removed` | warn | `internal/registry` |
@@ -486,6 +487,7 @@ Every line the server can write, by message, with its level and the package that
 | `deid jobs: this server publishes no re-runs; the unit is given back` | warn | `internal/deidjob` |
 | `deid jobs: units a stopped process held were taken back` | info | `internal/deidjob` |
 | `deid: the text lists' cache bound could not be read; kept as it was` | warn | `internal/servecmd` |
+| `dropped files could not be recorded; they are kept and tried again` | warn | `internal/receive` |
 | `events: a key's notice could not be made` | warn | `internal/servecmd` |
 | `events: a key's notice was not told to the installation's feed` | warn | `internal/servecmd` |
 | `events: a tenant's change of configuration could not be copied; the tenant is tried again after a wait` | warn | `internal/servecmd` |
@@ -499,6 +501,7 @@ Every line the server can write, by message, with its level and the package that
 | `events: the server stopped before the master took every key's notice; those not yet told are dropped` | warn | `internal/servecmd` |
 | `events: the tenant's last changes of configuration could not all be copied before its removal` | warn | `internal/api` |
 | `events: the tenants could not be listed to keep their feeds` | warn | `internal/events` |
+| `files kept because a discard rule could not be evaluated were not counted` | warn | `internal/receive` |
 | `frame tables were added to series archived before them` | info | `internal/receive` |
 | `frames: a progress event could not be written` | warn | `internal/receive/frames` |
 | `frames: a series has no metadata on its storage` | warn | `internal/receive/frames` |
@@ -827,6 +830,7 @@ Every line the server can write, by message, with its level and the package that
 | `the bytes at a path are not the rejected file's; they are left` | warn | `internal/receive` |
 | `the bytes at a rejected file's path are not the ones rejected; they are left` | warn | `internal/receive` |
 | `the bytes of a correction are not removed: it is not a delete` | warn | `internal/receive` |
+| `the bytes of a dropped file could not be removed; a restart removes them` | warn | `internal/receive` |
 | `the bytes of a file held already could not be removed; a restart removes them` | warn | `internal/receive` |
 | `the bytes of a file held without them could not be removed; a restart removes them` | warn | `internal/receive` |
 | `the bytes of a file received twice could not be removed; a restart removes them` | warn | `internal/receive` |
@@ -853,6 +857,8 @@ Every line the server can write, by message, with its level and the package that
 | `the metadata of an instance shown again could not be read; its series keeps no value of an attribute filled since the delete` | warn | `internal/correct` |
 | `the owner record of the replica's place could not be taken` | warn | `internal/storageswitch` |
 | `the pass of frame tables stopped; it passes again later` | warn | `internal/receive` |
+| `the places of dropped files could not be forgotten; a restart forgets them` | warn | `internal/receive` |
+| `the record of a dropped file was refused by the database; the file is kept` | error | `internal/receive` |
 | `the records owed to the replica could not all be written; the drain goes on` | warn | `internal/storageswitch` |
 | `the registry closed without waiting for driver calls that ignore their deadline` | error | `internal/registry` |
 | `the removed tenant's audit log head could not be read; a restore will not check it` | warn | `internal/registry` |

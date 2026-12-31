@@ -272,6 +272,20 @@ describe("store against a stand-in service", () => {
     expect(result.unlisted).toBe(0);
   });
 
+  it("lists an instance a rule drops apart, also when every file of the request is, and sends the request once", async () => {
+    // D001H is neither stored, refused nor unlisted.
+    for (const [status, stored, failed] of [[202, ["1.2.3"], [["1.2.4", 0xd001], ["1.2.5", 0xc000]]], [409, [], [["1.2.4", 0xd001]]]] as [number, string[], [string, number][]][]) {
+      seen = [];
+      script = [{ status, headers: { "content-type": "application/dicom+json" }, body: account(stored, failed) }];
+      const files = Array.from({ length: stored.length + failed.length }, () => Buffer.from("AAAA"));
+      const result = await store({ baseUrl: base, key: "nopacs_a_b", tenant: "t1", files });
+      expect(result.dropped!.map((d) => [d.sopInstanceUid, d.reason])).toEqual([["1.2.4", 0xd001]]);
+      expect(result.dropped![0]!.reasonText).toMatch(/^dropped by a rule of the receiver.*\(D001H\)$/);
+      expect([result.stored.length, result.refused.length, result.unlisted]).toEqual([stored.length, failed.length - 1, 0]);
+      expect(seen).toHaveLength(1);
+    }
+  });
+
   it("gives labels, percent-encoded, on every request into one study, and refuses them before sending without what they need", async () => {
     seen = [];
     const call = { baseUrl: base, key: "nopacs_a_b", tenant: "t1", files: [Buffer.from("AAAA"), Buffer.from("BBBB")] };

@@ -57,6 +57,10 @@ type Arrival struct {
 	// not made (a receiver that de-identifies, whose answer would tell a
 	// sender which of its UIDs the archive holds) answers none.
 	ReportConflict bool
+	// Pulled says a retrieve job handed the file in, from another archive:
+	// the receiver's discard rules judge it as any file that arrives, where
+	// they judge no file the archive's own transfers copy between tenants.
+	Pulled bool
 	// transfer says a transfer job handed the file in (AcceptTransfer): only
 	// then does a receiver of type job take it. Unexported, so no source
 	// outside this package can claim it.
@@ -82,6 +86,10 @@ const (
 	// Failed is a file that will not be kept if sent again as it is: too
 	// large for the receiver, or a receiver that does not take files.
 	Failed
+	// Dropped is a file a discard rule of the receiver holds for: it came
+	// whole, was counted, and is not kept, now or if it is sent again
+	// (Outcome.Rule).
+	Dropped
 )
 
 // String returns the status's name.
@@ -93,6 +101,8 @@ func (s Status) String() string {
 		return "refused"
 	case Failed:
 		return "failed"
+	case Dropped:
+		return "dropped"
 	}
 	return "unknown"
 }
@@ -109,6 +119,8 @@ type Outcome struct {
 	// rather than archived, because the tenant already holds its SOP
 	// Instance UID.
 	Conflict Conflict
+	// Rule names the discard rule of a Dropped file, empty otherwise.
+	Rule string
 }
 
 // Conflict says how a received file's SOP Instance UID is already held.

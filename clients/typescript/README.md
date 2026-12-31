@@ -231,10 +231,12 @@ guide shows the same lines.
     wait, `onWait(reason, seconds)` is called with the server's reason (`rebuilding`,
     `switching`, `busy` when it named none) and the wait; with no callback one
     `console.warn` per call names the reason. An exception thrown by `onWait` ends the call: earlier requests stay stored and the one waited for is not sent again. It
-    resolves to `{ stored, refused, requests, unlisted }`: `stored` and
+    resolves to `{ stored, refused, dropped, requests, unlisted }`: `stored` and
     `refused` list each instance the server answered by its `sopInstanceUid` (a
     refused one with its Failure Reason in `reason` and its words in
-    `reasonText`), and `unlisted` counts files the answer does not list. A refused
+    `reasonText`), and `unlisted` counts files the answer does not list. `dropped`
+    lists the instances a discard rule of the receiver holds for: they are not
+    stored, not among `refused`, and sending them again changes nothing. A refused
     instance is an answer, not an exception; a request refused whole throws a
     `NopacsError` with the server's code (a key the receiver does not list is
     `Code.PermissionDenied`). A call that throws may have stored the files of its

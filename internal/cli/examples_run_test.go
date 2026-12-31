@@ -48,6 +48,7 @@ func TestEveryExampleRuns(t *testing.T) {
 		for _, name := range []string{"research.json", "rules.json", "patients.csv", "doc.json", "template.json"} {
 			_ = os.WriteFile(filepath.Join(dir, name), []byte("{}"), 0o600)
 		}
+		_ = os.WriteFile(filepath.Join(dir, "no-localizers.json"), []byte(discardRules), 0o600)
 		_ = os.WriteFile(filepath.Join(dir, "labels.csv"), []byte("study_instance_uid,patient_label,study_label\n1.2.3,P-001,V1\n"), 0o600)
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		args := append([]string{}, words[1:]...)

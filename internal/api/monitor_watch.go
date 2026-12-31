@@ -438,6 +438,9 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 	case *tenant.RetentionDue:
 		m.Payload = &v1.Event_RetentionDue{RetentionDue: &v1.RetentionDue{PatientLabel: p.PatientLabel, StudyLabel: p.StudyLabel, Rule: p.Rule,
 			PatientId: p.PatientID, StudyId: p.StudyID}}
+	case *tenant.FilesDropped:
+		m.Payload = &v1.Event_FilesDropped{FilesDropped: &v1.FilesDropped{Receiver: p.Receiver, RuleSet: p.RuleSet, Rule: p.Rule, Reason: p.Reason,
+			Files: p.Files, Bytes: p.Bytes, Studies: p.Studies}}
 	case *tenant.TopicsChanged:
 		m.Payload = topicsChangedMessage(p)
 	default:

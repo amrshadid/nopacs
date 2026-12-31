@@ -74,6 +74,7 @@ class ImportSkipCode(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     IMPORT_SKIP_CODE_MISSING_FILE: _ClassVar[ImportSkipCode]
     IMPORT_SKIP_CODE_NOT_IN_DICOMDIR: _ClassVar[ImportSkipCode]
     IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE: _ClassVar[ImportSkipCode]
+    IMPORT_SKIP_CODE_DROPPED_BY_RULE: _ClassVar[ImportSkipCode]
 
 class JobFailureCode(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -157,6 +158,7 @@ IMPORT_SKIP_CODE_BAD_FILE_ID: ImportSkipCode
 IMPORT_SKIP_CODE_MISSING_FILE: ImportSkipCode
 IMPORT_SKIP_CODE_NOT_IN_DICOMDIR: ImportSkipCode
 IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE: ImportSkipCode
+IMPORT_SKIP_CODE_DROPPED_BY_RULE: ImportSkipCode
 JOB_FAILURE_CODE_UNSPECIFIED: JobFailureCode
 JOB_FAILURE_CODE_PEER_REFUSED: JobFailureCode
 JOB_FAILURE_CODE_PEER_WARNING: JobFailureCode
@@ -402,7 +404,7 @@ class QueryRetrieveJob(_message.Message):
     def __init__(self, receiver: _Optional[str] = ..., calling_ae_title: _Optional[str] = ..., address: _Optional[str] = ..., destination: _Optional[str] = ..., level: _Optional[str] = ...) -> None: ...
 
 class RetrieveJob(_message.Message):
-    __slots__ = ("node", "receiver", "method", "studies", "verify_instances", "reason", "as_received", "waits_until")
+    __slots__ = ("node", "receiver", "method", "studies", "verify_instances", "reason", "as_received", "waits_until", "dropped")
     NODE_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     METHOD_FIELD_NUMBER: _ClassVar[int]
@@ -411,6 +413,7 @@ class RetrieveJob(_message.Message):
     REASON_FIELD_NUMBER: _ClassVar[int]
     AS_RECEIVED_FIELD_NUMBER: _ClassVar[int]
     WAITS_UNTIL_FIELD_NUMBER: _ClassVar[int]
+    DROPPED_FIELD_NUMBER: _ClassVar[int]
     node: str
     receiver: str
     method: NodeRetrieveMethod
@@ -419,7 +422,8 @@ class RetrieveJob(_message.Message):
     reason: str
     as_received: bool
     waits_until: _timestamp_pb2.Timestamp
-    def __init__(self, node: _Optional[str] = ..., receiver: _Optional[str] = ..., method: _Optional[_Union[NodeRetrieveMethod, str]] = ..., studies: _Optional[int] = ..., verify_instances: _Optional[bool] = ..., reason: _Optional[str] = ..., as_received: _Optional[bool] = ..., waits_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+    dropped: int
+    def __init__(self, node: _Optional[str] = ..., receiver: _Optional[str] = ..., method: _Optional[_Union[NodeRetrieveMethod, str]] = ..., studies: _Optional[int] = ..., verify_instances: _Optional[bool] = ..., reason: _Optional[str] = ..., as_received: _Optional[bool] = ..., waits_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., dropped: _Optional[int] = ...) -> None: ...
 
 class RetrieveQuarantineCount(_message.Message):
     __slots__ = ("reason", "files")
@@ -430,7 +434,7 @@ class RetrieveQuarantineCount(_message.Message):
     def __init__(self, reason: _Optional[_Union[_quarantine_pb2.QuarantineReason, str]] = ..., files: _Optional[int] = ...) -> None: ...
 
 class RetrieveStudyReport(_message.Message):
-    __slots__ = ("unit", "archived_study_instance_uid", "state", "expected", "node_completed", "node_failed", "node_warning", "node_failed_uids", "node_status", "received", "archived", "duplicate", "quarantined", "quarantined_by_reason", "receptions", "patient_label", "study_label", "missing_instance_uids", "missing_not_listed", "differs", "detail", "foreign", "withheld")
+    __slots__ = ("unit", "archived_study_instance_uid", "state", "expected", "node_completed", "node_failed", "node_warning", "node_failed_uids", "node_status", "received", "archived", "duplicate", "quarantined", "quarantined_by_reason", "receptions", "patient_label", "study_label", "missing_instance_uids", "missing_not_listed", "differs", "detail", "foreign", "withheld", "dropped")
     UNIT_FIELD_NUMBER: _ClassVar[int]
     ARCHIVED_STUDY_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
@@ -454,6 +458,7 @@ class RetrieveStudyReport(_message.Message):
     DETAIL_FIELD_NUMBER: _ClassVar[int]
     FOREIGN_FIELD_NUMBER: _ClassVar[int]
     WITHHELD_FIELD_NUMBER: _ClassVar[int]
+    DROPPED_FIELD_NUMBER: _ClassVar[int]
     unit: int
     archived_study_instance_uid: str
     state: RetrieveStudyState
@@ -477,7 +482,8 @@ class RetrieveStudyReport(_message.Message):
     detail: str
     foreign: int
     withheld: bool
-    def __init__(self, unit: _Optional[int] = ..., archived_study_instance_uid: _Optional[str] = ..., state: _Optional[_Union[RetrieveStudyState, str]] = ..., expected: _Optional[int] = ..., node_completed: _Optional[int] = ..., node_failed: _Optional[int] = ..., node_warning: _Optional[int] = ..., node_failed_uids: _Optional[int] = ..., node_status: _Optional[int] = ..., received: _Optional[int] = ..., archived: _Optional[int] = ..., duplicate: _Optional[int] = ..., quarantined: _Optional[int] = ..., quarantined_by_reason: _Optional[_Iterable[_Union[RetrieveQuarantineCount, _Mapping]]] = ..., receptions: _Optional[int] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., missing_instance_uids: _Optional[_Iterable[str]] = ..., missing_not_listed: _Optional[int] = ..., differs: _Optional[bool] = ..., detail: _Optional[str] = ..., foreign: _Optional[int] = ..., withheld: _Optional[bool] = ...) -> None: ...
+    dropped: int
+    def __init__(self, unit: _Optional[int] = ..., archived_study_instance_uid: _Optional[str] = ..., state: _Optional[_Union[RetrieveStudyState, str]] = ..., expected: _Optional[int] = ..., node_completed: _Optional[int] = ..., node_failed: _Optional[int] = ..., node_warning: _Optional[int] = ..., node_failed_uids: _Optional[int] = ..., node_status: _Optional[int] = ..., received: _Optional[int] = ..., archived: _Optional[int] = ..., duplicate: _Optional[int] = ..., quarantined: _Optional[int] = ..., quarantined_by_reason: _Optional[_Iterable[_Union[RetrieveQuarantineCount, _Mapping]]] = ..., receptions: _Optional[int] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., missing_instance_uids: _Optional[_Iterable[str]] = ..., missing_not_listed: _Optional[int] = ..., differs: _Optional[bool] = ..., detail: _Optional[str] = ..., foreign: _Optional[int] = ..., withheld: _Optional[bool] = ..., dropped: _Optional[int] = ...) -> None: ...
 
 class RetrieveReport(_message.Message):
     __slots__ = ("studies",)

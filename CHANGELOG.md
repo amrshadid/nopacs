@@ -106,6 +106,22 @@ All notable changes to nopacs are written here. The form is
   every receiver that names no address of its own is started again on the
   first address, after the stores in flight end. Before, one that was running
   kept the old address until it was next started.
+- A receiver's rules can drop files as they arrive: `discard_rules` of a rule
+  set, each with a name, a condition and a reason, judge every file by its
+  header, such as `ImageType[2] == "LOCALIZER"`. A dropped file is never
+  archived; it is counted by rule and study, audited, and told by the event
+  `files_dropped` and the metric `nopacs_receive_files_dropped_total`. A file
+  over which a rule cannot be evaluated is kept. A file released from
+  quarantine and a copy from another tenant are not judged.
+- What the sender of a dropped file is told: C-STORE success, storage commitment
+  failed (0112H), and STOW-RS a Failure Reason of its own (D001H), which
+  `nopacs upload` and the `store` of both clients list as `dropped`, apart from
+  refused files. Pulls, imports and the completeness of an MPPS count dropped files
+  apart from missing ones.
+- `nopacs route activate`, `route create --activate` and the terminal program show
+  what discard rules would have dropped of the receiver's latest studies and ask
+  for its name first (`--yes` skips both). `route dry-run`, `route explain` and
+  `route hits` cover discard rules, and `route hits --study` counts one study.
 
 ### Fixed
 

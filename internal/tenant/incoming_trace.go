@@ -54,6 +54,9 @@ type IncomingTrace struct {
 	// the failed reception. Both are empty when there is none.
 	Joined      string
 	JoinedState reception.State
+	// Dropped says a discard rule dropped the file and the drop is
+	// recorded: only the removal of its bytes is left.
+	Dropped bool
 	// Withdrawn says a purging delete cleared the row that kept the place.
 	Withdrawn bool
 	// Order is where the row that named the place stands in the order the
@@ -83,7 +86,7 @@ type IncomingTrace struct {
 // trace of the place.
 func (t IncomingTrace) LetGo() bool {
 	switch {
-	case t.Withdrawn, t.Discarded, t.Decided == QuarantineRejected:
+	case t.Withdrawn, t.Discarded, t.Dropped, t.Decided == QuarantineRejected:
 		return true
 	case t.Decided == QuarantineReleased && t.Mode == ReleaseOverwrite:
 		return true
@@ -133,6 +136,10 @@ type IncomingVerdict struct {
 	// LetGo says the bytes there were let go by the last decision made of
 	// them, so a copy still there is only a removal that did not happen.
 	LetGo bool
+	// Dropped says a discard rule dropped the file, which no other record
+	// of the place follows: a file dropped is never recorded as received or
+	// held.
+	Dropped bool
 	// Release is the record released into no reception whose file was still
 	// to be checked, nil for none: the file there is owed its check, by the
 	// rules of Release.Via.
@@ -157,7 +164,7 @@ func JudgeIncoming(traces []IncomingTrace) map[string]IncomingVerdict {
 	for path, at := range places {
 		var v IncomingVerdict
 		for i, t := range at {
-			v.LetGo = v.LetGo || t.LetGo()
+			v.LetGo, v.Dropped = v.LetGo || t.LetGo(), v.Dropped || t.Dropped
 			if !t.awaitsCheck() || slices.ContainsFunc(at, func(o IncomingTrace) bool { return o.follows(t) }) {
 				continue
 			}

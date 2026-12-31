@@ -432,6 +432,7 @@ type PipelineParts interface {
 	PassMarks
 	Sending
 	Routing
+	Discarding
 	Deidentification
 	SeriesDefacings
 	Importing

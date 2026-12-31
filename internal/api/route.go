@@ -6,12 +6,14 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -289,7 +291,9 @@ func (s routeService) ActivateRuleSet(ctx context.Context, req *v1.ActivateRuleS
 	return resp, nil
 }
 
-// GetRouteHits answers how many receptions each rule of a receiver routed.
+// GetRouteHits answers how many receptions each rule of a receiver routed and
+// how many files each discard rule dropped, or what the discard rules dropped
+// of one study.
 func (s routeService) GetRouteHits(ctx context.Context, req *v1.GetRouteHitsRequest) (*v1.GetRouteHitsResponse, error) {
 	c := s.c
 	d, err := c.decision(ctx, nopacsv1connect.RouteServiceGetRouteHitsProcedure)
@@ -306,7 +310,7 @@ func (s routeService) GetRouteHits(ctx context.Context, req *v1.GetRouteHitsRequ
 	if err := ruleVersion("version", req.GetVersion()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	hits, err := p.RouteHits(ctx, req.GetReceiver(), req.GetVersion())
+	hits, err := routeHits(ctx, st, p, req)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -324,8 +328,33 @@ func (s routeService) GetRouteHits(ctx context.Context, req *v1.GetRouteHitsRequ
 		m := hitMessage(h)
 		if withheld {
 			m.Receptions, m.Series, m.CountsWithheld = 0, 0, true
+			m.Files, m.Bytes, m.Studies, m.UnjudgedFiles = 0, 0, 0, 0
 		}
 		out.Hits = append(out.Hits, m)
 	}
 	return out, nil
+}
+
+// routeHits reads the hits a request asks for: of every rule of the receiver,
+// or of its discard rules over the one study its labels name.
+func routeHits(ctx context.Context, st tenant.Store, p tenant.Pipeline, req *v1.GetRouteHitsRequest) ([]tenant.RouteHit, error) {
+	if req.GetPatientLabel() == "" && req.GetStudyLabel() == "" {
+		return p.RouteHits(ctx, req.GetReceiver(), req.GetVersion())
+	}
+	path := label.Path{Patient: req.GetPatientLabel(), Study: req.GetStudyLabel()}
+	if err := tenant.ValidateLabel("patient", path.Patient); err != nil {
+		return nil, fieldOf("patient_label", err)
+	}
+	if err := tenant.ValidateLabel("study", path.Study); err != nil {
+		return nil, fieldOf("study_label", err)
+	}
+	study, err := p.CatalogStudy(ctx, path.Patient, path.Study)
+	if err != nil {
+		return nil, relabeled(ctx, st, path, err)
+	}
+	hits, err := p.StudyDiscards(ctx, req.GetReceiver(), study.StudyUID)
+	if v := req.GetVersion(); v != 0 {
+		hits = slices.DeleteFunc(hits, func(h tenant.RouteHit) bool { return h.Version != v })
+	}
+	return hits, err
 }

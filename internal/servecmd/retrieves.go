@@ -190,11 +190,11 @@ func (t *tenantRetrieves) once(ctx context.Context) (bool, error) {
 
 // StartRetrieveStudy asks the fence, then starts the study: a tenant
 // fenced or moved records no more of a retrieve here.
-func (d fencedDB) StartRetrieveStudy(ctx context.Context, id string, unit int, now time.Time) error {
+func (d fencedDB) StartRetrieveStudy(ctx context.Context, id string, unit int, archivedUID string, now time.Time) error {
 	if err := d.fence(); err != nil {
 		return err
 	}
-	return d.tenantDB.StartRetrieveStudy(ctx, id, unit, now)
+	return d.tenantDB.StartRetrieveStudy(ctx, id, unit, archivedUID, now)
 }
 
 // RecordRetrieveAnswer asks the fence, then records.

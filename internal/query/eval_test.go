@@ -475,3 +475,42 @@ func TestNormalValues(t *testing.T) {
 		}
 	}
 }
+
+// TestStrictEvaluation guards Input.Strict: a comparison of a date, a time or
+// a number over a value that is none is an error, whatever "not" stands over
+// it, while one over a value that can be read, or an attribute the file does
+// not hold, answers as ever; and without Strict it is false, as a search has
+// it.
+func TestStrictEvaluation(t *testing.T) {
+	values := func(v ...string) func(Field) ([]string, error) {
+		return func(Field) ([]string, error) { return v, nil }
+	}
+	for _, c := range []struct {
+		cond   string
+		values []string
+		want   Truth
+		broken bool
+	}{
+		{`not (StudyDate >= 1980-01-01)`, []string{"19xx0101"}, True, true},
+		{`StudyDate < 1980-01-01`, []string{"soon"}, False, true},
+		{`EchoTime > 30`, []string{"long"}, False, true},
+		{`EchoTime > 30`, []string{"long", "40"}, True, false},
+		{`StudyDate < 1980-01-01`, []string{"19790101"}, True, false},
+		{`StudyDate < 1980-01-01`, nil, False, false},
+		{`Modality == "CT"`, []string{"??"}, False, false},
+	} {
+		n, err := Parse(c.cond)
+		if err != nil {
+			t.Fatalf("%s: %v", c.cond, err)
+		}
+		loose, err := Eval(n, Input{Values: values(c.values...)})
+		if err != nil || loose.Truth != c.want {
+			t.Errorf("%s over %q: %v (%v), want %v", c.cond, c.values, loose.Truth, err, c.want)
+		}
+		strict, err := Eval(n, Input{Values: values(c.values...), Strict: true})
+		var re *ReadError
+		if errors.As(err, &re) != c.broken || !c.broken && strict.Truth != c.want {
+			t.Errorf("%s over %q, strict: %v (%v), want an error: %v", c.cond, c.values, strict.Truth, err, c.broken)
+		}
+	}
+}

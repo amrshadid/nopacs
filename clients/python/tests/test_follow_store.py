@@ -165,6 +165,7 @@ def test_the_saved_form_is_the_one_the_typescript_client_writes():
     assert (result.tenant, result.key_id, result.study_instance_uids) == ("lab1", "k1", ["2.25.13"])
     assert result.since.isoformat() == "2026-03-04T05:06:07.089000+00:00"
     assert result.stored[0].sop_instance_uid == "2.25.11" and result.refused[0].reason == 0xC000
+    assert [d.sop_instance_uid for d in result.dropped] == ["2.25.14"]
     assert result.to_dict() == data
     with pytest.raises(ValueError):
         nopacs.StoreResult.from_dict({"since": 5})

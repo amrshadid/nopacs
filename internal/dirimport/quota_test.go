@@ -80,3 +80,27 @@ func TestAUnitAtTheQuotaWaits(t *testing.T) {
 	}
 	t.Errorf("the job's units are %+v, want proj1/sessA among them", units)
 }
+
+// TestAnImportCountsWhatARuleDropped guards an import into a receiver with a
+// discard rule: a file the rule holds for is counted skipped with a code of
+// its own, neither archived nor lost, and the job ends succeeded, since the
+// receiver did what it was told; the study's other file is archived.
+func TestAnImportCountsWhatARuleDropped(t *testing.T) {
+	e := newEnv(t, "")
+	if _, err := e.store.CreateRuleSet(e.ctx, tenant.RuleSet{Receiver: "old-import", Discard: []tenant.DiscardRule{
+		{Name: "localizer", When: `ImageType[2] == "LOCALIZER"`, Reason: "planning images are not read"}}}, true, e.clock.Now(), e.audit(), nil); err != nil {
+		t.Fatal(err)
+	}
+	e.writeFiles(map[string]string{"proj1/sessA/ct2/ct2n-6293.dcm": "ct2n-6293.dcm", "proj1/sessA/ct5/ct5n-2062.dcm": "ct5n-2062.dcm"})
+	j := e.createJob()
+	s := e.start(e.config())
+	job := e.waitEnded(s, j.ID, importBound)
+	ij, err := e.store.ImportJob(e.ctx, j.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := ij.Import.Counts
+	if job.State != tenant.JobDone || c.Archived != 1 || c.Lost != 0 || c.Failed != 0 || c.Processing != 0 || c.Skipped[tenant.SkipDroppedByRule] != 1 {
+		t.Errorf("the import ended %s with %+v, want succeeded, one archived and one dropped by a rule", job.State, c)
+	}
+}

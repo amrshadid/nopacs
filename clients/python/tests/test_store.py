@@ -319,6 +319,18 @@ def test_a_busy_server_is_waited_out_by_its_retry_after_and_the_account_is_read(
     assert result.unlisted == 0 and result.stored_count == 1 and result.refused_count == 2
 
 
+def test_an_instance_a_rule_drops_is_listed_apart_and_not_sent_again(stand_in):
+    """D001H is neither stored, refused nor unlisted, also when every file of a request is dropped (409), and the request is sent once."""
+    target = nopacs.export.HttpTarget.of(f"127.0.0.1:{stand_in.server_address[1]}", "nopacs_a_b", False, None, 10.0)
+    for status, stored, failed in ((202, ["1.2.3"], [("1.2.4", 0xD001), ("1.2.5", 0xC000)]), (409, [], [("1.2.4", 0xD001)])):
+        _Stow.seen, _Stow.script = [], [(status, {}, _account(stored, failed))]
+        result = store_module.store(target, "t1", [b"AAAA"] * (len(stored) + len(failed)))
+        assert [(d.sop_instance_uid, d.reason) for d in result.dropped] == [("1.2.4", 0xD001)] and result.dropped_count == 1
+        assert result.dropped[0].reason_text.startswith("dropped by a rule of the receiver") and "(D001H)" in result.dropped[0].reason_text
+        assert (result.stored_count, result.refused_count, result.unlisted) == (len(stored), len(failed) - 1, 0)
+        assert len(_Stow.seen) == 1
+
+
 def test_a_server_that_stays_busy_ends_the_call_with_an_error(stand_in):
     """After max_waits waits the call raises RESOURCE_EXHAUSTED instead of waiting forever."""
     _Stow.script = [(429, {"Retry-After": "1"}, b"")] * 3

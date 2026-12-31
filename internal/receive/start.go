@@ -77,9 +77,9 @@ func (p *Pipeline) start(ctx context.Context) (RecoverReport, error) {
 	p.wg.Add(1)
 	go p.framePass()
 	p.running.Store(true)
-	if rep.Missing > 0 || rep.Rechecked > 0 || rep.Removed > 0 || rep.TakenIn > 0 || rep.ImportWaits > 0 {
+	if rep.Missing > 0 || rep.Rechecked > 0 || rep.Removed > 0 || rep.Dropped > 0 || rep.TakenIn > 0 || rep.ImportWaits > 0 {
 		p.log.Info("the incoming area was reconciled", "rechecked", rep.Rechecked, "renamed", rep.Renamed,
-			"removed", rep.Removed, "taken_in", rep.TakenIn, "import_waits", rep.ImportWaits, "temp", rep.Temp,
+			"removed", rep.Removed, "dropped", rep.Dropped, "taken_in", rep.TakenIn, "import_waits", rep.ImportWaits, "temp", rep.Temp,
 			"missing", rep.Missing, "strangers", rep.Strangers)
 	}
 	return rep, nil

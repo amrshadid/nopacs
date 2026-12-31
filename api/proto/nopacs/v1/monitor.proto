@@ -931,6 +931,10 @@ enum EventType {
   // A waiting prepared patient or study was removed by a request
   // (PreparedRecordChanged).
   EVENT_TYPE_PREPARED_REMOVED = 63;
+
+  // Files were dropped as they arrived by a discard rule of their receiver
+  // (FilesDropped): one event for each rule of a batch.
+  EVENT_TYPE_FILES_DROPPED = 64;
 }
 
 // WorklistOperation is what a refused worklist caller asked for. A value
@@ -1634,6 +1638,33 @@ message RetentionClock {
   google.protobuf.Timestamp last_pass_time = 3;
 }
 
+// FilesDropped is files a receiver's discard rule dropped as they arrived
+// (RouteService), written with their count: the rule and how much, and nothing
+// of a file. The files are not in the archive, and no list of their instances
+// is kept.
+message FilesDropped {
+  // The receiver they arrived at.
+  string receiver = 1;
+
+  // The version of its rule set that dropped them.
+  int32 rule_set = 2;
+
+  // The rule's name.
+  string rule = 3;
+
+  // The rule's own reason, as whoever made it wrote it.
+  string reason = 4;
+
+  // How many files.
+  int64 files = 5;
+
+  // Their size, in bytes.
+  int64 bytes = 6;
+
+  // How many studies they are of.
+  int64 studies = 7;
+}
+
 // RetentionDue is a study becoming due under a retention rule: its due
 // time passed by the tenant's retention clock. Written once for a study
 // under a rule, by the hourly check of retention's clock, so within about an
@@ -2114,6 +2145,9 @@ message Event {
 
     // A waiting prepared patient or study was removed.
     PreparedRecordChanged prepared_removed = 67;
+
+    // A discard rule dropped files.
+    FilesDropped files_dropped = 68;
   }
 }
 
@@ -2687,7 +2721,7 @@ message StudyCompleted {
   // Those quarantined, by reason, each reason once.
   repeated IngestQuarantine quarantined = 7;
 
-  // How many are neither: 0.
+  // How many are none of these: 0.
   int64 missing = 8;
 
   // The stable ids of the patient and the study named, beside their
@@ -2696,6 +2730,10 @@ message StudyCompleted {
   string patient_id = 9;
   // The study's stable id.
   string study_id = 10;
+
+  // How many of them a discard rule of the receiver dropped as they arrived:
+  // the archive does not hold them, and does not wait for them.
+  int64 dropped = 11;
 }
 
 // WatchKeepAlive opens every stream, and is sent again when no event has

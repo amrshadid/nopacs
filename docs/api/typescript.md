@@ -275,6 +275,10 @@ console.log(result.stored.length, "stored,", result.refused.length, "refused");
 for (const refused of result.refused) console.log(refused.sopInstanceUid, refused.reasonText);
 ```
 
+An instance a [discard rule](../use/routing.md#drop-files-with-a-rule) of the receiver holds for is in
+`result.dropped`, not in `result.refused`: it is not stored, and sending it again
+changes nothing.
+
 What happens to the result: by default the receiver files it as a **new study**,
 not inside the study it came from, with the receiver's own naming and
 de-identification. A receiver an admin set to join results files it in its source

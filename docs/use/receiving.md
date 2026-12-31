@@ -347,7 +347,8 @@ quarantine with its bytes when it cannot be archived (the table below).
 
 | What you received for the instance | Kept? | Delete your copy? | Send it again? |
 |---|---|---|---|
-| C-STORE 0000; STOW-RS listed in (0008,1199) | yes | yes | no |
+| C-STORE 0000; STOW-RS listed in (0008,1199) | yes, but for a C-STORE file a [discard rule](routing.md#drop-files-with-a-rule) of the receiver drops | yes, when the receiver has no discard rule; else ask for [storage commitment](commitment.md) first | no |
+| STOW-RS listed in (0008,1198) with D001H (a discard rule of the receiver drops it) | no, by the receiver's rules | only if you do not want it either | no: it changes nothing |
 | STOW-RS listed in (0008,1198) with 0111H (another file under that UID) | yes, in quarantine for a person | yes | no: it changes nothing; the operator decides |
 | C-STORE A700, or the association refused as a temporary failure; STOW-RS (0008,1198) with A700H, or 503 with Retry-After (temporary) | no | no | yes, later |
 | STOW-RS (0008,1198) with A900H, C000H or 0110H (the request or the file is wrong) | no | no | only after fixing the request or the file |
@@ -361,7 +362,8 @@ instance by the SOP Instance UID you sent:
   Failure Reason (0008,1197) says what to do. A700H: keep it and send it
   again later. 0111H: the archive holds another file under that UID and
   keeps this one in quarantine for a person; sending it again changes
-  nothing. A900H, C000H, 0110H: nothing of it is kept; keep it and fix the
+  nothing. D001H: a rule of the receiver drops such files; nothing of it is kept,
+  and sending it again changes nothing. A900H, C000H, 0110H: nothing of it is kept; keep it and fix the
   request or the file before sending again;
 - in neither sequence (the request was answered in plain text, 400, 408,
   413 or 503, or not at all): keep it and send it again. A failed item with
@@ -371,14 +373,17 @@ The status (200 or 202) does not change the rule for an instance: only the
 sequence that lists it does. A `Warning` header on a 202 or 409 only says
 that some refused parts are listed without UIDs. The C-STORE handler answers
 no warning statuses (Bxxx): 0000 is the only status that lets you delete.
+A receiver whose active rules drop files answers 0000 for those too, since no
+status says so, and any other would stop the sender or have it send them for ever.
 It answers 0000 even for a file held in quarantine as a different file under a
 UID the archive already holds, because the archive does keep that file, for a
 person to decide; a warning would make many senders resend it without end.
 
 You may delete your copy of a file once the receiver answers success for it:
 C-STORE status 0000, or, for STOW-RS, the instance listed in the Referenced
-SOP Sequence (0008,1199) of a 200 or 202 answer. The receiver answers success
-only after the file's bytes and its name in the incoming area are synced to
+SOP Sequence (0008,1199) of a 200 or 202 answer. (At a receiver with discard
+rules, C-STORE 0000 also answers a file they drop: storage commitment tells the
+two apart.) The receiver answers success only after the file's bytes and its name in the incoming area are synced to
 the server's disk (fsync of the file, then of its directory). Its database
 row may come a moment later, in a batch; a crash in between leaves the file
 on the disk, and the next start records it and archives it. Success means
@@ -418,6 +423,7 @@ answer, described below.
 |---|---|---|---|---|
 | The file is archived | 0000; STOW-RS 200 with the instance in (0008,1199) | the file in the incoming area, then the archived copy, verified, and its catalog row; the incoming copy is removed after verify | nothing | nothing to do |
 | The file is held in quarantine (not DICOM after all, a label that cannot be made, de-identification that cannot clear it, no route) | 0000; STOW-RS lists it as stored, since it is kept (a STOW-RS part whose four UIDs cannot be read is refused with C000H instead, and nothing of it is kept) | the file with its bytes in the incoming area and a quarantine record with its reason | nothing | `nopacs quarantine show`, fix the cause, then `release`, or `reject --reason` |
+| A [discard rule](routing.md#drop-files-with-a-rule) of the receiver holds for the file | 0000; STOW-RS 409 or 202 with the instance in (0008,1198), Failure Reason D001H | its count, written before its bytes are removed | nothing | `nopacs route hits` shows the rule; change the rules, then have the sender send the file again |
 | The same SOP Instance UID with other content (PS3.4 B.4.1.3; see the comparison above) | 0000; STOW-RS 409 or 202 with the instance in the Failed SOP Sequence (0008,1198), Failure Reason 0111H, when the archive already holds the first copy and the receiver does not de-identify; 200 otherwise | the first copy stays archived; the new file is held as `different_file` with its bytes | nothing: the archive keeps it for a person | `nopacs correction replace` to make it the instance's next revision ([Correcting](correcting.md)), or `quarantine reject --reason` |
 | The incoming area cannot take the file (its disk failed, is read-only, or is below its reserve), or the tenant is at its quota | A700, or the association refused as a temporary failure while the disk is nearly full; STOW-RS 409 (507 at the quota), or 202 when other parts were stored, with the instance in (0008,1198), Failure Reason A700H, or 503 with Retry-After while the receiver takes nothing (its `Nopacs-Refusal-Reason` header and sentence name why: a disk below its reserve, a rebuild, a switch, a limit; [DICOMweb](../api/dicomweb.md#when-a-store-is-turned-away)) | nothing | the file, later | mend the disk or raise the bound; nothing is held to recover |
 | The connection or the server stops before the answer | no answer for that file; STOW-RS a 400, 408, 413 or 503 in plain text, or no answer | maybe the file, if it was synced before the stop; the next start archives it | every file not answered success; one already kept is answered success again and archived once | nothing to do |

@@ -116,7 +116,11 @@ The report goes to standard output; with --json it is one document, and
 --report FILE writes that document to a new file readable by you alone. Paths
 on this computer appear only there and on your screen; they are never sent.
 
-Exit status: 0 when every file sent was archived or was a duplicate; 1 when
+A file that a discard rule of the receiver holds for is not stored: it is
+counted apart, as dropped, listed, and never sent again.
+
+Exit status: 0 when every file sent was archived, was a duplicate or was
+dropped by a rule of the receiver; 1 when
 anything was refused, quarantined, not confirmed or is still being handled
 (the report says what to do); 2 for invalid arguments or nothing to upload;
 3 when the key is refused or none is used (the local socket holds none); 4 when the tenant or a receiver for the key is
@@ -261,8 +265,8 @@ func (a *app) upload(ctx context.Context, cmd *cobra.Command, u uploadArgs) erro
 		OnSent: func(r *upload.Report) {
 			prog.end()
 			if show && !u.noWait && r.Totals.Stored > 0 && !r.Stopped {
-				_, _ = fmt.Fprintf(a.env.Stderr, "sent: %d stored, %d refused; following the receptions until they settle (the receiver's quiet period is %s)\n",
-					r.Totals.Stored, r.Totals.Refused, rc.QuietPeriod)
+				_, _ = fmt.Fprintf(a.env.Stderr, "sent: %d stored, %d refused%s; following the receptions until they settle (the receiver's quiet period is %s)\n",
+					r.Totals.Stored, r.Totals.Refused, droppedNote(r.Totals.Dropped), rc.QuietPeriod)
 			}
 		},
 	})
@@ -439,9 +443,9 @@ func (a *app) reportText(w io.Writer, r *upload.Report) error {
 	rows := make([][]string, 0, len(r.Studies))
 	for _, s := range r.Studies {
 		rows = append(rows, []string{upload.StudyDate(output.Clean(s.Date)), output.Dash(strings.Join(s.Modalities, ",")), output.Dash(output.Clean(s.Description)),
-			fmt.Sprint(s.Files), fmt.Sprint(s.Stored), fmt.Sprint(s.Refused), fmt.Sprint(s.Unconfirmed + s.NotSent), output.Dash(strings.Join(s.Receptions, ","))})
+			fmt.Sprint(s.Files), fmt.Sprint(s.Stored), fmt.Sprint(s.Refused), fmt.Sprint(s.Dropped), fmt.Sprint(s.Unconfirmed + s.NotSent), output.Dash(strings.Join(s.Receptions, ","))})
 	}
-	if err := output.Table(w, a.style(), []string{"STUDY DATE", "MODALITY", "DESCRIPTION", "FILES", "STORED", "REFUSED", "NOT CONFIRMED", "RECEPTION"}, rows); err != nil {
+	if err := output.Table(w, a.style(), []string{"STUDY DATE", "MODALITY", "DESCRIPTION", "FILES", "STORED", "REFUSED", "DROPPED", "NOT CONFIRMED", "RECEPTION"}, rows); err != nil {
 		return err
 	}
 	if len(r.Receptions) > 0 {
@@ -533,6 +537,15 @@ func heldText(w io.Writer, r *upload.Report) error {
 	return nil
 }
 
+// droppedNote is ", N dropped by a rule" when files were, else nothing, so an
+// upload to a receiver without discard rules reads as before.
+func droppedNote(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", %d dropped by a rule of the receiver", n)
+}
+
 // resultText writes the result in one line and what to do next.
 func resultText(w io.Writer, r *upload.Report) error {
 	t := r.Totals
@@ -541,13 +554,21 @@ func resultText(w io.Writer, r *upload.Report) error {
 	if r.Followed {
 		fmt.Fprintf(&b, ", %d archived, %d duplicate, %d quarantined", t.Archived, t.Duplicate, t.Quarantined)
 	}
-	fmt.Fprintf(&b, ", %d refused, %d not confirmed, %d left out.\n", t.Refused, t.Unconfirmed+t.NotSent, t.Skipped)
+	fmt.Fprintf(&b, ", %d refused%s, %d not confirmed, %d left out.\n", t.Refused, droppedNote(t.Dropped), t.Unconfirmed+t.NotSent, t.Skipped)
 	tenant, receiver := output.Clean(r.Tenant), output.Clean(r.Receiver.Name)
 	switch {
+	case r.Whole() && t.Stored == 0 && t.Dropped > 0:
+		b.WriteString("Every file sent was dropped by a rule of the receiver, so nothing was stored.\n")
+	case r.Whole() && r.Followed && t.Dropped > 0:
+		b.WriteString("Every other file sent was archived or was already in the archive.\n")
 	case r.Whole() && r.Followed:
 		b.WriteString("Every file sent was archived or was already in the archive.\n")
 	case r.Whole():
-		fmt.Fprintf(&b, "Every file was taken; the receptions were not followed. See them with: nopacs reception list %s --receiver %s\n", tenant, receiver)
+		fmt.Fprintf(&b, "%s; the receptions were not followed. See them with: nopacs reception list %s --receiver %s\n",
+			map[bool]string{true: "Every other file was taken", false: "Every file was taken"}[t.Dropped > 0], tenant, receiver)
+	}
+	if t.Dropped > 0 {
+		fmt.Fprintf(&b, "The receiver's active rules say which files are dropped, and why: nopacs route get %s %s\n", tenant, receiver)
 	}
 	if t.Unconfirmed+t.NotSent > 0 || r.Stopped {
 		fmt.Fprintf(&b, "Next: run the same command again to send what was not confirmed; files the archive already holds come back as duplicates.\n")

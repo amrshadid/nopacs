@@ -282,6 +282,11 @@ const (
 		AND EXISTS (SELECT 1 FROM instances AS i WHERE i.sop_instance_uid = m.sop_instance_uid)`
 	mppsMissingInstancesSQL = `SELECT count(*) FROM mpps_instances AS m WHERE m.mpps_id = ? AND m.sop_instance_uid <> ''
 		AND NOT EXISTS (SELECT 1 FROM instances AS i WHERE i.sop_instance_uid = m.sop_instance_uid)
+		AND NOT EXISTS (SELECT 1 FROM quarantine AS q WHERE q.sop_instance_uid = m.sop_instance_uid)
+		AND NOT EXISTS (SELECT 1 FROM discard_traces AS d WHERE d.sop_instance_uid = m.sop_instance_uid)`
+	mppsDroppedInstancesSQL = `SELECT count(*) FROM mpps_instances AS m WHERE m.mpps_id = ? AND m.sop_instance_uid <> ''
+		AND EXISTS (SELECT 1 FROM discard_traces AS d WHERE d.sop_instance_uid = m.sop_instance_uid)
+		AND NOT EXISTS (SELECT 1 FROM instances AS i WHERE i.sop_instance_uid = m.sop_instance_uid)
 		AND NOT EXISTS (SELECT 1 FROM quarantine AS q WHERE q.sop_instance_uid = m.sop_instance_uid)`
 	mppsQuarantinedInstancesSQL = `SELECT q.reason, count(DISTINCT m.sop_instance_uid) FROM mpps_instances AS m
 		JOIN quarantine AS q ON q.sop_instance_uid = m.sop_instance_uid WHERE m.mpps_id = ? AND m.sop_instance_uid <> ''
@@ -290,6 +295,11 @@ const (
 	mppsArchivedSeriesSQL = `SELECT count(DISTINCT m.series_uid) FROM mpps_instances AS m WHERE m.mpps_id = ?
 		AND EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = m.series_uid)`
 	mppsMissingSeriesSQL = `SELECT count(DISTINCT m.series_uid) FROM mpps_instances AS m WHERE m.mpps_id = ?
+		AND NOT EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = m.series_uid)
+		AND NOT EXISTS (SELECT 1 FROM quarantine AS q WHERE q.series_uid = m.series_uid)
+		AND NOT EXISTS (SELECT 1 FROM discard_traces AS d WHERE d.series_uid = m.series_uid)`
+	mppsDroppedSeriesSQL = `SELECT count(DISTINCT m.series_uid) FROM mpps_instances AS m WHERE m.mpps_id = ?
+		AND EXISTS (SELECT 1 FROM discard_traces AS d WHERE d.series_uid = m.series_uid)
 		AND NOT EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = m.series_uid)
 		AND NOT EXISTS (SELECT 1 FROM quarantine AS q WHERE q.series_uid = m.series_uid)`
 	mppsQuarantinedSeriesSQL = `SELECT q.reason, count(DISTINCT m.series_uid) FROM mpps_instances AS m
@@ -310,6 +320,10 @@ const (
 	mppsStudyArchivedInstancesSQL = `SELECT count(DISTINCT m.sop_instance_uid) FROM mpps_instances AS m
 		JOIN instances AS i ON i.sop_instance_uid = m.sop_instance_uid JOIN series AS s ON s.id = i.series_id
 		WHERE m.mpps_id = ? AND m.sop_instance_uid <> '' AND s.study_uid = ?`
+	mppsStudyDroppedInstancesSQL = `SELECT count(DISTINCT m.sop_instance_uid) FROM mpps_instances AS m
+		JOIN discard_traces AS d ON d.sop_instance_uid = m.sop_instance_uid WHERE m.mpps_id = ? AND m.sop_instance_uid <> '' AND d.study_uid = ?
+		AND NOT EXISTS (SELECT 1 FROM instances AS i WHERE i.sop_instance_uid = m.sop_instance_uid)
+		AND NOT EXISTS (SELECT 1 FROM quarantine AS q WHERE q.sop_instance_uid = m.sop_instance_uid)`
 	mppsStudyQuarantinedInstancesSQL = `SELECT q.reason, count(DISTINCT m.sop_instance_uid) FROM mpps_instances AS m
 		JOIN quarantine AS q ON q.sop_instance_uid = m.sop_instance_uid WHERE m.mpps_id = ? AND m.sop_instance_uid <> ''
 		AND q.study_uid = ? AND NOT EXISTS (SELECT 1 FROM instances AS i WHERE i.sop_instance_uid = m.sop_instance_uid)
@@ -320,6 +334,10 @@ const (
 			AND EXISTS (SELECT 1 FROM quarantine AS q WHERE q.series_uid = m.series_uid AND q.study_uid = ?)))`
 	mppsStudyArchivedSeriesSQL = `SELECT count(DISTINCT m.series_uid) FROM mpps_instances AS m
 		JOIN series AS s ON s.series_uid = m.series_uid WHERE m.mpps_id = ? AND s.study_uid = ?`
+	mppsStudyDroppedSeriesSQL = `SELECT count(DISTINCT m.series_uid) FROM mpps_instances AS m
+		JOIN discard_traces AS d ON d.series_uid = m.series_uid WHERE m.mpps_id = ? AND d.study_uid = ?
+		AND NOT EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = m.series_uid)
+		AND NOT EXISTS (SELECT 1 FROM quarantine AS q WHERE q.series_uid = m.series_uid)`
 	mppsStudyQuarantinedSeriesSQL = `SELECT q.reason, count(DISTINCT m.series_uid) FROM mpps_instances AS m
 		JOIN quarantine AS q ON q.series_uid = m.series_uid WHERE m.mpps_id = ? AND q.study_uid = ?
 		AND NOT EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = m.series_uid) GROUP BY q.reason ORDER BY q.reason`
@@ -328,20 +346,24 @@ const (
 // mppsAccount is what of an MPPS is accounted for.
 type mppsAccount struct {
 	expected, archived, missing int64
-	quarantined                 []tenant.QuarantineCount
+	// dropped are those a discard rule dropped: none of them is missing.
+	dropped     int64
+	quarantined []tenant.QuarantineCount
 }
 
 // accountMPPS reads what of the MPPS id is accounted for in tx.
 func accountMPPS(ctx context.Context, tx SendingTx, id string) (mppsAccount, error) {
 	var a mppsAccount
-	expected, archived, missing, quarantined := mppsExpectedInstancesSQL, mppsArchivedInstancesSQL, mppsMissingInstancesSQL, mppsQuarantinedInstancesSQL
+	expected, archived, missing, dropped, quarantined := mppsExpectedInstancesSQL, mppsArchivedInstancesSQL, mppsMissingInstancesSQL,
+		mppsDroppedInstancesSQL, mppsQuarantinedInstancesSQL
 	if _, err := tx.QueryRow(ctx, expected, []any{id}, &a.expected); err != nil {
 		return a, err
 	}
 	if a.expected == 0 {
 		// Type 2 lets a series be named with no image: such an MPPS is
 		// counted by series.
-		expected, archived, missing, quarantined = mppsExpectedSeriesSQL, mppsArchivedSeriesSQL, mppsMissingSeriesSQL, mppsQuarantinedSeriesSQL
+		expected, archived, missing, dropped, quarantined = mppsExpectedSeriesSQL, mppsArchivedSeriesSQL, mppsMissingSeriesSQL,
+			mppsDroppedSeriesSQL, mppsQuarantinedSeriesSQL
 		if _, err := tx.QueryRow(ctx, expected, []any{id}, &a.expected); err != nil {
 			return a, err
 		}
@@ -350,6 +372,9 @@ func accountMPPS(ctx context.Context, tx SendingTx, id string) (mppsAccount, err
 		return a, err
 	}
 	if _, err := tx.QueryRow(ctx, missing, []any{id}, &a.missing); err != nil {
+		return a, err
+	}
+	if _, err := tx.QueryRow(ctx, dropped, []any{id}, &a.dropped); err != nil {
 		return a, err
 	}
 	a.quarantined = []tenant.QuarantineCount{}
@@ -378,9 +403,11 @@ func accountMPPSStudy(ctx context.Context, tx SendingTx, id, studyUID string) (m
 	if _, err := tx.QueryRow(ctx, mppsExpectedInstancesSQL, []any{id}, &whole); err != nil {
 		return a, err
 	}
-	expected, archived, quarantined := mppsStudyExpectedInstancesSQL, mppsStudyArchivedInstancesSQL, mppsStudyQuarantinedInstancesSQL
+	expected, archived, dropped, quarantined := mppsStudyExpectedInstancesSQL, mppsStudyArchivedInstancesSQL, mppsStudyDroppedInstancesSQL,
+		mppsStudyQuarantinedInstancesSQL
 	if whole == 0 {
-		expected, archived, quarantined = mppsStudyExpectedSeriesSQL, mppsStudyArchivedSeriesSQL, mppsStudyQuarantinedSeriesSQL
+		expected, archived, dropped, quarantined = mppsStudyExpectedSeriesSQL, mppsStudyArchivedSeriesSQL, mppsStudyDroppedSeriesSQL,
+			mppsStudyQuarantinedSeriesSQL
 	}
 	if _, err := tx.QueryRow(ctx, expected, []any{id, studyUID, studyUID}, &a.expected); err != nil {
 		return a, err
@@ -388,6 +415,12 @@ func accountMPPSStudy(ctx context.Context, tx SendingTx, id, studyUID string) (m
 	if _, err := tx.QueryRow(ctx, archived, []any{id, studyUID}, &a.archived); err != nil {
 		return a, err
 	}
+	if _, err := tx.QueryRow(ctx, dropped, []any{id, studyUID}, &a.dropped); err != nil {
+		return a, err
+	}
+	// The study's expected instances are found by where each is: archived,
+	// held, or dropped.
+	a.expected += a.dropped
 	a.quarantined = []tenant.QuarantineCount{}
 	err := tx.Query(ctx, quarantined, []any{id, studyUID}, func(r Row) error {
 		var q tenant.QuarantineCount
@@ -479,7 +512,7 @@ func (k Sending) completeOne(ctx context.Context, uid string, now time.Time) (bo
 		// counts when the MPPS names several; one the catalog holds no
 		// longer (deleted since) has none. An MPPS none of whose studies
 		// is in the catalog (each deleted since, or every file it names
-		// held) ends here with mpps_expired, so a platform waiting for
+		// held or dropped) ends here with mpps_expired, so a platform waiting for
 		// study_completed learns it never comes.
 		for _, studyUID := range m.Studies {
 			sub, ses, err := studyOfUID(ctx, tx, studyUID)
@@ -496,7 +529,7 @@ func (k Sending) completeOne(ctx context.Context, uid string, now time.Time) (bo
 				}
 			}
 			ev, err := tenant.NewEvent(&tenant.StudyCompleted{Receiver: m.Receiver, MPPS: m.ID, PatientLabel: sub, StudyLabel: ses,
-				Expected: sa.expected, Archived: sa.archived, Quarantined: sa.quarantined}, now)
+				Expected: sa.expected, Archived: sa.archived, Quarantined: sa.quarantined, Dropped: sa.dropped}, now)
 			if err != nil {
 				return err
 			}
@@ -603,7 +636,7 @@ func (k Sending) RemoveMPPS(ctx context.Context, now time.Time, limit int) (int,
 			}
 		}
 		n = len(uids)
-		return nil
+		return k.removeDiscardTraces(ctx, tx, now)
 	})
 	return n, err
 }
@@ -622,6 +655,9 @@ func mppsSummary(ctx context.Context, tx SendingTx, studyUID string) (tenant.MPP
 	if _, err := tx.QueryRow(ctx, mppsExpectedInstancesSQL, []any{id}, &out.Expected); err != nil {
 		return out, err
 	}
-	_, err = tx.QueryRow(ctx, mppsArchivedInstancesSQL, []any{id}, &out.Arrived)
+	if _, err := tx.QueryRow(ctx, mppsArchivedInstancesSQL, []any{id}, &out.Arrived); err != nil {
+		return out, err
+	}
+	_, err = tx.QueryRow(ctx, mppsDroppedInstancesSQL, []any{id}, &out.Dropped)
 	return out, err
 }

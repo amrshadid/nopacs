@@ -62,6 +62,15 @@ func nodeSaid(s *v1.RetrieveStudyReport) string {
 	return num(s.GetNodeCompleted()) + " sent, " + num(s.GetNodeFailed()) + " failed, " + num(s.GetNodeWarning()) + " warned"
 }
 
+// droppedWords adds how many files a discard rule dropped to a line of
+// counts, and nothing when none was.
+func droppedWords(n int64) string {
+	if n == 0 {
+		return ""
+	}
+	return ", " + num(n) + " dropped by a discard rule"
+}
+
 // reportCells are the cells of one study of the report, the ones a person
 // compares first leftmost so a narrow terminal keeps them.
 func reportCells(s *v1.RetrieveStudyReport) []string {
@@ -113,7 +122,7 @@ func newRetrieveReport(c *ctx, tenant, id string) (screen, tea.Cmd) {
 			{"State", retrieveStateWord(rr.studyUID)},
 			{"Node said", nodeSaid(rr.studyUID)},
 			{"Arrived", num(rr.studyUID.GetReceived()) + " received, " + num(rr.studyUID.GetArchived()) + " archived, " + num(rr.studyUID.GetDuplicate()) +
-				" duplicate, " + num(rr.studyUID.GetQuarantined()) + " quarantined"},
+				" duplicate, " + num(rr.studyUID.GetQuarantined()) + " quarantined" + droppedWords(rr.studyUID.GetDropped())},
 			{"Why", rr.studyUID.GetDetail()},
 		}))
 	}
@@ -174,7 +183,8 @@ func studyReportPanels(c *ctx, s *v1.RetrieveStudyReport) []panelSpec {
 		}),
 		rowsPanel(c, "What arrived", []pair{
 			{"Received", num(s.GetReceived())}, {"Archived", num(s.GetArchived())}, {"Duplicate", num(s.GetDuplicate()) + " (already held)"},
-			{"Quarantined", num(s.GetQuarantined())}, {"Receptions", num(s.GetReceptions())},
+			{"Quarantined", num(s.GetQuarantined())}, {"Dropped", num(s.GetDropped()) + " (by a discard rule of the receiver, not archived)"},
+			{"Receptions", num(s.GetReceptions())},
 		}),
 	}
 	if s.GetDetail() != "" {

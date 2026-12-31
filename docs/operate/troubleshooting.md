@@ -129,6 +129,15 @@ and `nopacs receiver show <tenant> <name>`.
   list <tenant>` shows its step. A file the pipeline cannot take is in
   **quarantine** with its reason: `nopacs quarantine list <tenant>`, then `show
   --header`, `release` or `reject`.
+- **Some images of a study are missing: where is my localizer?** A discard rule of
+  the receiver may have dropped them as they arrived; the sender was told success.
+  `nopacs route hits <tenant> <receiver>` counts what each rule dropped, with
+  `--study PATIENT/STUDY` of one study, and `nopacs route get <tenant> <receiver>` shows
+  the rules and why they were made. The files are not in the archive: activate a
+  version without the rule, then have the sender send them again
+  ([Drop files with a rule](../use/routing.md#drop-files-with-a-rule)). When no rule
+  dropped any, `nopacs route explain <tenant> <receiver> --file F` says what the rules
+  make of a file you have.
 - **A reception failed.** `nopacs reception show` names the step; once the cause is
   mended, `nopacs reception retry`.
 

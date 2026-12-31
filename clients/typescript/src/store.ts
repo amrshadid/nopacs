@@ -64,6 +64,16 @@ export interface RefusedInstance {
   reasonText: string;
 }
 
+/** An instance a rule of the receiver drops: not stored, by the choice of the receiver's admin, so it is not a failure to send again. */
+export interface DroppedInstance {
+  sopClassUid: string;
+  sopInstanceUid: string;
+  /** The Failure Reason the server gave, 0xD001 ({@link DROPPED_REASON}). */
+  reason: number;
+  /** The reason in words, with its number. */
+  reasonText: string;
+}
+
 /** What the server said became of each file, from every request a call made. */
 export interface StoreResult {
   stored: StoredInstance[];
@@ -71,8 +81,8 @@ export interface StoreResult {
   /** How many requests the files went in. */
   requests: number;
   /**
-   * Files sent that the server's account does not list, neither stored nor
-   * refused (an answer with no account lists none); check them before sending
+   * Files sent that the server's account does not list, neither stored,
+   * refused nor dropped (an answer with no account lists none); check them before sending
    * them again.
    */
   unlisted: number;
@@ -87,6 +97,8 @@ export interface StoreResult {
    * URLs name them; none from a receiver that de-identifies, which gives no URL.
    */
   studyInstanceUids?: string[];
+  /** The instances a rule of the receiver drops: not stored, and not among `refused`; always set by {@link store}. */
+  dropped?: DroppedInstance[];
 }
 
 /**
@@ -145,6 +157,9 @@ export interface StoreOptions {
   signal?: AbortSignal;
 }
 
+/** The Failure Reason of an instance a rule of the receiver drops, which the server's Conformance Statement defines (PS3.18 I.2.2). */
+export const DROPPED_REASON = 0xd001;
+
 /** Says a Failure Reason of a refused instance (PS3.18 Table I.2-2, PS3.4 Annex B) in words, with its number. */
 export function failureWords(code: number): string {
   let words: string;
@@ -155,6 +170,7 @@ export function failureWords(code: number): string {
   else if (code === 0x0122) words = "SOP class not supported";
   else if (code === 0x0124) words = "not authorized";
   else if (code === 0xc122) words = "transfer syntax not supported";
+  else if (code === DROPPED_REASON) words = "dropped by a rule of the receiver: not stored, and sending it again changes nothing";
   else if ((code & 0xff00) === 0xa700) words = "refused, out of resources: the archive cannot take it now, or it is larger than the receiver takes; send it again later";
   else if ((code & 0xff00) === 0xa900) words = "the file is not of the study the request named";
   else if ((code & 0xf000) === 0xc000) words = "the server cannot understand it as a DICOM file";
@@ -418,7 +434,7 @@ const number = (item: Item, tag: string): number => {
 };
 
 /** Reads the server's application/dicom+json account; undefined when the body is not one. */
-function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInstance[]; studies: string[] } | undefined {
+function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInstance[]; dropped: DroppedInstance[]; studies: string[] } | undefined {
   let answer: Record<string, { Value?: Item[] } | undefined>;
   try {
     answer = JSON.parse(body.toString("utf8")) as typeof answer;
@@ -439,11 +455,11 @@ function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInst
       warning: warningReason ? warningWords(warningReason) : "",
     };
   });
-  const refused = (answer["00081198"]?.Value ?? []).map((item): RefusedInstance => {
+  const failed = (answer["00081198"]?.Value ?? []).map((item): RefusedInstance => {
     const reason = number(item, "00081197");
     return { sopClassUid: text(item, "00081150"), sopInstanceUid: text(item, "00081155"), reason, reasonText: failureWords(reason) };
   });
-  return { stored, refused, studies };
+  return { stored, refused: failed.filter((f) => f.reason !== DROPPED_REASON), dropped: failed.filter((f) => f.reason === DROPPED_REASON), studies };
 }
 
 /**
@@ -462,8 +478,9 @@ function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInst
  * clear by itself): that throws a {@link StorageFullError} at once.
  *
  * The result lists, for each instance the server answered, its SOP Instance
- * UID and whether it was kept (`stored`) or refused (`refused`, with the
- * Failure Reason and its words). A refused instance is an answer, not an
+ * UID and whether it was kept (`stored`), refused (`refused`, with the
+ * Failure Reason and its words) or dropped by a rule of the receiver
+ * (`dropped`: not stored, and not to be sent again). A refused instance is an answer, not an
  * exception. A request that failed whole throws a {@link NopacsError} with the
  * server's code (`Code.PermissionDenied` for a key the receiver does not list
  * or a tenant with no STOW-RS service, `Code.Unauthenticated` for a key the
@@ -510,6 +527,8 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
     tenant: options.tenant,
     keyId: /^nopacs_([^_]+)_/.exec(conn.key)?.[1],
   };
+  const dropped: DroppedInstance[] = [];
+  result.dropped = dropped;
   const studies = new Set<string>();
   const began = Date.now();
   // How far the server's clock is ahead of this one, from the first answer that carried a Date.
@@ -572,7 +591,7 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
     if (ok && options.patientLabel !== undefined && String(answer.headers[LABELS_HEADER] ?? "").trim().toLowerCase() !== "accepted") {
       throw new NopacsError(Code.FailedPrecondition, LABELS_IGNORED, requestId);
     }
-    if (read === undefined || (read.stored.length === 0 && read.refused.length === 0)) {
+    if (read === undefined || read.stored.length + read.refused.length + read.dropped.length === 0) {
       if (ok) {
         // Stored, and the server said no more: there is no per-instance account to read.
         if (read === undefined && answer.body.toString("utf8").trim() !== "") {
@@ -587,7 +606,8 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
     for (const uid of read.studies) studies.add(uid);
     result.studyInstanceUids = [...studies];
     result.refused.push(...read.refused);
-    result.unlisted += Math.max(0, batch.length - read.stored.length - read.refused.length);
+    dropped.push(...read.dropped);
+    result.unlisted += Math.max(0, batch.length - read.stored.length - read.refused.length - read.dropped.length);
   }
   return result;
 }

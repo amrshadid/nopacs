@@ -668,9 +668,10 @@ class Client:
 
         Returns:
             a StoreResult: for each instance the server listed, its SOP
-            Instance UID and whether it was kept (``stored``) or refused
-            (``refused``, with the Failure Reason and its words), and the
-            counts. A refused instance is an answer, not an exception.
+            Instance UID and whether it was kept (``stored``), refused
+            (``refused``, with the Failure Reason and its words) or dropped by
+            a rule of the receiver (``dropped``: not stored, and not to be
+            sent again), and the counts. A refused instance is an answer, not an exception.
 
         A request that was answered is not sent again, so a call that raises
         may have stored the files of its earlier requests; calling again with

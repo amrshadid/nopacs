@@ -27,6 +27,8 @@ type routes struct {
 	hits    []*v1.RouteHit
 	// asked is the last explanation's request, for a test to read.
 	asked *v1.ExplainRouteRequest
+	// hitsAsked is the last GetRouteHits request.
+	hitsAsked *v1.GetRouteHitsRequest
 	// creates and activations are the requests that made and activated
 	// versions, for a test to read what a screen sent.
 	creates     []*v1.CreateRuleSetRequest
@@ -89,6 +91,13 @@ func (s *Server) LastExplain() *v1.ExplainRouteRequest {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.rts.asked
+}
+
+// LastRouteHits returns the last GetRouteHits request the fake was given.
+func (s *Server) LastRouteHits() *v1.GetRouteHitsRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.rts.hitsAsked
 }
 
 // receiverOf returns a tenant's receiver, or NotFound.
@@ -288,6 +297,7 @@ func (h routeHandler) GetRouteHits(_ context.Context, req *v1.GetRouteHitsReques
 	if err != nil {
 		return nil, err
 	}
+	s.rts.hitsAsked = proto.Clone(req).(*v1.GetRouteHitsRequest)
 	out := &v1.GetRouteHitsResponse{}
 	for _, hit := range s.rts.hits {
 		out.Hits = append(out.Hits, proto.Clone(hit).(*v1.RouteHit))

@@ -439,6 +439,11 @@ func (a *app) reportTable(w io.Writer, job *v1.Job, studyUIDs []*v1.RetrieveStud
 				return err
 			}
 		}
+		if s.GetDropped() > 0 {
+			if _, err := fmt.Fprintf(w, "study %d: %d files dropped by a discard rule of the receiver, not archived\n", s.GetUnit(), s.GetDropped()); err != nil {
+				return err
+			}
+		}
 		if s.GetForeign() > 0 {
 			if _, err := fmt.Fprintf(w, "study %d: %d files of another study refused\n", s.GetUnit(), s.GetForeign()); err != nil {
 				return err

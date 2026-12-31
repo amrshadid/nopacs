@@ -225,7 +225,7 @@ var mcpCommands = map[string]mcpCover{
 	"deid coverage":           {tool: toolReadProfiles, reads: true, refuse: map[string]string{"refresh": "it makes a job and waits for it: manage_jobs starts jobs, each previewed and confirmed"}},
 	"deid check":              {tool: toolJobs},
 	"deid dry-run":            {tool: toolJobs},
-	"route create":            {tool: toolRoutes, document: "arg", note: "a rule set with a forward rule chooses where data goes, and --activate with --force runs a profile past its trial: both are refused to masked keys"},
+	"route create":            {tool: toolRoutes, document: "arg", note: "a rule set with a forward rule chooses where data goes, and --activate with --force runs a profile past its trial: both are refused to masked keys; a version with discard rules is made and tried here, and activated by the person"},
 	"route dry-run":           {tool: toolRoutes, reads: true},
 	"route explain":           {tool: toolRoutes, reads: true, note: "--show-values is refused to masked keys"},
 	"route activate":          {why: whyDestination, note: "activating a version of a rule set may start forwards"},

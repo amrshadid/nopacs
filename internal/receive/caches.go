@@ -44,6 +44,13 @@ func (c *receiverCache) get(ctx context.Context, name string) (tenant.Receiver, 
 	if ok && now.Sub(e.read) < receiverTTL && now.Sub(e.read) >= 0 {
 		return e.r, nil
 	}
+	return c.fresh(ctx, name)
+}
+
+// fresh returns the receiver of that name as the database holds it now, and
+// keeps it for get.
+func (c *receiverCache) fresh(ctx context.Context, name string) (tenant.Receiver, error) {
+	now := c.clock.Now()
 	r, err := c.store.Receiver(ctx, name)
 	if err != nil {
 		return tenant.Receiver{}, err

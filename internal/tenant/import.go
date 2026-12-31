@@ -69,13 +69,16 @@ const (
 	// SkipDICOMDIRUnreadable is a DICOMDIR that is absent, not a DICOMDIR,
 	// cut, past the bound of its records: the job fails before any file.
 	SkipDICOMDIRUnreadable ImportSkipCode = "dicomdir_unreadable"
+	// SkipDroppedByRule is a file a discard rule of the receiver dropped:
+	// counted, and never listed, since no list of dropped files is kept.
+	SkipDroppedByRule ImportSkipCode = "dropped_by_rule"
 )
 
 // ImportSkipCodes returns every skip code, in the contract's order.
 func ImportSkipCodes() []ImportSkipCode {
 	return []ImportSkipCode{SkipNotPart10, SkipOutsideLayout, SkipUnmappedStudy, SkipDirectoryTooWide, SkipUnreadable,
 		SkipNotRegular, SkipTooLarge, SkipPathTooLong, SkipBadName, SkipBadFileID, SkipMissingFile, SkipNotInDICOMDIR,
-		SkipDICOMDIRUnreadable}
+		SkipDICOMDIRUnreadable, SkipDroppedByRule}
 }
 
 // Valid reports whether c is one of ImportSkipCodes.

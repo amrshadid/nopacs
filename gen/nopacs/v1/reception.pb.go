@@ -1417,7 +1417,9 @@ type MppsSummary struct {
 	// How many instances it names.
 	Expected int64 `protobuf:"varint,2,opt,name=expected,proto3" json:"expected,omitempty"`
 	// How many of them the catalog holds.
-	Arrived       int64 `protobuf:"varint,3,opt,name=arrived,proto3" json:"arrived,omitempty"`
+	Arrived int64 `protobuf:"varint,3,opt,name=arrived,proto3" json:"arrived,omitempty"`
+	// How many of them a discard rule of the receiver dropped as they arrived.
+	Dropped       int64 `protobuf:"varint,4,opt,name=dropped,proto3" json:"dropped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1469,6 +1471,13 @@ func (x *MppsSummary) GetExpected() int64 {
 func (x *MppsSummary) GetArrived() int64 {
 	if x != nil {
 		return x.Arrived
+	}
+	return 0
+}
+
+func (x *MppsSummary) GetDropped() int64 {
+	if x != nil {
+		return x.Dropped
 	}
 	return 0
 }
@@ -2086,11 +2095,12 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\brule_set\x18\x04 \x01(\x05R\aruleSet\x12\x18\n" +
 	"\aprofile\x18\x05 \x01(\tR\aprofile\x12'\n" +
 	"\x0fprofile_version\x18\x06 \x01(\x05R\x0eprofileVersion\x12*\n" +
-	"\x04mpps\x18\a \x01(\v2\x16.nopacs.v1.MppsSummaryR\x04mpps\"o\n" +
+	"\x04mpps\x18\a \x01(\v2\x16.nopacs.v1.MppsSummaryR\x04mpps\"\x89\x01\n" +
 	"\vMppsSummary\x12*\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x14.nopacs.v1.MppsStateR\x05state\x12\x1a\n" +
 	"\bexpected\x18\x02 \x01(\x03R\bexpected\x12\x18\n" +
-	"\aarrived\x18\x03 \x01(\x03R\aarrived\"\xc4\x03\n" +
+	"\aarrived\x18\x03 \x01(\x03R\aarrived\x12\x18\n" +
+	"\adropped\x18\x04 \x01(\x03R\adropped\"\xc4\x03\n" +
 	"\fStudyArrival\x12\x1c\n" +
 	"\treception\x18\x01 \x01(\tR\treception\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +

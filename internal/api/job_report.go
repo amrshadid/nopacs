@@ -24,7 +24,7 @@ const maxReportStudies = 50
 // writes it.
 func retrieveJobMessage(rj tenant.RetrieveJob) *v1.RetrieveJob {
 	return &v1.RetrieveJob{Node: rj.Node, Receiver: rj.Receiver, Method: methodMessage(rj.Method), Studies: rj.StudyCount(),
-		VerifyInstances: rj.Verify, Reason: rj.Reason, AsReceived: rj.AsReceived}
+		VerifyInstances: rj.Verify, Reason: rj.Reason, AsReceived: rj.AsReceived, Dropped: rj.Dropped}
 }
 
 // retrieveStudyMessage returns one study's report as the contract writes
@@ -37,7 +37,7 @@ func retrieveStudyMessage(s tenant.RetrieveStudy) *v1.RetrieveStudyReport {
 		NodeFailedUids: s.NodeFailedUIDs, NodeStatus: s.NodeStatus, Received: s.Received, Archived: s.Archived,
 		Duplicate: s.Duplicate, Quarantined: s.Quarantined, Receptions: s.Receptions, PatientLabel: s.PatientLabel,
 		StudyLabel: s.StudyLabel, MissingInstanceUids: s.Missing, MissingNotListed: s.MissingNotListed, Differs: s.Differs,
-		Detail: s.Detail, Foreign: s.Foreign,
+		Detail: s.Detail, Foreign: s.Foreign, Dropped: s.Dropped,
 	}
 	reasons := make([]tenant.QuarantineReason, 0, len(s.QuarantinedByReason))
 	for r := range s.QuarantinedByReason {

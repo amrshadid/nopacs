@@ -2,6 +2,22 @@
 
 package reception
 
+// The audit entry a tenant's log gets for the files a receiver's discard rule
+// dropped, one for each rule of a batch, and the names of its details besides
+// AuditDetailReceiver.
+const (
+	// AuditMethodDropped is the method of the entry.
+	AuditMethodDropped = "reception.files_dropped"
+	// AuditDetailRule is the rule that dropped them.
+	AuditDetailRule = "rule"
+	// AuditDetailFiles is how many files were dropped.
+	AuditDetailFiles = "files"
+	// AuditDetailBytes is their size together.
+	AuditDetailBytes = "bytes"
+	// AuditDetailStudies is how many studies they are of.
+	AuditDetailStudies = "studies"
+)
+
 // The audit entry a tenant's log gets once for each reception that reached an
 // end: its method, and the names of the details it carries. The pipeline
 // writes it and the export to DICOM's audit message format reads it, so both

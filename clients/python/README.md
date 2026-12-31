@@ -166,7 +166,9 @@ guide shows the same lines.
   list each instance the server answered by its SOP Instance UID (a refused one
   with its Failure Reason in `reason` and its words in `reason_text`),
   `stored_count` and `refused_count` total them, and `unlisted` counts files the
-  answer does not list. A refused instance is an answer, not an exception; a
+  answer does not list. `dropped` (and `dropped_count`) lists the instances a
+  discard rule of the receiver holds for: they are not stored, not among
+  `refused`, and sending them again changes nothing. A refused instance is an answer, not an exception; a
   request refused whole raises `nopacs.Error` with the server's code (a key the
   receiver does not list is `PERMISSION_DENIED`). A call that raises may have stored
   the files of its earlier requests: calling again is safe, and the archive

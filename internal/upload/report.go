@@ -39,12 +39,14 @@ type StudyReport struct {
 	Files       int      `json:"files"`
 	Bytes       int64    `json:"bytes"`
 	// Stored counts the files the answers took (Warned among them);
-	// Refused, Unconfirmed and NotSent the others, each listed in Issues.
+	// Refused, Unconfirmed and NotSent the others, each listed in Issues, and
+	// Dropped those a rule of the receiver drops, listed there too.
 	Stored      int         `json:"stored"`
 	Warned      int         `json:"warned"`
 	Refused     int         `json:"refused"`
 	Unconfirmed int         `json:"unconfirmed"`
 	NotSent     int         `json:"notSent"`
+	Dropped     int         `json:"dropped"`
 	Issues      []FileIssue `json:"issues"`
 	// Receptions are the ids of the receptions matched to it by its UID;
 	// empty when they could not be (a receiver that de-identifies).
@@ -60,6 +62,7 @@ type Totals struct {
 	Refused     int   `json:"refused"`
 	Unconfirmed int   `json:"unconfirmed"`
 	NotSent     int   `json:"notSent"`
+	Dropped     int   `json:"dropped"`
 	// Archived, Duplicate and Quarantined are the receptions' counts;
 	// Failed counts the receptions that failed, and Pending those still
 	// being handled when the follow ended.
@@ -148,6 +151,8 @@ func Build(tenant string, rc Receiver, plan *Plan, sent *Sent, followed *Followe
 					continue
 				case Refused:
 					sr.Refused++
+				case Dropped:
+					sr.Dropped++
 				case Unconfirmed:
 					sr.Unconfirmed++
 				default:
@@ -160,13 +165,14 @@ func Build(tenant string, rc Receiver, plan *Plan, sent *Sent, followed *Followe
 		r.Totals.Refused += sr.Refused
 		r.Totals.Unconfirmed += sr.Unconfirmed
 		r.Totals.NotSent += sr.NotSent
+		r.Totals.Dropped += sr.Dropped
 		r.Studies = append(r.Studies, sr)
 	}
 	return r
 }
 
-// Whole says every file sent was archived or is a duplicate, and nothing
-// is left for a person: no file refused, unconfirmed or not sent, no
+// Whole says every file sent was archived, is a duplicate or was dropped by a
+// rule of the receiver, and nothing is left for a person: no file refused, unconfirmed or not sent, no
 // reception that failed, held a file or is still being handled. A dry run
 // and an upload not followed are whole when every file was taken.
 func (r *Report) Whole() bool {

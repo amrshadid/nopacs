@@ -536,6 +536,11 @@ const (
 	// The DICOMDIR could not be read (not a DICOMDIR, cut, past the bound of
 	// records, or a cycle of records): the job fails before any file.
 	ImportSkipCode_IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE ImportSkipCode = 14
+	// A discard rule of the receiver holds for it (RouteService): it was handed
+	// in, judged by its header, and dropped. Counted, not listed; which rule is
+	// in the receiver's rule hits (GetRouteHits). It is what the receiver was
+	// told to do, so it does not make the job partial.
+	ImportSkipCode_IMPORT_SKIP_CODE_DROPPED_BY_RULE ImportSkipCode = 15
 )
 
 // Enum value maps for ImportSkipCode.
@@ -555,6 +560,7 @@ var (
 		12: "IMPORT_SKIP_CODE_MISSING_FILE",
 		13: "IMPORT_SKIP_CODE_NOT_IN_DICOMDIR",
 		14: "IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE",
+		15: "IMPORT_SKIP_CODE_DROPPED_BY_RULE",
 	}
 	ImportSkipCode_value = map[string]int32{
 		"IMPORT_SKIP_CODE_UNSPECIFIED":         0,
@@ -571,6 +577,7 @@ var (
 		"IMPORT_SKIP_CODE_MISSING_FILE":        12,
 		"IMPORT_SKIP_CODE_NOT_IN_DICOMDIR":     13,
 		"IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE": 14,
+		"IMPORT_SKIP_CODE_DROPPED_BY_RULE":     15,
 	}
 )
 
@@ -2396,7 +2403,10 @@ type RetrieveJob struct {
 	// "waiting for its node's studies an hour" (Node.max_studies_per_hour);
 	// computed from the node as it is set now. Unset while nothing is held.
 	// Output only.
-	WaitsUntil    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=waits_until,json=waitsUntil,proto3" json:"waits_until,omitempty"`
+	WaitsUntil *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=waits_until,json=waitsUntil,proto3" json:"waits_until,omitempty"`
+	// Files of its studies that ended which a discard rule of the receiver
+	// dropped as they arrived (RouteService): in none of the job's counts.
+	Dropped       int64 `protobuf:"varint,9,opt,name=dropped,proto3" json:"dropped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2485,6 +2495,13 @@ func (x *RetrieveJob) GetWaitsUntil() *timestamppb.Timestamp {
 		return x.WaitsUntil
 	}
 	return nil
+}
+
+func (x *RetrieveJob) GetDropped() int64 {
+	if x != nil {
+		return x.Dropped
+	}
+	return 0
 }
 
 // RetrieveQuarantineCount is how many files of a study were held in
@@ -2599,9 +2616,9 @@ type RetrieveStudyReport struct {
 	MissingInstanceUids []string `protobuf:"bytes,18,rep,name=missing_instance_uids,json=missingInstanceUids,proto3" json:"missing_instance_uids,omitempty"`
 	// Missing instances past the 1000 listed.
 	MissingNotListed int64 `protobuf:"varint,19,opt,name=missing_not_listed,json=missingNotListed,proto3" json:"missing_not_listed,omitempty"`
-	// Whether the study differs from what was expected: fewer archived and
-	// duplicate than expected, any failure the node reported, any file
-	// quarantined, or any instance missing.
+	// Whether the study differs from what was expected: fewer archived,
+	// duplicate and dropped than expected, any failure the node reported, any
+	// file quarantined, or any instance missing.
 	Differs bool `protobuf:"varint,20,opt,name=differs,proto3" json:"differs,omitempty"`
 	// Why a failed study failed, or what made it differ, in the server's
 	// fixed words; never a value of a file.
@@ -2614,7 +2631,12 @@ type RetrieveStudyReport struct {
 	// Whether archived_study_instance_uid and missing_instance_uids were left
 	// out of this answer: the job's receiver archived as received, so they
 	// are originals, and the caller is a masked key.
-	Withheld      bool `protobuf:"varint,23,opt,name=withheld,proto3" json:"withheld,omitempty"`
+	Withheld bool `protobuf:"varint,23,opt,name=withheld,proto3" json:"withheld,omitempty"`
+	// Files a discard rule of the receiver dropped as they arrived, not among
+	// those received. Which instances they were is not kept, so with
+	// verify_instances as many missing instances as were dropped, or fewer, are
+	// taken for them and not listed.
+	Dropped       int64 `protobuf:"varint,24,opt,name=dropped,proto3" json:"dropped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2808,6 +2830,13 @@ func (x *RetrieveStudyReport) GetWithheld() bool {
 		return x.Withheld
 	}
 	return false
+}
+
+func (x *RetrieveStudyReport) GetDropped() int64 {
+	if x != nil {
+		return x.Dropped
+	}
+	return 0
 }
 
 // RetrieveReport is what a retrieve job found, study by study.
@@ -6152,7 +6181,7 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x10calling_ae_title\x18\x02 \x01(\tR\x0ecallingAeTitle\x12\x18\n" +
 	"\aaddress\x18\x03 \x01(\tR\aaddress\x12 \n" +
 	"\vdestination\x18\x04 \x01(\tR\vdestination\x12\x14\n" +
-	"\x05level\x18\x05 \x01(\tR\x05level\"\xaf\x02\n" +
+	"\x05level\x18\x05 \x01(\tR\x05level\"\xc9\x02\n" +
 	"\vRetrieveJob\x12\x12\n" +
 	"\x04node\x18\x01 \x01(\tR\x04node\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x125\n" +
@@ -6163,10 +6192,11 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\vas_received\x18\a \x01(\bR\n" +
 	"asReceived\x12;\n" +
 	"\vwaits_until\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"waitsUntil\"d\n" +
+	"waitsUntil\x12\x18\n" +
+	"\adropped\x18\t \x01(\x03R\adropped\"d\n" +
 	"\x17RetrieveQuarantineCount\x123\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\x1b.nopacs.v1.QuarantineReasonR\x06reason\x12\x14\n" +
-	"\x05files\x18\x02 \x01(\x03R\x05files\"\xef\x06\n" +
+	"\x05files\x18\x02 \x01(\x03R\x05files\"\x89\a\n" +
 	"\x13RetrieveStudyReport\x12\x12\n" +
 	"\x04unit\x18\x01 \x01(\x05R\x04unit\x12=\n" +
 	"\x1barchived_study_instance_uid\x18\x02 \x01(\tR\x18archivedStudyInstanceUid\x123\n" +
@@ -6196,7 +6226,8 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\adiffers\x18\x14 \x01(\bR\adiffers\x12\x16\n" +
 	"\x06detail\x18\x15 \x01(\tR\x06detail\x12\x18\n" +
 	"\aforeign\x18\x16 \x01(\x03R\aforeign\x12\x1a\n" +
-	"\bwithheld\x18\x17 \x01(\bR\bwithheld\"J\n" +
+	"\bwithheld\x18\x17 \x01(\bR\bwithheld\x12\x18\n" +
+	"\adropped\x18\x18 \x01(\x03R\adropped\"J\n" +
 	"\x0eRetrieveReport\x128\n" +
 	"\astudies\x18\x01 \x03(\v2\x1e.nopacs.v1.RetrieveStudyReportR\astudies\"R\n" +
 	"\x11SearchBackfillJob\x12\x16\n" +
@@ -6460,7 +6491,7 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x1fRETRIEVE_STUDY_STATE_RETRIEVING\x10\x02\x12!\n" +
 	"\x1dRETRIEVE_STUDY_STATE_ARRIVING\x10\x03\x12\x1d\n" +
 	"\x19RETRIEVE_STUDY_STATE_DONE\x10\x04\x12\x1f\n" +
-	"\x1bRETRIEVE_STUDY_STATE_FAILED\x10\x05*\xa6\x04\n" +
+	"\x1bRETRIEVE_STUDY_STATE_FAILED\x10\x05*\xcc\x04\n" +
 	"\x0eImportSkipCode\x12 \n" +
 	"\x1cIMPORT_SKIP_CODE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bIMPORT_SKIP_CODE_NOT_PART10\x10\x01\x12#\n" +
@@ -6476,7 +6507,8 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x1cIMPORT_SKIP_CODE_BAD_FILE_ID\x10\v\x12!\n" +
 	"\x1dIMPORT_SKIP_CODE_MISSING_FILE\x10\f\x12$\n" +
 	" IMPORT_SKIP_CODE_NOT_IN_DICOMDIR\x10\r\x12(\n" +
-	"$IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE\x10\x0e\"\x04\b\b\x10\b*\x1dIMPORT_SKIP_CODE_CATALOG_FILE*\xdb\x05\n" +
+	"$IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE\x10\x0e\x12$\n" +
+	" IMPORT_SKIP_CODE_DROPPED_BY_RULE\x10\x0f\"\x04\b\b\x10\b*\x1dIMPORT_SKIP_CODE_CATALOG_FILE*\xdb\x05\n" +
 	"\x0eJobFailureCode\x12 \n" +
 	"\x1cJOB_FAILURE_CODE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dJOB_FAILURE_CODE_PEER_REFUSED\x10\x01\x12!\n" +

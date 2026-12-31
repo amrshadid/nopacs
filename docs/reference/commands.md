@@ -2896,7 +2896,7 @@ Usage: `nopacs route`
 
 Make a receiver run one of its rule set versions, or none (0)
 
-Usage: `nopacs route activate <tenant> <receiver> <version> [flags]`
+Usage: `nopacs route activate <tenant> <receiver> <version> [--yes] [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
 
@@ -2905,12 +2905,13 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destinat
 | `--allow-identifying-labels` | bool |  | keep an archive rule's naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them |
 | `--force` | bool |  | run a profile version that was not tried or whose trial held files; needs --force-reason |
 | `--force-reason` | string |  | why the activation is forced; audited |
+| `--yes` | bool |  | run a version with discard rules without showing what they would have dropped of the latest studies and asking |
 
 #### `nopacs route create`
 
 Make a receiver's next rule set version from a file, and activate it
 
-Usage: `nopacs route create <tenant> <receiver> FILE|- [--activate] [--comment TEXT] [flags]`
+Usage: `nopacs route create <tenant> <receiver> FILE|- [--activate [--yes]] [--comment TEXT] [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): the tool `manage_routes`.
 
@@ -2923,6 +2924,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_routes`.
 | `--force` | bool |  | with --activate, run a profile version that was not tried or whose trial held files; needs --force-reason |
 | `--force-reason` | string |  | why the activation is forced; audited |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
+| `--yes` | bool |  | with --activate, run a version with discard rules without showing what they would have dropped of the latest studies and asking |
 
 #### `nopacs route dry-run`
 
@@ -2981,14 +2983,15 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `read_routes`.
 
 #### `nopacs route hits`
 
-Count the receptions each rule routed
+Count the receptions each rule routed and the files each dropped
 
-Usage: `nopacs route hits <tenant> <receiver> [--version N] [flags]`
+Usage: `nopacs route hits <tenant> <receiver> [--version N] [--study PATIENT/STUDY] [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): the tool `read_routes`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--study` | string |  | count only what the discard rules dropped of this study: PATIENT/STUDY |
 | `--version` | int |  | the version to count; 0, the default, for every version |
 
 #### `nopacs route list`

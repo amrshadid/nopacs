@@ -63,6 +63,11 @@ var maskedRules = map[tenant.EventType]maskedRule{
 	tenant.EventRejectionWithdrawn: maskedNever,
 	tenant.EventRejectionExpired:   maskedNever,
 
+	// The files a rule dropped are of no row, and nothing in the event says
+	// whether the receiver archives as received, whose counts such a key's
+	// reads leave out: it reads them by GetRouteHits, which does.
+	tenant.EventFilesDropped: maskedNever,
+
 	// A hold names what it covers by labels alone, which cannot be judged.
 	tenant.EventHoldChanged: maskedNever,
 

@@ -111,6 +111,10 @@ type RuleSet struct {
 	// Version numbers it in its receiver, from 1; zero for a rule set not
 	// yet stored, and for a receiver with none.
 	Version int32
+	// Discard are the discard rules, in order, at most MaxDiscardRules,
+	// each name once in the rule set: judged for each file as it arrives,
+	// before any archive rule.
+	Discard []DiscardRule
 	// Archive are the archive rules, in order, at most MaxArchiveRules,
 	// each name once.
 	Archive []ArchiveRule
@@ -132,13 +136,13 @@ type RuleSet struct {
 // IsZero reports whether the rule set has no rule and no default of its
 // own, so every study goes as the receiver says.
 func (r RuleSet) IsZero() bool {
-	return len(r.Archive) == 0 && len(r.Forward) == 0 && !r.QuarantineUnmatched
+	return len(r.Discard) == 0 && len(r.Archive) == 0 && len(r.Forward) == 0 && !r.QuarantineUnmatched
 }
 
 // Clone returns a copy of r that shares no slice with it.
 func (r RuleSet) Clone() RuleSet {
 	out := r
-	out.Archive = slices.Clone(r.Archive)
+	out.Discard, out.Archive = slices.Clone(r.Discard), slices.Clone(r.Archive)
 	for i, a := range out.Archive {
 		if a.Naming != nil {
 			spec := a.Naming.Clone()
@@ -204,6 +208,9 @@ func (r RuleSet) Validate() error {
 	if r.Version < 0 || r.Version > MaxRuleSetVersion {
 		return invalid("a rule set's version is from 1 to " + strconv.Itoa(MaxRuleSetVersion))
 	}
+	if len(r.Discard) > MaxDiscardRules {
+		return invalid("a rule set has at most " + strconv.Itoa(MaxDiscardRules) + " discard rules")
+	}
 	if len(r.Archive) > MaxArchiveRules {
 		return invalid("a rule set has at most " + strconv.Itoa(MaxArchiveRules) + " archive rules")
 	}
@@ -227,6 +234,23 @@ func (r RuleSet) Validate() error {
 			return invalid(at + ": " + field + ": " + fault.Message(err))
 		}
 		return nil
+	}
+	for i, d := range r.Discard {
+		at := "discard rule " + strconv.Itoa(i+1)
+		if err := ValidateName("rule", d.Name); err != nil {
+			return invalid(at + ": " + fault.Message(err))
+		}
+		at = "discard rule " + d.Name
+		if names[d.Name] {
+			return invalid(at + ": a rule set names each rule once")
+		}
+		names[d.Name] = true
+		if err := d.validate(at); err != nil {
+			return err
+		}
+		if err := condition(at, "when", d.When); err != nil {
+			return err
+		}
 	}
 	for i, a := range r.Archive {
 		at := "archive rule " + strconv.Itoa(i+1)
