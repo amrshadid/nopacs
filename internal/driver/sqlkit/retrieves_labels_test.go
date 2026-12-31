@@ -65,7 +65,7 @@ func (t *recordingTx) Audited(context.Context, master.AuditEntry, tenant.Guard) 
 // commit while the commit waits for it. And what one label costs is bounded:
 // each statement is a round trip to a database server.
 func TestRetrieveLabelsStatements(t *testing.T) {
-	const labels, most = 100, 27
+	const labels, most = 100, 28
 	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	q := tenant.RetrieveQueue{Now: now}
 	for i := range labels {

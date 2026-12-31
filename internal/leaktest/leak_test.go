@@ -166,6 +166,34 @@ func TestCallsMatchTheContract(t *testing.T) {
 	}
 }
 
+// checkCLICases reports a command of the program that no case runs, and a case
+// of a command it does not have.
+func checkCLICases(t *testing.T, bin string, cases map[string][]cliCase) {
+	t.Helper()
+	leaves, listed := guideLeaves(t, bin)
+	for _, l := range leaves {
+		if len(cases[l]) == 0 {
+			t.Errorf("no command line case for %q: add one to cliCases", l)
+		}
+	}
+	for n := range cases {
+		if !contains(listed, n) {
+			t.Errorf("a case for %q, which the program's guide does not list", n)
+		}
+	}
+}
+
+// TestEveryCommandHasALeakCase guards that a new command is run by
+// TestSeededIdentifiersReachNoSurface, which says so itself only after its
+// minutes of work.
+func TestEveryCommandHasALeakCase(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds the programs; left out under -short")
+	}
+	w := &world{quarantined: make([]string, 2), receptions: make([]string, 2)}
+	checkCLICases(t, buildBinaries(t), cliCases(w, cliFiles{}, "x"))
+}
+
 // TestSeededIdentifiersReachNoSurface is the seeded-identifier test: a real
 // server receives synthetic files, through a receiver that de-identifies
 // (DIMSE and STOW-RS), through one that keeps files as received, and with two
@@ -225,21 +253,7 @@ func TestSeededIdentifiersReachNoSurface(t *testing.T) {
 	codes, edits := runCLICases(t, bin, s.listen, w, f, keys, rec)
 	checkProfileEdit(t, s, bin, w, f, edits)
 	t.Logf("the command line: %v", time.Since(start).Round(time.Second))
-	leaves, listed := guideLeaves(t, bin)
-	covered := map[string]bool{}
-	for n := range cliCases(w, f, "x") {
-		covered[n] = true
-	}
-	for _, l := range leaves {
-		if !covered[l] {
-			t.Errorf("no command line case for %q: add one to cliCases", l)
-		}
-	}
-	for n := range covered {
-		if !contains(listed, n) {
-			t.Errorf("a case for %q, which the program's guide does not list", n)
-		}
-	}
+	checkCLICases(t, bin, cliCases(w, f, "x"))
 	t.Logf("exit codes of the command line runs, by key: %v", codes)
 	drainAudit(t, s, w, rec)
 	s.stop()

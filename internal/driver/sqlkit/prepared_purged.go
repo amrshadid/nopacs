@@ -134,15 +134,15 @@ func dropPurgedStudies(ctx context.Context, tx SendingTx, id string) ([]string, 
 func dropPurgedPatients(ctx context.Context, tx SendingTx, ids []string) error {
 	for _, id := range ids {
 		if _, err := tx.Exec(ctx, `DELETE FROM prepared_patients WHERE state = 'filled'
-			AND id IN (WITH RECURSIVE same (ref) AS (SELECT CAST(? AS TEXT) UNION
-				SELECT m.ref FROM merged_refs AS m JOIN same ON m.into_ref = same.ref) SELECT ref FROM same)
+			AND (id = ? OR id IN (WITH RECURSIVE same (ref) AS (SELECT f.ref FROM merged_refs AS f WHERE f.into_ref = ? UNION
+				SELECT m.ref FROM merged_refs AS m JOIN same ON m.into_ref = same.ref) SELECT ref FROM same))
 			AND NOT EXISTS (SELECT 1 FROM patients WHERE ref = ?)
 			AND NOT EXISTS (SELECT 1 FROM hidden_patients WHERE ref = ?)
 			AND NOT EXISTS (SELECT 1 FROM hidden_studies WHERE patient_ref = ?)
 			AND NOT EXISTS (SELECT 1 FROM merged_refs WHERE ref = ?)
 			AND NOT EXISTS (SELECT 1 FROM prepared_studies AS w WHERE w.patient_id = prepared_patients.id AND w.state = 'waiting')
 			AND NOT EXISTS (SELECT 1 FROM receptions AS r WHERE r.prepared_patient_id = prepared_patients.id AND NOT r.ended
-				AND r.prepared_patient_id <> '')`, id, id, id, id, id); err != nil {
+				AND r.prepared_patient_id <> '')`, id, id, id, id, id, id); err != nil {
 			return err
 		}
 	}
