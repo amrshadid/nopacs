@@ -135,29 +135,40 @@ func (r *run) patternNeedle(text, path string) {
 // and keeps the rest. Each text cut is an identifier needle, so a copy of
 // it kept anywhere in the file holds the file.
 func (r *run) actRedact(c *target, a Action) error {
+	out, count, err := r.redacted(c, a)
+	if err != nil || count == 0 {
+		return err
+	}
+	return r.write(c, out)
+}
+
+// redacted returns an element's value with the matches of a redact's pattern
+// and lists cut out and how many were, recording the count and keeping each
+// text cut as a needle; the value is not written.
+func (r *run) redacted(c *target, a Action) (string, int, error) {
 	if !patternVRs[c.vr] || (a.Pattern == nil && a.Lists == 0) {
-		return c.fail(CauseBadValue)
+		return "", 0, c.fail(CauseBadValue)
 	}
 	orig, err := r.text(c.ds, c.tag, c.vr)
 	switch {
 	case err != nil || strings.IndexByte(orig, esc) >= 0:
-		return c.fail(CauseBadValue)
+		return "", 0, c.fail(CauseBadValue)
 	case len(orig) > profile.MaxPatternValue:
-		return c.fail(CauseTooLarge)
+		return "", 0, c.fail(CauseTooLarge)
 	}
 	out, cuts, count, cause := redactValue(a.Pattern, a.Replacement, c.vr, orig, func(n int) bool { return r.spend(n, a.PatternCost) },
 		r.listCutter(a))
 	if cause != "" {
-		return c.fail(cause)
+		return "", 0, c.fail(cause)
 	}
 	if count == 0 {
-		return nil
+		return orig, 0, nil
 	}
 	r.record.Entries[c.entry].Redactions = count
 	for _, cut := range cuts {
 		r.patternNeedle(cut, c.path)
 	}
-	return r.write(c, out)
+	return out, count, nil
 }
 
 // redactValue cuts the matches of re out of a value of VR vr, each match

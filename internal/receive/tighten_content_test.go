@@ -244,6 +244,97 @@ func TestTightenFileTakesOutWhatAnEarlierBuildKept(t *testing.T) {
 	}
 }
 
+// TestTightenFileTakesOutItemsAnEarlierBuildDidNotKnow guards the re-run of
+// reports an earlier build archived with items it did not take for the
+// table's: a history under the retired DCM code of 11329-0 (PS3.16 Table
+// D-1) and an admission's procedure number (NCDR 53, PS3.15 Table E.3.4-1).
+// Both leave the new revision, and the item beside them stays.
+func TestTightenFileTakesOutItemsAnEarlierBuildDidNotKnow(t *testing.T) {
+	const history, number = "fell at Elm Street 4", "PROC-88123"
+	bases := []string{profile.AnnexE("basic"), profile.AnnexE("clean-structured-content")}
+	keep := func(scheme, value string) *v1.ProfileRule {
+		return &v1.ProfileRule{Name: "keep-" + value, Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_ContentItem{
+			ContentItem: &v1.ContentItemSelector{Scheme: scheme, Value: value, ValueType: "TEXT"}}},
+			Action: &v1.ProfileAction{Kind: &v1.ProfileAction_Keep{Keep: &v1.KeepAction{}}}}
+	}
+	// The earlier build is stood for by a version that keeps the two items.
+	earlier := tightenEngineOver(t, tenant.ProfileRef{Name: "research", Version: 1}, bases, keep("DCM", "121060"), keep("NCDR", "53"))
+	archived := archivedBy(t, earlier, report(t, "ACME",
+		srItem(t, "121060", "DCM", "TEXT", element{0x0040A160, "UT", history}),
+		srItem(t, "53", "NCDR", "TEXT", element{0x0040A160, "UT", number}),
+		srItem(t, "121206", "DCM", "TEXT", element{0x0040A160, "UT", "a note"})))
+	if got := contentTexts(t, archived); len(got) != 3 {
+		t.Fatalf("the earlier build archived the items %v, want all three", got)
+	}
+	older := tightenEngineOver(t, tenant.ProfileRef{Name: "research", Version: 1}, bases)
+	newer := tightenEngineOver(t, tenant.ProfileRef{Name: "research", Version: 2}, bases, removeComments)
+	tightenedTo(t, newer, older, archived, "121206=a note", history, number)
+}
+
+// TestTightenFileTakesOutWhatALayerKept guards the same for a receiver's
+// layer: a report archived while its clean of every text kept an
+// organization's name the tenant's table removes loses it in a re-run under
+// the two layers.
+func TestTightenFileTakesOutWhatALayerKept(t *testing.T) {
+	const org = "Saint Example Hospital"
+	bases := []string{profile.AnnexE("basic"), profile.AnnexE("clean-structured-content")}
+	clean := &v1.ProfileRule{Name: "text", Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Keyword{Keyword: "TextValue"}},
+		Action: &v1.ProfileAction{Kind: &v1.ProfileAction_Clean{Clean: &v1.CleanAction{}}}}
+	// The earlier build is stood for by one version whose own rule stands
+	// over its table, as the receiver's once did over the tenant's.
+	earlier := tightenEngineOver(t, tenant.ProfileRef{Name: "research", Version: 1}, bases, clean)
+	archived := archivedBy(t, earlier, report(t, "ACME",
+		srItem(t, "121009", "DCM", "TEXT", element{0x0040A160, "UT", org}),
+		srItem(t, "121206", "DCM", "TEXT", element{0x0040A160, "UT", "a note"})))
+	if got := contentTexts(t, archived); len(got) != 2 {
+		t.Fatalf("the earlier build archived the items %v, want both", got)
+	}
+	stacked := func(version int32, own ...*v1.ProfileRule) *engine.Engine {
+		var layers []profile.Layer
+		for i, doc := range []*v1.ProfileDocument{{Bases: bases, Rules: own}, {Rules: []*v1.ProfileRule{clean}}} {
+			e, problems := profile.Expand(doc, profile.Shipped())
+			if problems != nil {
+				t.Fatal(problems)
+			}
+			kind := profile.LayerTenant + profile.LayerKind(i)
+			layers = append(layers, profile.Layer{Kind: kind, Name: kind.String(), Expanded: e})
+		}
+		eff, problems := profile.Stack(layers...)
+		if problems != nil {
+			t.Fatal(problems)
+		}
+		en, err := engine.New(eff.Expanded(), testDeidKeys, engine.Options{Method: tenant.ProfileRef{Name: "research", Version: version}.String()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return en
+	}
+	tightenedTo(t, stacked(2, removeComments), stacked(1), archived, "121206=a note", org)
+}
+
+// removeComments is a rule that makes a version another one and changes
+// nothing of the reports here.
+var removeComments = &v1.ProfileRule{Name: "other", Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Keyword{Keyword: "StudyComments"}},
+	Action: &v1.ProfileAction{Kind: &v1.ProfileAction_Remove{Remove: &v1.RemoveAction{}}}}
+
+// tightenedTo re-runs archived from older to newer and fails unless the new
+// revision's one item is want and none of the texts absent is in its bytes.
+func tightenedTo(t *testing.T, newer, older *engine.Engine, archived []byte, want string, absent ...string) {
+	t.Helper()
+	got, err := TightenFile(t.Context(), newer, older, archived, engine.Reception{}, tightenOptions())
+	if err != nil || got.Hold != nil || got.Written == nil {
+		t.Fatalf("tighten: hold %+v written %v err %v", got.Hold, got.Written != nil, err)
+	}
+	if items := contentTexts(t, got.Written); len(items) != 1 || items[0] != want {
+		t.Errorf("the new revision's items are %v, want %q alone", items, want)
+	}
+	for _, text := range absent {
+		if bytes.Contains(got.Written, []byte(text)) {
+			t.Errorf("%q is in the new revision", text)
+		}
+	}
+}
+
 // trialOf de-identifies file with en as reception would, and returns what
 // the trial answers.
 func trialOf(t *testing.T, en *engine.Engine, file []byte) Trial {

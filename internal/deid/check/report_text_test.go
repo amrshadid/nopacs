@@ -77,3 +77,54 @@ func TestReportTextStaysWithoutTheBasicProfile(t *testing.T) {
 		t.Error("typed text stays in the file although TextValue is emptied")
 	}
 }
+
+// TestACutALayerLostHoldsTheFile guards a text one layer's redact would cut
+// out of a report's finding while another layer's table (PS3.15 Table
+// E.3.4-1) replaces the finding whole: a copy of it kept in the meaning of a
+// code is found by the check after, whichever layer is above, and the file is
+// held.
+func TestACutALayerLostHoldsTheFile(t *testing.T) {
+	const copied = "was MRN123456"
+	concept := func() *dataset.Dataset {
+		return build(t, el{0x00080100, "SH", "121071"}, el{0x00080102, "SH", "DCM"}, el{0x00080104, "LO", "Finding"})
+	}
+	table := &v1.ProfileDocument{Bases: []string{profile.AnnexE("basic"), profile.AnnexE("clean-structured-content")}}
+	redact := &v1.ProfileDocument{Rules: []*v1.ProfileRule{{Name: "mrn", Reason: "a record number",
+		Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Keyword{Keyword: "TextValue"}},
+		Action:   &v1.ProfileAction{Kind: &v1.ProfileAction_Redact{Redact: &v1.RedactAction{Pattern: `MRN\d{6}`}}}}}}
+	for name, docs := range map[string][]*v1.ProfileDocument{"redact above": {table, redact}, "redact below": {redact, table}} {
+		t.Run(name, func(t *testing.T) {
+			var layers []profile.Layer
+			for i, doc := range docs {
+				e, problems := profile.Expand(doc, profile.Shipped())
+				if problems != nil {
+					t.Fatal(problems)
+				}
+				kind := profile.LayerTenant + profile.LayerKind(i)
+				layers = append(layers, profile.Layer{Kind: kind, Name: kind.String(), Expanded: e})
+			}
+			eff, problems := profile.Stack(layers...)
+			if problems != nil {
+				t.Fatal(problems)
+			}
+			k := func(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
+			en, err := engine.New(eff.Expanded(), engine.Keys{UID: k('u'), Date: k('d'), Hash: k('h')}, engine.Options{Method: "report@1"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			finding := build(t, el{0x00080100, "SH", "X1"}, el{0x00080102, "SH", "99LOCAL"}, el{0x00080104, "LO", copied})
+			local := build(t, el{0x00080100, "SH", "LOC1"}, el{0x00080102, "SH", "99LOCAL"}, el{0x00080104, "LO", "Coded"})
+			path, rec := deidentifyName(t, en, "Reader^Robert", el{0x0040A730, "SQ", []*dataset.Dataset{
+				build(t, el{0x0040A040, "CS", "TEXT"}, el{0x0040A043, "SQ", []*dataset.Dataset{concept()}}, el{0x0040A160, "UT", "seen MRN123456 mass"}),
+				build(t, el{0x0040A040, "CS", "CODE"}, el{0x0040A043, "SQ", []*dataset.Dataset{local}}, el{0x0040A168, "SQ", []*dataset.Dataset{finding}}),
+			}})
+			if !strings.Contains(string(readBytes(t, path)), copied) {
+				t.Fatal("the meaning of the code is not in the file, so nothing is proven")
+			}
+			_, err = checkWritten(t, path, rec.Needles, rec.Written)
+			if _, held := errors.AsType[*Residual](err); !held {
+				t.Errorf("the check after answers %v, want the file held for the number", err)
+			}
+		})
+	}
+}
