@@ -105,6 +105,8 @@ func TestStrictKeepsWhatCannotBeRead(t *testing.T) {
 			rawElement(0x00111001, "LO", "A"), rawElement(0x00111101, "LO", "B"))},
 		"a creator that does not decode": {private, `"A"`,
 			readRaw(t, explicitLittle, charset("ISO_IR 192"), rawElement(0x00110010, "LO", "AC\xffME"), rawElement(0x00111001, "LO", "A"))},
+		"a character set that is damaged": {`SpecificCharacterSet`, `"ISO_IR 100"`,
+			readRaw(t, explicitLittle, charset("ISO\xff100"), rawElement(0x00080060, "CS", "CT"))},
 		"the file meta information": {`MediaStorageSOPClassUID`, `"1.2"`, readRaw(t, explicitLittle, rawElement(0x00080060, "CS", "CT"))},
 	} {
 		there := slices.Contains([]string{"a private number of an implicit file", "UN bytes that are not text", "UN bytes with a backslash",

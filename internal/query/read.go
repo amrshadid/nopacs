@@ -5,6 +5,7 @@ package query
 import (
 	"encoding/binary"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -81,6 +82,9 @@ type reading struct {
 func (r *reading) collect(ds *dataset.Dataset, path []Step, declared []string) error {
 	if len(path) == 1 {
 		if vals, ok := r.asWritten(ds); ok {
+			if r.strict && slices.ContainsFunc(vals, func(v string) bool { return !plain([]byte(v)) || strings.ContainsFunc(v, notText) }) {
+				return r.unreadable("the value is not plain text")
+			}
 			r.keep(vals, "UI")
 			return nil
 		}
