@@ -266,6 +266,9 @@ or without.
   pass, so the studies not yet started wait with it. A study whose node is down
   is asked for again at three later passes (about 1 hour 40 minutes) before it
   fails. Make a new retrieve once the node is back.
+- A DICOMweb node whose answer stops before its end is cut once nothing has come for
+  the node's response timeout, and is asked again the same way. An answer that comes
+  slowly is never cut.
 - A C-MOVE node that sends no pending responses while it works fails a large
   study after the sender's response timeout: the study's retrieve fails although
   files may still arrive afterward. For such a node, raise the sender's response

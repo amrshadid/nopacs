@@ -66,7 +66,8 @@ func (s *Supervisor) NodeDial(tenantName string, n tenant.Node) (func(ctx contex
 // named tenantName: every connection through sender.destinations, plain
 // http only while the installation allows it, TLS verified against the
 // system roots or the node's CA file, redirects never followed (the 3xx is
-// the answer), no proxy, and the node's timeouts. A DIMSE node is refused.
+// the answer), no proxy, and the node's timeouts, an answer that brings
+// nothing for its response timeout cut. A DIMSE node is refused.
 func (s *Supervisor) NodeHTTP(ctx context.Context, tenantName string, n tenant.Node) (*http.Client, error) {
 	if n.Type != tenant.NodeDICOMweb {
 		return nil, fault.New(fault.Internal, "send: a dimse node is not reached over HTTP")
@@ -102,7 +103,7 @@ func (s *Supervisor) NodeHTTP(ctx context.Context, tenantName string, n tenant.N
 		}
 		tr.DialTLSContext = s.dialTLSContext(host, port, d, cfg, n.ResponseTimeout, rec)
 	}
-	return &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
+	return &http.Client{Transport: stallTransport{next: tr, timeout: n.ResponseTimeout}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
 }
 
 // ConnectPhrase returns the fixed phrase of a connection that failed before

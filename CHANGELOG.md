@@ -137,6 +137,9 @@ All notable changes to nopacs are written here. The form is
   `ISO_IR 192`. `present` holds for a binary attribute, such as a maker's private
   header, and for one longer than 1024 bytes: it was false, or held the study.
   Check the archive and forward rules that use one of these before you upgrade.
+- A DICOMweb node that stops in the middle of an answer is cut after its response
+  timeout, and the study is asked for again. The study stayed `retrieving`, and its
+  job never ended, until the job was cancelled or the server restarted.
 
 ## [1.1.1] - 2026-12-30
 
