@@ -609,10 +609,7 @@ func (k Sending) RecordTransferProvenance(ctx context.Context, rows []tenant.Tra
 	}
 	return k.Host.Write(ctx, "the transfer's provenance cannot be recorded", func(tx SendingTx) error {
 		for _, r := range rows {
-			if _, err := tx.Exec(ctx, `INSERT INTO transfer_provenance (sop_instance_uid, source_tenant_id, patient_label, study_label, series_label,
-				revision, job_id, recorded) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-				ON CONFLICT (sop_instance_uid) DO NOTHING`,
-				r.SOPInstanceUID, r.SourceTenantID, r.Path.Patient, r.Path.Study, r.Path.Series, r.Revision, r.JobID, k.D.Time(r.Recorded)); err != nil {
+			if err := k.recordProvenance(ctx, tx, r); err != nil {
 				return err
 			}
 		}
@@ -641,7 +638,7 @@ func (k Sending) TransferProvenanceOf(ctx context.Context, uid string) (tenant.T
 	found := false
 	err := k.Host.Read(ctx, "the provenance cannot be read", func(tx SendingTx) error {
 		found = false
-		return tx.Query(ctx, `SELECT `+provenanceColumns+` FROM transfer_provenance WHERE sop_instance_uid = ?`, []any{uid}, func(row Row) error {
+		return tx.Query(ctx, `SELECT `+provenanceColumns+` FROM transfer_provenance WHERE sop_instance_uid = ? AND NOT `+staleProvenance, []any{uid}, func(row Row) error {
 			found = true
 			var err error
 			out, err = scanProvenance(row)
@@ -667,7 +664,7 @@ func (k Sending) ReadTransferProvenance(ctx context.Context, uids []string) (map
 	marks := strings.TrimSuffix(strings.Repeat("?, ", len(uids)), ", ")
 	err := k.Host.Read(ctx, "the provenance cannot be read", func(tx SendingTx) error {
 		clear(out)
-		return tx.Query(ctx, `SELECT `+provenanceColumns+` FROM transfer_provenance WHERE sop_instance_uid IN (`+marks+`)`, args, func(row Row) error { // #nosec G202 -- only placeholders are joined; values are parameters.
+		return tx.Query(ctx, `SELECT `+provenanceColumns+` FROM transfer_provenance WHERE sop_instance_uid IN (`+marks+`) AND NOT `+staleProvenance, args, func(row Row) error { // #nosec G202 -- only placeholders and a constant are joined; values are parameters.
 			p, err := scanProvenance(row)
 			if err != nil {
 				return err
@@ -703,7 +700,7 @@ func (k Sending) ListTransferProvenance(ctx context.Context, sourceJob string, p
 	var out []tenant.TransferProvenance
 	err := k.Host.Read(ctx, "the provenance cannot be listed", func(tx SendingTx) error {
 		out = nil
-		return tx.Query(ctx, `SELECT `+provenanceColumns+` FROM transfer_provenance WHERE job_id = ? AND sop_instance_uid > ?
+		return tx.Query(ctx, `SELECT `+provenanceColumns+` FROM transfer_provenance WHERE job_id = ? AND sop_instance_uid > ? AND NOT `+staleProvenance+`
 			ORDER BY sop_instance_uid LIMIT ?`, []any{sourceJob, after[0], page.Limit + 1}, func(row Row) error {
 			p, err := scanProvenance(row)
 			out = append(out, p)

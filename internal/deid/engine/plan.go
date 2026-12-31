@@ -158,16 +158,8 @@ func contentItemOf(item *dataset.Dataset) (*profile.Concept, string) {
 	if !ok || vt == "" {
 		return nil, ""
 	}
-	elem, ok := item.Get(tagConceptNameCode)
-	if !ok {
-		return nil, vt
-	}
-	seq, ok := elem.GetValue().(*sequence.Sequence)
-	if !ok || seq.Length() == 0 {
-		return nil, vt
-	}
-	code, ok := seq.Items()[0].(*dataset.Dataset)
-	if !ok {
+	code := conceptCodeOf(item)
+	if code == nil {
 		return nil, vt
 	}
 	scheme, _ := topText(code, tagCodingScheme)
@@ -176,6 +168,33 @@ func contentItemOf(item *dataset.Dataset) (*profile.Concept, string) {
 		return nil, vt
 	}
 	return &profile.Concept{Scheme: scheme, Value: value}, vt
+}
+
+// conceptCodeOf returns the first item of a content item's Concept Name Code
+// Sequence (0040,A043), nil when it has none.
+func conceptCodeOf(item *dataset.Dataset) *dataset.Dataset {
+	elem, ok := item.Get(tagConceptNameCode)
+	if !ok {
+		return nil
+	}
+	seq, ok := elem.GetValue().(*sequence.Sequence)
+	if !ok || seq.Length() == 0 {
+		return nil
+	}
+	code, _ := seq.Items()[0].(*dataset.Dataset)
+	return code
+}
+
+// conceptVersionOf returns the Coding Scheme Version (0008,0103) of a content
+// item's concept name, empty for none: PS3.15 Table E.3.4-1 lists some
+// concepts under one version of their scheme (profile.LookupContentItem).
+func conceptVersionOf(item *dataset.Dataset) string {
+	code := conceptCodeOf(item)
+	if code == nil {
+		return ""
+	}
+	v, _ := topText(code, tagCodingSchemeVersion)
+	return strings.TrimSpace(v)
 }
 
 // planSets plans the elements set rules make: a set rule makes its element
@@ -255,7 +274,7 @@ func (r *run) finishCleans() error {
 		if err != nil {
 			return err
 		}
-		if out == o.text {
+		if out == o.text && !o.redacted {
 			o.kind = 0
 			continue
 		}

@@ -23,23 +23,25 @@ import (
 // content items. The DICOM library holds the table
 // (anonymize.LookupContentItem); nopacs keeps no copy of it.
 //
-// Over a version built on the basic profile (profile.ContentColumns),
-// each item of a content item sequence whose concept the table lists is
-// treated by its row, the options among the version's bases taking
-// precedence over the basic profile as they do for an attribute (PS3.15
-// E.3): X removes the item, with what it holds; D replaces its value by a
-// dummy of its value type; K keeps the value; C cleans it. The rest of
-// the item (its Observation DateTime, its references, the sequences in
-// it) is walked by the profile's rules as any data set is, so a nested
-// Content Sequence is decided item by item too. A rule of the version's
-// own, or of a base outside Annex E, that decides the item's value
-// element stands: it is what the site wrote; and a version that removes
-// every element no rule names keeps removing a value the table would keep
-// or clean (tableDecides). Only a rule that names the item (a content
-// item selector, or a tag or a place of its value element) keeps an item
-// the table removes: a rule over a whole VR or group was not written for
-// it (siteDecides). The value of an item the table removes is searched for
-// in what the file keeps, as a replaced one is (removeItem).
+// Over a version built on the basic profile (profile.ContentColumns), each
+// item of a content item sequence whose concept the table lists is treated
+// by its row, the options among the version's bases taking precedence over
+// the basic profile as they do for an attribute (PS3.15 E.3): X removes the
+// item, with what it holds; D replaces its value by a dummy of its value
+// type; K keeps the value; C cleans it. The rest of the item (its
+// Observation DateTime, its references, the sequences in it) is walked by
+// the profile's rules as any data set is, so a nested Content Sequence is
+// decided item by item too. A rule of the version's own, or of a base
+// outside Annex E, that decides the item's value element stands: it is what
+// the site wrote; and a version that removes every element no rule names
+// keeps removing a value the table would keep or clean (tableDecides). Only
+// a rule that names the item (a content item selector, or a tag or a place
+// of its value element) keeps an item the table removes: a rule over a
+// whole VR or group was not written for it (siteDecides). In a profile that
+// stacks layers each layer's table and rules decide the item apart, as the
+// layer alone would, and the strictest decision stands (content_layers.go).
+// The value of an item the table removes is searched for in what the file
+// keeps, as a replaced one is (removeItem).
 //
 // An item of a concept the table does not list, such as one of a private
 // template, is treated by its value type, as the DICOM library treats it
@@ -61,17 +63,6 @@ import (
 // same way; the meaning of its concept name, a free text a template's
 // author wrote ("Report on" and a name), is given a dummy. A report all of
 // whose items go keeps a Content Sequence of no items, as before.
-
-// contentItemSequences are the sequences whose items are content items
-// (PS3.15 E.3.4, PS3.3 C.17.3, C.4.10): Content Sequence, Acquisition
-// Context Sequence and a specimen preparation step's Specimen Preparation
-// Step Content Item Sequence. Waveform Annotation Sequence (0040,B020) is
-// not among them: its items carry no Value Type (PS3.3 C.10.10.1.2).
-var contentItemSequences = map[uint32]bool{
-	0x0040A730: true, // Content Sequence
-	0x00400555: true, // Acquisition Context Sequence
-	0x00400612: true, // Specimen Preparation Step Content Item Sequence
-}
 
 // tagContentSequence is Content Sequence (0040,A730).
 const tagContentSequence = 0x0040A730
@@ -119,39 +110,74 @@ type itemDecision struct {
 	meaning bool
 }
 
-// decide decides a content item of concept (nil for none) and value type
-// vt. dummy is set inside a Content Sequence the basic profile gives a
-// dummy, where an item the table does not list is removed but a
-// CONTAINER. ok is false when the table says nothing of the item, which
-// then keeps the profile's rules.
-func (ct *contentTable) decide(concept *profile.Concept, vt string, dummy bool) (itemDecision, bool) {
+// decide decides a content item of concept (nil for none), written with the
+// Coding Scheme Version version, and value type vt. dummy is set inside a
+// Content Sequence the basic profile gives a dummy, where an item the table
+// does not list is removed but a CONTAINER. ok is false when the table says
+// nothing of the item, which then keeps the profile's rules.
+//
+// An item the table lists only under the code that replaced its own, or by
+// its scheme's version (profile.LookupContentItem's byMap), takes the
+// stricter of its row and of what an unlisted item is given: a version
+// stored before those codes were known took it for unlisted, and must not
+// come to keep more of it.
+func (ct *contentTable) decide(concept *profile.Concept, version, vt string, dummy bool) (itemDecision, bool) {
 	var row anonymize.ContentItemEntry
-	listed := false
-	if c := currentConcept(concept); c != nil {
-		row, listed = anonymize.LookupContentItem(c.Value, c.Scheme, vt)
+	var current profile.Concept
+	byMap, listed := false, false
+	if concept != nil {
+		row, current, byMap, listed = profile.LookupContentItem(*concept, version, vt)
 	}
 	if !listed {
-		switch {
-		case !dummy:
-			return ct.unlisted(vt)
-		case vt == "CONTAINER":
-			return itemDecision{meaning: true, reason: "a container of a report the basic profile gives a dummy, kept as the frame of the items it holds, the meaning of its concept a dummy (PS3.15 E.3.4)"}, true
-		}
-		return itemDecision{remove: true, reason: "an item of a concept PS3.15 Table E.3.4-1 does not list, in a report the basic profile gives a dummy (Content Sequence, Table E.1-1, D): its content stays only under the Clean Structured Content Option (PS3.15 E.3.4)"}, true
+		return ct.notListed(vt, dummy)
 	}
-	code, col := ct.code(row)
+	d := ct.byRow(row, current, vt)
+	if !byMap {
+		return d, true
+	}
+	u, ok := ct.notListed(vt, dummy)
+	switch {
+	case d.remove:
+		// A date an unlisted item's dummy replaced was searched for after.
+		d.identifies = d.identifies || u.value != nil && u.value.Kind == ActDummy
+		return d, true
+	case u.remove:
+		return u, true
+	case !ok && d.value != nil && d.value.Kind == ActKeep:
+		return u, false
+	case ok && d.value != nil && u.value != nil && !profile.AtLeastAsStrict(tableDecision(*d.value, "").lang, tableDecision(*u.value, "").lang):
+		return u, true
+	}
+	return d, true
+}
+
+// notListed is decide for an item of a concept the table does not list.
+func (ct *contentTable) notListed(vt string, dummy bool) (itemDecision, bool) {
+	switch {
+	case !dummy:
+		return ct.unlisted(vt)
+	case vt == "CONTAINER":
+		return itemDecision{meaning: true, reason: "a container of a report the basic profile gives a dummy, kept as the frame of the items it holds, the meaning of its concept a dummy (PS3.15 E.3.4)"}, true
+	}
+	return itemDecision{remove: true, reason: "an item of a concept PS3.15 Table E.3.4-1 does not list, in a report the basic profile gives a dummy (Content Sequence, Table E.1-1, D): its content stays only under the Clean Structured Content Option (PS3.15 E.3.4)"}, true
+}
+
+// byRow is what the table's row for an item of concept, under its current
+// code, and value type vt does to it.
+func (ct *contentTable) byRow(row anonymize.ContentItemEntry, current profile.Concept, vt string) itemDecision {
+	code, col := profile.ContentItemCode(row, ct.options)
 	why := "PS3.15 Table E.3.4-1, " + col.String() + ": " + row.Meaning + " (" + row.CodeValue + ", " + row.CodingScheme + ", " + vt + "), " + code
 	switch code {
 	case "X":
-		twin, identifies := identifyingItem(concept, vt)
-		return itemDecision{remove: true, identifies: identifies, twin: twin, reason: why}, true
+		twin, identifies := identifyingItem(current, vt)
+		return itemDecision{remove: true, identifies: identifies, twin: twin, reason: why}
 	case "K":
-		if isReference(vt) {
-			return itemDecision{reason: why}, true
+		if profile.IsContentReference(vt) {
+			return itemDecision{reason: why}
 		}
-		return itemDecision{value: &Action{Kind: ActKeep}, reason: why}, true
+		return itemDecision{value: &Action{Kind: ActKeep}, reason: why}
 	case "C":
-		return itemDecision{value: cleanOf(vt, col), reason: why}, true
+		return itemDecision{value: cleanOf(vt, col), reason: why}
 	}
 	// D. A reference's value is a Referenced SOP Sequence, whose UIDs the
 	// profile's rules remap as they remap the instance's own (Table E.1-1,
@@ -159,12 +185,12 @@ func (ct *contentTable) decide(concept *profile.Concept, vt string, dummy bool) 
 	// UID (0040,A124) is (Table E.1-1, U): a dummy UID would be the same
 	// for every item, and a remapped one says nothing of the original.
 	switch {
-	case isReference(vt):
-		return itemDecision{reason: why}, true
+	case profile.IsContentReference(vt):
+		return itemDecision{reason: why}
 	case vt == "UIDREF":
-		return itemDecision{value: &Action{Kind: ActUID}, reason: why}, true
+		return itemDecision{value: &Action{Kind: ActUID}, reason: why}
 	}
-	return itemDecision{value: &Action{Kind: ActDummy}, reason: why}, true
+	return itemDecision{value: &Action{Kind: ActDummy}, reason: why}
 }
 
 // unlisted decides an item of value type vt whose concept Table E.3.4-1
@@ -256,18 +282,18 @@ var identifyingTwins = map[profile.Concept]uint32{
 	{Scheme: "DCM", Value: "113514"}: identifierTwin, // Radionuclide Identifier
 }
 
-// identifyingItem reports whether an item of concept and value type vt the
-// table removes holds a value searched for after, and the attribute whose
-// needle it is: every name (PNAME) and UID (UIDREF), whose VR gives the
-// kind, and the texts of identifyingTwins.
-func identifyingItem(concept *profile.Concept, vt string) (uint32, bool) {
+// identifyingItem reports whether an item of concept, under its current
+// code, and value type vt the table removes holds a value searched for
+// after, and the attribute whose needle it is: every name (PNAME) and UID
+// (UIDREF), whose VR gives the kind, and the texts of identifyingTwins.
+func identifyingItem(concept profile.Concept, vt string) (uint32, bool) {
 	switch {
 	case vt == "PNAME", vt == "UIDREF":
 		return 0, true
-	case vt != "TEXT" || concept == nil:
+	case vt != "TEXT":
 		return 0, false
 	}
-	twin, ok := identifyingTwins[*concept]
+	twin, ok := identifyingTwins[concept]
 	return twin, ok
 }
 
@@ -279,38 +305,6 @@ func (ct *contentTable) has(c anonymize.ProfileColumn) bool {
 		}
 	}
 	return false
-}
-
-// code is the code of a row in the version's columns: an option's where
-// the version is built on one that gives a code, the basic profile's
-// otherwise, as PS3.15 E.3 says an option overrides the basic profile.
-// Two options that give a code agree, or one keeps and one cleans and
-// clean, which takes out more, stands; two that disagree otherwise leave
-// the basic profile's code. A combined code of the basic profile is
-// resolved toward keeping the item and replacing its value, X/D to D, as
-// the DICOM library resolves the choices of Table E.1-1 (E.1.1: the next
-// code where the first would leave a report its template does not allow).
-func (ct *contentTable) code(row anonymize.ContentItemEntry) (string, anonymize.ProfileColumn) {
-	code, col := "", anonymize.ColumnBasic
-	agree := true
-	for _, c := range ct.options {
-		cc := row.Code(c)
-		switch {
-		case cc == "":
-		case code == "":
-			code, col = cc, c
-		case cc == code, code == "C" && cc == "K":
-		case code == "K" && cc == "C":
-			code, col = cc, c
-		default:
-			agree = false
-		}
-	}
-	if code != "" && agree {
-		return code, col
-	}
-	basic := row.Basic()
-	return basic[strings.LastIndexByte(basic, '/')+1:], anonymize.ColumnBasic
 }
 
 // cleanOf is the action of C on an item's value: a date shifted and a time
@@ -332,12 +326,6 @@ func cleanOf(vt string, col anonymize.ProfileColumn) *Action {
 	return &Action{Kind: ActDummy}
 }
 
-// isReference reports whether a value type's value is a reference to an
-// instance, a Referenced SOP Sequence (PS3.3 C.18.3 to C.18.5).
-func isReference(vt string) bool {
-	return vt == "IMAGE" || vt == "COMPOSITE" || vt == "WAVEFORM"
-}
-
 // tableDecides reports whether the table's action a on a content item's
 // value element takes the place of dec: a rule of an Annex E base, or a
 // default. A rule of the version's own, or of a base of another family, is
@@ -354,18 +342,20 @@ func tableDecides(dec Decision, a Action) bool {
 	return annexE
 }
 
-// siteDecides reports whether a rule of the version's own, or of a base
-// outside Annex E, that names the value element of the content item item
-// (in the sequences seqs, its scope sc) decides it other than by removing
-// or emptying it: the table then leaves the item to the rules
-// (tableDecides), so a value the site keeps, replaces or refuses the file
-// for is treated as it says. A rule names the element by its place (a
-// content item selector, a path) or its tag; one over a VR, a group or a
-// value pattern was written for every element it covers, not for this
-// item, and leaves the item to the table: a clean of every UT would
+// siteDecides returns the action by which a rule of the layer's own, or of
+// a base outside Annex E, that names the value element of the content item
+// item (in the sequences seqs, its scope sc) decides it other than by
+// removing or emptying it, 0 for none: the layer's table then leaves the
+// item to the rules (tableDecides), so a value the site keeps, replaces or
+// refuses the file for is treated as it says. A rule names the element by
+// its place (a content item selector, a path) or its tag; one over a VR, a
+// group or a value pattern was written for every element it covers, not for
+// this item, and leaves the item to the table: a clean of every UT would
 // otherwise keep an organization's name the table removes. One the site
-// removes goes with the item, which takes out more.
-func (r *run) siteDecides(item *dataset.Dataset, seqs []uint32, sc scope) bool {
+// removes goes with the item, which takes out more. A quarantine is the one
+// returned where the item has several value elements, and any says so.
+func (r *run) siteDecides(item *dataset.Dataset, seqs []uint32, sc scope, layer int) ActionKind {
+	var by ActionKind
 	for _, t := range item.Tags() {
 		if !profile.IsContentValue(sc.valueType, uint32(t)) {
 			continue
@@ -375,12 +365,16 @@ func (r *run) siteDecides(item *dataset.Dataset, seqs []uint32, sc scope) bool {
 			continue
 		}
 		loc := profile.Location{Sequences: seqs, Tag: uint32(t), VR: effectiveVR(t, elem), ContentItem: sc.concept, ValueType: sc.valueType}
-		dec := Decide(r.en.dec, loc, r.facts)
-		if dec.Tier >= profile.TierTag && !tableDecides(dec, Action{Kind: ActRemove}) && dec.Action.Kind != ActRemove && dec.Action.Kind != ActEmpty {
-			return true
+		dec := r.en.content.decisions(loc, r.facts, Decide(r.en.dec, loc, r.facts))[layer]
+		if r.en.content.saysNothing(layer, dec) {
+			continue
+		}
+		if dec.Tier >= profile.TierTag && !tableDecides(dec, Action{Kind: ActRemove}) && dec.Action.Kind != ActRemove && dec.Action.Kind != ActEmpty &&
+			(by == 0 || dec.Action.Kind == ActQuarantine) {
+			by = dec.Action.Kind
 		}
 	}
-	return false
+	return by
 }
 
 // removeItem records a content item the table removes from its sequence, at
@@ -391,43 +385,54 @@ func (r *run) siteDecides(item *dataset.Dataset, seqs []uint32, sc scope) bool {
 // value of an item that names or identifies (d.identifies) is one too, of
 // the kind of its twin attribute where it stands, as a value the table
 // replaces is: the rules may keep a text where it stands that the table
-// takes out. Such a needle is dropped when the file keeps the same value
+// takes out. So is that of each item nested in it, which goes with it though
+// the table would have removed it where it stands (nestedNeedles). Such a needle is dropped when the file keeps the same value
 // whole at its top level (keptItemNeedles).
 func (r *run) removeItem(item *dataset.Dataset, seqs []uint32, path string, d itemDecision, valueType string) error {
 	last := seqs[len(seqs)-1]
 	r.record.Entries = append(r.record.Entries, Entry{Path: path, Tag: last, VR: "SQ", Action: "remove", Rule: -1,
 		Reason: d.reason, Changed: true})
-	if d.identifies {
-		src := r.sourceOf(item)
-		for _, t := range item.Tags() {
-			elem, ok := item.Get(t)
-			if !ok || !profile.IsContentValue(valueType, uint32(t)) {
-				continue
-			}
-			raw, ok := elementText(item, t)
-			if !ok {
-				continue
-			}
-			vr := effectiveVR(t, elem)
-			nvr := needleVR(t, vr, raw, src)
-			kind := needleKindOf(uint32(t), nvr, basisPlace)
-			switch {
-			case nvr == "PN" || nvr == "UI":
-			case d.twin == identifierTwin:
-				kind = NeedleText
-			case d.twin == nameTwin:
-				kind = NeedleName
-			default:
-				kind = needleKindOf(d.twin, nvr, basisPlace)
-			}
-			from := len(r.record.Needles)
-			r.needle(kind, nvr, vr, naming.TrimValue(vr, raw), path+"/"+formatTag(uint32(t)), src)
-			for i := from; i < len(r.record.Needles); i++ {
-				r.itemNeedles = append(r.itemNeedles, i)
-			}
+	r.identifyingNeedles(item, path, d, valueType)
+	sc := scope{valueType: valueType}
+	sc.concept, _ = contentItemOf(item)
+	r.nestedNeedles(item, seqs, sc, path, len(seqs))
+	return r.subtreeItemNeedles(item, seqs, path+"/", len(seqs), subtreeByPlace)
+}
+
+// identifyingNeedles keeps as needles the values of an item, of the value
+// type given and at path, that names or identifies (d.identifies).
+func (r *run) identifyingNeedles(item *dataset.Dataset, path string, d itemDecision, valueType string) {
+	if !d.identifies {
+		return
+	}
+	src := r.sourceOf(item)
+	for _, t := range item.Tags() {
+		elem, ok := item.Get(t)
+		if !ok || !profile.IsContentValue(valueType, uint32(t)) {
+			continue
+		}
+		raw, ok := elementText(item, t)
+		if !ok {
+			continue
+		}
+		vr := effectiveVR(t, elem)
+		nvr := needleVR(t, vr, raw, src)
+		kind := needleKindOf(uint32(t), nvr, basisPlace)
+		switch {
+		case nvr == "PN" || nvr == "UI" || d.twin == 0:
+		case d.twin == identifierTwin:
+			kind = NeedleText
+		case d.twin == nameTwin:
+			kind = NeedleName
+		default:
+			kind = needleKindOf(d.twin, nvr, basisPlace)
+		}
+		from := len(r.record.Needles)
+		r.needle(kind, nvr, vr, naming.TrimValue(vr, raw), path+"/"+formatTag(uint32(t)), src)
+		for i := from; i < len(r.record.Needles); i++ {
+			r.itemNeedles = append(r.itemNeedles, i)
 		}
 	}
-	return r.subtreeItemNeedles(item, seqs, path+"/", len(seqs), subtreeByPlace)
 }
 
 // keptItemNeedles drops the needles of removed content items (removeItem)

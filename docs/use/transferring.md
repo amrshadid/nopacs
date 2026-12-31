@@ -195,6 +195,16 @@ table is `transfer_provenance` in the target's database. An instance the target
 already held keeps the provenance it had first: a later transfer that finds it there
 does not replace it.
 
+The provenance lasts as long as the instance does. It stays when the instance is
+relabeled, moved to another patient, edited or replaced (it says where the instance
+first came from, not where a replacing file did), and through the grace period of a
+delete, whose undo finds it. It goes when the delete's purge ends, whether a person,
+a retention rule, a rejection or a transfer's own move made the delete, and when a
+rebuilt catalog is put in use that did not find the instance's file. The same
+instance transferred again after that names the tenant it came from that time. After a
+move from one tenant to a second and on to a third, the third names the second, and
+the second no longer names the first.
+
 To read it, ask the target tenant for the instances' SOP Instance UIDs in the
 target, up to 1000 at once:
 
@@ -217,9 +227,10 @@ the catalog shows such series' UIDs to a masked key. The API's call is `GetTrans
 
 ## What is weak
 
-- A source that is very large is held in memory by a move's check that the source
-  is unchanged (one entry per instance); a transfer of a million instances needs
-  roughly 150 MB for it.
+- A move compares its source with what was copied just before the delete, and
+  starts that comparison again when a series changes while it runs, with a line in
+  the server's log. A source that no longer matches the copy ends the move
+  partial, and the source is kept.
 - A crash between the target taking a file and the job recording it leaves the file
   landed and recorded by the target's catalog, which the job finds on its next pass
   and does not send again; only a file still in the target's incoming area at that
@@ -234,8 +245,12 @@ the catalog shows such series' UIDs to a masked key. The API's call is `GetTrans
   move's delete is not carried: the delete removes it with the source's rows.
 - A topic carried is added by the key that made the transfer, with the time of the
   copy: the target does not keep who added it in the source, nor when.
-- The provenance rows stay when an instance is later deleted or relabeled in the
-  target.
+- Version 1.2.0 and earlier kept an instance's provenance after its purge, so an
+  instance purged and transferred again there kept the first source. Such a row is no
+  longer answered, but the second source was never written: the instance has no
+  provenance until a later transfer that finds it records its own. Those versions
+  also wrote the time as the clock gave it: where the clock was set back around a
+  transfer, a good row can be taken for an old one, or an old one for a good one.
 - A moved or fenced tenant, a target whose reception pipeline does not run, a target
   that is busy or over its quota, make the job wait. It waits at most `transfer.wait`
   (24 hours by default, [settings](../operate/settings.md)), counted from the first

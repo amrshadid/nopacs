@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/amrshadid/go-dicom/dataelem"
 	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/sequence"
 	"github.com/amrshadid/go-dicom/tag"
@@ -76,17 +77,7 @@ func (r *run) subtreeItemNeedles(item *dataset.Dataset, seqs []uint32, base stri
 			continue
 		}
 		p := base + formatTag(uint32(t))
-		inner, isSeq := elem.GetValue().(*sequence.Sequence)
-		if b := unknownItems(elem, effectiveVR(t, elem)); b != nil {
-			// A sequence held as UN bytes is read for its values like
-			// any other, its text decoded as the file wrote it; one
-			// that cannot be read gives none, and goes with the
-			// sequence that holds it.
-			if seq, err := decodeUnknownItems(b); err == nil && r.decodeRawItems(seq, r.sourceOf(item), depth+1) == nil {
-				inner, isSeq = seq, true
-			}
-		}
-		if isSeq {
+		if inner, ok := r.sequenceOf(item, t, elem, depth); ok {
 			innerSeqs, innerMode := seqs, mode
 			if mode == subtreeByPlace {
 				innerSeqs = slices.Concat(seqs, []uint32{uint32(t)})
@@ -154,8 +145,61 @@ func (r *run) subtreeItemNeedles(item *dataset.Dataset, seqs []uint32, base stri
 		if err := r.redactNeedles(act, vr, value, p); err != nil {
 			return err
 		}
+		if !floor && creator == "" && profile.IsContentValue(valueType, uint32(t)) {
+			sc := scope{valueType: valueType, items: r.itemTables(item, seqs, concept, valueType)}
+			if err := r.layerNeedles(loc, sc, dec.Rule, nvr, value, p, r.sourceOf(item)); err != nil {
+				return err
+			}
+			r.overruledNeedles(loc, sc, nvr, value, p, r.sourceOf(item))
+		}
 	}
 	return nil
+}
+
+// sequenceOf returns the sequence an element of an item is, false for any
+// other element. A sequence held as UN bytes is read like any other, its text
+// decoded as the file wrote it; one that cannot be read is none, and goes with
+// the sequence that holds it.
+func (r *run) sequenceOf(item *dataset.Dataset, t tag.Tag, elem *dataelem.DataElement, depth int) (*sequence.Sequence, bool) {
+	seq, ok := elem.GetValue().(*sequence.Sequence)
+	if b := unknownItems(elem, effectiveVR(t, elem)); b != nil {
+		if s, err := decodeUnknownItems(b); err == nil && r.decodeRawItems(s, r.sourceOf(item), depth+1) == nil {
+			return s, true
+		}
+	}
+	return seq, ok
+}
+
+// overruledNeedles keeps as a needle the value of an item that goes, which
+// the table of a layer whose own keep says nothing (saysNothing) would change
+// where the item stands: no rule says so, and the walk that would have made the
+// table's decision never reaches the item.
+func (r *run) overruledNeedles(loc profile.Location, sc scope, nvr, value, path string, src textSource) {
+	if r.en.layers == nil || sc.items == nil {
+		return
+	}
+	for k, d := range r.en.layers.DecideLayers(loc, r.facts) {
+		if a := sc.items[k].value; a != nil && r.en.content.saysNothing(k, d) && changesValue(*a, loc.VR, value) {
+			r.needle(needleKindOf(loc.Tag, nvr, basisPlace), nvr, loc.VR, value, path, src)
+			return
+		}
+	}
+}
+
+// itemTables returns what each layer's table says of the value of an item of
+// a sequence that is removed or emptied, the item being in the sequences
+// seqs; nil where no table is of it.
+func (r *run) itemTables(item *dataset.Dataset, seqs []uint32, concept *profile.Concept, valueType string) []itemDecision {
+	if r.en.content == nil || len(seqs) == 0 || !profile.IsContentItemSequence(seqs[len(seqs)-1]) {
+		return nil
+	}
+	out := make([]itemDecision, len(r.en.content.tables))
+	for k, ct := range r.en.content.tables {
+		if ct != nil {
+			out[k], _ = ct.decide(concept, conceptVersionOf(item), valueType, false)
+		}
+	}
+	return out
 }
 
 // removedWhole reports whether a sequence of tag t met inside a removed

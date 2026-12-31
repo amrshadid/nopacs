@@ -1584,7 +1584,12 @@ audited and reported as an event.
   cleaned, a name a dummy, a date by the date option, a UID remapped); the
   value of a removed item that names a person, an organization, a device or
   a place, or identifies, is searched for in what the file keeps; code 113104
-  is recorded beside 113100. Under the basic profile alone, a report's items
+  is recorded beside 113100. Concepts are matched under their current codes and
+  the retired ones PS3.16 gives an equivalence for (Annex O, Table O-1; Annex
+  D, Table D-1), NCDR's by Coding Scheme Version 2.0b or none. No code of CID
+  7050 is recorded when a person's own rule keeps, or only cleans, the value of
+  an item the table removes or replaces, keeps the year of its date, or cleans a
+  report the basic profile alone gives a dummy. Under the basic profile alone, a report's items
   are kept as dummies of themselves and an item the table does not list is
   removed unless it is a container. UIDs are remapped by a key of the tenant (`2.25.`
   UIDs). The result is read again for every name, identifier, date and UID
@@ -1637,7 +1642,8 @@ that de-identifies: the data set as the profile left it, with
 Patient Identity Removed (0012,0062) `YES`, De-identification Method
 (0012,0063) naming the profile's bases, the profile version and the versions
 of nopacs and go-dicom, De-identification Method Code Sequence (0012,0064)
-with the codes of CID 7050, one for each base, Clean Structured Content's only
+with the codes of CID 7050, one for each base (none when a person's own
+rule keeps what a base removes or changes), Clean Structured Content's only
 beside the basic profile's, and
 Clean Pixel Data's only where a pixel rule filled the image (checked with
 pydicom on an instance retrieved by C-GET), and, when dates are kept or shifted,
@@ -1670,7 +1676,8 @@ rule keeps them.
 ### 8.3 Coded terminology and templates
 
 De-identification Method Code Sequence (0012,0064) holds codes of CID 7050
-(PS3.16), one for each base of the profile, Clean Structured Content's only
+(PS3.16), one for each base of the profile, none when a person's own rule
+keeps what a base removes or changes, Clean Structured Content's only
 beside the basic profile's, and
 113102 for a defaced image. No template is created.
 

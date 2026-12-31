@@ -8,6 +8,46 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- More files can be held after this upgrade: what a de-identification profile
+  takes out of a structured report is searched for in more of the file (the
+  next two entries).
+- A receiver's, route's or destination's profile no longer keeps an item of a
+  structured report that the profile below it removes or replaces by PS3.15
+  Table E.3.4-1. A rule such as a clean of every Text Value left an
+  organization's, a device's or a comment's text in the file. Each profile's
+  table and rules now decide an item apart, the strictest decision stands, and
+  a keep above the tenant's profile never keeps an item a table removes. What a
+  redact, a hash or a value pattern of one profile finds in a value another
+  replaces or removes, and the names and identifiers of a report one profile
+  keeps item by item and another removes whole, are still searched for in the
+  rest of the file, which is held when they are there.
+- An organization, a device, a place or an identifier in a structured report
+  item nested under one the profile removes (a comment, a coded item) is
+  searched for in the rest of the file, as when the item stands alone. A file
+  that still holds it is now held.
+- Structured report items under the retired DICOM codes 111401, 113853, 113922,
+  121037, 121043, 121060 and 121109 are treated as the concepts that replaced
+  them (PS3.16 Table D-1), and NCDR's concepts as the table lists them, by
+  Coding Scheme Version 2.0b or none; before, they counted as not listed. No
+  stored version keeps more of such an item than it did. A re-run to a newer
+  profile version takes them out of files already archived.
+- A profile version whose own rule keeps, cleans or redacts a structured report
+  item's value, or the meaning of a container's concept, that the basic profile
+  removes or replaces, keeps the year of such a date (generalize), or cleans a
+  report the basic profile alone gives a dummy, says so (warning
+  `keeps_base_change`), and its files no longer record the codes 113100 and
+  113104 in De-identification Method Code Sequence. A rule by VR, group or value
+  pattern counts too.
+- An instance transferred into a tenant, purged there and transferred again
+  from another tenant names the tenant it came from last. Its provenance goes
+  when its delete's purge ends, or when a rebuilt catalog that did not find
+  its file is put in use; it stays while the delete can be undone. A row an
+  earlier version left behind is no longer answered, and the next transfer of
+  the instance writes over it.
+- A move between tenants no longer holds an entry in memory for each instance
+  of its source while it checks, before the delete, that the source is what
+  was copied: it holds a page at a time. A source that changes during that
+  check is checked again before anything is deleted.
 - A rejection note (IHE IOCM) that cannot be read, or that names more than
   100,000 instances, was archived as an ordinary document and nothing said that
   the images it names stay shown. It is now recorded as an ignored rejection

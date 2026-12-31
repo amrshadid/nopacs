@@ -324,7 +324,8 @@ func RetainsUIDs(bases []string) bool {
 func CleanPixelDataCode() anonymize.MethodCode { return anonymize.MethodCleanPixelData.Code() }
 
 // KeepsBaseChange reports whether a rule of a version's own keeps elements
-// a base of it changes or removes (Warnings, CodeKeepsBaseChange), or
+// a base of it changes or removes, or the value of a content item PS3.15
+// Table E.3.4-1 removes, replaces or cleans (Warnings, CodeKeepsBaseChange), or
 // whether it cannot tell because the warnings were cut at MaxWarnings. A
 // file made by such a version is not what its bases' codes would claim,
 // so the engine records no codes for it.

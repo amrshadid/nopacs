@@ -23,7 +23,19 @@ const maxNamed = 5
 // specific rule of a base decides instead, with another action, for some
 // of the elements it selects (CodeShadowedByBase), such as a group 0010
 // remove under a base that keeps Patient's Sex by its tag; and a rule that
-// keeps elements a base changes or removes (CodeKeepsBaseChange). Before
+// keeps elements a base changes or removes (CodeKeepsBaseChange). A rule that
+// names the value of a content item (a content item selector, a tag or a
+// path) is judged against PS3.15 Table E.3.4-1 too, which decides the items
+// of a structured report over the basic profile though no rule of a base
+// says so: a keep, a clean or a redact of a value the table removes or
+// replaces, a generalize of a date it does, which leaves the true year, or a
+// keep or a redact of one it cleans, is such a rule; so are a clean of a
+// sequence of such items the layer's bases remove or give a dummy, and one
+// that names the value only by its group, its VR or a value pattern, for the
+// items the table does not remove, and one that leaves the Code Meaning of a
+// concept the table gives a dummy (contentWarner.weakened). In a
+// profile that stacks layers a rule is judged by its own layer's table: the
+// other layers' stand whatever it says. Before
 // them, a version that keeps the text of a structured report under the
 // Clean Structured Content Option (CodeKeepsReportText). Each of the first
 // two names the document's rule by its position among the document's own
@@ -52,6 +64,15 @@ func Warnings(e *v1.ExpandedProfile) (Problems, error) {
 			base = append(base, i)
 		}
 	}
+	layerOf := func(i int) int {
+		for k, l := range p.layers {
+			if i < l.to {
+				return k
+			}
+		}
+		return 0
+	}
+	content := contentWarners(e, p)
 	var out Problems
 	more := 0
 	add := func(pr Problem) {
@@ -77,6 +98,7 @@ func Warnings(e *v1.ExpandedProfile) (Problems, error) {
 				overridden = append(overridden, fmt.Sprintf("%s (%s, %s)", describe(b), b.origin, bk))
 			}
 		}
+		overridden = append(overridden, content[layerOf(i)].weakened(r)...)
 		where := Problem{Rule: pos + 1, RuleName: r.norm.GetName(), Field: "selector"}
 		if len(shadowed) > 0 {
 			w := where
@@ -89,8 +111,13 @@ func Warnings(e *v1.ExpandedProfile) (Problems, error) {
 			w.Field = "action." + actionKind(r.action)
 			w.Code = CodeKeepsBaseChange
 			w.Message = fmt.Sprintf("this rule keeps elements a base changes or removes: %s", listNamed(overridden))
-			if actionKind(r.action) == "redact" {
+			switch actionKind(r.action) {
+			case "redact":
 				w.Message = fmt.Sprintf("this rule keeps what it does not cut of elements a base changes or removes: %s", listNamed(overridden))
+			case "clean":
+				w.Message = fmt.Sprintf("this rule keeps what it does not recognize of elements a base removes or replaces: %s", listNamed(overridden))
+			case "generalize":
+				w.Message = fmt.Sprintf("this rule keeps the year of dates a base removes or replaces: %s", listNamed(overridden))
 			}
 			add(w)
 		}

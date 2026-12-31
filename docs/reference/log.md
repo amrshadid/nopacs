@@ -241,7 +241,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 661 events.
+Every line the server can write, by message, with its level and the package that writes it. 662 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -875,6 +875,7 @@ Every line the server can write, by message, with its level and the package that
 | `transfer: a job stopped: the key that made it may no longer run it` | warn | `internal/transfer` |
 | `transfer: bytes found wrong could not be recorded as damage` | warn | `internal/transfer` |
 | `transfer: the delete of a move's source was refused` | warn | `internal/transfer` |
+| `transfer: the source changed while it was compared with the copy; it is compared again before its delete` | info | `internal/transfer` |
 | `transfer: the target did not take a file now; it is tried again` | info | `internal/transfer` |
 | `transfers: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `transfers: a transfer ended` | info | `internal/servecmd` |

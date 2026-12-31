@@ -59,6 +59,7 @@ func runRebuilding(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"RebuildKeepsPrepared", testRebuildKeepsPrepared},
 		{"RebuildKeepsDatasets", testRebuildKeepsDatasets},
 		{"RebuildDropsGoneDevices", testRebuildDropsGoneDevices},
+		{"RebuildDropsGoneProvenance", testRebuildDropsGoneProvenance},
 		{"RebuildHoldsSeriesWithdrawal", testRebuildHoldsSeriesWithdrawal},
 	}
 	for _, tt := range tests {

@@ -242,6 +242,10 @@ func (k Rebuild) ActivateCatalog(ctx context.Context, fence tenant.WorkFence, no
 		if err := dropGoneDevices(ctx, tx); err != nil {
 			return err
 		}
+		// And the provenance of an instance whose file was not found.
+		if err := dropGoneProvenance(ctx, tx); err != nil {
+			return err
+		}
 		// So are the retention rows, keyed by Study Instance UID: a study
 		// the new catalog shows with no row gets one (tenant.Retention).
 		if err := k.ResyncRetention(ctx, tx, now); err != nil {
