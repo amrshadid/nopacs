@@ -293,7 +293,7 @@ func (t *mcpTools) uploadPreview(tenant string, rc upload.Receiver, d *upload.Di
 // archive to finish with the files: the assistant follows the receptions. d is
 // the disc the plan came from, nil for a plain folder.
 func (t *mcpTools) uploadRun(ctx context.Context, tenant string, rc upload.Receiver, who upload.Caller, d *upload.Disc, plan *upload.Plan) (string, error) {
-	store, err := upload.NewSTOW(t.c, tenant)
+	store, err := upload.NewSTOW(t.c, tenant, upload.Labels{})
 	if err != nil {
 		return "", t.fail(err)
 	}

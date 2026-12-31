@@ -61,12 +61,17 @@ type stowServer struct {
 // keys listed.
 func serveSTOW(t *testing.T, e *env, keys ...string) *stowServer {
 	t.Helper()
+	return serveSTOWAs(t, e, func(*tenant.Receiver) {}, keys...)
+}
+
+// serveSTOWAs is serveSTOW with the receiver's row changed first.
+func serveSTOWAs(t *testing.T, e *env, change func(*tenant.Receiver), keys ...string) *stowServer {
+	t.Helper()
 	dir := stow.NewDirectory()
 	sink := &stowSink{}
-	ep, err := stow.New(stow.Config{Tenant: "lab1", Sink: sink, Directory: dir, Receiver: tenant.Receiver{
-		Name: "web", Type: tenant.ReceiverSTOW, MaxFileBytes: 1 << 20,
-		STOW: tenant.STOWReceiver{Keys: keys, MaxRequestBytes: 1 << 24},
-	}})
+	rcv := tenant.Receiver{Name: "web", Type: tenant.ReceiverSTOW, MaxFileBytes: 1 << 20, STOW: tenant.STOWReceiver{Keys: keys, MaxRequestBytes: 1 << 24}}
+	change(&rcv)
+	ep, err := stow.New(stow.Config{Tenant: "lab1", Sink: sink, Directory: dir, Receiver: rcv})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +79,7 @@ func serveSTOW(t *testing.T, e *env, keys ...string) *stowServer {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ep.Stop(context.Background()) })
-	h, err := api.New(api.Config{Access: e.access, Registry: e.registry, Master: e.faulty, NewID: e.newID, Settings: e.known, Keys: e.keys, Now: e.now, STOW: dir})
+	h, err := api.New(api.Config{Access: e.access, Registry: e.registry, Master: e.faulty, NewID: e.newID, Settings: e.known, Keys: e.keys, Now: e.now, STOW: dir, Log: e.logger})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,6 +136,12 @@ func errMessage(err error) string {
 // post stores the corpus files named into path (after dicom-web/) as c.
 func (s *stowServer) post(t *testing.T, c caller, path string, files ...string) (int, string) {
 	t.Helper()
+	return s.postWith(t, c, path, nil, files...)
+}
+
+// postWith is post with the request headers given.
+func (s *stowServer) postWith(t *testing.T, c caller, path string, headers http.Header, files ...string) (int, string) {
+	t.Helper()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	for _, f := range files {
@@ -148,6 +159,9 @@ func (s *stowServer) post(t *testing.T, c caller, path string, files ...string) 
 	req, err := http.NewRequest(http.MethodPost, s.url+"/tenants/lab1/dicom-web/"+path, &buf)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for name, values := range headers {
+		req.Header[name] = values
 	}
 	req.Header.Set("Content-Type", `multipart/related; type="application/dicom"; boundary=`+mw.Boundary())
 	if c.key != "" {

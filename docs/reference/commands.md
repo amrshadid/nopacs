@@ -3842,7 +3842,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
 
 Upload DICOM files from this computer to a tenant, and see what became of each
 
-Usage: `nopacs upload <tenant> [PATH...] [--dicomdir PATH] [--tree] [--select ORDINAL|UID...] [--receiver NAME] [--dry-run] [--no-wait] [--report FILE] [--parallel N] [--quiet] [flags]`
+Usage: `nopacs upload <tenant> [PATH...] [--dicomdir PATH] [--tree] [--select ORDINAL|UID...] [--receiver NAME] [--patient-label LABEL [--study-label LABEL]] [--dry-run] [--no-wait] [--report FILE] [--parallel N] [--quiet] [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): no tool runs it (moves data); the assistant gives the person the command line.
 
@@ -3852,10 +3852,12 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (moves data); the a
 | `--dry-run` | bool |  | scan the files and show the plan: what would be sent and what is left out; nothing is sent |
 | `--no-wait` | bool |  | end once every file is sent, without following the receptions to the end |
 | `--parallel` | int | `2` | how many requests are in flight at once, from 1 to 8 |
+| `--patient-label` | string |  | archive the files under this patient label instead of the naming rule's; never a name, an id or a date of the patient |
 | `--quiet` | bool |  | show neither the plan nor the progress on standard error; the report is still written |
 | `--receiver` | string |  | the STOW-RS receiver to upload through, when more than one lists your key |
 | `--report` | string |  | also write the report as a JSON document to this new file, readable by you alone; it never replaces a file |
 | `--select` | stringSlice |  | upload only these records of the disc: ordinals of --tree (P1, P1.ST2, P1.ST2.SE3), Study or Series Instance UIDs, comma separated or repeated, or @FILE with one per line |
+| `--study-label` | string |  | archive the files, of one study, under this study label; with --patient-label |
 | `--tree` | bool |  | show the DICOMDIR's patients, studies and series with the ordinal to select each by, their UIDs, dates, modalities, counts and sizes, and send nothing; no tenant or key is used |
 
 ### `nopacs version`

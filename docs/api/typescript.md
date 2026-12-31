@@ -296,6 +296,18 @@ events of its own receiver ([telling its own results apart](integration.md#telli
 - A call that throws may have stored the files of its earlier requests. Calling
   again is safe: the archive answers a copy it holds as a duplicate.
 
+To say the labels the files of one study are archived under, name the study and
+give them. The receiver must accept given labels
+([prepared studies](../use/prepared-studies.md#let-the-upload-give-the-labels)):
+
+```ts
+await store({ client, tenant: "lab1", files, studyInstanceUid: uid, patientLabel: "S-001", studyLabel: "S-001-MR1" });
+```
+
+A study that has other labels throws a `NopacsError` with `Code.AlreadyExists`, and
+a receiver that takes none with `Code.Aborted`; no file of the refused request is
+kept.
+
 Give each sending system its own key and its own receiver: files of one study
 sent by two keys to one receiver can arrive in one reception, whose counts
 hold both keys' files.

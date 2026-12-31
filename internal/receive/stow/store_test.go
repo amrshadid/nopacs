@@ -5,6 +5,7 @@ package stow
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -388,5 +389,31 @@ func TestServeRefusesAPartTheTenantHoldsOtherwise(t *testing.T) {
 		if !told.ReportConflict {
 			t.Error("a part was handed over without asking to be told of a conflict")
 		}
+	}
+}
+
+// TestServeRunsBeforeAheadOfTheFirstPart guards Request.Before: it runs once
+// for a request the endpoint takes, with no part handed to the pipeline yet;
+// its error ends the request with no part kept and nothing written, for the
+// route to answer; and it does not run for a request refused whole, which
+// must leave no trace of what it was to do.
+func TestServeRunsBeforeAheadOfTheFirstPart(t *testing.T) {
+	r := newRig(t, 1<<20, 1<<24, nil)
+	body, contentType := multipartBody(t, dicomParts(corpus(t, ctFiles[0]), corpus(t, ctFiles[1])))
+	runs, kept := 0, -1
+	before := func(context.Context) error {
+		runs, kept = runs+1, len(r.sink.stored())
+		return nil
+	}
+	refusal := errors.New("not under these labels")
+	w, res := r.serveBefore(ctStudy, body, contentType, func(context.Context) error { return refusal })
+	if !errors.Is(res.Err, refusal) || !res.Unanswered || res.Stored != 0 || w.Body.Len() != 0 || len(r.sink.stored()) != 0 {
+		t.Errorf("a request Before refuses: %+v, wrote %q, kept %d files", res, w.Body, len(r.sink.stored()))
+	}
+	if w, res = r.serveBefore(ctStudy, body, "application/dicom", before); w.Code != http.StatusUnsupportedMediaType || runs != 0 {
+		t.Errorf("a request of another media type: %d %+v, Before ran %d times", w.Code, res, runs)
+	}
+	if w, res = r.serveBefore(ctStudy, body, contentType, before); w.Code != http.StatusOK || res.Stored != 2 || runs != 1 || kept != 0 {
+		t.Errorf("a request taken: %d %+v, Before ran %d times with %d files kept", w.Code, res, runs, kept)
 	}
 }

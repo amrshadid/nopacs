@@ -254,7 +254,14 @@ lists, changes and removes only those it prepared. A label it cannot have is
 refused in one sentence, whatever took it. It can still learn a little of what
 others prepared: a label refused is in use or held, and when it prepares a study
 under a label and then finds no patient of that label among its own, the patient
-is another's or is archived. It is not told whose, nor the patient's id.
+is another's or is archived. It is not told whose, nor the patient's id. It gives
+no labels with an upload: they go with the original Study Instance UID, and the
+answer would say whether the archive knows it.
+
+Labels given with an upload are never repeated in a refusal, and no entry or log
+line of the request holds them. A key that can only upload is refused in one
+sentence whatever is in the way, but the refusal itself tells it that a study it
+names, or a label, is already taken.
 
 An instance's pixels show whatever text is burned into them, which no header
 rule removes, and a slice of a head shows the face, so the server gives a masked

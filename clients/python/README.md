@@ -146,7 +146,7 @@ guide shows the same lines.
   fitted into `viewport` (`(width, height)`, 128 pixels when None). It asks the
   catalog for the UIDs, so it needs the reader role; a masked key gets
   `PERMISSION_DENIED`.
-- `client.store(tenant, files, max_parts=500, max_bytes=256 MiB, max_waits=30, on_wait=None)`
+- `client.store(tenant, files, max_parts=500, max_bytes=256 MiB, max_waits=30, on_wait=None, study_instance_uid=None, patient_label=None, study_label=None)`
   stores DICOM Part 10 files through the tenant's STOW-RS service
   (`POST /tenants/<tenant>/dicom-web/studies`, PS3.18 10.5), as
   [`nopacs upload`](../../docs/use/uploading.md) does. `files` is any iterable of
@@ -170,7 +170,11 @@ guide shows the same lines.
   request refused whole raises `nopacs.Error` with the server's code (a key the
   receiver does not list is `PERMISSION_DENIED`). A call that raises may have stored
   the files of its earlier requests: calling again is safe, and the archive
-  answers a copy it holds as a duplicate.
+  answers a copy it holds as a duplicate. `study_instance_uid` stores into that one
+  study, and with it `patient_label` and `study_label` say the labels the files are
+  archived under (the headers `Nopacs-Patient-Label` and `Nopacs-Study-Label`), at
+  a receiver that accepts given labels. A receiver that takes none raises `ABORTED`
+  and a study with other labels `ALREADY_EXISTS`, with no file of that request kept.
 
   ```python
   result = client.store("lab1", sorted(pathlib.Path("scans").rglob("*.dcm")))

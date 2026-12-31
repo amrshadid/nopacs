@@ -325,6 +325,20 @@ type Prepared interface {
 	// precondition failure; a UID archived, arriving or prepared elsewhere is
 	// refused as CreatePreparedStudy refuses it.
 	BindPreparedStudy(ctx context.Context, id string, uid PreparedUID, now time.Time, audit master.AuditEntry, guard Guard) (PreparedStudy, error)
+	// GiveStudyLabels takes the labels an upload gives the study of the UID of
+	// s, before its first file is kept, in one transaction: two uploads of one
+	// study cannot both name it. remapped says the receiver of the files
+	// archives them under UIDs of its own. A study waiting for the UID, or
+	// archived under it as this receiver archives, is answered as it stands
+	// when its labels are those given (JudgeGivenLabels), so an upload sent
+	// again is accepted, and with a Conflict when they are not: an upload
+	// relabels nothing. A waiting study near its expiry is kept for the time of
+	// a new one, so that it does not end between the answer and the archiving.
+	// A study waiting under these labels for a minted UID is given this one, as
+	// BindPreparedStudy does. Otherwise s is stored as CreatePreparedStudy
+	// stores it, and refused as it refuses it. What changes a record writes the
+	// audit entry with the record's id as its object, and runs guard.
+	GiveStudyLabels(ctx context.Context, s NewPreparedStudy, remapped bool, audit master.AuditEntry, guard Guard) error
 	// UpdatePreparedPatient and UpdatePreparedStudy change the label and the
 	// expiry of a waiting record with the audit entry and guard, and return it
 	// as it is then. JudgePreparedChange says which record takes no change: one

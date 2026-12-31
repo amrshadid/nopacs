@@ -77,6 +77,35 @@ it when the files arrive. The series' labels are always the naming rule's.
 **A label must never hold a patient's name, identifier or birth date.** It is
 written into storage keys, lists, events and webhooks as it is given.
 
+## Let the upload give the labels
+
+When the sender knows the labels as it sends, no separate step is needed: the
+upload gives them, and the server prepares the study for it before it keeps the
+first file.
+
+```sh
+nopacs upload lab1 ./visit-1 --patient-label S-001 --study-label S-001-MR1
+```
+
+Over STOW-RS they are [two headers](../api/dicomweb.md#labels-given-with-the-files)
+of a request into one study, and the [Python](../api/python.md#store-a-result) and
+[TypeScript](../api/typescript.md#store-a-result) clients take them in `store`.
+
+Everything on this page holds for such a study: the receiver must accept given
+labels, the labels are searched for the patient's own values, and the record is
+in `nopacs prepared study list` until the files are archived. An upload also
+fills a study you prepared without giving a UID, when it names exactly its
+patient and study labels.
+
+An upload never changes a label. When the study already waits or is archived
+under other labels, or the study label is another study's, the request is refused
+and none of its files is kept. The same labels again are accepted, so an upload
+can be repeated. A study first sent with a patient label alone has the study label
+the naming rule made: send it again without a study label, or with that one.
+
+A masked key cannot give labels with its files, since they go with the original
+Study Instance UID; it prepares the study without one instead.
+
 ## See what waits, change it, remove it
 
 ```sh

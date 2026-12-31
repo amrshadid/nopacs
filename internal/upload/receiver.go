@@ -65,6 +65,10 @@ type Receiver struct {
 	QuietPeriod time.Duration `json:"-"`
 	// Listed says it lists the caller's key.
 	Listed bool `json:"-"`
+	// TakesLabels says it archives files under labels given with them
+	// (Receiver.accept_given_labels); false from a server that does not know
+	// them.
+	TakesLabels bool `json:"-"`
 }
 
 // State says in words whether the receiver takes requests now.
@@ -113,6 +117,7 @@ func Receivers(ctx context.Context, cl *client.Client, tenant, keyID string) ([]
 				MaxFileBytes: r.GetMaxFileBytes(), MaxRequestBytes: st.GetMaxRequestBytes(),
 				QuietPeriod: r.GetQuietPeriod().AsDuration(),
 				Listed:      keyID != "" && slices.Contains(st.GetKeyIds(), keyID),
+				TakesLabels: r.GetAcceptGivenLabels(),
 			}
 			if p := r.GetProfile(); p != nil {
 				rc.Profile = p.GetName() + "@" + strconv.Itoa(int(p.GetVersion()))

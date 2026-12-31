@@ -79,6 +79,11 @@ func (t *Tenant) BindPreparedStudy(ctx context.Context, id string, uid tenant.Pr
 	return t.sending().BindPreparedStudy(ctx, id, uid, now, audit, guard)
 }
 
+// GiveStudyLabels implements tenant.Prepared.
+func (t *Tenant) GiveStudyLabels(ctx context.Context, s tenant.NewPreparedStudy, remapped bool, audit master.AuditEntry, guard tenant.Guard) error {
+	return t.sending().GiveStudyLabels(ctx, s, remapped, audit, guard)
+}
+
 // UpdatePreparedPatient implements tenant.Prepared.
 func (t *Tenant) UpdatePreparedPatient(ctx context.Context, c tenant.PreparedChange, audit master.AuditEntry, guard tenant.Guard) (tenant.PreparedPatient, error) {
 	return t.sending().UpdatePreparedPatient(ctx, c, audit, guard)

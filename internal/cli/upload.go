@@ -27,11 +27,12 @@ const maxListed = 20
 // newUpload builds "upload".
 func (a *app) newUpload() *cobra.Command {
 	var receiver, reportFile, dicomdirPath string
+	var labels upload.Labels
 	var dryRun, noWait, quiet, tree bool
 	var selection []string
 	var parallel int
 	cmd := &cobra.Command{
-		Use:   "upload <tenant> [PATH...] [--dicomdir PATH] [--tree] [--select ORDINAL|UID...] [--receiver NAME] [--dry-run] [--no-wait] [--report FILE] [--parallel N] [--quiet]",
+		Use:   "upload <tenant> [PATH...] [--dicomdir PATH] [--tree] [--select ORDINAL|UID...] [--receiver NAME] [--patient-label LABEL [--study-label LABEL]] [--dry-run] [--no-wait] [--report FILE] [--parallel N] [--quiet]",
 		Short: "Upload DICOM files from this computer to a tenant, and see what became of each",
 		Long: `Upload the DICOM files of the files and folders named (folders are walked
 whole) to a tenant, through one of its STOW-RS receivers (PS3.18 10.5), and
@@ -62,6 +63,17 @@ or a second copy of another file are left out, each with its reason. The plan
 shows each study's date, modality, description, files and size, never a
 patient's name or ID, and the receiver with what it does to what it receives.
 --dry-run shows the plan as the result and sends nothing.
+
+Labels: the receiver's naming rule makes the patient's and the study's label,
+unless --patient-label and --study-label give them. The receiver must accept
+given labels (nopacs receiver update TENANT NAME --accept-given-labels). A
+study's label names one study, so it is refused for paths that hold more, and
+one patient's label is refused for files of several Patient IDs, both before
+anything is sent. With --patient-label alone the naming rule makes each study's
+label. A study already prepared or archived with other labels is refused, and no
+file of it is kept: an upload relabels nothing. Never put a name, an id or a date
+of the patient in a label: at a receiver that de-identifies, files whose label
+repeats a value they hold go to quarantine.
 
 Sending: each study goes in requests of at most 500 files and 256 MiB, two
 at once, read from disk as they are sent. A server that asks to wait (429,
@@ -114,6 +126,7 @@ missing; 5 when the --report file exists.`,
   nopacs upload lab1 study-export.zip
   nopacs upload lab1 ./ct ./mr/one.dcm --receiver web --report upload-report.json
   nopacs upload lab1 ./scans --no-wait --json
+  nopacs upload lab1 ./visit-1 --patient-label P-001 --study-label V1
   nopacs upload lab1 /media/disc --tree
   nopacs upload lab1 /media/disc --select P1.ST2 --dry-run
   nopacs upload lab1 --dicomdir /media/disc/DICOMDIR --select @chosen.txt`,
@@ -125,17 +138,30 @@ missing; 5 when the --report file exists.`,
 			if parallel < 1 || parallel > upload.MaxParallel {
 				return fault.New(fault.Invalid, fmt.Sprintf("--parallel %d is not from 1 to %d", parallel, upload.MaxParallel))
 			}
+			for _, l := range []struct{ flag, value string }{{"patient-label", labels.Patient}, {"study-label", labels.Study}} {
+				if l.value == "" && cmd.Flags().Changed(l.flag) {
+					return fault.New(fault.Invalid, "--"+l.flag+" is empty; leave it out for the receiver's naming rule to make the label")
+				}
+			}
+			if err := labels.Validate(); err != nil {
+				return err
+			}
+			if labels.Any() && tree {
+				return fault.New(fault.Invalid, "--tree sends nothing, so it takes no label")
+			}
 			if reportFile != "" {
 				if err := newfile.Absent(reportFile, "upload report"); err != nil {
 					return err
 				}
 			}
 			return a.upload(ctx, cmd, uploadArgs{tenant: args[0], paths: args[1:], receiver: receiver, report: reportFile,
-				dryRun: dryRun, noWait: noWait, quiet: quiet, parallel: parallel, dicomdir: dicomdirPath, tree: tree, selection: selection})
+				dryRun: dryRun, noWait: noWait, quiet: quiet, parallel: parallel, dicomdir: dicomdirPath, tree: tree, selection: selection, labels: labels})
 		}),
 	}
 	f := cmd.Flags()
 	f.StringVar(&receiver, "receiver", "", "the STOW-RS receiver to upload through, when more than one lists your key")
+	f.StringVar(&labels.Patient, "patient-label", "", "archive the files under this patient label instead of the naming rule's; never a name, an id or a date of the patient")
+	f.StringVar(&labels.Study, "study-label", "", "archive the files, of one study, under this study label; with --patient-label")
 	f.BoolVar(&dryRun, "dry-run", false, "scan the files and show the plan: what would be sent and what is left out; nothing is sent")
 	f.BoolVar(&noWait, "no-wait", false, "end once every file is sent, without following the receptions to the end")
 	f.StringVar(&reportFile, "report", "", "also write the report as a JSON document to this new file, readable by you alone; it never replaces a file")
@@ -157,6 +183,8 @@ type uploadArgs struct {
 	dicomdir  string
 	tree      bool
 	selection []string
+	// labels are those the files are given, none for the naming rule's.
+	labels upload.Labels
 }
 
 // upload runs the steps of an upload (package upload) and writes the plan,
@@ -197,25 +225,32 @@ func (a *app) upload(ctx context.Context, cmd *cobra.Command, u uploadArgs) erro
 	if chooseErr == nil {
 		plan.Fit(rc.FileBound())
 	}
+	labelsErr := chooseErr
+	if chooseErr == nil {
+		labelsErr = u.labels.Check(plan, rc, who, u.tenant)
+	}
 	if u.dryRun {
 		rep := upload.Build(u.tenant, rc, plan, nil, nil)
-		if err := a.uploadOut(rep, u.report, func(w io.Writer) error { return a.planText(w, rep, true) }); err != nil {
+		if err := a.uploadOut(rep, u.report, func(w io.Writer) error { return a.uploadPlan(w, rep, u.labels, true) }); err != nil {
 			return err
 		}
-		return chooseErr
+		return labelsErr
 	}
 	if plan.Files() == 0 {
 		if show {
-			_ = a.planText(a.env.Stderr, upload.Build(u.tenant, rc, plan, nil, nil), false)
+			_ = a.uploadPlan(a.env.Stderr, upload.Build(u.tenant, rc, plan, nil, nil), upload.Labels{}, false)
 		}
 		return fault.New(fault.Invalid, "no DICOM file to upload in the paths named")
 	}
+	if labelsErr != nil {
+		return labelsErr
+	}
 	if show {
-		if err := a.planText(a.env.Stderr, upload.Build(u.tenant, rc, plan, nil, nil), false); err != nil {
+		if err := a.uploadPlan(a.env.Stderr, upload.Build(u.tenant, rc, plan, nil, nil), u.labels, false); err != nil {
 			return err
 		}
 	}
-	store, err := upload.NewSTOW(c, u.tenant)
+	store, err := upload.NewSTOW(c, u.tenant, u.labels)
 	if err != nil {
 		return err
 	}
@@ -300,6 +335,19 @@ func receiverLine(rc upload.Receiver) string {
 		return "no receiver"
 	}
 	return fmt.Sprintf("receiver %s (STOW-RS, %s, archives to %s)", output.Clean(rc.Name), rc.Deidentification(), output.Clean(rc.Storage))
+}
+
+// uploadPlan writes the plan, and the labels the files are given.
+func (a *app) uploadPlan(w io.Writer, r *upload.Report, l upload.Labels, dry bool) error {
+	if err := a.planText(w, r, dry); err != nil || !l.Any() {
+		return err
+	}
+	study := "the study " + l.Study
+	if l.Study == "" {
+		study = "study labels the naming rule makes"
+	}
+	_, err := fmt.Fprintf(w, "\nThe files are archived under the patient %s, %s.\n", l.Patient, study)
+	return err
 }
 
 // planText writes the plan: the studies to send and the files left out.

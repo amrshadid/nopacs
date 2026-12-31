@@ -137,6 +137,9 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"PreparedUnderAnothers", testPreparedUnderAnothers},
 		{"PreparedBind", testPreparedBind},
 		{"PreparedRepeats", testPreparedRepeats},
+		{"PreparedGiven", testPreparedGiven},
+		{"PreparedGivenToMinted", testPreparedGivenToMinted},
+		{"PreparedGivenArchived", testPreparedGivenArchived},
 		{"PreparedFilled", testPreparedFilled},
 		{"PreparedIdentity", testPreparedIdentity},
 		{"PreparedIdentityAsReceived", testPreparedIdentityAsReceived},
@@ -216,6 +219,7 @@ func runPipelineShared(t *testing.T, open OpenPipelinePair) {
 		{"BatchRepeatedAcrossInstances", testBatchShared},
 		{"InstanceClaimsAcrossInstances", testInstanceClaimsShared},
 		{"PreparedAtOnce", testPreparedAtOnce},
+		{"PreparedGivenAtOnce", testPreparedGivenAtOnce},
 		{"PreparedMeetsCommit", testPreparedMeetsCommit},
 		{"PreparedChangeAtOnce", testPreparedChangeAtOnce},
 	}

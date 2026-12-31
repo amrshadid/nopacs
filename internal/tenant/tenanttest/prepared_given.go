@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package tenanttest
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
+)
+
+// give gives the study of the UID of n the labels as an upload does to a
+// receiver that de-identifies, at the second given, for 100000 seconds, and
+// returns the id a record it makes would have and the id of its audit entry.
+func (e *penv) give(p tenant.Pipeline, patient, study string, n, seconds int) (string, string, error) {
+	s := newPreparedStudy(patient, study, n, seconds)
+	s.Source, s.Expires = tenant.PreparedByUpload, at(seconds+100000)
+	a := e.audit()
+	a.Object = s.ID
+	return s.ID, a.ID, p.GiveStudyLabels(e.ctx, s, true, a, nil)
+}
+
+// entryOf returns the audit entry of the id, and false when there is none.
+func (e *penv) entryOf(id string) (master.AuditEntry, bool) {
+	e.Helper()
+	all := e.allAudit(master.AuditFilter{})
+	i := slices.IndexFunc(all, func(a master.AuditEntry) bool { return a.ID == id })
+	if i < 0 {
+		return master.AuditEntry{}, false
+	}
+	return all[i], true
+}
+
+// wantOtherLabels fails unless err is the Conflict of a study that has other
+// labels, naming none of them.
+func (e *penv) wantOtherLabels(what string, err error) {
+	e.Helper()
+	e.wantKind(what, err, fault.Conflict)
+	if err == nil {
+		return
+	}
+	if m := fault.Message(err); strings.Contains(m, "pat-") || strings.Contains(m, "stu-") || strings.Contains(m, "2.25.") {
+		e.Errorf("%s: the refusal names a label or a UID: %q", what, m)
+	}
+}
+
+// testPreparedGiven guards the labels an upload gives with its files, while
+// they wait: the first upload stores a study made by an upload, with its audit
+// entry; the same labels again change and record nothing; the patient's label
+// alone is the same when the patient is; other labels for the study, and its
+// labels for another study, are a Conflict that changes nothing; and labels
+// given again near their end wait as long as new ones, their patient too.
+func testPreparedGiven(e *penv) {
+	id, entry, err := e.give(e.p, "pat-01", "stu-1", 1, 10)
+	e.ok("the first upload", err)
+	s := e.wantStudyState("after the first upload", id, tenant.PreparedWaiting)
+	if s.PatientLabel != "pat-01" || s.Label != "stu-1" || !s.UIDGiven || s.Source != tenant.PreparedByUpload {
+		e.Errorf("the upload stored %+v", s)
+	}
+	if a, ok := e.entryOf(entry); !ok || a.Object != id || a.Details[tenant.DetailPreparedSource] != "upload" || a.Details[tenant.DetailPreparedUIDGiven] != "true" {
+		e.Errorf("the upload's entry is %+v, %v", a, ok)
+	}
+	for _, study := range []string{"stu-1", ""} {
+		_, again, err := e.give(e.p, "pat-01", study, 1, 20)
+		e.ok("the upload again with the study label "+study, err)
+		if _, ok := e.entryOf(again); ok {
+			e.Errorf("an upload that changed nothing left an entry")
+		}
+	}
+	for what, l := range map[string][2]string{
+		"another study label": {"pat-01", "stu-2"}, "another patient label": {"pat-02", "stu-1"}, "another patient alone": {"pat-02", ""},
+		"the patient in another case": {"PAT-01", "stu-1"}, "the study in another case": {"pat-01", "STU-1"},
+	} {
+		_, _, err := e.give(e.p, l[0], l[1], 1, 30)
+		e.wantOtherLabels("the same study with "+what, err)
+	}
+	_, _, err = e.give(e.p, "pat-01", "stu-1", 2, 31)
+	e.wantOtherLabels("another study with the labels", err)
+	if now := e.wantStudyState("after the refusals", id, tenant.PreparedWaiting); now != s {
+		e.Errorf("the refusals changed the study to %+v, want %+v", now, s)
+	}
+
+	// Past its expiry and not yet removed, its files would be matched to
+	// nothing: the upload gives it its time anew.
+	_, late, err := e.give(e.p, "pat-01", "stu-1", 1, 100020)
+	e.ok("the upload after the expiry", err)
+	kept := e.wantStudyState("after the late upload", id, tenant.PreparedWaiting)
+	if !kept.Expires.Equal(at(200020)) || !slices.Equal(e.matches(joinDigest(2), 100030), []string{id}) {
+		e.Errorf("the study waits until %v, want %v, and is found", kept.Expires, at(200020))
+	}
+	if p, err := e.p.PreparedPatient(e.ctx, s.PatientID); err != nil || !p.Expires.Equal(at(200020)) {
+		e.Errorf("its patient waits until %v (%v), want as long", p.Expires, err)
+	}
+	if a, ok := e.entryOf(late); !ok || a.Object != id {
+		e.Errorf("the longer wait's entry is %+v, %v; want one of the study's id", a, ok)
+	}
+	if names, _ := e.preparedEvents(); !slices.Equal(names, []string{"study_prepared " + id, "prepared_changed " + id}) {
+		e.Errorf("the events are %v", names)
+	}
+}
+
+// testPreparedGivenToMinted guards labels an upload gives that wait for a UID
+// the server made: the study takes the upload's UID, once, with an entry of
+// its own id; the labels in another case, or of a study whose UID a caller
+// gave, are a Conflict; and with the patient's label alone nothing is bound.
+func testPreparedGivenToMinted(e *penv) {
+	minted := newPreparedStudy("pat-01", "stu-1", 1, 10)
+	minted.UIDGiven = false
+	s := e.prepare(minted)
+	e.prepare(newPreparedStudy("pat-01", "stu-2", 2, 11))
+	_, _, err := e.give(e.p, "pat-01", "STU-1", 3, 20)
+	e.wantKind("the labels in another case", err, fault.Conflict)
+	_, _, err = e.give(e.p, "pat-01", "stu-2", 3, 20)
+	e.wantKind("the labels of a study with a UID given", err, fault.Conflict)
+	alone, _, err := e.give(e.p, "pat-01", "", 4, 21)
+	e.ok("the patient alone", err)
+	if got := e.wantStudyState("of the patient alone", alone, tenant.PreparedWaiting); got.Label != "" || got.PatientID != s.PatientID {
+		e.Errorf("the patient's label alone stored %+v", got)
+	}
+	_, entry, err := e.give(e.p, "pat-01", "stu-1", 3, 22)
+	e.ok("the labels of the minted study", err)
+	if got := e.wantStudyState("after the upload", s.ID, tenant.PreparedWaiting); !got.UIDGiven {
+		e.Errorf("the minted study was not given the UID: %+v", got)
+	}
+	if !slices.Equal(e.matches(joinDigest(6), 30), []string{s.ID}) || len(e.matches(joinDigest(2), 30)) != 0 {
+		e.Error("the study is not found by the upload's UID, or still by the one made for it")
+	}
+	if a, ok := e.entryOf(entry); !ok || a.Object != s.ID {
+		e.Errorf("the entry is %+v, %v; want one of the study's id", a, ok)
+	}
+	_, _, err = e.give(e.p, "pat-01", "stu-1", 5, 23)
+	e.wantKind("a second UID for the labels", err, fault.Conflict)
+}
+
+// testPreparedGivenArchived guards labels an upload gives a study the catalog
+// has: the ones it has are taken and store nothing, so files sent again or
+// late join it; others are a Conflict, whether the study was archived under
+// them or under labels the naming rule made; so are the labels of an archived
+// study given to another, and a study archived in the form of another kind of
+// receiver; and a study whose files are arriving unlabeled is refused.
+func testPreparedGivenArchived(e *penv) {
+	e.createReceiver("recv-a", "store", 11112)
+	id, _, err := e.give(e.p, "pat-01", "stu-1", 1, 10)
+	e.ok("the first upload", err)
+	s := e.wantStudyState("before its files", id, tenant.PreparedWaiting)
+	e.archiveAs(1, "pat-01", "stu-1", tenant.CatalogIDs{Patient: s.PatientID, Study: s.ID, Series: tenant.NewSeriesID()})
+	e.wantStudyState("with its files", id, tenant.PreparedFilled)
+	studies, patients := e.countPrepared()
+	for _, study := range []string{"stu-1", ""} {
+		_, entry, err := e.give(e.p, "pat-01", study, 1, 2000)
+		e.ok("the upload again once archived, study label "+study, err)
+		if _, ok := e.entryOf(entry); ok {
+			e.Error("labels an archived study has left an entry")
+		}
+	}
+	_, _, err = e.give(e.p, "pat-01", "stu-9", 1, 2001)
+	e.wantOtherLabels("the archived study with another label", err)
+	_, _, err = e.give(e.p, "pat-09", "", 1, 2001)
+	e.wantOtherLabels("the archived study with another patient", err)
+	_, _, err = e.give(e.p, "pat-01", "stu-1", 2, 2002)
+	e.wantOtherLabels("another study with the archived one's labels", err)
+	plain := newPreparedStudy("pat-01", "stu-1", 1, 2003)
+	plain.Source = tenant.PreparedByUpload
+	e.wantOtherLabels("the study at a receiver that archives as received", e.p.GiveStudyLabels(e.ctx, plain, false, e.audit(), nil))
+	if a, b := e.countPrepared(); a != studies || b != patients {
+		e.Errorf("the uploads left %d studies and %d patients, want %d and %d", a, b, studies, patients)
+	}
+	e.openReception("recv-a", 3, at(2004))
+	_, _, err = e.give(e.p, "pat-03", "stu-3", 3, 2005)
+	e.wantPrecondition("a study whose files are arriving without labels", err)
+}
+
+// testPreparedGivenAtOnce guards two uploads of one study at the same time,
+// through two instances of the store: the same labels are taken by each and
+// make one record; different ones are taken by one upload alone.
+func testPreparedGivenAtOnce(e *penv, other tenant.Pipeline) {
+	stores := []tenant.Pipeline{e.p, other}
+	same := e.atOnce(4, stores, func(p tenant.Pipeline, _ int) error {
+		_, _, err := e.give(p, "pat-01", "stu-1", 1, 10)
+		return err
+	})
+	e.wantTaken("the same labels", same, 4, fault.Conflict)
+	if n, _ := e.countPrepared(); n != 1 {
+		e.Errorf("the same labels at once made %d studies, want 1", n)
+	}
+	differ := e.atOnce(4, stores, func(p tenant.Pipeline, i int) error {
+		_, _, err := e.give(p, "pat-02", "stu-"+strconv.Itoa(i), 2, 11)
+		return err
+	})
+	e.wantTaken("different labels", differ, 1, fault.Conflict)
+}

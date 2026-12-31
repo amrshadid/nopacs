@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -75,9 +76,11 @@ var errUnreadableAnswer = errors.New("upload: the server's answer could not be r
 type stowStore struct{ c *dicomweb.Client }
 
 // NewSTOW returns the Store of a tenant's STOW-RS service through the
-// client's connection and key (client.DICOMweb).
-func NewSTOW(cl *client.Client, tenant string) (Store, error) {
-	dc, err := cl.DICOMweb(tenant, func(next http.RoundTripper) http.RoundTripper { return headerMark{next: next} }, MaxAnswer)
+// client's connection and key (client.DICOMweb), each request giving the
+// labels.
+func NewSTOW(cl *client.Client, tenant string, labels Labels) (Store, error) {
+	given := labels.headers()
+	dc, err := cl.DICOMweb(tenant, func(next http.RoundTripper) http.RoundTripper { return headerMark{next: next, given: given} }, MaxAnswer)
 	if err != nil {
 		return nil, err
 	}
@@ -99,11 +102,19 @@ type answerHeaders struct {
 
 // headerMark is a transport that keeps, for a request whose context asks
 // (answerHeadersKey), the status and the Retry-After and Date headers of
-// its answer.
-type headerMark struct{ next http.RoundTripper }
+// its answer, and adds the headers given to every request.
+type headerMark struct {
+	next  http.RoundTripper
+	given http.Header
+}
 
 // RoundTrip sends the request and keeps its answer's headers.
 func (h headerMark) RoundTrip(r *http.Request) (*http.Response, error) {
+	if len(h.given) > 0 {
+		// A RoundTripper does not change the request it is handed.
+		r = r.Clone(r.Context())
+		maps.Copy(r.Header, h.given)
+	}
 	resp, err := h.next.RoundTrip(r)
 	if err == nil {
 		if a, ok := r.Context().Value(answerHeadersKey{}).(*answerHeaders); ok {

@@ -115,6 +115,34 @@ func TestUploadRefusesAReportFileThatExists(t *testing.T) {
 	}
 }
 
+// TestUploadRefusesLabelsItCannotGive guards the forms of --patient-label and
+// --study-label refused before a file is read or the server asked, with exit 2:
+// an empty one, which a script's unset variable makes and which must not fall
+// back to the naming rule in silence; a study's without a patient's; one a
+// label may not hold; and any beside --tree, which sends nothing.
+func TestUploadRefusesLabelsItCannotGive(t *testing.T) {
+	r := newArchiveRig(t)
+	dir := uploadFiles(t)
+	before := len(r.fake.SeenRequests())
+	for _, c := range []struct {
+		what, want string
+		flags      []string
+	}{
+		{"an empty patient label", "--patient-label is empty", []string{"--patient-label", ""}},
+		{"an empty study label", "--study-label is empty", []string{"--patient-label", "P-1", "--study-label", ""}},
+		{"a study label alone", "give --patient-label with --study-label", []string{"--study-label", "V1"}},
+		{"a label with a space", "a patient's label is 1 to 128", []string{"--patient-label", "P 1"}},
+		{"a label with --tree", "--tree sends nothing", []string{"--patient-label", "P-1", "--tree"}},
+	} {
+		if res := r.run(append([]string{"upload", "lab1", dir}, c.flags...)...); res.code != 2 || !strings.Contains(res.stderr, c.want) {
+			t.Errorf("%s: exit %d, want 2 with %q: %s", c.what, res.code, c.want, res.stderr)
+		}
+	}
+	if n := len(r.fake.SeenRequests()) - before; n != 0 {
+		t.Errorf("the server was asked %d times", n)
+	}
+}
+
 // discFolder lays out a disc of four corpus files in three patients, each
 // File ID without an extension, and the DICOMDIR that indexes them.
 func discFolder(t *testing.T) string {

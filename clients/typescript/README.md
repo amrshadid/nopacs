@@ -213,7 +213,7 @@ guide shows the same lines.
     SHA-256, and fetches only from the first one that is missing or damaged
     (`resumed` counts the files kept). A BagIt bag is what `nopacs dataset
     download` makes.
-  - `store({ client?, baseUrl?, key?, tenant, files, maxParts?, maxBytes?, maxWaits?, onWait?, nodeOptions? })`
+  - `store({ client?, baseUrl?, key?, tenant, files, maxParts?, maxBytes?, maxWaits?, onWait?, studyInstanceUid?, patientLabel?, studyLabel?, nodeOptions? })`
     stores DICOM Part 10 files through the tenant's STOW-RS service
     (`POST /tenants/<tenant>/dicom-web/studies`, PS3.18 10.5), as
     [`nopacs upload`](../../docs/use/uploading.md) does. `files` is any iterable
@@ -239,7 +239,12 @@ guide shows the same lines.
     `NopacsError` with the server's code (a key the receiver does not list is
     `Code.PermissionDenied`). A call that throws may have stored the files of its
     earlier requests: calling again is safe, and the archive answers a copy it
-    holds as a duplicate.
+    holds as a duplicate. `studyInstanceUid` stores into that one study, and with
+    it `patientLabel` and `studyLabel` say the labels the files are archived under
+    (the headers `Nopacs-Patient-Label` and `Nopacs-Study-Label`), at a receiver
+    that accepts given labels. A receiver that takes none throws `Code.Aborted`
+    and a study with other labels `Code.AlreadyExists`, with no file of that
+    request kept.
 
     ```ts
     const result = await store({ baseUrl, key, tenant: "lab1", files: ["a.dcm", "b.dcm"] });

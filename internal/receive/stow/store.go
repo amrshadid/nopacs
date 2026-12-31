@@ -94,6 +94,11 @@ type Request struct {
 	// listed by its class and the SOP Instance UID the client sent, as at a
 	// receiver that de-identifies.
 	NoRetrieve bool
+	// Before, when not nil, runs once the request is known to be one the
+	// endpoint takes and before its first part is read. Its error ends the
+	// request with no part read or kept: Serve then writes no answer and
+	// returns it in a Result marked Unanswered.
+	Before func(ctx context.Context) error
 }
 
 // Result is what became of a request, for its audit entry.
@@ -108,8 +113,12 @@ type Result struct {
 	Reason string
 	// Unanswered says Serve wrote nothing, since the caller was refused
 	// while the request was open (Request.Refused): the parts stored
-	// before are kept and counted, and the route writes the refusal.
+	// before are kept and counted, and the route writes the refusal. It is
+	// set with Err too.
 	Unanswered bool
+	// Err is the error of Request.Before, which the route answers; no part
+	// was read.
+	Err error
 	// Note says, for a request answered part by part with refused parts, how
 	// many were refused and why (Failure Reason codes, nothing the client
 	// sent), "" when none was.
@@ -241,6 +250,12 @@ func (e *Endpoint) Serve(ctx context.Context, w http.ResponseWriter, r *http.Req
 		}
 		_ = rc.SetReadDeadline(time.Time{})
 	}()
+	if req.Before != nil {
+		if err := req.Before(ctx); err != nil {
+			unread = true
+			return Result{Unanswered: true, Err: err}
+		}
+	}
 	bound := &headerBound{r: body}
 	mr := multipart.NewReader(bound, boundary)
 	var t tally

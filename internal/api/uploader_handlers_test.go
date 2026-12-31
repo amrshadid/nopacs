@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -171,11 +172,16 @@ func TestUploaderReadsOnlyItsOwnReceptions(t *testing.T) {
 // answers the key and its uploader grant; ListReceivers answers, in one
 // page, only the stow receivers that list it, with their health; and
 // GetReceiver answers such a receiver with its health and only what
-// Receiver says an uploader is told, while a receiver that does not list
+// Receiver says an uploader is told, whether it takes given labels among it,
+// so a program can say why labels would be refused, while a receiver that does not list
 // it, of any type, is not found with the message of an unknown name.
 func TestUploaderChecksItsKeyWithoutUploading(t *testing.T) {
 	t.Parallel()
 	f := newUploaderFixture(t)
+	if o := call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "web", AcceptGivenLabels: true},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"accept_given_labels"}}}); o.err != nil {
+		t.Fatal(o.err)
+	}
 	who := mustCall[*v1.WhoAmIResponse](t, "WhoAmI", func(c clients) outcome { return call(c.access.WhoAmI, &v1.WhoAmIRequest{}) }(f.as(f.up)))
 	if g := who.GetPrincipal().GetGrants(); who.GetPrincipal().GetKey().GetId() != f.upID || len(g) != 1 || g[0].GetRole() != v1.Role_ROLE_UPLOADER {
 		t.Errorf("WhoAmI: %v", who.GetPrincipal())
@@ -196,6 +202,9 @@ func TestUploaderChecksItsKeyWithoutUploading(t *testing.T) {
 	r := o.res.(*v1.GetReceiverResponse).GetReceiver()
 	if r.GetHealth() == nil || !r.GetEnabled() || r.GetStorage() != "" || !slices.Equal(r.GetStow().GetKeyIds(), []string{f.upID}) || r.GetAsReceived() == nil {
 		t.Errorf("GetReceiver web: %v", r)
+	}
+	if !r.GetAcceptGivenLabels() {
+		t.Error("the uploader is not told that the receiver takes given labels")
 	}
 	for _, name := range []string{"web2", "scanner1", "nope"} {
 		if o := get(name); connect.CodeOf(o.err) != connect.CodeNotFound || !strings.Contains(o.err.Error(), "the tenant has no receiver with this name") {

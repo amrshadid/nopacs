@@ -32,10 +32,10 @@ export const file_nopacs_v1_receiver: GenFile = /*@__PURE__*/
  *
  * An uploader (ROLE_UPLOADER) is told only name, the stow type with
  * max_request_bytes and, of key_ids, those of its own key and the keys it
- * was rotated from, enabled, health, quiet_period, max_file_bytes, and
- * whether it de-identifies: the deidentification case, as_received or an
- * empty profile, which profile it is being the tenant's own. Every other
- * field is empty.
+ * was rotated from, enabled, health, quiet_period, max_file_bytes,
+ * accept_given_labels, and whether it de-identifies: the deidentification
+ * case, as_received or an empty profile, which profile it is being the
+ * tenant's own. Every other field is empty.
  *
  * @generated from message nopacs.v1.Receiver
  */

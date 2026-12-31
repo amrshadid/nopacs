@@ -489,8 +489,8 @@ files arrived, the Patient ID and issuer must both be those of its first files
 (for files with no issuer, the receiver's namespace too).
 
 **Labels given in advance name no patient.** A receiver takes the labels a study
-was [prepared](prepared-studies.md) with only when its `accept_given_labels` is
-on. Whoever types them
+was [prepared](prepared-studies.md) with, or that an upload gives with its files,
+only when its `accept_given_labels` is on. Whoever types them
 must not use the patient's name, numbers or dates. At a receiver that
 de-identifies, the labels are searched for the patient's names, identifiers,
 birth date and study dates that the profile removes from the file, in the ways

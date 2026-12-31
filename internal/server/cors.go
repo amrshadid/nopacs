@@ -49,7 +49,8 @@ import (
 // which a page can read only when it is exposed. Nopacs-Client-Run names
 // the run a page's requests belong to in their audit entries
 // (access.WithClientRun); not being safelisted, it must be allowed for a
-// page to send it.
+// page to send it. So must Nopacs-Patient-Label and Nopacs-Study-Label, in
+// which a STOW-RS request gives the labels its files are archived under.
 //
 // No answer ever carries Access-Control-Allow-Credentials. A key travels
 // in the Authorization header, set by the page's own code, which the Fetch
@@ -60,7 +61,8 @@ import (
 const (
 	corsAllowMethods = "GET, HEAD, POST"
 	corsAllowHeaders = "Authorization, Content-Type, Connect-Protocol-Version, Connect-Timeout-Ms, " +
-		"Grpc-Timeout, X-Grpc-Web, X-User-Agent, Range, If-Range, Accept, Nopacs-Refresh, Nopacs-Client-Run"
+		"Grpc-Timeout, X-Grpc-Web, X-User-Agent, Range, If-Range, Accept, Nopacs-Refresh, Nopacs-Client-Run, " +
+		"Nopacs-Patient-Label, Nopacs-Study-Label"
 	corsExposeHeaders = "Nopacs-Request-Id, Grpc-Status, Grpc-Message, Grpc-Status-Details-Bin, " +
 		"ETag, Content-Range, Accept-Ranges, Warning"
 	// corsMaxAge is how long a browser may keep a preflight's answer: two

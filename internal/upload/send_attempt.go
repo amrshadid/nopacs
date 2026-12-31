@@ -4,6 +4,7 @@ package upload
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +25,10 @@ type attempt struct {
 	// lost says why the request got no usable answer, empty when it got one.
 	lost  string
 	fatal error
+	// whole says why the server refused the request's study with no part of
+	// it read, empty when it did not: every file of the request, those never
+	// reached too, is refused for it, since the same request is refused again.
+	whole string
 	// split says the request was too large for the server (413): its files
 	// go again in smaller requests.
 	split bool
@@ -73,6 +78,10 @@ func (s *sender) request(study int, files []int) attempt {
 	// them and a refused key settles them with its reason.
 	unreached := append([]int(nil), files[i:]...)
 	res := s.outcome(study, opened, started, ans, err)
+	if res.whole != "" {
+		s.settle(study, append(opened, unreached...), FileResult{Outcome: Refused, Detail: res.whole})
+		return attempt{}
+	}
 	res.again = append(res.again, unreached...)
 	if len(opened) == 0 && len(unreached) > 0 && res.waitFor == 0 && res.lost == "" && res.fatal == nil && !res.split {
 		res.lost = "the server answered before any file was sent"
@@ -149,6 +158,11 @@ func (s *sender) answered(study int, opened []int, ans Answer) attempt {
 		return attempt{again: opened, lost: fmt.Sprintf("the server failed the request (HTTP %d)", code)}
 	}
 	if ans.Result == nil || len(ans.Result.Stored)+len(ans.Result.Failed) == 0 {
+		if ans.Status == http.StatusConflict {
+			// No instance is named, so none was judged: what the request asks
+			// for the study, its labels, is in the way.
+			return attempt{whole: "the server refused the request (HTTP 409)" + refusalWords(ans.Body)}
+		}
 		if ans.Status >= 200 && ans.Status < 300 {
 			// Stored, and the server said no more.
 			s.settle(study, opened, FileResult{Outcome: Stored})
@@ -186,14 +200,22 @@ func (s *sender) answered(study int, opened []int, ans Answer) attempt {
 }
 
 // refusalWords is the start of the server's own words for a refusal, on
-// one line, for the detail: at most 200 characters.
+// one line, for the detail: at most 200 characters, but the message of an
+// error the API answers (a JSON object with one) up to 400.
 func refusalWords(body string) string {
+	most := 200
+	var said struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal([]byte(body), &said) == nil && said.Message != "" {
+		body, most = said.Message, 400
+	}
 	body = strings.Join(strings.Fields(body), " ")
 	if body == "" {
 		return ""
 	}
-	if len(body) > 200 {
-		cut := 200
+	if len(body) > most {
+		cut := most
 		for cut > 0 && !utf8.RuneStart(body[cut]) {
 			cut--
 		}

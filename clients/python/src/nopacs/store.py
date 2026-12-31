@@ -40,6 +40,11 @@ _CLOCK_MARGIN = timedelta(seconds=60)
 # The instance's Retrieve URL (PS3.18 10.5.3) is where the answer names its study.
 _STUDY_URL = re.compile(r"/studies/([0-9.]{1,64})/series/")
 
+_UID = re.compile(r"[0-9.]{1,64}")
+#: The request headers that give the labels the files of one study are archived under, each percent-encoded UTF-8.
+PATIENT_LABEL_HEADER = "Nopacs-Patient-Label"
+STUDY_LABEL_HEADER = "Nopacs-Study-Label"
+
 _log = logging.getLogger("nopacs")
 
 
@@ -395,7 +400,7 @@ def _account(body: bytes) -> Optional[tuple]:
     return stored, refused, studies
 
 
-def _post(target: HttpTarget, path: str, boundary: str, batch: list) -> tuple:
+def _post(target: HttpTarget, path: str, boundary: str, batch: list, given: Mapping) -> tuple:
     """Send one request and answer (status, response, body); the body is at most 4 MiB."""
     length, body = _parts(batch, boundary)
     headers = {
@@ -405,6 +410,7 @@ def _post(target: HttpTarget, path: str, boundary: str, batch: list) -> tuple:
         "Accept": "application/dicom+json",
         "Accept-Encoding": "identity",
         "Connection": "close",
+        **given,
     }
     if target.tls:
         conn: http.client.HTTPConnection = http.client.HTTPSConnection(
@@ -430,6 +436,24 @@ def _post(target: HttpTarget, path: str, boundary: str, batch: list) -> tuple:
         conn.close()
 
 
+def _into(study_instance_uid: Optional[str], patient_label: Optional[str], study_label: Optional[str]) -> tuple:
+    """The path after ``/studies`` and the headers of a store into one study under given labels."""
+    if study_instance_uid is not None and not _UID.fullmatch(study_instance_uid):
+        raise ValueError("study_instance_uid is a UID: 1 to 64 of digits and dots")
+    if patient_label is None and study_label is None:
+        return "" if study_instance_uid is None else "/" + study_instance_uid, {}
+    if patient_label is None:
+        raise ValueError("study_label is given with patient_label: a study's label is one of its patient's")
+    if study_instance_uid is None:
+        raise ValueError("labels are given to the files of one study: name it with study_instance_uid")
+    if patient_label == "" or study_label == "":
+        raise ValueError("a label is not empty; leave it out for the receiver's naming rule to make it")
+    given = {PATIENT_LABEL_HEADER: urllib.parse.quote(patient_label, safe="")}
+    if study_label is not None:
+        given[STUDY_LABEL_HEADER] = urllib.parse.quote(study_label, safe="")
+    return "/" + study_instance_uid, given
+
+
 def store(
     target: HttpTarget,
     tenant: str,
@@ -440,13 +464,17 @@ def store(
     max_waits: int = DEFAULT_MAX_WAITS,
     sleep=time.sleep,
     on_wait=None,
+    study_instance_uid: Optional[str] = None,
+    patient_label: Optional[str] = None,
+    study_label: Optional[str] = None,
 ) -> StoreResult:
     """Store DICOM Part 10 files through ``POST /tenants/<tenant>/dicom-web/studies``; see ``Client.store``."""
+    into, given = _into(study_instance_uid, patient_label, study_label)
     if max_parts < 1 or max_bytes < 1 or max_waits < 0:
         raise ValueError("max_parts and max_bytes are at least 1, max_waits at least 0")
     if target.key is None:
         raise Error(grpc.StatusCode.UNAUTHENTICATED, "this client was made without a key: only health() can be called")
-    path = "/tenants/" + urllib.parse.quote(tenant, safe="") + "/dicom-web/studies"
+    path = "/tenants/" + urllib.parse.quote(tenant, safe="") + "/dicom-web/studies" + into
     key_id = re.match(r"nopacs_([^_]+)_", str(target.key))
     result = StoreResult(tenant=tenant, key_id=key_id.group(1) if key_id else "")
     warned = False
@@ -458,7 +486,7 @@ def store(
         while True:
             boundary = "nopacs-" + secrets.token_hex(16)
             try:
-                status, response, data = _post(target, path, boundary, batch)
+                status, response, data = _post(target, path, boundary, batch, given)
             except OSError as err:
                 raise Error(grpc.StatusCode.UNAVAILABLE, f"the files could not be stored: {type(err).__name__}") from None
             request_id = response.getheader("Nopacs-Request-Id") or ""

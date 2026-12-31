@@ -85,50 +85,59 @@ func (k Sending) CreatePreparedStudy(ctx context.Context, s tenant.NewPreparedSt
 	if err := audit.Validate(); err != nil {
 		return tenant.PreparedStudy{}, err
 	}
-	out := tenant.PreparedStudy{ID: s.ID, PatientLabel: s.PatientLabel, Label: s.Label, UIDGiven: s.UIDGiven, Source: s.Source, KeyID: s.KeyID,
-		Expires: s.Expires.UTC(), State: tenant.PreparedWaiting, Created: s.Now.UTC(), Updated: s.Now.UTC()}
+	var out tenant.PreparedStudy
 	err := k.Host.Write(ctx, "the prepared study cannot be stored", func(tx SendingTx) error {
-		if err := lockPrepared(ctx, tx); err != nil {
-			return err
+		err := lockPrepared(ctx, tx)
+		if err == nil {
+			out, err = k.createPreparedStudyInTx(ctx, tx, s, audit, guard)
 		}
-		patient, facts, err := k.preparedStudyFacts(ctx, tx, s)
-		if err != nil {
-			return err
-		}
-		if err := tenant.JudgePreparedStudy(s, facts); err != nil {
-			return err
-		}
-		if err := preparedIDFree(ctx, tx, s.ID, s.NewPatientID); err != nil {
-			return err
-		}
-		if out.PatientID = patient; patient == "" {
-			made, err := k.insertPreparedPatient(ctx, tx, tenant.NewPreparedPatient{ID: s.NewPatientID, Label: s.PatientLabel, Source: s.Source,
-				KeyID: s.KeyID, Expires: s.Expires, Now: s.Now})
-			if err != nil {
-				return err
-			}
-			out.PatientID = made.ID
-		} else if err := k.extendPreparedPatient(ctx, tx, patient, s.OwnKey, out.Expires, s.Now); err != nil {
-			return err
-		}
-		remapped, asReceived := s.UID.JoinKeys()
-		if _, err := tx.Exec(ctx, `INSERT INTO prepared_studies (`+preparedStudyColumns+`, patient_folded, folded, join_key, join_key_as_received)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`,
-			out.ID, out.PatientID, out.PatientLabel, out.Label, k.D.Bool(out.UIDGiven), string(out.State), string(out.Cause), string(out.Source), out.KeyID,
-			k.D.Time(out.Created), k.D.Time(out.Updated), k.D.Time(out.Expires), label.Fold(out.PatientLabel), label.Fold(out.Label), remapped,
-			asReceived); err != nil {
-			return err
-		}
-		e, err := tenant.NewPreparedStudyEvent(tenant.EventStudyPrepared, out, "", s.Now)
-		if err := writePreparedEvent(ctx, tx, e, err); err != nil {
-			return err
-		}
-		return tx.Audited(ctx, audit, guard)
+		return err
 	})
 	if err != nil {
 		return tenant.PreparedStudy{}, err
 	}
 	return out, nil
+}
+
+// createPreparedStudyInTx stores s in a transaction that holds lockPrepared,
+// with its event, its audit entry and guard, and returns it as stored.
+func (k Sending) createPreparedStudyInTx(ctx context.Context, tx SendingTx, s tenant.NewPreparedStudy, audit master.AuditEntry, guard tenant.Guard) (tenant.PreparedStudy, error) {
+	var none tenant.PreparedStudy
+	out := tenant.PreparedStudy{ID: s.ID, PatientLabel: s.PatientLabel, Label: s.Label, UIDGiven: s.UIDGiven, Source: s.Source, KeyID: s.KeyID,
+		Expires: s.Expires.UTC(), State: tenant.PreparedWaiting, Created: s.Now.UTC(), Updated: s.Now.UTC()}
+	patient, facts, err := k.preparedStudyFacts(ctx, tx, s)
+	if err != nil {
+		return none, err
+	}
+	if err := tenant.JudgePreparedStudy(s, facts); err != nil {
+		return none, err
+	}
+	if err := preparedIDFree(ctx, tx, s.ID, s.NewPatientID); err != nil {
+		return none, err
+	}
+	if out.PatientID = patient; patient == "" {
+		made, err := k.insertPreparedPatient(ctx, tx, tenant.NewPreparedPatient{ID: s.NewPatientID, Label: s.PatientLabel, Source: s.Source,
+			KeyID: s.KeyID, Expires: s.Expires, Now: s.Now})
+		if err != nil {
+			return none, err
+		}
+		out.PatientID = made.ID
+	} else if err := k.extendPreparedPatient(ctx, tx, patient, s.OwnKey, out.Expires, s.Now); err != nil {
+		return none, err
+	}
+	remapped, asReceived := s.UID.JoinKeys()
+	if _, err := tx.Exec(ctx, `INSERT INTO prepared_studies (`+preparedStudyColumns+`, patient_folded, folded, join_key, join_key_as_received)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`,
+		out.ID, out.PatientID, out.PatientLabel, out.Label, k.D.Bool(out.UIDGiven), string(out.State), string(out.Cause), string(out.Source), out.KeyID,
+		k.D.Time(out.Created), k.D.Time(out.Updated), k.D.Time(out.Expires), label.Fold(out.PatientLabel), label.Fold(out.Label), remapped,
+		asReceived); err != nil {
+		return none, err
+	}
+	e, err := tenant.NewPreparedStudyEvent(tenant.EventStudyPrepared, out, "", s.Now)
+	if err := writePreparedEvent(ctx, tx, e, err); err != nil {
+		return none, err
+	}
+	return out, tx.Audited(ctx, audit, guard)
 }
 
 // What a new record could clash with is read in one order: the waiting
@@ -317,37 +326,45 @@ func (k Sending) BindPreparedStudy(ctx context.Context, id string, uid tenant.Pr
 		if out, err = preparedStudyInTx(ctx, tx, id, k.D.Lock); err != nil {
 			return err
 		}
-		remapped, asReceived := uid.JoinKeys()
-		same, err := exists(ctx, tx, `SELECT 1 FROM prepared_studies WHERE id = ? AND join_key = ? AND join_key_as_received = ?`, id, remapped, asReceived)
-		if err != nil {
-			return err
-		}
-		takes, err := tenant.JudgePreparedBind(out, same, now)
-		if err != nil || !takes {
-			return err
-		}
-		var f tenant.PreparedFacts
-		if err := k.preparedUIDFacts(ctx, tx, &f, uid, label.Path{Patient: out.PatientLabel, Study: out.Label}, id); err != nil {
-			return err
-		}
-		if err := tenant.JudgePreparedUID(f); err != nil {
-			return err
-		}
-		out.UIDGiven, out.Updated = true, tenant.NextUpdated(out.Updated, now)
-		if _, err := tx.Exec(ctx, `UPDATE prepared_studies SET join_key = ?, join_key_as_received = ?, uid_given = ?, updated = ? WHERE id = ?`,
-			remapped, asReceived, k.D.Bool(true), k.D.Time(out.Updated), id); err != nil {
-			return err
-		}
-		e, err := tenant.NewPreparedStudyEvent(tenant.EventPreparedChanged, out, "", now)
-		if err := writePreparedEvent(ctx, tx, e, err); err != nil {
-			return err
-		}
-		return tx.Audited(ctx, audit.WithDetails(tenant.DetailPreparedSource, string(out.Source), tenant.DetailPreparedUIDGiven, "true"), guard)
+		out, err = k.bindPreparedStudyInTx(ctx, tx, out, uid, now, audit, guard)
+		return err
 	})
 	if err != nil {
 		return tenant.PreparedStudy{}, err
 	}
 	return out, nil
+}
+
+// bindPreparedStudyInTx gives out, read in a transaction that holds
+// lockPrepared, the UID in place of its minted one (tenant.JudgePreparedBind),
+// and returns it as it is then.
+func (k Sending) bindPreparedStudyInTx(ctx context.Context, tx SendingTx, out tenant.PreparedStudy, uid tenant.PreparedUID, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.PreparedStudy, error) {
+	remapped, asReceived := uid.JoinKeys()
+	same, err := exists(ctx, tx, `SELECT 1 FROM prepared_studies WHERE id = ? AND join_key = ? AND join_key_as_received = ?`, out.ID, remapped, asReceived)
+	if err != nil {
+		return out, err
+	}
+	takes, err := tenant.JudgePreparedBind(out, same, now)
+	if err != nil || !takes {
+		return out, err
+	}
+	var f tenant.PreparedFacts
+	if err := k.preparedUIDFacts(ctx, tx, &f, uid, label.Path{Patient: out.PatientLabel, Study: out.Label}, out.ID); err != nil {
+		return out, err
+	}
+	if err := tenant.JudgePreparedUID(f); err != nil {
+		return out, err
+	}
+	out.UIDGiven, out.Updated = true, tenant.NextUpdated(out.Updated, now)
+	if _, err := tx.Exec(ctx, `UPDATE prepared_studies SET join_key = ?, join_key_as_received = ?, uid_given = ?, updated = ? WHERE id = ?`,
+		remapped, asReceived, k.D.Bool(true), k.D.Time(out.Updated), out.ID); err != nil {
+		return out, err
+	}
+	e, err := tenant.NewPreparedStudyEvent(tenant.EventPreparedChanged, out, "", now)
+	if err := writePreparedEvent(ctx, tx, e, err); err != nil {
+		return out, err
+	}
+	return out, tx.Audited(ctx, audit.WithDetails(tenant.DetailPreparedSource, string(out.Source), tenant.DetailPreparedUIDGiven, "true"), guard)
 }
 
 // RemovePreparedPatient implements tenant.Prepared.

@@ -1411,6 +1411,16 @@ its own when the conformance statement defines them; 0111 is such a use.
 | 0110 | Processing failure | The part could not be kept for any other reason |
 | 0111 | Duplicate SOP Instance (PS3.7), used here as an implementation-specific STOW-RS code | The archive already holds the part's SOP Instance UID as another file or under another study or series. The part is held in quarantine for a person and is not archived. It is never sent by a receiver that de-identifies, so the archive's UIDs are not disclosed |
 
+A request into one study may give the labels its files are archived under in
+two request headers of nopacs' own, `Nopacs-Patient-Label` and
+`Nopacs-Study-Label` (the study's only with the patient's), each the
+percent-encoded UTF-8 of one label (RFC 9110 5.5, RFC 3986 2.1). PS3.18 10.5.1
+defines no field for them, and a client that sends neither sees no difference.
+A request whose labels cannot be read is answered 400; one with a masked key,
+403; and one whose labels the receiver does not accept, or that the study or
+another study is in the way of, 409. Each of these is a JSON message in place of
+the Store Instances Response Module, and no instance of the request is stored.
+
 A key that holds the uploader role (a key that can only upload) is answered
 without Retrieve URL (0008,1190), in the answer and in each Referenced SOP
 Sequence item: PS3.18 10.5.3 gives it for the resource stored, which that key

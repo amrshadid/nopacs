@@ -32,6 +32,10 @@ const DATE_PRECISION_MS = 2_000;
 // Taken off this machine's clock when no answer said the server's, for a clock that runs fast.
 const CLOCK_MARGIN_MS = 60_000;
 
+// The request headers that give the labels the files of one study are archived under, each percent-encoded UTF-8.
+const PATIENT_LABEL_HEADER = "nopacs-patient-label";
+const STUDY_LABEL_HEADER = "nopacs-study-label";
+
 /** A file to store: the path of a Part 10 file, or its bytes held in memory. */
 export type StoreFile = string | Uint8Array;
 
@@ -116,6 +120,16 @@ export interface StoreOptions {
    * the one waited for is not sent again.
    */
   onWait?: (reason: string, seconds: number) => void;
+  /** The Study Instance UID every file has, to store into that one study; the server refuses a file of another. */
+  studyInstanceUid?: string;
+  /**
+   * The patient label the study is archived under, instead of the one the
+   * receiver's naming rule makes. It needs `studyInstanceUid` and a receiver
+   * that accepts given labels. Never a name, an id or a date of the patient.
+   */
+  patientLabel?: string;
+  /** The study's label, with `patientLabel`; when absent the naming rule makes it. */
+  studyLabel?: string;
   /** Node's own options for the connection, such as `{ ca }` for a private certificate authority, and `{ cert, key }` to present a TLS client certificate to a key bound to one. */
   nodeOptions?: RequestOptions;
   /** Send the key over plain `http:` to a host that is not this machine; off by default. */
@@ -278,6 +292,24 @@ interface Sending {
   nodeOptions: RequestOptions | undefined;
   timeoutMs: number | undefined;
   signal: AbortSignal | undefined;
+  /** The headers that give the labels of the study stored into; none without labels. */
+  given: Record<string, string>;
+}
+
+/** The path after `/studies` and the headers of a store into one study under given labels. */
+function into(options: StoreOptions): { path: string; given: Record<string, string> } {
+  const { studyInstanceUid, patientLabel, studyLabel } = options;
+  if (studyInstanceUid !== undefined && !/^[0-9.]{1,64}$/.test(studyInstanceUid)) {
+    throw new TypeError("studyInstanceUid is a UID: 1 to 64 of digits and dots");
+  }
+  const path = studyInstanceUid === undefined ? "" : `/${studyInstanceUid}`;
+  if (patientLabel === undefined && studyLabel === undefined) return { path, given: {} };
+  if (patientLabel === undefined) throw new TypeError("studyLabel is given with patientLabel: a study's label is one of its patient's");
+  if (studyInstanceUid === undefined) throw new TypeError("labels are given to the files of one study: name it with studyInstanceUid");
+  if (patientLabel === "" || studyLabel === "") throw new TypeError("a label is not empty; leave it out for the receiver's naming rule to make it");
+  const given: Record<string, string> = { [PATIENT_LABEL_HEADER]: encodeURIComponent(patientLabel) };
+  if (studyLabel !== undefined) given[STUDY_LABEL_HEADER] = encodeURIComponent(studyLabel);
+  return { path, given };
 }
 
 /** Sends one request and answers its status, headers and body (at most 4 MiB). */
@@ -303,6 +335,7 @@ function post(url: URL, options: Sending, boundary: string, batch: Sized[]): Pro
           // reading it, and a body written to a connection it has closed would reset the
           // connection and lose that answer.
           expect: "100-continue",
+          ...options.given,
         },
         signal: options.signal,
       },
@@ -429,7 +462,9 @@ function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInst
  * exception. A request that failed whole throws a {@link NopacsError} with the
  * server's code (`Code.PermissionDenied` for a key the receiver does not list
  * or a tenant with no STOW-RS service, `Code.Unauthenticated` for a key the
- * server does not know) and its words, or `Code.Unavailable` when the
+ * server does not know, `Code.Aborted` or `Code.AlreadyExists` for labels the
+ * receiver does not take or that the study does not have, with no file of the
+ * request kept) and its words, or `Code.Unavailable` when the
  * connection broke or the server stayed busy past `maxWaits`. A request that
  * was answered is not sent again, so a call that throws may have stored the
  * files of its earlier requests; calling again with the same files is safe, and
@@ -450,6 +485,7 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
   if (!Number.isSafeInteger(maxParts) || maxParts < 1 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || !Number.isSafeInteger(maxWaits) || maxWaits < 0) {
     throw new TypeError("maxParts and maxBytes are at least 1, maxWaits at least 0");
   }
+  const { path, given } = into(options);
   const conn = resolveConnection<RequestOptions>(options);
   assertSecure(conn.baseUrl, conn.allowInsecure);
   const sending: Sending = {
@@ -457,8 +493,9 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
     nodeOptions: conn.nodeOptions,
     timeoutMs: options.timeoutMs ?? conn.timeoutMs,
     signal: options.signal,
+    given,
   };
-  const url = new URL(`/tenants/${encodeURIComponent(options.tenant)}/dicom-web/studies`, conn.baseUrl);
+  const url = new URL(`/tenants/${encodeURIComponent(options.tenant)}/dicom-web/studies${path}`, conn.baseUrl);
   const result: StoreResult = {
     stored: [],
     refused: [],

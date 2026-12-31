@@ -59,7 +59,7 @@ func uploadVia(c *ctx, ctx context.Context, tenant string) (upload.Store, upload
 	if err != nil {
 		return nil, upload.Caller{}, err
 	}
-	store, err := upload.NewSTOW(c.client, tenant)
+	store, err := upload.NewSTOW(c.client, tenant, upload.Labels{})
 	if err != nil {
 		return nil, upload.Caller{}, err
 	}

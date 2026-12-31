@@ -42,6 +42,16 @@ All notable changes to nopacs are written here. The form is
   `--accept-given-labels`, the program's receiver forms have the same switch,
   and `receiver show` says which it is. A prepared study is not in DICOMweb or
   C-FIND before its first file, and an empty series cannot be prepared.
+- An upload can give the labels itself. A STOW-RS request into one study takes
+  the headers `Nopacs-Patient-Label` and `Nopacs-Study-Label`, each
+  percent-encoded UTF-8; `nopacs upload` takes `--patient-label` and
+  `--study-label`; and `store` in the Python and the TypeScript client takes
+  both with the study's UID. The labels are kept as a prepared study before the
+  first file is, so they are searched and compared as prepared ones are and
+  outlive a restart. The receiver's `accept_given_labels` must be on. Labels the
+  study does not have are refused with 409 and no file is kept: an upload
+  relabels nothing.
+- A key that can only upload is told whether its receiver accepts given labels.
 
 ### Fixed
 
