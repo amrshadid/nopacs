@@ -396,15 +396,24 @@ func TestPatternWorkIsBoundedPerFile(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			en := newTestEngine(t, testKeys, Options{}, c.rule)
-			start := time.Now()
-			_, err := en.Apply(context.Background(), build(t, c.els...), Reception{})
-			var f *Failure
-			if !errors.As(err, &f) || f.Cause != CauseTooLarge {
-				t.Fatalf("got %v, want too_large", err)
+			// A busy machine can stall any one try; work past the bound
+			// is slow in each of them, so the fastest is judged.
+			var fastest time.Duration
+			for try := range 3 {
+				start := time.Now()
+				_, err := en.Apply(context.Background(), build(t, c.els...), Reception{})
+				var f *Failure
+				if !errors.As(err, &f) || f.Cause != CauseTooLarge {
+					t.Fatalf("got %v, want too_large", err)
+				}
+				if took := time.Since(start); try == 0 || took < fastest {
+					fastest = took
+				}
+				if fastest <= limit {
+					return
+				}
 			}
-			if took := time.Since(start); took > limit {
-				t.Errorf("the refusal took %v, over %v", took, limit)
-			}
+			t.Errorf("the fastest of three refusals took %v, over %v", fastest, limit)
 		})
 	}
 }

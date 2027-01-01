@@ -29,16 +29,25 @@ const (
 	madToDeviation = 1.4826
 )
 
+// tissueOf is the voxels of g, a series of the modality given or the template
+// ("MR"), that are tissue, and whether the background lies among its values.
+func tissueOf(modality string, g *grid) ([]bool, bool) {
+	if modality == "CT" {
+		return above(g, ctTissueHU), false
+	}
+	threshold := tissueThreshold(g)
+	if level, deviation, ok := background(g); ok && level > threshold {
+		return departing(g, level, departure*deviation), true
+	}
+	return above(g, threshold), false
+}
+
 // outline is the head in g, a series of the modality given or the template
 // ("MR"), and whether the background of g lies among its tissue's values.
 func outline(modality string, g *grid) ([]bool, bool) {
+	tissue, among := tissueOf(modality, g)
 	if modality == "CT" {
-		return headMask(g, above(g, ctTissueHU)), false
-	}
-	threshold := tissueThreshold(g)
-	tissue, among := above(g, threshold), false
-	if level, deviation, ok := background(g); ok && level > threshold {
-		tissue, among = departing(g, level, departure*deviation), true
+		return headMask(g, tissue), among
 	}
 	// The scalp over the dark skull is thinner than what the opening cuts
 	// off. Within a slice it closes around the skull and the brain, so filled

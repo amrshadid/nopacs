@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
@@ -65,8 +66,8 @@ type defaceRun struct {
 	// part defaced into one of them whose record does not say defaced joins
 	// instances archived with their face.
 	inCatalog map[string]bool
-	// archived are the series the step archives with none of their images
-	// held: an RT Structure Set drawn on one of them is decided by what
+	// archived are the series the step archives with images and none of
+	// them held: an RT Structure Set drawn on one of them is decided by what
 	// defacing did to it, not held awaiting it.
 	archived map[string]bool
 }
@@ -179,11 +180,15 @@ func (p *Pipeline) seriesDeface(ctx context.Context, r tenant.Reception, rcv ten
 // step or before. A part
 // of a CT or MR series too short to be a volume yet (not_a_volume) is held
 // awaiting_series: the series' held parts are decided with its later parts
-// as one volume (gatherDefaceParts), so a series that comes in more than
-// one reception is never archived with its face. A part the engine turns
-// down for good (not a head) and a localizer of another part of the body
-// are archived as they came with the reason recorded, unless the series has
-// instances archived defaced: then they are held partly_defaced.
+// as one volume (gatherDefaceParts), so a head series that comes in more than
+// one reception is not archived with its face. A series labeled as another part
+// of the body does not wait so: a part of it in which no head is found is
+// archived, also when it holds a piece of one too small to be told, since most
+// of its short parts are whole scans that nothing follows. A part the engine turns
+// down for good (not a head: its pixels were looked at, or its part shows no
+// face) and a localizer of a part away from the head are archived as they
+// came with the reason recorded, unless the series has instances archived
+// defaced: then they are held partly_defaced.
 //
 // Under on, a volume the engine turns down is archived as it came with the
 // reason recorded. The record says defaced only while no instance of the
@@ -239,7 +244,13 @@ func (p *Pipeline) defaceSeries(ctx context.Context, r tenant.Reception, rcv ten
 					hold(i, v.hold)
 				}
 			}
-			if v.defaced || v.record != "" {
+			// A volume whose every defaced copy the check after holds
+			// archives no image: a record would say defaced of a series
+			// that holds only its other objects, or of instances archived
+			// before that this step did not touch, and contours drawn on
+			// it would be judged by it.
+			none := !slices.ContainsFunc(plan.stack, func(i int) bool { _, ok := plan.held[i]; return !ok })
+			if !none && (v.defaced || v.record != "") {
 				record = &tenant.SeriesDefacing{Defaced: v.defaced, Reason: v.record, Method: deface.Method(),
 					HeadOverlap: unit(plan.measures.HeadOverlap), MaskInView: unit(plan.measures.MaskInView)}
 				if plan.outcome == deface.Defaced {
@@ -247,7 +258,7 @@ func (p *Pipeline) defaceSeries(ctx context.Context, r tenant.Reception, rcv ten
 				}
 				keepMeasures(record, before)
 			}
-			run.defaced[seriesUID] = run.defaced[seriesUID] || v.defaced
+			run.defaced[seriesUID] = run.defaced[seriesUID] || v.defaced && !none
 			for i, q := range plan.held {
 				held[i] = q
 			}
@@ -272,7 +283,7 @@ func (p *Pipeline) defaceSeries(ctx context.Context, r tenant.Reception, rcv ten
 			return nil, nil, nil, err
 		}
 	}
-	if !slices.ContainsFunc(images, func(i int) bool { _, ok := held[i]; return ok }) {
+	if slices.ContainsFunc(puts, holdsImage) && !slices.ContainsFunc(images, func(i int) bool { _, ok := held[i]; return ok }) {
 		run.archived[seriesUID] = true
 	}
 	if len(held) == 0 {
@@ -416,17 +427,12 @@ func (p *Pipeline) defaceImages(ctx context.Context, r tenant.Reception, puts []
 		stack[k], sets[k], syntaxes[k] = images[n], sets[n], syntaxes[n]
 	}
 	sets, syntaxes = sets[:len(cut)], syntaxes[:len(cut)]
-	plan, err := deface.Decide(ctx, sets, deface.Options{Template: p.seams.defaceTemplate})
+	plan, changed, err := p.removeFace(ctx, sets)
 	if err != nil {
 		return imagePlan{}, fault.Wrap(fault.Unavailable, err, "a series could not be defaced now")
 	}
 	out := imagePlan{stack: stack, scouts: scouts, outcome: plan.Outcome, reason: plan.Reason, measures: plan.Measures}
 	if plan.Outcome != deface.Defaced {
-		return out, nil
-	}
-	changed, err := deface.Apply(sets, plan)
-	if err != nil {
-		out.outcome, out.reason = deface.Refused, deface.ReasonPixelsUnreadable
 		return out, nil
 	}
 	held, unwritable, err := p.writeDefaced(ctx, r, puts, stack, changed, syntaxes)
@@ -439,6 +445,44 @@ func (p *Pipeline) defaceImages(ctx context.Context, r tenant.Reception, puts []
 	}
 	out.held = held
 	return out, nil
+}
+
+// removeFace has the engine decide on sets and, when it defaces them, apply its
+// plan; a plan that cannot be applied is refused as pixels_unreadable.
+//
+// So is a series that makes the engine panic. Its pixels and its geometry are
+// whatever was sent, and a panic left alone would end the server, and again at
+// each start, as the step is taken up again. Nothing of such a series was
+// judged, so it is refused for a reason that applies: held where defacing is
+// required, and archived with the reason recorded where it is on. The engine
+// raises a panic of its own goroutines here too (deface.WorkerPanic); one in a
+// goroutine an image decoder starts itself is not reached. The log has the
+// stack and not the value, which may quote what the file holds.
+func (p *Pipeline) removeFace(ctx context.Context, sets []*dataset.Dataset) (plan *deface.Plan, changed []*dataset.Dataset, err error) {
+	refused := &deface.Plan{Outcome: deface.Refused, Reason: deface.ReasonPixelsUnreadable}
+	defer func() {
+		if v := recover(); v != nil {
+			stack := debug.Stack()
+			if worker, ok := v.(*deface.WorkerPanic); ok {
+				stack = worker.Stack
+			}
+			p.log.Error("receive: defacing panicked; its series is refused as pixels_unreadable", "stack", string(stack))
+			plan, changed, err = refused, nil, nil
+		}
+	}()
+	decide := deface.Decide
+	if p.seams.decideFace != nil {
+		decide = p.seams.decideFace
+	}
+	plan, err = decide(ctx, sets, deface.Options{Template: p.seams.defaceTemplate})
+	if err != nil || plan.Outcome != deface.Defaced {
+		return plan, nil, err
+	}
+	if changed, err = deface.Apply(sets, plan); err != nil {
+		refused.Measures = plan.Measures
+		return refused, nil, nil
+	}
+	return plan, changed, nil
 }
 
 // errUnreadable is a file of a series that does not read as a whole DICOM
@@ -635,9 +679,10 @@ func (p *Pipeline) recheckDefaced(ctx context.Context, r tenant.Reception, wr wr
 // the series no longer has (deface_failed, contours_reference_defaced). A
 // file whose references cannot be checked is held too, as
 // contours_unreadable: under required, contours of a defaced head are never
-// archived for want of reading them. One that references a series neither this step archives
-// nor the catalog holds is held awaiting it (awaiting_referenced_series,
-// the series named in its details): whether that series will be defaced is
+// archived for want of reading them. One that references a series neither this
+// step archives nor the catalog holds, or whose images are still to come
+// (imagesAwaited), is held awaiting it (awaiting_referenced_series, the series
+// named in its details): whether that series will be defaced is
 // not known yet, and the reception that brings it takes the contours in
 // (gatherDefaceParts).
 func (p *Pipeline) holdContours(ctx context.Context, r tenant.Reception, puts []written, contours []int, run *defaceRun,
@@ -669,9 +714,9 @@ func (p *Pipeline) holdContours(ctx context.Context, r tenant.Reception, puts []
 			held[i] = p.holdRecord(r, puts[i].f, tenant.QuarantineDefaceFailed, map[string]string{"cause": tenant.DefaceCauseContoursUnreadable})
 			continue
 		}
+		var got map[string]tenant.SeriesDefacing
 		if !hold {
-			got, err := p.store.SeriesDefacings(ctx, ask)
-			if err != nil {
+			if got, err = p.store.SeriesDefacings(ctx, ask); err != nil {
 				return err
 			}
 			for _, d := range got {
@@ -685,7 +730,7 @@ func (p *Pipeline) holdContours(ctx context.Context, r tenant.Reception, puts []
 			held[i] = p.holdRecord(r, puts[i].f, tenant.QuarantineDefaceFailed, map[string]string{"cause": tenant.DefaceCauseContours})
 			continue
 		}
-		missing, err := p.notArchived(ctx, r, refs, run)
+		missing, err := p.notArchived(ctx, r, refs, run, got)
 		if err != nil {
 			return err
 		}
@@ -704,13 +749,15 @@ func (p *Pipeline) holdContours(ctx context.Context, r tenant.Reception, puts []
 const maxContourRefs = min(tenant.MaxDefacingBatch, tenant.MaxSeriesLookup)
 
 // notArchived returns the first series refs names, by a valid UID, that
-// this step does not archive (run.archived) and the catalog does not hold,
-// or "" when every one is archived. The catalog finds a series by its
-// Series Instance UID across the whole tenant, whatever study is asked
+// this step does not archive (run.archived) and the catalog does not hold, or
+// holds without the images that are to come (imagesAwaited, by records, those
+// the catalog keeps of their defacing), or "" when every one is archived. The
+// catalog finds a series by its Series Instance UID across the whole tenant, whatever study is asked
 // (tenant.Pipeline.CatalogLabels), so one lookup answers for every study a
 // set may name; r's study is the one given. At most maxContourRefs
 // references are given (holdContours).
-func (p *Pipeline) notArchived(ctx context.Context, r tenant.Reception, refs []contourRef, run *defaceRun) (string, error) {
+func (p *Pipeline) notArchived(ctx context.Context, r tenant.Reception, refs []contourRef, run *defaceRun,
+	records map[string]tenant.SeriesDefacing) (string, error) {
 	var ask []string
 	for _, ref := range refs {
 		if validUID(ref.series) && !run.archived[ref.series] && !slices.Contains(ask, ref.series) {
@@ -726,6 +773,18 @@ func (p *Pipeline) notArchived(ctx context.Context, r tenant.Reception, refs []c
 	}
 	for _, u := range ask {
 		if _, ok := got.Series[u]; !ok {
+			return u, nil
+		}
+	}
+	held, err := p.heldForDefacing(ctx, r)
+	if err != nil {
+		return "", err
+	}
+	for _, u := range ask {
+		_, recorded := records[u]
+		if awaited, err := p.imagesAwaited(ctx, u, recorded, held); err != nil {
+			return "", err
+		} else if awaited {
 			return u, nil
 		}
 	}

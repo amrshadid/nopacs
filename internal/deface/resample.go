@@ -39,6 +39,17 @@ func (g *grid) spacing() [3]float64 {
 	return s
 }
 
+// at is the position in the grid's data of the voxel nearest q, in voxel
+// indexes, and false when q is outside the grid or the voxel is not known.
+func (g *grid) at(q [3]float64) (int, bool) {
+	i, j, k := math.Floor(q[0]+0.5), math.Floor(q[1]+0.5), math.Floor(q[2]+0.5)
+	if !(i >= 0 && j >= 0 && k >= 0 && i < float64(g.n[0]) && j < float64(g.n[1]) && k < float64(g.n[2])) {
+		return 0, false
+	}
+	at := int(i) + g.n[0]*(int(j)+g.n[1]*int(k))
+	return at, !math.IsNaN(float64(g.data[at]))
+}
+
 // trilinear is the value at q, in voxel indexes, interpolated from its eight
 // neighbors, and false when q is outside the grid or a neighbor is not known.
 func (g *grid) trilinear(q [3]float64) (float64, bool) {

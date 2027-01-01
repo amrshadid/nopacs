@@ -28,7 +28,7 @@ nopacs setting set deface required --tenant lab1
 |---|---|
 | `off` (the default) | archived as it came |
 | `on` | its face removed; a series that cannot be defaced is archived as it came, with the reason recorded |
-| `required` | its face removed; a series that cannot be defaced is held in quarantine as `deface_failed`, and so is a [scout image](#scout-images) that may show a face. A series judged not to be a head is archived as it came with the reason recorded, [with a face if it shows one](#what-is-judged-not-to-be-a-head) |
+| `required` | its face removed; a series that cannot be defaced is held in quarantine as `deface_failed`, and so is a [scout image](#scout-images) that may show a face. A series in which [no head is found](#when-the-label-says-another-part) is archived as it came with the reason recorded |
 
 A receiver may name its own mode in place of the tenant's:
 
@@ -87,34 +87,84 @@ includes the sign of the tilt, where Patient Position says how the patient lay;
 the standard gives the sign no meaning in an ordinary CT image. The frames of an
 enhanced image may each have their own rescale.
 
-### What is judged not to be a head
+### When the label says another part
 
-Such a series is archived as it came, **under `required` too**. It is judged by
-these, before its pixels are looked at, so a series that does show a face can be
-among them:
+Body Part Examined (0018,0015) is often wrong, or narrower than the scan, so it
+is only a hint: the pixels decide. A CT or MR series labeled as another part,
+and any series whose field of view is larger than 450 mm along an axis (a CT for
+planning radiotherapy, a whole body), is looked at for a head:
 
-- its Body Part Examined names another part of the body, such as `CSPINE` or
-  `WHOLEBODY`;
-- its field of view is larger than 450 mm along any axis, as a CT for planning
-  radiotherapy often is;
-- its modality is neither MR nor CT, such as PET.
+| What is found | What happens |
+|---|---|
+| a head | it is fitted alone, from at most 300 mm down from its top, and defaced on the full images. If that fails, the series is refused with the reason, as any head is: held under `required` |
+| no head | archived as it came under `on` and `required`, recorded `not_a_head` |
+| something that may be a head but cannot be told from what lies beside it, as arms against the head in an MR; more than one head; or no head, in a wide view labeled as the head or the neck | refused with `head_not_found_in_view`: held under `required` |
 
-A CT or MR series among them is recorded with the reason `not_a_head`. **The
-record hides nothing: a face such a series shows is in the archive.** So do not
-rely on `required` alone for such scans. Look for that reason (`nopacs catalog
-series` shows it in its `DEFACED` column), and keep those series from people who
-may not see a face. A series that is neither CT nor MR is not looked at and has
-no record.
+In CT a head is known by the bone that closes around the brain; in MR, and where
+that bone is out of view, by its outline: standing free on both sides, longer
+from front to back than across, with a top or a neck. It is looked for at the
+upper end as the series' geometry says the patient lies, feet first, prone and
+on a side included.
+
+**Where the line is.** A view that ends at the shoulders, the neck, the chin or
+the mouth holds no head, so an ordinary scan of the chest or the cervical spine
+is archived, with the lower part of a face if it shows that. One that reaches
+the eyes (130 mm above the narrowest part of the neck, or 24 mm of the closed
+skull) holds one. Most of these are then held under `required`, since the fit
+needs more of the head than that.
+
+Two things that cannot be told are held as `head_not_found_in_view` only when the
+label is `CSPINE`, `SPINE` or `WHOLEBODY`, or the view is wide and not labeled;
+with any other label the label is believed, and the series is archived:
+
+- a stack of 100 mm or more that is narrower than the head, so that the head goes
+  on beyond it on both sides, and that reaches the eyes above a neck in view. A
+  back looks much the same, so the neck must be at most 0.7 as deep as the head
+  within 80 mm above it, and **one labeled `SPINE` is archived**;
+- a CT whose values are not in Hounsfield units (air stored as 0, no rescale), or
+  a series of more than four orientations, each large enough for a head.
+
+These are left by their label alone, recorded `not_a_head` too:
+
+- a knee, ankle, foot, leg, thigh (`LOWER EXTREMITY` too), hand or wrist, which
+  cannot show a face;
+- **a stack less than about 100 mm thick labeled as another part**, or one of any
+  label but the head's in a view over 450 mm. A sagittal MR of the cervical
+  spine is one, and its middle slices can show a profile;
+- a stack narrower than the head with no neck in view;
+- a head in parts, when a part shows too little of it: see
+  [a series in more than one reception](#a-series-in-more-than-one-reception);
+- a series labeled as a part away from the head (`CHEST`, `ABDOMEN`) whose pixels or
+  positions cannot be read. Labeled `CSPINE`, `SPINE` or `WHOLEBODY`, or not
+  labeled and wide, it is held with that reason.
+
+**Some parts that are no head are held** under `required` as
+`head_not_found_in_view`, since a limit that let them through would let small
+heads and thin necks through too: an ankle 88 mm thick or more in a series not
+labeled as one, a heart of 130 to 150 mm that alone is bright in an MR
+angiography, and a back labeled `CSPINE` or `WHOLEBODY` that gets shallower by a
+third within 80 mm. Look at the pictures and release them.
+
+A series of a field of view up to 450 mm labeled as the head or the neck, or
+with no part nopacs knows, is taken for a head as it is: **an abdomen with no
+label in such a view is still held** as `fit_too_poor`. Two heads in such a view
+are not looked for, and one may keep its face. A series that is neither
+CT nor MR, such as PET, is not looked at and has no record.
+
+**Radiotherapy planning CT is now defaced, or held, where it holds a head.**
+Skin filled with air changes a dose computed on it: see
+[radiotherapy structures](#radiotherapy-structures).
 
 ### Scout images
 
 A scout (localizer) image, one whose Image Type (0008,0008) holds `LOCALIZER`,
 is no part of a volume, so it cannot be defaced; a scout of a head from the side
 draws the profile of the face. Scouts are judged apart from the rest of their
-series, by the rule that says which images
-[a masked key is refused](#pictures-for-masked-keys): one whose Body Part
-Examined names the head or the neck, or no part nopacs knows (none at all, a
-local word), may show a face.
+series: one whose Body Part Examined names the head or the neck, a part scanned
+with the head in view (`CSPINE`, `WHOLEBODY`), or no part nopacs knows (none at
+all, a local word), may show a face. One labeled `SPINE` is archived, since most
+are of the back: **a scout of the neck labeled so is archived with its profile**,
+and [a masked key is refused it](#pictures-for-masked-keys).
 
 | The scout | Under `on` | Under `required` |
 |---|---|---|
@@ -188,7 +238,37 @@ compared. The fit is refused when any of these holds:
 - the template does not fit clearly better the way the series' geometry says the
   patient lies than some other way;
 - less than three tenths of the template's face is in the field of view, or the
-  mask would fall on air or reach into the template's brain.
+  mask would fall on air or reach into the template's brain;
+- the head's own surface lies off the template's: the face, from the brow to the
+  lips, more than 10 mm behind it, the forehead more than 8 mm behind or 13 mm
+  ahead of it, or the top of the head more than 12 mm above or below it (each
+  the median along lines through the field of view, in the template's size; a
+  part that is not in view is not judged);
+- the head is smaller than any this was proven on (its fitted volume is under
+  0.54 of the template's; the heads measured on public scans were 0.55 to 0.86),
+  or the file says that the patient is under 13 years old.
+
+The age is read from Patient's Age (0010,1010) as the file holds it **after**
+de-identification. The basic profile of PS3.15 Table E.1-1 removes it, so at a
+receiver that de-identifies with such a profile only the size of the head is
+left to tell a child, and a head over the limit is defaced whatever its age. An
+age written without its leading zeros (`7Y`) counts as well. A missing or
+malformed age changes nothing, and no age ever makes a head pass.
+
+Once the face is filled, the **result is looked at** before the series counts as
+defaced. It is refused as `face_left` when any of these holds:
+
+- a piece of tissue of more than 320 mm³, cut off from the head, stands at its
+  side, as the rim of an ear does, or, on MR, at the far edge of the image, as a
+  nose folded over the edge does. Tables, head holders, pillows, and a pad or a
+  hand beside the ear are told from these by their place and size;
+- the front of the head did not move back enough at the nose (10 mm), the lips
+  or the chin (25 mm), for each of them that is in the field of view. One whose
+  tissue lies behind the mask did not move.
+
+A head with none of the three in view has nothing of this to judge. It is
+accepted, as it was before the result was looked at, when the checks of the fit
+pass and three tenths of the template's face are in the field of view.
 
 These checks turn down most heads whose geometry is wrong, not every one
 ([below](#what-defacing-cannot-promise)). The fit draws nothing at random, and
@@ -206,15 +286,18 @@ its `cause`:
 | `tilt` | the slices are stacked more than 32 degrees off their normal, or the tilt recorded, of the image or of a frame, is not the one their positions show |
 | `partial_head` | the field of view is too thin along one direction to hold a head, or holds too little of the face |
 | `no_head` | no head stands out from the background |
-| `fit_too_poor` | the fitted template does not match the head's outline, fits begun from different starts disagree, or the head does not clearly lie the way its geometry says |
+| `head_not_found_in_view` | the field of view is wide, or the label names another part, and it may hold a head that cannot be told from what lies beside it ([above](#when-the-label-says-another-part)) |
+| `fit_too_poor` | the fitted template does not match the head's outline or lies off its surface, fits begun from different starts disagree, or the head does not clearly lie the way its geometry says |
+| `outside_proven_size` | the head is smaller than face removal is proven on, or the patient is under 13 by the age in the file |
+| `face_left` | the face was filled, and the result still shows part of it or of an ear; nothing of that result is kept |
 | `mask_outside_head`, `mask_in_brain` | the mask would land on air, or on the brain |
-| `unsupported_pixels`, `pixels_unreadable`, `fill_not_representable` | the pixels cannot be read, or the background cannot be written in them |
+| `unsupported_pixels`, `pixels_unreadable`, `fill_not_representable` | the pixels cannot be read, or the background cannot be written in them. `pixels_unreadable` is also a series the engine failed on: the server's log then has an error, `defacing panicked`, worth [reporting](https://github.com/amrshadid/nopacs/issues) without the images |
 | `too_large` | the series has more voxels than the engine takes, or does not fit in the server's memory bound for de-identification (`deid.memory`) |
 | `unwritable` | the defaced slices cannot be written as files again |
 | `contours_reference_defaced` | an RT Structure Set drawn on a defaced series (below) |
 | `contours_unreadable` | an RT Structure Set whose references to its series cannot be checked (below) |
 | `awaiting_series` | a part of a CT or MR series too short to be a volume yet, held until the rest comes (below) |
-| `awaiting_referenced_series` | an RT Structure Set whose series is not archived yet; the reception that brings the series takes it in and decides it after the series (below) |
+| `awaiting_referenced_series` | an RT Structure Set whose series is not archived yet, or has images that are still held; the reception that brings the series takes it in and decides it after the series (below) |
 | `partly_defaced` | a part held because archiving it would leave its series partly defaced; as a series' record, a series some of whose instances were archived with their face |
 
 ## What is recorded
@@ -244,9 +327,14 @@ field of view. The series' answer in the API carries it as `defacing`;
 column when any series has a record, and the program's list of series has the
 same column and its series page a **Defacing** panel. Only a record that says
 defaced says a face was removed; `not_a_head`, `not_a_volume` and `localizer`
-say the series was left as it came for what its headers say. To a masked key
+say the series was left as it came for what it was judged to be. To a masked key
 these three are not shown for a series archived as received, whose headers it
-may not read.
+may not read. It reads `outside_proven_size`, which may say that the patient is a
+child, and `head_not_found_in_view` as `fit_too_poor`, and is shown no head
+overlap with any of the three.
+
+A series whose every defaced file the check after de-identification held has no
+record: no image of it was archived.
 
 A CT or MR series with **no record** was archived while defacing was off, or by
 an earlier version, which left a series alone without saying so: one judged not
@@ -286,7 +374,8 @@ A masked key, the kind given to an AI assistant
 ([masked keys](mcp.md#what-masking-protects-and-what-it-does-not)), is given
 neither a picture nor the pixels of an image that may show a face and whose
 record holds no code `113102`: an MR or CT image whose Body Part Examined
-(0018,0015) names the head or the neck, or names no part at all, and a
+(0018,0015) names the head or the neck, a part scanned with the head in view
+(`CSPINE`, `SPINE`, `WHOLEBODY`), or no part nopacs knows, and a
 rendering of the head saved with no Modality or as OT or SC. The rule covers
 every route that hands out pixels: the pictures the server draws (the
 rendered and thumbnail resources, and so the MCP image tools), and the
@@ -296,8 +385,9 @@ download, a link, a package, a `ReadFiles` stream). The request is refused
 retrieve of several instances leaves the image out and says so, and a
 package lists it as left out
 ([what the assistant is shown](mcp.md#what-the-assistant-is-shown)). A
-series whose body part names another part (CHEST, KNEE) is given as before,
-and a key that is not masked is given every image.
+series whose body part names another part (CHEST, KNEE) is given, unless its
+record says a head was found in it that was not defaced, or may be in it; with
+no record, as where defacing is off, the label is believed. A key that is not masked is given every image.
 
 Turning defacing on removes the face from head series as they arrive, and
 their pictures are drawn from then on; series archived before keep their
@@ -321,9 +411,14 @@ So is one drawn on a series only partly defaced (`partly_defaced`, or any
 voxel changed), such as a head of which one slice was released undefaced and
 the rest defaced: its contours still draw the face the other slices lost.
 Under `required`, one that arrives before the series it is drawn on is held
-with cause `awaiting_referenced_series`; the reception that brings that series
+with cause `awaiting_referenced_series`. So is one drawn on a series of which
+images are held for their defacing, or of which the archive has no image and
+only other objects, such as raw data. The reception that brings that series
 takes it in and decides it after the series: archived beside a series that is
-not a head, held `contours_reference_defaced` beside a defaced one. The series
+not a head, held `contours_reference_defaced` beside a defaced one. Rejecting
+the held images does not free the contours: with no image left they wait for a
+series that will not come, so reject them too, or release them as they came
+(`--undefaced`, an admin of the installation). The series
 is read from the structure set's references (PS3.3 C.8.8.5), and looked up in
 the whole tenant by its Series Instance UID, whatever study the reference
 names. A structure set whose references cannot be checked is held with cause
@@ -348,12 +443,30 @@ changes nothing: the held parts are in the database, and the fit gives the
 same bytes. A scout image held as `localizer`, and an RT Structure Set held for
 its contours or for references it cannot read, are not taken this way.
 
+That holds for a series taken for a head. One labeled as another part,
+`WHOLEBODY` included, does not wait for the rest: most of its short parts are
+whole scans that nothing follows, and would be held for good. Each part is judged
+by what it shows alone. Under `required`:
+
+- a part in which no head is found is archived, **also when it holds a piece of
+  one** too small to be told, as the top 85 mm of a head;
+- a part with the head is defaced, or held with its reason;
+- a part with no head that comes after one was defaced is held as
+  `partly_defaced`, since a series recorded defaced holds no image that was not.
+
+Send such a series whole, in one association or one request.
+
 ## A held series
 
 A `deface_failed` file keeps its bytes. A masked key reads the causes `localizer`
 and `awaiting_series` as `not_a_volume`, since they tell what the file's headers
-say it is. A release runs it through the same
-mode again, together with every other part of its series its receiver holds:
+say it is. It reads `outside_proven_size`, which may tell a child, and
+`head_not_found_in_view`, which tells a wide field of view or a label of another
+part, as `fit_too_poor`. Each is found by the cause it reads. The audit entry of
+a part taken into a later reception names the cause the same way for everyone,
+since an exported audit log cannot be masked afterwards.
+
+A release runs it through the same mode again, together with every other part of its series its receiver holds:
 releasing one slice of a held series brings the rest with it. Release it once
 something has changed (the server given the memory a `too_large` series
 needs, the rest of an `awaiting_series` part sent), or through a receiver
@@ -393,9 +506,10 @@ No defacing method makes a head impossible to recognize. This one removes the
 face's surface where an affine fit of an adult template places it:
 
 - A child's head, a head far from the template's shape, or a head scanned in an
-  unusual position may be refused, or defaced less than fully, and the measures
-  in the record are the only sign. Check a sample of each scanner's series
-  before relying on it ([below](#checking-a-sample-of-each-scanner)).
+  unusual position may be refused, or defaced less than fully. An older child's
+  head is as large as a small adult's, so only an age in the file tells it.
+  Check a sample of each scanner's series before relying on it
+  ([below](#checking-a-sample-of-each-scanner)).
 - **A series whose geometry is wrong.** The face is looked for where Image
   Position, Image Orientation and so the patient position put it. A head
   recorded as facing up that faces down, scanned feet first and recorded as head
@@ -426,16 +540,39 @@ face's surface where an affine fit of an adult template places it:
   whose field of view cuts both sides of the head starts and ends with the two
   sides of one face; on 12 public heads cut so it was taken, but a head whose
   two sides look nearly the same may be refused as `uneven_spacing`.
-- **Anatomy folded over the edge of an MR** (wrap-around) is outside the place
-  where the face is looked for: a chin or a mouth that appears above the head
-  stays there, while the series is recorded as defaced.
+- **The look at the result trusts the fit.** It finds an ear's rim, a folded nose
+  or a landmark the fill missed around a good fit. A template placed wrong as a
+  whole moves the look with it, and only the distance between the two heads'
+  surfaces tells. On 13 series of 12 public heads a template moved 10 mm
+  forward was always refused, and one moved 20 mm up or down; one 10 mm too
+  high or too low was often taken. **A head pitched 15 degrees against the
+  template, its chin up or down, is taken**: a beard, a receding chin and a
+  heavy jaw look the same to these distances. Nor are a template turned or moved
+  to a side looked for. The limits come from these few heads, and a head unlike
+  them (a thick bandage, high braids) may be refused.
+- **Cheeks and skin left just behind the mask** are not looked for: nothing tells
+  them from what a good cut leaves.
+- **Anatomy folded over the edge of an MR** (wrap-around). A nose folded to the
+  image edge behind the head is refused as `face_left` when it stands apart from
+  the head there. It is not looked for where a head is found in a wider view and
+  the image's edges are not read with it. One that touches or overlaps the back
+  of the head is not seen, nor is a chin or a mouth that appears above the head:
+  the series is recorded as defaced with it there.
+- **An ear's rim that stays joined** to the scalp, to a head holder or to a pad is
+  not told from them.
+- **Beside the head** the fill reaches 122 mm from the middle of the head, in the
+  template's size, at the height of the ears alone, so that ears standing out are
+  filled. A hand or a pad held there loses what lies in that place. An arm, a
+  shoulder and anything farther out is left as it was.
 - **A head the field of view cuts.** A scan that leaves out the top of the head,
   much of its front or one side gives the fit less to go by. Many such series
   are refused, as `fit_too_poor` or `partial_head`, and one that is taken is
   fitted by what is left of the head. Its record says how much of the template's
   face was in the field of view.
-- A series whose face was removed before may be refused as `fit_too_poor`: with
-  its front cut away, the head no longer shows which way it faces.
+- **A series whose face was removed before**, by another tool, is likely to be
+  refused, and held under `required`: as `face_left`, since its front can hardly
+  move back again, or as `fit_too_poor`, since the head no longer shows which way
+  it faces.
 - The uniform image of an MP2RAGE, and any other image in which the brain hardly
   stands out, may be refused as `fit_too_poor`, for the same reason.
 - The ears and the back of the head keep their shape where the mask does not

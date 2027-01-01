@@ -120,6 +120,9 @@ class QuarantineServiceServicer:
         guessed value. A deface_failed record held for localizer or
         awaiting_series, which say what the file's headers say it is, reads to
         it as not_a_volume: that cause finds both, and either true one none.
+        One held for outside_proven_size, which may say that the patient is a
+        child, or for head_not_found_in_view, which tells a wide field of view or
+        a label of another part, reads to it as fit_too_poor in the same way.
 
         Role: reader on the tenant; operator on the tenant to filter by a UID,
         since looking a file up by an identifier the caller already holds is a

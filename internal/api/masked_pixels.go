@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/tag"
@@ -56,6 +57,8 @@ import (
 //     rendering of one (deface.MayShowFace), not recorded as defaced
 //     (engine.Defaced) is refused unless heads, since a slice through the
 //     head, or a sheet of them stacked again, shows the shape of the face.
+//     An image of another part whose series may hold a head all the same by
+//     its defacing record is refused beside this (pixelGate.headInSeries).
 //
 // Anything else (an MR or CT image of its scanner of another part of the
 // body, or of a head defaced, a reconstruction typed DERIVED\SECONDARY of
@@ -124,7 +127,7 @@ func holdsPixels(attrs *dataset.Dataset) bool {
 
 // messageHeadNotDefaced refuses a masked key the pixels of an MR or CT
 // image that may show a face, and says what changes it.
-const messageHeadNotDefaced = "the instance is an MR or CT image whose Body Part Examined (0018,0015) names the head or neck, or no other part, or a rendering of the head, and its record holds no defacing (code 113102 in De-identification Method Code Sequence (0012,0064)), so its pixels can show the face, and neither a picture of them nor the pixels as stored are given to a masked key; an administrator of the installation can turn on defacing for the tenant (setting deface), which removes the face from head series received from then on (series already archived keep it and stay refused), or allow such images for masked keys of the tenant (setting deface.masked-pictures true)"
+const messageHeadNotDefaced = "the instance is an MR or CT image whose Body Part Examined (0018,0015) names the head or neck, a part scanned with the head in view (the cervical spine, the spine, the whole body), or no part nopacs knows, or whose series defacing judged to hold a head, or a rendering of the head, and its record holds no defacing (code 113102 in De-identification Method Code Sequence (0012,0064)), so its pixels can show the face, and neither a picture of them nor the pixels as stored are given to a masked key; an administrator of the installation can turn on defacing for the tenant (setting deface), which removes the face from head series received from then on (series already archived keep it and stay refused), or allow such images for masked keys of the tenant (setting deface.masked-pictures true)"
 
 // messageHeaderUnread refuses a masked key the pixels of an instance whose
 // header cannot be read to judge them: a judgment that cannot be made never
@@ -165,6 +168,8 @@ type pixelGate struct {
 	// judged holds each instance's judgment: nil for one whose pixels may
 	// be given.
 	judged map[judgedInstance]*dicomweb.Error
+	// headIn says of each series asked whether its record names a head in it.
+	headIn map[string]bool
 }
 
 // judgedInstance names one archived revision of an instance.
@@ -185,7 +190,7 @@ func (c *core) pixelGateFor(d access.Decision, st tenant.Store) *pixelGate {
 // pixelGateOn returns a gate on the tenant whose store is st, for what is
 // read as a masked key reads whoever asks: a package a masked key made.
 func (c *core) pixelGateOn(st tenant.Store) *pixelGate {
-	return &pixelGate{c: c, st: st, judged: map[judgedInstance]*dicomweb.Error{}}
+	return &pixelGate{c: c, st: st, judged: map[judgedInstance]*dicomweb.Error{}, headIn: map[string]bool{}}
 }
 
 // judge returns maskedPixelFault of an instance whose header attrs a caller
@@ -202,7 +207,44 @@ func (g *pixelGate) judge(ctx context.Context, held tenant.SeriesInstance, attrs
 		}
 		g.heads = &on
 	}
-	return maskedPixelFault(held, attrs, *g.heads), nil
+	if perr := maskedPixelFault(held, attrs, *g.heads); perr != nil || *g.heads {
+		return perr, nil
+	}
+	in, err := g.headInSeries(ctx, attrs)
+	if err != nil || !in {
+		return nil, err
+	}
+	return &dicomweb.Error{Status: http.StatusForbidden, Message: messageHeadNotDefaced}, nil
+}
+
+// headInSeries reports whether an image labeled as a part that seldom shows a
+// face, and not defaced, is of a series whose record says it may: defacing
+// found a head in it that it could not deface, or defaced a part of it alone.
+// The label of such a series is known to be wrong, or too narrow.
+func (g *pixelGate) headInSeries(ctx context.Context, attrs *dataset.Dataset) (bool, error) {
+	if !deface.MayReachHead(attrs) || engine.Defaced(attrs) {
+		return false, nil
+	}
+	uid, err := attrs.GetTextValue(tag.New(0x0020, 0x000E))
+	if uid = strings.Trim(uid, " \x00"); err != nil || uid == "" {
+		return false, nil
+	}
+	if in, ok := g.headIn[uid]; ok {
+		return in, nil
+	}
+	store, err := g.c.pipeline(g.st)
+	if err != nil {
+		return false, err
+	}
+	d, err := store.SeriesDefacing(ctx, uid)
+	if err != nil {
+		return false, err
+	}
+	// A scout is judged by its own label; any other reason that applies says
+	// a head may be there.
+	in := d != nil && !d.Defaced && d.Reason != tenant.DefaceCauseLocalizer && deface.Reason(d.Reason).Applies()
+	g.headIn[uid] = in
+	return in, nil
 }
 
 // stored returns the refusal of handing the stored bytes of the instance

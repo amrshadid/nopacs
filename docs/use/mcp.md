@@ -631,7 +631,8 @@ as a request for one instance is. An image is given only when:
   before, and only refused to a masked key;
 - it is not an image that may show a face and was never defaced. An MR or
   CT image whose Body Part Examined (0018,0015) names the head or the neck,
-  or names no part at all, and a rendering of the head (no Modality, or OT
+  a part scanned with the head in view (CSPINE, SPINE, WHOLEBODY), or no part
+  nopacs knows, and a rendering of the head (no Modality, or OT
   or SC, with Body Part Examined naming the head or the neck), is drawn
   only when its record says the
   face was removed (code 113102 in De-identification Method Code Sequence
@@ -640,7 +641,8 @@ as a request for one instance is. An image is given only when:
   for the tenant, which then allows such images on every route. A slice through a head shows a profile, and a sheet of
   slices can be stacked again into the face's shape, which a person can be
   recognized by. A series whose body part names another part (CHEST, KNEE)
-  is drawn as before. The record is believed as it is archived: a file that
+  is drawn, unless defacing recorded that a head is, or may be, in it and was
+  not defaced. The record is believed as it is archived: a file that
   arrives already carrying code 113102, kept by a profile that keeps that
   sequence, is drawn, as a device's Burned In Annotation NO is believed.
 

@@ -123,6 +123,18 @@ func TestDefaceRequiredDecidesASeriesSentInTwoReceptions(t *testing.T) {
 	e.sendAll(files[19:])
 	e.settle(2)
 	requireDefacedWhole(t, e, spec, files, 19)
+	// The entry of each part taken in is read by a masked key that is an
+	// admin, and exported sealed: it names the cause as such a key reads it,
+	// so neither says that the files are slices and no scouts.
+	entries, _, err := e.store.ListAudit(e.ctx, master.AuditFilter{Method: auditMethodGathered}, master.Page{Limit: 100})
+	if err != nil || len(entries) != 19 {
+		t.Fatalf("%d entries of parts taken in (%v), want 19", len(entries), err)
+	}
+	for _, a := range entries {
+		if a.Details["cause"] != "not_a_volume" {
+			t.Fatalf("an entry names the cause %q, want not_a_volume", a.Details["cause"])
+		}
+	}
 }
 
 // TestDefaceRequiredDecidesASeriesWhoseFirstPartWasHeldAcrossARestart

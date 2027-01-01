@@ -326,11 +326,20 @@ export type Defacing = Message<"nopacs.v1.Defacing"> & {
 
   /**
    * Why not, a fixed word; empty when defaced. not_a_head: the labels name
-   * another part of the body, or the field of view is wider than a head
-   * scan's; not_a_volume: fewer images than make one; localizer: scout
+   * a part of the body that cannot show a face, such as the knee, or another
+   * part than the head, or the field of view is wider than a head scan's, and
+   * no head was found in it; head_not_found_in_view: such a series may hold a
+   * head that could not be told from what lies beside it, or more than one,
+   * which a masked key reads as fit_too_poor, with no head_overlap or
+   * mask_in_view for either; not_a_volume: fewer images than make one; localizer: scout
    * images only; partly_defaced: some instances were defaced and others
    * archived as they came, a scout beside a defaced head among them. The
-   * others name what stopped the defacing of a head.
+   * others name what stopped the defacing of a head, among them face_left:
+   * the result still showed part of the face or ears, so the series was
+   * archived as it came; and outside_proven_size: the head is smaller than
+   * face removal is proven on, or the patient is under 13 by the Patient's
+   * Age in the file. A masked key reads the last as fit_too_poor, and no
+   * head_overlap or mask_in_view with either.
    *
    * @generated from field: string reason = 2;
    */
@@ -553,7 +562,7 @@ export type Series = Message<"nopacs.v1.Series"> & {
    * be a head volume, for every other modality, and for a series of other
    * objects under these two, such as secondary captures. To a
    * masked key it is absent too when the series was archived as received and
-   * was left alone for what its headers say (not_a_head, not_a_volume,
+   * was left alone for what it was judged to be (not_a_head, not_a_volume,
    * localizer): the reason tells the body part or image type withheld.
    *
    * @generated from field: nopacs.v1.Defacing defacing = 21;

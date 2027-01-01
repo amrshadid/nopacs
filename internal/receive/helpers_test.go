@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,11 +16,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amrshadid/go-dicom/dataset"
+
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/blob/dir"
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/core/record"
+	"github.com/amrshadid/nopacs/internal/deface"
 	"github.com/amrshadid/nopacs/internal/deid/check"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -84,6 +88,9 @@ type env struct {
 	// notesUnseen makes each pipeline read no file as a rejection note at
 	// landing (Pipeline.seams.notesUnseen).
 	notesUnseen bool
+	// decideFace decides in place of the defacing engine
+	// (Pipeline.seams.decideFace).
+	decideFace func(context.Context, []*dataset.Dataset, deface.Options) (*deface.Plan, error)
 	// hook runs at each of the pipeline's named points.
 	hook func(point string)
 	// running counts the steps in flight, so a wait moves the clock only
@@ -121,6 +128,10 @@ type envOptions struct {
 	// notesUnseen makes each pipeline read no file as a rejection note at
 	// landing (Pipeline.seams.notesUnseen).
 	notesUnseen bool
+	// decideFace decides in place of the defacing engine
+	// (Pipeline.seams.decideFace), and log takes the pipeline's log lines.
+	decideFace func(context.Context, []*dataset.Dataset, deface.Options) (*deface.Plan, error)
+	log        io.Writer
 	// hook runs at each of the pipeline's named points.
 	hook func(point string)
 	// postgres, when set, is the address of an empty Postgres schema the
@@ -167,7 +178,7 @@ func newEnv(t testing.TB, opts envOptions) *env {
 func newEnvAt(t testing.TB, dataDir string, start time.Time, opts envOptions) *env {
 	t.Helper()
 	e := &env{t: t, ctx: context.Background(), dataDir: dataDir, clock: &fakeClock{now: start}, notify: make(chan struct{}, 1),
-		wrap: opts.storage, dbWrap: opts.db, manual: opts.manual, keepTemps: opts.keepTemps, notesUnseen: opts.notesUnseen, hook: opts.hook}
+		wrap: opts.storage, dbWrap: opts.db, manual: opts.manual, keepTemps: opts.keepTemps, notesUnseen: opts.notesUnseen, decideFace: opts.decideFace, hook: opts.hook}
 	e.storeDir = filepath.Join(e.dataDir, "storage")
 	if err := os.MkdirAll(e.storeDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -250,6 +261,9 @@ func newEnvAt(t testing.TB, dataDir string, start time.Time, opts envOptions) *e
 		e.cfg.Deface = func(context.Context) (tenant.DefaceMode, error) { return mode, nil }
 	}
 	e.cfg.DefaceMemory = opts.defaceMemory
+	if opts.log != nil {
+		e.cfg.Logger = slog.New(slog.NewTextHandler(opts.log, nil))
+	}
 	if opts.deid != nil {
 		e.setUpDeid(opts.deid)
 	}
@@ -331,6 +345,7 @@ func (e *env) start() {
 	}
 	p.seams.keepTemps = e.keepTemps
 	p.seams.notesUnseen = e.notesUnseen
+	p.seams.decideFace = e.decideFace
 	e.p = p
 	if e.manual {
 		e.t.Cleanup(func() { _ = p.area.Close() })

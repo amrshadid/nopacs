@@ -150,8 +150,10 @@ func phantomFace(p [3]float64) bool {
 	if phBrain.grown(6).contains(p) {
 		return false
 	}
+	// The ears with room around them, as the embedded template's are drawn: a
+	// mask that ends at their surface leaves their rim under a fit 2 mm off.
 	return phantomFacePlane(p) || phNose.contains(p) || phChin.contains(p) ||
-		phEarL.contains(p) || phEarR.contains(p)
+		phEarL.grown(5).contains(p) || phEarR.grown(5).contains(p)
 }
 
 var (

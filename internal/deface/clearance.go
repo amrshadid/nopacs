@@ -80,16 +80,67 @@ func (t *Template) clearance() *grid {
 // clearance millimeters from the brain. The ears are filled with the face
 // under the Clean Recognizable Visual Features option (PS3.15 E.3.2): a
 // rendering of the head's surface draws an ear's shape as it draws the face's.
+//
+// To either side of the template's grid the ears go on (earBeside): the grid
+// ends where an average head does, and an ear may stand out farther. The
+// distance from the brain is then that of the grid's edge beside it.
 func (t *Template) faceAt(q [3]float64, clearance float64, thick bool) bool {
-	face, _ := t.face.read(q)
-	if face < faceShare && thick && t.thickEars != nil {
-		face, _ = t.thickEars.read(q)
+	if last := float64(t.face.n[0] - 1); q[0] < 0 || q[0] > last {
+		if !earBeside(t.face.toPatient.Apply(q), thick) {
+			return false
+		}
+	} else {
+		face, _ := t.face.read(q)
+		if face < faceShare && thick && t.thickEars != nil {
+			face, _ = t.thickEars.read(q)
+		}
+		if face < faceShare {
+			return false
+		}
 	}
-	if face < faceShare {
-		return false
-	}
+	return t.fromBrain(q) >= clearance
+}
+
+// fromBrain is how far the template's voxel index q lies from its brain, in
+// millimeters; beside the grid, that of the grid's edge.
+func (t *Template) fromBrain(q [3]float64) float64 {
+	q[0] = math.Max(0, math.Min(float64(t.face.n[0]-1), q[0]))
 	d, _ := t.clearance().read(q)
-	return d >= clearance
+	return d
+}
+
+// front is the template's front-to-back coordinate at the front of its grid.
+func (t *Template) front() float64 {
+	n := t.face.n
+	a, b := t.face.toPatient.Apply([3]float64{}), t.face.toPatient.Apply([3]float64{0, float64(n[1] - 1), 0})
+	return math.Min(a[1], b[1])
+}
+
+// The box of the mask's ears beyond the sides of the template's grid, in the
+// template's coordinates (LPS, millimeters): the one the mask is drawn with
+// (EAR_Y, EAR_Z and EAR_GROW_THICK of
+// scripts/lib/nopacs_scripts/defacetemplate.py).
+// Nothing else of the mask goes on there: an arm beside the head, a shoulder
+// and a hand lie in front of the face's plane too, and are no part of a face.
+const (
+	earBoxFront, earBoxBack = -5.0, 50.0
+	earBoxLow, earBoxHigh   = -55.0, 5.0
+	earBoxGrow              = 10.0
+	// earReach is how far from the middle it goes: 26 mm beyond the grid. An
+	// ear stands out from the head by 15 to 25 mm, and the sides of the
+	// template's head end at about 80.
+	earReach = 122.0
+)
+
+// earBeside reports whether p, beyond the sides of the template's grid, lies in
+// the box of the ears, grown when the stack's slices are thick.
+func earBeside(p [3]float64, thick bool) bool {
+	grow := 0.0
+	if thick {
+		grow = earBoxGrow
+	}
+	return math.Abs(p[0]) <= earReach && p[1] >= earBoxFront-grow && p[1] <= earBoxBack+grow &&
+		p[2] >= earBoxLow-grow && p[2] <= earBoxHigh+grow
 }
 
 // voxelReach is how far, in the template's millimeters, the farthest point

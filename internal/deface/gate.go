@@ -14,8 +14,9 @@ type Reason string
 const (
 	// ReasonNoSlices is a series with no image.
 	ReasonNoSlices Reason = "no_slices"
-	// ReasonNotAHead is a series that is not MR or CT, or names a part of
-	// the body other than the head, or is larger than a head and neck.
+	// ReasonNotAHead is a series that is not MR or CT, that names a part of
+	// the body that cannot show a face, or in which, labeled as another part
+	// than the head or larger than a head and neck, no head was found.
 	ReasonNotAHead Reason = "not_a_head"
 	// ReasonLocalizer is a localizer (a scout image, IsLocalizer): one plane,
 	// or a few, which no template fits, and which shows the profile of a face
@@ -52,15 +53,25 @@ const (
 	// ReasonNoHead is a volume in which no head stands out from the
 	// background.
 	ReasonNoHead Reason = "no_head"
+	// ReasonHeadNotFoundInView is a field of view larger than a head and
+	// neck, or a series labeled as another part, that may hold a head which
+	// cannot be told from what lies around it.
+	ReasonHeadNotFoundInView Reason = "head_not_found_in_view"
 	// ReasonFitTooPoor is a fit of the template that does not match the
 	// head's outline, or that stretches the template beyond any head.
 	ReasonFitTooPoor Reason = "fit_too_poor"
+	// ReasonOutsideProvenSize is a head smaller than those the removal was
+	// proven on, or a patient whose recorded age is a child's (judgeSize).
+	ReasonOutsideProvenSize Reason = "outside_proven_size"
 	// ReasonMaskOutsideHead is a face mask that, once placed, lies where the
 	// series has no tissue the template says is face.
 	ReasonMaskOutsideHead Reason = "mask_outside_head"
 	// ReasonMaskInBrain is a face mask that, once placed, reaches into the
 	// template's brain.
 	ReasonMaskInBrain Reason = "mask_in_brain"
+	// ReasonFaceLeft is a result that, once filled, still shows a part of the
+	// face or of an ear (residue).
+	ReasonFaceLeft Reason = "face_left"
 	// ReasonFillNotRepresentable is a fill value (MR 0, CT air) the pixels
 	// cannot hold through their rescale.
 	ReasonFillNotRepresentable Reason = "fill_not_representable"
@@ -70,7 +81,13 @@ const (
 func Reasons() []Reason {
 	return []Reason{ReasonNoSlices, ReasonNotAHead, ReasonLocalizer, ReasonNotAVolume, ReasonMissingGeometry, ReasonMixedGeometry,
 		ReasonDuplicatePosition, ReasonGap, ReasonUnevenSpacing, ReasonTilt, ReasonTooLarge, ReasonPartialHead, ReasonUnsupportedPixels,
-		ReasonPixelsUnreadable, ReasonNoHead, ReasonFitTooPoor, ReasonMaskOutsideHead, ReasonMaskInBrain, ReasonFillNotRepresentable}
+		ReasonPixelsUnreadable, ReasonNoHead,
+		ReasonHeadNotFoundInView,
+		ReasonFitTooPoor,
+		ReasonOutsideProvenSize,
+		ReasonMaskOutsideHead, ReasonMaskInBrain,
+		ReasonFaceLeft,
+		ReasonFillNotRepresentable}
 }
 
 // Applies reports whether a series turned down for this reason may show a
@@ -165,6 +182,20 @@ type Measures struct {
 	// VoxelsInBrain is how many masked voxels the template calls brain:
 	// anything but zero turns the series down.
 	VoxelsInBrain int64
+	// FaceBehind and ForeheadBehind are how far, in the template's
+	// millimeters, the surface of the series' face and forehead lies behind
+	// the template's, and TopAbove how far the top of the head lies above it:
+	// medians, negative the other way, and NaN where the field of view holds
+	// too little of the part (surfaces).
+	FaceBehind, ForeheadBehind, TopAbove float64
+	// SideLeft is the volume, in cubic millimeters, of the largest piece that
+	// stays beside the head once filled, cut from an ear, and FoldLeft that of
+	// one at the back edge of an MR opposite a face its front edge cuts.
+	SideLeft, FoldLeft float64
+	// Moved is how far back, in the template's millimeters, the surface at
+	// the nose, the lips and the chin lies once filled; -1 for one the field
+	// of view does not hold.
+	Moved [3]float64
 	// SliceDepth is how far along the stack a slice reaches, in
 	// millimeters: the distance between slices, or their median Slice
 	// Thickness when more. It sets the CT clearance and the ears of thick

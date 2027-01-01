@@ -3,10 +3,14 @@
 package tenant
 
 import (
+	"slices"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/master"
 )
+
+// maxOrCauses bounds QuarantineFilter.OrCauses.
+const maxOrCauses = 16
 
 // QuarantineFilter narrows ListQuarantined. A zero field keeps every record.
 type QuarantineFilter struct {
@@ -19,11 +23,11 @@ type QuarantineFilter struct {
 	// Cause keeps the records whose fixed cause (QuarantinedFile.Cause) is
 	// this one, such as "no_pixel_template".
 	Cause string
-	// OrCause, set only beside Cause, keeps the records whose cause is
-	// either: how a reader shown two causes as one (a masked key, which
-	// reads study_as_received as study_unknown) finds every record it reads
-	// under the one.
-	OrCause string
+	// OrCauses, set only beside Cause, keeps the records whose cause is one
+	// of these too: how a reader shown several causes as one (a masked key,
+	// which reads study_as_received as study_unknown) finds every record it
+	// reads under the one.
+	OrCauses []string
 	// Device keeps the records of this device: each field not empty must
 	// equal the record's, compared folded (a value given is folded first).
 	Device Device
@@ -44,8 +48,9 @@ func (f QuarantineFilter) Validate() error {
 	if f.Cause != "" && !causeForm(f.Cause) {
 		return invalid("a cause is 1 to 64 of a-z, 0-9 and _")
 	}
-	if f.OrCause != "" && (f.Cause == "" || !causeForm(f.OrCause)) {
-		return invalid("a second cause is 1 to 64 of a-z, 0-9 and _, beside a first")
+	if len(f.OrCauses) > maxOrCauses || len(f.OrCauses) > 0 && f.Cause == "" ||
+		slices.ContainsFunc(f.OrCauses, func(c string) bool { return !causeForm(c) }) {
+		return invalid("further causes are each 1 to 64 of a-z, 0-9 and _, beside a first, and few")
 	}
 	if err := f.Folded().Device.Validate(); err != nil {
 		return err
@@ -78,9 +83,9 @@ func (f QuarantineFilter) Folded() QuarantineFilter {
 }
 
 // SoleCause returns the cause f keeps as one equality, "" when it keeps
-// none or two (OrCause), which a driver matches as either.
+// none or several (OrCauses), which a driver matches as any of them.
 func (f QuarantineFilter) SoleCause() string {
-	if f.OrCause != "" {
+	if len(f.OrCauses) > 0 {
 		return ""
 	}
 	return f.Cause
