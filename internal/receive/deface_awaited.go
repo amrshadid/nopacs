@@ -48,34 +48,42 @@ func holdsImage(wr written) bool {
 // imagesAwaited reports whether the images of a series the catalog holds,
 // which contours are drawn on, are still to come, so that what defacing makes
 // of them is not known. recorded says the catalog keeps a record of its
-// defacing. They are to come while a CT or MR image of the series is held in
-// the study of r for its defacing, and, of a series without a record, when
-// everything the catalog holds of it is known to be no image: its images were
-// held or never came, and only raw data, say, was archived.
+// defacing, held names the series with images held for it (heldForDefacing).
+// They are to come while the series is among those, and, of a series without a
+// record, when everything the catalog holds of it is known to be no image: its
+// images were held or never came, and only raw data, say, was archived.
 //
 // A series without a record that holds images was archived before defacing was
 // required, with its face; its contours show no more, and do not wait.
-func (p *Pipeline) imagesAwaited(ctx context.Context, r tenant.Reception, seriesUID string, recorded bool) (bool, error) {
-	if !recorded {
-		without, err := p.holdsNoImage(ctx, seriesUID)
-		if without || err != nil {
-			return without, err
-		}
+func (p *Pipeline) imagesAwaited(ctx context.Context, seriesUID string, recorded bool, held map[string]bool) (bool, error) {
+	if held[seriesUID] {
+		return true, nil
 	}
+	if recorded {
+		return false, nil
+	}
+	return p.holdsNoImage(ctx, seriesUID)
+}
+
+// heldForDefacing returns the series of which a CT or MR image is held in the
+// study of r for its defacing, scout images aside. It reads every such file of
+// the study, so it is asked once for all the series a structure set names.
+func (p *Pipeline) heldForDefacing(ctx context.Context, r tenant.Reception) (map[string]bool, error) {
+	series := map[string]bool{}
 	filter := tenant.QuarantineFilter{State: tenant.QuarantineHeld, Reason: tenant.QuarantineDefaceFailed, StudyUID: r.StudyUID}
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
 		held, next, err := p.store.ListQuarantined(ctx, filter, page)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
-		if slices.ContainsFunc(held, func(q tenant.QuarantinedFile) bool {
-			return q.SeriesUID == seriesUID && defaceImageClasses[q.SOPClassUID] && q.Cause() != tenant.DefaceCauseLocalizer
-		}) {
-			return true, nil
+		for _, q := range held {
+			if defaceImageClasses[q.SOPClassUID] && q.Cause() != tenant.DefaceCauseLocalizer {
+				series[q.SeriesUID] = true
+			}
 		}
 		if next == "" {
-			return false, nil
+			return series, nil
 		}
 		page.Cursor = next
 	}

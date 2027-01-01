@@ -340,8 +340,9 @@ const (
 	// alone while the rest of its series is defaced and archived, or
 	// contours_reference_defaced for an RT Structure Set drawn on a defaced
 	// series, contours_unreadable for one whose references cannot be checked,
-	// awaiting_referenced_series for one whose series is not archived yet,
-	// that series' Series Instance UID under series_instance_uid.
+	// awaiting_referenced_series for one whose series is not archived yet, or
+	// has images still held, that series' Series Instance UID under
+	// series_instance_uid.
 	QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED QuarantineReason = 23
 	// The file was found at the server's start under the name it had while
 	// being written, on a system where a power loss can undo the rename made

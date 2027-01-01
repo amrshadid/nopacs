@@ -146,7 +146,7 @@ var DefaceCauses = []string{"missing_geometry", "mixed_geometry", "duplicate_pos
 
 // DefaceCauseAwaitingReferenced is the cause of an RT Structure Set held
 // where defacing is required because a series its contours are drawn on
-// (PS3.3 C.8.8.5) is not archived yet: whether that series is defaced, and
+// (PS3.3 C.8.8.5) is not archived yet, or has images still held: whether that series is defaced, and
 // so whether the contours draw a face it no longer has, is not known. The
 // hold's "series_instance_uid" detail names the series; the reception that
 // brings it takes the contours in (DefaceGathers) and decides them after it.

@@ -679,9 +679,10 @@ func (p *Pipeline) recheckDefaced(ctx context.Context, r tenant.Reception, wr wr
 // the series no longer has (deface_failed, contours_reference_defaced). A
 // file whose references cannot be checked is held too, as
 // contours_unreadable: under required, contours of a defaced head are never
-// archived for want of reading them. One that references a series neither this step archives
-// nor the catalog holds, or whose images are still to come (imagesAwaited), is held awaiting it (awaiting_referenced_series,
-// the series named in its details): whether that series will be defaced is
+// archived for want of reading them. One that references a series neither this
+// step archives nor the catalog holds, or whose images are still to come
+// (imagesAwaited), is held awaiting it (awaiting_referenced_series, the series
+// named in its details): whether that series will be defaced is
 // not known yet, and the reception that brings it takes the contours in
 // (gatherDefaceParts).
 func (p *Pipeline) holdContours(ctx context.Context, r tenant.Reception, puts []written, contours []int, run *defaceRun,
@@ -750,8 +751,8 @@ const maxContourRefs = min(tenant.MaxDefacingBatch, tenant.MaxSeriesLookup)
 // notArchived returns the first series refs names, by a valid UID, that
 // this step does not archive (run.archived) and the catalog does not hold, or
 // holds without the images that are to come (imagesAwaited, by records, those
-// the catalog keeps of their defacing), or "" when every one is archived. The catalog finds a series by its
-// Series Instance UID across the whole tenant, whatever study is asked
+// the catalog keeps of their defacing), or "" when every one is archived. The
+// catalog finds a series by its Series Instance UID across the whole tenant, whatever study is asked
 // (tenant.Pipeline.CatalogLabels), so one lookup answers for every study a
 // set may name; r's study is the one given. At most maxContourRefs
 // references are given (holdContours).
@@ -771,11 +772,17 @@ func (p *Pipeline) notArchived(ctx context.Context, r tenant.Reception, refs []c
 		return "", err
 	}
 	for _, u := range ask {
-		_, recorded := records[u]
 		if _, ok := got.Series[u]; !ok {
 			return u, nil
 		}
-		if awaited, err := p.imagesAwaited(ctx, r, u, recorded); err != nil {
+	}
+	held, err := p.heldForDefacing(ctx, r)
+	if err != nil {
+		return "", err
+	}
+	for _, u := range ask {
+		_, recorded := records[u]
+		if awaited, err := p.imagesAwaited(ctx, u, recorded, held); err != nil {
 			return "", err
 		} else if awaited {
 			return u, nil

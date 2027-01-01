@@ -415,7 +415,10 @@ with cause `awaiting_referenced_series`. So is one drawn on a series of which
 images are held for their defacing, or of which the archive has no image and
 only other objects, such as raw data. The reception that brings that series
 takes it in and decides it after the series: archived beside a series that is
-not a head, held `contours_reference_defaced` beside a defaced one. The series
+not a head, held `contours_reference_defaced` beside a defaced one. Rejecting
+the held images does not free the contours: with no image left they wait for a
+series that will not come, so reject them too, or release them as they came
+(`--undefaced`, an admin of the installation). The series
 is read from the structure set's references (PS3.3 C.8.8.5), and looked up in
 the whole tenant by its Series Instance UID, whatever study the reference
 names. A structure set whose references cannot be checked is held with cause
