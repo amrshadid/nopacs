@@ -312,6 +312,11 @@ func (a *app) jobOut(w io.Writer, j *v1.Job) error {
 	if err := output.Table(w, a.style(), []string{"KIND", "WHAT", "COUNT"}, rows); err != nil {
 		return err
 	}
+	if notes := output.RerunNotes(j); len(notes) > 0 {
+		if _, err := fmt.Fprintln(w, "\n"+strings.Join(notes, "\n")); err != nil {
+			return err
+		}
+	}
 	return heldByCorrectionOut(w, j)
 }
 

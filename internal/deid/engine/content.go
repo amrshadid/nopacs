@@ -104,6 +104,11 @@ type itemDecision struct {
 	// or a UID, whose VR gives the kind, or for an identifier of its own).
 	identifies bool
 	twin       uint32
+	// keeps is set when the table's own row keeps the value (K) under an
+	// option that retains an identity, and says which: the check after may
+	// then pass over the value there (content_kept.go). It is not set for an
+	// item the table does not list, whatever keeps that.
+	keeps RetainedIdentity
 	// meaning is set for a container kept as the frame of a report the
 	// basic profile gives a dummy: the Code Meaning of its concept name is
 	// given a dummy.
@@ -175,7 +180,7 @@ func (ct *contentTable) byRow(row anonymize.ContentItemEntry, current profile.Co
 		if profile.IsContentReference(vt) {
 			return itemDecision{reason: why}
 		}
-		return itemDecision{value: &Action{Kind: ActKeep}, reason: why}
+		return itemDecision{value: &Action{Kind: ActKeep}, keeps: ct.keptIdentity(row), reason: why}
 	case "C":
 		return itemDecision{value: cleanOf(vt, col), reason: why}
 	}
@@ -386,8 +391,10 @@ func (r *run) siteDecides(item *dataset.Dataset, seqs []uint32, sc scope, layer 
 // the kind of its twin attribute where it stands, as a value the table
 // replaces is: the rules may keep a text where it stands that the table
 // takes out. So is that of each item nested in it, which goes with it though
-// the table would have removed it where it stands (nestedNeedles). Such a needle is dropped when the file keeps the same value
-// whole at its top level (keptItemNeedles).
+// the table would have removed it where it stands (nestedNeedles). Such a
+// needle is dropped when the file keeps the same value whole at its top level
+// (keptItemNeedles); one that names a device or an institution is passed over
+// where the table keeps it in another item (content_kept.go).
 func (r *run) removeItem(item *dataset.Dataset, seqs []uint32, path string, d itemDecision, valueType string) error {
 	last := seqs[len(seqs)-1]
 	r.record.Entries = append(r.record.Entries, Entry{Path: path, Tag: last, VR: "SQ", Action: "remove", Rule: -1,

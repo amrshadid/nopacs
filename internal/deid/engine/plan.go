@@ -257,7 +257,11 @@ func (r *run) finishCleans() error {
 	if len(cleans) == 0 {
 		return nil
 	}
-	terms, ok := cleanTerms(r.record.Needles)
+	needles := r.record.Needles
+	if len(r.own) > 0 {
+		needles = slices.DeleteFunc(slices.Clone(needles), func(n Needle) bool { return r.own[n.Path] })
+	}
+	terms, ok := cleanTerms(needles)
 	if !ok {
 		return &Failure{Cause: CauseTooLarge, Path: r.ops[cleans[0]].path, Rule: r.ops[cleans[0]].rule}
 	}

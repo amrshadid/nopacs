@@ -9,6 +9,14 @@ import (
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 )
 
+// onlyStaleLabel reports whether changes is the top-level Patient ID alone,
+// changed for the value it still holds and not by a rule the newer version
+// has (its path in leftHere), under a version after whose action there a
+// reception writes the patient label.
+func onlyStaleLabel(changes []Tightening, leftHere []string, olderAction string) bool {
+	return labelWritingActions[olderAction] && len(changes) == 1 && changes[0].Path == patientIDPath && slices.Contains(leftHere, patientIDPath)
+}
+
 // withStaleLabel returns changes with the top-level Patient ID added when
 // the archived file holds a patient label that is no longer the patient's:
 // the older version's action there (olderAction) is one after which a
@@ -27,8 +35,9 @@ import (
 // and the labels (tightenNeedles): a value that is not exactly the current
 // label is not known to be the archive's own (PS3.15 E.1 fails closed), so
 // it is searched for as a reception under the newer version searches what
-// it takes out. It is added only to a file rewritten for another change: a
-// file is not rewritten for the label alone. changes is returned as it is
+// it takes out. It is called only for a file with a change: one whose own
+// version would take the archived value out has that change already
+// (leftoversOf). changes is returned as it is
 // when the file holds no Patient ID (both is false), or one archived empty
 // or a dummy (TightenFile writes the label there itself, as it is no value
 // to search for), when the newer run left none or another value, or when

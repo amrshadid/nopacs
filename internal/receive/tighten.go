@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -62,6 +63,16 @@ type Tightened struct {
 	// revision (sidecar.Instance.Unnamed); empty but not nil when written.
 	Unnamed     []sidecar.UnnamedElement
 	UnnamedOver int
+	// Unjudged are the actions older takes of some element newer leaves,
+	// whose archived value has no form that tells the archive's own from one
+	// an earlier build left as received: "shift" (a date), "lookup" (a
+	// code), "clean" (an overlay's bit in the pixels whose description a rule
+	// keeps), "replace" (a value a template of hashes writes), "hash" (one of
+	// a hash's form with no digit in it, as a word may be) and "label" (a
+	// Patient ID that is not the patient's label, in a file nothing else
+	// changes, where the label holds it, as after a patient renamed from
+	// pat-1 to pat-12). Such a value is left as archived, and said here.
+	Unjudged []string
 	// Hold is why the file may not be rewritten: the quarantine reason and
 	// details a reception would hold it with, or the cause of a rewrite the
 	// archive cannot make; nil otherwise.
@@ -141,6 +152,20 @@ type TightenOptions struct {
 	// (keepArchivedRecord); nil, or no method, holds such a file
 	// (TightenDefacingRecord). An error is a cause that is not the file's.
 	DefacingMethod func(ctx context.Context, seriesUID string) (string, error)
+	// AsReceivedUIDs returns those of uids the catalog holds for a study,
+	// series or instance archived as received: a result filed in such a study
+	// keeps its UIDs (engine.Reception.Archived), so they are no value a
+	// build of the older version left. It is asked only of a file holding a
+	// UID no remapping wrote where the older version remaps; nil takes every
+	// such UID for one received. An error is a cause that is not the file's.
+	AsReceivedUIDs func(ctx context.Context, uids []string) (map[string]bool, error)
+	// Judgeable reports whether a condition's subject still reads from the
+	// archive what it read from the file as received, kept being the
+	// top-level elements the older version keeps as they came. An element
+	// the archived file still holds, whose decision rests on a subject that
+	// does not, is not taken out: the file is held (TightenNeedsOriginal). Nil
+	// takes every subject as readable.
+	Judgeable func(subject v1.ConditionSubject, kept map[uint32]bool) bool
 	// PixelLimit bounds an image decoded that newer's pixel rules work on,
 	// as deid.pixel-limit does at reception; zero or less is
 	// DefaultPixelLimit. Read only with PixelsAsReceived.
@@ -159,7 +184,11 @@ const (
 	// or a template whose placeholders read such an element or the Patient
 	// ID (templateTightening):
 	// the value would have to be made from the original, which
-	// de-identified data does not keep.
+	// de-identified data does not keep. So does an element the older version
+	// hashes or remaps that still holds a value neither writes
+	// (leftovers.original), a date older shifts in a file that records none
+	// shifted, and one whose decision rests on a condition the
+	// archive can no longer answer (undecided).
 	TightenNeedsOriginal = "rerun_needs_original"
 	// TightenCatalogElement: the newer version changes an element the
 	// catalog is built on (a UID, the study date, the character set, how the
@@ -168,6 +197,12 @@ const (
 	// TightenCharset: the file's character set would not be kept by a
 	// rewrite (CheckRewritable).
 	TightenCharset = "rerun_charset"
+	// TightenOwnVersionFirst: the archived file still holds something the
+	// version that made it takes out and the newer one leaves, as it has no
+	// such rule any more. Run over it, the newer version would put its name
+	// on a file no later run looks at for that value, so the older version
+	// is run over the file first, which takes it out, and the newer after.
+	TightenOwnVersionFirst = "rerun_run_own_version_first"
 )
 
 // tightening actions are those whose result does not depend on a key: what
@@ -271,25 +306,6 @@ func archiveOwnPatientID(olderAction, archived string, dummies []string) bool {
 // the engine's floor, so that action is the one recorded for those too.
 var labelWritingActions = map[string]bool{"remove": true, "empty": true, "dummy": true, "remove_unless_required": true}
 
-// staleActions are the actions whose change, made by the older version run
-// again over its own archived file, shows that the file holds what that
-// version takes out: an element or a content item removed, a value emptied
-// or a dummy over a value that is not one. The newer version doing the same
-// is then a change: what this build of the older version would no longer
-// let through goes from the file too.
-var staleActions = map[string]bool{"remove": true, "empty": true, "dummy": true}
-
-// archivedDummy reports whether the archived element at path holds one of
-// the dummy texts the engine writes, which a dummy over it leaves as it is.
-func archivedDummy(ds *dataset.Dataset, path string, dummies []string) bool {
-	parent, at, ok := locate(ds, path)
-	if !ok {
-		return true
-	}
-	v := dsUID(parent, at)
-	return v == "" || slices.Contains(dummies, v)
-}
-
 // rerunRecord are the elements the engine writes of itself; a rewrite takes
 // them from the newer version's run and they are never a tightening.
 var rerunRecord = map[uint32]bool{0x00120062: true, 0x00120063: true, 0x00120064: true, 0x00280303: true}
@@ -313,8 +329,18 @@ var catalogElements = map[uint32]bool{0x0020000D: true, 0x0020000E: true, 0x0008
 // engine's own pixel step, as a reception under newer makes it; a frame
 // that does not decode then holds the file, never written in part. A file
 // newer changes nothing in comes back with no Changes and is not rewritten.
+//
+// What an earlier build of older let through and this one takes out is taken
+// out too (leftovers), so newer may be older itself: a file is then compared
+// with what this build makes of it. A value the archive made is never made
+// again, and one the archive cannot decide holds the file.
 func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, rec engine.Reception, o TightenOptions) (Tightened, error) {
 	var t Tightened
+	unjudged := func(action string) {
+		if action != "" && !slices.Contains(t.Unjudged, action) {
+			t.Unjudged = append(t.Unjudged, action)
+		}
+	}
 	held := func(reason tenant.QuarantineReason, details map[string]string) (Tightened, error) {
 		t.Written, t.Changes, t.Catalog = nil, nil, nil
 		t.Hold = &TrialHold{Reason: reason, Details: details}
@@ -338,10 +364,6 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	// What the archived file's record says was done to it besides the
 	// profile's run, read before any change (keepArchivedRecord).
 	archivedRecord := archivedRecordOf(ds)
-	scratch, err := read()
-	if err != nil {
-		return held(tenant.QuarantineDeidFailed, map[string]string{"cause": "unreadable"})
-	}
 	old, err := read()
 	if err != nil {
 		return held(tenant.QuarantineDeidFailed, map[string]string{"cause": "unreadable"})
@@ -370,30 +392,66 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	case err != nil:
 		return t, fault.New(fault.Unavailable, "a file could not be de-identified now")
 	}
-	was := make(map[string]string, len(oldRec.Entries))
-	// wroteOwn are the paths where older wrote a value of the archive's own
-	// (ruleWritesOwn): what the archived file holds there is not a value
-	// received.
-	wroteOwn := map[string]bool{}
-	// stale are the paths where older, run again, takes out what the archived
-	// file still holds (staleActions): an earlier build of the same version
-	// let it through, so the archived file is not what older makes of it.
-	stale := map[string]bool{}
-	for _, e := range oldRec.Entries {
-		was[e.Path] = e.Action
-		if templateActions[e.Action] && ruleWritesOwn(o.OlderRules, e.Rule) {
-			wroteOwn[e.Path] = true
+	left := leftoversOf(o, ds, old, oldRec)
+	if err := left.forgetJoined(ctx, o); err != nil {
+		return t, err
+	}
+	was := left.was
+	// The archive's own values are told apart by now, so newer's clean reads
+	// the text for what is left of the original alone.
+	rec.Own = left.own
+	newRec, scratch := oldRec, old
+	if newer != older || left.cleaned {
+		if scratch, err = read(); err != nil {
+			return held(tenant.QuarantineDeidFailed, map[string]string{"cause": "unreadable"})
 		}
-		if e.Changed && staleActions[e.Action] && (e.Action != "dummy" || !archivedDummy(ds, e.Path, oldRec.Written.Dummies)) {
-			stale[e.Path] = true
+		newRec, err = apply(newer, scratch)
+		switch {
+		case errors.As(err, &failure):
+			return held(engineHold(failure))
+		case err != nil:
+			return t, fault.New(fault.Unavailable, "a file could not be de-identified now")
 		}
 	}
-	newRec, err := apply(newer, scratch)
-	switch {
-	case errors.As(err, &failure):
-		return held(engineHold(failure))
-	case err != nil:
-		return t, fault.New(fault.Unavailable, "a file could not be de-identified now")
+	if newer != older {
+		c := coveredBy(o, oldRec, newRec, scratch)
+		if path, missed := c.firstMissed(left.original); missed {
+			return held(tenant.QuarantineDeidFailed, map[string]string{"cause": TightenNeedsOriginal, "action": was[path]})
+		}
+		_, missed := c.firstMissed(left.stale)
+		if _, maybe := c.firstMissed(cleanedPaths(oldRec)); maybe && !missed {
+			// The older run may have cut the archive's own values alone, so it
+			// is run again knowing them.
+			again, err := read()
+			if err != nil {
+				return held(tenant.QuarantineDeidFailed, map[string]string{"cause": "unreadable"})
+			}
+			sure, err := apply(older, again)
+			if err != nil {
+				return t, fault.New(fault.Unavailable, "a file could not be de-identified now")
+			}
+			_, missed = c.firstMissed(cleanedPaths(sure))
+		}
+		if missed {
+			return held(tenant.QuarantineDeidFailed, map[string]string{"cause": TightenOwnVersionFirst})
+		}
+		for _, path := range slices.Sorted(maps.Keys(left.unsure)) {
+			if !c.has(path) {
+				unjudged(left.unsure[path])
+			}
+		}
+	}
+	// unchanged answers for a file newer changes nothing in, once the terms of
+	// its text lists are looked for in it: one may stand where no rule cuts.
+	unchanged := func() (Tightened, error) {
+		reason, details, err := listedTerm(ctx, file, ds, archivedRecord, newRec, oldRec, o, h.CharacterSet())
+		if err != nil {
+			return t, err
+		}
+		if reason != "" {
+			return held(reason, details)
+		}
+		return t, nil
 	}
 	px := tightenPixels{o: o, older: oldRec, newer: newRec, archived: ds, scratch: scratch, h: h}
 	if details, err := px.matched(ctx); err != nil {
@@ -414,13 +472,30 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	// relabel takes the new label even when older wrote the old one by the
 	// same rule.
 	relabeled := map[string]bool{}
+	// leftHere are the paths newer changes for what the file still holds
+	// alone, its rule there being older's.
+	var leftHere []string
+	gone := removedItems(newRec)
 	for _, e := range newRec.Entries {
 		labelWrite := e.Changed && templateActions[e.Action] && ruleWritesLabels(o.Rules, e.Rule)
 		if labelWrite {
 			relabeled[e.Path] = true
 		}
-		if !e.Changed || was[e.Path] == e.Action && !labelWrite && !stale[e.Path] || rerunRecord[e.Tag] && !strings.Contains(e.Path, "/") {
+		if !e.Changed || rerunRecord[e.Tag] && !strings.Contains(e.Path, "/") || standingCharset(ds, e) {
 			continue
+		}
+		action := outcomeAction(scratch, e, gone, newRec.Written.Dummies)
+		if left.original[e.Path] && identityActions[action] {
+			return held(tenant.QuarantineDeidFailed, map[string]string{"cause": TightenNeedsOriginal, "action": action})
+		}
+		if was[e.Path] == action && !labelWrite {
+			// An overlay's bit is left to what its description says, until
+			// newer takes the description out (losesOverlayBit).
+			if !left.stale[e.Path] && (!cutsAgain[action] || topPixelData(e) && !losesOverlayBit(ds, scratch)) {
+				unjudged(left.unsure[e.Path])
+				continue
+			}
+			leftHere = append(leftHere, e.Path)
 		}
 		switch {
 		case e.Tag>>16 == 0x7FE0 && !strings.Contains(e.Path, "/"):
@@ -444,15 +519,23 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 				details["path"] = e.Path
 			}
 			return held(tenant.QuarantineDeidFailed, details)
-		case !tighteningActions[e.Action] && !keyedTightening(o.Keyed, e.Path, e.Tag, e.Action, was[e.Path]),
-			templateActions[e.Action] && !templateTightening(o, e.Rule, was):
-			return held(tenant.QuarantineDeidFailed, map[string]string{"cause": TightenNeedsOriginal, "action": e.Action})
+		case !tighteningActions[action] && !keyedTightening(o.Keyed, e.Path, e.Tag, action, was[e.Path]),
+			templateActions[action] && !templateTightening(o, e.Rule, was):
+			return held(tenant.QuarantineDeidFailed, map[string]string{"cause": TightenNeedsOriginal, "action": action})
 		}
 		t.Changes = append(t.Changes, Tightening{Path: e.Path, Tag: e.Tag, Action: e.Action})
 	}
+	if unsure, err := undecided(ctx, newer, o, oldRec, rec, leftHere, read); err != nil {
+		if errors.As(err, &failure) {
+			return held(engineHold(failure))
+		}
+		return t, fault.New(fault.Unavailable, "a file could not be explained now")
+	} else if len(unsure) > 0 {
+		return held(tenant.QuarantineDeidFailed, map[string]string{"cause": TightenNeedsOriginal})
+	}
 	t.Changes = px.withPixelData(t.Changes)
 	if len(t.Changes) == 0 {
-		return t, nil
+		return unchanged()
 	}
 	// The Patient ID newer leaves empty, absent or a dummy is the patient
 	// label, as a reception under newer writes it (labelPatientID), so a
@@ -476,7 +559,7 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 		return c.Path == patientIDPath && hadID == hasID && archivedID == newID && archiveWrote
 	})
 	if len(t.Changes) == 0 {
-		return t, nil
+		return unchanged()
 	}
 	t.Changes = withStaleLabel(t.Changes, newRec.Entries, was[patientIDPath], archivedID, newID, hadID && hasID, o.PatientLabel, dummies)
 	// A content item newer removes from its sequence (PS3.15 Table E.3.4-1)
@@ -545,7 +628,7 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	// holds the old one ("sub-01" become "sub-01b") is not taken for it. A
 	// value older kept as received stays searched for, everywhere.
 	needles = slices.DeleteFunc(needles, func(n engine.Needle) bool {
-		return relabeled[n.Path] && wroteOwn[n.Path]
+		return relabeled[n.Path] && left.wroteOwn[n.Path]
 	})
 	if id, ok := patientIDOf(ds); ok && o.PatientLabel != "" && id == PatientIDOfLabel(o.PatientLabel) &&
 		archiveOwnPatientID(was[patientIDPath], archivedID, dummies) {
@@ -573,6 +656,18 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	level, kind := givenResidual(given, path, needles)
 	if level == "" {
 		level, kind = labelsHold(given.made(path), needles)
+	}
+	if level != "" && onlyStaleLabel(t.Changes, leftHere, was[patientIDPath]) {
+		// Newer changes nothing but the label a reception writes in Patient
+		// ID, and one that holds the value there cannot be told from a label
+		// made of the identifier received: the file stays as it is, as after
+		// a patient renamed from pat-1 to pat-12, and is counted.
+		t.Changes, t.Catalog = nil, nil
+		unjudged("label")
+		if ds, err = read(); err != nil {
+			return held(tenant.QuarantineDeidFailed, map[string]string{"cause": "unreadable"})
+		}
+		return unchanged()
 	}
 	if level != "" {
 		return held(tenant.QuarantineResidualValue, map[string]string{"path": level, "kind": kind})

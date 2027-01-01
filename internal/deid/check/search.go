@@ -128,7 +128,8 @@ func (s *searcher) raw() error {
 			off := seg[0] + base + int64(start)
 			for _, t := range rawTargets[pat] {
 				if s.done[t.form] || (t.short && s.p.inBinary(off)) || (t.g0 && !sh.in(off, seg[0]+base+int64(end))) ||
-					!edgesFit(win, start, end, forms[t.form].mode) || s.composesAfter(win, start, end) {
+					!edgesFit(win, start, end, forms[t.form].mode) || s.composesAfter(win, start, end) ||
+					s.keptRaw(t.form, off, seg[0]+base+int64(end)) {
 					continue
 				}
 				s.done[t.form] = true

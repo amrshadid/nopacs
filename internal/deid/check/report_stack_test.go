@@ -8,11 +8,15 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/amrshadid/go-dicom/anonymize"
 	"github.com/amrshadid/go-dicom/dataset"
+	"github.com/amrshadid/go-dicom/filereader/attributes"
 	"github.com/amrshadid/go-dicom/filewriter"
+	"github.com/amrshadid/go-dicom/tag"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
@@ -85,13 +89,25 @@ func reportItem(t *testing.T, code, scheme, valueType string, els ...el) *datase
 // it: the bytes written, the engine's record and whether the file is held.
 func checkedFile(t *testing.T, e *v1.ExpandedProfile, els ...el) (written []byte, rec *engine.Record, held *Residual) {
 	t.Helper()
+	return checkedBy(t, reportEngine(t, e), els...)
+}
+
+// reportEngine is the engine of e the tests of reports run.
+func reportEngine(t *testing.T, e *v1.ExpandedProfile) *engine.Engine {
+	t.Helper()
 	k := func(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
 	en, err := engine.New(e, engine.Keys{UID: k('u'), Date: k('d'), Hash: k('h')}, engine.Options{Method: "report@1"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	return en
+}
+
+// checkedBy is checkedFile under the engine en.
+func checkedBy(t *testing.T, en *engine.Engine, els ...el) (written []byte, rec *engine.Record, held *Residual) {
+	t.Helper()
 	path, rec := deidentifyName(t, en, "Reader^Robert", els...)
-	if _, err = checkWritten(t, path, rec.Needles, rec.Written); err != nil && !errors.As(err, &held) {
+	if _, err := checkWritten(t, path, rec.Needles, rec.Written); err != nil && !errors.As(err, &held) {
 		t.Fatal(err)
 	}
 	return readBytes(t, path), rec, held
@@ -222,8 +238,9 @@ func TestALowerHashIsSearchedForWithoutATable(t *testing.T) {
 
 // stackReport are the elements of a file whose report holds an item of each
 // treatment PS3.15 Table E.3.4-1 has, some nested in one that goes, each value
-// one of its own, and whose Pulse Sequence Name (0018,9005) holds a copy of
-// some of them.
+// one of its own but the device's UID and the organization of a last item, both
+// repeated in one that goes, and whose Pulse Sequence Name (0018,9005) holds a
+// copy of some of them.
 func stackReport(t *testing.T) []el {
 	t.Helper()
 	n := 0
@@ -248,6 +265,8 @@ func stackReport(t *testing.T) []el {
 			reportItem(t, "111060", "DCM", "DATE", el{0x0040A121, "DA", "20250417"}),
 			reportItem(t, "121031", "DCM", "DATE", el{0x0040A121, "DA", "19610203"}),
 			reportItem(t, "LOC3", "99LOCAL", "CONTAINER", items(text("121106", "DCM", items(text("121009", "DCM"), uid("121012", "1.2.840.99999.7.9"))))),
+			reportItem(t, "113876", "DCM", "CODE", items(uid("121012", "1.2.840.99999.7.7"), textItem(t, "113872", keptOrganization))),
+			textItem(t, "121009", keptOrganization),
 		),
 	}
 }
@@ -305,12 +324,94 @@ func heldFor(t *testing.T, file []byte, rec *engine.Record) map[string]bool {
 	return out
 }
 
+// passedOver returns the values of rec's needles that would each hold the file
+// were no place of it named as kept, and that found, what holds it, does not
+// have. Each place such a value is in must be the value of a content item that
+// a column of PS3.15 Table E.3.4-1 keeps, and hold that value and no more.
+func passedOver(t *testing.T, file []byte, rec *engine.Record, found map[string]bool) map[string]bool {
+	t.Helper()
+	strict := *rec
+	strict.Written.Kept = nil
+	out := map[string]bool{}
+	for v := range heldFor(t, file, &strict) {
+		if found[v] {
+			continue
+		}
+		out[v] = true
+		places := 0
+		eachHolding(t, file, v, func(path, got string, item []*attributes.DataElementValue) {
+			places++
+			if foldText(got) != foldText(v) || !tableKeeps(item) ||
+				!slices.ContainsFunc(rec.Written.Kept, func(k engine.KeptPlace) bool { return k.Path == path }) {
+				t.Errorf("%q is passed over at %s, in the value %q, which no row of the table keeps whole there", v, path, got)
+			}
+		})
+		if places == 0 {
+			t.Errorf("%q would hold the file and no element has it", v)
+		}
+	}
+	return out
+}
+
+// eachHolding calls f for each element of the file, at any depth, whose value
+// holds v: its path, its value without its padding, and the elements beside it.
+func eachHolding(t *testing.T, file []byte, v string, f func(path, value string, item []*attributes.DataElementValue)) {
+	t.Helper()
+	p, err := New(Options{}).parse(bytes.NewReader(file), int64(len(file)), engine.Written{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var walk func(elements []*attributes.DataElementValue, prefix string)
+	walk = func(elements []*attributes.DataElementValue, prefix string) {
+		for _, e := range elements {
+			path := prefix + fmt.Sprintf("%08X", uint32(e.Tag))
+			for i, it := range e.Items {
+				walk(it.Elements, fmt.Sprintf("%s[%d]/", path, i))
+			}
+			if got := strings.Trim(string(e.Value), padding); e.Items == nil && strings.Contains(foldText(got), foldText(v)) {
+				f(path, got, elements)
+			}
+		}
+	}
+	walk(p.file.MetaElements, "")
+	walk(p.file.DataElements, "")
+}
+
+// tableKeeps reports whether the elements are a content item whose row of
+// PS3.15 Table E.3.4-1, as the DICOM library holds it, has a column that keeps
+// it (K).
+func tableKeeps(elements []*attributes.DataElementValue) bool {
+	value := func(els []*attributes.DataElementValue, t tag.Tag) string {
+		for _, e := range els {
+			if e.Tag == t {
+				return strings.Trim(string(e.Value), padding)
+			}
+		}
+		return ""
+	}
+	for _, e := range elements {
+		if e.Tag != 0x0040A043 || len(e.Items) != 1 {
+			continue
+		}
+		concept := e.Items[0].Elements
+		row, ok := anonymize.LookupContentItem(value(concept, tagCodeValue), value(concept, tagCodingScheme), value(elements, 0x0040A040))
+		for _, c := range []anonymize.ProfileColumn{anonymize.ColumnRetainDeviceIdentity, anonymize.ColumnRetainInstitutionIdentity} {
+			if ok && row.Code(c) == "K" {
+				return true
+			}
+		}
+		return false
+	}
+	return false
+}
+
 // TestAStackHoldsAFileOnlyForWhatALayerTakesOut guards the check after of
 // stacked profiles against what no layer does to a report, over stacks of two
 // and three layers drawn at random, the same at every run: a file is held for
 // a value only when one of the layers alone holds it for that value, or takes
 // the value out of a place it is in; and a value one of them alone holds its
-// file for is not passed by the stack while it is in the file.
+// file for is not passed by the stack while it is in the file, but where every
+// copy left is the whole value of an item the table keeps (passedOver).
 func TestAStackHoldsAFileOnlyForWhatALayerTakesOut(t *testing.T) {
 	const want = 12                      // stacks compared
 	rng := rand.New(rand.NewPCG(20, 27)) //nolint:gosec // the same stacks at every run, not a secret
@@ -321,11 +422,11 @@ func TestAStackHoldsAFileOnlyForWhatALayerTakesOut(t *testing.T) {
 		}
 		return out
 	}
-	below := reportDocs(nil, b(), b("clean-structured-content"), b("retain-device-identity"), b("clean-structured-content", "retain-uids"),
+	below := reportDocs(nil, b(), b("clean-structured-content"), b("retain-device-identity"), b("retain-device-identity", "retain-institution-identity"), b("clean-structured-content", "retain-uids"),
 		b("clean-structured-content", "clean-descriptors", "retain-longitudinal-full-dates"), []string{"nopacs/longitudinal:1"}, []string{"nopacs/strict:1"})
 	above := append(reportDocs(nil), below...)
 	received := readBytes(t, writeDS(t, build(t, stackReport(t)...), filewriter.FileMetaInfo{}))
-	compared, holds := 0, 0
+	compared, holds, passed := 0, 0, 0
 draw:
 	for try := 0; compared < want; try++ {
 		if try == 50*want {
@@ -356,11 +457,13 @@ draw:
 		if (held == nil) != (len(found) == 0) {
 			t.Errorf("held for no one value: %v, by %v", held, docs)
 		}
+		over := passedOver(t, file, rec, found)
+		passed += len(over)
 		because := map[string]bool{}
 		for _, l := range layers {
 			alone, aloneRec, _ := checkedFile(t, l.Expanded, stackReport(t)...)
 			for v := range heldFor(t, alone, aloneRec) {
-				if !found[v] && bytes.Contains(file, []byte(v)) {
+				if !found[v] && !over[v] && bytes.Contains(file, []byte(v)) {
 					t.Errorf("a layer alone holds the file for %q, which the stack's file has and passes: %v", v, docs)
 				}
 				because[v] = true
@@ -380,5 +483,8 @@ draw:
 	}
 	if holds == 0 {
 		t.Error("no stack held its file, so nothing is proven")
+	}
+	if passed == 0 {
+		t.Error("no stack kept a value it took out elsewhere, so nothing is proven of the kept places")
 	}
 }

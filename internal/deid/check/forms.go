@@ -55,6 +55,10 @@ type form struct {
 	// unspaced is set for a form in a script written without spaces,
 	// searched for in the raw bytes at any length.
 	unspaced bool
+	// identity is whose identity every needle of the form names
+	// (engine.Needle.Identity, kept.go), 0 when one names none or they
+	// differ.
+	identity engine.RetainedIdentity
 }
 
 // formSet is the forms of a file's needles.
@@ -84,8 +88,9 @@ func (c *Checker) forms(needles engine.Needles, dummies []string) (formSet, erro
 		folded string
 		mode   mode
 	}
-	seen := map[key]bool{}
+	seen := map[key]int{}
 	skippedSeen := map[string]bool{}
+	var identity engine.RetainedIdentity
 	add := func(text string, kind Kind, m mode) {
 		text = strings.Trim(text, " \x00")
 		if text == "" {
@@ -102,12 +107,15 @@ func (c *Checker) forms(needles engine.Needles, dummies []string) (formSet, erro
 			return
 		}
 		k := key{folded, m}
-		if seen[k] {
+		if i, ok := seen[k]; ok {
+			if set.forms[i].identity != identity {
+				set.forms[i].identity = 0
+			}
 			return
 		}
-		seen[k] = true
+		seen[k] = len(set.forms)
 		set.bytes += len(folded)
-		set.forms = append(set.forms, form{text: text, folded: folded, kind: kind, mode: m, unspaced: un})
+		set.forms = append(set.forms, form{text: text, folded: folded, kind: kind, mode: m, unspaced: un, identity: identity})
 	}
 	for _, n := range needles {
 		if n.Kind == engine.NeedleList {
@@ -120,6 +128,7 @@ func (c *Checker) forms(needles engine.Needles, dummies []string) (formSet, erro
 			return formSet{}, &Refusal{Cause: CauseTooManyNeedles}
 		}
 		kind := kindOf(n.Kind)
+		identity = n.Identity
 		values := strings.Split(n.Value, `\`)
 		if n.Whole {
 			values = []string{n.Value}

@@ -237,6 +237,12 @@ type Needle struct {
 	// NeedleList; nil for any other. They are compiled once per profile
 	// version and shared by every file's record.
 	Lists *profile.TextLists
+	// Identity is whose identity the value names, for one from an element
+	// known to name a device or an institution that no rule but PS3.15's own
+	// tables took out, and that a content item kept for the same identity also
+	// holds: the check after passes over it where it is the whole value of
+	// such an item (Written.Kept), and nowhere else. 0 for any other value.
+	Identity RetainedIdentity
 }
 
 // Needles is the values a profile removed from a file. It holds patient
@@ -302,6 +308,13 @@ type Written struct {
 	// nothing of anyone, while in a file it dummied nothing in, the same
 	// text is a value the file kept.
 	Dummies []string
+	// Kept are the places of the values of content items PS3.15 Table E.3.4-1
+	// keeps whole for every layer of the profile, and of the Device UID
+	// (0018,1002) where Table E.1-1 does (content_kept.go), of those only that
+	// a needle's value is equal to; no value. A path that finds another
+	// element in a file changed since excuses nothing but the same whole
+	// value.
+	Kept []KeptPlace
 }
 
 // formatTag writes a tag as eight upper-case hexadecimal digits, the form a

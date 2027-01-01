@@ -50,13 +50,14 @@ var deviceTags = []uint32{0x00080070, 0x00081090, 0x00081010}
 //     Modality: its bytes are the reception's
 //     (receive.TightenPixelsNotOriginal otherwise).
 //
-// The version that made the file, run again for its labels, decided its
-// pixels at reception: nothing is asked of it. The catalog is read only
+// The version that made the file, run again, decided its pixels at
+// reception: nothing is asked of it, unless it would change them, which
+// takes an overlay an earlier build left embedded in them. The catalog is read only
 // when the newer version has a pixel rule or would change the pixels. An
 // error is a database that does not answer.
 func (j *judge) pixelsAsReceived(ctx context.Context, in tenant.SeriesInstance, older, newer tenant.ProfileRef, facts receptionFacts,
 	a receive.ArchivedImage) (string, error) {
-	if older == newer {
+	if older == newer && !a.Changes {
 		return "", nil
 	}
 	rules := j.pixelRules[newer]

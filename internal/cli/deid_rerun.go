@@ -28,6 +28,23 @@ until the purge, "correction undo" gives it back before then, and the check
 after runs over each new revision. A file the check holds is not written. A file
 the newer version changes nothing in is skipped.
 
+Name the version that archived the files to take out what an earlier nopacs let
+through under the same rules. Run it before a newer version that dropped a rule: a
+file that still holds something its own version takes out and the newer one leaves
+is refused to the newer (deid_failed/rerun_run_own_version_first) until then. A
+re-run goes over every file in its scope, whichever version archived it, so an
+older version run over a whole tenant also takes out what a newer one rightly
+kept: name the patient, study or series that holds the files "job failures" lists,
+and use --preview first.
+
+Some archived values cannot be told from one received: a shifted date, a lookup
+code, a value made from hashes by a template, a hash that is a word of letters, a
+Patient ID the patient's label holds, an overlay whose description is kept. Each is
+left as archived and its file counted under "undecidable" in the job's tallies, by
+kind, with what it means under them ("job show"); most such values are the
+archive's own. Where one may have been received, run a version that removes or
+empties the element.
+
 Refused, with a fixed detail ("job failures" lists each): a version that lets
 through more than the one that made the file (loosens_lower_layer: it would need
 the original, which de-identified data does not keep); an element the newer
