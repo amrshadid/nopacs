@@ -528,6 +528,14 @@ face's surface where an affine fit of an adult template places it:
   and the most a real brain needed in that sample was 11.0 mm, on one
   pathological scan: a CT whose brain lies farther out could have a brain
   voxel changed. Children's heads were not in the sample.
+- **About one good head in twenty is refused.** Of 581 public T1 heads of adults
+  (IXI, three scanners), each sent to a receiver with `required`, 552 were defaced
+  and 29 refused: 5.0%, and with so many scans the true share lies between 3.5%
+  and 7.1%. Seventeen were `fit_too_poor`, one `uneven_spacing` and eleven
+  `face_left`. All eleven came from one scanner; in seven of them the tip of the
+  nose lay folded at the back edge of the image, in three the rim of an ear
+  stayed, and one had its mouth blotted out by an artifact. Plan for a person to look at what is
+  held. T2, CT and scans with more of the body in view were not counted this way.
 - **Pictures out of order.** A program that gave a series' pictures to its
   positions in another order (by file name: 1, 10, 11, 2) leaves slices that do
   not follow each other, and the series is refused; on 41 public scans put in

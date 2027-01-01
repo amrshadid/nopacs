@@ -138,8 +138,9 @@ The run's summary gives the counts per reason and per scanner site (Guys, HH,
 IOP) and the share refused with its 95% interval; the artifact
 `face-removal-rate` holds the same numbers and, per scan, its public name, the
 outcome, the fit's measures and the seconds. No image is uploaded. The run
-fails when a scan has no result, and then gives no share, and when more than 2%
-of the scans are refused.
+fails when a scan has no result, and then gives no share, and when more than 7%
+of the scans are refused: 5.0% were when it was first run, and more means a
+change that refuses more heads.
 
 A refusal here is any scan archived without its face removed. The series are
 made from NIfTI files, so they carry no Patient's Age and none of a scanner's

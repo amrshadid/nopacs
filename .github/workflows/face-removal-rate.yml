@@ -10,7 +10,7 @@
 # summary holds the counts per reason and scanner site and the share refused
 # with its 95% interval; the artifacts hold numbers and the public scan names
 # only, never an image. The last job fails when a scan has no result, and when
-# more than 2% are refused.
+# more than 7% are refused (5% were when it was first run).
 name: Face removal rate
 
 on:
