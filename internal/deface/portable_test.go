@@ -71,7 +71,7 @@ func TestPlanIsTheSameOnEveryMachine(t *testing.T) {
 	}
 	// Go writes a float64 with the fewest digits that tell it from any other.
 	sum := sha256.Sum256(fmt.Appendf(nil, "%v %+v %+v", plan.Transform, plan.Measures, plan.Edits))
-	const want = "1285dd5a04bf3a29"
+	const want = "bebcb91bf383050e"
 	if got := hex.EncodeToString(sum[:8]); got != want {
 		t.Errorf("the plan is %s; want %s: %+v", got, want, plan.Measures)
 	}

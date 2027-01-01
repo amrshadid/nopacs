@@ -51,7 +51,7 @@ func quarantineWhy(r v1.QuarantineReason) string {
 	case v1.QuarantineReason_QUARANTINE_REASON_BURNED_IN_RISK:
 		return "its pixels may carry burned-in text and no pixel rule covers it; add a pixel template, then release it"
 	case v1.QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED:
-		return "defacing was required and could not be done, so it was kept out; check whether it is a head scan or a scout image of one, then release it, which an admin of the installation may do keeping the face"
+		return "defacing was required and could not be done, or its result still showed part of the face, so it was kept out; check whether it is a head scan or a scout image of one, then release it, which an admin of the installation may do keeping the face"
 	case v1.QuarantineReason_QUARANTINE_REASON_WAS_DELETED:
 		return "it matches a file that was deleted on purpose; allow it with a correction, or reject it"
 	case v1.QuarantineReason_QUARANTINE_REASON_WAS_REJECTED:

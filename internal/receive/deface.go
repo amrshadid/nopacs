@@ -65,8 +65,8 @@ type defaceRun struct {
 	// part defaced into one of them whose record does not say defaced joins
 	// instances archived with their face.
 	inCatalog map[string]bool
-	// archived are the series the step archives with none of their images
-	// held: an RT Structure Set drawn on one of them is decided by what
+	// archived are the series the step archives with images and none of
+	// them held: an RT Structure Set drawn on one of them is decided by what
 	// defacing did to it, not held awaiting it.
 	archived map[string]bool
 }
@@ -239,7 +239,13 @@ func (p *Pipeline) defaceSeries(ctx context.Context, r tenant.Reception, rcv ten
 					hold(i, v.hold)
 				}
 			}
-			if v.defaced || v.record != "" {
+			// A volume whose every defaced copy the check after holds
+			// archives no image: a record would say defaced of a series
+			// that holds only its other objects, or of instances archived
+			// before that this step did not touch, and contours drawn on
+			// it would be judged by it.
+			none := !slices.ContainsFunc(plan.stack, func(i int) bool { _, ok := plan.held[i]; return !ok })
+			if !none && (v.defaced || v.record != "") {
 				record = &tenant.SeriesDefacing{Defaced: v.defaced, Reason: v.record, Method: deface.Method(),
 					HeadOverlap: unit(plan.measures.HeadOverlap), MaskInView: unit(plan.measures.MaskInView)}
 				if plan.outcome == deface.Defaced {
@@ -247,7 +253,7 @@ func (p *Pipeline) defaceSeries(ctx context.Context, r tenant.Reception, rcv ten
 				}
 				keepMeasures(record, before)
 			}
-			run.defaced[seriesUID] = run.defaced[seriesUID] || v.defaced
+			run.defaced[seriesUID] = run.defaced[seriesUID] || v.defaced && !none
 			for i, q := range plan.held {
 				held[i] = q
 			}
@@ -272,7 +278,7 @@ func (p *Pipeline) defaceSeries(ctx context.Context, r tenant.Reception, rcv ten
 			return nil, nil, nil, err
 		}
 	}
-	if !slices.ContainsFunc(images, func(i int) bool { _, ok := held[i]; return ok }) {
+	if slices.ContainsFunc(puts, holdsImage) && !slices.ContainsFunc(images, func(i int) bool { _, ok := held[i]; return ok }) {
 		run.archived[seriesUID] = true
 	}
 	if len(held) == 0 {
@@ -636,7 +642,7 @@ func (p *Pipeline) recheckDefaced(ctx context.Context, r tenant.Reception, wr wr
 // file whose references cannot be checked is held too, as
 // contours_unreadable: under required, contours of a defaced head are never
 // archived for want of reading them. One that references a series neither this step archives
-// nor the catalog holds is held awaiting it (awaiting_referenced_series,
+// nor the catalog holds, or whose images are still to come (imagesAwaited), is held awaiting it (awaiting_referenced_series,
 // the series named in its details): whether that series will be defaced is
 // not known yet, and the reception that brings it takes the contours in
 // (gatherDefaceParts).
@@ -669,9 +675,9 @@ func (p *Pipeline) holdContours(ctx context.Context, r tenant.Reception, puts []
 			held[i] = p.holdRecord(r, puts[i].f, tenant.QuarantineDefaceFailed, map[string]string{"cause": tenant.DefaceCauseContoursUnreadable})
 			continue
 		}
+		var got map[string]tenant.SeriesDefacing
 		if !hold {
-			got, err := p.store.SeriesDefacings(ctx, ask)
-			if err != nil {
+			if got, err = p.store.SeriesDefacings(ctx, ask); err != nil {
 				return err
 			}
 			for _, d := range got {
@@ -685,7 +691,7 @@ func (p *Pipeline) holdContours(ctx context.Context, r tenant.Reception, puts []
 			held[i] = p.holdRecord(r, puts[i].f, tenant.QuarantineDefaceFailed, map[string]string{"cause": tenant.DefaceCauseContours})
 			continue
 		}
-		missing, err := p.notArchived(ctx, r, refs, run)
+		missing, err := p.notArchived(ctx, r, refs, run, got)
 		if err != nil {
 			return err
 		}
@@ -704,13 +710,15 @@ func (p *Pipeline) holdContours(ctx context.Context, r tenant.Reception, puts []
 const maxContourRefs = min(tenant.MaxDefacingBatch, tenant.MaxSeriesLookup)
 
 // notArchived returns the first series refs names, by a valid UID, that
-// this step does not archive (run.archived) and the catalog does not hold,
-// or "" when every one is archived. The catalog finds a series by its
+// this step does not archive (run.archived) and the catalog does not hold, or
+// holds without the images that are to come (imagesAwaited, by records, those
+// the catalog keeps of their defacing), or "" when every one is archived. The catalog finds a series by its
 // Series Instance UID across the whole tenant, whatever study is asked
 // (tenant.Pipeline.CatalogLabels), so one lookup answers for every study a
 // set may name; r's study is the one given. At most maxContourRefs
 // references are given (holdContours).
-func (p *Pipeline) notArchived(ctx context.Context, r tenant.Reception, refs []contourRef, run *defaceRun) (string, error) {
+func (p *Pipeline) notArchived(ctx context.Context, r tenant.Reception, refs []contourRef, run *defaceRun,
+	records map[string]tenant.SeriesDefacing) (string, error) {
 	var ask []string
 	for _, ref := range refs {
 		if validUID(ref.series) && !run.archived[ref.series] && !slices.Contains(ask, ref.series) {
@@ -725,7 +733,13 @@ func (p *Pipeline) notArchived(ctx context.Context, r tenant.Reception, refs []c
 		return "", err
 	}
 	for _, u := range ask {
+		_, recorded := records[u]
 		if _, ok := got.Series[u]; !ok {
+			return u, nil
+		}
+		if awaited, err := p.imagesAwaited(ctx, r, u, recorded); err != nil {
+			return "", err
+		} else if awaited {
 			return u, nil
 		}
 	}

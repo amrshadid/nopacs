@@ -190,6 +190,8 @@ func TestReasonsSayWhetherTheyApply(t *testing.T) {
 	held := []Reason{ReasonLocalizer, ReasonMissingGeometry, ReasonMixedGeometry, ReasonDuplicatePosition, ReasonGap,
 		ReasonUnevenSpacing, ReasonTilt, ReasonTooLarge, ReasonPartialHead, ReasonUnsupportedPixels,
 		ReasonPixelsUnreadable, ReasonNoHead, ReasonFitTooPoor, ReasonMaskOutsideHead, ReasonMaskInBrain,
+		ReasonOutsideProvenSize,
+		ReasonFaceLeft,
 		ReasonFillNotRepresentable}
 	for _, r := range out {
 		if r.Applies() {

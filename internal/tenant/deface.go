@@ -113,8 +113,10 @@ func validateDeface(at string, m DefaceMode) error {
 
 // DefaceCauses are the fixed words a deface_failed record names under
 // "cause": each reason the defacing engine turns down a head volume for
-// (a stack it cannot assemble, a fit too poor, a mask off the face or in
-// the brain, pixels it cannot read or fill, a series too large to hold),
+// (a stack it cannot assemble, a fit too poor, a head outside the sizes and
+// ages it is proven on, a mask off the face or in the brain, a face left
+// after the fill, pixels it cannot read or fill, a series too large to
+// hold),
 // localizer for a scout image that may show the profile of a face,
 // unwritable for defaced data sets that cannot be written as files again,
 // contours_reference_defaced for an RT Structure Set whose contours
@@ -131,8 +133,11 @@ func validateDeface(at string, m DefaceMode) error {
 // released_undefaced the reason of a series whose files an admin of the
 // installation released to be archived with their face (Release.Undefaced).
 var DefaceCauses = []string{"missing_geometry", "mixed_geometry", "duplicate_position", "gap", "uneven_spacing", "tilt",
-	"too_large", "partial_head", "unsupported_pixels", "pixels_unreadable", "no_head", "fit_too_poor", "mask_outside_head",
-	"mask_in_brain", "fill_not_representable", DefaceCauseUnwritable, DefaceCauseContours, DefaceCauseContoursUnreadable,
+	"too_large", "partial_head", "unsupported_pixels", "pixels_unreadable", "no_head", "fit_too_poor",
+	DefaceCauseOutsideProvenSize,
+	"mask_outside_head", "mask_in_brain",
+	"face_left",
+	"fill_not_representable", DefaceCauseUnwritable, DefaceCauseContours, DefaceCauseContoursUnreadable,
 	"no_slices", "not_a_head", DefaceCauseLocalizer, "not_a_volume", DefaceCauseAwaiting, DefaceCausePartly, DefaceCauseReleasedUndefaced,
 	DefaceCauseAwaitingReferenced}
 
@@ -196,6 +201,45 @@ func DefaceGathers(cause string) bool {
 		return false
 	}
 	return slices.Contains(DefaceCauses, cause)
+}
+
+// DefaceCauseOutsideProvenSize is the cause of a head smaller than the
+// smallest proven adult's, or of a patient whose age in the file is under
+// the youngest proven.
+const DefaceCauseOutsideProvenSize = "outside_proven_size"
+
+// The causes a masked key reads in place of those that tell it a value of
+// the file (MaskedDefaceCause). Each is the defacing engine's own word.
+const (
+	// MaskedCauseNotAVolume stands for DefaceCauseLocalizer and
+	// DefaceCauseAwaiting.
+	MaskedCauseNotAVolume = "not_a_volume"
+	// MaskedCauseFitTooPoor stands for DefaceCauseOutsideProvenSize, and
+	// for itself.
+	MaskedCauseFitTooPoor = "fit_too_poor"
+)
+
+// MaskedDefaceCause returns cause as one who may not see a file's values
+// reads it: a masked key, and whoever reads an audit entry of the server's
+// own, which is sealed as written and so cannot be masked when it is read.
+//
+//   - localizer tells the Image Type, and awaiting_series that the image is
+//     a slice and no scout, or stands beside images of another modality:
+//     both read not_a_volume, which is true of each.
+//   - outside_proven_size tells that the patient is a child, or small:
+//     Patient's Age is among the values de-identification removes (PS3.15
+//     Table E.1-1). It reads fit_too_poor, the cause of every other head the
+//     template cannot be trusted on.
+//
+// Any other cause says how removing the face went, and is itself.
+func MaskedDefaceCause(cause string) string {
+	switch cause {
+	case DefaceCauseLocalizer, DefaceCauseAwaiting:
+		return MaskedCauseNotAVolume
+	case DefaceCauseOutsideProvenSize:
+		return MaskedCauseFitTooPoor
+	}
+	return cause
 }
 
 // DefaceCauseUnwritable is the cause of a series whose defaced data sets

@@ -520,7 +520,12 @@ type Defacing struct {
 	// scan's; not_a_volume: fewer images than make one; localizer: scout
 	// images only; partly_defaced: some instances were defaced and others
 	// archived as they came, a scout beside a defaced head among them. The
-	// others name what stopped the defacing of a head.
+	// others name what stopped the defacing of a head, among them face_left:
+	// the result still showed part of the face or ears, so the series was
+	// archived as it came; and outside_proven_size: the head is smaller than
+	// face removal is proven on, or the patient is under 13 by the Patient's
+	// Age in the file. A masked key reads the last as fit_too_poor, and no
+	// head_overlap or mask_in_view with either.
 	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	// The method and its version, as the method record names it.
 	Method string `protobuf:"bytes,3,opt,name=method,proto3" json:"method,omitempty"`

@@ -93,9 +93,10 @@ type Plan struct {
 
 // Decide finds the face in a head MR or CT series and plans its removal: it
 // assembles the series into a volume, fits the template to it, carries the
-// template's face mask to every frame, and judges the fit and the mask. A
-// series that is not a head volume, or whose fit or mask fails the gate, is
-// Refused with its Reason. The series is not changed: Apply does that.
+// template's face mask to every frame, and judges the fit, the mask and what
+// the mask leaves. A series that is not a head volume, or whose fit, mask or
+// result fails the gate, is Refused with its Reason. The series is not
+// changed: Apply does that.
 //
 // The same series gives the same plan, byte for byte, on every machine
 // (logOf says what that takes).
@@ -176,6 +177,10 @@ func Decide(ctx context.Context, series []*dataset.Dataset, options Options) (*P
 	if r := judgeFit(*m); r != nil {
 		return refused(r)
 	}
+	surfaces(h.working, seriesHead, tpl, f.m, m)
+	if r := judgeSize(*m, child(series)); r != nil {
+		return refused(r)
+	}
 	toSeries, ok := f.m.inverse()
 	if !ok {
 		return refused(refuse(ReasonFitTooPoor, "the fit flattens space"))
@@ -191,6 +196,15 @@ func Decide(ctx context.Context, series []*dataset.Dataset, options Options) (*P
 		return refused(err)
 	}
 	if r := judgeMask(*m); r != nil {
+		return refused(r)
+	}
+	// After the mask: a head that has no face is one whose mask lies on air,
+	// and its surface is off for that reason.
+	if r := judgeSurface(*m); r != nil {
+		return refused(r)
+	}
+	residue(h, seriesHead, tpl, f.m, edits, m)
+	if r := judgeResidue(*m); r != nil {
 		return refused(r)
 	}
 	plan.Outcome, plan.Edits = Defaced, edits

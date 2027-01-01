@@ -17,6 +17,33 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- More is held than before where face removal is `required`: the result of face
+  removal is now looked at, and a head it is not proven on is refused. A series
+  was recorded as defaced when the fill was made where the fit put the face,
+  even when part of it was still there. A series is now held with cause
+  `face_left`, and under `on` archived as it came with that reason, when the rim
+  of an ear stays beside the head, when a nose folded over the edge of an MR
+  stays behind it, or when the nose, the lips or the chin did not move back. A
+  fit whose face, forehead or top of the head lies about a centimeter or more off
+  the head's own is refused as `fit_too_poor`. This does not find a template
+  pitched against the head, one less than about a centimeter off, or cheeks left
+  just behind the mask; `docs/use/defacing.md` lists what else it does not. A
+  series whose face another tool had removed is likely to be held now. A head smaller than any this was proven on, or of a patient
+  under 13 by the Patient's Age in the file, is refused as `outside_proven_size`;
+  most profiles remove the age, and then only the size tells. A masked key reads
+  that cause as `fit_too_poor`. The ears of a head wider than the template are
+  now filled, by going on sideways at the height of the ears alone.
+- An RT Structure Set drawn on a series whose images were all held was archived
+  under `required` when another object of the series, such as raw data, had been
+  archived. It now waits with cause `awaiting_referenced_series`, as it does
+  while any image of its series is held for its defacing.
+- A series whose every defaced file was held by the check after
+  de-identification was recorded as defaced when another object of it, such as
+  raw data, was archived. It now has no record.
+- The audit entry of a held part taken into a later reception
+  (`reception.deface_gathered`) named the cause `awaiting_series`, which a masked
+  key is not told elsewhere. New entries name the cause as a masked key reads
+  it; entries already written are not changed.
 - More is held now where face removal is `required`. A CT or MR series that
   held a scout image (Image Type LOCALIZER) was archived whole with its face,
   and nothing said so, even when it was a head scan with one scout in it.
