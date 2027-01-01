@@ -427,6 +427,7 @@
    "internal/driver/sqlite TestSearchOrderPlans",
    "internal/driver/sqlite TestSearchStudyScopePlans",
    "internal/driver/sqlite TestSearchTopicPlans",
+   "internal/driver/sqlite TestWithoutDefacingTokenTellsNoModality",
    "internal/receive TestATrialsPeakIsWithinWhatItTakes",
    "internal/receive TestPixelFillIsFrameByFrame"
   ]
