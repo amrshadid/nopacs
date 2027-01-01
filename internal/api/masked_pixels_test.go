@@ -16,6 +16,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/dicomweb"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/receive/header"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // pixelsArchive is lab1 after a reception, through receivers that
@@ -258,5 +259,44 @@ func TestMaskedKeyPackageLeavesOutPixelsNotKnownClean(t *testing.T) {
 	}
 	if got := s.readFiles(f.lab1Reader, read); got.err != nil || len(got.msgs) == 0 {
 		t.Errorf("ReadFiles of the study, plain reader: %v, %d messages", got.err, len(got.msgs))
+	}
+}
+
+// TestMaskedKeyIsRefusedAnImageWhoseSeriesMayHoldAHead guards an image labeled
+// as the chest, or as a knee, in a series defacing judged: where its record says a head is
+// there, or may be, and was not defaced, a masked key is refused its pixels as
+// it is a head's, and where the record says there is none, or there is no
+// record, it is given them as before. Judged by the label alone, a wrong label
+// gives a masked key the face.
+func TestMaskedKeyIsRefusedAnImageWhoseSeriesMayHoldAHead(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		part, reason string
+		refused      bool
+	}{{"CHEST", "fit_too_poor", true}, {"CHEST", "head_not_found_in_view", true}, {"CHEST", "partly_defaced", true}, {"KNEE", "fit_too_poor", true},
+		{"CHEST", "not_a_head", false}, {"CHEST", "localizer", false}, {"CHEST", "", false}, {"KNEE", "not_a_head", false}} {
+		reason, refused := c.reason, c.refused
+		t.Run(c.part+" "+reason, func(t *testing.T) {
+			t.Parallel()
+			f := newPlaceFixture(t)
+			chest := withBodyPart(t, corpusFile(t, "CT_small.dcm"), c.part)
+			record := &tenant.SeriesDefacing{}
+			if reason != "" {
+				record = &tenant.SeriesDefacing{Reason: reason, Method: "test"}
+			}
+			deid := f.deidReceiver(t, "deid1", 11121, basicDocument())
+			a := startArchive(t, f, func(p tenant.Pipeline) tenant.Pipeline { return defacingInjector{Pipeline: p, record: record} }, true)
+			a.send(t, deid, chest)
+			masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
+			web, rest := serveWeb(t, f.env), instancePath(f.archivedUIDs(t, chest))
+			for name, c := range map[string]struct {
+				as   caller
+				want int
+			}{"masked": {masked, map[bool]int{true: http.StatusForbidden, false: http.StatusOK}[refused]}, "plain": {f.lab1Reader, http.StatusOK}} {
+				if got := web.get(t, http.MethodGet, webPath(rest+"/frames/1"), c.as); got.status != c.want {
+					t.Errorf("%s key: %d %q, want %d", name, got.status, clipBody(got.body), c.want)
+				}
+			}
+		})
 	}
 }

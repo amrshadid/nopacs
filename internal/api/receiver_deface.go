@@ -131,12 +131,13 @@ func byInstallationAdmin(d access.Decision) bool {
 // page at once (tenant.SeriesDefacings). A series with no record keeps none.
 //
 // What defacing did names no value of a file, so a masked key reads it too.
-// Why it did not apply does: not_a_head tells the body part or the field of
-// view, localizer the Image Type. A masked key is given no such value of a
-// series archived as received, and so not that reason either. A head outside
-// the proven size reads as a fit too poor in every series, since it tells a
-// child (tenant.MaskedDefaceCause); how well the head fitted is left out of
-// both, as a good fit beside that reason would tell them apart.
+// Why it did not apply does: not_a_head tells that the body part is not the
+// head's, localizer the Image Type. A masked key is given no such value of a
+// series archived as received, and so not that reason either. Two more read as
+// a fit too poor in every series (tenant.MaskedDefaceCause): a head outside the
+// proven size tells a child, and a head not found in the view tells a wide
+// field of view or a label of another part. How well the head fitted is left
+// out of all three, since the measures beside the reason would tell them apart.
 func withDefacing(ctx context.Context, p tenant.SeriesDefacings, masked bool, items []tenant.CatalogSeries, out []*v1.Series) error {
 	for start := 0; start < len(items); start += tenant.MaxDefacingBatch {
 		part := items[start:min(start+tenant.MaxDefacingBatch, len(items))]
@@ -171,11 +172,14 @@ func withDefacing(ctx context.Context, p tenant.SeriesDefacings, masked bool, it
 }
 
 // maskedSeriesReason is a series' reason as a masked key reads it:
-// tenant.MaskedDefaceCause for the one that tells the patient's age or size.
-// A localizer's stays: the key is given the Image Type of a de-identified
-// series, and no record of one archived as received (leftAlone).
+// tenant.MaskedDefaceCause for those that tell the patient's age or size, the
+// field of view or the body part. A localizer's stays: the key is given the
+// Image Type of a de-identified series, and no record of one archived as
+// received (leftAlone).
 func maskedSeriesReason(reason string) string {
-	if reason == tenant.DefaceCauseOutsideProvenSize {
+	switch reason {
+	case tenant.DefaceCauseOutsideProvenSize,
+		tenant.DefaceCauseHeadNotFound:
 		return tenant.MaskedDefaceCause(reason)
 	}
 	return reason

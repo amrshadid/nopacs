@@ -29,8 +29,8 @@ const (
 	// thinner than this has too little to hold on to.
 	minHeadExtent = 100.0
 	// maxHeadExtent is, in millimeters, the greatest extent along an axis of
-	// a series that is a head: a head and neck reach about 350 mm; more is a
-	// body.
+	// a series that is taken whole for a head: a head and neck reach about
+	// 350 mm; in more the head is looked for (findHead) and fitted alone.
 	maxHeadExtent = 450.0
 	// maxSliceSpacing is the coarsest spacing between slices, in
 	// millimeters, at which the face is still worth finding: the routine
@@ -60,30 +60,6 @@ var (
 	tagFloatPixelData  = tag.New(0x7FE0, 0x0008)
 	tagDoublePixelData = tag.New(0x7FE0, 0x0009)
 )
-
-// headParts are the Body Part Examined values (PS3.16 CID 4031 and the
-// codes PS3.16 Annex L gives as strings) that name the head or a part of it,
-// and the neck, whose field of view holds the jaw and the chin.
-var headParts = map[string]bool{
-	"HEAD": true, "BRAIN": true, "SKULL": true, "HEADNECK": true, "FACE": true,
-	"ORBIT": true, "EYE": true, "EAR": true, "NOSE": true, "JAW": true, "TMJ": true,
-	"IAC": true, "SELLA": true, "SINUS": true, "MAXILLA": true, "MANDIBLE": true,
-	"NECK": true,
-}
-
-// bodyParts are other Body Part Examined values of CID 4031: a series that
-// names one is not a head, whatever its extent. A value in neither list (a
-// local word, a language other than English) is judged by the volume.
-var bodyParts = map[string]bool{
-	"CHEST": true, "ABDOMEN": true, "PELVIS": true, "ABDOMENPELVIS": true, "CHESTABDOMEN": true,
-	"CHESTABDPELVIS": true, "SPINE": true, "CSPINE": true, "TSPINE": true, "LSPINE": true,
-	"SSPINE": true, "COCCYX": true, "HEART": true, "BREAST": true, "LUNG": true, "LIVER": true,
-	"KIDNEY": true, "PROSTATE": true, "UTERUS": true, "KNEE": true, "HIP": true, "SHOULDER": true,
-	"ELBOW": true, "WRIST": true, "HAND": true, "FOOT": true, "ANKLE": true, "LEG": true, "ARM": true,
-	"EXTREMITY": true, "LOWER EXTREMITY": true, "UPPER EXTREMITY": true, "WHOLEBODY": true,
-	"THIGH": true, "FOREARM": true, "CLAVICLE": true, "SCAPULA": true, "STERNUM": true,
-	"BLADDER": true, "PANCREAS": true, "SPLEEN": true, "STOMACH": true, "COLON": true,
-}
 
 // head is a series assembled, its pixels averaged to the working grid as
 // they were read.
@@ -127,38 +103,38 @@ func textOf(ds *dataset.Dataset, t tag.Tag) string {
 	return strings.ToUpper(strings.Trim(v, " \x00"))
 }
 
-// scope decides, from the attributes alone, whether a series is a head MR or
+// scope decides, from the attributes alone, whether a series may be an MR or
 // CT the defacing is for: the modality has to be MR or CT and the same in
-// every data set; a Body Part Examined that names a part of the body other
-// than the head turns it down (an absent or unknown one leaves it to the
-// volume's extent); a localizer (IsLocalizer) is never a slice of a volume:
-// a caller judges a series' localizers apart from its slices, since one left
-// among them turns the whole series down.
-func scope(series []*dataset.Dataset) (string, *refusal) {
+// every data set; a Body Part Examined that cannot show a face turns it down
+// (bodyParts; any other leaves it to the pixels); a localizer (IsLocalizer) is
+// never a slice of a volume: a caller judges a series' localizers apart from
+// its slices, since one left among them turns the whole series down.
+func scope(series []*dataset.Dataset) (string, bodyPart, *refusal) {
 	if len(series) == 0 {
-		return "", refuse(ReasonNoSlices, "the series has no data set")
+		return "", 0, refuse(ReasonNoSlices, "the series has no data set")
 	}
 	modality := ""
 	for i, ds := range series {
 		if ds == nil {
-			return "", refuse(ReasonMissingGeometry, "data set %d is nil", i)
+			return "", 0, refuse(ReasonMissingGeometry, "data set %d is nil", i)
 		}
 		m := textOf(ds, tagModality)
 		if m != "MR" && m != "CT" {
-			return "", refuse(ReasonNotAHead, "data set %d has Modality %q; only MR and CT heads are defaced", i, m)
+			return "", 0, refuse(ReasonNotAHead, "data set %d has Modality %q; only MR and CT heads are defaced", i, m)
 		}
 		if modality != "" && m != modality {
-			return "", refuse(ReasonNotAVolume, "data set %d is %s where the series is %s", i, m, modality)
+			return "", 0, refuse(ReasonNotAVolume, "data set %d is %s where the series is %s", i, m, modality)
 		}
 		modality = m
-		if part := textOf(ds, tagBodyPart); bodyParts[part] && !headParts[part] {
-			return "", refuse(ReasonNotAHead, "data set %d has Body Part Examined %s", i, part)
-		}
 		if IsLocalizer(ds) {
-			return "", refuse(ReasonLocalizer, "data set %d is a localizer (Image Type %s)", i, textOf(ds, tagImageType))
+			return "", 0, refuse(ReasonLocalizer, "data set %d is a localizer (Image Type %s)", i, textOf(ds, tagImageType))
 		}
 	}
-	return modality, nil
+	part := seriesPart(series)
+	if part == partFaceless {
+		return "", 0, refuse(ReasonNotAHead, "the Body Part Examined is %s, which shows no face", textOf(series[0], tagBodyPart))
+	}
+	return modality, part, nil
 }
 
 // assembled maps go-dicom's refusal of a stack to a Reason, and turns down
@@ -250,12 +226,20 @@ func stackSpacing(v *volume.Volume) float64 {
 // believed, since a stack that thick is refused.
 func sliceDepth(v *volume.Volume, series []*dataset.Dataset) float64 {
 	var thick []float64
+	// Every frame of a data set at once: each call reads the geometry of them
+	// all.
+	planes := make([][]volume.Plane, len(series))
 	for _, f := range v.Frames {
-		p, err := volume.PlaneOf(series[f.Source], f.Index)
-		if err != nil || p.SliceThickness <= 0 || p.SliceThickness > maxSliceSpacing {
-			continue
+		if planes[f.Source] == nil {
+			all, err := volume.PlanesOf(series[f.Source])
+			if err != nil {
+				continue
+			}
+			planes[f.Source] = all
 		}
-		thick = append(thick, p.SliceThickness)
+		if p := planes[f.Source][f.Index]; p.SliceThickness > 0 && p.SliceThickness <= maxSliceSpacing {
+			thick = append(thick, p.SliceThickness)
+		}
 	}
 	depth := stackSpacing(v)
 	if len(thick) > 0 {
@@ -265,8 +249,8 @@ func sliceDepth(v *volume.Volume, series []*dataset.Dataset) float64 {
 	return depth
 }
 
-// extentOf checks the stack's size and spacing against what a head is.
-func extentOf(v *volume.Volume) *refusal {
+// sizeOf checks that the stack is a volume of a size the engine reads.
+func sizeOf(v *volume.Volume) *refusal {
 	if len(v.Frames) < minSlices {
 		return refuse(ReasonNotAVolume, "%d slices; a volume has at least %d", len(v.Frames), minSlices)
 	}
@@ -276,16 +260,21 @@ func extentOf(v *volume.Volume) *refusal {
 	if voxels := int64(v.Rows) * int64(v.Columns) * int64(len(v.Frames)); voxels > maxVoxels {
 		return refuse(ReasonTooLarge, "%d voxels; at most %d", voxels, int64(maxVoxels))
 	}
-	extent := [3]float64{
+	return nil
+}
+
+// extentOf is the stack's extent along its columns, its rows and its slices,
+// in millimeters.
+func extentOf(v *volume.Volume) [3]float64 {
+	return [3]float64{
 		float64(v.Columns) * v.PixelSpacing[1],
 		float64(v.Rows) * v.PixelSpacing[0],
 		float64(len(v.Frames)) * v.Spacing,
 	}
-	for a, e := range extent {
-		if e > maxHeadExtent {
-			return refuse(ReasonNotAHead, "%.0f mm along axis %d; a head and neck are at most %g mm", e, a, maxHeadExtent)
-		}
-	}
+}
+
+// tooThin turns down a stack too thin along an axis to hold a head.
+func tooThin(extent [3]float64) *refusal {
 	for a, e := range extent {
 		if e < minHeadExtent {
 			return refuse(ReasonPartialHead, "%.0f mm along axis %d; a head needs at least %g mm", e, a, minHeadExtent)
@@ -395,16 +384,39 @@ func (f *frames) physical(source, index int, out []float32, stored []int64) erro
 }
 
 // assemble reads a series into a head, or says why it is not one.
+//
+// A series labeled as the head, or as nothing known, whose field of view is no
+// wider than a head and neck's is taken for a head as it is. In any other a
+// head is looked for first, and only what lies around it is read for the fit:
+// in one labeled as another part before its stack is judged, so that a gap or
+// a doubled slice of an ordinary scan of the chest holds nothing.
 func assemble(ctx context.Context, series []*dataset.Dataset) (*head, error) {
-	modality, r := scope(series)
+	modality, part, r := scope(series)
 	if r != nil {
 		return nil, r
+	}
+	var at *place
+	if part != partHead {
+		var err error
+		if at, err = placeOfHead(ctx, series, modality, part); err != nil {
+			return nil, err
+		}
 	}
 	v, r := assembled(series)
 	if r != nil {
 		return nil, r
 	}
-	if r := extentOf(v); r != nil {
+	if r := sizeOf(v); r != nil {
+		return nil, r
+	}
+	extent := extentOf(v)
+	if at == nil && max(extent[0], extent[1], extent[2]) > maxHeadExtent {
+		var err error
+		if at, err = placeOfHead(ctx, series, modality, part); err != nil {
+			return nil, err
+		}
+	}
+	if r := tooThin(extent); r != nil {
 		return nil, r
 	}
 	infos, r := pixelsOf(series)
@@ -414,7 +426,7 @@ func assemble(ctx context.Context, series []*dataset.Dataset) (*head, error) {
 	h := &head{modality: modality, volume: v, toPatient: stackAffine(v), infos: infos, fills: make([]int64, len(v.Frames)),
 		depth: sliceDepth(v, series)}
 	// The fill is known from the attributes, so a series whose pixels cannot
-	// hold it is turned down before any pixel is read.
+	// hold it is turned down before its volume is read.
 	distinct := make([]map[int64]bool, len(series))
 	for k, frame := range v.Frames {
 		info := *infos[frame.Source]
@@ -432,29 +444,56 @@ func assemble(ctx context.Context, series []*dataset.Dataset) (*head, error) {
 			return nil, refuse(ReasonUnsupportedPixels, "data set %d stores the background as more than %d values", frame.Source, maxFills)
 		}
 	}
+	return h, h.read(ctx, series, at)
+}
+
+// read averages the pixels of the stack to the working grid: all of them, or,
+// with the place of a head given, those around it.
+func (h *head) read(ctx context.Context, series []*dataset.Dataset, at *place) error {
+	v := h.volume
+	lo, hi := [3]int{}, [3]int{v.Columns, v.Rows, len(v.Frames)}
+	if at != nil {
+		toStack, ok := h.toPatient.inverse()
+		if !ok {
+			return refuse(ReasonMissingGeometry, "the stack's geometry cannot be inverted")
+		}
+		lo, hi = at.within(toStack, hi)
+	}
 	spacing := [3]float64{v.PixelSpacing[1], v.PixelSpacing[0], stackSpacing(v)}
-	n := [3]int{v.Columns, v.Rows, len(v.Frames)}
+	n := [3]int{hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]}
+	if r := tooThin([3]float64{float64(n[0]) * spacing[0], float64(n[1]) * spacing[1], float64(n[2]) * spacing[2]}); r != nil {
+		return r
+	}
 	p := newPooler(n, spacing, workingSpacing)
-	reader := &frames{series: series, infos: infos}
+	reader := &frames{series: series, infos: h.infos}
 	plane := make([]float32, v.Rows*v.Columns)
-	order := &sliceOrder{ct: modality == "CT"}
-	for k, frame := range v.Frames {
+	part := make([]float32, n[0]*n[1])
+	order := &sliceOrder{ct: h.modality == "CT"}
+	for k, frame := range v.Frames[lo[2]:hi[2]] {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return err
 		}
 		if err := reader.physical(frame.Source, frame.Index, plane, nil); err != nil {
-			return nil, err
+			return err
 		}
-		p.addPlane(k, plane)
-		order.add(plane, v.Columns)
+		for j := range n[1] {
+			from := (lo[1]+j)*v.Columns + lo[0]
+			copy(part[j*n[0]:(j+1)*n[0]], plane[from:from+n[0]])
+		}
+		p.addPlane(k, part)
+		order.add(part, n[0])
 	}
 	if r := order.judge(); r != nil {
-		return nil, r
+		return r
 	}
-	working, ok := p.result(h.toPatient)
+	first := Affine{{1, 0, 0, float64(lo[0])}, {0, 1, 0, float64(lo[1])}, {0, 0, 1, float64(lo[2])}}
+	working, ok := p.result(first.then(h.toPatient))
 	if !ok {
-		return nil, refuse(ReasonMissingGeometry, "the stack's geometry cannot be inverted")
+		return refuse(ReasonMissingGeometry, "the stack's geometry cannot be inverted")
+	}
+	if at != nil {
+		at.keep(working)
 	}
 	h.working = working
-	return h, nil
+	return nil
 }

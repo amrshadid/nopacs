@@ -18,9 +18,13 @@ type leftPiece struct {
 // tissue, and gone what was filled of it. A piece is measured as it is walked
 // and only what may be an ear is kept, so a grid of any size takes little more
 // than a flag for each of its voxels.
-func leftovers(h *head, before, gone []bool, toTemplate Affine, lines gridLines) (side, fold float64) {
+//
+// spared reports whether a point of the template's coordinates was left for its
+// nearness to the brain: no leftover lies there.
+func leftovers(h *head, before, gone []bool, toTemplate Affine, lines gridLines, spared func([3]float64) bool) (side, fold float64) {
 	g := h.working
 	w := newPieceWalk(h, before, gone, toTemplate, lines)
+	w.spared = spared
 	done := make([]bool, len(before))
 	var stack []int32
 	var head leftPiece
@@ -57,6 +61,7 @@ type pieceWalk struct {
 	modality     string
 	before, gone []bool
 	toTemplate   Affine
+	spared       func([3]float64) bool
 	// voxel is the volume of a voxel, in cubic millimeters, and most how many
 	// of them an ear holds at most.
 	voxel float64
@@ -165,7 +170,9 @@ func (w *pieceWalk) foldedAt(at int) bool {
 // tissue that was filled (minCutShare), no longer than an ear, with its middle
 // where the ears are, and no part of something larger. Only its solid voxels
 // count: the outermost voxels of a surface blend with air, and alone are a
-// film that shows no ear.
+// film that shows no ear. Nor do those spared for the brain: the fill stops
+// short of it over the ears, and where a skull as dark as air parts the scalp
+// left there from the head, that scalp is a piece of its own.
 func (w *pieceWalk) ear() float64 {
 	if w.size > w.most || w.from == 0 || float64(w.cut) < minCutShare*float64(w.size) {
 		return 0
@@ -184,7 +191,7 @@ func (w *pieceWalk) ear() float64 {
 	}
 	count := 0
 	for _, at := range w.kept {
-		if float64(w.g.data[at]) >= solid {
+		if float64(w.g.data[at]) >= solid && !w.spared(w.toTemplate.Apply(indexOf(w.g.n, int(at)))) {
 			count++
 		}
 	}

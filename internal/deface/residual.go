@@ -131,7 +131,9 @@ func residue(h *head, head []bool, tpl *Template, m Affine, edits []Edit, out *M
 	lines := linesOf(h)
 	gone := filled(h, edits, lines)
 	toTemplate := g.toPatient.then(m)
-	out.SideLeft, out.FoldLeft = leftovers(h, before, gone, toTemplate, lines)
+	out.SideLeft, out.FoldLeft = leftovers(h, before, gone, toTemplate, lines, func(p [3]float64) bool {
+		return tpl.fromBrain(tpl.face.toIndex.Apply(p)) < out.Clearance
+	})
 	out.Moved = moved(g, head, gone, tpl, toTemplate, out.Clearance, h.depth > thickSlice)
 }
 

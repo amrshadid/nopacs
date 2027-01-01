@@ -89,7 +89,6 @@ func (t *Template) faceAt(q [3]float64, clearance float64, thick bool) bool {
 		if !earBeside(t.face.toPatient.Apply(q), thick) {
 			return false
 		}
-		q[0] = math.Max(0, math.Min(last, q[0]))
 	} else {
 		face, _ := t.face.read(q)
 		if face < faceShare && thick && t.thickEars != nil {
@@ -99,8 +98,15 @@ func (t *Template) faceAt(q [3]float64, clearance float64, thick bool) bool {
 			return false
 		}
 	}
+	return t.fromBrain(q) >= clearance
+}
+
+// fromBrain is how far the template's voxel index q lies from its brain, in
+// millimeters; beside the grid, that of the grid's edge.
+func (t *Template) fromBrain(q [3]float64) float64 {
+	q[0] = math.Max(0, math.Min(float64(t.face.n[0]-1), q[0]))
 	d, _ := t.clearance().read(q)
-	return d >= clearance
+	return d
 }
 
 // front is the template's front-to-back coordinate at the front of its grid.

@@ -259,23 +259,18 @@ func maskRecord(m *v1.QuarantinedFile) {
 // under another cause (tenant.MaskedDefaceCause) are found by that cause
 // alone in the same way; no record holds not_a_volume itself.
 func maskedFilter(f tenant.QuarantineFilter) (tenant.QuarantineFilter, bool) {
-	switch f.Cause {
-	case tenant.MaskedCauseNotAVolume:
-		f.Cause, f.OrCause = tenant.DefaceCauseLocalizer, tenant.DefaceCauseAwaiting
-		return f, true
-	case tenant.MaskedCauseFitTooPoor:
-		f.OrCause = tenant.DefaceCauseOutsideProvenSize
-		return f, true
-	}
 	if tenant.MaskedDefaceCause(f.Cause) != f.Cause {
 		return f, false
+	}
+	if f.OrCauses = tenant.DefaceCausesReadAs(f.Cause); len(f.OrCauses) > 0 {
+		return f, true
 	}
 	if f.Reason != "" && f.Reason != tenant.QuarantineJoinRefused {
 		return f, true
 	}
 	switch f.Cause {
 	case tenant.JoinRefusedStudyUnknown:
-		f.OrCause = tenant.JoinRefusedStudyAsReceived
+		f.OrCauses = []string{tenant.JoinRefusedStudyAsReceived}
 	case tenant.JoinRefusedStudyAsReceived:
 		return f, false
 	}

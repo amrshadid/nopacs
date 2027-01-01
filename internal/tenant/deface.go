@@ -113,10 +113,10 @@ func validateDeface(at string, m DefaceMode) error {
 
 // DefaceCauses are the fixed words a deface_failed record names under
 // "cause": each reason the defacing engine turns down a head volume for
-// (a stack it cannot assemble, a fit too poor, a head outside the sizes and
-// ages it is proven on, a mask off the face or in the brain, a face left
-// after the fill, pixels it cannot read or fill, a series too large to
-// hold),
+// (a stack it cannot assemble, a head it cannot tell from what lies around
+// it, a fit too poor, a head outside the sizes and ages it is proven on, a
+// mask off the face or in the brain, a face left after the fill, pixels it
+// cannot read or fill, a series too large to hold),
 // localizer for a scout image that may show the profile of a face,
 // unwritable for defaced data sets that cannot be written as files again,
 // contours_reference_defaced for an RT Structure Set whose contours
@@ -125,15 +125,18 @@ func validateDeface(at string, m DefaceMode) error {
 // readable as a series, or more than one lookup reads),
 // awaiting_series for a part of a series too short to be a volume yet, and
 // partly_defaced for a part that would leave a series with some instances
-// defaced and others not. not_a_head, and a localizer that names another
-// part of the body, are never the cause of a hold: they are the reasons a
+// defaced and others not. not_a_head (a part that cannot show a face, or a
+// series in which no head was found), and a localizer that names a part of
+// the body away from the head, are never the cause of a hold: they are the reasons a
 // series' record names when defacing looked at it and left it as it came.
 // partly_defaced is also the reason a series'
 // record names when its instances are archived so (SeriesDefacing), and
 // released_undefaced the reason of a series whose files an admin of the
 // installation released to be archived with their face (Release.Undefaced).
 var DefaceCauses = []string{"missing_geometry", "mixed_geometry", "duplicate_position", "gap", "uneven_spacing", "tilt",
-	"too_large", "partial_head", "unsupported_pixels", "pixels_unreadable", "no_head", "fit_too_poor",
+	"too_large", "partial_head", "unsupported_pixels", "pixels_unreadable", "no_head",
+	DefaceCauseHeadNotFound,
+	"fit_too_poor",
 	DefaceCauseOutsideProvenSize,
 	"mask_outside_head", "mask_in_brain",
 	"face_left",
@@ -214,8 +217,8 @@ const (
 	// MaskedCauseNotAVolume stands for DefaceCauseLocalizer and
 	// DefaceCauseAwaiting.
 	MaskedCauseNotAVolume = "not_a_volume"
-	// MaskedCauseFitTooPoor stands for DefaceCauseOutsideProvenSize, and
-	// for itself.
+	// MaskedCauseFitTooPoor stands for DefaceCauseOutsideProvenSize and
+	// DefaceCauseHeadNotFound, and for itself.
 	MaskedCauseFitTooPoor = "fit_too_poor"
 )
 
@@ -228,19 +231,39 @@ const (
 //     both read not_a_volume, which is true of each.
 //   - outside_proven_size tells that the patient is a child, or small:
 //     Patient's Age is among the values de-identification removes (PS3.15
-//     Table E.1-1). It reads fit_too_poor, the cause of every other head the
-//     template cannot be trusted on.
+//     Table E.1-1). head_not_found_in_view tells that the field of view is
+//     wide or that the Body Part Examined names another part than the head.
+//     Both read fit_too_poor, the cause of every other head the template
+//     cannot be trusted on.
 //
 // Any other cause says how removing the face went, and is itself.
 func MaskedDefaceCause(cause string) string {
 	switch cause {
 	case DefaceCauseLocalizer, DefaceCauseAwaiting:
 		return MaskedCauseNotAVolume
-	case DefaceCauseOutsideProvenSize:
+	case DefaceCauseOutsideProvenSize,
+		DefaceCauseHeadNotFound:
 		return MaskedCauseFitTooPoor
 	}
 	return cause
 }
+
+// DefaceCausesReadAs returns the other causes a masked key reads as cause
+// (MaskedDefaceCause): what a filter by cause has to find for it beside that
+// cause itself.
+func DefaceCausesReadAs(cause string) []string {
+	var out []string
+	for _, c := range DefaceCauses {
+		if c != cause && MaskedDefaceCause(c) == cause {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// DefaceCauseHeadNotFound is the cause of a series that may hold a head which
+// cannot be told from what lies around it, or more than one.
+const DefaceCauseHeadNotFound = "head_not_found_in_view"
 
 // DefaceCauseUnwritable is the cause of a series whose defaced data sets
 // cannot be written as files again.

@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/amrshadid/go-dicom/dataset"
+
 	"github.com/amrshadid/nopacs/internal/core/uid"
 	"github.com/amrshadid/nopacs/internal/deface"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -114,6 +116,8 @@ type Pipeline struct {
 		// defaceTemplate is the head the defacing engine fits; nil is the
 		// embedded template.
 		defaceTemplate *deface.Template
+		// decideFace decides in place of the defacing engine.
+		decideFace func(context.Context, []*dataset.Dataset, deface.Options) (*deface.Plan, error)
 		// keepTemps takes files found being written at start in as
 		// landed ones, as on Windows (tempsMayBeOwed), on any system.
 		keepTemps bool

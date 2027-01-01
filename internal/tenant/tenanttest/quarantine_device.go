@@ -42,8 +42,9 @@ func testQuarantineDevice(e *penv) {
 		{"cause and station", tenant.QuarantineFilter{Cause: "pixels_too_large", Device: tenant.Device{Station: "Room 1"}}, []string{three.ID}},
 		{"with a state", tenant.QuarantineFilter{State: tenant.QuarantineHeld, Device: tenant.Device{Model: "scan one"}}, []string{three.ID}},
 		{"none", tenant.QuarantineFilter{Cause: "no_profile"}, nil},
-		{"either of two causes", tenant.QuarantineFilter{Cause: "no_profile", OrCause: "pixels_too_large"}, []string{three.ID}},
-		{"either of two causes, beside a station", tenant.QuarantineFilter{Cause: "pixels_too_large", OrCause: "no_pixel_template",
+		{"either of two causes", tenant.QuarantineFilter{Cause: "no_profile", OrCauses: []string{"pixels_too_large"}}, []string{three.ID}},
+		{"any of three causes", tenant.QuarantineFilter{Cause: "no_profile", OrCauses: []string{"no_pixel_template", "pixels_too_large"}}, []string{one.ID, two.ID, three.ID}},
+		{"either of two causes, beside a station", tenant.QuarantineFilter{Cause: "pixels_too_large", OrCauses: []string{"no_pixel_template"},
 			Device: tenant.Device{Station: "room 1"}}, []string{one.ID, three.ID}},
 	} {
 		list, _, err := e.p.ListQuarantined(e.ctx, c.filter, master.Page{Limit: 10})
@@ -63,7 +64,7 @@ func testQuarantineDevice(e *penv) {
 	}
 	_, _, err = e.p.ListQuarantined(e.ctx, tenant.QuarantineFilter{Cause: "Not A Cause"}, master.Page{Limit: 10})
 	e.wantKind("a cause not of its form", err, fault.Invalid)
-	_, _, err = e.p.ListQuarantined(e.ctx, tenant.QuarantineFilter{OrCause: "no_profile"}, master.Page{Limit: 10})
+	_, _, err = e.p.ListQuarantined(e.ctx, tenant.QuarantineFilter{OrCauses: []string{"no_profile"}}, master.Page{Limit: 10})
 	e.wantKind("a second cause without a first", err, fault.Invalid)
 	bad := e.heldFile("a", 10, 2)
 	bad.Device = tenant.Device{Manufacturer: "Not Folded"}

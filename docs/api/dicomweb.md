@@ -243,8 +243,9 @@ window, then color converted to RGB):
     dose page or a report (`SCREEN SAVE`, `SCREEN CAPTURE`, `DOSE INFO`,
     `DOSE REPORT`, `REPORT`), without Burned In Annotation NO. This is stricter
     than reception, which archives and sends such images as before;
-  - is an MR or CT image that may show a face (Body Part Examined names the head
-    or the neck, or no part), or a rendering of a head, whose record holds no
+  - is an MR or CT image that may show a face (Body Part Examined names the head,
+    the neck, a part scanned with the head in view, or no part, or its series'
+    defacing record says it may hold a head), or a rendering of a head, whose record holds no
     defacing (code 113102), unless an administrator of the installation set
     `deface.masked-pictures` for the tenant;
   - has an archived header that cannot be read to judge it.

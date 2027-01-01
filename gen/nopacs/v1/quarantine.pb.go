@@ -333,6 +333,8 @@ const (
 	// face_left when the result still showed part of the face or ears,
 	// outside_proven_size for a head smaller than face removal is proven on,
 	// or a patient under 13 by the Patient's Age in the file,
+	// head_not_found_in_view for a wide field of view, or a series labeled as
+	// another part, that may hold a head which cannot be told from the rest,
 	// awaiting_series for a part of a series too short to be a volume yet,
 	// localizer for a scout image that may show the profile of a face, held
 	// alone while the rest of its series is defaced and archived, or

@@ -358,19 +358,19 @@ func TestMaskedKeyCannotTellAScoutFromAShortSeries(t *testing.T) {
 	}
 }
 
-// TestMaskedKeyIsNotToldAPatientIsAChild guards what a masked key reads of a
-// head turned down as outside the proven size, which Patient's Age may be the
-// cause of: a held file reads as a fit too poor, alone, in a listing and under
-// that filter, and a filter by the true cause finds what one no record has
-// finds; a series' record reads the same, with no measure of the fit, since a
-// good one beside that reason would tell the two apart. A key that is not
-// masked reads the true ones.
-func TestMaskedKeyIsNotToldAPatientIsAChild(t *testing.T) {
+// TestMaskedKeyIsNotToldTheAgeTheViewOrTheLabel guards what a masked key reads
+// of a series turned down for what its file says: a head outside the proven
+// size, which Patient's Age may be the cause of, and one that may hold a head
+// not found, which tells a wide field of view or a label of another part. A
+// held file reads as a fit too poor, alone, in a listing and under that filter,
+// which finds all three, and a filter by a true cause finds nothing. A key that
+// is not masked reads the true ones.
+func TestMaskedKeyIsNotToldTheAgeTheViewOrTheLabel(t *testing.T) {
 	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	ids := map[string]string{}
-	for _, cause := range []string{"outside_proven_size", "fit_too_poor", "face_left"} {
+	for _, cause := range []string{"outside_proven_size", "head_not_found_in_view", "fit_too_poor", "face_left"} {
 		id := f.newID()
 		q := tenant.QuarantinedFile{ID: id, Reason: tenant.QuarantineDefaceFailed, Receiver: "scanner1", Details: map[string]string{"cause": cause},
 			Size: 10, SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", Incoming: "q/" + id, ContentKept: true, Quarantined: f.now()}
@@ -388,40 +388,44 @@ func TestMaskedKeyIsNotToldAPatientIsAChild(t *testing.T) {
 		}
 		return got
 	}
-	size, fit, left := ids["outside_proven_size"], ids["fit_too_poor"], ids["face_left"]
+	size, view, fit, left := ids["outside_proven_size"], ids["head_not_found_in_view"], ids["fit_too_poor"], ids["face_left"]
 	for cause, want := range map[string]map[string]string{
-		"":                    {size: "fit_too_poor", fit: "fit_too_poor", left: "face_left"},
-		"fit_too_poor":        {size: "fit_too_poor", fit: "fit_too_poor"},
-		"outside_proven_size": {},
-		"face_left":           {left: "face_left"},
+		"":                       {size: "fit_too_poor", view: "fit_too_poor", fit: "fit_too_poor", left: "face_left"},
+		"fit_too_poor":           {size: "fit_too_poor", view: "fit_too_poor", fit: "fit_too_poor"},
+		"outside_proven_size":    {},
+		"head_not_found_in_view": {},
+		"face_left":              {left: "face_left"},
 	} {
 		if got := read(masked, cause); !maps.Equal(got, want) {
 			t.Errorf("a masked key listing by %q reads %v, want %v", cause, got, want)
 		}
 	}
-	if got := read(f.lab1Reader, "outside_proven_size"); !maps.Equal(got, map[string]string{size: "outside_proven_size"}) {
-		t.Errorf("a key that is not masked reads %v", got)
-	}
-	one := mustCall[*v1.GetQuarantinedFileResponse](t, "get", call(f.as(masked).quarantine.GetQuarantinedFile,
-		&v1.GetQuarantinedFileRequest{Tenant: "lab1", Id: size}))
-	if got := one.GetFile().GetDetails()["cause"]; got != "fit_too_poor" {
-		t.Errorf("a masked key reads the record alone as %q", got)
+	for cause, id := range map[string]string{"outside_proven_size": size, "head_not_found_in_view": view} {
+		if got := read(f.lab1Reader, cause); !maps.Equal(got, map[string]string{id: cause}) {
+			t.Errorf("a key that is not masked listing by %s reads %v", cause, got)
+		}
+		one := mustCall[*v1.GetQuarantinedFileResponse](t, "get", call(f.as(masked).quarantine.GetQuarantinedFile,
+			&v1.GetQuarantinedFileRequest{Tenant: "lab1", Id: id}))
+		if got := one.GetFile().GetDetails()["cause"]; got != "fit_too_poor" {
+			t.Errorf("a masked key reads the record of %s alone as %q", cause, got)
+		}
 	}
 }
 
-// TestMaskedSeriesRecordDoesNotTellTheAge guards the record of a series
-// archived as it came because its head is outside the proven size: a masked
-// key's answer is the same as for a fit too poor, its measures left out of
-// both, and a plain key reads the true reason and how well the head fitted.
-func TestMaskedSeriesRecordDoesNotTellTheAge(t *testing.T) {
+// TestMaskedSeriesRecordDoesNotTellTheAgeOrTheView guards the record of a
+// series archived as it came because its head is outside the proven size, or
+// because one that may be in it was not found: a masked key's answer is the
+// same as for a fit too poor, the measures left out of all three, and a plain
+// key reads the true reason and how well the head fitted.
+func TestMaskedSeriesRecordDoesNotTellTheAgeOrTheView(t *testing.T) {
 	t.Parallel()
-	for reason, overlap := range map[string]float64{"outside_proven_size": 0.95, "fit_too_poor": 0.6} {
+	for reason, overlap := range map[string]float64{"outside_proven_size": 0.95, "head_not_found_in_view": 0, "fit_too_poor": 0.6} {
 		t.Run(reason, func(t *testing.T) {
 			t.Parallel()
 			f := newPlaceFixture(t)
 			files, _ := metaFiles(t)
 			receiveArchiveVia(t, f, files, func(p tenant.Pipeline) tenant.Pipeline {
-				return defacingInjector{Pipeline: p, record: &tenant.SeriesDefacing{Reason: reason, Method: "test", HeadOverlap: overlap, MaskInView: 1}}
+				return defacingInjector{Pipeline: p, record: &tenant.SeriesDefacing{Reason: reason, Method: "test", HeadOverlap: overlap, MaskInView: overlap}}
 			})
 			masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
 			for name, c := range map[string]struct {
@@ -429,7 +433,7 @@ func TestMaskedSeriesRecordDoesNotTellTheAge(t *testing.T) {
 				want *v1.Defacing
 			}{
 				"masked": {masked, &v1.Defacing{Reason: "fit_too_poor", Method: "test"}},
-				"plain":  {f.lab1Reader, &v1.Defacing{Reason: reason, Method: "test", HeadOverlap: overlap, MaskInView: 1}},
+				"plain":  {f.lab1Reader, &v1.Defacing{Reason: reason, Method: "test", HeadOverlap: overlap, MaskInView: overlap}},
 			} {
 				list := mustCall[*v1.ListSeriesResponse](t, "list series", call(f.as(c.as).catalog.ListSeries, &v1.ListSeriesRequest{Tenant: "lab1", PageSize: 100}))
 				if len(list.GetSeries()) == 0 {

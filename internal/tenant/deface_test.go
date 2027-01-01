@@ -73,7 +73,7 @@ func TestEffectiveDefaceRequiredIsAFloor(t *testing.T) {
 // references it cannot read, a localizer, which no later part changes, nor a word defacing does not give. Without it a series' held parts would never
 // be decided with the rest of the series.
 func TestDefaceGathers(t *testing.T) {
-	for _, c := range []string{DefaceCauseAwaiting, DefaceCausePartly, "not_a_volume", "gap", "fit_too_poor", "face_left", DefaceCauseOutsideProvenSize, DefaceCauseUnwritable} {
+	for _, c := range []string{DefaceCauseAwaiting, DefaceCausePartly, "not_a_volume", "gap", "fit_too_poor", "face_left", DefaceCauseOutsideProvenSize, DefaceCauseHeadNotFound, DefaceCauseUnwritable} {
 		if !DefaceGathers(c) {
 			t.Errorf("%q is not gathered", c)
 		}
@@ -81,29 +81,6 @@ func TestDefaceGathers(t *testing.T) {
 	for _, c := range []string{DefaceCauseContours, DefaceCauseContoursUnreadable, DefaceCauseReleasedUndefaced, DefaceCauseLocalizer, "", "bored"} {
 		if DefaceGathers(c) {
 			t.Errorf("%q is gathered", c)
-		}
-	}
-}
-
-// TestMaskedDefaceCause guards the causes that tell a value of the file, as
-// one who may not see those values reads them: a scout and a short part as not
-// a volume, a head outside the proven size, which may be a child's, as a fit
-// too poor, and every other cause as it is. What is read in their place is a
-// cause of the closed list, and reads as itself. Without it a masked key
-// learns that a patient is a child.
-func TestMaskedDefaceCause(t *testing.T) {
-	read := map[string]string{DefaceCauseLocalizer: "not_a_volume", DefaceCauseAwaiting: "not_a_volume", DefaceCauseOutsideProvenSize: "fit_too_poor"}
-	for _, c := range DefaceCauses {
-		want, other := read[c]
-		if !other {
-			want = c
-		}
-		got := MaskedDefaceCause(c)
-		if got != want {
-			t.Errorf("%q reads %q, want %q", c, got, want)
-		}
-		if !slices.Contains(DefaceCauses, got) || MaskedDefaceCause(got) != got {
-			t.Errorf("%q reads %q, which is no cause of its own", c, got)
 		}
 	}
 }
@@ -185,5 +162,28 @@ func TestSeriesDefacingValidate(t *testing.T) {
 	held := SeriesDefacing{Reason: DefaceCauseUnwritable, Method: good.Method}
 	if err := held.Validate(); err != nil {
 		t.Errorf("a record of a series not defaced: %v", err)
+	}
+}
+
+// TestDefaceCausesAMaskedKeyReads guards the causes that tell a value of the
+// file, as one who may not see those values reads them: each reads as another
+// cause of the closed list, which reads as itself, and that one's filter finds
+// it. Every other cause is itself. Without it such a reader learns that a
+// patient is a child, what the series was labeled, or that a file is a scout.
+func TestDefaceCausesAMaskedKeyReads(t *testing.T) {
+	read := map[string]string{DefaceCauseLocalizer: "not_a_volume", DefaceCauseAwaiting: "not_a_volume",
+		DefaceCauseHeadNotFound: "fit_too_poor", DefaceCauseOutsideProvenSize: "fit_too_poor"}
+	for _, c := range DefaceCauses {
+		want, other := read[c]
+		if !other {
+			want = c
+		}
+		got := MaskedDefaceCause(c)
+		if got != want || !slices.Contains(DefaceCauses, got) || MaskedDefaceCause(got) != got {
+			t.Errorf("%q reads %q, want %q", c, got, want)
+		}
+		if other != slices.Contains(DefaceCausesReadAs(got), c) {
+			t.Errorf("%q is among the causes read as %q: %v", c, got, !other)
+		}
 	}
 }

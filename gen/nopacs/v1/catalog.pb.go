@@ -516,8 +516,12 @@ type Defacing struct {
 	// Whether the face was removed.
 	Defaced bool `protobuf:"varint,1,opt,name=defaced,proto3" json:"defaced,omitempty"`
 	// Why not, a fixed word; empty when defaced. not_a_head: the labels name
-	// another part of the body, or the field of view is wider than a head
-	// scan's; not_a_volume: fewer images than make one; localizer: scout
+	// a part of the body that cannot show a face, such as the knee, or another
+	// part than the head, or the field of view is wider than a head scan's, and
+	// no head was found in it; head_not_found_in_view: such a series may hold a
+	// head that could not be told from what lies beside it, or more than one,
+	// which a masked key reads as fit_too_poor, with no head_overlap or
+	// mask_in_view for either; not_a_volume: fewer images than make one; localizer: scout
 	// images only; partly_defaced: some instances were defaced and others
 	// archived as they came, a scout beside a defaced head among them. The
 	// others name what stopped the defacing of a head, among them face_left:
@@ -688,7 +692,7 @@ type Series struct {
 	// be a head volume, for every other modality, and for a series of other
 	// objects under these two, such as secondary captures. To a
 	// masked key it is absent too when the series was archived as received and
-	// was left alone for what its headers say (not_a_head, not_a_volume,
+	// was left alone for what it was judged to be (not_a_head, not_a_volume,
 	// localizer): the reason tells the body part or image type withheld.
 	Defacing *Defacing `protobuf:"bytes,21,opt,name=defacing,proto3" json:"defacing,omitempty"`
 	// True when instance_count and size_bytes are 0 because this answer
