@@ -64,6 +64,52 @@ func TestTightenFileComparesAReportWithItsOwnVersion(t *testing.T) {
 	wantUnchanged(t, en, reran(t, en, en, archived, tightenOptions()).Written, tightenOptions())
 }
 
+// TestTightenFileWritesADoseReportThatKeepsItsDevice guards a re-run over a
+// dose report whose device's UID the profile keeps in one item (121012) and
+// takes out in another an earlier build left (under Device Role in Procedure,
+// 113876): the item goes, the kept UID moves up its sequence and does not hold
+// the file, and a second run changes nothing. The same UID in a description
+// still holds it.
+func TestTightenFileWritesADoseReportThatKeepsItsDevice(t *testing.T) {
+	const device = "1.2.840.99999.40.7"
+	bases := []string{profile.AnnexE("basic"), profile.AnnexE("retain-device-identity")}
+	keep := func(value, valueType string) *v1.ProfileRule {
+		return &v1.ProfileRule{Name: "keep-" + value, Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_ContentItem{
+			ContentItem: &v1.ContentItemSelector{Scheme: "DCM", Value: value, ValueType: valueType}}}, Action: keepAction}
+	}
+	ref := tenant.ProfileRef{Name: "research", Version: 1}
+	uid := func() *dataset.Dataset {
+		return srItem(t, "121012", "DCM", "UIDREF", element{0x0040A124, "UI", device})
+	}
+	role := built(t, element{0x00080100, "SH", "113859"}, element{0x00080102, "SH", "DCM"}, element{0x00080104, "LO", "Irradiating Device"})
+	received := report(t, "ACME",
+		srItem(t, "113876", "DCM", "CODE", element{0x0040A168, "SQ", []*dataset.Dataset{role}}, element{0x0040A730, "SQ", []*dataset.Dataset{uid()}}),
+		uid())
+	archived := archivedBy(t, tightenEngineOver(t, ref, bases, keep("113876", "CODE"), keep("121012", "UIDREF")), received)
+	if n := bytes.Count(archived, []byte(device)); n != 2 {
+		t.Fatalf("the earlier build archived the UID %d times, want both", n)
+	}
+	en := tightenEngineOver(t, ref, bases)
+	got := reran(t, en, en, archived, tightenOptions())
+	if got.Hold != nil || got.Written == nil {
+		t.Fatalf("hold %+v, written %v: want the item taken out", got.Hold, got.Written != nil)
+	}
+	if n := bytes.Count(got.Written, []byte(device)); n != 1 || bytes.Contains(got.Written, []byte("113876")) {
+		t.Errorf("the UID is in the file %d times, want the kept one alone, and no item 113876", n)
+	}
+	wantUnchanged(t, en, got.Written, tightenOptions())
+
+	described := rewrite(t, archived, "", func(ds *dataset.Dataset) {
+		_ = ds.SetTextValue(tag.New(0x0008, 0x1040), "LO", "room of "+device)
+	})
+	keepText := tightenRule("department", "InstitutionalDepartmentName", keepAction)
+	en = tightenEngineOver(t, ref, bases, keepText)
+	held, err := TightenFile(t.Context(), en, en, described, engine.Reception{}, tightenOptions())
+	if err != nil || held.Hold == nil {
+		t.Errorf("hold %+v err %v, want the copy in a kept text to hold the file", held.Hold, err)
+	}
+}
+
 // TestTightenFileMakesNoKeyedValueTwice guards the values the archive made:
 // over a file with a hash, remapped UIDs and a shifted date, a newer
 // version that only removes KVP leaves each to the byte, and its own run
