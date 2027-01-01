@@ -66,12 +66,26 @@ func TestPlanIsTheSameOnEveryMachine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wantPlanHash(t, plan, "1285dd5a04bf3a29")
+}
+
+// TestPlanOfAWideViewIsTheSameOnEveryMachine guards the same of the look for
+// a head: where it is found decides what is fitted, so a processor that rounds
+// its own way there would give another fit and other bytes.
+func TestPlanOfAWideViewIsTheSameOnEveryMachine(t *testing.T) {
+	t.Parallel()
+	plan := decideEmbedded(t, scan(t, onTable, turnedView(neckView("CT", "CSPINE", 3), [3]float64{1, 0, 0}, [3]float64{0, 0.9396926, 0.3420201}, false)))
+	wantPlanHash(t, plan, "4d80a80b20f3ea61")
+}
+
+// wantPlanHash fails the test unless plan, a defaced series', hashes to want.
+func wantPlanHash(t *testing.T, plan *Plan, want string) {
+	t.Helper()
 	if plan.Outcome != Defaced {
 		t.Fatalf("the plan is %s", plan)
 	}
 	// Go writes a float64 with the fewest digits that tell it from any other.
 	sum := sha256.Sum256(fmt.Appendf(nil, "%v %+v %+v", plan.Transform, plan.Measures, plan.Edits))
-	const want = "1285dd5a04bf3a29"
 	if got := hex.EncodeToString(sum[:8]); got != want {
 		t.Errorf("the plan is %s; want %s: %+v", got, want, plan.Measures)
 	}

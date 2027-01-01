@@ -30,32 +30,63 @@ func IsLocalizer(ds *dataset.Dataset) bool {
 //
 //   - an MR or CT image (Modality (0008,0060) MR or CT, one value of several
 //     included) whose Body Part Examined (0018,0015) names the head or the
-//     neck, or names no part this package knows (absent, a local word, a
-//     language other than English). The defacing judges an unnamed part by
-//     the extent of the whole volume; one image cannot show that, so it is
-//     taken as a head. It is the same reading of the attributes as the one
-//     that decides what is defaced, so a series the defacing turns down as
-//     another part is never held back as a face;
+//     neck, a part whose ordinary scan reaches the head (the cervical spine,
+//     the spine, the whole body), or no part this package knows (absent, a
+//     local word, a language other than English). One image cannot show
+//     whether a head is in its series, so it is taken as one;
 //   - an image with no Modality, or one of OT or SC (a workstation's volume
 //     rendering or reformat saved as a secondary capture), whose Body Part
 //     Examined names the head or the neck: a rendering of the skin is the
 //     plainest picture of a face there is.
+//
+// The kinds of body part are those the defacing reads (bodyParts). An image
+// of a part that is neither near the head nor unable to show a face is not
+// held back by its header, as nearly every one is what it says: what its
+// series' record says of it is asked beside this (MayReachHead).
 func MayShowFace(ds *dataset.Dataset) bool {
 	if ds == nil {
 		return false
 	}
-	part := textOf(ds, tagBodyPart)
-	modality := textOf(ds, tagModality)
-	if modality == "" {
-		return headParts[part]
+	if textOf(ds, tagModality) == "" {
+		return headParts[textOf(ds, tagBodyPart)]
 	}
-	for _, m := range strings.Split(modality, `\`) {
-		switch strings.TrimSpace(m) {
-		case "MR", "CT":
-			return !bodyParts[part]
-		case "OT", "SC":
-			return headParts[part]
-		}
+	switch kindOf(ds) {
+	case "MR", "CT":
+		return partOf(ds) >= partSpine
+	case "OT", "SC":
+		return headParts[textOf(ds, tagBodyPart)]
 	}
 	return false
+}
+
+// ScoutMayShowFace is MayShowFace for a localizer, and false for one of the
+// spine: that label does not say which part of it, most such scouts are of the
+// back, and each one held waits for a person. One of the cervical spine or the
+// whole body, or that names no part, runs up over the face.
+func ScoutMayShowFace(ds *dataset.Dataset) bool {
+	return MayShowFace(ds) && partOf(ds) != partSpine
+}
+
+// MayReachHead reports whether ds, one image's header, is an MR or CT image
+// labeled as a part that seldom shows a face or never does. Where its series'
+// record says a head may be in it (Reason.Applies), its label is no reason to
+// show it: one image labeled as a knee in a series of a head is of that head.
+func MayReachHead(ds *dataset.Dataset) bool {
+	if ds == nil {
+		return false
+	}
+	kind := kindOf(ds)
+	return (kind == "MR" || kind == "CT") && partOf(ds) < partSpine
+}
+
+// kindOf is the first value of ds's Modality that is one a face is looked for
+// in, or "".
+func kindOf(ds *dataset.Dataset) string {
+	for _, m := range strings.Split(textOf(ds, tagModality), `\`) {
+		switch m = strings.TrimSpace(m); m {
+		case "MR", "CT", "OT", "SC":
+			return m
+		}
+	}
+	return ""
 }

@@ -4,6 +4,7 @@ package receive
 
 import (
 	"bytes"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -158,8 +159,8 @@ func TestDefaceTakesAHeadWithItsScout(t *testing.T) {
 
 // TestDefaceJudgesASeriesOfScouts guards a series of scout images alone:
 // those that may show a face (Body Part Examined names the head, or no
-// part) are held under required and archived under on, and those that name
-// another part are archived under both; every series archived is recorded
+// part, or the cervical spine, whose scout runs up over the face) are held
+// under required and archived under on, and those that name another part are archived under both; every series archived is recorded
 // localizer. Without it each is archived with no record.
 func TestDefaceJudgesASeriesOfScouts(t *testing.T) {
 	spec := testkit.DefaultHead()
@@ -170,6 +171,9 @@ func TestDefaceJudgesASeriesOfScouts(t *testing.T) {
 	}{
 		{"head, required", "HEAD", tenant.DefaceRequired, true},
 		{"no part, required", "", tenant.DefaceRequired, true},
+		{"cervical spine, required", "CSPINE", tenant.DefaceRequired, true},
+		{"spine, required", "SPINE", tenant.DefaceRequired, false},
+		{"whole body, required", "WHOLEBODY", tenant.DefaceRequired, true},
 		{"chest, required", "CHEST", tenant.DefaceRequired, false},
 		{"head, on", "HEAD", tenant.DefaceOn, false},
 		{"chest, on", "CHEST", tenant.DefaceOn, false},
@@ -199,9 +203,10 @@ func TestDefaceJudgesASeriesOfScouts(t *testing.T) {
 
 // TestDefaceRecordsWhatItLeavesAlone guards the record of a series defacing
 // looks at and leaves as it came: one labeled as another part of the body
-// and one of a wider field of view than a head's are archived under on and
-// required alike, recorded not_a_head; a stack too short to be a volume is
-// recorded not_a_volume under on. Without the record nothing tells such a
+// and one of a wider field of view than a head's, both too short to hold a
+// head, are archived under on and required alike, recorded not_a_head; a wide
+// one labeled as the head that shows none is recorded head_not_found_in_view
+// under on, and a stack too short to be a volume not_a_volume. Without the record nothing tells such a
 // series, which can show a face, from one defacing never saw.
 func TestDefaceRecordsWhatItLeavesAlone(t *testing.T) {
 	for _, c := range []struct {
@@ -212,6 +217,9 @@ func TestDefaceRecordsWhatItLeavesAlone(t *testing.T) {
 	}{
 		{"labeled as the cervical spine", "not_a_head", []tenant.DefaceMode{tenant.DefaceOn, tenant.DefaceRequired}, func(*testkit.HeadSpec) {}, "CSPINE"},
 		{"a field of view of 500 mm", "not_a_head", []tenant.DefaceMode{tenant.DefaceOn, tenant.DefaceRequired}, func(s *testkit.HeadSpec) {
+			s.Rows, s.Cols, s.Pixel, s.Origin = 100, 100, 5, [3]float64{-247.5, -247.5, -95}
+		}, ""},
+		{"a head's 500 mm that show none", "head_not_found_in_view", []tenant.DefaceMode{tenant.DefaceOn}, func(s *testkit.HeadSpec) {
 			s.Rows, s.Cols, s.Pixel, s.Origin = 100, 100, 5, [3]float64{-247.5, -247.5, -95}
 		}, "HEAD"},
 		{"five slices", "not_a_volume", []tenant.DefaceMode{tenant.DefaceOn}, func(s *testkit.HeadSpec) { s.Slices = 5 }, "HEAD"},
@@ -520,4 +528,89 @@ func TestDefaceReleasedSliceSentAgainIsADuplicate(t *testing.T) {
 		}
 	}
 	e.wantArchived(spec.Slices)
+}
+
+// TestDefaceFindsAHeadLabeledAsAnotherPart guards a head whose Body Part
+// Examined names another part of the body, as technologists leave it from the
+// scan before: under required each slice is archived with its face filled and
+// the series recorded defaced. Judged by the label it was archived with its
+// face, recorded not_a_head.
+func TestDefaceFindsAHeadLabeledAsAnotherPart(t *testing.T) {
+	spec := testkit.DefaultHead()
+	series, err := testkit.HeadSeries(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files [][]byte
+	for _, ds := range series {
+		setText(t, ds, tag.New(0x0018, 0x0015), dataelem.CS, "CHEST ")
+		files = append(files, datasetBytes(t, ds))
+	}
+	e := newEnv(t, envOptions{deface: tenant.DefaceRequired})
+	e.sendAll(files)
+	e.settle(1)
+	e.wantHeld(0, "")
+	wantFaceFilled(t, e, spec, files)
+	if got := e.defacingOf(spec); got == nil || !got.Defaced || got.VoxelsChanged == 0 {
+		t.Fatalf("the series' defacing is %+v, want defaced", got)
+	}
+}
+
+// TestDefaceHoldsAWideHeadViewThatShowsNoHead guards a series labeled as the
+// head whose field of view is a body's and in which none is found: under
+// required it is held whole, head_not_found_in_view, since a label that says
+// head is not overruled by a look that found nothing.
+func TestDefaceHoldsAWideHeadViewThatShowsNoHead(t *testing.T) {
+	e := newEnv(t, envOptions{deface: tenant.DefaceRequired})
+	spec := testkit.DefaultHead()
+	spec.Slices, spec.Rows, spec.Cols, spec.Pixel, spec.Origin = 30, 100, 100, 5, [3]float64{-247.5, -247.5, -95}
+	e.sendAll(headFiles(t, spec))
+	e.settle(1)
+	e.wantArchived(0)
+	e.wantHeld(spec.Slices, "head_not_found_in_view")
+}
+
+// TestDefaceLaterPartWithoutAHeadIsHeld guards a series of the whole body that
+// comes in two receptions, the part with the head first: that part is defaced
+// and recorded, and the later part, in which no head is, is held under
+// required as partly_defaced, since a series recorded defaced would otherwise
+// hold images that were not. The later part sent alone, before any head, is
+// archived: it shows none.
+func TestDefaceLaterPartWithoutAHeadIsHeld(t *testing.T) {
+	spec := testkit.DefaultHead()
+	labeled := func(s testkit.HeadSpec, uids string) [][]byte {
+		series, err := testkit.HeadSeries(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out [][]byte
+		for i, ds := range series {
+			setText(t, ds, tag.New(0x0018, 0x0015), dataelem.CS, "WHOLEBODY ")
+			setText(t, ds, tag.New(0x0008, 0x0018), dataelem.UI, fmt.Sprintf("2.25.%s%04d", uids, i))
+			out = append(out, datasetBytes(t, ds))
+		}
+		return out
+	}
+	// The later part lies below the head, in air alone, and its instances
+	// have UIDs of their own.
+	below := spec
+	below.Slices, below.Origin[2] = 30, spec.Origin[2]-600
+	later := labeled(below, "7700401")
+	e := newEnv(t, envOptions{deface: tenant.DefaceRequired})
+	e.sendAll(labeled(spec, "7700301"))
+	e.settle(1)
+	e.clock.Advance(time.Hour)
+	e.sendAll(later)
+	e.settle(2)
+	e.wantHeld(below.Slices, tenant.DefaceCausePartly)
+	if got := e.defacingOf(spec); got == nil || !got.Defaced {
+		t.Fatalf("the series' defacing is %+v, want defaced", got)
+	}
+
+	alone := newEnv(t, envOptions{deface: tenant.DefaceRequired})
+	alone.sendAll(later)
+	alone.settle(1)
+	alone.wantHeld(0, "")
+	alone.wantArchived(below.Slices)
+	alone.wantRecord(spec, "not_a_head")
 }

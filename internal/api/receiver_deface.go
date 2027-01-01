@@ -131,9 +131,13 @@ func byInstallationAdmin(d access.Decision) bool {
 // page at once (tenant.SeriesDefacings). A series with no record keeps none.
 //
 // What defacing did names no value of a file, so a masked key reads it too.
-// Why it did not apply does: not_a_head tells the body part or the field of
-// view, localizer the Image Type. A masked key is given no such value of a
-// series archived as received, and so not that reason either.
+// Why it did not apply does: not_a_head tells that the body part is not the
+// head's, localizer the Image Type. A masked key is given no such value of a
+// series archived as received, and so not that reason either. A head not found
+// in the view reads as a fit too poor in every series, since it tells a wide
+// field of view or a label of another part (tenant.MaskedDefaceCause); how well
+// the head fitted is left out of both, as a fit beside that reason would tell
+// them apart.
 func withDefacing(ctx context.Context, p tenant.SeriesDefacings, masked bool, items []tenant.CatalogSeries, out []*v1.Series) error {
 	for start := 0; start < len(items); start += tenant.MaxDefacingBatch {
 		part := items[start:min(start+tenant.MaxDefacingBatch, len(items))]
@@ -153,12 +157,29 @@ func withDefacing(ctx context.Context, p tenant.SeriesDefacings, masked bool, it
 		for i, s := range part {
 			d, ok := got[s.SeriesUID]
 			withheld := masked && s.AsReceived && leftAlone(d)
+			if masked {
+				d.Reason = maskedSeriesReason(d.Reason)
+				if d.Reason == tenant.MaskedCauseFitTooPoor {
+					d.HeadOverlap, d.MaskInView = 0, 0
+				}
+			}
 			if ok && !withheld {
 				out[start+i].Defacing = defacingMessage(&d)
 			}
 		}
 	}
 	return nil
+}
+
+// maskedSeriesReason is a series' reason as a masked key reads it:
+// tenant.MaskedDefaceCause for the one that tells the field of view or the
+// body part. A localizer's stays: the key is given the Image Type of a
+// de-identified series, and no record of one archived as received (leftAlone).
+func maskedSeriesReason(reason string) string {
+	if reason == tenant.DefaceCauseHeadNotFound {
+		return tenant.MaskedDefaceCause(reason)
+	}
+	return reason
 }
 
 // leftAlone reports whether d records a series defacing left as it came for

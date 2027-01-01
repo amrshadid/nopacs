@@ -6,15 +6,23 @@
 // out; it touches no file, database or storage, and draws nothing at
 // random.
 //
-// Decide does the work in four steps:
+// Decide does the work in these steps:
 //
 //   - Assembly. go-dicom's volume.Assemble puts the series in stack order and
 //     refuses what is not a regular stack (a gap, uneven spacing, a tilt, two
 //     slices at one place, mixed or missing geometry). Only MR and CT are
-//     taken; a Body Part Examined that names another part of the body, a
-//     localizer, a stack of fewer than 20 slices, or a field of view too
-//     thin or too large for a head is turned down. The pixels are read a
-//     frame at a time and averaged into a 2 mm grid as they come.
+//     taken; a Body Part Examined that names a part no face is in view of (a
+//     knee, a hand), a localizer, a stack of fewer than 20 slices, or a field
+//     of view too thin for a head is turned down. The pixels are read a frame
+//     at a time and averaged into a 2 mm grid as they come.
+//   - The look for a head. Body Part Examined is a hint and is often wrong, so
+//     a series that names any other part, or whose field of view is larger
+//     than a head's, is looked at first on a coarse grid: for a closed skull
+//     around soft tissue in CT, or else for an outline that is a head's with
+//     a neck under it. Without one the series is left alone; with one the fit
+//     is given the head alone, at most 300 mm down from its top, and the mask
+//     is written to the whole images. A view that may hold a head none can be
+//     told in is Refused with a reason that applies.
 //   - Registration. The embedded template, the MNI ICBM152 2009c head at
 //     2 mm, is fitted to the series by a 12-parameter affine map that
 //     maximizes the normalized mutual information of the two (a joint

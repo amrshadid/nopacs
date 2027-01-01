@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
@@ -179,11 +180,15 @@ func (p *Pipeline) seriesDeface(ctx context.Context, r tenant.Reception, rcv ten
 // step or before. A part
 // of a CT or MR series too short to be a volume yet (not_a_volume) is held
 // awaiting_series: the series' held parts are decided with its later parts
-// as one volume (gatherDefaceParts), so a series that comes in more than
-// one reception is never archived with its face. A part the engine turns
-// down for good (not a head) and a localizer of another part of the body
-// are archived as they came with the reason recorded, unless the series has
-// instances archived defaced: then they are held partly_defaced.
+// as one volume (gatherDefaceParts), so a head series that comes in more than
+// one reception is not archived with its face. A series labeled as another part
+// of the body does not wait so: a part of it in which no head is found is
+// archived, also when it holds a piece of one too small to be told, since most
+// of its short parts are whole scans that nothing follows. A part the engine turns
+// down for good (not a head: its pixels were looked at, or its part shows no
+// face) and a localizer of a part away from the head are archived as they
+// came with the reason recorded, unless the series has instances archived
+// defaced: then they are held partly_defaced.
 //
 // Under on, a volume the engine turns down is archived as it came with the
 // reason recorded. The record says defaced only while no instance of the
@@ -416,17 +421,12 @@ func (p *Pipeline) defaceImages(ctx context.Context, r tenant.Reception, puts []
 		stack[k], sets[k], syntaxes[k] = images[n], sets[n], syntaxes[n]
 	}
 	sets, syntaxes = sets[:len(cut)], syntaxes[:len(cut)]
-	plan, err := deface.Decide(ctx, sets, deface.Options{Template: p.seams.defaceTemplate})
+	plan, changed, err := p.removeFace(ctx, sets)
 	if err != nil {
 		return imagePlan{}, fault.Wrap(fault.Unavailable, err, "a series could not be defaced now")
 	}
 	out := imagePlan{stack: stack, scouts: scouts, outcome: plan.Outcome, reason: plan.Reason, measures: plan.Measures}
 	if plan.Outcome != deface.Defaced {
-		return out, nil
-	}
-	changed, err := deface.Apply(sets, plan)
-	if err != nil {
-		out.outcome, out.reason = deface.Refused, deface.ReasonPixelsUnreadable
 		return out, nil
 	}
 	held, unwritable, err := p.writeDefaced(ctx, r, puts, stack, changed, syntaxes)
@@ -439,6 +439,44 @@ func (p *Pipeline) defaceImages(ctx context.Context, r tenant.Reception, puts []
 	}
 	out.held = held
 	return out, nil
+}
+
+// removeFace has the engine decide on sets and, when it defaces them, apply its
+// plan; a plan that cannot be applied is refused as pixels_unreadable.
+//
+// So is a series that makes the engine panic. Its pixels and its geometry are
+// whatever was sent, and a panic left alone would end the server, and again at
+// each start, as the step is taken up again. Nothing of such a series was
+// judged, so it is refused for a reason that applies: held where defacing is
+// required, and archived with the reason recorded where it is on. The engine
+// raises a panic of its own goroutines here too (deface.WorkerPanic); one in a
+// goroutine an image decoder starts itself is not reached. The log has the
+// stack and not the value, which may quote what the file holds.
+func (p *Pipeline) removeFace(ctx context.Context, sets []*dataset.Dataset) (plan *deface.Plan, changed []*dataset.Dataset, err error) {
+	refused := &deface.Plan{Outcome: deface.Refused, Reason: deface.ReasonPixelsUnreadable}
+	defer func() {
+		if v := recover(); v != nil {
+			stack := debug.Stack()
+			if worker, ok := v.(*deface.WorkerPanic); ok {
+				stack = worker.Stack
+			}
+			p.log.Error("receive: defacing panicked; its series is refused as pixels_unreadable", "stack", string(stack))
+			plan, changed, err = refused, nil, nil
+		}
+	}()
+	decide := deface.Decide
+	if p.seams.decideFace != nil {
+		decide = p.seams.decideFace
+	}
+	plan, err = decide(ctx, sets, deface.Options{Template: p.seams.defaceTemplate})
+	if err != nil || plan.Outcome != deface.Defaced {
+		return plan, nil, err
+	}
+	if changed, err = deface.Apply(sets, plan); err != nil {
+		refused.Measures = plan.Measures
+		return refused, nil, nil
+	}
+	return plan, changed, nil
 }
 
 // errUnreadable is a file of a series that does not read as a whole DICOM

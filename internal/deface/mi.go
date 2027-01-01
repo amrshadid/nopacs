@@ -5,7 +5,6 @@ package deface
 import (
 	"math"
 	"slices"
-	"sync"
 )
 
 // The joint histogram's size. 32 bins a side is what intensity-based
@@ -112,7 +111,7 @@ func (s *similarity) cost(m Affine) float64 {
 			s.count(a, c)
 		}
 	} else {
-		var wg sync.WaitGroup
+		var wg workers
 		for worker := range costWorkers {
 			wg.Go(func() {
 				for c := worker; c < costChunks; c += costWorkers {

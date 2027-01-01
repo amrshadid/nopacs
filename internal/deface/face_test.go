@@ -12,7 +12,8 @@ import (
 // TestMayShowFaceReadsModalityAndBodyPart guards which images a masked
 // key's pictures hold back as a possible face: MR and CT (alone or among
 // several values) whose Body Part Examined names the head or neck, is
-// absent, or is a word the defacing does not know; a rendering with no
+// absent, is a word the defacing does not know, or names a part scanned with
+// the head in view, as the cervical spine; a rendering with no
 // Modality, or OT or SC, of the head; never another modality, an MR or CT
 // whose body part names another part, as the defacing turns those down
 // too, or a rendering whose body part is absent or names another part.
@@ -26,6 +27,10 @@ func TestMayShowFaceReadsModalityAndBodyPart(t *testing.T) {
 		{"MR", "brain", true},
 		{"CT", "NECK", true},
 		{"MR", "KOPF", true},
+		{"CT", "CSPINE", true},
+		{"MR", "SPINE", true},
+		{"CT", "WHOLEBODY", true},
+		{"SC", "CSPINE", false},
 		{"CT", "CHEST", false},
 		{"MR", "KNEE", false},
 		{`MR\CT`, "", true},

@@ -119,11 +119,16 @@ func (p *Pipeline) heldDefaceParts(ctx context.Context, r tenant.Reception) ([]t
 // record's bytes, and reports whether it joined r. A record decided
 // meanwhile, or one the store will not release, is left as it is: it is
 // not this step's to force.
+//
+// Its audit entry names the cause as a masked key reads it
+// (tenant.MaskedDefaceCause): such a key that is an admin reads the audit
+// log, and an exported log is sealed as the entry was written. The record
+// keeps the true cause for who may read it.
 func (p *Pipeline) gatherOne(ctx context.Context, r tenant.Reception, q tenant.QuarantinedFile) (bool, error) {
 	now := p.now()
 	audit := master.AuditEntry{ID: newID(), Time: now, LocalUser: "server", Method: auditMethodGathered, TenantName: p.cfg.Tenant,
 		Object: "quarantine/" + q.ID, Outcome: master.OutcomeDone, Reason: gatherReason,
-		Details: map[string]string{"receiver": r.Receiver, "cause": q.Cause()}}
+		Details: map[string]string{"receiver": r.Receiver, "cause": tenant.MaskedDefaceCause(q.Cause())}}
 	before, after, err := p.releaseNamed(ctx, tenant.Release{ID: q.ID, Mode: tenant.ReleaseAsIs, ReceptionID: r.ID, Reason: gatherReason, Now: now},
 		audit, nil)
 	if fault.KindOf(err) == fault.Precondition || fault.KindOf(err) == fault.NotFound {

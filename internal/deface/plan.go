@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"sync"
 
 	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/volume"
@@ -243,7 +242,7 @@ func masks(ctx context.Context, h *head, series []*dataset.Dataset, tpl *Templat
 	thick := h.depth > thickSlice
 	m.SliceDepth, m.Clearance = h.depth, clearance
 	placed := make([]placedMask, len(v.Frames))
-	var wg sync.WaitGroup
+	var wg workers
 	for worker := range maskWorkers {
 		wg.Go(func() {
 			for k := worker; k < len(placed) && ctx.Err() == nil; k += maskWorkers {

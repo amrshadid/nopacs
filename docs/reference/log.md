@@ -241,7 +241,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 662 events.
+Every line the server can write, by message, with its level and the package that writes it. 663 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -624,6 +624,7 @@ Every line the server can write, by message, with its level and the package that
 | `recalls: the storage could not answer; the recall is tried again later` | warn | `internal/recall` |
 | `receive: a held part of a series could not be released to be defaced with the rest` | warn | `internal/receive` |
 | `receive: a key object selection was archived whose title cannot be read; if it is a rejection note, it was not applied` | warn | `internal/receive` |
+| `receive: defacing panicked; its series is refused as pixels_unreadable` | error | `internal/receive` |
 | `receive: rejection.max-targets could not be read; the last value is kept` | warn | `internal/receive` |
 | `receive: the header limit could not be read; the last one is kept` | warn | `internal/receive` |
 | `receive: the pixel limit could not be read; the last one is kept` | warn | `internal/receive` |

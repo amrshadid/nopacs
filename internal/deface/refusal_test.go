@@ -76,8 +76,7 @@ func TestEveryRefusalBeforeTheFit(t *testing.T) {
 		series func([]*dataset.Dataset) []*dataset.Dataset
 	}{
 		{name: "an ultrasound", reason: ReasonNotAHead, edit: text(tagModality, dataelem.CS, "US")},
-		{name: "a chest", reason: ReasonNotAHead, edit: text(tagBodyPart, dataelem.CS, "CHEST")},
-		{name: "a body's extent", reason: ReasonNotAHead, spec: func(s *seriesSpec) { s.cols, s.rows = 160, 160; s.origin[0], s.origin[1] = -238.5, -238.5 }},
+		{name: "a knee", reason: ReasonNotAHead, edit: text(tagBodyPart, dataelem.CS, "KNEE")},
 		{name: "a localizer", reason: ReasonLocalizer, edit: text(tagImageType, dataelem.CS, `ORIGINAL\PRIMARY\LOCALIZER`)},
 		{name: "a short stack", reason: ReasonNotAVolume, spec: func(s *seriesSpec) { s.slices = 10 }},
 		{name: "MR and CT", reason: ReasonNotAVolume, edit: onSlice(7, text(tagModality, dataelem.CS, "CT"))},
@@ -190,7 +189,8 @@ func TestReasonsSayWhetherTheyApply(t *testing.T) {
 	held := []Reason{ReasonLocalizer, ReasonMissingGeometry, ReasonMixedGeometry, ReasonDuplicatePosition, ReasonGap,
 		ReasonUnevenSpacing, ReasonTilt, ReasonTooLarge, ReasonPartialHead, ReasonUnsupportedPixels,
 		ReasonPixelsUnreadable, ReasonNoHead, ReasonFitTooPoor, ReasonMaskOutsideHead, ReasonMaskInBrain,
-		ReasonFillNotRepresentable}
+		ReasonFillNotRepresentable,
+		ReasonHeadNotFoundInView}
 	for _, r := range out {
 		if r.Applies() {
 			t.Errorf("%s applies; it is out of scope", r)

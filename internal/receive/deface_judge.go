@@ -16,7 +16,7 @@ import (
 type scoutImage struct {
 	// at is its index in puts.
 	at int
-	// face says it may be a picture of a face (deface.MayShowFace), which a
+	// face says it may be a picture of a face (deface.ScoutMayShowFace), which a
 	// sagittal or coronal scout of a head is.
 	face bool
 }
@@ -37,7 +37,7 @@ func apartScouts(images []int, sets []*dataset.Dataset) (stack []int, scouts []s
 		m, _ := ds.GetTextValue(tagModality)
 		modalities[strings.ToUpper(strings.Trim(m, " \x00"))] = true
 		if deface.IsLocalizer(ds) {
-			scouts = append(scouts, scoutImage{at: images[n], face: deface.MayShowFace(ds)})
+			scouts = append(scouts, scoutImage{at: images[n], face: deface.ScoutMayShowFace(ds)})
 		} else {
 			stack = append(stack, n)
 		}
@@ -71,7 +71,8 @@ type defaceVerdict struct {
 // judgeDefaced says what becomes of images the engine turned down for
 // reason, or defaced (reason ""), under mode, on or required. face says they
 // may show a face the engine is for (deface.Reason.Applies, or what a
-// localizer's header says). before is the series' record in the catalog and
+// localizer's header says); a series labeled as another part does when a
+// head was found in it. before is the series' record in the catalog and
 // inCatalog whether the catalog holds the series at all.
 //
 // Whatever the reason, images archived with their face leave a record or

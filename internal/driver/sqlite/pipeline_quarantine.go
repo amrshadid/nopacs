@@ -241,7 +241,7 @@ func (t *Tenant) ListQuarantined(ctx context.Context, filter tenant.QuarantineFi
 	filter = filter.Folded()
 	binding := t.binding(string(filter.State), string(filter.Reason), filter.Receiver, filter.ReceptionID, filter.StudyUID,
 		filter.SOPInstanceUID, sqlkit.MicrosText(filter.Since), sqlkit.MicrosText(filter.Until), filter.Cause,
-		filter.Device.Manufacturer, filter.Device.Model, filter.Device.Station, filter.OrCause)
+		filter.Device.Manufacturer, filter.Device.Model, filter.Device.Station, strings.Join(filter.OrCauses, " "))
 	pos, err := sqlkit.PageAfterTime(page, listQuarantine, binding)
 	if err != nil {
 		return nil, "", err
@@ -316,8 +316,14 @@ func quarantineQuery(filter tenant.QuarantineFilter, after []any, limit int) (st
 			where, args = append(where, eq.column+" = ?"), append(args, eq.value)
 		}
 	}
-	if filter.OrCause != "" {
-		where, args = append(where, "(cause = ? OR cause = ?)"), append(args, filter.Cause, filter.OrCause)
+	if len(filter.OrCauses) > 0 {
+		either := "cause = ?"
+		args = append(args, filter.Cause)
+		for _, c := range filter.OrCauses {
+			either += " OR cause = ?"
+			args = append(args, c)
+		}
+		where = append(where, "("+either+")")
 	}
 	if !filter.Since.IsZero() {
 		where, args = append(where, "at >= ?"), append(args, micros(filter.Since))

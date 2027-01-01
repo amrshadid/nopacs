@@ -330,6 +330,8 @@ const (
 	// Defacing is required for the series (DefaceMode REQUIRED) and could
 	// not be done; the detail names why in a fixed word (fit_too_poor,
 	// mask_outside_head, mask_in_brain, tilt, gap, partial_head, ...),
+	// head_not_found_in_view for a wide field of view, or a series labeled as
+	// another part, that may hold a head which cannot be told from the rest,
 	// awaiting_series for a part of a series too short to be a volume yet,
 	// localizer for a scout image that may show the profile of a face, held
 	// alone while the rest of its series is defaced and archived, or

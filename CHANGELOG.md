@@ -17,22 +17,51 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- Face removal looks for a head whatever the series is labeled, so **more is
+  held, and more is changed, after this upgrade**. A CT or MR series whose Body
+  Part Examined names another part (`CSPINE`, `CHEST`, `WHOLEBODY`), or whose
+  field of view is over 450 mm, was archived with any face it showed, even under
+  `required`. Now a head found in it is fitted alone and defaced on the full
+  images, or held with the reason when that fails; with none it is archived
+  as before, recorded `not_a_head`. A view that may hold a head which cannot be
+  told from the rest, as with arms against it in an MR, or that holds two, is held
+  with the new reason `head_not_found_in_view`, which a masked key reads as
+  `fit_too_poor`. A
+  scan that ends at the shoulders, the chin or the mouth holds no head. Knees,
+  legs, feet, hands and wrists are left by their label, and so is a stack under
+  100 mm thick labeled as another part, as most sagittal MR of the spine are, and
+  a thicker one narrower than the head labeled `SPINE`. A
+  series labeled as another part that comes in parts is judged part by part, and a
+  part that shows too little of a head is archived.
+  **CT for planning radiotherapy is reached now**: filling skin with air changes
+  a dose computed on it, so give its receiver `--deface off`.
+- A series that makes the face removal engine fail no longer ends the server,
+  and again at each start: it is refused as `pixels_unreadable`, held under
+  `required`, and the error is in the log with its stack.
+- A masked key is refused the pixels of an MR or CT image labeled `CSPINE`,
+  `SPINE` or `WHOLEBODY` that is not defaced. A scout labeled `CSPINE` or
+  `WHOLEBODY` is held under `required`; one labeled `SPINE` is archived as before,
+  since most are of the back. An image labeled as any other part is refused when its
+  series' record says a head was found, or may be, in it and was not defaced.
 - More is held now where face removal is `required`. A CT or MR series that
   held a scout image (Image Type LOCALIZER) was archived whole with its face,
   and nothing said so, even when it was a head scan with one scout in it.
   Scouts are now judged apart: the head is defaced and archived, and a scout
-  that may show a face (its Body Part Examined names the head or neck, or no
-  part nopacs knows) is held as `deface_failed` with cause `localizer`. Scouts
+  that may show a face (its Body Part Examined names the head or neck, the
+  cervical spine or the whole body, or no part nopacs knows) is held as
+  `deface_failed` with cause `localizer`. Scouts
   of other parts of the body are held too when the scanner names no part. A
   scout of another modality than its series leaves the whole series held. Under
   `on` a scout is archived with the reason recorded, and a defaced head with a
   scout beside it is recorded `partly_defaced`.
+- The audit entry of a held part taken into a later reception
+  (`reception.deface_gathered`) named the cause `awaiting_series`, which a masked
+  key is not told elsewhere. New entries name the cause as a masked key reads
+  it; entries already written are not changed.
 - A CT or MR image series that face removal left alone (`not_a_head`,
   `not_a_volume`, `localizer`) was archived with no record of it. Each one now
   has a record with its reason, except a series archived earlier without one,
-  which stays without so that it can be found. A series labeled as another part
-  of the body, or with a field of view over 450 mm, is still archived as it came
-  under `required`: the record says so, and any face it shows is still there.
+  which stays without so that it can be found.
 - Releasing a held file with its face into a defaced series lost the measures of
   what had been defaced; they are kept. Files sent again to a series defaced in
   part are recognized as the same when they match the archived copy, as they

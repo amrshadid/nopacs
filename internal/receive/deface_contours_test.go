@@ -121,7 +121,7 @@ func TestDefaceRequiredFindsContoursSeriesByItsUID(t *testing.T) {
 	var files [][]byte
 	for _, ds := range series {
 		ds.Remove(tag.New(0x0018, 0x0015))
-		if err := ds.Add(dataelem.NewDataElement(tag.New(0x0018, 0x0015), dataelem.CS, "PELVIS")); err != nil {
+		if err := ds.Add(dataelem.NewDataElement(tag.New(0x0018, 0x0015), dataelem.CS, "KNEE")); err != nil {
 			t.Fatal(err)
 		}
 		files = append(files, datasetBytes(t, ds))
@@ -190,9 +190,9 @@ func TestDefaceRequiredHoldsContoursUntilTheirSeriesIsArchived(t *testing.T) {
 			var files [][]byte
 			for _, ds := range series {
 				if !c.head {
-					// Body Part Examined (0018,0015): a part defacing leaves.
+					// Body Part Examined (0018,0015): a part that shows no face.
 					ds.Remove(tag.New(0x0018, 0x0015))
-					if err := ds.Add(dataelem.NewDataElement(tag.New(0x0018, 0x0015), dataelem.CS, "PELVIS")); err != nil {
+					if err := ds.Add(dataelem.NewDataElement(tag.New(0x0018, 0x0015), dataelem.CS, "KNEE")); err != nil {
 						t.Fatal(err)
 					}
 				}
