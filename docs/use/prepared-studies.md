@@ -103,6 +103,7 @@ sent for:
 - files arriving now: wait until they are archived;
 - files held in quarantine: release them, to a receiver that accepts given labels,
   or reject them (`nopacs quarantine release`, `nopacs quarantine reject`);
+- files just released from quarantine and being checked again: try again shortly;
 - a reception that failed: retry or discard it (`nopacs reception retry`,
   `nopacs reception discard`).
 
@@ -140,7 +141,7 @@ in one of three states:
 | State | Meaning |
 |---|---|
 | `waiting` | No file of it is archived yet. It can be changed or removed. |
-| `filled` | Its first files are archived; the catalog has it under the same id. When the study is [deleted](correcting.md), the purge removes the record with it. |
+| `filled` | Its first files are archived; the catalog has it under the same id. When the study is [deleted](correcting.md), the purge removes the record with it. A patient's record goes once its last study is purged and no files are arriving for it. |
 | `expired` | Nothing arrived in time, or its files were archived under other labels because they were already on their way. |
 
 A record that waits is removed after the tenant's `prepared.expire` setting
@@ -156,6 +157,25 @@ of archived data to that label is refused, and so is a
 study of that label under the same patient. To let one through, change the label of the
 prepared record or remove it. When you relabel a patient, the studies that wait under it
 follow it to its new label.
+
+When you merge a patient into another, the studies that wait under it follow it there too.
+If the other patient already has a study of one's label (archived, waiting or arriving),
+the prepared study could not keep its label, so the merge is refused and its preview
+lists the label. Give the prepared study another label, or remove it if nothing will come
+for it, then merge.
+
+A merge can be undone until its purge (after `delete.grace`, or when you run
+`nopacs correction purge`). Until then a study that waited under the merged patient is still
+listed under that patient, and:
+
+- its own files are held, with the detail `held_by_correction`. Release them once the merge
+  is purged or undone: they are archived under the patient the study then has;
+- files of another study that the naming rule gives its label, under the other patient, are
+  held with the detail `held_by_prepared_study`. Archived there, they would leave the prepared
+  study without its label. To let them in, remove the prepared study, or purge the merge and
+  then give the prepared study another label; then release them;
+- its label cannot be changed: the change is refused with `held_by_correction`. Remove the
+  study, or change the label once the merge is purged or undone.
 
 In the [interactive program](command-line.md) the screen **prepared studies** is
 in a tenant's "Data in" group: add, change and remove are on the list, and

@@ -122,4 +122,7 @@ func testRebuildDropsGoneIdentities(e *renv) {
 	wantIdentity(e.penv, "after the activation", s2, tenant.StudyIdentityJoined, "")
 	e.wantPatientIdentity("after the activation, of a patient with no file left", gone.PatientID, "")
 	e.wantPatientIdentity("after the activation, of a patient found", stays.PatientID, joinDigest(960))
+	// No delete took its data: the next rebuild may find it, so its record is
+	// not what a purge left.
+	e.wantStays("after the activation, a patient with no file left", gone.PatientID, 1100)
 }

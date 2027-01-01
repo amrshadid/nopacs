@@ -528,7 +528,9 @@ counts, the storages, the holds and the study labels that refuse it, and a
 token that holds an hour, and only while what moves (the catalog's rows and
 each series' manifest) and the destination are unchanged. Refused: a study
 label the other patient already holds, compared case folded (relabel one
-first), or that a study [prepared](prepared-studies.md) under the other patient waits by; a hold on either patient; a correction on either not ended; a reception
+first), or that a study [prepared](prepared-studies.md) under the other patient waits by; for a merge, the label of a study prepared under
+the merged patient that the other patient already has (give the prepared study another
+label, or remove it); a hold on either patient; a correction on either not ended; a reception
 of what moves in progress; a patient's last study (that is a merge); and a
 masked key, its preview too: where archived data is filed is a person's choice.
 

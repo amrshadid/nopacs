@@ -276,6 +276,10 @@ func testPreparedPatientsLeftByOneLabel(e *cenv) {
 	if first.PatientID == second.PatientID || waiting != 1 {
 		e.Errorf("%d of the two patients wait again, want one", waiting)
 	}
+	// The other's data is gone too, and a study waits under it all the same.
+	if n := e.sweepPurged(2050, 10); n != 0 {
+		e.Errorf("the sweep of what purges left removed %d patients from under the studies that wait", n)
+	}
 }
 
 // testPreparedIdentityThroughAMerge guards the identity of a prepared patient a

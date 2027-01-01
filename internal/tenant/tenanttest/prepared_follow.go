@@ -247,8 +247,7 @@ func testPreparedFollowsRelabel(e *cenv) {
 // testPreparedFollowsMerge guards a study waiting under a patient a merge
 // absorbed. While the merge can be undone the record stays as it was, since
 // the undo brings its patient back; once it is purged the study is of the
-// patient that absorbed it, and is ended when that patient's study has its
-// label.
+// patient that absorbed it, beside the one that waited there.
 func testPreparedFollowsMerge(e *cenv) {
 	e.setupMove()
 	from, err := e.p.CatalogPatient(e.ctx, "pat-01")
@@ -256,8 +255,6 @@ func testPreparedFollowsMerge(e *cenv) {
 	into, err := e.p.CatalogPatient(e.ctx, "pat-02")
 	e.ok("CatalogPatient", err)
 	s := e.prepare(newPreparedStudy("pat-01", "stu-5", 50, 400))
-	taken := e.prepare(newPreparedStudy("pat-01", "stu-9", 51, 401))
-	held := e.prepare(newPreparedStudy("pat-01", "stu-6", 52, 402))
 	holder := e.prepare(newPreparedStudy("pat-02", "stu-6", 53, 403))
 	c, _, err := e.prepareMove(tenant.CorrectionTarget{Patient: "pat-01"}, "pat-02", 500)
 	e.ok("PrepareCorrection of a merge", err)
@@ -269,9 +266,7 @@ func testPreparedFollowsMerge(e *cenv) {
 	e.purgeNow(c.ID, 520)
 	e.reconcile(530)
 	e.wantPatientOf("once the merge is purged", s.ID, "pat-02", into.ID)
-	e.wantTakenElsewhere("a study whose label the other patient's archived study has", taken.ID)
-	e.wantTakenElsewhere("a study whose label the other patient's waiting study has", held.ID)
-	e.wantPatientOf("the study that had the label", holder.ID, "pat-02", into.ID)
+	e.wantPatientOf("the study that waited there", holder.ID, "pat-02", into.ID)
 }
 
 // testPreparedFollowsRemade guards a study waiting under a patient that was
