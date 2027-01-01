@@ -299,7 +299,7 @@ func place(v string, p piece, h Hasher) (string, *Error) {
 		}
 	}
 	s := h.Hash([]byte(v))
-	if !isHashText(s) {
+	if !IsHashText(s) {
 		return "", &Error{Fault: BadHash}
 	}
 	return s, nil

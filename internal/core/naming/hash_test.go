@@ -25,7 +25,7 @@ func TestHashTextVectors(t *testing.T) {
 		{"key", "", "lvorhfldzfnvsz5z"},
 	} {
 		got := HashText([]byte(c.key), []byte(c.value))
-		if got != c.want || len(got) != HashLength || !isHashText(got) {
+		if got != c.want || len(got) != HashLength || !IsHashText(got) {
 			t.Errorf("%q under %q: %q, want %q", c.value, c.key, got, c.want)
 		}
 	}

@@ -233,6 +233,9 @@ func checkRedactText(a at, r *v1.RedactAction, sel selector) *regexp.Regexp {
 	case repl != "" && re != nil && re.MatchString(repl):
 		ra.add(CodeBadValue, "the pattern matches the replacement, so what redact writes would be cut again")
 		return nil
+	case !a.c.stored && re != nil && matchesTrimmed(re, repl):
+		ra.add(CodeBadValue, "the pattern matches the replacement without the spaces at its ends, which are padding at the end of a value (PS3.5 6.2), so what redact writes there would be cut again")
+		return nil
 	}
 	if repl != "" && !a.c.stored {
 		for _, vr := range sel.vrs {
@@ -242,6 +245,14 @@ func checkRedactText(a at, r *v1.RedactAction, sel selector) *regexp.Regexp {
 		}
 	}
 	return re
+}
+
+// matchesTrimmed reports whether re matches repl without the spaces at its
+// end, or at both: what is left of it at the edge of a value.
+func matchesTrimmed(re *regexp.Regexp, repl string) bool {
+	return slices.ContainsFunc([]string{strings.TrimRight(repl, " "), strings.Trim(repl, " ")}, func(s string) bool {
+		return s != "" && re.MatchString(s)
+	})
 }
 
 // usesValuePatterns reports whether a rule has a value pattern or redact,

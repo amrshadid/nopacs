@@ -177,7 +177,12 @@ func (r *run) redacted(c *target, a Action) (string, int, error) {
 // spans the backslash between two values; a PN part component by
 // component, each between its "^" and "=" (PS3.5 6.2.1), so no match
 // removes a delimiter. Each piece is cut again until the pattern no longer
-// matches it, so cutting cannot join two halves into a new match. Past
+// matches it, so cutting cannot join two halves into a new match. Only then is
+// the padding at its ends removed (naming.TrimValue), as it is when the file
+// is read again, and the piece cut on: a pattern that reads a space at an
+// end finds it first, and one bound to an end of the value finds here what it
+// would find then. A pass that changes nothing but padding cuts nothing: it
+// met that, or the replacement an earlier one wrote. Past
 // profile.MaxRedactMatches matches in all it refuses (CauseTooManyMatches),
 // and when what is left is not a value of the VR or does not fit its
 // length field (CauseRedactInvalid). cuts are the texts cut, each once
@@ -203,6 +208,7 @@ func redactValue(re *regexp.Regexp, repl, vr, value string, spend func(n int) bo
 	var over bool
 	cut := func(s string) (string, bool) {
 		for {
+			was, found := s, []string(nil)
 			if !spend(len(s)) {
 				over = true
 				return "", false
@@ -216,7 +222,6 @@ func redactValue(re *regexp.Regexp, repl, vr, value string, spend func(n int) bo
 					over = true
 					return "", false
 				}
-				count += listed
 			}
 			var matches [][]int
 			if re != nil {
@@ -227,23 +232,37 @@ func redactValue(re *regexp.Regexp, repl, vr, value string, spend func(n int) bo
 					continue
 				}
 				n++
-				if t := s[m[0]:m[1]]; !seen[t] {
-					if len(cuts) == profile.MaxRedactMatches {
-						return "", false
-					}
-					seen[t] = true
-					cuts = append(cuts, t)
-				}
+				found = append(found, s[m[0]:m[1]])
 				b.WriteString(s[last:m[0]])
 				b.WriteString(repl)
 				last = m[1]
 			}
+			bare := naming.TrimValue(vr, was)
 			if n == 0 && listed == 0 {
-				return s, true
+				if bare == was {
+					return was, true
+				}
+				s = bare
+				continue
 			}
-			count += n
 			b.WriteString(s[last:])
-			s = b.String()
+			if s = b.String(); naming.TrimValue(vr, s) == bare {
+				if bare == was || s == was {
+					return bare, true
+				}
+				continue
+			}
+			count += n + listed
+			for _, t := range found {
+				if seen[t] {
+					continue
+				}
+				if len(cuts) == profile.MaxRedactMatches {
+					return "", false
+				}
+				seen[t] = true
+				cuts = append(cuts, t)
+			}
 		}
 	}
 	parts := profile.ValueParts(vr, value)

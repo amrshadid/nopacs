@@ -5,6 +5,7 @@ package deidjob
 import (
 	"context"
 	"errors"
+	"slices"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/core/label"
@@ -22,7 +23,10 @@ import (
 // job's units, cursors, pauses and cancels are those of every deid job, so
 // a restart goes on after the last batch written; an instance revised but
 // not yet recorded is met again at its new revision, which already names
-// the newer version, and is skipped as unchanged, never revised twice.
+// the newer version, is compared with what that version makes of it and
+// found unchanged, never revised twice. A re-run to the version that made a
+// file is the same comparison: this build may take out what the build that
+// archived the file let through.
 
 // The words of a re-run's tallies and refusals.
 const (
@@ -126,10 +130,29 @@ type rerunState struct {
 	loosening map[[2]tenant.ProfileRef]string
 }
 
-// loosens returns the code of the problem that refuses stacking the newer
-// version over the older as a layer (profile.Stack: a rule that lets
-// through more than the older decides, or that cannot be compared with it),
-// and "" when the newer is at least as strict everywhere. A looser version
+// asReceivedUIDs returns those of uids the catalog holds for a study, series
+// or instance archived as received (receive.TightenOptions.AsReceivedUIDs).
+func (j *judge) asReceivedUIDs(ctx context.Context, uids []string) (map[string]bool, error) {
+	held := map[string]bool{}
+	// A value that is no UID is none the catalog holds, and no lookup takes it.
+	uids = slices.DeleteFunc(slices.Clone(uids), func(u string) bool { return !validUID(u) })
+	for part := range slices.Chunk(uids, tenant.MaxSeenUIDs) {
+		seen, err := j.p.SeenUIDs(ctx, nil, part)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range seen.AsReceived {
+			held[u] = true
+		}
+	}
+	return held, nil
+}
+
+// loosens returns the code of the problem that refuses the newer version
+// over files the older made (profile.Supersede: a rule that lets through
+// more than the older decides, or that cannot be compared with it, or a text
+// list that lost a term), and "" when the newer is at least as strict
+// everywhere; a list that gained terms is. A looser version
 // would need the original, which de-identified data does not keep.
 //
 // The newer version's pixel rules are left out of the comparison: the
@@ -145,7 +168,7 @@ func (j *judge) loosens(older, newer tenant.ProfileRef) string {
 		return c
 	}
 	code := ""
-	_, problems := profile.Stack(
+	problems := profile.Supersede(
 		profile.Layer{Kind: profile.LayerTenant, Name: older.String(), Expanded: j.expanded[older]},
 		profile.Layer{Kind: profile.LayerReceiver, Name: newer.String(), Expanded: withoutPixelRules(j.expanded[newer])})
 	if len(problems) > 0 {
@@ -172,15 +195,6 @@ func (j *judge) rerun(ctx context.Context, in tenant.SeriesInstance, file []byte
 	if err != nil {
 		return err
 	}
-	// The version that made the file, run again, changes nothing in it but
-	// the labels and visit number its templates write: those are the
-	// catalog's now, so a file archived before a relabel takes the new
-	// label. A version that writes none leaves the file as it is.
-	if older == newer && (newEn == nil || !newEn.ReadsLabels()) {
-		v.kind = resultPassed
-		v.tallies[tallyKey(tallyRerun, "unchanged")]++
-		return nil
-	}
 	oldEn, err := j.engineFor(ctx, older)
 	if err != nil {
 		return err
@@ -198,7 +212,13 @@ func (j *judge) rerun(ctx context.Context, in tenant.SeriesInstance, file []byte
 		refuse(detailPixelRules, "deid_failed", receive.TightenPixelRules)
 		return nil
 	}
-	if code := j.loosens(older, newer); code != "" {
+	// The version that made the file is no looser than itself, whatever its
+	// rules look like side by side.
+	code := ""
+	if older != newer {
+		code = j.loosens(older, newer)
+	}
+	if code != "" {
 		refuse(code, "layer", code)
 		return nil
 	}
@@ -216,16 +236,21 @@ func (j *judge) rerun(ctx context.Context, in tenant.SeriesInstance, file []byte
 		PixelsAsReceived: func(ctx context.Context, a receive.ArchivedImage) (string, error) {
 			return j.pixelsAsReceived(ctx, in, older, newer, facts, a)
 		},
+		AsReceivedUIDs: j.asReceivedUIDs,
+		Judgeable:      func(subject v1.ConditionSubject, kept map[uint32]bool) bool { return judgeable(subject, facts, kept) },
 		DefacingMethod: j.defacingMethod})
 	if err != nil {
 		return fault.New(fault.KindOf(err), fault.Message(err))
 	}
-	switch {
-	case t.Hold != nil:
+	if t.Hold != nil {
 		cause := holdCause(t.Hold)
 		refuse(string(t.Hold.Reason)+"/"+cause, string(t.Hold.Reason), cause)
 		return nil
-	case len(t.Changes) == 0:
+	}
+	for _, act := range t.Unjudged {
+		v.tallies[tallyKey(tallyRerun, tallyUndecidable, act)]++
+	}
+	if len(t.Changes) == 0 {
 		v.kind = resultPassed
 		v.tallies[tallyKey(tallyRerun, "unchanged")]++
 		return nil

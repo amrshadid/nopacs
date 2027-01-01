@@ -85,6 +85,9 @@ type Effective struct {
 	// from is, per rule of expanded, its layer's index in layers and its
 	// position in that layer's rules, from 0.
 	from []ruleFrom
+	// gainsLists is set when the layer added is a newer version of the one
+	// below (Supersede), whose clean and redact may name more lists.
+	gainsLists bool
 }
 
 // ruleFrom is where a rule of an Effective came from.
@@ -283,7 +286,7 @@ func (e *Effective) judge(a at, name string, ur rule, key string, lower *Program
 	}
 	compare := func(lowerAction *v1.ProfileAction, below string) {
 		lowerName, _ := oneofName(lowerAction.ProtoReflect(), "kind")
-		switch CompareActions(ur.action, lowerAction) {
+		switch e.compareActions(ur.action, lowerAction) {
 		case OrderLooser:
 			a.add(CodeLoosensLowerLayer, "%s would %s %s, which %s makes %s: a layer may only tighten what is below it", name, upperName, what, below, lowerName)
 		case OrderIncomparable:

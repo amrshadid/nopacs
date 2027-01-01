@@ -80,6 +80,8 @@ type run struct {
 	creators  map[string]uint16
 	// archived are Reception.Archived: UIDs kept as they are.
 	archived map[string]bool
+	// own are Reception.Own: paths whose value is the archive's own.
+	own map[string]bool
 }
 
 // opKind is what an op does.
