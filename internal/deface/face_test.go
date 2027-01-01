@@ -52,3 +52,30 @@ func TestMayShowFaceReadsModalityAndBodyPart(t *testing.T) {
 		t.Error("a nil data set may show a face")
 	}
 }
+
+// TestIsLocalizerReadsImageType guards which images are judged apart from
+// their series' slices: any value of Image Type that is LOCALIZER, whatever
+// its place or case, and no value that only holds the word; an image without
+// an Image Type is a slice.
+func TestIsLocalizerReadsImageType(t *testing.T) {
+	for value, want := range map[string]bool{
+		`ORIGINAL\PRIMARY\LOCALIZER`:         true,
+		`ORIGINAL\PRIMARY\LOCALIZER\CT_SOM5`: true,
+		`DERIVED\SECONDARY\M\LOCALIZER `:     true,
+		`ORIGINAL\PRIMARY\localizer`:         true,
+		`ORIGINAL\PRIMARY\AXIAL`:             false,
+		`ORIGINAL\PRIMARY\NOLOCALIZER`:       false,
+		"":                                   false,
+	} {
+		ds := dataset.NewDataset()
+		if value != "" {
+			setText(t, ds, tagImageType, dataelem.CS, value)
+		}
+		if got := IsLocalizer(ds); got != want {
+			t.Errorf("Image Type %q: %v, want %v", value, got, want)
+		}
+	}
+	if IsLocalizer(nil) {
+		t.Error("a nil data set is a localizer")
+	}
+}

@@ -5,8 +5,13 @@ package deface
 import (
 	"bytes"
 	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/amrshadid/go-dicom/dataelem"
@@ -175,11 +180,14 @@ func TestRefusalsAfterTheFit(t *testing.T) {
 }
 
 // TestReasonsSayWhetherTheyApply guards the split a setting that requires
-// defacing relies on: a series out of scope is archived as it is, a head
-// volume that failed is held.
+// defacing relies on: a series out of scope is not held as a head that
+// failed, and images that may show a face the engine did not remove are. A
+// localizer is of the second kind: a sagittal scout shows the profile, and
+// one read as out of scope would let the head series it is filed in be
+// archived with its face. Every reason is on one side.
 func TestReasonsSayWhetherTheyApply(t *testing.T) {
-	out := []Reason{ReasonNoSlices, ReasonNotAHead, ReasonLocalizer, ReasonNotAVolume}
-	held := []Reason{ReasonMissingGeometry, ReasonMixedGeometry, ReasonDuplicatePosition, ReasonGap,
+	out := []Reason{ReasonNoSlices, ReasonNotAHead, ReasonNotAVolume}
+	held := []Reason{ReasonLocalizer, ReasonMissingGeometry, ReasonMixedGeometry, ReasonDuplicatePosition, ReasonGap,
 		ReasonUnevenSpacing, ReasonTilt, ReasonTooLarge, ReasonPartialHead, ReasonUnsupportedPixels,
 		ReasonPixelsUnreadable, ReasonNoHead, ReasonFitTooPoor, ReasonMaskOutsideHead, ReasonMaskInBrain,
 		ReasonFillNotRepresentable}
@@ -190,8 +198,41 @@ func TestReasonsSayWhetherTheyApply(t *testing.T) {
 	}
 	for _, r := range held {
 		if !r.Applies() {
-			t.Errorf("%s does not apply; it is a head volume that failed", r)
+			t.Errorf("%s does not apply; it may show a face that was not removed", r)
 		}
+	}
+	if len(out)+len(held) != len(Reasons()) {
+		t.Errorf("%d reasons are judged here, of %d", len(out)+len(held), len(Reasons()))
+	}
+}
+
+// TestReasonsListsEveryReason guards the closed list: each constant of type
+// Reason the package declares is in Reasons once, read from the source
+// itself, so a reason added without the list fails here and is not left out
+// of what the pipeline is checked to do for every reason.
+func TestReasonsListsEveryReason(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "gate.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var declared []Reason
+	ast.Inspect(file, func(n ast.Node) bool {
+		spec, ok := n.(*ast.ValueSpec)
+		if !ok || len(spec.Values) != 1 {
+			return true
+		}
+		if typ, ok := spec.Type.(*ast.Ident); !ok || typ.Name != "Reason" {
+			return true
+		}
+		word, err := strconv.Unquote(spec.Values[0].(*ast.BasicLit).Value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		declared = append(declared, Reason(word))
+		return true
+	})
+	if len(declared) == 0 || !slices.Equal(declared, Reasons()) {
+		t.Fatalf("the reasons declared are %v; listed are %v", declared, Reasons())
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/deface"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -245,15 +246,39 @@ func maskRecord(m *v1.QuarantinedFile) {
 	if m.Reason == v1.QuarantineReason_QUARANTINE_REASON_JOIN_REFUSED && m.Details[detailCause] == tenant.JoinRefusedStudyAsReceived {
 		m.Details[detailCause] = tenant.JoinRefusedStudyUnknown
 	}
+	if m.Reason == v1.QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED && slices.Contains(maskedDefaceCauses[:], m.Details[detailCause]) {
+		m.Details[detailCause] = causeNotAVolume
+	}
 }
+
+// causeNotAVolume is the cause a masked key reads for maskedDefaceCauses.
+// It is true of each, and no record holds it: the pipeline holds such a
+// file for one of them.
+const causeNotAVolume = string(deface.ReasonNotAVolume)
+
+// maskedDefaceCauses are the causes of a deface_failed record that say what
+// the held file's headers say it is: localizer its Image Type, and
+// awaiting_series that it is a slice and no scout, or stands beside images
+// of another modality. A masked key reads both as one cause, so neither
+// tells it which.
+var maskedDefaceCauses = [2]string{tenant.DefaceCauseLocalizer, tenant.DefaceCauseAwaiting}
 
 // maskedFilter returns a listing's filter as a masked key reads the records
 // (maskRecord): a filter by study_unknown also finds the join_refused
 // records of cause study_as_received, which such a key reads as
 // study_unknown; one by study_as_received finds none (none is false), as
 // none reads so. So neither the records nor their count tells the key that
-// the archive keeps a study as sent.
+// the archive keeps a study as sent. The deface_failed records it reads as
+// not_a_volume (maskedDefaceCauses) are found by that cause alone in the
+// same way.
 func maskedFilter(f tenant.QuarantineFilter) (tenant.QuarantineFilter, bool) {
+	switch f.Cause {
+	case causeNotAVolume:
+		f.Cause, f.OrCause = maskedDefaceCauses[0], maskedDefaceCauses[1]
+		return f, true
+	case maskedDefaceCauses[0], maskedDefaceCauses[1]:
+		return f, false
+	}
 	if f.Reason != "" && f.Reason != tenant.QuarantineJoinRefused {
 		return f, true
 	}

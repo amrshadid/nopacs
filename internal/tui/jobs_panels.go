@@ -98,6 +98,17 @@ func jobPanels(c *ctx, tenant string, j *v1.Job) []panelSpec {
 			return rows
 		}})
 	}
+	// Their own panel: the tallies draw only the largest, and these say what
+	// the others do not.
+	if notes := output.RerunNotes(j); len(notes) > 0 {
+		panels = append(panels, panelSpec{title: "What the re-run left", wide: true, lines: func(inner int) []string {
+			var out []string
+			for _, p := range notes {
+				out = append(out, wrap(clean(p), inner)...)
+			}
+			return out
+		}})
+	}
 	if n := heldByCorrection(j); n > 0 {
 		panels = append(panels, panelSpec{title: "Held by a correction", wide: true, lines: func(inner int) []string {
 			var out []string

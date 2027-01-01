@@ -142,3 +142,31 @@ func TestRerunJobSaysWhatACorrectionHolds(t *testing.T) {
 	r.expect("Job job_1")
 	r.refuse("Held by a correction", "not rewritten")
 }
+
+// TestRerunJobSaysWhatItLeftUnjudged guards the explanation of the values a
+// re-run could not judge: though each of its tallies is smaller than the
+// eight the screen draws, the job's screen says how many files hold one, of
+// which kind, what it means and what to do, and which files need their own
+// version run first; a job without them says nothing of it.
+func TestRerunJobSaysWhatItLeftUnjudged(t *testing.T) {
+	r := newRig(t, 140, 60, func(f *fakeserver.Server) {
+		sendTenant(f)
+		f.AddJob("t000", &v1.Job{Id: "job_2", State: v1.JobState_JOB_STATE_PARTIAL, CreateTime: timestamp(-3), StateTime: timestamp(-3),
+			Kind: &v1.Job_Deid{Deid: &v1.DeidJob{Mode: v1.DeidJobMode_DEID_JOB_MODE_RERUN, Profile: "research", ProfileVersion: 2}}, Counts: jobCounts(97, 3)})
+		tallies := []*v1.JobTally{{Key: "rerun|undecidable|lookup", Count: 2}, {Key: "hold|deid_failed|rerun_run_own_version_first", Count: 1}}
+		for _, tag := range []string{"00080080", "00080081", "00081010", "00081030", "0008103E", "00180060", "00181210", "00204000", "00400254"} {
+			tallies = append(tallies, &v1.JobTally{Key: "rerun|element|" + tag + "|remove", Count: 50})
+		}
+		f.SetJobTallies("t000", "job_2", tallies...)
+	})
+	r.key("enter", "enter", "w")
+	r.expect("job_1", "job_2")
+	r.key("down", "enter")
+	r.expect("Job job_2", "─ What the re-run left ", "and 3 more")
+	r.expectWhole("2 file(s), lookup: a value the version looks up in a table", "so it was left as", "removes or empties the element",
+		"1 file(s) were not rewritten", "version that archived them first")
+	r.key("esc")
+	r.key("up", "enter")
+	r.expect("Job job_1")
+	r.refuse("What the re-run left", "Not judged")
+}

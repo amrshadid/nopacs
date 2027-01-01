@@ -84,9 +84,9 @@ type keyHasher []byte
 
 func (k keyHasher) Hash(value []byte) string { return HashText(k, value) }
 
-// isHashText reports whether s is HashLength characters of the lower case
+// IsHashText reports whether s is HashLength characters of the lower case
 // base32 alphabet, as a Hasher must return.
-func isHashText(s string) bool {
+func IsHashText(s string) bool {
 	if len(s) != HashLength {
 		return false
 	}

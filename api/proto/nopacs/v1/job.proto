@@ -1107,8 +1107,12 @@ enum DeidJobMode {
   // hashes, remaps or shifts that the older one left), and one the layer
   // rule refuses (a version that lets through more than the older) are
   // recorded as failures with a fixed detail and not written; a file the
-  // version changes nothing in is skipped. profile is required; the job
-  // needs the admin role, and is refused to a key that may see only
+  // version changes nothing in is skipped. A file that still holds
+  // something an earlier build of its own version let through is changed by
+  // that version too, and is refused to a newer one that leaves it until its
+  // own version has been run over it. A value that cannot be told from one
+  // received is left and its file counted (JobTally, "rerun|undecidable").
+  // profile is required; the job needs the admin role, and is refused to a key that may see only
   // de-identified values in their archived form.
   DEID_JOB_MODE_RERUN = 3;
 
@@ -1956,6 +1960,21 @@ message ImportCounts {
 //     removed_element, private_element, kept_value, identity_not_removed,
 //     method_missing, received_uid, engine_refused, unreadable; and the
 //     notes check|undecidable, check|as_received, check|too_large.
+//   - "rerun|revised", "rerun|would_change" (a preview) and
+//     "rerun|unchanged": the files a re-run wrote anew, would write, and
+//     left; "rerun|element|<tag>|<action>": those in which it changed that
+//     element.
+//   - "rerun|undecidable|<kind>": the files, unchanged or not, in which a
+//     re-run left a value it could not tell from one received, which may as
+//     well be the archive's own, as it is in most files. The kinds: shift
+//     (a date: a shifted one looks like any other), lookup (a code of a
+//     table), hash (a word of 16 small letters, as a hash may be), replace
+//     (a value made from hashes by a template), label (a Patient ID other
+//     than the patient's label, which the label holds, in a file nothing
+//     else changes) and clean (an overlay whose description is kept, which
+//     does not say whether it was cleared from the pixels). Where a value
+//     received may be among them, a version that removes or empties the
+//     element takes it out of every file.
 //   - "other": the counts of keys past the 1000 a job keeps.
 message JobTally {
   // The key.

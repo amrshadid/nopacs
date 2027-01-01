@@ -84,7 +84,9 @@ out of a text value and keeps the rest: with `{"redact": {"pattern":
 "MRN\\d{6}"}}` on Study Description, `Head CT MRN123456 follow-up` becomes
 `Head CT  follow-up`. A name component is cut apart from the others, so a name
 keeps its `^` and `=`; but a person's name is never partly kept, so redact on a
-PN removes it as keep would.
+PN removes it as keep would. The spaces a cut leaves at an end of a value are
+padding (PS3.5 6.2) and go before the pattern is tried again, so `[A-Z]+$` takes
+every word in capitals the value ends with, not the last alone.
 
 Neither ever passes a value unread or half done: the file is held when a value
 a pattern would read is longer than 64 KiB (`too_large`) or cannot be read as
@@ -810,9 +812,75 @@ checksums name the new revision, and the new revision's method record
 (De-identification Method, 0012,0063) names the newer version. The check after
 runs over each new revision before it is written, searching for the values the
 newer version took out and for its text lists. A file the newer version changes
-nothing in is skipped and not rewritten. A version that writes the archive's
-labels or visit number by a template rewrites the elements it writes them into
-wherever they differ from the catalog's, so a patient, study or series
+nothing in is skipped and not rewritten.
+
+A re-run also takes out what an earlier nopacs left in a file and this one
+removes under the very same rules: a term or a value `clean` cuts today, a match
+of a `redact`, a date not yet made coarse by `generalize`, an item of a
+structured report, a value under a constant. So after an upgrade that takes more
+out, run the version that archived the files over them again (`--profile` naming
+that same version); a second such run finds nothing and changes nothing. What
+the archive wrote itself (a hash, a remapped UID, a shifted date, a code, a
+constant, a dummy, the patient label) is never taken for a value received: it is
+not hashed, remapped or shifted again, and `clean` does not cut it from a text
+(but a value a template of hashes makes, which is not told from one received).
+
+Run the version that archived the files first, and a newer version that dropped
+a rule after it. Where a file still holds something its own version takes out and
+the newer one leaves, the newer is refused
+(`deid_failed/rerun_run_own_version_first`): the new revision would carry the
+newer version's name, and no later run would look for what is left.
+
+A re-run goes over every file in its scope, whichever version archived it. So an
+older version run over a whole tenant also changes files a newer one archived, and
+takes out what that one rightly keeps (the first version removes Convolution
+Kernel, the second keeps it). Name the patient, study or series that holds the
+files `job failures` lists, and run it with `--preview` first. The file's own
+version may refuse it too (`rerun_catalog_element`, `residual_value/...`): the
+file then stays as it is, under both.
+
+Some values cannot be told from one received, so a re-run leaves them as
+archived and counts the file, changed or not, under `rerun|undecidable|` and the
+kind of value. `job show`, `--wait` and the job's screen say what each means:
+
+| Kind | The file holds | Why it cannot be told |
+|---|---|---|
+| `shift` | a date the version shifts | a shifted date looks like any other |
+| `lookup` | a value the version looks up in a table | a code may look like any text |
+| `hash` | a word of 16 small letters where the version writes a hash | about one hash in thirty has no digit either |
+| `replace` | a value a template makes from hashes | the values it was made of are gone, so it cannot be made again |
+| `label` | a Patient ID that is not the patient's label, in a file nothing else changes | the label holds it (`pat-1` renamed `pat-12`), as a label made of an identifier would |
+| `clean` | the description of an overlay in the pixels, which a rule keeps | it reads the same once the overlay is cleared |
+
+Such a count is usual: every file under a version that shifts dates has one,
+though the archive made every date. It matters where an earlier nopacs, or a
+person's edit, may have left a value received. Look at a file's header then, and
+where that is so run a version that removes or empties the element: it takes the
+value out whoever wrote it. A hash or a remapped UID of another form is known for
+a value received, and holds the file (below).
+
+A `redact` whose pattern is bound to an end of the value, such as `[A-Z]+$`, cuts
+on until nothing there matches, the space a cut leaves being padding (PS3.5 6.2).
+Files archived before nopacs did so at reception may lose one more word or more
+by a re-run, once. A replacement that ends in a space the pattern reaches
+(`"REMOVED "` with `[A-Z]+$`) is refused in a new version, as what it writes at
+the end of a value would be cut again. A stored version with one still runs, but
+cannot be carried into a new one as it is, nor with only the space dropped: files
+it archived can move only to a stricter action there, such as `remove`. Under such a
+version, a replacement of two words or more (`"NAME REMOVED "`) grows at each cut,
+so a file it cuts at the end of a value is held at reception (`too_large`), where
+it was archived before.
+
+A version whose text list gained terms, or whose `clean` or `redact` names more
+lists, is stricter than the one before and is run like any other: the added
+terms are cut from what those rules read, and every file is searched for them. A
+file that holds one where no rule cuts it is refused (`residual_value/...`).
+A list that lost a term is refused (`loosens_lower_layer`), and so is a list the
+newer version no longer has, unless one of its lists holds every term of it: the
+files are searched for the newer version's terms alone.
+
+A version that writes the archive's labels or visit number by a template
+rewrites the elements it writes them into wherever they differ from the catalog's, so a patient, study or series
 relabeled after reception gets its new label by a re-run, even of the version
 that archived the file (`--profile` naming that same version); a value the
 older version kept as received there stays searched for. The relabel holds
@@ -833,8 +901,10 @@ reception writes the label (the label of before a relabel, most often) is
 replaced by the current label too, so the file names its patient in Patient ID
 as the catalog and a label template do; the value it held is not known to be
 the archive's own, so it stays searched for, and a new label that holds it
-(`pat-1` relabeled `pat-12`) holds the file at the patient's level. A file is
-not rewritten for the label alone.
+(`pat-1` relabeled `pat-12`) holds the file at the patient's level. A file
+whose Patient ID holds such a value is rewritten for that alone, but left as it
+is, and counted under `rerun|undecidable|label`, where the new label holds the
+value and nothing else of the file changes.
 
 A file is not written, and `job failures` lists it with a fixed detail, when:
 
@@ -855,6 +925,9 @@ A file is not written, and `job failures` lists it with a fixed detail, when:
 - the series' patient, study or series label holds a value the newer version
   takes out (`residual_value/...`, at the label's level), as a reception holds a
   file whose label carries one;
+- it still holds something the version that archived it takes out and the newer
+  one leaves (`deid_failed/rerun_run_own_version_first`): run that version over
+  it, then the newer;
 - the newer version would shift or look up an element the older one left, would
   hash or remap one the older version changed (replaced, hashed, generalized),
   would hash the Patient ID, or would replace or set an element by a template
@@ -866,14 +939,27 @@ A file is not written, and `job failures` lists it with a fixed detail, when:
   reception under the newer version writes, and the value received leaves the
   file. A shift is keyed by the patient's identity, and a hash of the Patient ID
   is taken over that identity, which the archive no longer holds;
+- an element the older version hashes or remaps holds a value neither writes (one
+  an earlier nopacs left, or a person's edit), or one it shifts stands in a file
+  that records no date shifted (Longitudinal Temporal Information Modified,
+  0028,0303, is not MODIFIED): `deid_failed/rerun_needs_original`, unless the
+  newer version takes the element out. A UID that the archive holds for a study,
+  series or instance archived as received is not one;
+- the file still holds what the version takes out, but the rule that decides it,
+  or one that would keep it, has a condition on an element the older version
+  changed or a fact of the reception no longer known
+  (`deid_failed/rerun_needs_original`): what stands there may be what the version
+  keeps;
 - the newer version changes an element the catalog is built on, such as a UID,
-  the study date, the character set or how the pixel data is laid out
+  the study date, a character set the file does not declare yet or how the pixel
+  data is laid out
   (`deid_failed/rerun_catalog_element`);
 - the file's character set would not be kept by a rewrite
   (`deid_failed/rerun_charset`);
 - the newer version would change the image's pixels, by a pixel rule's fill or
   by clearing an overlay embedded in them (an overlay with no Overlay Data, in a
-  bit of every sample) that the older version kept, and the archived pixels are
+  bit of every sample) that the older version kept, or whose description it kept
+  and the newer one takes out, and the archived pixels are
   not known to be those received. A re-run makes that change only over pixels
   archived as received, with the same pixel step a reception under the newer
   version runs (its fill, its check of frames and sizes against
@@ -915,6 +1001,11 @@ A file is not written, and `job failures` lists it with a fixed detail, when:
   in it: the defacing code and method of a defaced image, and the Clean Pixel
   Data code and Burned In Annotation NO of an image filled at reception that the
   re-run does not fill again; every other code is the newer version's own;
+- the tenant's base profile does not stack with the version that archived the file
+  or with the one run (`deid_failed/profile_unusable`): both are run stacked over
+  the base in force now, so a base added later that conflicts with the archived
+  version refuses its files even to that same version, which an earlier nopacs
+  answered as unchanged;
 - the newer version lets through more than the older one, or cannot be compared
   with it, by the layer rule of [the tenant's base profile](#a-tenants-base-profile-and-the-effective-profile-of-a-receiver)
   (`loosens_lower_layer`, `incomparable_actions`): a looser version would need the

@@ -321,7 +321,7 @@ list.
 | `list_tenants` | The tenants the key can read, with their state | `nopacs tenant list` |
 | `list_patients` | A tenant's patients, with counts and sizes; by label prefix | `nopacs catalog patients` |
 | `list_studies` | Studies of a patient or of the tenant; by label prefix, study dates or modality | `nopacs catalog studies` |
-| `list_series` | Series of a study, a patient or the tenant; by modality or series description | `nopacs catalog series` |
+| `list_series` | Series of a study, a patient or the tenant; by modality, series description or having no defacing record | `nopacs catalog series` |
 | `search` | Series, studies, patients or [instances](searching.md#instances) that meet a [condition](searching.md), with a count, a facet or an [order](searching.md#ordering), or a [saved search](searching.md#saved-searches) by name | `nopacs search` |
 | `search_attributes` | The fields a tenant's conditions can name, and which of them sort; the attributes of an instance row and whether the instance rows are built (`instanceAttributes`) | `nopacs search attributes` |
 | `saved_searches` | A tenant's [saved searches](searching.md#saved-searches): list, show, keep and remove (each change previewed and confirmed); `search` runs one with `saved_search` | `nopacs search save`, `search saved`, `search unsave` |

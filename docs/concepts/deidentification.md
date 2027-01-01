@@ -149,7 +149,7 @@ the method in De-identification Method (0012,0063) with code 113102 (Clean
 Recognizable Visual Features) in a file the profile de-identified (a file
 archived as received keeps no such record; its series' record says it was
 defaced), and under `required` holds a series it cannot deface
-(`deface_failed`). It is off by default and never promises a head
+(`deface_failed`), and a scout image that may show a face. It is off by default and never promises a head
 cannot be recognized: see [defacing](../use/defacing.md).
 
 ## Who a patient is

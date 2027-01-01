@@ -131,8 +131,9 @@ func textOf(ds *dataset.Dataset, t tag.Tag) string {
 // CT the defacing is for: the modality has to be MR or CT and the same in
 // every data set; a Body Part Examined that names a part of the body other
 // than the head turns it down (an absent or unknown one leaves it to the
-// volume's extent); a localizer (Image Type LOCALIZER, PS3.3 C.8.2.1.1.1) is
-// never a volume.
+// volume's extent); a localizer (IsLocalizer) is never a slice of a volume:
+// a caller judges a series' localizers apart from its slices, since one left
+// among them turns the whole series down.
 func scope(series []*dataset.Dataset) (string, *refusal) {
 	if len(series) == 0 {
 		return "", refuse(ReasonNoSlices, "the series has no data set")
@@ -153,10 +154,8 @@ func scope(series []*dataset.Dataset) (string, *refusal) {
 		if part := textOf(ds, tagBodyPart); bodyParts[part] && !headParts[part] {
 			return "", refuse(ReasonNotAHead, "data set %d has Body Part Examined %s", i, part)
 		}
-		for _, value := range strings.Split(textOf(ds, tagImageType), `\`) {
-			if strings.TrimSpace(value) == "LOCALIZER" {
-				return "", refuse(ReasonLocalizer, "data set %d is a localizer (Image Type %s)", i, textOf(ds, tagImageType))
-			}
+		if IsLocalizer(ds) {
+			return "", refuse(ReasonLocalizer, "data set %d is a localizer (Image Type %s)", i, textOf(ds, tagImageType))
 		}
 	}
 	return modality, nil

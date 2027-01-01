@@ -9,11 +9,12 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // defaceFlagHelp explains --deface on receiver create and update.
 const defaceFlagHelp = "whether the face and ears of head MR and CT series it archives are removed: off; on, a series that cannot be is archived as it came with the reason; " +
-	"required, such a series is held (deface_failed), and so is an RT Structure Set drawn on a defaced series; follow, the default, takes the tenant's setting deface. " +
+	"required, such a series is held (deface_failed), as are a scout image that may show a face and an RT Structure Set drawn on a defaced series; follow, the default, takes the tenant's setting deface. " +
 	"Off or on where the tenant requires defacing is the installation's admin's to set"
 
 // defaceModes are the words --deface takes, by the contract's mode.
@@ -78,8 +79,8 @@ func defacedCell(d *v1.Defacing) string {
 
 // defacingText is what defacing did to a series, as a person reads it: the
 // face removed with how many voxels, or the reason it was not; "-" when the
-// series holds no record (defacing was off, or the series is not a head
-// volume).
+// series holds no record (defacing was off, an earlier version left the
+// series alone, or it holds no CT or MR image).
 func defacingText(d *v1.Defacing) string {
 	switch {
 	case d == nil:
@@ -87,6 +88,8 @@ func defacingText(d *v1.Defacing) string {
 	case d.GetDefaced():
 		return "face removed (" + strconv.FormatInt(d.GetVoxelsChanged(), 10) + " voxels set to the background; head overlap " +
 			strconv.FormatFloat(d.GetHeadOverlap(), 'f', 2, 64) + ")"
+	case d.GetReason() == tenant.DefaceCausePartly:
+		return "removed from some of its images only (partly_defaced); the others, a scout among them, are archived as they came"
 	}
 	return "not removed: " + output.Clean(d.GetReason()) + "; archived as it came"
 }

@@ -68,6 +68,7 @@ func TestValuePatternsAndRedactValidate(t *testing.T) {
 		{"replacement with a caret in a name", "action.redact.replacement", profile.CodeBadValue, one(rl("", kw("ReferringPhysicianName"), redactAct(`Dr`, "^")))},
 		{"replacement with a backslash", "action.redact.replacement", profile.CodeBadValue, one(rl("", kw("StudyDescription"), redactAct(`x`, `a\b`)))},
 		{"replacement the pattern matches", "action.redact.replacement", profile.CodeBadValue, one(rl("", kw("StudyDescription"), redactAct(`\d+`, "000")))},
+		{"replacement the pattern matches at an end", "action.redact.replacement", profile.CodeBadValue, one(rl("", kw("StudyDescription"), redactAct(`[a-z]$`, "x ")))},
 		{"replacement too long", "action.redact.replacement", profile.CodeTooLong, one(rl("", kw("StudyDescription"), redactAct(`x`, strings.Repeat("y", 65))))},
 		{"replacement too long for its VR", "action.redact.replacement", profile.CodeBadValue, one(rl("", kw("StationName"), redactAct(`x`, strings.Repeat("y", 17))))},
 		{"set by value pattern", "action.set", profile.CodeActionSelector, one(rl("", valuePat(`x`, false, ""), set("X")))},

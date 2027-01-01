@@ -64,13 +64,15 @@ func studyColumns(visits bool) []column {
 }
 
 // seriesColumns are the columns of a study's series; with runs, the run
-// number the series' label was given follows its label.
+// number the series' label was given follows its label. What defacing did
+// comes last on every page, a dash for no record: with a dash a series that
+// was never judged is told from one that was.
 func seriesColumns(runs bool) []column {
 	cols := []column{{"SERIES", 6, 40}}
 	if runs {
 		cols = append(cols, column{"RUN", 4, 5})
 	}
-	return append(cols, column{"MODALITY", 8, 8}, column{"NUMBER", 6, 6}, column{"DESCRIPTION", 11, 40}, column{"INSTANCES", 9, 10}, column{"SIZE", 8, 10}, column{"ARCHIVED", 8, 19})
+	return append(cols, column{"MODALITY", 8, 8}, column{"NUMBER", 6, 6}, column{"DESCRIPTION", 11, 40}, column{"INSTANCES", 9, 10}, column{"SIZE", 8, 10}, column{"ARCHIVED", 8, 19}, column{"DEFACED", 7, 26})
 }
 
 // sortMsg tells a catalog list to take the next order.

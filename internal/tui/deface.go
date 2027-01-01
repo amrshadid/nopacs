@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // defaceWords is a receiver's defacing mode as a person reads it; empty for
@@ -69,12 +70,28 @@ func defaceFlags(m v1.DefaceMode) []string {
 	return []string{"--deface", defaceChoices[m]}
 }
 
+// defacedCell is a series' defacing in a list: yes, no with the reason, or a
+// dash for no record.
+func defacedCell(d *v1.Defacing) string {
+	switch {
+	case d == nil:
+		return "-"
+	case d.GetDefaced():
+		return "yes"
+	}
+	return "no: " + clean(d.GetReason())
+}
+
 // defacingPairs say what defacing did to a series: whether its face was
 // removed, why not, and the measures of the fit; none when the series holds
-// no record (defacing was off, or it is not a head volume).
+// no record (defacing was off, an earlier version left it alone, or it is no
+// CT or MR).
 func defacingPairs(d *v1.Defacing) []pair {
 	if d == nil {
 		return nil
+	}
+	if d.GetReason() == tenant.DefaceCausePartly {
+		return []pair{{"Face", "removed from some images only: " + d.GetReason()}, {"Method", d.GetMethod()}}
 	}
 	if !d.GetDefaced() {
 		return []pair{{"Face", "kept: " + d.GetReason()}, {"Method", d.GetMethod()}}

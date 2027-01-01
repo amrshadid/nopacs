@@ -135,6 +135,15 @@ type Reception struct {
 	// why a receiver that joins results never runs Retain UIDs. Nil keeps
 	// none.
 	Archived map[string]bool
+	// Own, when set, are the paths (Entry.Path) whose value in the file is
+	// one the archive wrote itself: a file already de-identified, run again,
+	// holds hashes, remapped UIDs, shifted dates and labels where the values
+	// received were. The run still does its work there, but clean cuts none
+	// of those values from free text (PS3.15 E.3.5 has it take out what
+	// identifies the original): a text that says the shifted date says
+	// nothing of the date received. Each stays a needle of the record. Nil
+	// for a file as received.
+	Own map[string]bool
 }
 
 // Labels are the archive's own identifiers of a file: the labels of its
@@ -448,7 +457,7 @@ func (en *Engine) apply(ctx context.Context, ds *dataset.Dataset, rec Reception,
 		}
 	}
 	r := &run{en: en, ctx: ctx, top: ds, record: &Record{}, source: sourceFrom(rec.CharacterSet),
-		rawSources: map[*dataset.Dataset]textSource{}, locs: locs, patient: rec.Patient, labels: rec.Labels, archived: rec.Archived}
+		rawSources: map[*dataset.Dataset]textSource{}, locs: locs, patient: rec.Patient, labels: rec.Labels, archived: rec.Archived, own: rec.Own}
 	defer func() {
 		if p := recover(); p != nil {
 			r.rollback()

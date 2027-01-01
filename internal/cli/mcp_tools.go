@@ -118,6 +118,7 @@ func (t *mcpTools) readTools() []mcp.Tool {
 				`"study_id": {"type": "string", "description": "Only this study's series, by its id instead of labels."}`,
 				`"modality": {"type": "string", "description": "Only series of this modality. Example: \"CT\"."}`,
 				`"description_prefix": {"type": "string", "description": "Only series whose series description starts with this."}`,
+				`"without_defacing_record": {"type": "boolean", "description": "Only CT and MR series no record says were judged for removing the face: archived where defacing was off, left alone unsaid by an earlier version, or holding objects other than CT and MR images, such as secondary captures. The server reads part of the list at a time, so an answer may hold few series or none and still give a nextPageToken: go on until there is none."}`,
 				schemaLimit, schemaPage),
 			Call: t.listSeries,
 		},

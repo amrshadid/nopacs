@@ -20,14 +20,15 @@ const keptMRN = "98890234"
 
 // archivedWithMRN is the corpus file archived by a version whose Patient
 // ID holds keptMRN, an identifier as received (written by an earlier build,
-// or by hand), and, when other is set, Other Patient IDs (0010,1000) too.
+// or by hand), and, when other is set, Filter Type (0018,1160) too, which no
+// rule of the versions takes out.
 func archivedWithMRN(t *testing.T, other bool) []byte {
 	t.Helper()
 	archived := archivedByV1(t, tightenEngine(t, tenant.ProfileRef{Name: "r", Version: 1}))
 	return rewrite(t, archived, "", func(ds *dataset.Dataset) {
 		_ = ds.SetTextValue(tag.New(0x0010, 0x0020), "LO", keptMRN)
 		if other {
-			_ = ds.SetTextValue(tag.New(0x0010, 0x1000), "LO", keptMRN)
+			_ = ds.SetTextValue(tag.New(0x0018, 0x1160), "SH", keptMRN)
 		}
 	})
 }
@@ -38,15 +39,15 @@ func archivedWithMRN(t *testing.T, other bool) []byte {
 // value is taken for the identifier received, so it stays searched for even
 // when the patient label written in its place holds it (a label made from
 // it by a naming rule with a plain placeholder, or a patient relabeled to
-// it). Other Patient IDs, which the rewrite leaves, still holds it, so the
+// it). Filter Type, which the rewrite leaves, still holds it, so the
 // file is held as a residual value and nothing is written, as a reception
-// under the newer version holds it. Without Other Patient IDs a label that
+// under the newer version holds it. Without that copy a label that
 // holds it holds the file too (at the patient's level), and a label that
 // does not lets the file be written without it.
 func TestTightenFileSearchesAReceivedPatientIDUnderTheLabel(t *testing.T) {
 	v1ref, v2ref := tenant.ProfileRef{Name: "r", Version: 1}, tenant.ProfileRef{Name: "r", Version: 2}
-	older := tightenEngine(t, v1ref, tightenRule("id", "PatientID", keepAction), tightenRule("oid", "OtherPatientIDs", keepAction))
-	newer := tightenEngine(t, v2ref, tightenRule("id", "PatientID", emptyAction), tightenRule("oid", "OtherPatientIDs", keepAction))
+	older := tightenEngine(t, v1ref, tightenRule("id", "PatientID", keepAction))
+	newer := tightenEngine(t, v2ref, tightenRule("id", "PatientID", emptyAction))
 	archived := archivedWithMRN(t, true)
 	for _, lbl := range []string{"mrn-" + keptMRN, "pat-7"} {
 		got, err := TightenFile(t.Context(), newer, older, archived, engine.Reception{}, keyedOptions(lbl))
@@ -69,6 +70,23 @@ func TestTightenFileSearchesAReceivedPatientIDUnderTheLabel(t *testing.T) {
 	}
 }
 
+// TestTightenFileTakesOutOtherPatientIDsLeft guards an identifier an earlier
+// build left in Other Patient IDs (0010,1000), which every version takes out
+// (PS3.15 Table E.1-1) whatever its rule says: a re-run takes it out with the
+// one in Patient ID, and the file is written holding neither.
+func TestTightenFileTakesOutOtherPatientIDsLeft(t *testing.T) {
+	keepID := tightenRule("id", "OtherPatientIDs", keepAction)
+	older, newer := tightenEngine(t, tenant.ProfileRef{Name: "r", Version: 1}, keepID), tightenEngine(t, tenant.ProfileRef{Name: "r", Version: 2}, keepID)
+	archived := rewrite(t, archivedWithMRN(t, false), "", func(ds *dataset.Dataset) { _ = ds.SetTextValue(tag.New(0x0010, 0x1000), "LO", keptMRN) })
+	got, err := TightenFile(t.Context(), newer, older, archived, engine.Reception{}, keyedOptions("pat-7"))
+	if err != nil || got.Hold != nil || got.Written == nil || bytes.Contains(got.Written, []byte(keptMRN)) {
+		t.Fatalf("hold %+v written %v err %v, want the identifier out of both elements", got.Hold, got.Written != nil, err)
+	}
+	if id, _ := textAt(t, got.Written, tag.New(0x0010, 0x0020)); id != "pat-7" {
+		t.Errorf("the Patient ID is %q, want the label", id)
+	}
+}
+
 // TestTightenFileHoldsALabelThatIsTheIdentifierReceived guards PS3.15 E.1's
 // fail-closed rule when the patient label is exactly an archived Patient ID
 // the archive did not write: the older version replaces Patient ID by a
@@ -78,23 +96,23 @@ func TestTightenFileSearchesAReceivedPatientIDUnderTheLabel(t *testing.T) {
 // in the Patient ID's place then equals the value it replaces, which is no
 // proof the archive wrote it: the newer version's change is kept, the
 // identifier is searched for in the labels, and the file is held as a
-// residual value at the patient's level with nothing written, Other Patient
-// IDs kept or not, as a reception under the newer version holds it. A
+// residual value at the patient's level with nothing written, a copy left in
+// another element or not, as a reception under the newer version holds it. A
 // constant archived where the older version writes it, under another label,
 // is the archive's own and is replaced by the label.
 func TestTightenFileHoldsALabelThatIsTheIdentifierReceived(t *testing.T) {
 	v1ref, v2ref := tenant.ProfileRef{Name: "r", Version: 1}, tenant.ProfileRef{Name: "r", Version: 2}
 	replaceAnon := &v1.ProfileAction{Kind: &v1.ProfileAction_Replace{Replace: &v1.ReplaceAction{Value: &v1.ReplaceAction_Constant{Constant: "ANON"}}}}
-	older := tightenEngine(t, v1ref, tightenRule("id", "PatientID", replaceAnon), tightenRule("oid", "OtherPatientIDs", keepAction))
+	older := tightenEngine(t, v1ref, tightenRule("id", "PatientID", replaceAnon))
 	for _, newerID := range []struct {
 		name   string
 		action *v1.ProfileAction
 	}{{"empty", emptyAction}, {"remove", removeAction}} {
-		newer := tightenEngine(t, v2ref, tightenRule("id", "PatientID", newerID.action), tightenRule("oid", "OtherPatientIDs", keepAction))
+		newer := tightenEngine(t, v2ref, tightenRule("id", "PatientID", newerID.action))
 		for _, other := range []bool{false, true} {
 			got, err := TightenFile(t.Context(), newer, older, archivedWithMRN(t, other), engine.Reception{}, keyedOptions(keptMRN))
 			if err != nil || got.Hold == nil || got.Hold.Reason != tenant.QuarantineResidualValue || got.Hold.Details["path"] != "patient" || got.Written != nil {
-				t.Errorf("newer %s, Other Patient IDs %v: hold %+v changes %v written %v (holding the identifier %v) err %v, want held at the patient's level",
+				t.Errorf("newer %s, a copy %v: hold %+v changes %v written %v (holding the identifier %v) err %v, want held at the patient's level",
 					newerID.name, other, got.Hold, got.Changes, got.Written != nil, bytes.Contains(got.Written, []byte(keptMRN)), err)
 			}
 		}

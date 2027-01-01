@@ -66,6 +66,22 @@ func TestDeidCommands(t *testing.T) {
 		!strings.Contains(held.stdout, "nopacs correction purge") || !strings.Contains(held.stdout, "held_by_correction") {
 		t.Errorf("job show of a re-run a correction held:\n%s", held.stdout)
 	}
+	// So does a re-run that left values it could not judge, by kind, and one
+	// whose files need their own version first.
+	r.fake.SetJob("lab1", "job_4", v1.JobState_JOB_STATE_PARTIAL, counts(9, 7, 0, 2))
+	r.fake.SetJobTallies("lab1", "job_4", &v1.JobTally{Key: "rerun|undecidable|shift", Count: 7}, &v1.JobTally{Key: "rerun|undecidable|label", Count: 1},
+		&v1.JobTally{Key: "rerun|undecidable|later", Count: 4}, &v1.JobTally{Key: "hold|deid_failed|rerun_run_own_version_first", Count: 2})
+	left := r.run("job", "show", "lab1", "job_4")
+	for _, want := range []string{"7 file(s), shift: a date the version shifts", "1 file(s), label: a Patient ID", "4 file(s), later.", "left as archived",
+		"removes or empties the element", "2 file(s) were not rewritten", "the version that archived them first",
+		"every file in its scope", "--preview first"} {
+		if left.code != 0 || !strings.Contains(left.stdout, want) {
+			t.Errorf("job show of a re-run with values not judged does not say %q:\n%s", want, left.stdout)
+		}
+	}
+	if strings.Contains(show.stdout, "Not judged") || strings.Contains(held.stdout, "Not judged") {
+		t.Errorf("a job with every value judged says otherwise:\n%s", show.stdout)
+	}
 	if strings.Contains(show.stdout, "not rewritten") {
 		t.Errorf("job show of a job no correction held names one:\n%s", show.stdout)
 	}

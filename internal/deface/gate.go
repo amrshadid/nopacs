@@ -8,16 +8,18 @@ import "fmt"
 // a person can match on.
 type Reason string
 
-// The reasons. A series out of the engine's scope (not a head, a localizer,
-// too few slices to be a volume) is told apart from a head volume the
-// engine could not deface by Applies.
+// The reasons, each listed by Reasons. A series out of the engine's scope
+// (not a head, too few slices to be a volume) is told apart from images that
+// may show a face the engine could not remove by Applies.
 const (
 	// ReasonNoSlices is a series with no image.
 	ReasonNoSlices Reason = "no_slices"
 	// ReasonNotAHead is a series that is not MR or CT, or names a part of
 	// the body other than the head, or is larger than a head and neck.
 	ReasonNotAHead Reason = "not_a_head"
-	// ReasonLocalizer is a localizer (scout) series.
+	// ReasonLocalizer is a localizer (a scout image, IsLocalizer): one plane,
+	// or a few, which no template fits, and which shows the profile of a face
+	// when it is a sagittal one through a head.
 	ReasonLocalizer Reason = "localizer"
 	// ReasonNotAVolume is a single image, a short stack, slices too far
 	// apart, or a series that mixes MR and CT.
@@ -64,13 +66,22 @@ const (
 	ReasonFillNotRepresentable Reason = "fill_not_representable"
 )
 
-// Applies reports whether a series turned down for this reason is a head
-// volume the defacing is for and failed on, as against one outside its
-// scope. A setting that requires defacing holds the first kind and archives
-// the second as it is.
+// Reasons returns every reason, in the order they are declared.
+func Reasons() []Reason {
+	return []Reason{ReasonNoSlices, ReasonNotAHead, ReasonLocalizer, ReasonNotAVolume, ReasonMissingGeometry, ReasonMixedGeometry,
+		ReasonDuplicatePosition, ReasonGap, ReasonUnevenSpacing, ReasonTilt, ReasonTooLarge, ReasonPartialHead, ReasonUnsupportedPixels,
+		ReasonPixelsUnreadable, ReasonNoHead, ReasonFitTooPoor, ReasonMaskOutsideHead, ReasonMaskInBrain, ReasonFillNotRepresentable}
+}
+
+// Applies reports whether a series turned down for this reason may show a
+// face the defacing is for and failed to remove, as against one outside its
+// scope. A setting that requires defacing holds the first kind; it archives
+// the second as it is with the reason recorded, or, for a stack too short to
+// be judged, holds it until the rest of its series comes. A localizer is of
+// the first kind: it is no volume, but it may show the profile.
 func (r Reason) Applies() bool {
 	switch r {
-	case ReasonNoSlices, ReasonNotAHead, ReasonLocalizer, ReasonNotAVolume:
+	case ReasonNoSlices, ReasonNotAHead, ReasonNotAVolume:
 		return false
 	}
 	return true

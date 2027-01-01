@@ -6,8 +6,42 @@ All notable changes to nopacs are written here. The form is
 
 ## [Unreleased]
 
+### Added
+
+- `nopacs catalog series --no-defacing-record` (`without_defacing_record` in
+  `ListSeries`, in both clients and in the assistant's `list_series`) lists the
+  CT and MR series with no defacing record: those archived while defacing was
+  off, those an earlier version left alone without saying so, and those that
+  hold only other objects, such as secondary captures. Run it once after
+  upgrading. The interactive program's list of series has a DEFACED column.
+
 ### Fixed
 
+- More is held now where face removal is `required`. A CT or MR series that
+  held a scout image (Image Type LOCALIZER) was archived whole with its face,
+  and nothing said so, even when it was a head scan with one scout in it.
+  Scouts are now judged apart: the head is defaced and archived, and a scout
+  that may show a face (its Body Part Examined names the head or neck, or no
+  part nopacs knows) is held as `deface_failed` with cause `localizer`. Scouts
+  of other parts of the body are held too when the scanner names no part. A
+  scout of another modality than its series leaves the whole series held. Under
+  `on` a scout is archived with the reason recorded, and a defaced head with a
+  scout beside it is recorded `partly_defaced`.
+- A CT or MR image series that face removal left alone (`not_a_head`,
+  `not_a_volume`, `localizer`) was archived with no record of it. Each one now
+  has a record with its reason, except a series archived earlier without one,
+  which stays without so that it can be found. A series labeled as another part
+  of the body, or with a field of view over 450 mm, is still archived as it came
+  under `required`: the record says so, and any face it shows is still there.
+- Releasing a held file with its face into a defaced series lost the measures of
+  what had been defaced; they are kept. Files sent again to a series defaced in
+  part are recognized as the same when they match the archived copy, as they
+  came or defaced.
+- `series show` said that a series recorded `partly_defaced` was archived as it
+  came; it now says that the face was removed from some of its images only.
+- A masked key reads the quarantine causes `localizer` and `awaiting_series` as
+  `not_a_volume`, and finds both by that cause, so it is not told a withheld
+  Image Type.
 - More files can be held after this upgrade: what a de-identification profile
   takes out of a structured report is searched for in more of the file (the
   next two entries).
@@ -60,6 +94,39 @@ All notable changes to nopacs are written here. The form is
   and up to 24. New notes are now worked first, and the waiting ones in turn. A
   rejection whose job was running could also be held up by an older note that
   arrived after it.
+- A profile re-run takes out what an earlier version of nopacs left in an
+  archived file and this one removes under the same rules: a text `clean` or
+  `redact` cuts, a date `generalize` makes coarse, a structured report's item,
+  a value under a constant, an overlay embedded in the pixels. It does so for
+  the profile version that archived the file too, which was answered
+  "unchanged" without a look: after this upgrade, run that version again over
+  reports already archived, and before a newer version that dropped a rule. A
+  newer version that would leave such a value is refused for the file
+  (`rerun_run_own_version_first`). A re-run changes every file in its scope,
+  those other versions archived too: name the patient, study or series, and use
+  `--preview` first. A hash, a remapped UID or a shifted date is never made
+  again, and a second run changes nothing.
+- A re-run holds a file (`rerun_needs_original`) where a value received still
+  stands under a hash, a UID remapping or a shift, or where a condition the
+  archive can no longer answer decided what it holds. A value that cannot be
+  told from one received is left and its file counted under
+  `rerun|undecidable|` and its kind (shift, lookup, hash, replace, label,
+  clean); `job show` and the job's screen say what each means and what to do.
+- A re-run to the version that archived a file answers `profile_unusable` when
+  the tenant's base profile, added or changed since, conflicts with that
+  version; it answered "unchanged".
+- A profile version whose text list gained terms, or whose `clean` or `redact`
+  names more lists, can be run over the archive; every file was refused. A list
+  that lost a term, or is gone with no other list holding its terms, is refused.
+- A `redact` whose pattern is bound to an end of the value (`[A-Z]+$`) cuts at
+  reception all that a later run would, the space a cut leaves being padding.
+  Files archived before may be cut once more by a re-run. A new profile version
+  whose replacement ends in a space the pattern reaches (`"REMOVED "` with
+  `[A-Z]+$`) is refused. A stored one still runs, but cannot be carried into a
+  new version as it is, nor with only the space dropped: its archive can move
+  only to a stricter action there. Under such a version with a replacement of
+  two words, a file cut at the end of a value is now held at reception
+  (`too_large`) instead of archived.
 - A structured report is no longer held for a device or an organization its
   profile keeps. Under Retain Device Identity, PS3.15 Table E.3.4-1 keeps the
   Device Observer UID (121012) of a dose report, while the same UID goes with

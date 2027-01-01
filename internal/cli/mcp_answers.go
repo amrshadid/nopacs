@@ -352,13 +352,17 @@ func (t *mcpTools) listSeries(ctx context.Context, args mcp.Args) (string, error
 	if err != nil {
 		return "", err
 	}
+	unrecorded, err := args.Bool("without_defacing_record")
+	if err != nil {
+		return "", mcpInvalid("%s", err.Error())
+	}
 	size, token, err := mcpPage(args, mcpDefaultRows, mcpMaxRows)
 	if err != nil {
 		return "", err
 	}
 	res, err := mcpCall(ctx, t, "list series", func(ctx context.Context) (*v1.ListSeriesResponse, error) {
 		return t.c.Catalog.ListSeries(ctx, &v1.ListSeriesRequest{Tenant: tenant, PatientLabel: patient, StudyLabel: study, PatientId: patientID, StudyId: studyID,
-			Modality: modality, SeriesDescriptionPrefix: description, PageSize: size, PageToken: token})
+			Modality: modality, SeriesDescriptionPrefix: description, WithoutDefacingRecord: unrecorded, PageSize: size, PageToken: token})
 	})
 	if err != nil {
 		return "", err

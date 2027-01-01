@@ -2981,8 +2981,10 @@ export const JoinUnknownSchema: GenEnum<JoinUnknown> = /*@__PURE__*/
  * DefaceMode is whether head MR and CT series have their face and ears
  * removed at reception: the face is matched by registering a head template
  * to the volume and the voxels of its face-and-ears region are set to the
- * background (MR 0, CT -1000 HU). Only 3D head volumes qualify; other
- * series are archived as they are. No defacing prevents recognition
+ * background (MR 0, CT -1000 HU). Only 3D head volumes qualify. A scout
+ * image (Image Type LOCALIZER) that may show a face cannot be defaced, and
+ * counts as one that could not be; other series are archived as they are,
+ * with the reason on their Defacing. No defacing prevents recognition
  * everywhere; the series' Defacing says what was done.
  *
  * @generated from enum nopacs.v1.DefaceMode

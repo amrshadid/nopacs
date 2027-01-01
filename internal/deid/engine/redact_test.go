@@ -15,6 +15,7 @@ import (
 	"github.com/amrshadid/go-dicom/dataset"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/repattern"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 )
@@ -89,7 +90,17 @@ func TestRedactValueKeepsTheStructure(t *testing.T) {
 	}{
 		{"free text", `MRN\d{6}`, "", "LO", "Head CT MRN123456 follow-up", "Head CT  follow-up", []string{"MRN123456"}, 1},
 		{"with a replacement", `MRN\d{6}`, "[MRN]", "LO", "x MRN123456", "x [MRN]", []string{"MRN123456"}, 1},
-		{"the longest alternative", `MRN|MRN\d+`, "", "LO", "x MRN123456", "x ", []string{"MRN123456"}, 1},
+		{"the longest alternative", `MRN|MRN\d+`, "", "LO", "x MRN123456", "x", []string{"MRN123456"}, 1},
+		{"an end cut bare of its padding", `[A-Z]+$`, "", "LO", "ct 2 FOR SMITH", "ct 2", []string{"SMITH", "FOR"}, 2},
+		{"each value to its end", `[A-Z]+$`, "", "LO", `a FOR SMITH\b X`, `a\b`, []string{"SMITH", "FOR", "X"}, 3},
+		{"a component to its end", `[A-Z]+$`, "", "PN", "Lee FOR SMITH^Ann", "Lee^Ann", []string{"SMITH", "FOR"}, 2},
+		{"the spaces a free text begins with", `^[A-Z]+`, "", "LT", "  SMITH X", "  SMITH X", nil, 0},
+		{"a name before the space that ends a value", `SMITH `, "", "LO", `CT SMITH \HEAD`, `CT\HEAD`, []string{"SMITH "}, 1},
+		{"the same by its class", `SMITH\s`, "", "LO", `CT SMITH \HEAD`, `CT\HEAD`, []string{"SMITH "}, 1},
+		{"a name after the space that begins a value", ` SMITH`, "", "LO", `CT\ SMITH 1`, `CT\1`, []string{" SMITH"}, 1},
+		{"capitals before a value's last space", `[A-Z]+ `, "", "LO", `SMITH \1`, `\1`, []string{"SMITH "}, 1},
+		{"padding cut before the word it hides", ` $|X$`, "", "LO", `FOO X \1`, `FOO\1`, []string{"X"}, 1},
+		{"its own replacement at an end", `[a-z]+$`, "x ", "LO", "CT smith", "CT x", []string{"smith"}, 1},
 		{"each value apart", `\d+`, "", "LO", `A1\B22`, `A\B`, []string{"1", "22"}, 2},
 		{"no match across values", `A\\B`, "", "LO", `A\B`, `A\B`, nil, 0},
 		{"a backslash of LT is text", `A\\B`, "", "LT", `xA\By`, `xy`, []string{`A\B`}, 1},
@@ -104,6 +115,65 @@ func TestRedactValueKeepsTheStructure(t *testing.T) {
 				t.Errorf("got %q, cuts %q (%d), cause %q; want %q, cuts %q (%d)", got, cuts, count, cause, c.want, c.cuts, c.count)
 			}
 		})
+	}
+}
+
+// TestRedactRefusesAReplacementThatGrows guards a stored profile whose
+// replacement ends in a space and has two words its pattern takes one at a
+// time: each cut at the end of a value writes more than it takes, so the file
+// is refused at the bound of a file's work, never cut for ever.
+func TestRedactRefusesAReplacementThatGrows(t *testing.T) {
+	left := 1 << 20
+	_, _, _, cause := redactValue(compileSearch(t, `[A-Z]+$`), "NAME REMOVED ", "LO", "ct SMITH", func(n int) bool { left -= n; return left > 0 }, nil)
+	if cause != CauseTooLarge {
+		t.Errorf("cause %q, want %q", cause, CauseTooLarge)
+	}
+}
+
+// TestRedactKeepsNothingAPlainCutTakes guards, over values and patterns made
+// of names, digits and spaces at every place, that removing padding between
+// passes only cuts more: every text a cut that never touches the padding
+// takes out is taken out, and a second run over what is left, read as a file
+// is, cuts nothing.
+func TestRedactKeepsNothingAPlainCutTakes(t *testing.T) {
+	always := func(int) bool { return true }
+	pieces := []string{"", " ", "  ", "SMITH", "SMITH ", " SMITH", " SMITH ", "CT SMITH ", " SMITH 1", "ct FOR SMITH", "1  SMITH  ", "A B C"}
+	tried := 0
+	for _, p := range []string{`SMITH`, `SMITH `, ` SMITH`, ` SMITH `, `SMITH\s`, `\sSMITH`, `[A-Z]+$`, `^[A-Z]+`, `[A-Z]+ `, ` [A-Z]+`, `[A-Z]+ $`, `^ [A-Z]+`, `^.{3}`, ` +`, `\s+$`, ` $|H$`} {
+		re := compileSearch(t, p)
+		for _, vr := range []string{"LO", "LT", "PN"} {
+			sep := map[string]string{"LO": `\`, "LT": " ", "PN": "^"}[vr]
+			for _, a := range pieces {
+				for _, b := range pieces {
+					value := naming.TrimValue(vr, a+sep+b)
+					parts := []string{value}
+					if vr != "LT" {
+						parts = strings.Split(value, sep)
+					}
+					got, cuts, _, cause := redactValue(re, "", vr, value, always, nil)
+					if cause != "" {
+						t.Fatalf("%q over %s %q: %s", p, vr, value, cause)
+					}
+					for _, part := range parts {
+						for ms := re.FindAllString(part, -1); len(ms) > 0; ms = re.FindAllString(part, -1) {
+							for _, m := range ms {
+								if strings.TrimSpace(m) != "" && !slices.Contains(cuts, m) {
+									t.Errorf("%q over %s %q: %q is not cut, leaving %q", p, vr, value, m, got)
+								}
+							}
+							part = re.ReplaceAllString(part, "")
+						}
+					}
+					if again, _, n, _ := redactValue(re, "", vr, naming.TrimValue(vr, got), always, nil); n != 0 {
+						t.Errorf("%q over %s %q left %q, and cut again %q", p, vr, value, got, again)
+					}
+					tried++
+				}
+			}
+		}
+	}
+	if tried < 6000 {
+		t.Fatalf("%d cases tried", tried)
 	}
 }
 

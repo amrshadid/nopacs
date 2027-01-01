@@ -164,9 +164,10 @@ func (dryLookups) Assign(_ context.Context, keys []engine.LookupKey) ([]string, 
 	return out, nil
 }
 
-// checkLookups answers a check's lookups as if every value had a code: a
-// check judges what the version decides for each element, which does not
-// depend on the code, and an archived value is already a code.
+// checkLookups answers the lookups of a check and of a re-run as if every
+// value had a code: each judges what the version decides for an element,
+// which does not depend on the code, and an archived value is already a
+// code, which no table knows as a value received.
 type checkLookups struct{}
 
 // Code reports every value as having unassignedCode.
@@ -197,7 +198,7 @@ func (j *judge) engineFor(ctx context.Context, ref tenant.ProfileRef) (*engine.E
 	var en *engine.Engine
 	if err == nil {
 		var lookups engine.Lookups = dryLookups{}
-		if j.mode == tenant.DeidCheck {
+		if j.mode == tenant.DeidCheck || j.mode.Rerun() {
 			lookups = checkLookups{}
 		}
 		// Loaded through the profile language, which checks the expanded

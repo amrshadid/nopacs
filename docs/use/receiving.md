@@ -306,7 +306,8 @@ before it puts it; the verify step removes the incoming copies once the catalog
 holds each file with its checksum. Where the tenant or the receiver asks for
 it (`deface`, `--deface`, or an archive rule's `deface`), the archive step also fills the face of each head
 MR or CT series after de-identification and before the put, and holds one it
-cannot deface under `required` ([defacing](defacing.md)).
+cannot deface, and a scout image that may show a face, under `required`
+([defacing](defacing.md)). What it left alone, and why, is on the series' record.
 
 Every step after the first is a leased unit of work held in the tenant's database,
 so a step can be run again after a crash and changes nothing more. Once a

@@ -86,55 +86,82 @@ func (p *Pipeline) sameAsHeld(ctx context.Context, r tenant.Reception, store blo
 		return nil, nil, err
 	}
 	defer p.dropMade(ready)
-	skip, err := p.defacedAsHeld(ctx, r, files[0].SeriesUID, ready)
+	record, err := p.heldDefacing(ctx, files[0].SeriesUID)
 	if err != nil {
 		return nil, nil, err
 	}
 	headerLimit, decodeLimit := p.headerLimit(ctx), crossSyntaxLimit(p.pixelLimit(ctx))
-	for i, wr := range ready {
-		if skip[i] {
-			continue
+	compare := func(skip map[int]bool) error {
+		for i, wr := range ready {
+			if skip[i] || same[wr.f.Incoming] {
+				continue
+			}
+			held, err := p.store.HeldInstance(ctx, path, wr.f.SOPInstanceUID)
+			if fault.KindOf(err) == fault.NotFound {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			ok, err := p.sameAsObject(ctx, store, held, wr, headerLimit, decodeLimit)
+			if err != nil {
+				return err
+			}
+			if ok {
+				same[wr.f.Incoming] = true
+			}
 		}
-		held, err := p.store.HeldInstance(ctx, path, wr.f.SOPInstanceUID)
-		if fault.KindOf(err) == fault.NotFound {
-			continue
+		return nil
+	}
+	if record != nil && !record.Defaced {
+		// Some instances were archived with their face and others defaced,
+		// and which is not recorded: each file is the instance held when
+		// either copy of it is.
+		if err := compare(nil); err != nil || len(same) == len(ready) {
+			return same, holds, err
 		}
-		if err != nil {
+	}
+	var skip map[int]bool
+	if record != nil {
+		if skip, err = p.defacedAsHeld(ctx, r, ready); err != nil {
 			return nil, nil, err
 		}
-		ok, err := p.sameAsObject(ctx, store, held, wr, headerLimit, decodeLimit)
-		if err != nil {
-			return nil, nil, err
-		}
-		if ok {
-			same[wr.f.Incoming] = true
-		}
+	}
+	if err := compare(skip); err != nil {
+		return nil, nil, err
 	}
 	return same, holds, nil
 }
 
+// heldDefacing returns the record of a series the archive holds defaced,
+// whole or in part, and nil for any other.
+func (p *Pipeline) heldDefacing(ctx context.Context, seriesUID string) (*tenant.SeriesDefacing, error) {
+	if p.cfg.Deface == nil {
+		return nil, nil
+	}
+	record, err := p.store.SeriesDefacing(ctx, seriesUID)
+	if err != nil || record == nil || !record.Defaced && record.Reason != tenant.DefaceCausePartly {
+		return nil, err
+	}
+	return record, nil
+}
+
 // defacedAsHeld makes the files of ready the bytes the archive holds of a
-// series whose record says it was archived defaced: their images defaced
-// as the archive step defaced them (defaceImages), whose engine reads no
-// clock and no random source, so the same images give the same copy. A
-// re-sent head is then compared with its defaced copy rather than with its
-// face, and is a duplicate when it is the same instance. The images are
-// defaced as one volume, so a series sent again whole matches; a part sent
-// again alone, which the engine turns down as too short, is compared as it
-// came and stays a different file. It returns the indexes of ready not to
-// compare: those the check after refused once defaced.
+// series archived defaced (heldDefacing): their images defaced as the
+// archive step defaced them (defaceImages), whose engine reads no clock and
+// no random source, so the same images give the same copy, and their
+// localizers left as they are. A re-sent head is then compared with its
+// defaced copy rather than with its face, and is a duplicate when it is the
+// same instance. The images are defaced as one volume, so a series sent
+// again whole matches; a part sent again alone, which the engine turns down
+// as too short, is compared as it came and stays a different file. It
+// returns the indexes of ready not to compare: those the check after
+// refused once defaced.
 //
 // Comparing a recorded checksum instead would need the checksum of each
 // file as prepared before it was defaced, which the catalog does not keep,
 // and would still miss the same instance sent in another transfer syntax.
-func (p *Pipeline) defacedAsHeld(ctx context.Context, r tenant.Reception, seriesUID string, ready []written) (map[int]bool, error) {
-	if p.cfg.Deface == nil || len(ready) == 0 {
-		return nil, nil
-	}
-	record, err := p.store.SeriesDefacing(ctx, seriesUID)
-	if err != nil || record == nil || !record.Defaced {
-		return nil, err
-	}
+func (p *Pipeline) defacedAsHeld(ctx context.Context, r tenant.Reception, ready []written) (map[int]bool, error) {
 	var images []int
 	for i, wr := range ready {
 		if defaceImageClasses[wr.f.SOPClassUID] && !releasedUndefaced(r, wr.f) {
