@@ -123,6 +123,32 @@ on the CPU, a few minutes a volume. A long run is made in parts: `--only NAME,..
 runs some series, each series' results are kept in the cache, and
 `--table-only` prints the table of what the cache holds.
 
+## The share of heads face removal refuses
+
+The workflow **Face removal rate** (`.github/workflows/face-removal-rate.yml`)
+sends every T1 head of IXI (CC BY-SA 3.0,
+https://brain-development.org/ixi-dataset/; about 580 adults) to a real server
+whose receiver requires [face removal](../use/defacing.md), and counts the ones
+it refuses, with the reason. Start it by hand (Actions, Run workflow; T2 can
+be chosen) or push a branch named `measure/...`. It runs in three parts on
+GitHub's runners, each reading the archive as a stream and keeping its own
+scans.
+
+The run's summary gives the counts per reason and per scanner site (Guys, HH,
+IOP) and the share refused with its 95% interval; the artifact
+`face-removal-rate` holds the same numbers and, per scan, its public name, the
+outcome, the fit's measures and the seconds. No image is uploaded. The run
+fails when a scan has no result, and then gives no share, and when more than 2%
+of the scans are refused.
+
+A refusal here is any scan archived without its face removed. The series are
+made from NIfTI files, so they carry no Patient's Age and none of a scanner's
+own attributes: the share says how the engine takes these heads, not how it
+takes a given site's files. It does not say that a face was removed well
+(`make check-deface` judges that). The logic is
+`scripts/lib/nopacs_scripts/checks/face_rate.py`; `scripts/check/face-rate.py
+self-test` checks the counting without any download.
+
 ## The scripts
 
 The outside checks and the proof are Python and shell under `scripts/`. The

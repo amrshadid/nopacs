@@ -1,0 +1,27 @@
+# What scripts/check/face-rate.py needs to turn a public head scan into a DICOM
+# series: nibabel to read the NIfTI file, numpy and pydicom to write the
+# slices, with what nibabel pulls in; each at an exact version, with the
+# SHA-256 of every file pip may choose for it on Linux x86_64 (CPython 3.12 to
+# 3.14) and on macOS:
+#
+#   pip install --require-hashes -r scripts/requirements/check-face-rate.txt
+#
+# so a file that differs from the one hashed here is refused. The hashes were
+# made by scripts/requirements/hash.sh check-face-rate with "pip download" and
+# "pip hash"; to change a version, edit the line below and run it again.
+nibabel==5.4.2 \
+    --hash=sha256:553482c5f1e1034fc312edf6fb7f32236c0056439845d1c29293b7e8c98d4854
+numpy==2.5.5 \
+    --hash=sha256:b96e9ee49ccbdb5676359f852a4497f7a9c5df6c377d8877f5330d6fd3ff42e4 \
+    --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507 \
+    --hash=sha256:7e71ac4284c700afa654e2d15b1b174166710dca932f24045e5dc92001b5bda0 \
+    --hash=sha256:e0cf407a83118faf0463ade48a4533982f1737c7c58aac29e08855f7d9ad2977 \
+    --hash=sha256:824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4 \
+    --hash=sha256:7ca51125c76817de53473dae31ddc17213776472761bea9cca68a1a0037a4827 \
+    --hash=sha256:c48960d420e90cf305cb1fde0d4e6082cc90512cda87a9acf0b6e04e91cf4abe
+packaging==26.4 \
+    --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
+pydicom==3.0.2 \
+    --hash=sha256:abf971a5440f84dbaf42c4b6758e30e62480902584f8b270b9a5d146e278a07b
+typing-extensions==4.16.0 \
+    --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
