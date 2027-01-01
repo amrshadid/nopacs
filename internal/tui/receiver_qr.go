@@ -293,6 +293,12 @@ func (s receiverScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		if commitmentReceiver(msg.ev) == s.name && s.recent != nil {
 			s.recent.add(msg.ev, c.now())
 		}
+		if c.holdsFeed(s.id, feedBurst) {
+			// Paused, or slow and not its turn: what came is shown, and the
+			// timer opens the next stream once it may.
+			s.following = false
+			return s, tickAfter(c, s.id, followAgainAfter)
+		}
 		return s, followQRRefusals(c, s.id, s.tenant, s.cursor)
 	case qrStreamEndedMsg:
 		s.following = false
@@ -310,6 +316,9 @@ func (s receiverScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	case tickMsg:
 		if s.following {
 			return s, nil
+		}
+		if c.holdsFeed(s.id, feedBurst) {
+			return s, tickAfter(c, s.id, followAgainAfter)
 		}
 		s.following = true
 		return s, followQRRefusals(c, s.id, s.tenant, s.cursor)

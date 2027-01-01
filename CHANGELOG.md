@@ -198,6 +198,36 @@ All notable changes to nopacs are written here. The form is
   UID is passed over in the header too, in the file's Device UID (0018,1002)
   where Retain Device Identity keeps it and no rule of your own names it. A dose
   report under Retain UIDs is still held.
+- A window of the interactive program left open fills neither log. With no key
+  for 5 minutes its live screens refresh once a minute (`● live (slow)`) instead
+  of every few seconds or at every event; the next key does its work and the
+  screen is read at once. The pause after 15 minutes stays, and now covers the
+  screen of a storage switch. The first `esc` after that pause goes back,
+  instead of stopping the refresh it had begun.
+- A read a caller repeats (`Nopacs-Refresh: 1`) is counted for an hour, not a
+  minute, before its next audit entry: five reads every five seconds wrote about
+  7,200 entries a day and now write 125. When the reads stop for five minutes, or
+  the server is stopped in order, the last one is written with the count, which
+  was lost before. That entry is written minutes after its own time: a collector
+  that asks the audit log by time must overlap by more than five minutes, or
+  follow it with `nopacs audit export --from-seq`, from the `seq` after the last
+  it has.
+- Only reads of the very same request are counted together. Before, searches for
+  different patients, different pages of a list and reads of different instances
+  within a minute could share one audit entry, as could reads from two network
+  addresses, when the caller marked them as repeated. The header is now ignored
+  on every method that changes something, hands out data of files, a backup or
+  the log, asks another system, or answers a question asked once, and on a
+  `GetJob` that answers an import's patient map: each such call is written. Refusals and failures are always written. `WhoAmI` and the lists of
+  keys, grants and key requests are counted too, as the contract said.
+- The count of repeated reads is not lost when the audit log is slow: an entry
+  that finds no room is carried by the next one, and one that is lost counts in
+  `nopacs_audit_entries_dropped_*` and `nopacs_audit_entries_failed_total` as all
+  the reads it stood for.
+- The server's log has the line of a repeated read at `info` when the audit log
+  writes it and at `debug` when it only counts it. One that is refused or fails,
+  or takes a second or more, is never lowered to `debug`.
+- `receiver: started` is logged once for a STOW receiver, not twice.
 
 ## [1.2.0] - 2026-12-31
 

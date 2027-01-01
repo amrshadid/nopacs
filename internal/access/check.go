@@ -186,7 +186,10 @@ func (a *Access) Check(ctx context.Context, cred Credential, req Requirement, fa
 		return Decision{}, denied()
 	}
 
-	d := Decision{newID: a.newID, clock: a.clock, entered: new(atomic.Bool), repeats: facts.RepeatedReads, done: ctx.Done(), clientRun: run}
+	d := Decision{newID: a.newID, clock: a.clock, entered: new(atomic.Bool), done: ctx.Done(), clientRun: run}
+	if facts.RepeatedReads {
+		d.repeats = new(foldMarks)
+	}
 	var tenantMissing bool
 	switch {
 	case p.isKey:

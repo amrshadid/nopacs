@@ -26,7 +26,7 @@ func (a *Access) GetKey(ctx context.Context, d Decision, id string) (master.Key,
 		}
 		return master.Key{}, a.failAfter(entry, err)
 	}
-	a.appendRead(entry)
+	a.appendRead(d, entry)
 	return publicKey(k), nil
 }
 
@@ -92,7 +92,7 @@ func (a *Access) ListKeysOnTenant(ctx context.Context, d Decision, tenantName st
 		}
 		out = append(out, publicKey(k))
 	}
-	a.appendRead(entry)
+	a.appendRead(d, entry)
 	return out, next, nil
 }
 
@@ -132,7 +132,7 @@ func (a *Access) ListKeysByPrefix(ctx context.Context, d Decision, prefix string
 	if err != nil {
 		return nil, "", a.failAfter(entry, err)
 	}
-	a.appendRead(entry)
+	a.appendRead(d, entry)
 	for i := range keys {
 		keys[i] = publicKey(keys[i])
 	}

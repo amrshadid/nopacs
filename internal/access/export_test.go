@@ -4,10 +4,14 @@ package access
 
 import (
 	"context"
+	"iter"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/secret"
 )
 
@@ -73,3 +77,61 @@ func CodeDigest(a *Access, code string) ([]byte, error) {
 // ReadsRounds returns how many times a has read audit.reads, so a test can
 // wait for a read instead of for time.
 func ReadsRounds(a *Access) int64 { return a.reads.rounds.Load() }
+
+// CountWrites folds the reads of objects, read by read in order, each
+// every after the one before, with the given window, and returns how many
+// entries were written, before the last runs were ended and in all, and how
+// many reads they stand for: a day of a screen's reads without a day of
+// checks.
+func CountWrites(objects iter.Seq[string], every, window time.Duration) (before, entries, stoodFor int) {
+	var f repeatFolds
+	now := time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	count := func(out []auditItem) {
+		for _, it := range out {
+			n, _ := strconv.Atoi(it.entry.Details[DetailRepeated])
+			entries, stoodFor = entries+1, stoodFor+1+n
+		}
+	}
+	for o := range objects {
+		if w, folded := f.add(clock, auditItem{entry: master.AuditEntry{Method: "GetStatus", Object: o, Outcome: master.OutcomeDone}}, nil, window); !folded {
+			count([]auditItem{w.it})
+		}
+		now = now.Add(every)
+	}
+	count(f.ended(clock, false))
+	before = entries
+	count(f.ended(clock, true))
+	return before, entries, stoodFor
+}
+
+// MaxRepeatFolds is how many runs of repeated reads are remembered.
+const MaxRepeatFolds = maxRepeatFolds
+
+// RunsKeepWallTime reports whether the times of a run read with clock hold
+// no monotonic reading, in which case the time since is the wall clock's.
+func RunsKeepWallTime(clock func() time.Time) bool {
+	var f repeatFolds
+	for range 2 {
+		f.add(clock, auditItem{}, nil, RepeatWindow)
+	}
+	for _, r := range f.reads {
+		if strings.Contains(r.written.String()+r.last.String(), "m=") {
+			return false
+		}
+	}
+	return !strings.Contains(wallClock(clock).String(), "m=")
+}
+
+// LastGivenOut is when a's runs of repeated reads last gave an entry to be
+// written, so a test can wait for that instead of for time.
+func LastGivenOut(a *Access) (last time.Time) {
+	a.repeats.mu.Lock()
+	defer a.repeats.mu.Unlock()
+	for _, r := range a.repeats.reads {
+		if r.written.After(last) {
+			last = r.written
+		}
+	}
+	return last
+}

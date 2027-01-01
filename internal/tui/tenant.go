@@ -4,7 +4,6 @@ package tui
 
 import (
 	"strconv"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -46,6 +45,8 @@ type statusScreen struct {
 	cursor string
 	// following says a stream is open.
 	following bool
+	// waiting says the timer that follows again is armed, so there is one.
+	waiting bool
 	// gate holds back the reads events cause, so none is lost or doubled.
 	gate eventGate
 }
@@ -61,6 +62,16 @@ func newStatus(c *ctx, tenant string) (screen, tea.Cmd) {
 	d.refetch = func(c *ctx, id int, _ any) tea.Cmd { return getStatus(c, id, tenant) }
 	s := statusScreen{detailScreen: d, tenant: tenant}
 	return s, getStatus(c, s.id, tenant)
+}
+
+// wait arms the timer that follows the tenant's events again, unless it is
+// armed.
+func (s statusScreen) wait(c *ctx) (statusScreen, tea.Cmd) {
+	if s.waiting {
+		return s, nil
+	}
+	s.waiting = true
+	return s, tickAfter(c, s.id, followAgainAfter)
 }
 
 // update applies a message: a status starts the stream once, an event
@@ -79,12 +90,12 @@ func (s statusScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return s, nil
 	case eventSeenMsg:
 		s.cursor = msg.cursor
-		if c.paused {
-			// Paused, the screen asks nothing of the server, the stream
-			// included: its timer follows on from this cursor once the
-			// pause ends, and reads nothing before.
+		if c.holds(s.id) {
+			// Paused, or slow and not its turn, the screen asks nothing of
+			// the server, the stream included: its timer follows on from
+			// this cursor once it may, and reads nothing before.
 			s.following = false
-			return s, tickAfter(c, s.id, followAgainAfter)
+			return s.wait(c)
 		}
 		follow := followEvents(c, s.id, s.tenant, s.cursor)
 		var now bool
@@ -110,14 +121,22 @@ func (s statusScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 			// Screens do not refresh themselves (Options.NoRefresh).
 			return s, nil
 		}
-		id := s.id
-		return s, tea.Tick(followAgainAfter, func(time.Time) tea.Msg { return tickMsg{to: id} })
+		return s.wait(c)
 	case tickMsg:
+		s.waiting = false
 		if s.following || s.cursor == "" {
 			return s, nil
 		}
-		if c.paused {
-			return s, tickAfter(c, s.id, followAgainAfter)
+		slow := c.slow()
+		if s.loading || c.holds(s.id) {
+			return s.wait(c)
+		}
+		if slow {
+			// Its turn: the status is read whole, and its answer follows on
+			// from the feed's end; the timer is for a read that fails.
+			s.loading = true
+			s, again := s.wait(c)
+			return s, tea.Batch(getStatus(c, s.id, s.tenant), again)
 		}
 		s.following = true
 		return s, followEvents(c, s.id, s.tenant, s.cursor)

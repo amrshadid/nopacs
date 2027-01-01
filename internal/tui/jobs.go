@@ -99,10 +99,11 @@ func (s jobListScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		}
 		return s, cmd
 	case jobEventMsg:
-		if c.paused {
-			// Paused, the list asks nothing of the server, the stream
-			// included: the page it reads once the pause ends shows what
-			// came meanwhile, and follows again (pageMsg above).
+		if c.holds(s.id) {
+			// Paused, or slow and not its turn, the list asks nothing of
+			// the server, the stream included: the page it reads once it
+			// may shows what came meanwhile, and follows again (pageMsg
+			// above).
 			s.following = false
 			return s, nil
 		}
@@ -120,14 +121,14 @@ func (s jobListScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		if c.refresh <= 0 {
 			return s, nil
 		}
-		id := s.id
-		return s, tea.Tick(followAgainAfter, func(time.Time) tea.Msg { return followMsg{to: id} })
+		return s, followAgain(c, s.id)
 	case followMsg:
 		if s.following {
 			return s, nil
 		}
-		if c.paused {
-			// The page read once the pause ends follows again.
+		if c.paused || c.slow() {
+			// The page read once the pause ends, or at the list's turn,
+			// follows again.
 			return s, nil
 		}
 		s.following = true
@@ -144,6 +145,15 @@ func (s jobListScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 // followMsg tells a screen whose stream ended that its wait is over.
 type followMsg struct{ to int }
 
+// followAgain is the command that sends a screen its followMsg after
+// followAgainAfter; it goes through ctx.after as tick does.
+func followAgain(c *ctx, to int) tea.Cmd {
+	if c.after != nil {
+		return c.after(to)
+	}
+	return tea.Tick(followAgainAfter, func(time.Time) tea.Msg { return followMsg{to: to} })
+}
+
 // jobScreen is one job: its progress as a bar and as counts, refreshed from the
 // event stream, with keys that open its failures and cancel or retry it.
 type jobScreen struct {
@@ -152,6 +162,8 @@ type jobScreen struct {
 	cursor string
 	// following says a stream is open.
 	following bool
+	// waiting says the timer that follows again is armed, so there is one.
+	waiting bool
 }
 
 // newJobDetail makes the screen of one job and asks for it with the position
@@ -255,6 +267,16 @@ func batchPause(tenant string, j *v1.Job) action {
 	}}
 }
 
+// wait arms the timer that follows the job's events again, unless it is
+// armed.
+func (s jobScreen) wait(c *ctx) (jobScreen, tea.Cmd) {
+	if s.waiting {
+		return s, nil
+	}
+	s.waiting = true
+	return s, followAgain(c, s.id)
+}
+
 // update applies a message: the job read starts the stream once; an event of
 // this job moves the bar at once, and one that ends the job reads it again for
 // its times and reason; an event of another job is passed over; a stream that
@@ -275,9 +297,16 @@ func (s jobScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		}
 		return s, nil
 	case jobEventMsg:
+		if c.holds(s.id) {
+			// Paused, or slow and not its turn, the screen asks nothing of
+			// the server. The cursor stays before this event, which comes
+			// again when the screen follows on.
+			s.following = false
+			return s.wait(c)
+		}
 		s.cursor = msg.cursor
 		j, _ := s.ref.(*v1.Job)
-		if msg.id != j.GetId() || c.paused {
+		if msg.id != j.GetId() {
 			return s, followJobs(c, s.id, s.tenant, s.cursor)
 		}
 		s.updated = c.now()
@@ -304,12 +333,23 @@ func (s jobScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		if c.refresh <= 0 {
 			return s, nil
 		}
-		id := s.id
-		return s, tea.Tick(followAgainAfter, func(time.Time) tea.Msg { return followMsg{to: id} })
+		return s.wait(c)
 	case followMsg:
+		s.waiting = false
 		j, _ := s.ref.(*v1.Job)
 		if s.following || output.JobEnded(j.GetState()) {
 			return s, nil
+		}
+		slow := c.slow()
+		if s.loading || c.holds(s.id) {
+			return s.wait(c)
+		}
+		if slow {
+			// Its turn: the job is read whole, and its answer follows on
+			// from the feed's end; the timer is for a read that fails.
+			s.loading = true
+			s, again := s.wait(c)
+			return s, tea.Batch(loadJob(c, s.id, s.tenant, j.GetId()), again)
 		}
 		s.following = true
 		return s, followJobs(c, s.id, s.tenant, s.cursor)
