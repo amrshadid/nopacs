@@ -94,6 +94,39 @@ All notable changes to nopacs are written here. The form is
   and up to 24. New notes are now worked first, and the waiting ones in turn. A
   rejection whose job was running could also be held up by an older note that
   arrived after it.
+- A profile re-run takes out what an earlier version of nopacs left in an
+  archived file and this one removes under the same rules: a text `clean` or
+  `redact` cuts, a date `generalize` makes coarse, a structured report's item,
+  a value under a constant, an overlay embedded in the pixels. It does so for
+  the profile version that archived the file too, which was answered
+  "unchanged" without a look: after this upgrade, run that version again over
+  reports already archived, and before a newer version that dropped a rule. A
+  newer version that would leave such a value is refused for the file
+  (`rerun_run_own_version_first`). A re-run changes every file in its scope,
+  those other versions archived too: name the patient, study or series, and use
+  `--preview` first. A hash, a remapped UID or a shifted date is never made
+  again, and a second run changes nothing.
+- A re-run holds a file (`rerun_needs_original`) where a value received still
+  stands under a hash, a UID remapping or a shift, or where a condition the
+  archive can no longer answer decided what it holds. A value that cannot be
+  told from one received is left and its file counted under
+  `rerun|undecidable|` and its kind (shift, lookup, hash, replace, label,
+  clean); `job show` and the job's screen say what each means and what to do.
+- A re-run to the version that archived a file answers `profile_unusable` when
+  the tenant's base profile, added or changed since, conflicts with that
+  version; it answered "unchanged".
+- A profile version whose text list gained terms, or whose `clean` or `redact`
+  names more lists, can be run over the archive; every file was refused. A list
+  that lost a term, or is gone with no other list holding its terms, is refused.
+- A `redact` whose pattern is bound to an end of the value (`[A-Z]+$`) cuts at
+  reception all that a later run would, the space a cut leaves being padding.
+  Files archived before may be cut once more by a re-run. A new profile version
+  whose replacement ends in a space the pattern reaches (`"REMOVED "` with
+  `[A-Z]+$`) is refused. A stored one still runs, but cannot be carried into a
+  new version as it is, nor with only the space dropped: its archive can move
+  only to a stricter action there. Under such a version with a replacement of
+  two words, a file cut at the end of a value is now held at reception
+  (`too_large`) instead of archived.
 
 ## [1.2.0] - 2026-12-31
 
