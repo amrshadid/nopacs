@@ -3,10 +3,27 @@
 package deface
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/amrshadid/go-dicom/dataset"
 )
+
+// IsLocalizer reports whether ds, one image's header, is a localizer (a
+// scout image): a value of its Image Type (0008,0008) is LOCALIZER (PS3.3
+// C.7.6.1.1.2; value 3 of a CT or MR image, C.8.2.1.1.1 and C.8.3.1.1.1).
+// A scanner may file the scouts of a scan in the scan's own series, where
+// they are no slice of its stack. Only what the image says of itself
+// counts: an image of another orientation or matrix than its series that is
+// not typed so leaves the stack in doubt, and the series is refused whole.
+func IsLocalizer(ds *dataset.Dataset) bool {
+	if ds == nil {
+		return false
+	}
+	return slices.ContainsFunc(strings.Split(textOf(ds, tagImageType), `\`), func(v string) bool {
+		return strings.TrimSpace(v) == "LOCALIZER"
+	})
+}
 
 // MayShowFace reports whether ds, one image's header, may be a picture of a
 // head from which a face can be drawn:

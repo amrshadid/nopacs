@@ -115,6 +115,7 @@ func validateDeface(at string, m DefaceMode) error {
 // "cause": each reason the defacing engine turns down a head volume for
 // (a stack it cannot assemble, a fit too poor, a mask off the face or in
 // the brain, pixels it cannot read or fill, a series too large to hold),
+// localizer for a scout image that may show the profile of a face,
 // unwritable for defaced data sets that cannot be written as files again,
 // contours_reference_defaced for an RT Structure Set whose contours
 // reference a defaced series (its body outline draws the face),
@@ -122,14 +123,17 @@ func validateDeface(at string, m DefaceMode) error {
 // readable as a series, or more than one lookup reads),
 // awaiting_series for a part of a series too short to be a volume yet, and
 // partly_defaced for a part that would leave a series with some instances
-// defaced and others not. partly_defaced is also the reason a series'
+// defaced and others not. not_a_head, and a localizer that names another
+// part of the body, are never the cause of a hold: they are the reasons a
+// series' record names when defacing looked at it and left it as it came.
+// partly_defaced is also the reason a series'
 // record names when its instances are archived so (SeriesDefacing), and
 // released_undefaced the reason of a series whose files an admin of the
 // installation released to be archived with their face (Release.Undefaced).
 var DefaceCauses = []string{"missing_geometry", "mixed_geometry", "duplicate_position", "gap", "uneven_spacing", "tilt",
 	"too_large", "partial_head", "unsupported_pixels", "pixels_unreadable", "no_head", "fit_too_poor", "mask_outside_head",
 	"mask_in_brain", "fill_not_representable", DefaceCauseUnwritable, DefaceCauseContours, DefaceCauseContoursUnreadable,
-	"no_slices", "not_a_head", "localizer", "not_a_volume", DefaceCauseAwaiting, DefaceCausePartly, DefaceCauseReleasedUndefaced,
+	"no_slices", "not_a_head", DefaceCauseLocalizer, "not_a_volume", DefaceCauseAwaiting, DefaceCausePartly, DefaceCauseReleasedUndefaced,
 	DefaceCauseAwaitingReferenced}
 
 // DefaceCauseAwaitingReferenced is the cause of an RT Structure Set held
@@ -154,6 +158,12 @@ const DefaceCauseReleasedUndefaced = "released_undefaced"
 // archived.
 const DefaceCauseContoursUnreadable = "contours_unreadable"
 
+// DefaceCauseLocalizer is the cause of a localizer (Image Type LOCALIZER, a
+// scout image) held where defacing is required because it may show a face,
+// and the reason of a series archived whose only judged images are such: no
+// template fits one plane, and a sagittal one shows the profile.
+const DefaceCauseLocalizer = "localizer"
+
 // DefaceCauseContours is the cause of an RT Structure Set held because it
 // references a defaced series.
 const DefaceCauseContours = "contours_reference_defaced"
@@ -176,12 +186,13 @@ const DefaceCausePartly = "partly_defaced"
 // not: its series is its own, and it stays held while its images stay
 // defaced; nor is one whose references cannot be read, since the same bytes
 // give the same references, and taking it up again would only hold it again
-// and audit each round. One held awaiting the series it references is, by a
+// and audit each round. A localizer is not either: it is judged by its own
+// header, which no later part changes. One held awaiting the series it references is, by a
 // reception of that series (its "series_instance_uid" detail) rather than
 // its own.
 func DefaceGathers(cause string) bool {
 	switch cause {
-	case DefaceCauseContours, DefaceCauseContoursUnreadable, DefaceCauseReleasedUndefaced:
+	case DefaceCauseContours, DefaceCauseContoursUnreadable, DefaceCauseReleasedUndefaced, DefaceCauseLocalizer:
 		return false
 	}
 	return slices.Contains(DefaceCauses, cause)
@@ -249,13 +260,23 @@ func (d SeriesDefacing) Validate() error {
 // later part of a series was defaced before.
 type SeriesDefacings interface {
 	// SeriesDefacing returns the series' defacing, nil when the catalog
-	// holds no record of it (not defaced, or out of the defacing's scope).
+	// holds no record of it: not a CT or MR series, or one archived while
+	// defacing was off or by a version that kept no record of the series it
+	// left alone.
 	SeriesDefacing(ctx context.Context, seriesUID string) (*SeriesDefacing, error)
 	// SeriesDefacings returns the defacing of each series of seriesUIDs the
 	// catalog holds a record of, by Series Instance UID: a page of series
 	// read at once. At most MaxDefacingBatch UIDs.
 	SeriesDefacings(ctx context.Context, seriesUIDs []string) (map[string]SeriesDefacing, error)
 }
+
+// DefacedModality reports whether defacing looks at the series of the
+// Modality (0008,0060) m: CT and MR.
+func DefacedModality(m string) bool { return m == "CT" || m == "MR" }
+
+// MaxDefacingExamined bounds the series one page of ListSeries reads to
+// find those without a record of defacing (SeriesFilter.WithoutDefacing).
+const MaxDefacingExamined = 10 * MaxDefacingBatch
 
 // MaxDefacingBatch bounds the series one SeriesDefacings reads: the
 // largest page of series a catalog read answers.

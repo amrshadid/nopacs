@@ -329,7 +329,10 @@ const (
 	QuarantineReason_QUARANTINE_REASON_WAS_REJECTED QuarantineReason = 22
 	// Defacing is required for the series (DefaceMode REQUIRED) and could
 	// not be done; the detail names why in a fixed word (fit_too_poor,
-	// mask_outside_head, mask_in_brain, tilt, gap, partial_head, ...), or
+	// mask_outside_head, mask_in_brain, tilt, gap, partial_head, ...),
+	// awaiting_series for a part of a series too short to be a volume yet,
+	// localizer for a scout image that may show the profile of a face, held
+	// alone while the rest of its series is defaced and archived, or
 	// contours_reference_defaced for an RT Structure Set drawn on a defaced
 	// series, contours_unreadable for one whose references cannot be checked,
 	// awaiting_referenced_series for one whose series is not archived yet,

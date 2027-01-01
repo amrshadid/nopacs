@@ -73,7 +73,8 @@ func studyOrder(f tenant.StudyFilter) tenant.CatalogOrder {
 // seriesFilterParts returns what a series list's cursor is bound to.
 func seriesFilterParts(f tenant.SeriesFilter) []string {
 	return []string{ListCatalogSeries, f.Order.String(), f.PatientLabel, f.StudyLabel, f.LabelPrefix, f.Modality,
-		f.DescriptionPrefix, f.Receiver, MicrosText(f.Range.Start), MicrosText(f.Range.End), strconv.Itoa(int(f.Originals))}
+		f.DescriptionPrefix, f.Receiver, MicrosText(f.Range.Start), MicrosText(f.Range.End), strconv.Itoa(int(f.Originals)),
+		strconv.FormatBool(f.WithoutDefacing)}
 }
 
 // keyFields returns the fields of a cursor after k in a list of level and

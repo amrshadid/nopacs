@@ -498,6 +498,20 @@ func (c CatalogReader[T]) ListSeries(ctx context.Context, f tenant.SeriesFilter,
 			return out, err
 		}
 	}
+	if f.WithoutDefacing {
+		// One phase: the filter is served in the newest order only.
+		got, last, err := c.seriesWithoutDefacing(ctx, f, studyID, after, page.Limit)
+		if err != nil {
+			return out, err
+		}
+		if err := c.addSeries(ctx, &out, got); err != nil {
+			return out, err
+		}
+		if last != nil {
+			out.Next = catalogCursor(ListCatalogSeries, c.Run.Binding(seriesFilterParts(f)...), f.Order, levelSeries, *last)
+		}
+		return out, nil
+	}
 	var got []seriesRow
 	var from []int
 	for i := start; i < len(phases) && len(got) <= page.Limit; i++ {
@@ -511,23 +525,31 @@ func (c CatalogReader[T]) ListSeries(ctx context.Context, f tenant.SeriesFilter,
 		got, after = append(got, rs...), nil
 	}
 	cut, last, more := Cut(got, page.Limit)
-	keys := make([]int64, len(cut))
-	for i, r := range cut {
-		keys[i] = r.key.ID
-	}
-	topics, err := c.topicsOf(ctx, tenant.TopicSeries, keys)
-	if err != nil {
+	if err := c.addSeries(ctx, &out, cut); err != nil {
 		return out, err
 	}
-	for _, r := range cut {
-		out.Items = append(out.Items, r.s)
-	}
-	out.Topics = topics
 	if more {
 		ph := phases[from[len(cut)-1]]
 		out.Next = catalogCursor(ListCatalogSeries, c.Run.Binding(seriesFilterParts(ph)...), ph.Order, levelSeries, last.key)
 	}
 	return out, nil
+}
+
+// addSeries puts the series read into the page, each with its topics.
+func (c CatalogReader[T]) addSeries(ctx context.Context, out *tenant.CatalogPage[tenant.CatalogSeries], got []seriesRow) error {
+	keys := make([]int64, len(got))
+	for i, r := range got {
+		keys[i] = r.key.ID
+	}
+	topics, err := c.topicsOf(ctx, tenant.TopicSeries, keys)
+	if err != nil {
+		return err
+	}
+	for _, r := range got {
+		out.Items = append(out.Items, r.s)
+	}
+	out.Topics = topics
+	return nil
 }
 
 // seriesPhases is studyPhases for series: an order by series description

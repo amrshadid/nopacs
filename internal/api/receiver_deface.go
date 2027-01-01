@@ -7,6 +7,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/deface"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -128,8 +129,12 @@ func byInstallationAdmin(d access.Decision) bool {
 // withDefacing fills each series message of out with the defacing the
 // catalog keeps for the series of items at the same place, read for the
 // page at once (tenant.SeriesDefacings). A series with no record keeps none.
+//
 // What defacing did names no value of a file, so a masked key reads it too.
-func withDefacing(ctx context.Context, p tenant.SeriesDefacings, items []tenant.CatalogSeries, out []*v1.Series) error {
+// Why it did not apply does: not_a_head tells the body part or the field of
+// view, localizer the Image Type. A masked key is given no such value of a
+// series archived as received, and so not that reason either.
+func withDefacing(ctx context.Context, p tenant.SeriesDefacings, masked bool, items []tenant.CatalogSeries, out []*v1.Series) error {
 	for start := 0; start < len(items); start += tenant.MaxDefacingBatch {
 		part := items[start:min(start+tenant.MaxDefacingBatch, len(items))]
 		uids := make([]string, 0, len(part))
@@ -146,12 +151,24 @@ func withDefacing(ctx context.Context, p tenant.SeriesDefacings, items []tenant.
 			return err
 		}
 		for i, s := range part {
-			if d, ok := got[s.SeriesUID]; ok {
+			d, ok := got[s.SeriesUID]
+			withheld := masked && s.AsReceived && leftAlone(d)
+			if ok && !withheld {
 				out[start+i].Defacing = defacingMessage(&d)
 			}
 		}
 	}
 	return nil
+}
+
+// leftAlone reports whether d records a series defacing left as it came for
+// what its headers say it is, rather than for how removing its face went.
+func leftAlone(d tenant.SeriesDefacing) bool {
+	if d.Defaced || d.Reason == "" {
+		return false
+	}
+	r := deface.Reason(d.Reason)
+	return r == deface.ReasonLocalizer || !r.Applies()
 }
 
 // defacingMessage is the contract's Defacing for a series' record, nil for

@@ -6,8 +6,42 @@ All notable changes to nopacs are written here. The form is
 
 ## [Unreleased]
 
+### Added
+
+- `nopacs catalog series --no-defacing-record` (`without_defacing_record` in
+  `ListSeries`, in both clients and in the assistant's `list_series`) lists the
+  CT and MR series with no defacing record: those archived while defacing was
+  off, those an earlier version left alone without saying so, and those that
+  hold only other objects, such as secondary captures. Run it once after
+  upgrading. The interactive program's list of series has a DEFACED column.
+
 ### Fixed
 
+- More is held now where face removal is `required`. A CT or MR series that
+  held a scout image (Image Type LOCALIZER) was archived whole with its face,
+  and nothing said so, even when it was a head scan with one scout in it.
+  Scouts are now judged apart: the head is defaced and archived, and a scout
+  that may show a face (its Body Part Examined names the head or neck, or no
+  part nopacs knows) is held as `deface_failed` with cause `localizer`. Scouts
+  of other parts of the body are held too when the scanner names no part. A
+  scout of another modality than its series leaves the whole series held. Under
+  `on` a scout is archived with the reason recorded, and a defaced head with a
+  scout beside it is recorded `partly_defaced`.
+- A CT or MR image series that face removal left alone (`not_a_head`,
+  `not_a_volume`, `localizer`) was archived with no record of it. Each one now
+  has a record with its reason, except a series archived earlier without one,
+  which stays without so that it can be found. A series labeled as another part
+  of the body, or with a field of view over 450 mm, is still archived as it came
+  under `required`: the record says so, and any face it shows is still there.
+- Releasing a held file with its face into a defaced series lost the measures of
+  what had been defaced; they are kept. Files sent again to a series defaced in
+  part are recognized as the same when they match the archived copy, as they
+  came or defaced.
+- `series show` said that a series recorded `partly_defaced` was archived as it
+  came; it now says that the face was removed from some of its images only.
+- A masked key reads the quarantine causes `localizer` and `awaiting_series` as
+  `not_a_volume`, and finds both by that cause, so it is not told a withheld
+  Image Type.
 - More files can be held after this upgrade: what a de-identification profile
   takes out of a structured report is searched for in more of the file (the
   next two entries).

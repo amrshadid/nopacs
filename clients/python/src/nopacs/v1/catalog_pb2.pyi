@@ -356,7 +356,7 @@ class BatchGetStudiesResponse(_message.Message):
     def __init__(self, studies: _Optional[_Iterable[_Union[Study, _Mapping]]] = ..., mask_notice: _Optional[_Union[MaskNotice, _Mapping]] = ...) -> None: ...
 
 class ListSeriesRequest(_message.Message):
-    __slots__ = ("tenant", "patient_label", "study_label", "patient_id", "study_id", "label_prefix", "modality", "series_description_prefix", "receiver", "start_time", "end_time", "order", "page_size", "page_token")
+    __slots__ = ("tenant", "patient_label", "study_label", "patient_id", "study_id", "label_prefix", "modality", "series_description_prefix", "receiver", "start_time", "end_time", "order", "page_size", "page_token", "without_defacing_record")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
     STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
@@ -371,6 +371,7 @@ class ListSeriesRequest(_message.Message):
     ORDER_FIELD_NUMBER: _ClassVar[int]
     PAGE_SIZE_FIELD_NUMBER: _ClassVar[int]
     PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
+    WITHOUT_DEFACING_RECORD_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     patient_label: str
     study_label: str
@@ -385,7 +386,8 @@ class ListSeriesRequest(_message.Message):
     order: CatalogOrder
     page_size: int
     page_token: str
-    def __init__(self, tenant: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ..., label_prefix: _Optional[str] = ..., modality: _Optional[str] = ..., series_description_prefix: _Optional[str] = ..., receiver: _Optional[str] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., order: _Optional[_Union[CatalogOrder, str]] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ...) -> None: ...
+    without_defacing_record: bool
+    def __init__(self, tenant: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ..., label_prefix: _Optional[str] = ..., modality: _Optional[str] = ..., series_description_prefix: _Optional[str] = ..., receiver: _Optional[str] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., order: _Optional[_Union[CatalogOrder, str]] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ..., without_defacing_record: _Optional[bool] = ...) -> None: ...
 
 class ListSeriesResponse(_message.Message):
     __slots__ = ("series", "next_page_token", "total_count", "mask_notice")

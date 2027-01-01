@@ -426,18 +426,28 @@ is renamed.`,
 func (a *app) newCatalogSeries() *cobra.Command {
 	var f catalogFlags
 	var modality, description, receiver string
+	var unrecorded bool
 	cmd := &cobra.Command{
-		Use:   "series <tenant> [<patient>[/<study>] | <id>] [--modality M] [--description-prefix P] [--receiver R] [--order O] [--limit N | --all]",
+		Use:   "series <tenant> [<patient>[/<study>] | <id>] [--modality M] [--description-prefix P] [--receiver R] [--no-defacing-record] [--order O] [--limit N | --all]",
 		Short: "List a tenant's series, a patient's, or a study's",
 		Long: `List series with their modality, series number and description, instance count
 and size. Name a patient to list its series, by label unless --order says
 otherwise, and a study of it to list that study's, newest first. A
 description prefix is served in the series-description order; a modality or a
 receiver in the newest order. The command chooses the order the filters need,
-and the server refuses a combination it does not serve.`,
+and the server refuses a combination it does not serve.
+
+--no-defacing-record lists the CT and MR series no record says were judged for
+removing the face: those archived where defacing was off, and those an earlier
+version left alone without saying so. Look at them after turning defacing on.
+A series of other objects under these modalities, such as secondary captures, is
+never judged and stays in the list.
+The server looks through the archive a part at a time, so a large one takes a
+while.`,
 		Example: `  nopacs catalog series lab1 pat-3f9a/stu-81c2
   nopacs catalog series lab1 pat-3f9a
-  nopacs catalog series lab1 --modality CT --json`,
+  nopacs catalog series lab1 --modality CT --json
+  nopacs catalog series lab1 --no-defacing-record --all`,
 		Args: rangeArgs(1, 3),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			newest, byDescription := v1.CatalogOrder_CATALOG_ORDER_NEWEST, v1.CatalogOrder_CATALOG_ORDER_SERIES_DESCRIPTION
@@ -445,6 +455,7 @@ and the server refuses a combination it does not serve.`,
 			needs = needIf(needs, description != "", "--description-prefix", byDescription)
 			needs = needIf(needs, modality != "", "--modality", newest)
 			needs = needIf(needs, receiver != "", "--receiver", newest)
+			needs = needIf(needs, unrecorded, "--no-defacing-record", newest)
 			order, from, to, err := f.read(a, needs...)
 			if err != nil {
 				return err
@@ -484,7 +495,7 @@ and the server refuses a combination it does not serve.`,
 				if studyID != "" {
 					orderStudy = "id"
 				}
-				order = seriesOrder(orderPatient, orderStudy, modality, receiver, from != nil || to != nil)
+				order = seriesOrder(orderPatient, orderStudy, modality, receiver, from != nil || to != nil || unrecorded)
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -497,6 +508,7 @@ and the server refuses a combination it does not serve.`,
 					return c.Catalog.ListSeries(ctx, &v1.ListSeriesRequest{
 						Tenant: args[0], PatientLabel: patient, StudyLabel: study, PatientId: patientID, StudyId: studyID, LabelPrefix: f.prefix, Modality: modality,
 						SeriesDescriptionPrefix: description, Receiver: receiver, StartTime: from, EndTime: to, Order: order, PageSize: size, PageToken: token,
+						WithoutDefacingRecord: unrecorded,
 					})
 				})
 				if err != nil {
@@ -550,6 +562,7 @@ and the server refuses a combination it does not serve.`,
 	cmd.Flags().StringVar(&modality, "modality", "", "only series of this modality, such as MR (order newest)")
 	cmd.Flags().StringVar(&description, "description-prefix", "", "only series whose series description starts with this, ignoring case (order series-description)")
 	cmd.Flags().StringVar(&receiver, "receiver", "", "only series first archived through the receiver of this name (order newest)")
+	cmd.Flags().BoolVar(&unrecorded, "no-defacing-record", false, "only CT and MR series no record says were judged for removing the face (order newest)")
 	return cmd
 }
 
@@ -559,8 +572,8 @@ and the server refuses a combination it does not serve.`,
 // filter the newest order needs, is listed by label; everything else is
 // listed newest first, and a combination no index serves is refused by the
 // server with the combinations it serves.
-func seriesOrder(patient, study, modality, receiver string, span bool) v1.CatalogOrder {
-	if patient != "" && study == "" && modality == "" && receiver == "" && !span {
+func seriesOrder(patient, study, modality, receiver string, newestOnly bool) v1.CatalogOrder {
+	if patient != "" && study == "" && modality == "" && receiver == "" && !newestOnly {
 		return v1.CatalogOrder_CATALOG_ORDER_LABEL
 	}
 	return v1.CatalogOrder_CATALOG_ORDER_UNSPECIFIED
