@@ -36,6 +36,9 @@ type run struct {
 	// itemNeedles are the positions in record.Needles of the values of
 	// content items the table removes (removeItem, keptItemNeedles).
 	itemNeedles []int
+	// keptValues are the values of content items the tables keep whole
+	// (noteKeptValue).
+	keptValues []keptValue
 	// shift is the patient's date shift in days, 0 until a date needs it.
 	shift int
 	// patient is Reception.Patient: the patient a job over an archive
@@ -396,6 +399,9 @@ func (r *run) element(ds *dataset.Dataset, t tag.Tag, elem *dataelem.DataElement
 		if err := r.layerNeedles(loc, sc, dec.Rule, nvr, naming.TrimValue(vr, raw), path, sc.source); err != nil {
 			return false, err
 		}
+	}
+	if act.Kind == ActKeep && !c.floor && c.seq == nil && c.unItems == nil {
+		r.noteKeptValue(ds, t, loc, sc, raw)
 	}
 	return r.act(c, act, dec.VRs)
 }

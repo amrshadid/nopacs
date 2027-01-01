@@ -296,7 +296,10 @@ func (c *Checker) Check(ctx context.Context, src io.ReaderAt, size int64, needle
 // method's name, a version) is not taken for a removed value it equals
 // (writtenElements says why that lets no received value through), and a
 // removed value equal to a dummy text the engine wrote into the file
-// (written.Dummies) is not searched for (writtenDummies). Every other
+// (written.Dummies) is not searched for (writtenDummies). A removed value
+// that names a device or an institution (engine.Needle.Identity) and is the
+// whole value of a content item the profile keeps for the same identity
+// (written.Kept) is passed over there and nowhere else (kept.go). Every other
 // element is searched as Check searches it.
 func (c *Checker) CheckWritten(ctx context.Context, src io.ReaderAt, size int64, needles engine.Needles, written engine.Written, characterSet *string) (rep Report, err error) {
 	rep.Needles = len(needles)
@@ -325,6 +328,7 @@ func (c *Checker) CheckWritten(ctx context.Context, src io.ReaderAt, size int64,
 	quiet := config.WithLogger(ctx, slog.New(slog.DiscardHandler))
 	fs := newFindings(c.opts.MaxFindings)
 	s := newSearcher(ctx, quiet, f, set, sourceEncodings(characterSet), c.opts, fs, c.seams)
+	s.keepPlaces(written.Kept)
 	if c.seams.work != nil {
 		defer func() { c.seams.work(workBudget - s.budget) }()
 	}

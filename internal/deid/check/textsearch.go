@@ -9,6 +9,7 @@ import (
 	"github.com/amrshadid/go-dicom/dataelem"
 	"github.com/amrshadid/go-dicom/filereader/attributes"
 
+	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/deid/textmatch"
 )
@@ -48,6 +49,13 @@ type searcher struct {
 	// listRaws are the raw automata of the file's lists in its received
 	// character set, by list (prepareLists).
 	listRaws []*rawLists
+	// keptAt are the values the profile keeps whole, by path, each with whose
+	// identity it is, keptHere is that of the one being searched, 0 for any
+	// other value, and keptValues are where their bytes are in the file, in
+	// order (kept.go).
+	keptAt     map[string]engine.RetainedIdentity
+	keptHere   engine.RetainedIdentity
+	keptValues []keptBytes
 
 	// Room reused from one value, and one window, to the next.
 	hay   []byte
@@ -143,6 +151,7 @@ func (s *searcher) walk(elements []*attributes.DataElementValue, inherited []str
 		switch {
 		case dataelem.IsTextVR(dataelem.VR(e.VR)):
 			if len(e.Value) > 0 {
+				s.keptHere = s.keepValue(path, e)
 				err = s.texts(path, []string{attributes.DecodeTextWithContext(s.quiet, e.VR, e.Value, encodings)})
 			}
 		case !looseVR(e.VR) || e.Length == 0 || e.Length > s.opts.MaxValueBytes:
@@ -160,7 +169,7 @@ func (s *searcher) walk(elements []*attributes.DataElementValue, inherited []str
 				err = s.streamDecoded(path, off, end, encodings)
 			}
 		}
-		s.listsOff = false
+		s.listsOff, s.keptHere = false, 0
 		if err != nil {
 			return err
 		}
@@ -326,7 +335,7 @@ func (s *searcher) window(n int64) int {
 // text[start:end] whose edges fit, not found before.
 func (s *searcher) foundText(text []byte, start, end, pat int, path string) {
 	for _, i := range s.targets[pat] {
-		if !s.done[i] && edgesFit(text, start, end, s.set.forms[i].mode) {
+		if !s.done[i] && edgesFit(text, start, end, s.set.forms[i].mode) && !s.keptText(i, text, start, end) {
 			s.done[i] = true
 			s.fs.add(Finding{Path: path, Kind: s.set.forms[i].kind})
 		}

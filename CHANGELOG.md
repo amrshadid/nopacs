@@ -60,6 +60,17 @@ All notable changes to nopacs are written here. The form is
   and up to 24. New notes are now worked first, and the waiting ones in turn. A
   rejection whose job was running could also be held up by an older note that
   arrived after it.
+- A structured report is no longer held for a device or an organization its
+  profile keeps. Under Retain Device Identity, PS3.15 Table E.3.4-1 keeps the
+  Device Observer UID (121012) of a dose report, while the same UID goes with
+  another item (under Device Role in Procedure, 113876); under Retain
+  Institution Identity it keeps an organization's name, while the same name goes
+  as a Person ID Issuer (113872) or a Verifying Organization (0040,A027). The
+  check after took the kept one for a value left behind. It now passes over
+  these three, and only where the value is the whole of an item kept for the
+  same identity. The same value left anywhere else or in a longer text, one that
+  any other item of the report or any other searched-for element also held, and
+  one a rule of your own removes or changes still hold the file.
 
 ## [1.2.0] - 2026-12-31
 

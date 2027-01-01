@@ -498,7 +498,9 @@ func (en *Engine) apply(ctx context.Context, ds *dataset.Dataset, rec Reception,
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	r.matchKept()
 	r.apply()
+	r.noteKept()
 	r.declareCharset()
 	r.applyPixels()
 	return r.record, nil
