@@ -402,13 +402,19 @@ message Study {
   string study_description = 20;
 }
 
-// Defacing is what removing the face did to one series, recorded with
-// its archiving. The measures come from the fit of the head template.
+// Defacing is what removing the face did to one series, or why it was left
+// as it came, recorded with its archiving. Only defaced says the face was
+// removed: a record alone says no more than that the series was judged. The measures come from the fit of the head template.
 message Defacing {
   // Whether the face was removed.
   bool defaced = 1;
 
-  // Why not, a fixed word; empty when defaced.
+  // Why not, a fixed word; empty when defaced. not_a_head: the labels name
+  // another part of the body, or the field of view is wider than a head
+  // scan's; not_a_volume: fewer images than make one; localizer: scout
+  // images only; partly_defaced: some instances were defaced and others
+  // archived as they came, a scout beside a defaced head among them. The
+  // others name what stopped the defacing of a head.
   string reason = 2;
 
   // The method and its version, as the method record names it.
@@ -513,8 +519,15 @@ message Series {
   // added each and when).
   repeated string topics = 20;
 
-  // What defacing did to the series; absent when defacing did not apply
-  // (off, or not a head volume).
+  // What defacing did to the series, or why it left the series alone. Every
+  // CT and MR image series archived where defacing is on or required has
+  // one, but for one that held instances with no record before; absent for
+  // one archived where it was off, for one an earlier version judged not to
+  // be a head volume, for every other modality, and for a series of other
+  // objects under these two, such as secondary captures. To a
+  // masked key it is absent too when the series was archived as received and
+  // was left alone for what its headers say (not_a_head, not_a_volume,
+  // localizer): the reason tells the body part or image type withheld.
   Defacing defacing = 21;
 
   // True when instance_count and size_bytes are 0 because this answer
@@ -898,7 +911,9 @@ message BatchGetStudiesResponse {
 //   - order label, with a patient, a study or neither, and label_prefix
 //     only with a study;
 //   - order series description, with series_description_prefix or without
-//     it, and no other filter.
+//     it, and no other filter;
+//   - without_defacing_record, beside any combination of the newest order
+//     whose modality, when it names one, is CT or MR.
 //
 // Any other combination is invalid: a patient alone comes with the label
 // order, a time range with the newest order, a description prefix with
@@ -964,6 +979,21 @@ message ListSeriesRequest {
   // Opaque; at most 1 KiB; refused as invalid with a tenant, filters or an
   // order other than those it was made with.
   string page_token = 12;
+
+  // Only the series of Modality CT and MR the catalog holds no Defacing for:
+  // those archived where defacing was off, and those a version that recorded only
+  // some of what it left alone archived without saying so. Whoever turned
+  // defacing on finds here the series nothing says were judged. A series of
+  // other objects than CT and MR images under these modalities, such as
+  // secondary captures, is never judged and so stays in the list. Order newest
+  // only.
+  //
+  // A call examines at most 10000 series, so a page may hold fewer series
+  // than page_size, or none, and still give a next_page_token: the list ends
+  // where the token is empty, never at an empty page. No total_count. To a
+  // masked key the series archived as received are left out, since
+  // Series.defacing is not given to it for all of them.
+  bool without_defacing_record = 15;
 }
 
 // ListSeriesResponse is a page of series.

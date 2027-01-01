@@ -69,7 +69,7 @@ func TestEffectiveDefaceRequiredIsAFloor(t *testing.T) {
 // TestDefaceGathers guards which held causes a later part of a series takes
 // up again: every cause of a series' images, the parts awaiting the rest
 // among them, and never an RT Structure Set held for its contours or for
-// references it cannot read, nor a word defacing does not give. Without it a series' held parts would never
+// references it cannot read, a localizer, which no later part changes, nor a word defacing does not give. Without it a series' held parts would never
 // be decided with the rest of the series.
 func TestDefaceGathers(t *testing.T) {
 	for _, c := range []string{DefaceCauseAwaiting, DefaceCausePartly, "not_a_volume", "gap", "fit_too_poor", DefaceCauseUnwritable} {
@@ -77,7 +77,7 @@ func TestDefaceGathers(t *testing.T) {
 			t.Errorf("%q is not gathered", c)
 		}
 	}
-	for _, c := range []string{DefaceCauseContours, DefaceCauseContoursUnreadable, DefaceCauseReleasedUndefaced, "", "bored"} {
+	for _, c := range []string{DefaceCauseContours, DefaceCauseContoursUnreadable, DefaceCauseReleasedUndefaced, DefaceCauseLocalizer, "", "bored"} {
 		if DefaceGathers(c) {
 			t.Errorf("%q is gathered", c)
 		}

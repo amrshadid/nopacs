@@ -342,7 +342,9 @@ func (f StudyFilter) Total() TotalSource {
 //   - OrderLabel, with a patient, a study or neither, and LabelPrefix
 //     only with a study;
 //   - OrderSeriesDescription, with DescriptionPrefix or without it, and
-//     no other filter.
+//     no other filter;
+//   - WithoutDefacing beside any OrderNewest one whose Modality, when it
+//     names one, is CT or MR.
 type SeriesFilter struct {
 	// PatientLabel keeps the series of the patient with this label, which
 	// must exist (NotFound otherwise).
@@ -367,6 +369,12 @@ type SeriesFilter struct {
 	Receiver string
 	// Range keeps the series first archived in it. OrderNewest only.
 	Range TimeRange
+	// WithoutDefacing keeps the CT and MR series the catalog holds no record
+	// of defacing for (SeriesDefacing). OrderNewest only. No index holds
+	// what lacks a record, so a page examines at most MaxDefacingExamined
+	// series of the list it narrows and may answer fewer than its limit,
+	// none included, with a cursor for the rest.
+	WithoutDefacing bool
 	// Order is the order of the answer: OrderNewest, OrderLabel or
 	// OrderSeriesDescription.
 	Order CatalogOrder
@@ -392,6 +400,9 @@ func (f SeriesFilter) Validate() error {
 		if err := ValidateLabel("study", f.StudyLabel); err != nil {
 			return err
 		}
+	}
+	if f.WithoutDefacing && (f.Order != OrderNewest || f.Modality != "" && !DefacedModality(f.Modality)) {
+		return invalid("series without a defacing record are CT and MR series, listed newest first")
 	}
 	switch f.Order {
 	case OrderNewest:
@@ -449,7 +460,7 @@ func (f SeriesFilter) Total() TotalSource {
 	if f.Order != OrderNewest && f.Order != OrderLabel || f.Originals == OriginalsOnly || f.Originals == OriginalsOmitted {
 		return TotalUnknown
 	}
-	if f.LabelPrefix != "" || f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() {
+	if f.LabelPrefix != "" || f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() || f.WithoutDefacing {
 		return TotalUnknown
 	}
 	switch {

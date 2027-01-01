@@ -373,7 +373,7 @@ func (s catalogService) ListSeries(ctx context.Context, req *v1.ListSeriesReques
 	f := tenant.SeriesFilter{
 		PatientLabel: parent.Patient, StudyLabel: parent.Study, LabelPrefix: req.GetLabelPrefix(),
 		Modality: req.GetModality(), DescriptionPrefix: tenant.FoldDescriptionPrefix(req.GetSeriesDescriptionPrefix()),
-		Receiver: req.GetReceiver(),
+		Receiver: req.GetReceiver(), WithoutDefacing: req.GetWithoutDefacingRecord(),
 	}
 	m, err := c.maskFor(ctx, d, st, req.GetTenant())
 	if err != nil {
@@ -389,6 +389,11 @@ func (s catalogService) ListSeries(ctx context.Context, req *v1.ListSeriesReques
 		shown = m.keeps(tagSeriesDescription)
 	}
 	f.Originals = listOriginals(d, m, shown)
+	if f.WithoutDefacing && d.Masked() {
+		// The list would tell which of the series archived as received hold
+		// a record withDefacing keeps from the caller.
+		f.Originals = tenant.OriginalsOmitted
+	}
 	if f.Range, err = rangeOf(req.GetStartTime(), req.GetEndTime()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -418,7 +423,7 @@ func (s catalogService) ListSeries(ctx context.Context, req *v1.ListSeriesReques
 	if m != nil {
 		out.MaskNotice = m.notice()
 	}
-	if err := withDefacing(ctx, p, got.Items, out.Series); err != nil {
+	if err := withDefacing(ctx, p, d.Masked(), got.Items, out.Series); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
@@ -457,7 +462,7 @@ func (s catalogService) GetSeries(ctx context.Context, req *v1.GetSeriesRequest)
 		return nil, c.failWith(d, st, named, err)
 	}
 	m := seriesMessageFor(d.Masked(), mask, rows[0])
-	if err := withDefacing(ctx, p, rows, []*v1.Series{m}); err != nil {
+	if err := withDefacing(ctx, p, d.Masked(), rows, []*v1.Series{m}); err != nil {
 		return nil, c.failWith(d, st, named, err)
 	}
 	c.record(d, st, master.OutcomeDone, "", named)

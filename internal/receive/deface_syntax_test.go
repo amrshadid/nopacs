@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amrshadid/go-dicom/dataset"
+
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
@@ -28,9 +30,9 @@ func rleHeadFiles(t *testing.T, spec testkit.HeadSpec) [][]byte {
 }
 
 // headFilesIn writes the synthetic head series of spec in the transfer
-// syntax ts, RLE Lossless or a little endian native one, and returns the
-// files' bytes.
-func headFilesIn(t *testing.T, spec testkit.HeadSpec, ts string) [][]byte {
+// syntax ts, RLE Lossless or a little endian native one, the extra data sets after
+// it, and returns the files' bytes.
+func headFilesIn(t *testing.T, spec testkit.HeadSpec, ts string, extra ...*dataset.Dataset) [][]byte {
 	t.Helper()
 	series, err := testkit.HeadSeries(spec)
 	if err != nil {
@@ -38,7 +40,7 @@ func headFilesIn(t *testing.T, spec testkit.HeadSpec, ts string) [][]byte {
 	}
 	dir := t.TempDir()
 	var out [][]byte
-	for k, ds := range series {
+	for k, ds := range append(series, extra...) {
 		if ts == rleLossless {
 			if err := ds.CompressRLELosslessInPlace(); err != nil {
 				t.Fatal(err)

@@ -20,6 +20,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // Instance is one archived file the fake serves: its bytes, and the header it
@@ -394,6 +395,7 @@ func (h catalogHandler) ListSeries(_ context.Context, req *v1.ListSeriesRequest)
 			req.GetModality() != "" && x.GetModality() != req.GetModality(),
 			req.GetSeriesDescriptionPrefix() != "" && !strings.HasPrefix(fold(x.GetSeriesDescription()), fold(req.GetSeriesDescriptionPrefix())),
 			req.GetReceiver() != "" && x.GetReceiver() != req.GetReceiver(),
+			req.GetWithoutDefacingRecord() && (x.GetDefacing() != nil || !tenant.DefacedModality(x.GetModality())),
 			req.GetStartTime() != nil && x.GetArchiveTime().AsTime().Before(req.GetStartTime().AsTime()),
 			req.GetEndTime() != nil && !x.GetArchiveTime().AsTime().Before(req.GetEndTime().AsTime()):
 			continue

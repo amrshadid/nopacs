@@ -508,13 +508,19 @@ func (x *Study) GetStudyDescription() string {
 	return ""
 }
 
-// Defacing is what removing the face did to one series, recorded with
-// its archiving. The measures come from the fit of the head template.
+// Defacing is what removing the face did to one series, or why it was left
+// as it came, recorded with its archiving. Only defaced says the face was
+// removed: a record alone says no more than that the series was judged. The measures come from the fit of the head template.
 type Defacing struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Whether the face was removed.
 	Defaced bool `protobuf:"varint,1,opt,name=defaced,proto3" json:"defaced,omitempty"`
-	// Why not, a fixed word; empty when defaced.
+	// Why not, a fixed word; empty when defaced. not_a_head: the labels name
+	// another part of the body, or the field of view is wider than a head
+	// scan's; not_a_volume: fewer images than make one; localizer: scout
+	// images only; partly_defaced: some instances were defaced and others
+	// archived as they came, a scout beside a defaced head among them. The
+	// others name what stopped the defacing of a head.
 	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	// The method and its version, as the method record names it.
 	Method string `protobuf:"bytes,3,opt,name=method,proto3" json:"method,omitempty"`
@@ -670,8 +676,15 @@ type Series struct {
 	// in a Get answer (TopicService.GetTopics reads a row's topics with who
 	// added each and when).
 	Topics []string `protobuf:"bytes,20,rep,name=topics,proto3" json:"topics,omitempty"`
-	// What defacing did to the series; absent when defacing did not apply
-	// (off, or not a head volume).
+	// What defacing did to the series, or why it left the series alone. Every
+	// CT and MR image series archived where defacing is on or required has
+	// one, but for one that held instances with no record before; absent for
+	// one archived where it was off, for one an earlier version judged not to
+	// be a head volume, for every other modality, and for a series of other
+	// objects under these two, such as secondary captures. To a
+	// masked key it is absent too when the series was archived as received and
+	// was left alone for what its headers say (not_a_head, not_a_volume,
+	// localizer): the reason tells the body part or image type withheld.
 	Defacing *Defacing `protobuf:"bytes,21,opt,name=defacing,proto3" json:"defacing,omitempty"`
 	// True when instance_count and size_bytes are 0 because this answer
 	// leaves them out: set with values_withheld for a masked key while the
@@ -2141,7 +2154,9 @@ func (x *BatchGetStudiesResponse) GetMaskNotice() *MaskNotice {
 //   - order label, with a patient, a study or neither, and label_prefix
 //     only with a study;
 //   - order series description, with series_description_prefix or without
-//     it, and no other filter.
+//     it, and no other filter;
+//   - without_defacing_record, beside any combination of the newest order
+//     whose modality, when it names one, is CT or MR.
 //
 // Any other combination is invalid: a patient alone comes with the label
 // order, a time range with the newest order, a description prefix with
@@ -2194,9 +2209,23 @@ type ListSeriesRequest struct {
 	// The next_page_token of the previous page, or empty for the first page.
 	// Opaque; at most 1 KiB; refused as invalid with a tenant, filters or an
 	// order other than those it was made with.
-	PageToken     string `protobuf:"bytes,12,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PageToken string `protobuf:"bytes,12,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// Only the series of Modality CT and MR the catalog holds no Defacing for:
+	// those archived where defacing was off, and those a version that recorded only
+	// some of what it left alone archived without saying so. Whoever turned
+	// defacing on finds here the series nothing says were judged. A series of
+	// other objects than CT and MR images under these modalities, such as
+	// secondary captures, is never judged and so stays in the list. Order newest
+	// only.
+	//
+	// A call examines at most 10000 series, so a page may hold fewer series
+	// than page_size, or none, and still give a next_page_token: the list ends
+	// where the token is empty, never at an empty page. No total_count. To a
+	// masked key the series archived as received are left out, since
+	// Series.defacing is not given to it for all of them.
+	WithoutDefacingRecord bool `protobuf:"varint,15,opt,name=without_defacing_record,json=withoutDefacingRecord,proto3" json:"without_defacing_record,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *ListSeriesRequest) Reset() {
@@ -2325,6 +2354,13 @@ func (x *ListSeriesRequest) GetPageToken() string {
 		return x.PageToken
 	}
 	return ""
+}
+
+func (x *ListSeriesRequest) GetWithoutDefacingRecord() bool {
+	if x != nil {
+		return x.WithoutDefacingRecord
+	}
+	return false
 }
 
 // ListSeriesResponse is a page of series.
@@ -2741,7 +2777,7 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\x17BatchGetStudiesResponse\x12*\n" +
 	"\astudies\x18\x01 \x03(\v2\x10.nopacs.v1.StudyR\astudies\x126\n" +
 	"\vmask_notice\x18\x02 \x01(\v2\x15.nopacs.v1.MaskNoticeR\n" +
-	"maskNotice\"\x9f\x04\n" +
+	"maskNotice\"\xd7\x04\n" +
 	"\x11ListSeriesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
@@ -2761,7 +2797,8 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	" \x01(\x0e2\x17.nopacs.v1.CatalogOrderR\x05order\x12\x1b\n" +
 	"\tpage_size\x18\v \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\f \x01(\tR\tpageToken\"\xd5\x01\n" +
+	"page_token\x18\f \x01(\tR\tpageToken\x126\n" +
+	"\x17without_defacing_record\x18\x0f \x01(\bR\x15withoutDefacingRecord\"\xd5\x01\n" +
 	"\x12ListSeriesResponse\x12)\n" +
 	"\x06series\x18\x01 \x03(\v2\x11.nopacs.v1.SeriesR\x06series\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12$\n" +

@@ -167,22 +167,31 @@ func (p *Pipeline) seriesDeface(ctx context.Context, r tenant.Reception, rcv ten
 // The engine is deterministic, so a step tried again after a crash writes
 // the same bytes.
 //
+// The series' localizers are judged apart from its slices (apartScouts):
+// the slices as a volume, each localizer by whether it may show a face. One
+// of another modality than the slices leaves the series judged whole, not a
+// volume.
+//
 // Under required, a head volume the engine turns down is held
-// deface_failed with the engine's reason, and so is an RT Structure Set
-// whose contours reference a series defaced in this step or before. A part
+// deface_failed with the engine's reason, and so is a localizer that may
+// show a face, alone, while the slices beside it are defaced and archived,
+// and an RT Structure Set whose contours reference a series defaced in this
+// step or before. A part
 // of a CT or MR series too short to be a volume yet (not_a_volume) is held
 // awaiting_series: the series' held parts are decided with its later parts
 // as one volume (gatherDefaceParts), so a series that comes in more than
 // one reception is never archived with its face. A part the engine turns
-// down for good (not a head, a localizer) is archived as it came, unless the
-// series has instances archived defaced: then it is held partly_defaced.
+// down for good (not a head) and a localizer of another part of the body
+// are archived as they came with the reason recorded, unless the series has
+// instances archived defaced: then they are held partly_defaced.
 //
 // Under on, a volume the engine turns down is archived as it came with the
 // reason recorded. The record says defaced only while no instance of the
 // series is archived with its face: a part defaced into a series that holds
-// undefaced instances, or a part archived as it came into a defaced series,
-// leaves the series recorded partly_defaced. A series wholly outside the
-// engine's scope is archived as it came with no record.
+// undefaced instances, or a part or a localizer archived as it came into a
+// defaced series, leaves the series recorded partly_defaced. Every series
+// with a CT or MR image archived here has a record, or was archived without
+// one before (judgeDefaced).
 func (p *Pipeline) defaceSeries(ctx context.Context, r tenant.Reception, rcv tenant.Receiver, seriesUID string, puts []written,
 	run *defaceRun) ([]written, []tenant.QuarantinedFile, *tenant.SeriesDefacing, error) {
 	mode, err := p.seriesDeface(ctx, r, rcv)
@@ -220,42 +229,41 @@ func (p *Pipeline) defaceSeries(ctx context.Context, r tenant.Reception, rcv ten
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		// The series as the catalog holds it: defaced whole (wasDefaced), or
-		// with instances archived with their face (wasFaced). A catalog
-		// series with no record was archived before defacing was asked.
-		wasDefaced := before != nil && before.Defaced
-		wasFaced := run.inCatalog[seriesUID] && !wasDefaced
-		measures := func(reason string) *tenant.SeriesDefacing {
-			return &tenant.SeriesDefacing{Defaced: reason == "", Reason: reason, Method: deface.Method(), HeadOverlap: unit(plan.measures.HeadOverlap),
-				MaskInView: unit(plan.measures.MaskInView), VoxelsChanged: plan.measures.VoxelsChanged}
+		hold := func(i int, cause string) {
+			held[i] = p.holdRecord(r, puts[i].f, tenant.QuarantineDefaceFailed, map[string]string{"cause": cause})
 		}
-		holdImages := func(cause string) {
-			for _, i := range images {
-				held[i] = p.holdRecord(r, puts[i].f, tenant.QuarantineDefaceFailed, map[string]string{"cause": cause})
+		if len(plan.stack) > 0 {
+			v := judgeDefaced(mode, plan.reason, plan.reason.Applies(), before, run.inCatalog[seriesUID])
+			if v.hold != "" {
+				for _, i := range plan.stack {
+					hold(i, v.hold)
+				}
+			}
+			if v.defaced || v.record != "" {
+				record = &tenant.SeriesDefacing{Defaced: v.defaced, Reason: v.record, Method: deface.Method(),
+					HeadOverlap: unit(plan.measures.HeadOverlap), MaskInView: unit(plan.measures.MaskInView)}
+				if plan.outcome == deface.Defaced {
+					record.VoxelsChanged = plan.measures.VoxelsChanged
+				}
+				keepMeasures(record, before)
+			}
+			run.defaced[seriesUID] = run.defaced[seriesUID] || v.defaced
+			for i, q := range plan.held {
+				held[i] = q
 			}
 		}
-		switch {
-		case plan.outcome == deface.Defaced && wasFaced:
-			record = measures(tenant.DefaceCausePartly)
-		case plan.outcome == deface.Defaced:
-			record = measures("")
-			run.defaced[seriesUID] = true
-		case mode == tenant.DefaceRequired && plan.reason.Applies():
-			holdImages(string(plan.reason))
-		case mode == tenant.DefaceRequired && plan.reason == deface.ReasonNotAVolume:
-			holdImages(tenant.DefaceCauseAwaiting)
-		case mode == tenant.DefaceRequired && wasDefaced:
-			holdImages(tenant.DefaceCausePartly)
-		case wasDefaced:
-			// Under on, a part archived as it came into a defaced series.
-			record = measures(tenant.DefaceCausePartly)
-			record.VoxelsChanged = 0
-		case plan.reason.Applies() && before == nil:
-			record = measures(string(plan.reason))
-			record.VoxelsChanged = 0
-		}
-		for i, q := range plan.held {
-			held[i] = q
+		for _, s := range plan.scouts {
+			v := judgeDefaced(mode, deface.ReasonLocalizer, s.face, before, run.inCatalog[seriesUID])
+			switch {
+			case v.hold != "":
+				hold(s.at, v.hold)
+			case record != nil && record.Defaced:
+				// Archived as it came beside the slices defaced now.
+				record.Defaced, record.Reason = false, tenant.DefaceCausePartly
+			case record == nil && v.record != "":
+				record = &tenant.SeriesDefacing{Reason: v.record, Method: deface.Method()}
+				keepMeasures(record, before)
+			}
 		}
 		p.at("archive.after-deface")
 	}
@@ -295,7 +303,7 @@ func releasedUndefaced(r tenant.Reception, f tenant.ReceivedFile) bool {
 // step archives undefaced, released so by an admin of the installation:
 // record, what defacing the rest came to (nil for nothing), turned to
 // partly_defaced when the rest was defaced; a series the catalog holds
-// defaced is partly_defaced too; any other is recorded not defaced, for the
+// defaced is partly_defaced too, with the measures of what was defaced; any other is recorded not defaced, for the
 // release (released_undefaced), unless record already says why not. A
 // series is never read as defaced while it holds an instance with its face.
 func (p *Pipeline) undefacedRecord(ctx context.Context, seriesUID string, record *tenant.SeriesDefacing) (*tenant.SeriesDefacing, error) {
@@ -315,7 +323,9 @@ func (p *Pipeline) undefacedRecord(ctx context.Context, seriesUID string, record
 	if before != nil && (before.Defaced || before.Reason == tenant.DefaceCausePartly) {
 		reason = tenant.DefaceCausePartly
 	}
-	return &tenant.SeriesDefacing{Reason: reason, Method: deface.Method()}, nil
+	out := &tenant.SeriesDefacing{Reason: reason, Method: deface.Method()}
+	keepMeasures(out, before)
+	return out, nil
 }
 
 // keptDefacing returns the record of the series' defacing the catalog holds
@@ -341,6 +351,12 @@ func unit(v float64) float64 {
 
 // imagePlan is what defacing a series' images came to.
 type imagePlan struct {
+	// stack are the images outcome, reason and measures speak of, by index
+	// in puts: the slices, or every image of a series turned down before its
+	// localizers were told from them.
+	stack []int
+	// scouts are the localizers told from the slices, judged apart.
+	scouts   []scoutImage
 	outcome  deface.Outcome
 	reason   deface.Reason
 	measures deface.Measures
@@ -350,10 +366,17 @@ type imagePlan struct {
 }
 
 // defaceImages reads the image files of a series whole, under a reservation
-// of the memory they take from Config.DefaceMemory, has the engine decide
+// of the memory they take from Config.DefaceMemory, tells the localizers
+// from the slices (apartScouts), has the engine decide on the slices
 // and, when it defaces them, writes each file again with its face filled
 // and the method recorded (writeDefaced).
 func (p *Pipeline) defaceImages(ctx context.Context, r tenant.Reception, puts []written, images []int) (imagePlan, error) {
+	// Every image is read before the localizers are told from the slices, so
+	// a series one of whose files cannot be read, or that does not fit in
+	// memory, is turned down whole.
+	whole := func(reason deface.Reason) imagePlan {
+		return imagePlan{stack: images, outcome: deface.Refused, reason: reason}
+	}
 	need, err := p.defaceMemoryOf(puts, images)
 	if err != nil {
 		return imagePlan{}, err
@@ -362,7 +385,7 @@ func (p *Pipeline) defaceImages(ctx context.Context, r tenant.Reception, puts []
 		release, err := p.cfg.DefaceMemory.Reserve(ctx, need)
 		var refusal *check.Refusal
 		if errors.As(err, &refusal) && refusal.Cause == check.CauseTooLarge {
-			return imagePlan{outcome: deface.Refused, reason: deface.ReasonTooLarge}, nil
+			return whole(deface.ReasonTooLarge), nil
 		}
 		if err != nil {
 			return imagePlan{}, fault.Wrap(fault.Unavailable, err, "a series could not take the memory its defacing needs now")
@@ -374,31 +397,45 @@ func (p *Pipeline) defaceImages(ctx context.Context, r tenant.Reception, puts []
 	for n, i := range images {
 		ds, ts, err := p.readWhole(puts[i], need)
 		if errors.Is(err, errUnreadable) {
-			return imagePlan{outcome: deface.Refused, reason: deface.ReasonPixelsUnreadable}, nil
+			return whole(deface.ReasonPixelsUnreadable), nil
 		}
 		if err != nil {
 			return imagePlan{}, err
 		}
 		sets[n], syntaxes[n] = ds, ts
 	}
+	cut, scouts, mixed := apartScouts(images, sets)
+	if mixed {
+		return whole(deface.ReasonNotAVolume), nil
+	}
+	if len(cut) == 0 {
+		return imagePlan{scouts: scouts}, nil
+	}
+	stack := make([]int, len(cut))
+	for k, n := range cut {
+		stack[k], sets[k], syntaxes[k] = images[n], sets[n], syntaxes[n]
+	}
+	sets, syntaxes = sets[:len(cut)], syntaxes[:len(cut)]
 	plan, err := deface.Decide(ctx, sets, deface.Options{Template: p.seams.defaceTemplate})
 	if err != nil {
 		return imagePlan{}, fault.Wrap(fault.Unavailable, err, "a series could not be defaced now")
 	}
-	out := imagePlan{outcome: plan.Outcome, reason: plan.Reason, measures: plan.Measures}
+	out := imagePlan{stack: stack, scouts: scouts, outcome: plan.Outcome, reason: plan.Reason, measures: plan.Measures}
 	if plan.Outcome != deface.Defaced {
 		return out, nil
 	}
 	changed, err := deface.Apply(sets, plan)
 	if err != nil {
-		return imagePlan{outcome: deface.Refused, reason: deface.ReasonPixelsUnreadable, measures: plan.Measures}, nil
+		out.outcome, out.reason = deface.Refused, deface.ReasonPixelsUnreadable
+		return out, nil
 	}
-	held, unwritable, err := p.writeDefaced(ctx, r, puts, images, changed, syntaxes)
+	held, unwritable, err := p.writeDefaced(ctx, r, puts, stack, changed, syntaxes)
 	if err != nil {
 		return imagePlan{}, err
 	}
 	if unwritable {
-		return imagePlan{outcome: deface.Refused, reason: deface.Reason(tenant.DefaceCauseUnwritable), measures: plan.Measures}, nil
+		out.outcome, out.reason = deface.Refused, deface.Reason(tenant.DefaceCauseUnwritable)
+		return out, nil
 	}
 	out.held = held
 	return out, nil

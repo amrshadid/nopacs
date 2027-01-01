@@ -183,7 +183,7 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 		sm.Topics = rowTopics(got.Topics, i)
 		out.Series = append(out.Series, sm)
 	}
-	if err := withDefacing(ctx, p, read, out.Series); err != nil {
+	if err := withDefacing(ctx, p, d.Masked(), read, out.Series); err != nil {
 		return nil, fail(err)
 	}
 	c.record(d, st, master.OutcomeDone, "", facts)

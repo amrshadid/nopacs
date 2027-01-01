@@ -41,6 +41,9 @@ type seriesSpec struct {
 	// row is the search row the series is committed with; the zero row for
 	// none.
 	row search.Row
+	// judged is the record of defacing the series is committed with; nil
+	// for none.
+	judged *tenant.SeriesDefacing
 }
 
 // seriesOf returns the Series Instance UID of series i of study.
@@ -84,10 +87,10 @@ func (e *penv) archiveStudy(s studySpec) tenant.Reception {
 				part = append(part, f)
 			}
 		}
-		e.row = sc.row
+		e.row, e.judged = sc.row, sc.judged
 		e.commitValuesWith(s.profile, r, label.Path{Patient: s.patient, Study: s.study, Series: sc.label}, s.at+i,
 			tenant.SeriesValuesOf(s.date, sc.modality, sc.description, numberText(sc)), part)
-		e.row = search.Row{}
+		e.row, e.judged = search.Row{}, nil
 	}
 	return r
 }
@@ -117,7 +120,7 @@ func (e *penv) commitValuesWith(profile tenant.ProfileRef, r tenant.Reception, p
 	answers, err := e.p.ClaimInstances(e.ctx, r.ID, claims, at(seconds), nil)
 	e.ok("ClaimInstances", err)
 	c := tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: files[0].SeriesUID, PatientLabel: path.Patient,
-		StudyLabel: path.Study, SeriesLabel: path.Series, Storage: "store", ManifestSHA256: sum(seconds + 7000), Values: v, Search: e.row, At: at(seconds)}
+		StudyLabel: path.Study, SeriesLabel: path.Series, Storage: "store", ManifestSHA256: sum(seconds + 7000), Values: v, Search: e.row, Defacing: e.judged, At: at(seconds)}
 	for i, f := range files {
 		if k := answers[i].Kind; k != tenant.ClaimedNow && k != tenant.ClaimedBefore {
 			continue

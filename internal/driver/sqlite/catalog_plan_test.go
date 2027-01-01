@@ -199,7 +199,9 @@ func checkCatalogPlans(t *testing.T, db *sql.DB, v testkit.CatalogSample, toolAn
 	}
 	cases = append(cases,
 		testkit.CatalogPlanCase{Name: "a modality's studies by id", Read: byID, Index: "INTEGER PRIMARY KEY", Paged: true},
-		testkit.CatalogPlanCase{Name: "a page's modalities", Read: modalities, Index: "PRIMARY KEY", Paged: true})
+		testkit.CatalogPlanCase{Name: "a page's modalities", Read: modalities, Index: "PRIMARY KEY", Paged: true},
+		testkit.CatalogPlanCase{Name: "which of a batch of series hold a defacing record", Read: catalogSQL.SeriesDefacingOf([]string{"1.2", "1.3", "1.4"}),
+			Index: "PRIMARY KEY", Paged: true})
 	for _, c := range cases {
 		plan := queryPlan(t, db, c.Read.SQL, c.Read.Args...)
 		t.Logf("%s:\n  %s", c.Name, strings.Join(plan, "\n  "))
