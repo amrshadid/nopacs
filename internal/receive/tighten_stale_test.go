@@ -95,7 +95,7 @@ func TestTightenFileWritesADoseReportThatKeepsItsDevice(t *testing.T) {
 		t.Fatalf("hold %+v, written %v: want the item taken out", got.Hold, got.Written != nil)
 	}
 	if n := bytes.Count(got.Written, []byte(device)); n != 1 || bytes.Contains(got.Written, []byte("113876")) {
-		t.Errorf("the UID is in the file %d times, want the kept one alone, and no item 113876", n)
+		t.Errorf("the UID is in the file %d times, want the kept one alone, without the device's role (113876)", n)
 	}
 	wantUnchanged(t, en, got.Written, tightenOptions())
 
