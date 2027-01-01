@@ -308,11 +308,12 @@ type Written struct {
 	// nothing of anyone, while in a file it dummied nothing in, the same
 	// text is a value the file kept.
 	Dummies []string
-	// Kept are the places of the values of content items PS3.15 Table
-	// E.3.4-1 keeps whole for every layer of the profile (content_kept.go),
-	// of those only that a needle's value is equal to; no value. A path that
-	// finds another element in a file changed since excuses nothing but the
-	// same whole value.
+	// Kept are the places of the values of content items PS3.15 Table E.3.4-1
+	// keeps whole for every layer of the profile, and of the Device UID
+	// (0018,1002) where Table E.1-1 does (content_kept.go), of those only that
+	// a needle's value is equal to; no value. A path that finds another
+	// element in a file changed since excuses nothing but the same whole
+	// value.
 	Kept []KeptPlace
 }
 

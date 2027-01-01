@@ -70,7 +70,10 @@ All notable changes to nopacs are written here. The form is
   these three, and only where the value is the whole of an item kept for the
   same identity. The same value left anywhere else or in a longer text, one that
   any other item of the report or any other searched-for element also held, and
-  one a rule of your own removes or changes still hold the file.
+  one a rule of your own removes or changes still hold the file. The device's
+  UID is passed over in the header too, in the file's Device UID (0018,1002)
+  where Retain Device Identity keeps it and no rule of your own names it. A dose
+  report under Retain UIDs is still held.
 
 ## [1.2.0] - 2026-12-31
 

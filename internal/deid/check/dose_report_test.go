@@ -75,7 +75,8 @@ func doseReport(t *testing.T) []el {
 // TestADoseReportPasses guards a scanner's dose report under the profiles most
 // sites run: it is archived, not held for a value the profile keeps, and holds
 // nothing of the patient, the people, the study or the event; the device's UID
-// stays under Retain Device Identity alone, where the table keeps it.
+// stays under Retain Device Identity alone, where the table keeps it. So it is
+// where the scanner writes the same UID in Device UID (0018,1002) too.
 func TestADoseReportPasses(t *testing.T) {
 	for name, c := range map[string]struct {
 		bases  []string
@@ -90,6 +91,9 @@ func TestADoseReportPasses(t *testing.T) {
 	} {
 		for how, e := range aloneAndStacked(t, doc(c.bases, nil, nil), smallReceiver()) {
 			t.Run(name+" "+how, func(t *testing.T) {
+				if _, _, held := checkedFile(t, e, append(doseReport(t), el{0x00181002, "UI", doseDevice})...); held != nil {
+					t.Errorf("the file with the UID in its header is held: %v", held)
+				}
 				written, rec, held := checkedFile(t, e, doseReport(t)...)
 				if held != nil {
 					t.Fatalf("the file is held: %v", held)

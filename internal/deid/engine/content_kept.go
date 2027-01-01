@@ -42,6 +42,11 @@ import (
 // nobody thought of. Nor is a value excused that another content item has too
 // (heldElsewhere).
 //
+// A device's UID has one place more, outside the report: the Device UID
+// (0018,1002) at the top of the data set (noteKeptDevice). Retain Device
+// Identity keeps it too (PS3.15 Table E.1-1), and in a report it is expected to
+// be the Device Observer UID (PS3.3 C.7.5.1).
+//
 // Two things are let through. A text outside the content items that makes no
 // needle, a description, a patient's comment or a private value, may have held
 // the same value: it goes as the profile says and is searched for nowhere, so
@@ -63,7 +68,9 @@ const (
 	IdentityInstitution
 )
 
-// KeptPlace is where a content item's value stays by PS3.15 Table E.3.4-1.
+// KeptPlace is where a value stays that the tables take out elsewhere: a
+// content item's by PS3.15 Table E.3.4-1, or the Device UID (0018,1002) at the
+// top of the data set by Table E.1-1.
 type KeptPlace struct {
 	// Path is the value's path in the data set as written.
 	Path string
@@ -102,6 +109,43 @@ var identityItems = map[identityItem]RetainedIdentity{
 	{profile.Concept{Scheme: "DCM", Value: "113872"}, "TEXT"}:   IdentityInstitution, // Person ID Issuer
 }
 
+// tagDeviceUID is the Device UID (0018,1002), in a report the same UID as its
+// Device Observer UID (121012), as PS3.3 C.7.5.1 expects.
+const tagDeviceUID = 0x00181002
+
+// noteKeptDevice notes the element at loc of ds, whose value raw the decision
+// dec keeps, when it is the Device UID at the top of the data set, Retain
+// Device Identity keeps it in every layer of the profile built on the basic
+// profile, and every other layer says nothing of it or keeps it by Annex E. One
+// in a sequence may be another device's, and one a rule of a person's own
+// names, even to keep it, is that person's to judge: neither is noted.
+func (r *run) noteKeptDevice(ds *dataset.Dataset, t tag.Tag, loc profile.Location, dec Decision, raw string) {
+	if uint32(t) != tagDeviceUID || len(loc.Sequences) != 0 || len(raw) > maxKeptValue || r.en.content == nil {
+		return
+	}
+	retained := false
+	for _, ct := range r.en.content.tables {
+		if ct == nil {
+			continue
+		}
+		if retained = ct.has(anonymize.ColumnRetainDeviceIdentity); !retained {
+			return
+		}
+	}
+	decisions := []Decision{dec}
+	if r.en.layers != nil {
+		decisions = append(decisions, r.en.layers.DecideLayers(loc, r.facts)...)
+	}
+	for _, d := range decisions {
+		if _, _, annexE := profile.AnnexEName(d.Origin); d.Action.Kind != ActKeep || d.Rule >= 0 && !annexE {
+			return
+		}
+	}
+	if retained {
+		r.keptValues = append(r.keptValues, keptValue{item: ds, tag: t, attribute: true, value: foldKept(raw), identity: IdentityDevice})
+	}
+}
+
 // keptIdentity is whose identity the option that keeps the value of a row of
 // the table retains, 0 for an option of another purpose (Retain UIDs).
 func (ct *contentTable) keptIdentity(row anonymize.ContentItemEntry) RetainedIdentity {
@@ -114,13 +158,16 @@ func (ct *contentTable) keptIdentity(row anonymize.ContentItemEntry) RetainedIde
 	return 0
 }
 
-// keptValue is the value element of a content item the tables keep whole.
+// keptValue is an element whose value the tables keep whole: the value of a
+// content item, or the Device UID of the data set.
 type keptValue struct {
 	item *dataset.Dataset
 	tag  tag.Tag
 	// concept and valueType are what the item said it was, as received.
 	concept   profile.Concept
 	valueType string
+	// attribute is set for the Device UID of the data set, which is no item.
+	attribute bool
 	// value is the value, folded (foldKept), and identity whose it is.
 	value    string
 	identity RetainedIdentity
@@ -406,7 +453,9 @@ func (r *run) noteKept() {
 	}
 	kept := map[*dataset.Dataset][]keptValue{}
 	for _, k := range r.keptValues {
-		if concept, valueType := contentItemOf(k.item); concept != nil && *concept == k.concept && valueType == k.valueType {
+		if k.attribute {
+			kept[k.item] = append(kept[k.item], k)
+		} else if concept, valueType := contentItemOf(k.item); concept != nil && *concept == k.concept && valueType == k.valueType {
 			kept[k.item] = append(kept[k.item], k)
 		}
 	}

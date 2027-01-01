@@ -15,7 +15,8 @@ import (
 //
 // A report can repeat a value: the UID of the device that made it at its top,
 // and again in an item that goes. Where PS3.15 Table E.3.4-1 keeps the one
-// (Retain Device Identity) and takes out the other, the value taken out is
+// (Retain Device Identity), or Table E.1-1 the Device UID (0018,1002) beside
+// the report, and the first takes out the other, the value taken out is
 // searched for and is in the file by the profile's own decision. The engine
 // names the places of such values (engine.Written.Kept) and the needles that
 // may stand there (engine.Needle.Identity), each with whose identity it is, a

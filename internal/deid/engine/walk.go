@@ -402,6 +402,7 @@ func (r *run) element(ds *dataset.Dataset, t tag.Tag, elem *dataelem.DataElement
 	}
 	if act.Kind == ActKeep && !c.floor && c.seq == nil && c.unItems == nil {
 		r.noteKeptValue(ds, t, loc, sc, raw)
+		r.noteKeptDevice(ds, t, loc, dec, raw)
 	}
 	return r.act(c, act, dec.VRs)
 }
