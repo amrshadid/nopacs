@@ -54,7 +54,7 @@ func (t *Tenant) UndoCorrection(ctx context.Context, id, reason string, now time
 }
 
 // UndoDelete implements tenant.Corrections.
-func (t *Tenant) UndoDelete(ctx context.Context, id, reason string, line []byte, now time.Time, audit master.AuditEntry,
+func (t *Tenant) UndoDelete(ctx context.Context, id, reason string, line tenant.ShownLine, now time.Time, audit master.AuditEntry,
 	guard tenant.Guard) (tenant.Correction, error) {
 	return t.sending().UndoDelete(ctx, id, reason, line, now, audit, guard)
 }

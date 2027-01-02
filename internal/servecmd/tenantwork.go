@@ -591,6 +591,7 @@ func (w *tenantWork) startSet(ctx context.Context, name string, st tenantDB, epo
 	run((&tenantBatches{w: w, name: name, st: db, base: st, log: log, wake: &s.jobs}).run)
 	run((&tenantRejections{w: w, name: name, st: db, base: st, log: log, wake: &s.rejections}).run)
 	run((&tenantSearchFills{w: w, name: name, st: db, log: log, wake: &s.jobs}).run)
+	run((&tenantSearchOwed{w: w, name: name, st: db, log: log, wake: &s.jobs}).run)
 	run((&tenantTopicBatches{w: w, name: name, st: db, log: log, wake: &s.jobs}).run)
 	run((&tenantTransfers{w: w, name: name, st: db, base: st, log: log, wake: &s.jobs}).run)
 	run((&tenantRetrieves{w: w, name: name, st: db, log: log, wake: &s.jobs}).run)

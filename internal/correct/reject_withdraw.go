@@ -220,7 +220,7 @@ func (e *Engine) withdrawBehind(ctx context.Context, run RejectRun, w tenant.Rej
 		if err != nil {
 			return nil, err
 		}
-		step.Undo = append(step.Undo, tenant.WithdrawnDelete{ID: d.Correction, Line: e.lineShownAgain(ctx, c),
+		step.Undo = append(step.Undo, tenant.WithdrawnDelete{ID: d.Correction, ShownLine: e.lineShownAgain(ctx, c),
 			Audit: run.Undo(o, d.Correction, now).WithDetails("withdrawal", w.ID)})
 	}
 	got, err := run.Store.NarrowSeriesDelete(ctx, step)

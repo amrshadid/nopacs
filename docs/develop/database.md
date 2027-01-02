@@ -1950,6 +1950,21 @@ erDiagram
         text folded
         real number
     }
+    search_owed {
+        int series_id PK
+        int since
+        int attempts
+        int next_try
+    }
+    hidden_search_owed {
+        text correction_id
+        int series_id
+        int since
+        int attempts
+        int next_try
+    }
+    series ||..o| search_owed : "series_id"
+    corrections ||..o{ hidden_search_owed : "correction_id"
     series ||..o| series_search : "series_id"
     series_search ||..o{ series_search_image_type : "series_id"
     series_search ||..o{ series_search_scanning_sequence : "series_id"
@@ -1985,6 +2000,15 @@ their kind and state: building, ready or removing); `series_search_extra` holds 
 row per value, under the attribute's number, which leads each of its three indexes (by value, by
 folded value, by number), so adding an attribute changes no schema; `hidden_series_search_extra`
 holds the values of the series a delete hid.
+
+`search_owed` holds one row per series whose search row was left without values because a storage did
+not answer: when they were lost, how many reads failed since and when the next may be made, which its
+index `search_owed_due` gives in order. The row is written by the transaction that leaves the series
+without values (a delete's publish, an undo, a withdrawal, a restore) and dropped by the one that writes
+them, and that one writes only what was read from the instance that is still the series' lowest, under
+the object key and the manifest the catalog still holds. A delete of the series moves the row to
+`hidden_search_owed` and its undo moves it back; activating a rebuilt catalog empties `search_owed`,
+as a rebuild reads every series' values itself.
 
 `instance_search` holds one row per instance with the attributes that vary inside a series, which
 the series' row, read from one file, cannot answer; each row is read from the instance's own

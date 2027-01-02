@@ -18,7 +18,7 @@ func TestCorrectedBackfill(t *testing.T) {
 		address = newSchema(tb)
 		return openTenantAt(tb, address, id)
 	}, func(tb testing.TB, _ tenant.Pipeline) {
-		mustExec(tb, admin(tb, address), `DROP TABLE discard_counts`, `DROP TABLE discard_places`, `DROP TABLE discard_traces`,
+		mustExec(tb, admin(tb, address), `DROP TABLE search_owed`, `DROP TABLE hidden_search_owed`, `DROP TABLE discard_counts`, `DROP TABLE discard_places`, `DROP TABLE discard_traces`,
 			`ALTER TABLE retrieve_studies DROP COLUMN dropped_before, DROP COLUMN dropped`,
 			`DROP TABLE node_pulls`, `DROP TABLE prepared_studies`, `DROP TABLE prepared_patients`,
 			`DROP INDEX receptions_arriving_labels`, `DROP INDEX receptions_of_prepared_study`, `DROP INDEX receptions_of_prepared_patient`,

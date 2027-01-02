@@ -202,6 +202,7 @@ func (l listScreen) page(c *ctx, p pageMsg) (screen, tea.Cmd) {
 	if len(p.cols) > 0 {
 		l.cols = p.cols
 	}
+	l.remark = p.remark
 	for _, r := range p.rows {
 		for i := range r.cells {
 			r.cells[i] = clean(r.cells[i])

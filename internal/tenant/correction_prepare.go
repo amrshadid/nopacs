@@ -142,6 +142,11 @@ type CorrectionCommit struct {
 	// written when the series' row was read from the instance deleted; a
 	// series without one is then left with no search value.
 	Search map[string]search.Row
+	// SearchUnread says Search does not name the series of a delete of one
+	// instance because its values were not read, a storage not answering:
+	// the series then owes them (SearchOwing). It stays false when there
+	// was nothing to read.
+	SearchUnread bool
 	// Replaced is, for a replace, how its new revision was archived: the
 	// profile version that de-identified it (zero for bytes archived as
 	// received, which the tenant must otherwise have) and whether a pixel

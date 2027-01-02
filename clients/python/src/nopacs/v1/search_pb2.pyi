@@ -142,14 +142,18 @@ class ListSearchAttributesRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ...) -> None: ...
 
 class ListSearchAttributesResponse(_message.Message):
-    __slots__ = ("attributes", "catalog_fields", "instance_attributes")
+    __slots__ = ("attributes", "catalog_fields", "instance_attributes", "series_owing", "counts_withheld")
     ATTRIBUTES_FIELD_NUMBER: _ClassVar[int]
     CATALOG_FIELDS_FIELD_NUMBER: _ClassVar[int]
     INSTANCE_ATTRIBUTES_FIELD_NUMBER: _ClassVar[int]
+    SERIES_OWING_FIELD_NUMBER: _ClassVar[int]
+    COUNTS_WITHHELD_FIELD_NUMBER: _ClassVar[int]
     attributes: _containers.RepeatedCompositeFieldContainer[SearchAttribute]
     catalog_fields: _containers.RepeatedCompositeFieldContainer[SearchCatalogField]
     instance_attributes: _containers.RepeatedCompositeFieldContainer[SearchAttribute]
-    def __init__(self, attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ..., catalog_fields: _Optional[_Iterable[_Union[SearchCatalogField, _Mapping]]] = ..., instance_attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ...) -> None: ...
+    series_owing: int
+    counts_withheld: bool
+    def __init__(self, attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ..., catalog_fields: _Optional[_Iterable[_Union[SearchCatalogField, _Mapping]]] = ..., instance_attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ..., series_owing: _Optional[int] = ..., counts_withheld: _Optional[bool] = ...) -> None: ...
 
 class SearchAttribute(_message.Message):
     __slots__ = ("field", "ready", "series_skipped", "description", "kind", "example", "multi", "sortable", "aliases", "alias_level", "extra", "state", "counts_withheld")

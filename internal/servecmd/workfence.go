@@ -214,6 +214,22 @@ func (d fencedDB) StopSearchBackfill(ctx context.Context, id, reason string, now
 	return d.tenantDB.StopSearchBackfill(ctx, id, reason, now)
 }
 
+// FillSearchOwed asks the fence, then writes the values read.
+func (d fencedDB) FillSearchOwed(ctx context.Context, f tenant.SearchOwedFill) (bool, error) {
+	if err := d.fence(); err != nil {
+		return false, err
+	}
+	return d.tenantDB.FillSearchOwed(ctx, f)
+}
+
+// PostponeSearchOwed asks the fence, then puts the next read off.
+func (d fencedDB) PostponeSearchOwed(ctx context.Context, s tenant.SearchOwed, now time.Time) error {
+	if err := d.fence(); err != nil {
+		return err
+	}
+	return d.tenantDB.PostponeSearchOwed(ctx, s, now)
+}
+
 // CheckRetentionClock asks the fence, then checks and records the clock.
 func (d fencedDB) CheckRetentionClock(ctx context.Context, c tenant.RetentionClockCheck) (tenant.RetentionClock, error) {
 	if err := d.fence(); err != nil {

@@ -180,12 +180,13 @@ type Corrections interface {
 	// precondition failure.
 	UndoCorrection(ctx context.Context, id, reason string, now time.Time, audit master.AuditEntry, guard Guard) (Correction, error)
 	// UndoDelete is UndoCorrection given line, for a delete of one
-	// instance: that instance's line of its series' metadata, nil when it
-	// could not be read. A series whose search values were read from the
-	// instance has them read again from the line. Without it the series has
-	// the values kept at the delete, and none of an attribute filled since
-	// from another of its files.
-	UndoDelete(ctx context.Context, id, reason string, line []byte, now time.Time, audit master.AuditEntry, guard Guard) (Correction, error)
+	// instance: what was read of that instance's line of its series'
+	// metadata. A series whose search values were read from the instance
+	// has them read again from the line. Without it the series has the
+	// values kept at the delete, and none of an attribute filled since from
+	// another of its files; it owes those (SearchOwing) when the line is
+	// Unread, as every undo of UndoCorrection is.
+	UndoDelete(ctx context.Context, id, reason string, line ShownLine, now time.Time, audit master.AuditEntry, guard Guard) (Correction, error)
 	// StartPurge moves a committed correction to purging. With audit nil it
 	// is the server's, and only a correction whose PurgeAfter has come and
 	// that is not unresolved moves (never one with ManualPurge, whose

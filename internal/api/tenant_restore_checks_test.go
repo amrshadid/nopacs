@@ -433,7 +433,7 @@ func TestRestoreOfATenantRemovedByAnEarlierVersion(t *testing.T) {
 	// files joined to their archived study. A table left behind would meet
 	// its own migration again at the upgrade, which no real file of that
 	// version does.
-	for _, q := range []string{`DROP TABLE discard_counts`, `DROP TABLE discard_places`, `DROP TABLE discard_traces`, `ALTER TABLE retrieve_studies DROP COLUMN dropped_before`, `ALTER TABLE retrieve_studies DROP COLUMN dropped`,
+	for _, q := range []string{`DROP TABLE search_owed`, `DROP TABLE hidden_search_owed`, `DROP TABLE discard_counts`, `DROP TABLE discard_places`, `DROP TABLE discard_traces`, `ALTER TABLE retrieve_studies DROP COLUMN dropped_before`, `ALTER TABLE retrieve_studies DROP COLUMN dropped`,
 		`DROP TABLE node_pulls`, `DROP TABLE prepared_studies`, `DROP TABLE prepared_patients`,
 		`DROP INDEX receptions_arriving_labels`, `DROP INDEX receptions_of_prepared_study`, `DROP INDEX receptions_of_prepared_patient`,
 		`ALTER TABLE receptions DROP COLUMN prepared_patient_id`, `ALTER TABLE receptions DROP COLUMN prepared_study_id`,

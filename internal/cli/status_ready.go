@@ -143,10 +143,15 @@ func searchState(tenant string, res *v1.ListSearchAttributesResponse) string {
 		parts = append(parts, nounCount(int64(len(fields)), "attribute", "attributes")+" still being filled ("+strings.Join(fields, ", ")+
 			"); a search that names one waits for the backfill")
 	}
-	if len(parts) == 0 {
-		return "ready"
+	state := "ready"
+	if len(parts) > 0 {
+		state = strings.Join(parts, "; ") + " (see nopacs job list " + output.Clean(tenant) + ")"
 	}
-	return strings.Join(parts, "; ") + " (see nopacs job list " + output.Clean(tenant) + ")"
+	// No job works these, so the line stands apart from what one does.
+	if line := seriesOwingLine(res); line != "" {
+		state += "; " + line
+	}
+	return state
 }
 
 // upReceiver returns the first receiver that accepts data now, from the

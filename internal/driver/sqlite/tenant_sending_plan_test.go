@@ -62,6 +62,8 @@ func fillSending(tb testing.TB, path string) {
 		 INSERT INTO retention_studies SELECT '2.25.1.' || i, 0, 0, NULL, NULL,
 		   CASE WHEN i % 10 = 0 THEN NULL ELSE (i % 1000) * 1000000 END, CASE WHEN i % 10 = 0 THEN '' ELSE 'r' || (i % 4) END,
 		   CASE WHEN i % 10 = 0 THEN '' ELSE 'review' END, '', CASE WHEN i % 10 IN (0, 1) THEN '' ELSE 'r' || (i % 4) END FROM n`,
+		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+		 INSERT INTO search_owed SELECT i, 0, 1, i * 1000000 FROM n`,
 		`ANALYZE`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {

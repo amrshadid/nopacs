@@ -99,6 +99,9 @@ type pageMsg struct {
 	// columns depend on what the server answers (the visit and run numbers)
 	// takes them with its rows.
 	cols []column
+	// remark is a line about the whole list the server's answer gave, for
+	// the list's pane; empty when there is none.
+	remark string
 }
 
 // actionDoneMsg is the answer of a change that worked, with the sentence to

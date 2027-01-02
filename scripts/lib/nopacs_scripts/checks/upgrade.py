@@ -349,17 +349,19 @@ def put_back(p, version):
 
 # Files of Postgres that alter a table after a statement of their own, by the
 # version before each and the table: 0009, 0019 and 0026. A server can be
-# stopped half way in one, by a session that reads the table.
+# stopped half way in one, by a session that reads the table. From a later
+# version it is stopped as the first file writes its version, all its
+# statements done and none committed.
 STOPPED_FILES = ((8, "corrections"), (18, "quarantine"), (25, "receptions"))
 
 
 def stopped_file(old):
     """The first of STOPPED_FILES an upgrade from tenant version old applies,
-    as kill_in_migration takes it."""
+    or the first file after old, as kill_in_migration takes it."""
     for before, table in STOPPED_FILES:
         if old <= before:
             return before, table, "tenant"
-    raise Failure("no migration of the tenant after %d is known to alter a table half way: add one to STOPPED_FILES" % old)
+    return old, "schema_migrations", "tenant"
 
 
 def refused_as_newer(code, said):
@@ -428,6 +430,7 @@ BLOCKS = {
         26: ("0026_prepared_studies.sql", "CREATE TABLE prepared_patients (in_the_way integer)", "DROP TABLE prepared_patients"),
         27: ("0027_node_pulls.sql", "CREATE TABLE node_pulls (in_the_way integer)", "DROP TABLE node_pulls"),
         28: ("0028_discards.sql", "CREATE TABLE discard_counts (in_the_way integer)", "DROP TABLE discard_counts"),
+        29: ("0029_search_owed.sql", "CREATE TABLE search_owed (in_the_way integer)", "DROP TABLE search_owed"),
     },
 }
 

@@ -91,8 +91,9 @@ func (k Sending) UndoEdit(ctx context.Context, u tenant.EditUndo) (tenant.Correc
 			return err
 		}
 		// The series' rows are read again from the restored lines where the
-		// row was read from an instance put back.
-		if err := RestoreEditSearch(ctx, tx, c.ID, restored); err != nil {
+		// row was read from an instance put back; a line that holds no header
+		// says nothing of its file, which a later read asks.
+		if err := k.RestoreEditSearch(ctx, tx, c.ID, restored, true, u.Now); err != nil {
 			return err
 		}
 		if err := k.afterEditRows(ctx, tx, *c, rows, u.Manifests); err != nil {

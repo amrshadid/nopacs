@@ -547,6 +547,11 @@ func TestAFencedDatabaseRefusesEveryWorkWrite(t *testing.T) {
 				serverAudit("lab", searchBackfillAutomaticMethod, "sb-1", now), nil)
 			return err
 		},
+		"search values owed written": func() error {
+			_, err := db.FillSearchOwed(r.ctx, tenant.SearchOwedFill{Owed: tenant.SearchOwed{ID: 1}})
+			return err
+		},
+		"search values owed put off": func() error { return db.PostponeSearchOwed(r.ctx, tenant.SearchOwed{ID: 1}, now) },
 		"prepared studies ended": func() error {
 			_, err := db.EndPreparedStudies(r.ctx, []tenant.ArchivedElsewhere{{ID: "s-1", StudyUID: "2.25.7"}}, now, endPreparedAudit("lab", now))
 			return err
