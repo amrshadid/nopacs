@@ -465,7 +465,14 @@ func (c *Converter) transferEnd(e *v1.AuditEntry) *auditMessage {
 	d := e.GetDetails()
 	m := c.newMessage(event(evInstancesTransfer, actRead, e))
 	dst := activeParticipant{Roles: []codedValue{roleDestination}, UserID: token(d["destination"])}
-	m.Participants = []activeParticipant{c.app(false, roleSource), dst, c.requestor(e)}
+	src := c.app(false, roleSource)
+	// A C-MOVE may call its destination under the title its requestor called,
+	// which no configured sender has: what the destination saw as the caller
+	// (PS3.15 A.5.2, AlternativeUserID).
+	if as := d["calling_as"]; as != "" {
+		src.AlternativeID = "AETITLES=" + token(as)
+	}
+	m.Participants = []activeParticipant{src, dst, c.requestor(e)}
 	m.Objects = append(c.retrievedStudies(e), c.jobObject(e, "job"))
 	return m
 }

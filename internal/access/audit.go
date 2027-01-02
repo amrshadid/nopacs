@@ -86,10 +86,12 @@ func (f Facts) apply(e master.AuditEntry) master.AuditEntry {
 	if f.Details != nil {
 		keys := slices.Sorted(maps.Keys(f.Details))
 		e.Details = make(map[string]string, min(len(keys), MaxRequestDetails))
+		if len(keys) > MaxRequestDetails {
+			// An entry that could not hold everything says so.
+			keys = keys[:MaxRequestDetails-1]
+			e.Details[DetailLeftOut] = strconv.Itoa(len(f.Details) - len(keys))
+		}
 		for _, k := range keys {
-			if len(e.Details) == MaxRequestDetails {
-				break
-			}
 			ck := auditText(k, master.MaxAuditDetailKeyLength)
 			if ck == "" {
 				continue

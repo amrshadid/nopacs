@@ -47,7 +47,7 @@
  },
  {
   "why": "needs Java's jing and the standard's own page from dicom.nema.org",
-  "where": "by hand: make check-audit-dicom",
+  "where": "make check-audit-dicom",
   "tests": [
    "internal/auditmsg TestMessagesValidateAgainstTheStandard"
   ]

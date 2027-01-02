@@ -57,14 +57,28 @@ func lowestHeld(ctx context.Context, tx SendingTx, seriesID int64) (uid, key str
 }
 
 // searchOwedDueSQL reads a page of the series whose values are due to be
-// read, after a position: search_owed_due.
-const searchOwedDueSQL = `SELECT series_id, since, attempts, next_try FROM search_owed WHERE next_try <= ? AND (next_try, series_id) > (?, ?)
-	ORDER BY next_try, series_id LIMIT ?`
+// read, after a position: search_owed_due, then for each row of the page its
+// series by key and the lowest instance it holds, empty when it holds none
+// (instances_by_series). Neither is joined: Postgres may join by walking
+// every series, or every instance, of the tenant instead, when its
+// statistics let it expect many rows due, as those of a table just made or
+// just emptied do. A row whose series is gone has empty labels.
+var searchOwedDueSQL = `SELECT o.series_id, o.since, o.attempts, o.next_try, ` +
+	owedSeries("patient_label") + `, ` + owedSeries("study_label") + `, ` + owedSeries("label") + `, ` + owedSeries("storage") + `,
+		(SELECT p.manifest_sha256 FROM series AS p WHERE p.id = o.series_id), ` + lowestOwed("sop_instance_uid") + `, ` + lowestOwed("storage_key") + `
+	FROM search_owed AS o WHERE o.next_try <= ? AND (o.next_try, o.series_id) > (?, ?)
+	ORDER BY o.next_try, o.series_id LIMIT ?`
+
+// owedSeries returns the SQL of a text column of the series of a due row,
+// empty when the series is gone.
+func owedSeries(column string) string {
+	return `coalesce((SELECT p.` + column + ` FROM series AS p WHERE p.id = o.series_id), '')`
+}
 
 // lowestOwed returns the SQL of a column of the lowest instance the series of
-// a due row holds, empty when it holds none: instances_by_series.
+// a due row holds, empty when it holds none.
 func lowestOwed(column string) string {
-	return `coalesce((SELECT i.` + column + ` FROM instances AS i WHERE i.series_id = p.id ORDER BY i.sop_instance_uid LIMIT 1), '')`
+	return `coalesce((SELECT i.` + column + ` FROM instances AS i WHERE i.series_id = o.series_id ORDER BY i.sop_instance_uid LIMIT 1), '')`
 }
 
 // SearchOwedDue implements tenant.SearchOwing.
@@ -78,22 +92,17 @@ func (k Sending) SearchOwedDue(ctx context.Context, after tenant.SearchOwed, now
 	var out []tenant.SearchOwed
 	err := k.Host.Read(ctx, "the series whose search values are owed cannot be listed", func(tx SendingTx) error {
 		out = nil
-		// The page is read from the index alone, then each of its series by
-		// its key. The lowest instance is looked up for each row and not
-		// joined: a join lets Postgres read every instance of the tenant
-		// instead, when it expects many series to be due.
-		err := tx.Query(ctx, `SELECT o.series_id, o.since, o.attempts, o.next_try, p.patient_label, p.study_label, p.label, p.storage,
-				p.manifest_sha256, `+lowestOwed("sop_instance_uid")+`, `+lowestOwed("storage_key")+`
-			FROM (`+searchOwedDueSQL+`) AS o
-			JOIN series AS p ON p.id = o.series_id
-			ORDER BY o.next_try, o.series_id`, []any{k.D.Time(now), k.D.Time(after.NextTry), after.ID, limit}, func(r Row) error {
+		err := tx.Query(ctx, searchOwedDueSQL, []any{k.D.Time(now), k.D.Time(after.NextTry), after.ID, limit}, func(r Row) error {
 			var s tenant.SearchOwed
 			var manifest []byte
 			var since, next DBTime
 			err := r.Scan(&s.ID, &since, &s.Attempts, &next, &s.Path.Patient, &s.Path.Study, &s.Path.Series, &s.Storage, &manifest, &s.Lowest, &s.Key)
+			if err != nil || s.Path.Patient == "" {
+				return err
+			}
 			s.Since, s.NextTry, s.Manifest = since.T, next.T, ToSHA256(manifest)
 			out = append(out, s)
-			return err
+			return nil
 		})
 		if err != nil {
 			return err

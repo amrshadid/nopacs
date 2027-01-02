@@ -145,6 +145,10 @@ func TestHandlerFacts(t *testing.T) {
 	if got := len(d.Entry(master.OutcomeDone, "", access.Facts{Details: many}).Details); got != access.MaxRequestDetails {
 		t.Fatalf("%d details kept of 30, want %d", got, access.MaxRequestDetails)
 	}
+	// The cut is said in the entry: one of its details counts the others.
+	if got, want := d.Entry(master.OutcomeDone, "", access.Facts{Details: many}).Details[access.DetailLeftOut], strconv.Itoa(30-access.MaxRequestDetails+1); got != want {
+		t.Fatalf("an entry given 30 details says %q were left out, want %q", got, want)
+	}
 }
 
 // TestUnknownKeyCostsAComparison guards the dummy comparison: a key with an

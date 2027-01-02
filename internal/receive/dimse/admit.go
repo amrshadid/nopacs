@@ -39,6 +39,14 @@ import (
 // Each refusal but the start's and the stop's is reported with its reason;
 // those are the server's own doing and the receiver's health says so.
 func (l *Listener) admit(ctx context.Context, req *network.AssociationRequest) *network.AssociationRejection {
+	// Runs last, after every place is taken. The library stops waiting for an
+	// answer that takes too long, and the connection may have been rejected and
+	// closed meanwhile: no end would give the places back.
+	defer func() {
+		if ctx.Err() != nil && req.RemoteAddr != nil {
+			l.untrack(req.RemoteAddr.String())
+		}
+	}()
 	addr, _ := hostOf(req.RemoteAddr)
 	d := l.cfg.Receiver.DIMSE
 	cert := certOf(req.VerifiedChains, req.RemoteAddr)

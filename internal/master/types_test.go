@@ -142,7 +142,7 @@ func TestSettingRules(t *testing.T) {
 }
 
 // TestAuditEntryValidate guards the bounds of an audit entry: the reason at
-// most 1 KiB, at most 16 details with keys of 64 bytes and values of 256, a
+// most 1 KiB, at most MaxAuditDetails details with keys of 64 bytes and values of 256, a
 // key or a local user but not both, and a tenant name that need not be a
 // valid name, since it records what a request said.
 func TestAuditEntryValidate(t *testing.T) {
@@ -169,9 +169,9 @@ func TestAuditEntryValidate(t *testing.T) {
 		"empty detail":    func(x *AuditEntry) { x.Details = map[string]string{"": "v"} },
 		"long detail key": func(x *AuditEntry) { x.Details = map[string]string{strings.Repeat("k", 65): "v"} },
 		"long detail val": func(x *AuditEntry) { x.Details = map[string]string{"k": strings.Repeat("v", 257)} },
-		"17 details": func(x *AuditEntry) {
+		"one detail too many": func(x *AuditEntry) {
 			x.Details = map[string]string{}
-			for i := range 17 {
+			for i := range MaxAuditDetails + 1 {
 				x.Details["k"+strconv.Itoa(i)] = "v"
 			}
 		},

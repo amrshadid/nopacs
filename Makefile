@@ -1833,7 +1833,7 @@ outside: $(CHECK_TOOLS)
 # The outside checks of one service each, one after another, with one
 # interpreter (scripts/requirements/prove-kinds.txt, prove-downloads.txt and
 # check-webhook.txt): those "outside" leaves out because each needs dcmtk or
-# DICOM packages. check-audit-dicom is not among them: it needs Java. All
+# DICOM packages. check-audit-dicom is not among them: it needs Java, and is a proof of its own in release-proof.yml. All
 # run, though one fails; the names that failed end it.
 SERVICE_CHECKS := check-backup-cipher check-record-mac check-webhook-signature check-edit check-auditchain \
 	check-metadata check-catalog check-frames check-dicomweb check-stow check-prepared check-search \

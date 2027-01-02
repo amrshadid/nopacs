@@ -108,6 +108,28 @@ func Tracked(l *Listener) int {
 	return len(l.conns.m)
 }
 
+// AdmitLate exposes l's decision of an association the library has stopped
+// waiting for.
+func AdmitLate(l *Listener, req *network.AssociationRequest) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	l.admit(ctx, req)
+}
+
+// Counted returns how many of them have an association counted against
+// qr.caller-associations.
+func Counted(l *Listener) int {
+	l.conns.mu.Lock()
+	defer l.conns.mu.Unlock()
+	n := 0
+	for _, c := range l.conns.m {
+		if c.counted || c.wl {
+			n++
+		}
+	}
+	return n
+}
+
 // RuleAssociations returns how many associations l counts against the own
 // limit of the rule at that place of the block's callers.
 func RuleAssociations(l *Listener, rule int) int {

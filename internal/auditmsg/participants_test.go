@@ -40,6 +40,23 @@ func read(t *testing.T, e *v1.AuditEntry) objects {
 	return o
 }
 
+// TestAMoveNamesTheTitleItCalledUnder guards the source of a C-MOVE's
+// message: the title its destination was called under when that was the one
+// the requestor called (PS3.15 A.5.2), and none when the sender's own was
+// used, which the entry does not name.
+func TestAMoveNamesTheTitleItCalledUnder(t *testing.T) {
+	for as, want := range map[string]string{"ARCHIVE2": ` AlternativeUserID="AETITLES=ARCHIVE2"`, "": ""} {
+		kv := []string{"destination", "peer1", "job", "j1"}
+		if as != "" {
+			kv = append(kv, "calling_as", as)
+		}
+		out := string(convert(t, New(Options{InstallationID: "inst-1", Resolver: testResolver}), entry("dimse.CMove", object("recv"), dicomCaller("VIEWER"), detail(kv...))))
+		if !strings.Contains(out, `<ActiveParticipant UserID="inst-1"`+want+` UserName=`) {
+			t.Errorf("calling as %q: the source is not written with %q: %s", as, want, out)
+		}
+	}
+}
+
 // TestADimseRetrieveNamesEachStudy guards PS3.15 A.5.3.7 for a C-MOVE and a
 // C-GET: the message names every study the retrieve planned as a Study
 // participant (its archived UID when it resolves, its label otherwise) and

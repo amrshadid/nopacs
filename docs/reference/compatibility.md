@@ -145,7 +145,7 @@ written by the run.
 
 | Program | Through | Key | What was run |
 |---|---|---|---|
-| A web viewer: OHIF Viewer, in headless Chromium | DICOMweb (QIDO-RS, WADO-RS) of the tenant, or of a [study link](../use/study-links.md) | A reader key as `Authorization: Bearer`, or the link's own token | `make prove-viewer` opens public CT, MR, multi-frame, JPEG baseline, JPEG 2000 and RLE studies in OHIF, and prints whether each picture is blank and every request that failed ([evidence](evidence.md)) |
+| A web viewer: OHIF Viewer, in headless Chromium | DICOMweb (QIDO-RS, WADO-RS) of the tenant, or of a [study link](../use/study-links.md) | A reader key as `Authorization: Bearer`, or the link's own token | `make prove-viewer` opens public CT, MR, multi-frame, JPEG baseline, JPEG 2000 and RLE studies in OHIF, and prints whether each picture is blank and every request that failed, then types patient names in its study list ([evidence](evidence.md)). With `supportsFuzzyMatching` on, a name typed in any order is found; the study list of OHIF 3.13 then keeps only the rows that hold the text as it was typed, so `john smith` shows `Smith^John` in its older list and not in the new one |
 | An AI pipeline: dicomweb-client for Python | DICOMweb of the tenant | A reader key, or a writer key a STOW-RS receiver lists, as `Authorization: Bearer` | `make check-dicomweb` and `make check-stow` search, retrieve and store with dicomweb-client and compare the result with pydicom's ([the call](../api/dicomweb.md#signing-in-from-another-library)) |
 
 A key in the query string is not read: both use the header.

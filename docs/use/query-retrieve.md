@@ -550,11 +550,17 @@ server's log names no AE title, address or UID.
 
 With `--qr-move-as-called`, the entry of a C-MOVE that ran has the calling AE
 title its destination was called under (`calling_as`) beside the title of the
-caller who asked (`calling_ae`). The entry of a change of the block has the switch
-before and after (`qr_move_as_called_before`, `qr_move_as_called_after`: `true`,
-`false`, or `none` for no block), beside its callers and destinations; the entry
-of a receiver added with a block has the after alone. An entry
-with no room for the two has the change in its one list of `fields_changed`.
+caller who asked (`calling_ae`); in the log's [DICOM form](../concepts/security.md#audit-and-sealing)
+it is the source's `AlternativeUserID`.
+
+The entry of a change of the block says what it turned on before and after
+(`qr_block_before`, `qr_block_after`, such as `find=true move=true get=false
+patient_root=false study_root=true require_tls=true allow_identified=false
+transcode=lossless move_as_called=false`, or `none` for no block), beside its
+callers and destinations; the entry of a receiver added with a block has the after
+alone. A worklist block is recorded the same way (`worklist_block_before`,
+`worklist_block_after`). An entry given more than it can hold says how many details it
+left out (`details_left_out`).
 
 ## Checking it
 

@@ -171,7 +171,12 @@ func TestFuzzySearchPages(t *testing.T) {
 		if w := a.header.Values("Warning"); len(w) != 1 || !strings.Contains(w[0], examined) {
 			t.Errorf("%s past the bound: Warnings %q, want the one that it stopped", level, w)
 		}
-		if len(cut) >= len(whole[level]) || !slices.Equal(cut, whole[level][:len(cut)]) {
+		// The rows are read from the one archived last, and which that is
+		// follows the labels, new in each run: when every match comes before
+		// the second row of another name, the answer is whole and still says
+		// that it stopped. TestFuzzySearchReadsTheNewestFirst holds where a
+		// search stops.
+		if len(cut) > len(whole[level]) || !slices.Equal(cut, whole[level][:len(cut)]) {
 			t.Errorf("%s past the bound are %v, want a beginning of %v", level, cut, whole[level])
 		}
 		if got := paged(level, key, len(cut)); !slices.Equal(got, cut) {
