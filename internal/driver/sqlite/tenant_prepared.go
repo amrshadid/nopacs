@@ -123,3 +123,8 @@ func (t *Tenant) ReconcilePrepared(ctx context.Context, now time.Time, limit int
 func (t *Tenant) RemoveExpiredPrepared(ctx context.Context, now time.Time, limit int, audit tenant.PreparedAudit) (int, error) {
 	return t.sending().RemoveExpiredPrepared(ctx, now, limit, audit)
 }
+
+// RemovePurgedPrepared implements tenant.Prepared.
+func (t *Tenant) RemovePurgedPrepared(ctx context.Context, after string, now time.Time, limit int, audit tenant.PreparedAudit) (int, string, error) {
+	return t.sending().RemovePurgedPrepared(ctx, after, now, limit, audit)
+}

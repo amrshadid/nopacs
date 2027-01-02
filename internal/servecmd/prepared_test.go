@@ -4,7 +4,9 @@ package servecmd
 
 import (
 	"bytes"
+	"context"
 	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -64,5 +66,37 @@ func TestAnExpiredPreparedStudyIsRemovedAndAudited(t *testing.T) {
 	}
 	if len(ended) != 2 || !ended[id] || !ended[s.PatientID] {
 		t.Errorf("the entries name %v, want the study and its patient", ended)
+	}
+}
+
+// purgedStore is a tenant's database whose look for the prepared patients a
+// purge left is recorded and answers the next of goes.
+type purgedStore struct {
+	tenantDB
+	goes  []string
+	after []string
+}
+
+func (s *purgedStore) RemovePurgedPrepared(_ context.Context, after string, _ time.Time, _ int, _ tenant.PreparedAudit) (int, string, error) {
+	s.after = append(s.after, after)
+	next := s.goes[0]
+	s.goes = s.goes[1:]
+	return 0, next, nil
+}
+
+// TestTheSweepLooksForWhatPurgesLeft guards that each sweep looks at a pass of
+// the prepared patients a purge left, going on where the last one stopped and
+// starting again after the last record.
+func TestTheSweepLooksForWhatPurgesLeft(t *testing.T) {
+	r := newWorkRig(t)
+	st := &purgedStore{tenantDB: r.db, goes: []string{"pat_a", "", "pat_b"}}
+	p := &tenantPrepared{w: r.w, name: "lab", st: st}
+	for range 3 {
+		if err := p.sweepBy(r.ctx, bytes.Repeat([]byte{7}, 32)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := []string{"", "pat_a", ""}; !slices.Equal(st.after, want) {
+		t.Errorf("the sweeps looked after %q, want %q", st.after, want)
 	}
 }

@@ -144,6 +144,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"PreparedGivenToMinted", testPreparedGivenToMinted},
 		{"PreparedGivenArchived", testPreparedGivenArchived},
 		{"PreparedMintedArriving", testPreparedMintedArriving},
+		{"PreparedMintedReleased", testPreparedMintedReleased},
 		{"PreparedBoundWhileNamed", testPreparedBoundWhileNamed},
 		{"PreparedOfOneMaker", testPreparedOfOneMaker},
 		{"PreparedFilled", testPreparedFilled},

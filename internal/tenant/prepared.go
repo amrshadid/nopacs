@@ -53,6 +53,10 @@ const (
 	// label, was archived with an id and labels of its own: a commit already
 	// on its way when the record was made.
 	PreparedArchivedElsewhere PreparedCause = "archived_under_other_labels"
+	// PreparedDataPurged is a filled patient's record removed after its data
+	// was purged (RemovePurgedPrepared). Only the audit entry says it: the
+	// record is gone, and no event tells of it.
+	PreparedDataPurged PreparedCause = "data_purged"
 )
 
 // PreparedSource is what made a prepared record.
@@ -332,7 +336,10 @@ type Prepared interface {
 	// archived with its id.
 	WaitingPreparedPatient(ctx context.Context, patientLabel string, now time.Time) (PreparedPatient, bool, error)
 	// WaitingPreparedStudyOf returns the study of the labels (folded) waiting
-	// and not past its expiry at now, and false when there is none.
+	// and not past its expiry at now, and false when there is none. One that
+	// waits under a patient merged into that of the label is of it too, though
+	// the merge can still be undone: the files of another study archived by
+	// its label would end it once the merge is purged.
 	WaitingPreparedStudyOf(ctx context.Context, patientLabel, studyLabel string, now time.Time) (PreparedStudy, bool, error)
 	// BindPreparedStudy gives the waiting study of the id the UID given in
 	// place of its minted one, once, with the audit entry and guard. The same
@@ -345,8 +352,9 @@ type Prepared interface {
 	// do about them (MintedFiles): they would lose the labels they were sent
 	// for, and be archived under the naming rule's. Such files are in a
 	// reception not ended (or one given the study's id), in one that failed and
-	// was neither retried nor discarded, or held in quarantine with their
-	// bytes.
+	// was neither retried nor discarded, held in quarantine with their bytes,
+	// or released from it into no reception and not checked again yet, for
+	// MaxReleasedWait at most.
 	BindPreparedStudy(ctx context.Context, id string, uid PreparedUID, minted MintedUID, now time.Time, audit master.AuditEntry, guard Guard) (PreparedStudy, error)
 	// GiveStudyLabels takes the labels an upload gives the study of the UID of
 	// s, before its first file is kept, in one transaction: two uploads of one
@@ -408,4 +416,17 @@ type Prepared interface {
 	// however long that waits, and is found as one not past its expiry. None is removed while the
 	// clock is not trusted (RetentionClock.PreparedNow).
 	RemoveExpiredPrepared(ctx context.Context, now time.Time, limit int, audit PreparedAudit) (int, error)
+	// RemovePurgedPrepared removes the filled prepared patients whose data a
+	// delete purged and which that purge kept for a reception not ended
+	// (1 to MaxPreparedSweep records read after the id given, empty to start),
+	// and returns how many it removed and the id to go on after, empty once it
+	// read the last. Each is removed with its audit entry, as
+	// PreparedDataPurged, and no event: the delete's told the feed. One stays
+	// while the catalog has the patient or the one it was merged into, while an
+	// undo can bring back either or a study of them, while a study waits under
+	// it, and while a reception not ended has its id. None is removed while a
+	// rebuild has not ended, nor one no delete of whose data was ever purged,
+	// as of a patient a rebuild did not find; a purge of one study is enough
+	// for the record to go once the catalog has nothing of the patient.
+	RemovePurgedPrepared(ctx context.Context, after string, now time.Time, limit int, audit PreparedAudit) (int, string, error)
 }

@@ -198,6 +198,18 @@ All notable changes to nopacs are written here. The form is
   UID is passed over in the header too, in the file's Device UID (0018,1002)
   where Retain Device Identity keeps it and no rule of your own names it. A dose
   report under Retain UIDs is still held.
+- Merging two patients no longer ends a prepared study without saying so. When
+  a study still waiting under the merged patient has a label the other patient
+  already has, the preview lists it and the merge is refused until the prepared
+  study gets another label or is removed. Until the merge is purged, files
+  of another study that the naming rule gives the label of such a prepared
+  study, under the other patient, are held instead of archived in its place.
+- The record of a prepared patient whose data was purged while files were
+  arriving for it no longer stays for good when those files are not archived.
+  The server removes it, with an audit entry of the cause `data_purged`.
+- A prepared study is no longer given another Study Instance UID while a file
+  sent with the one the server made has just been released from quarantine and
+  is being checked again. Its files keep the labels they were sent for.
 
 ## [1.2.0] - 2026-12-31
 

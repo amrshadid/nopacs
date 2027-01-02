@@ -249,6 +249,10 @@ func (k Sending) preparedStudyFacts(ctx context.Context, tx SendingTx, s tenant.
 // folded, by the index receptions_arriving_labels, whose conditions it repeats.
 const ArrivingLabelsSQL = `SELECT 1 FROM receptions WHERE lower(patient_label) = ? AND lower(study_label) = ? AND NOT ended AND study_label <> '' LIMIT 1`
 
+// ArrivingStudiesSQL reads the study labels the receptions not ended were
+// given under a folded patient label, by the same index.
+const ArrivingStudiesSQL = `SELECT study_label FROM receptions WHERE lower(patient_label) = ? AND NOT ended AND study_label <> ''`
+
 // preparedUIDFacts reads into f what has the UID, but the prepared study
 // except: a waiting record by its digests, then a reception not ended, a
 // correction, a delete and the catalog by the two UIDs it could be archived under, which
@@ -364,7 +368,7 @@ func (k Sending) bindPreparedStudyInTx(ctx context.Context, tx SendingTx, out te
 	if err != nil || !takes {
 		return out, err
 	}
-	if err := k.mintedFilesGone(ctx, tx, out.ID, minted); err != nil {
+	if err := k.mintedFilesGone(ctx, tx, out.ID, minted, now); err != nil {
 		return out, err
 	}
 	var f tenant.PreparedFacts
@@ -386,20 +390,31 @@ func (k Sending) bindPreparedStudyInTx(ctx context.Context, tx SendingTx, out te
 	return out, tx.Audited(ctx, audit.WithDetails(tenant.DetailPreparedSource, string(out.Source), tenant.DetailPreparedUIDGiven, "true"), guard)
 }
 
-// mintedFilesSQL answers where files of a made UID are (tenant.MintedFiles).
+// MintedFilesSQL answers where files of a made UID are (tenant.MintedFiles).
 // It is one statement, so one snapshot: a release, a retry or the end of a
 // reception moves files from one of these places to another in one
 // transaction, and two reads could each miss them.
-const mintedFilesSQL = `SELECT CASE
+//
+// A file released into no reception is checked again after the release, in a
+// transaction of its own. It is looked for only while its release is recent
+// (tenant.MaxReleasedWait), and until the check shows: by a reception of the
+// study that took a file since, or by a record the check held it again with.
+// That record is at the receiver the release named, and as recent, which is
+// what keeps the look for it to an index.
+const MintedFilesSQL = `SELECT CASE
 	WHEN EXISTS (SELECT 1 FROM receptions WHERE prepared_study_id = ? AND NOT ended AND prepared_study_id <> '') THEN 1
 	WHEN EXISTS (SELECT 1 FROM receptions WHERE study_uid IN (?, ?) AND NOT ended) THEN 1
 	WHEN EXISTS (SELECT 1 FROM receptions WHERE study_uid IN (?, ?) AND state = 'failed' AND retry_reception = '' AND discard_reason = '') THEN 2
 	WHEN EXISTS (SELECT 1 FROM quarantine WHERE study_uid IN (?, ?) AND state = 'held' AND content_kept = ?) THEN 3
+	WHEN EXISTS (SELECT 1 FROM quarantine AS q WHERE q.study_uid IN (?, ?) AND q.state = 'released' AND q.release_mode = 'as_is'
+		AND q.release_reception = '' AND q.decided_at > ? AND q.decided_at < ?
+		AND NOT EXISTS (SELECT 1 FROM receptions AS r WHERE r.study_uid IN (?, ?) AND r.last_file >= q.decided_at)
+		AND NOT EXISTS (SELECT 1 FROM quarantine AS n WHERE n.receiver = q.release_receiver AND n.at > ? AND n.released_from = q.id)) THEN 4
 	ELSE 0 END`
 
 // mintedFilesGone refuses while files of the UID made for the study of the id
-// can still be archived (tenant.MintedFiles.Refusal).
-func (k Sending) mintedFilesGone(ctx context.Context, tx SendingTx, id string, minted tenant.MintedUID) error {
+// can still be archived at now (tenant.MintedFiles.Refusal).
+func (k Sending) mintedFilesGone(ctx context.Context, tx SendingTx, id string, minted tenant.MintedUID, now time.Time) error {
 	if minted == nil {
 		return fault.New(fault.Internal, "a prepared study is given a UID without the one made for it")
 	}
@@ -408,8 +423,9 @@ func (k Sending) mintedFilesGone(ctx context.Context, tx SendingTx, id string, m
 		return err
 	}
 	a, b := uid.ArchivedForms()
+	since, until := k.D.Time(now.UTC().Add(-tenant.MaxReleasedWait)), k.D.Time(now.UTC().Add(tenant.MaxReleasedWait))
 	var at int64
-	if _, err := tx.QueryRow(ctx, mintedFilesSQL, []any{id, a, b, a, b, a, b, k.D.Bool(true)}, &at); err != nil {
+	if _, err := tx.QueryRow(ctx, MintedFilesSQL, []any{id, a, b, a, b, a, b, k.D.Bool(true), a, b, since, until, a, b, since}, &at); err != nil {
 		return err
 	}
 	return tenant.MintedFiles(at).Refusal()
