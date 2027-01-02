@@ -44,7 +44,9 @@ func (s *Server) interceptor(next connect.ServerFunc) connect.ServerFunc {
 		if info != nil {
 			x.authorization = info.RequestHeader().Get("Authorization")
 			x.remote = remoteOf(ctx, info.PeerAddr)
-			x.repeats = info.RequestHeader().Get(RefreshHeader) == "1"
+			// The mark is for the reads a screen repeats; on any other
+			// method it is ignored, whatever the method records.
+			x.repeats = foldedReads[spec.Procedure] && info.RequestHeader().Get(RefreshHeader) == "1"
 		}
 		handler := func(ctx context.Context, st connect.ServerStream) error { return next(ctx, spec, st) }
 		if r, known := s.ruleFor(spec.Procedure); known {
@@ -113,6 +115,7 @@ func (r *replayStream) Receive(msg any) error {
 		proto.Reset(dst)
 		proto.Merge(dst, r.peeked)
 		r.peeked = nil
+		r.noteRepeat(dst)
 		r.logMessage(false, dst)
 		return nil
 	}
@@ -125,8 +128,25 @@ func (r *replayStream) Receive(msg any) error {
 		}
 		return err
 	}
+	r.noteRepeat(msg)
 	r.logMessage(false, msg)
 	return nil
+}
+
+// noteRepeat gives a request marked repeated the digest of the message its
+// handler is about to read, without which its entry is written and not
+// counted. Every message reaches a handler through Receive, so a method
+// cannot forget it.
+func (r *replayStream) noteRepeat(msg any) {
+	c, ok := CallFrom(r.ctx)
+	if !ok || !c.Decision.RepeatsReads() {
+		return
+	}
+	if m, ok := msg.(proto.Message); ok {
+		if digest, ok := requestDigest(m); ok {
+			c.Decision.RepeatOf(digest)
+		}
+	}
 }
 
 // jsonCodec is the name of the RPC library's JSON codec.

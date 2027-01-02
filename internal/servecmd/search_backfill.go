@@ -64,15 +64,13 @@ func (t *tenantSearchFills) once(ctx context.Context) (bool, error) {
 	}
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
-		jobs, next, err := t.st.ListJobs(ctx, tenant.JobFilter{InProgress: true}, page)
+		jobs, next, err := t.st.ListJobs(ctx, tenant.JobFilter{InProgress: true, Kinds: []tenant.JobKind{tenant.JobSearchBackfill}}, page)
 		if err != nil {
 			return busy, err
 		}
 		for _, j := range jobs {
-			if j.Kind == tenant.JobSearchBackfill {
-				busy = true
-				errs = append(errs, t.work(ctx, j))
-			}
+			busy = true
+			errs = append(errs, t.work(ctx, j))
 		}
 		if next == "" {
 			break

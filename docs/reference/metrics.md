@@ -16,10 +16,10 @@ number of series stays bounded whatever callers send.
 | `nopacs_requests_in_flight` | gauge | - | Requests being served now. |
 | `nopacs_tenants` | gauge | `state` | Tenants by state. |
 | `nopacs_audit_entries_written_total` | counter | - | Audit entries of refusals and reads that a log took. |
-| `nopacs_audit_entries_failed_total` | counter | - | Audit entries a log refused one by one, or that were not valid. |
+| `nopacs_audit_entries_failed_total` | counter | - | Audit entries a log refused one by one, or that were not valid. An entry of repeated reads counts as all the reads it stands for. |
 | `nopacs_audit_entries_dropped_refusals_total` | counter | - | Audit entries of refusals dropped because their queue was full or the server was closing. |
-| `nopacs_audit_entries_dropped_records_total` | counter | - | Audit entries of allowed requests dropped because their queue was full or the server was closing. |
-| `nopacs_audit_entries_dropped_writes_total` | counter | - | Audit entries the writer gave up on: the database did not answer after the retries, or the close deadline passed. |
+| `nopacs_audit_entries_dropped_records_total` | counter | - | Audit entries of allowed requests dropped because their queue was full or the server was closing. An entry of repeated reads counts as all the reads it stands for. |
+| `nopacs_audit_entries_dropped_writes_total` | counter | - | Audit entries the writer gave up on: the database did not answer after the retries, or the close deadline passed. An entry of repeated reads counts as all the reads it stands for. |
 | `nopacs_audit_entries_rerouted_total` | counter | - | Audit entries for a tenant's log written to the master's because the tenant's did not answer. |
 | `nopacs_audit_entries_notices_total` | counter | - | Audit entries the writer wrote to say entries were dropped. |
 | `nopacs_key_last_use_marks_written_total` | counter | - | Last-use marks of keys the database took. |

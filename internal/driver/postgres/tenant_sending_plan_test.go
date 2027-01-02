@@ -20,7 +20,7 @@ import (
 // units of work; 20,000 instance deletes, one in a thousand purging, the
 // rest purged; their 20,000 series, of 200 patients, and 50,000 instances
 // they hide; 50,000 instances purges removed, one in ten held again; 40,000 rows of a replica's queue; 40,000
-// studies' retention times. For the
+// studies' retention times; 2,000 repair jobs. For the
 // very statements package sqlkit runs (SendingDialect.Plans), Postgres's
 // plan for the values used and its generic plan (the one a prepared
 // statement keeps) read no such table whole, the first uses the index named
@@ -105,6 +105,8 @@ func TestSendingPlans(t *testing.T) {
 		   CASE WHEN i % 10 = 0 THEN '' ELSE 'r' || (i % 4) END, CASE WHEN i % 10 = 0 THEN '' ELSE 'review' END, '',
 		   CASE WHEN i % 10 IN (0, 1) THEN '' ELSE 'r' || (i % 4) END
 		 FROM generate_series(1, 40000) i`,
+		// Repair jobs of 200 storages, ten each, one in three automatic.
+		`INSERT INTO repair_jobs SELECT 'j' || i, 'cold' || (i % 200), '', '[]', false, i % 3 = 0 FROM generate_series(1, 2000) i`,
 		`ANALYZE`)
 	for _, c := range sendingDialect.Plans() {
 		statement := sqlkit.Rebind(c.SQL)

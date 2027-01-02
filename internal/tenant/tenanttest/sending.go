@@ -36,6 +36,7 @@ func runSending(t *testing.T, open OpenEvents) {
 		{"MaskedJobs", testMaskedJobs},
 		{"StopJobUnit", testStopJobUnit},
 		{"JobList", testJobList},
+		{"JobListKinds", testJobListKinds},
 		{"JobRun", testJobRun},
 		{"JobAllRefused", testJobAllRefused},
 		{"DeleteKeepsSentTo", testDeleteKeepsSentTo},

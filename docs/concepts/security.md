@@ -439,10 +439,35 @@ recorded by its count, its SHA-256 and numbered pieces.
 
 A screen that reads the same thing again every few seconds would fill the log
 with identical reads. A caller that sends the header `Nopacs-Refresh: 1` (the
-interactive program does, on every call) has an identical read that succeeds
-within a minute of the last one written counted instead of written; the next
-entry written carries `repeated_reads` with the count. Changes, refusals and
-failures are always written.
+interactive program does, on every call) has the same read, when it succeeds
+within an hour of the last one written, counted instead of written; the next
+entry written carries `repeated_reads` with how many were counted before it.
+The same read is the same caller, network address, method and request, every
+value of it, those the entry leaves out too: a search for another patient, another
+page of a list, and the same key used from another machine each have their own entry
+at once. The server compares a SHA-256 of the request, which it keeps in memory and
+writes nowhere. Of a `Watch` stream, the cursor it starts at is not compared, as it
+is new each time. When no such read has come for five minutes, the last one is written at its own time,
+with the count, and the next is a first read again: two sittings at a screen are two
+runs in the log. The reads of a run are its entries plus their `repeated_reads`.
+Changes, refusals and failures are always written. The header does something only on
+the methods a screen reads again: lists, single things, states, searches and
+`Watch`. On every other method each call is written: those that change something,
+that hand out data of files (`ReadFiles`, the metadata, a held file, a worklist
+step) or an import's patient map (`GetJob`, each time it answers one), a backup or the log itself, that ask another system, and that answer a
+question asked once.
+
+What this costs: while a run goes on, the log shows when it began and not yet that
+it goes on, for an hour at most. **The entry that ends a run is written minutes after
+its own time**, behind entries of a later time. A collector that asks the log by time
+must overlap its windows by more than five minutes, or follow the log with
+`nopacs audit export --from-seq N`, N being the `seq` after the last it has, which
+misses nothing (it gives the entries sealed so far, from the start of N's
+checkpoint, so some may come twice). The counts are in memory until they
+are written; a server stopped in order writes them, and one that is killed loses
+them. When the log is too slow to take a repeated read's entry, the next one carries
+its count; an entry that is lost all the same is counted in the metrics, and in the
+log's own notice, as all the reads it stood for.
 
 A caller may name the run its requests belong to, an assistant's session or a
 pipeline's run, in the header `Nopacs-Client-Run` (1 to 128 bytes of printable

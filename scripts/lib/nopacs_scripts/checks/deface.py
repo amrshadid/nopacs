@@ -129,8 +129,9 @@ class Server:
     """A real server on its own data directory, and the commands that set it
     up; ends with stop()."""
 
-    def __init__(self, args):
+    def __init__(self, args, tenants=TENANTS):
         self.args = args
+        self.tenants = tenants
         self.work = args.work
         self.data = os.path.join(self.work, "data")
         self.roots = os.path.join(self.work, "roots", "fast")
@@ -170,8 +171,8 @@ class Server:
         doc = os.path.join(self.work, "basic.json")
         with open(doc, "w") as f:
             json.dump({"bases": ["annex-e/basic:2026d"]}, f)
-        ports = free_ports(len(TENANTS))
-        for (tenant, mode), port in zip(TENANTS, ports):
+        ports = free_ports(len(self.tenants))
+        for (tenant, mode), port in zip(self.tenants, ports):
             self.ports[tenant] = port
             self.m("tenant", "create", tenant)
             self.m("setting", "set", "receiver.ports", str(port), "--tenant", tenant)
@@ -179,7 +180,7 @@ class Server:
             self.m("profile", "create", tenant, "basic", "--document", doc, "--note", "the basic profile alone")
             self.m("receiver", "add", tenant, "rx", "--storage", "main", "--port", str(port), "--allow-aet", "CHK",
                    "--aet", "ARCHIVE", "--quiet-period", QUIET, "--profile", "basic@1", "--deface", mode, "--enabled")
-        for tenant, _ in TENANTS:
+        for tenant, _ in self.tenants:
             for _ in range(100):
                 r = self.mj("receiver", "show", tenant, "rx")
                 if r.get("receiver", r).get("health", {}).get("state") == "RECEIVER_STATE_UP":

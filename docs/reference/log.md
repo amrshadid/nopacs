@@ -53,12 +53,12 @@ down before a line can carry it. The kinds are below the table.
 | `attempt` | count | How many times a step has been tried. |
 | `attempts` | count | How many times a request has been tried. |
 | `attribute` | label | The keyword of an extra search attribute, or of the attribute a lookup was asked for. |
-| `audit_dropped` | count | Audit entries of reads and refusals dropped under load during the server's life. |
-| `audit_dropped_records` | count | Audit entries of record changes dropped under load. |
+| `audit_dropped` | count | Audit entries of reads and refusals dropped during the server's life. An entry of repeated reads counts as all of them. |
+| `audit_dropped_records` | count | Audit entries of allowed requests dropped because their queue was full or the server was closing. An entry of repeated reads counts as all of them. |
 | `audit_dropped_refusals` | count | Audit entries of refusals dropped under load. |
-| `audit_dropped_writes` | count | Audit entries of writes dropped under load. |
-| `audit_entries` | count | Audit entries still held when the audit writer's close deadline passed. |
-| `audit_failed` | count | Audit entries that could not be written. |
+| `audit_dropped_writes` | count | Audit entries the audit writer gave up on: the log did not answer, or the close deadline passed. An entry of repeated reads counts as all of them. |
+| `audit_entries` | count | Audit entries still held when the audit writer's close deadline passed. An entry of repeated reads counts as all of them. |
+| `audit_failed` | count | Audit entries a log refused, or that were not valid. An entry of repeated reads counts as all of them. |
 | `audit_id` | id | The identifier of an audit entry. |
 | `audit_written` | count | Audit entries written during the server's life. |
 | `backup_file` | id | The name of a backup's file in the backup directory or bucket, which holds the installation's id and the time; never its directory or bucket. |
@@ -241,7 +241,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 663 events.
+Every line the server can write, by message, with its level and the package that writes it. 662 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -640,7 +640,6 @@ Every line the server can write, by message, with its level and the package that
 | `receiver: could not start; it is tried again` | warn | `internal/receive/supervise` |
 | `receiver: health changed` | info | `internal/receive/supervise` |
 | `receiver: listening` | info | `internal/receive/dimse` |
-| `receiver: started` | info | `internal/receive/stow` |
 | `receiver: started` | info | `internal/receive/supervise` |
 | `receiver: stopped` | info | `internal/receive/dimse` |
 | `receiver: stopped` | info | `internal/receive/stow` |

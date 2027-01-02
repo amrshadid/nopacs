@@ -462,3 +462,20 @@ func TestAnExportIsNotHandedOutForATenantNoLongerMoved(t *testing.T) {
 		t.Fatalf("the tenant after the export: %v", s)
 	}
 }
+
+// TestAnExportIsRefusedWhileARebuildRuns guards the check an export makes
+// of the tenant's jobs: with a rebuild queued, whose shadow catalog is half
+// made, the export is refused naming it.
+func TestAnExportIsRefusedWhileARebuildRuns(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.pipelineOf("lab1").CreateJob(context.Background(), tenant.NewJob{ID: "rebuild-1", Kind: tenant.JobRebuild,
+		Created: f.now(), Rebuild: &tenant.RebuildJob{Mode: tenant.RebuildCompare}},
+		master.AuditEntry{ID: "auditrebuild1", Time: f.now(), LocalUser: "server", Method: "test", TenantName: "lab1",
+			Outcome: master.OutcomeDone}, nil); err != nil {
+		t.Fatal(err)
+	}
+	x := export(f.as(f.instAdmin), "lab1")
+	if x.code() != connect.CodeFailedPrecondition || !strings.Contains(x.err.Error(), "a rebuild of the tenant is running (job rebuild-1)") {
+		t.Fatalf("an export beside a rebuild: %v, want it refused naming the rebuild", x.err)
+	}
+}

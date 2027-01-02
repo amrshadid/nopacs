@@ -110,6 +110,9 @@ func (m model) liveTexts() []rightText {
 	var out []rightText
 	if lv, ok := m.top().(liver); ok && lv.isLive() && c.refresh > 0 {
 		dot, word, t := dotOn, "live", toneGood
+		if c.slow() {
+			word = "live (slow)"
+		}
 		if c.paused {
 			dot, word, t = dotOff, "paused", toneOff
 			if c.idlePaused {

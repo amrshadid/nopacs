@@ -497,6 +497,7 @@ func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, 
 		AccessRules:     accessRules(values),
 		Blocks:          blocks,
 		Drain:           f.drain,
+		Close:           opts.closeWithin,
 		DefaultDeadline: f.deadline,
 	})
 	if err != nil {

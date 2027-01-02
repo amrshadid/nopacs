@@ -155,7 +155,7 @@ func (a *Access) ListGrants(ctx context.Context, d Decision, filter GrantFilter,
 		return nil, "", a.failAfter(entry, err)
 	}
 	out := named(grants)
-	a.appendRead(entry)
+	a.appendRead(d, entry)
 	return out, next, nil
 }
 
@@ -191,6 +191,6 @@ func (a *Access) WhoAmI(ctx context.Context, d Decision) (Principal, []Grant, er
 		}
 	}
 	grants := named(all)
-	a.appendRead(entry)
+	a.appendRead(d, entry)
 	return d.principal, grants, nil
 }

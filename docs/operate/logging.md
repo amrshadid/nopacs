@@ -62,6 +62,11 @@ setting for a destination that `--log-output` does not name (for example
 | `--log-syslog-ca` | system roots | The PEM file of the authorities that signed the server's certificate. |
 | `--log-syslog-facility` | `local0` | The facility of every message, such as `daemon`, `authpriv` or `local0` to `local7`. |
 
+Each request the server answers is a line, `request`, at `info`. A read a screen
+repeats on a timer ([Repeated reads](../concepts/security.md#audit-and-sealing)) has its line at
+`info` the first time and at `debug` while the audit log only counts it; one that is
+refused or fails, or that takes a second or more, is never written at `debug`.
+
 ## The log file
 
 The folder is made with mode `0700` and the file with mode `0600`, so only the

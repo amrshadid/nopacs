@@ -104,15 +104,36 @@ func (r *tenantRepairs) wait(ctx context.Context, d time.Duration) {
 }
 
 // runner returns the repair runner of the tenant with the lease
-// replica.repair-lease gives now, once checkRepairLease takes it.
+// replica.repair-lease gives now. While a repair job is queued or running,
+// checkRepairLease must take the lease first. With none it is not asked: it
+// needs the largest instance held, which costs a read of every instance row,
+// and a tenant with nothing to repair must not pay it (most have no replica).
+// The runner is still answered then, as a canceled job may have left its
+// unit, which the next claim ends, letting go of what the unit holds.
 func (r *tenantRepairs) runner(ctx context.Context) (*repair.Runner, error) {
 	lease, err := r.w.values.OnTenant(r.st).RepairLease(ctx)
 	if err != nil {
 		return nil, err
 	}
-	held, err := r.largestHeld(ctx)
+	jobs, _, err := r.st.ListJobs(ctx, tenant.JobFilter{InProgress: true, Kinds: []tenant.JobKind{tenant.JobRepair}},
+		master.Page{Limit: 1})
 	if err != nil {
 		return nil, err
+	}
+	if len(jobs) > 0 {
+		if err := r.takeLease(ctx, lease); err != nil {
+			return nil, err
+		}
+	}
+	return repair.New(repair.Config{DB: r.st, Tenant: r.name, Open: r.open, Now: r.w.now, Owner: r.w.owner, Lease: lease,
+		Pause: r.gate, Log: r.log})
+}
+
+// takeLease refuses a lease checkRepairLease refuses, logged once per value.
+func (r *tenantRepairs) takeLease(ctx context.Context, lease time.Duration) error {
+	held, err := r.largestHeld(ctx)
+	if err != nil {
+		return err
 	}
 	if err := checkRepairLease(ctx, r.st, lease, held); err != nil {
 		if lease != r.refused {
@@ -120,15 +141,15 @@ func (r *tenantRepairs) runner(ctx context.Context) (*repair.Runner, error) {
 			r.log.Error("repairs: replica.repair-lease is refused; no repair runs until it is lengthened", "lease", lease.String(),
 				"reason", fault.Message(err))
 		}
-		return nil, err
+		return err
 	}
 	r.refused = 0
-	return repair.New(repair.Config{DB: r.st, Tenant: r.name, Open: r.open, Now: r.w.now, Owner: r.w.owner, Lease: lease,
-		Pause: r.gate, Log: r.log})
+	return nil
 }
 
 // largestHeld returns the largest instance the tenant's catalog holds
-// (tenant.InstanceSizes), read again at most every largestHeldInterval:
+// (tenant.InstanceSizes), asked only while a repair job is queued or
+// running and read again at most every largestHeldInterval:
 // the read goes through every instance row, too costly before each claim,
 // and an instance larger than every receiver's bound arrives only through
 // a bound since lowered or an import, both rare.
@@ -218,14 +239,13 @@ func (r *tenantRepairs) autoOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	jobs, err := r.repairJobs(ctx)
-	if err != nil {
-		return err
-	}
 	made := false
 	for _, p := range primaries {
-		s := jobs[p]
-		if s.running {
+		s, err := r.st.RepairStanding(ctx, p)
+		if err != nil {
+			return err
+		}
+		if s.Running {
 			continue
 		}
 		newer, err := r.foundSince(ctx, p, s)
@@ -257,7 +277,7 @@ func (r *tenantRepairs) autoOnce(ctx context.Context) error {
 // none), reading the findings page after page until one is found: the
 // findings do not come newest first, so the one that matters may be on any
 // page, and a storage of many objects holds more than one page of them.
-func (r *tenantRepairs) foundSince(ctx context.Context, primary string, s repairState) (bool, error) {
+func (r *tenantRepairs) foundSince(ctx context.Context, primary string, s tenant.RepairStanding) (bool, error) {
 	filter := tenant.ScrubFindingFilter{Storage: primary, Kinds: []tenant.ScrubFindingKind{tenant.FindingMissing, tenant.FindingDamaged}}
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
@@ -266,7 +286,7 @@ func (r *tenantRepairs) foundSince(ctx context.Context, primary string, s repair
 			return false, err
 		}
 		for _, f := range fs {
-			if !s.ok || f.Found.After(s.created) {
+			if s.LastAutomatic.IsZero() || f.Found.After(s.LastAutomatic) {
 				return true, nil
 			}
 		}
@@ -307,48 +327,3 @@ func (r *tenantRepairs) primariesWithReplicas(ctx context.Context) ([]string, er
 	}
 	return out, nil
 }
-
-// repairState is what the tenant's repair jobs say of one storage: when its
-// newest automatic job was made, and whether a repair job of it has not
-// ended.
-type repairState struct {
-	created time.Time
-	ok      bool
-	running bool
-}
-
-// repairJobs returns, per storage, its repair jobs' state, read from the
-// newest jobs first, at most maxRepairJobPages pages.
-func (r *tenantRepairs) repairJobs(ctx context.Context) (map[string]repairState, error) {
-	out := map[string]repairState{}
-	page := master.Page{Limit: master.MaxPageLimit}
-	for pages := 0; pages < maxRepairJobPages; pages++ {
-		jobs, next, err := r.st.ListJobs(ctx, tenant.JobFilter{}, page)
-		if err != nil {
-			return nil, err
-		}
-		for _, j := range jobs {
-			if j.Kind != tenant.JobRepair || j.Repair == nil {
-				continue
-			}
-			s := out[j.Repair.Storage]
-			if !j.State.Ended() {
-				s.running = true
-			}
-			if j.Repair.Automatic && (!s.ok || j.Created.After(s.created)) {
-				s.created, s.ok = j.Created, true
-			}
-			out[j.Repair.Storage] = s
-		}
-		if next == "" {
-			break
-		}
-		page.Cursor = next
-	}
-	return out, nil
-}
-
-// maxRepairJobPages bounds the pages of jobs one look reads: the newest
-// jobs come first, and an automatic repair is made at most every
-// autoRepairInterval per storage, so its last one is near the top.
-const maxRepairJobPages = 10

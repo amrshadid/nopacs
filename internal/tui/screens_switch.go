@@ -162,12 +162,21 @@ type switchProgress struct {
 	res    *v1.SwitchStorageResponse
 	why    string
 	status *v1.TenantStatus
+	// updated is when the status was last read.
+	updated time.Time
 }
 
 // newSwitchProgress makes the screen of a switch about to start.
 func newSwitchProgress(c *ctx, tenant, primary, replica, token string, skip bool, reason string) switchProgress {
 	return switchProgress{base: base{c.newID()}, tenant: tenant, primary: primary, replica: replica, token: token, skip: skip, reason: reason, state: "switching"}
 }
+
+// isLive says the screen reads the status again on its timer: until the
+// switch is known to have ended.
+func (s switchProgress) isLive() bool { return s.state == "switching" || s.state == "unknown" }
+
+// refreshedAt is when the status was last read.
+func (s switchProgress) refreshedAt() time.Time { return s.updated }
 
 // start makes the switch and reads the status once.
 func (s switchProgress) start(c *ctx) tea.Cmd {
@@ -204,12 +213,17 @@ func (s switchProgress) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return n, nil
 	case detailMsg:
 		if st, ok := msg.ref.(*v1.TenantStatus); ok {
-			n.status = st
+			n.status, n.updated = st, c.now()
 		}
 		return n, nil
+	case reloadMsg:
+		return n, getStatus(c, n.id, n.tenant)
 	case tickMsg:
-		if n.state != "switching" && n.state != "unknown" || c.refresh <= 0 {
+		if !n.isLive() || c.refresh <= 0 {
 			return n, nil
+		}
+		if c.holds(n.id) {
+			return n, tick(c, n.id)
 		}
 		return n, tea.Batch(getStatus(c, n.id, n.tenant), tick(c, n.id))
 	case tea.KeyPressMsg:
