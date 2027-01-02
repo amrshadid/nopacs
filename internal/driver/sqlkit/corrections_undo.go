@@ -15,11 +15,11 @@ import (
 // UndoCorrection implements tenant.Corrections.
 func (k Sending) UndoCorrection(ctx context.Context, id, reason string, now time.Time, audit master.AuditEntry,
 	guard tenant.Guard) (tenant.Correction, error) {
-	return k.UndoDelete(ctx, id, reason, nil, now, audit, guard)
+	return k.UndoDelete(ctx, id, reason, tenant.ShownLine{Unread: true}, now, audit, guard)
 }
 
 // UndoDelete implements tenant.Corrections.
-func (k Sending) UndoDelete(ctx context.Context, id, reason string, line []byte, now time.Time, audit master.AuditEntry,
+func (k Sending) UndoDelete(ctx context.Context, id, reason string, line tenant.ShownLine, now time.Time, audit master.AuditEntry,
 	guard tenant.Guard) (tenant.Correction, error) {
 	if err := tenant.ValidateUndoReason(reason); err != nil {
 		return tenant.Correction{}, err
@@ -107,9 +107,10 @@ func checkInstanceSeriesShown(ctx context.Context, tx SendingTx, c tenant.Correc
 
 // undoDeleteIn undoes a committed delete: what it hid shown again, what
 // names its data dropped, its state undone with why as its state reason.
-// line is the instance's line of its series' metadata (UndoDelete), or nil.
-func (k Sending) undoDeleteIn(ctx context.Context, tx SendingTx, c *tenant.Correction, line []byte, reason, why string, now time.Time) error {
-	if err := k.showTarget(ctx, tx, *c, line); err != nil {
+// line is what was read of the instance's line of its series' metadata
+// (UndoDelete).
+func (k Sending) undoDeleteIn(ctx context.Context, tx SendingTx, c *tenant.Correction, line tenant.ShownLine, reason, why string, now time.Time) error {
+	if err := k.showTarget(ctx, tx, *c, line, now); err != nil {
 		return err
 	}
 	// What was shown again is the replicas' to hold again.

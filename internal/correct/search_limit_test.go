@@ -92,7 +92,7 @@ func TestUndoOfADeleteReadsALineCutToWhatASearchNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := l.e.lineShownAgain(l.ctx, c)
+	line := l.e.lineShownAgain(l.ctx, c).Line
 	if line == nil {
 		t.Fatal("the delete's line cannot be read again")
 	}

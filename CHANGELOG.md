@@ -28,6 +28,20 @@ All notable changes to nopacs are written here. The form is
   now looks for a head whatever the series is labeled, and looks at its own
   result before a series is recorded as defaced. Look through the quarantine
   after this upgrade for `deface_failed`.
+- A series is no longer missing from searches for good when a storage did not
+  answer during a delete. Deleting the file a series' search values were read
+  from, or undoing that delete, reads the values again from a file; when that
+  read failed, the series kept none until a rebuild. The server now notes the
+  series and reads the values again by itself, soon after and then at growing
+  intervals of up to six hours. `nopacs search attributes`, `nopacs
+  tenant status`, the interactive program and the assistant's
+  `search_attributes` say how many series a search may miss until then
+  (`series_owing` in `ListSearchAttributes`). Series that lost their values
+  before this upgrade are not found by it: rebuild the catalog for those.
+- After the undo of an edit, a search no longer finds a series by the edited
+  values when the series had no search values before the edit.
+- `ListSearchAttributes` withholds the count of series a backfill skipped from a
+  masked key on the attributes of instances too, as it did on those of series.
 - A head is looked for whatever the label. A CT or MR series whose Body Part
   Examined names another part (`CSPINE`, `CHEST`, `WHOLEBODY`), or whose field
   of view is over 450 mm, was archived with any face it showed, even under

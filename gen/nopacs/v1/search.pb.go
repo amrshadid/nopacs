@@ -897,8 +897,17 @@ type ListSearchAttributesResponse struct {
 	// is not ready, and a search at the instance level or reaching it is
 	// refused as a precondition failure.
 	InstanceAttributes []*SearchAttribute `protobuf:"bytes,3,rep,name=instance_attributes,json=instanceAttributes,proto3" json:"instance_attributes,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// How many series a search may miss for now: a delete or its undo had to
+	// read their values again from a file, and the storage did not answer. The
+	// server reads them again by itself, after a minute and then at growing
+	// intervals of up to six hours, and the number falls to zero once it has.
+	SeriesOwing int64 `protobuf:"varint,4,opt,name=series_owing,json=seriesOwing,proto3" json:"series_owing,omitempty"`
+	// True when series_owing is 0 because this answer leaves it out: set for a
+	// masked key while the tenant's mask is off (or cannot be read), as for
+	// TenantCounts, since it counts series archived as received too.
+	CountsWithheld bool `protobuf:"varint,5,opt,name=counts_withheld,json=countsWithheld,proto3" json:"counts_withheld,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ListSearchAttributesResponse) Reset() {
@@ -950,6 +959,20 @@ func (x *ListSearchAttributesResponse) GetInstanceAttributes() []*SearchAttribut
 		return x.InstanceAttributes
 	}
 	return nil
+}
+
+func (x *ListSearchAttributesResponse) GetSeriesOwing() int64 {
+	if x != nil {
+		return x.SeriesOwing
+	}
+	return 0
+}
+
+func (x *ListSearchAttributesResponse) GetCountsWithheld() bool {
+	if x != nil {
+		return x.CountsWithheld
+	}
+	return false
 }
 
 // SearchAttribute is an attribute the search tables hold.
@@ -1954,13 +1977,15 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\n" +
 	"fewer_than\x18\x03 \x01(\x03R\tfewerThan\"5\n" +
 	"\x1bListSearchAttributesRequest\x12\x16\n" +
-	"\x06tenant\x18\x01 \x01(\tR\x06tenant\"\xed\x01\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\"\xb9\x02\n" +
 	"\x1cListSearchAttributesResponse\x12:\n" +
 	"\n" +
 	"attributes\x18\x01 \x03(\v2\x1a.nopacs.v1.SearchAttributeR\n" +
 	"attributes\x12D\n" +
 	"\x0ecatalog_fields\x18\x02 \x03(\v2\x1d.nopacs.v1.SearchCatalogFieldR\rcatalogFields\x12K\n" +
-	"\x13instance_attributes\x18\x03 \x03(\v2\x1a.nopacs.v1.SearchAttributeR\x12instanceAttributes\"\xf6\x02\n" +
+	"\x13instance_attributes\x18\x03 \x03(\v2\x1a.nopacs.v1.SearchAttributeR\x12instanceAttributes\x12!\n" +
+	"\fseries_owing\x18\x04 \x01(\x03R\vseriesOwing\x12'\n" +
+	"\x0fcounts_withheld\x18\x05 \x01(\bR\x0ecountsWithheld\"\xf6\x02\n" +
 	"\x0fSearchAttribute\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
 	"\x05ready\x18\x02 \x01(\bR\x05ready\x12%\n" +

@@ -451,6 +451,7 @@ type PipelineParts interface {
 	DeleteBatches
 	SearchBackfills
 	SearchExtras
+	SearchOwing
 	DeidCoverages
 	QueryRetrieveJobs
 	Transfers

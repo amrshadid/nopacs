@@ -233,9 +233,16 @@ func (s searchService) ListSearchAttributes(ctx context.Context, req *v1.ListSea
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	owing, err := p.SeriesOwingSearch(ctx)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	c.done(d, st)
 	withheld := c.maskedTotals(ctx, d, st)
-	out := &v1.ListSearchAttributesResponse{}
+	out := &v1.ListSearchAttributesResponse{SeriesOwing: owing}
+	if withheld {
+		out.SeriesOwing, out.CountsWithheld = 0, true
+	}
 	described := map[string]search.Description{}
 	for _, d := range search.Descriptions() {
 		described[d.Field] = d
@@ -269,8 +276,12 @@ func (s searchService) ListSearchAttributes(ctx context.Context, req *v1.ListSea
 		Description: "The instance's SOP Instance UID, as archived.", Kind: search.KindUID, Example: "1.2.826.0.1.3680043.8.498.3",
 		Aliases: []string{"SOPInstanceUID", "(0008,0018)"}, Sortable: sortable(search.InstanceSOPField, query.LevelInstance)})
 	for _, a := range search.InstanceAttributes() {
-		out.InstanceAttributes = append(out.InstanceAttributes, &v1.SearchAttribute{Field: a.Keyword, Ready: rows.Ready, SeriesSkipped: rows.SeriesSkipped,
-			Description: a.Description, Kind: a.Kind(), Example: a.Example, Multi: a.Multi, Sortable: sortable(a.Keyword, query.LevelInstance)})
+		m := &v1.SearchAttribute{Field: a.Keyword, Ready: rows.Ready, SeriesSkipped: rows.SeriesSkipped,
+			Description: a.Description, Kind: a.Kind(), Example: a.Example, Multi: a.Multi, Sortable: sortable(a.Keyword, query.LevelInstance)}
+		if withheld {
+			m.SeriesSkipped, m.CountsWithheld = 0, true
+		}
+		out.InstanceAttributes = append(out.InstanceAttributes, m)
 	}
 	return out, nil
 }

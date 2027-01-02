@@ -562,6 +562,17 @@ message ListSearchAttributesResponse {
   // is not ready, and a search at the instance level or reaching it is
   // refused as a precondition failure.
   repeated SearchAttribute instance_attributes = 3;
+
+  // How many series a search may miss for now: a delete or its undo had to
+  // read their values again from a file, and the storage did not answer. The
+  // server reads them again by itself, after a minute and then at growing
+  // intervals of up to six hours, and the number falls to zero once it has.
+  int64 series_owing = 4;
+
+  // True when series_owing is 0 because this answer leaves it out: set for a
+  // masked key while the tenant's mask is off (or cannot be read), as for
+  // TenantCounts, since it counts series archived as received too.
+  bool counts_withheld = 5;
 }
 
 // SearchAttribute is an attribute the search tables hold.

@@ -54,7 +54,7 @@ func (k Sending) CommitCorrection(ctx context.Context, cc tenant.CorrectionCommi
 				err = k.hideTarget(ctx, tx, c.ID, r, cc.Snapshots)
 			}
 			if err == nil && r.instance != nil {
-				err = applyDeleteSearch(ctx, tx, c.ID, r, cc.Search)
+				err = k.applyDeleteSearch(ctx, tx, c.ID, r, cc.Search, cc.SearchUnread, cc.Now)
 			}
 		case corr.KindRelabel:
 			err = k.switchLabels(ctx, tx, *c, cc.Manifests, cc.Snapshots)

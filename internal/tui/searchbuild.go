@@ -585,6 +585,9 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 			lines = append(lines, "")
 		}
 		lines = append(lines, b.matches(), b.orderText())
+		if l.remark != "" {
+			lines = append(lines, l.remark)
+		}
 		if sel != nil {
 			a, lvl := attrOf(sel.ref)
 			if a.GetField() == instanceRowsField {

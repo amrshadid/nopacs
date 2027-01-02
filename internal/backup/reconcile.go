@@ -229,7 +229,7 @@ func searchLeft(ctx context.Context, p tenant.Pipeline, deletes []tenant.DeleteT
 			}
 			return st, err
 		}}
-		deletes[i].Search = left.Search(ctx, c)
+		deletes[i].Search, deletes[i].SearchUnread = left.Search(ctx, c)
 		for _, st := range opened {
 			_ = st.Close()
 		}

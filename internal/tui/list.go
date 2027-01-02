@@ -105,6 +105,8 @@ type listScreen struct {
 	gen        int
 	cursor     int
 	top        int
+	// remark is the last page's (pageMsg), which the list's pane may draw.
+	remark string
 
 	// filter narrows the rows loaded to those holding it, as the bar's text
 	// is typed over the list.

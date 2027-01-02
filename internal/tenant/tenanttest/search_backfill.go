@@ -111,6 +111,16 @@ func RunSearchBackfill(t *testing.T, open OpenPipeline, h SearchHooks) {
 		{"SearchBackfillEditOfALaterFileUndoAfterFill", testSearchUndoAfterFill(true, false)},
 		{"SearchBackfillDeleteUndoAfterFill", testSearchDeleteUndoAfterFill(true, true)},
 		{"SearchBackfillDeleteUndoAfterFillWithoutItsLine", testSearchDeleteUndoAfterFill(true, false)},
+		{"SearchOwedByADelete", testSearchOwedByADelete},
+		{"SearchOwedFilled", testSearchOwedFilled},
+		{"SearchOwedWaits", testSearchOwedWaits},
+		{"SearchOwedGoesWithItsSeries", testSearchOwedGoesWithItsSeries},
+		{"SearchOwedByAnUndo", testSearchOwedByAnUndo},
+		{"SearchOwedByAnEditUndo", testSearchOwedByAnEditUndo(false)},
+		{"SearchOwedNotByAnEditUndoWithItsLines", testSearchOwedByAnEditUndo(true)},
+		{"SearchOwedByAWithdrawal", testSearchOwedByAWithdrawal(false)},
+		{"SearchOwedNotByAWithdrawalRead", testSearchOwedByAWithdrawal(true)},
+		{"SearchOwedThroughARebuild", testSearchOwedThroughARebuild},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

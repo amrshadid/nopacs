@@ -49,9 +49,9 @@ type SeriesWithdrawal struct {
 type WithdrawnDelete struct {
 	// ID is the delete's id.
 	ID string
-	// Line is the instance's line of its series' metadata, read from its
-	// storage before the step, or nil (Corrections.UndoDelete).
-	Line []byte
+	// ShownLine is what was read of the instance's line of its series'
+	// metadata from its storage before the step (Corrections.UndoDelete).
+	ShownLine
 	// Audit is the undo's entry, Guard its check, run after the undo in the
 	// step's transaction: a refusal ends the whole step, nothing of it
 	// kept.

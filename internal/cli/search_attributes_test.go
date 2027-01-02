@@ -42,3 +42,39 @@ func TestSearchAttributes(t *testing.T) {
 		t.Errorf("the JSON is %+v", res)
 	}
 }
+
+// TestSearchAttributesAndStatusSayHowManySeriesASearchMisses guards the line
+// that says a search may miss series whose values the server has still to
+// read again, in "search attributes", in its JSON and in the Search line of
+// "tenant status": one line when there are some, nothing when there are none,
+// and one that says the number is withheld to a key the server keeps it from,
+// which nothing would tell from none.
+func TestSearchAttributesAndStatusSayHowManySeriesASearchMisses(t *testing.T) {
+	r := newArchiveRig(t)
+	r.fake.SetSearchAttributes(&v1.SearchAttribute{Field: "Modality", Ready: true, State: "ready"})
+	const line = "a search may miss 2 series for now"
+	if out := mustOut(r, "search", "attributes", "lab1"); strings.Contains(out, "may miss") {
+		t.Errorf("the table speaks of missing series when there are none: %s", out)
+	}
+	if got := field(r.must("tenant", "status", "lab1").stdout, "Search"); got != "ready" {
+		t.Errorf("Search of a tenant that misses no series: %q", got)
+	}
+	r.fake.SetSearchOwing(2)
+	if out := mustOut(r, "search", "attributes", "lab1"); strings.Count(out, line) != 1 {
+		t.Errorf("the table does not say once that %q: %s", line, out)
+	}
+	if out := mustOut(r, "search", "attributes", "lab1", "--json"); !strings.Contains(out, `"seriesOwing": "2"`) {
+		t.Errorf("the JSON lacks the number: %s", out)
+	}
+	if got := field(r.must("tenant", "status", "lab1").stdout, "Search"); !strings.HasPrefix(got, "ready; "+line) {
+		t.Errorf("Search of a tenant that misses series: %q", got)
+	}
+	r.fake.SetSearchCountsWithheld(true)
+	const withheld = "how many series a search may miss for now is withheld from this key"
+	if out := mustOut(r, "search", "attributes", "lab1"); strings.Count(out, withheld) != 1 || strings.Contains(out, line) {
+		t.Errorf("the table does not say once that %q: %s", withheld, out)
+	}
+	if got := field(r.must("tenant", "status", "lab1").stdout, "Search"); got != "ready; "+withheld {
+		t.Errorf("Search, the number withheld: %q", got)
+	}
+}

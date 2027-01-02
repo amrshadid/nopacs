@@ -108,6 +108,24 @@ time, UID), the other names a condition may give it, an example value and
 whether it is ready; the API's `SearchService.ListSearchAttributes` answers
 the same, with the catalog fields.
 
+**When a search misses a series for a while.** Deleting the file a series'
+values were read from makes the server read them from the next file, and an undo
+may read them again from the file put back. When the storage does not answer at
+that moment, the delete or the undo still goes through, but the values that were
+not read are left empty and a search by them does not find the series: no value is
+better than the deleted file's. The server notes the series and reads the values
+again by itself, after a minute and then at growing intervals of up to six hours,
+until it can. You have nothing to run. Until then `nopacs search attributes`, the
+Search line of `nopacs tenant status`, the interactive program's search screen and
+the assistant's `search_attributes` say how many series a search may miss; the API
+answers the number as `series_owing`. They say nothing when there are none, and to
+a [masked key](#masked-keys) that the number is withheld while the tenant's mask is
+off. A file its storage holds in a cold tier, or does not find, is still to be read:
+the server asks for no recall by itself, and reads the values once the file is back.
+A file that does answer and holds no header that can be read, or a header past
+`receiver.header-limit`, is not read again: the log names the series, which keeps
+no value.
+
 The catalog fields are the archive's own values of a row, not read from a
 file's header:
 

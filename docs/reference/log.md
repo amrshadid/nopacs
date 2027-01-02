@@ -241,7 +241,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 662 events.
+Every line the server can write, by message, with its level and the package that writes it. 668 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -753,6 +753,10 @@ Every line the server can write, by message, with its level and the package that
 | `search backfill: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `search backfill: a series' values cannot be read from its file, whose header is too long for the series' metadata file; the series keeps the row it has` | warn | `internal/searchfill` |
 | `search backfill: the instance rows are being built for the instances already archived; a backfill was queued` | info | `internal/servecmd` |
+| `search: a pass over the series whose values are missing could not finish; it goes on at the next` | warn | `internal/servecmd` |
+| `search: the file a series' values are read from holds no header that can be read; those missing stay so until the series is rebuilt` | warn | `internal/correct` |
+| `search: the values of a series were read again, and it is found by them` | info | `internal/correct` |
+| `search: the values of some series still cannot be read; each is read again later` | warn | `internal/correct` |
 | `sender: a STOW-RS request got no answer` | info | `internal/send` |
 | `sender: a connection to the peer failed` | info | `internal/send` |
 | `sender: a masked key's send job was stopped: its sender is no longer one the key may send to` | info | `internal/send` |
@@ -852,12 +856,12 @@ Every line the server can write, by message, with its level and the package that
 | `the first copies of files received twice could not be looked up; each copy is kept until a restart` | warn | `internal/receive` |
 | `the first copy of a file received twice could not be looked at; the second is kept until a restart` | warn | `internal/receive` |
 | `the header of a new revision could not be read; its series keeps no search value until it is rebuilt` | warn | `internal/correct` |
+| `the header of an instance shown again could not be read; its series keeps no value of an attribute filled since the delete` | warn | `internal/correct` |
+| `the header of the next file of a series could not be read after a delete; if its search values were the deleted file's, it keeps none until it is rebuilt` | warn | `internal/correct` |
 | `the incoming area was reconciled` | info | `internal/receive` |
 | `the landed copy of a file not recorded could not be removed; a restart takes it up` | warn | `internal/receive` |
 | `the later removal of a failed creation's database could not be recorded` | warn | `internal/registry` |
 | `the limit on open files may be too low for every tenant's database if they are all busy at once: raise it (ulimit -n, LimitNOFILE); a SQLite tenant's read connections that stand unused are closed after a minute and opened again when needed, but a served tenant keeps its write connection` | warn | `internal/registry` |
-| `the metadata of a series could not be read after a delete; if its search values were the deleted file's, it keeps none until it is rebuilt` | warn | `internal/correct` |
-| `the metadata of an instance shown again could not be read; its series keeps no value of an attribute filled since the delete` | warn | `internal/correct` |
 | `the owner record of the replica's place could not be taken` | warn | `internal/storageswitch` |
 | `the pass of frame tables stopped; it passes again later` | warn | `internal/receive` |
 | `the places of dropped files could not be forgotten; a restart forgets them` | warn | `internal/receive` |
@@ -869,6 +873,8 @@ Every line the server can write, by message, with its level and the package that
 | `the rewrite of older metadata stopped; it passes again later` | warn | `internal/receive` |
 | `the swap was not made; the drain goes on` | warn | `internal/storageswitch` |
 | `the tenants cannot be reconciled with the master` | warn | `internal/registry` |
+| `the values of a series could not be read after a delete; if its search values were the deleted file's, it keeps none until they are read again, which the server does by itself` | warn | `internal/correct` |
+| `the values of an instance shown again could not be read; what its series' search values miss is read again later, by the server itself` | warn | `internal/correct` |
 | `the writing of defacing records into older metadata stopped; it passes again later` | warn | `internal/receive` |
 | `topics by search: a change ended` | info | `internal/servecmd` |
 | `topics by search: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
