@@ -225,5 +225,9 @@ func (d SendingDialect) Plans() []SendingPlan {
 			Args: []any{d.Time(at), d.Time(dueBefore), "", tenant.MaxDisposeStudies}, Ordered: true},
 		SendingPlan{Name: "the studies due and not noted", Index: "retention_studies_unnoted", SQL: unnotedDueSQL,
 			Args: []any{d.Time(at), tenant.MaxRetentionDueNotes}, Ordered: true},
+		// The series whose search values are owed: series n, due at n
+		// seconds; a page after a position.
+		SendingPlan{Name: "the series whose search values are due", Index: "search_owed_due", SQL: searchOwedDueSQL,
+			Args: []any{d.Time(at), d.Time(time.Unix(100, 0).UTC()), int64(100), tenant.MaxSearchOwedPage}, Ordered: true},
 	)
 }

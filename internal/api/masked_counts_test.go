@@ -73,7 +73,7 @@ var maskedNumbers = map[string]string{
 	"JobCounts.bytes_sent": withheldTotal, "JobCounts.bytes_warned": withheldTotal, "JobCounts.instances": withheldTotal,
 	"JobCounts.instances_refused": withheldTotal, "JobCounts.instances_remaining": withheldTotal, "JobCounts.instances_sent": withheldTotal,
 	"JobCounts.instances_warned": withheldTotal, "JobCounts.series": withheldTotal, "JobCounts.series_done": withheldTotal,
-	"JobTally.count": withheldTotal, "QuotaChanged.used_bytes": withheldTotal, "QuotaChanged.used_instances": withheldTotal,
+	"JobTally.count": withheldTotal, "ListSearchAttributesResponse.series_owing": withheldTotal, "QuotaChanged.used_bytes": withheldTotal, "QuotaChanged.used_instances": withheldTotal,
 	"RecallCounts.failed": withheldTotal, "RecallCounts.in_progress": withheldTotal, "RecallCounts.online": withheldTotal,
 	"RecallCounts.requested": withheldTotal, "RecallCounts.units_waiting": withheldTotal, "ReplicaBehind.series_behind": withheldTotal,
 	"ReplicaStatus.objects_damaged": withheldTotal, "ReplicaStatus.recalls_in_progress": withheldTotal,

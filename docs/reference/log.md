@@ -53,12 +53,12 @@ down before a line can carry it. The kinds are below the table.
 | `attempt` | count | How many times a step has been tried. |
 | `attempts` | count | How many times a request has been tried. |
 | `attribute` | label | The keyword of an extra search attribute, or of the attribute a lookup was asked for. |
-| `audit_dropped` | count | Audit entries of reads and refusals dropped under load during the server's life. |
-| `audit_dropped_records` | count | Audit entries of record changes dropped under load. |
+| `audit_dropped` | count | Audit entries of reads and refusals dropped during the server's life. An entry of repeated reads counts as all of them. |
+| `audit_dropped_records` | count | Audit entries of allowed requests dropped because their queue was full or the server was closing. An entry of repeated reads counts as all of them. |
 | `audit_dropped_refusals` | count | Audit entries of refusals dropped under load. |
-| `audit_dropped_writes` | count | Audit entries of writes dropped under load. |
-| `audit_entries` | count | Audit entries still held when the audit writer's close deadline passed. |
-| `audit_failed` | count | Audit entries that could not be written. |
+| `audit_dropped_writes` | count | Audit entries the audit writer gave up on: the log did not answer, or the close deadline passed. An entry of repeated reads counts as all of them. |
+| `audit_entries` | count | Audit entries still held when the audit writer's close deadline passed. An entry of repeated reads counts as all of them. |
+| `audit_failed` | count | Audit entries a log refused, or that were not valid. An entry of repeated reads counts as all of them. |
 | `audit_id` | id | The identifier of an audit entry. |
 | `audit_written` | count | Audit entries written during the server's life. |
 | `backup_file` | id | The name of a backup's file in the backup directory or bucket, which holds the installation's id and the time; never its directory or bucket. |
@@ -241,7 +241,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 663 events.
+Every line the server can write, by message, with its level and the package that writes it. 668 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -640,7 +640,6 @@ Every line the server can write, by message, with its level and the package that
 | `receiver: could not start; it is tried again` | warn | `internal/receive/supervise` |
 | `receiver: health changed` | info | `internal/receive/supervise` |
 | `receiver: listening` | info | `internal/receive/dimse` |
-| `receiver: started` | info | `internal/receive/stow` |
 | `receiver: started` | info | `internal/receive/supervise` |
 | `receiver: stopped` | info | `internal/receive/dimse` |
 | `receiver: stopped` | info | `internal/receive/stow` |
@@ -754,6 +753,10 @@ Every line the server can write, by message, with its level and the package that
 | `search backfill: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `search backfill: a series' values cannot be read from its file, whose header is too long for the series' metadata file; the series keeps the row it has` | warn | `internal/searchfill` |
 | `search backfill: the instance rows are being built for the instances already archived; a backfill was queued` | info | `internal/servecmd` |
+| `search: a pass over the series whose values are missing could not finish; it goes on at the next` | warn | `internal/servecmd` |
+| `search: the file a series' values are read from holds no header that can be read; those missing stay so until the series is rebuilt` | warn | `internal/correct` |
+| `search: the values of a series were read again, and it is found by them` | info | `internal/correct` |
+| `search: the values of some series still cannot be read; each is read again later` | warn | `internal/correct` |
 | `sender: a STOW-RS request got no answer` | info | `internal/send` |
 | `sender: a connection to the peer failed` | info | `internal/send` |
 | `sender: a masked key's send job was stopped: its sender is no longer one the key may send to` | info | `internal/send` |
@@ -853,12 +856,12 @@ Every line the server can write, by message, with its level and the package that
 | `the first copies of files received twice could not be looked up; each copy is kept until a restart` | warn | `internal/receive` |
 | `the first copy of a file received twice could not be looked at; the second is kept until a restart` | warn | `internal/receive` |
 | `the header of a new revision could not be read; its series keeps no search value until it is rebuilt` | warn | `internal/correct` |
+| `the header of an instance shown again could not be read; its series keeps no value of an attribute filled since the delete` | warn | `internal/correct` |
+| `the header of the next file of a series could not be read after a delete; if its search values were the deleted file's, it keeps none until it is rebuilt` | warn | `internal/correct` |
 | `the incoming area was reconciled` | info | `internal/receive` |
 | `the landed copy of a file not recorded could not be removed; a restart takes it up` | warn | `internal/receive` |
 | `the later removal of a failed creation's database could not be recorded` | warn | `internal/registry` |
 | `the limit on open files may be too low for every tenant's database if they are all busy at once: raise it (ulimit -n, LimitNOFILE); a SQLite tenant's read connections that stand unused are closed after a minute and opened again when needed, but a served tenant keeps its write connection` | warn | `internal/registry` |
-| `the metadata of a series could not be read after a delete; if its search values were the deleted file's, it keeps none until it is rebuilt` | warn | `internal/correct` |
-| `the metadata of an instance shown again could not be read; its series keeps no value of an attribute filled since the delete` | warn | `internal/correct` |
 | `the owner record of the replica's place could not be taken` | warn | `internal/storageswitch` |
 | `the pass of frame tables stopped; it passes again later` | warn | `internal/receive` |
 | `the places of dropped files could not be forgotten; a restart forgets them` | warn | `internal/receive` |
@@ -870,6 +873,8 @@ Every line the server can write, by message, with its level and the package that
 | `the rewrite of older metadata stopped; it passes again later` | warn | `internal/receive` |
 | `the swap was not made; the drain goes on` | warn | `internal/storageswitch` |
 | `the tenants cannot be reconciled with the master` | warn | `internal/registry` |
+| `the values of a series could not be read after a delete; if its search values were the deleted file's, it keeps none until they are read again, which the server does by itself` | warn | `internal/correct` |
+| `the values of an instance shown again could not be read; what its series' search values miss is read again later, by the server itself` | warn | `internal/correct` |
 | `the writing of defacing records into older metadata stopped; it passes again later` | warn | `internal/receive` |
 | `topics by search: a change ended` | info | `internal/servecmd` |
 | `topics by search: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |

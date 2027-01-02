@@ -5,6 +5,7 @@ package stow
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -45,6 +46,17 @@ func TestDirectoryFindsTheReceiverOfAKey(t *testing.T) {
 	}
 	if _, err := New(Config{Tenant: "lab1", Sink: r.sink, Directory: r.dir, Receiver: tenant.Receiver{Type: tenant.ReceiverDIMSE}}); err == nil {
 		t.Error("an endpoint was made of a DIMSE receiver")
+	}
+}
+
+// TestStartIsLoggedByItsRunnerAlone guards the log of a receiver's start: the
+// endpoint says nothing of it, since whoever runs it says it for a receiver of
+// any type, and the two lines read as two starts.
+func TestStartIsLoggedByItsRunnerAlone(t *testing.T) {
+	var log bytes.Buffer
+	newRig(t, 1<<20, 1<<20, func(c *Config) { c.Logger = slog.New(slog.NewTextHandler(&log, nil)) })
+	if got := log.String(); got != "" {
+		t.Errorf("the endpoint logged its start: %s", got)
 	}
 }
 

@@ -126,3 +126,29 @@ func TestSearchAttributePickedAsFacetAndRoleKey(t *testing.T) {
 		t.Fatalf("the search asked: %v", q)
 	}
 }
+
+// TestSearchAttributesSaysHowManySeriesASearchMisses guards the line of the
+// attributes screen that says how many series a search may miss until the
+// server has read their values again: none is shown when there are none, and
+// to a key the server keeps the number from the line says it is withheld.
+func TestSearchAttributesSaysHowManySeriesASearchMisses(t *testing.T) {
+	forSizes(t, func(t *testing.T, w, h int) {
+		r := newRig(t, w, h, func(f *fakeserver.Server) {
+			searchSetup(f)
+			f.SetSearchOwing(3)
+		})
+		r.key("enter", "enter", "m")
+		r.expect("Search attributes of t000", "A search may miss 3 series for now")
+		r = newRig(t, w, h, searchSetup)
+		r.key("enter", "enter", "m")
+		r.expect("Search attributes of t000")
+		r.refuse("may miss")
+		r = newRig(t, w, h, func(f *fakeserver.Server) {
+			searchSetup(f)
+			f.SetSearchOwing(3)
+			f.SetSearchCountsWithheld(true)
+		})
+		r.key("enter", "enter", "m")
+		r.expect("Search attributes of t000", "How many series a search may miss for now is withheld")
+	})
+}

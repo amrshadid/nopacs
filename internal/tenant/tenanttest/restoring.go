@@ -28,6 +28,7 @@ func runRestoring(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"ChangeMarkRises", testChangeMarkRises},
 		{"RestoredRejectionDeletes", testRestoredRejectionDeletes},
 		{"RestoreKeepsTopics", testRestoreKeepsTopics},
+		{"RestoreOwesSearchValues", testRestoreOwesSearchValues},
 		{"AdoptedCorrectionsAreCorrected", testAdoptedCorrectionsAreCorrected},
 	}
 	for _, tt := range tests {

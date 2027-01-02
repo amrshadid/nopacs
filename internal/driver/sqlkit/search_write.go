@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/search"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // The search tables' writes (search.Tables), as SQL both drivers run in the
@@ -98,16 +100,18 @@ func seriesIDOf(ctx context.Context, tx SendingTx, seriesUID string) (int64, boo
 // (correction_search). An attribute being filled, by a search backfill that
 // had not reached the series when the row was read, may hold no value in
 // the row only because the fill has not written it yet: the row says
-// nothing of it. Such an extra attribute is left out of the row's Extra, so
-// a row given back keeps the rows the attribute holds then
-// (writeExtraRows); such a built-in one is named in Unread, so a row given
-// back keeps the cell the series' row holds then. Given back as read, the
-// empty cell would replace the value the fill wrote since, and no job would
-// write it again.
+// nothing of it. Such an extra attribute is left out of the row's Extra and
+// such a built-in one is named in Unread, so an undo that gives the row back
+// knows the cell was not read: the fill may have passed the series by then,
+// and no job would write it again, so the series is left owing it
+// (givenBack.missing).
 type keptRow struct {
 	search.Row
 	// Unread names the built-in attributes the row was read without.
 	Unread []string `json:"u,omitempty"`
+	// Owed says the series owed values when the row was read: a cell with
+	// none may hold none only because a storage did not answer.
+	Owed bool `json:"owed,omitempty"`
 }
 
 // keepSearch reads the search row of the series with the id as a
@@ -122,6 +126,9 @@ func keepSearch(ctx context.Context, tx SendingTx, seriesID int64) (keptRow, boo
 		return keptRow{}, false, err
 	}
 	k := keptRow{Row: row}
+	if k.Owed, err = exists(ctx, tx, `SELECT 1 FROM search_owed WHERE series_id = ?`, seriesID); err != nil {
+		return keptRow{}, false, err
+	}
 	for _, f := range unfilled {
 		if _, ok := row.Cell(f); ok {
 			k.Unread = append(k.Unread, f)
@@ -184,7 +191,8 @@ func unfilledFields(ctx context.Context, tx SendingTx, seriesID int64) ([]string
 // its file, in the transaction that publishes the edit: the row as it was
 // is kept with the correction first (keepSearch), so its undo can give it
 // back. The row changes only if the file it was read from is the one
-// edited, or one with a higher UID (search.LowestOrSame).
+// edited, or one with a higher UID (search.LowestOrSame). Values the series
+// owed are paid by it (settleSearch).
 func ApplyEditSearch(ctx context.Context, tx SendingTx, correction, seriesUID string, row search.Row) error {
 	id, found, err := seriesIDOf(ctx, tx, seriesUID)
 	if err != nil || !found {
@@ -204,7 +212,10 @@ func ApplyEditSearch(ctx context.Context, tx SendingTx, correction, seriesUID st
 			return err
 		}
 	}
-	return WriteSearch(ctx, tx, id, row, search.LowestOrSame)
+	if err := WriteSearch(ctx, tx, id, row, search.LowestOrSame); err != nil {
+		return err
+	}
+	return settleSearch(ctx, tx, id, row.Source)
 }
 
 // RestoreEditSearch gives each series an edit changed the search row it had
@@ -214,16 +225,20 @@ func ApplyEditSearch(ctx context.Context, tx SendingTx, correction, seriesUID st
 //
 // restored holds, by SOP Instance UID, the line of the series' metadata each
 // instance the undo puts back is restored with. When it holds the line of
-// the file the kept row was read from,
-// the row is read again from that line's data set, built-in attributes and
-// extra ones: the file is the one the row was read from, and every
-// attribute the tenant holds now is read from it, those being filled or
-// added since the row was kept included. Otherwise the kept row is given
-// back, each attribute it was read without (keptRow) keeping what the
-// series holds then when that was read from the same file, and left with no
-// value when it was read from another, or from the revision undone: a value missing is found by an
-// "absent", where another file's would be answered as the series' own.
-func RestoreEditSearch(ctx context.Context, tx SendingTx, correction string, restored map[string][]byte) error {
+// the file the kept row was read from, the row is read again from that
+// line's data set, built-in attributes and extra ones: the file is the one
+// the row was read from, and every attribute the tenant holds now is read
+// from it, those being filled or added since the row was kept included.
+// When the series' row is read from a file the undo does not touch, it
+// stays as it is. Otherwise the kept row is given back, each attribute it
+// was read without (keptRow) left with no value: a value missing is found
+// by an "absent", where another file's, or the revision undone's, would be
+// answered as the series' own.
+//
+// A series left with a value missing so owes it (oweSearch) when unread
+// says a later read may give it: the line was not read, or holds no header
+// while its file may.
+func (k Sending) RestoreEditSearch(ctx context.Context, tx SendingTx, correction string, restored map[string][]byte, unread bool, now time.Time) error {
 	type kept struct{ seriesUID, text string }
 	var all []kept
 	err := tx.Query(ctx, `SELECT series_uid, prior FROM correction_search WHERE correction_id = ?`, []any{correction}, func(r Row) error {
@@ -235,8 +250,8 @@ func RestoreEditSearch(ctx context.Context, tx SendingTx, correction string, res
 	if err != nil {
 		return err
 	}
-	for _, k := range all {
-		id, found, err := seriesIDOf(ctx, tx, k.seriesUID)
+	for _, a := range all {
+		id, found, err := seriesIDOf(ctx, tx, a.seriesUID)
 		if err != nil {
 			return err
 		}
@@ -244,18 +259,32 @@ func RestoreEditSearch(ctx context.Context, tx SendingTx, correction string, res
 			continue
 		}
 		var kept keptRow
-		if err := json.Unmarshal([]byte(k.text), &kept); err != nil {
+		if err := json.Unmarshal([]byte(a.text), &kept); err != nil {
 			return err
 		}
-		row, err := restoredRow(ctx, tx, id, kept, restored)
+		g, err := restoredRow(ctx, tx, id, kept, restored)
 		if err != nil {
 			return err
 		}
-		// The row an undo gives back was read from the file with the lowest UID
-		// there was then; a file with a lower one that arrived since has
-		// given the series its row, which the lowest-instance rule keeps, as at
-		// archive.
-		if err := WriteSearch(ctx, tx, id, row, search.LowestOrSame); err != nil {
+		if g.stands {
+			continue
+		}
+		if err := WriteSearch(ctx, tx, id, g.row, g.mode); err != nil {
+			return err
+		}
+		switch {
+		case g.whole:
+			err = settleSearch(ctx, tx, id, g.row.Source)
+		case g.missing && unread:
+			// A row a lower file gave the series since was kept, and
+			// misses nothing.
+			var written bool
+			written, err = exists(ctx, tx, `SELECT 1 FROM series_search WHERE series_id = ? AND source_uid = ?`, id, g.row.Source)
+			if err == nil && written {
+				err = k.oweSearch(ctx, tx, id, now)
+			}
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -263,55 +292,95 @@ func RestoreEditSearch(ctx context.Context, tx SendingTx, correction string, res
 	return err
 }
 
+// givenBack is what an undo does with a series' search row.
+type givenBack struct {
+	// stands leaves the row the series has: the undo changed nothing it was
+	// read from.
+	stands bool
+	row    search.Row
+	// mode is how row is written. The row an undo gives back was read from
+	// the file with the lowest UID there was then; a file with a lower one
+	// that arrived since has given the series its row, which the
+	// lowest-instance rule keeps, as at archive (search.LowestOrSame).
+	mode search.Mode
+	// whole says every cell of row was read from its file; missing, that some
+	// hold no value only because none was read.
+	whole, missing bool
+}
+
 // restoredRow returns the row an undo gives the series with the id back for
 // the row kept, as RestoreEditSearch says.
-func restoredRow(ctx context.Context, tx SendingTx, seriesID int64, kept keptRow, restored map[string][]byte) (search.Row, error) {
-	if line, ok := restored[kept.Source]; ok && !kept.IsZero() {
+func restoredRow(ctx context.Context, tx SendingTx, seriesID int64, kept keptRow, restored map[string][]byte) (givenBack, error) {
+	current, held, err := ReadSearch(ctx, tx, seriesID)
+	if err != nil {
+		return givenBack{}, err
+	}
+	line, undone := restored[kept.Source]
+	// The kept row's file is not the series' while the row is read from a
+	// lower one, as when an arrival gave a series without values its row and
+	// the edit then read the lowest file: the current row's file is then the
+	// one to ask for, below.
+	if undone && !kept.IsZero() && (!held || current.Source >= kept.Source) {
 		if row, ok := search.ExtractLine(line, kept.Source); ok {
-			return row, nil
+			return givenBack{row: row, mode: search.LowestOrSame, whole: true}, nil
 		}
 	}
 	row := kept.Normal()
-	current, held, err := ReadSearch(ctx, tx, seriesID)
-	if err != nil || !held {
-		return row, err
+	if !held {
+		return givenBack{row: row, mode: search.LowestOrSame, missing: kept.Owed}, nil
+	}
+	if current.Source != kept.Source {
+		shows, err := exists(ctx, tx, `SELECT 1 FROM instances WHERE series_id = ? AND sop_instance_uid = ?`, seriesID, kept.Source)
+		if err != nil {
+			return givenBack{}, err
+		}
+		if !shows || kept.Source > current.Source {
+			// The row kept is not the series' any more: it was read from no
+			// file, from one hidden since, or from one above the file the
+			// row is read from now. Where the undo puts that file back, the
+			// row holds the revision undone's values, and is read again.
+			line, back := restored[current.Source]
+			if !back {
+				return givenBack{stands: true}, nil
+			}
+			if row, ok := search.ExtractLine(line, current.Source); ok {
+				return givenBack{row: row, mode: search.Replace, whole: true}, nil
+			}
+			return givenBack{row: search.Empty(), mode: search.Replace, missing: true}, nil
+		}
+	}
+	if current.Source == kept.Source && !undone {
+		// The undo does not touch the file the row was read from, and the
+		// row may have gained values since it was kept (a fill, a read of
+		// those owed), which the kept one would wipe.
+		return givenBack{stands: true}, nil
 	}
 	// A line put back that could not keep its header (a data set past the
 	// length a line holds) says the series' values now are the revision
 	// undone's, not the file's the row was read from, though both have one
-	// UID.
-	_, undone := restored[kept.Source]
-	if undone || current.Source != kept.Source {
-		// The kept row has no cell of an extra attribute it was read
-		// without, and an attribute not named keeps its rows
-		// (writeExtraRows): each is named, empty.
-		extra := make(map[string]search.Cell, len(current.Extra))
-		for f := range current.Extra {
-			extra[f] = kept.Extra[f]
-		}
-		row.Extra = extra
-		return row, nil
+	// UID. The kept row has no cell of an extra attribute it was read
+	// without, and an attribute not named keeps its rows (writeExtraRows):
+	// each is named, empty.
+	missing := kept.Owed || len(kept.Unread) > 0
+	extra := make(map[string]search.Cell, len(current.Extra))
+	for f := range current.Extra {
+		cell, read := kept.Extra[f]
+		extra[f], missing = cell, missing || !read
 	}
-	if len(kept.Unread) == 0 {
-		return row, nil
-	}
-	current = current.Normal()
-	row.Cells = slices.Clone(row.Cells)
-	for i, a := range search.Attributes() {
-		if slices.Contains(kept.Unread, a.Keyword) {
-			row.Cells[i] = current.Cells[i]
-		}
-	}
-	return row, nil
+	row.Extra = extra
+	return givenBack{row: row, mode: search.LowestOrSame, whole: !missing, missing: missing}, nil
 }
 
 // applyDeleteSearch gives the series of r, in the transaction that hides its
 // one instance, the search row read from the next lowest instance it holds
 // (rows, by Series Instance UID), when the row it has was read from the
 // instance hidden: the row as it was is kept with the correction for its undo
-// (keepSearch). A series rows does not name, its metadata not read, is left
-// with no value: the hidden file's is not the series' any more.
-func applyDeleteSearch(ctx context.Context, tx SendingTx, correction string, r targetRows, rows map[string]search.Row) error {
+// (keepSearch). A series rows does not name is left with no value: the hidden
+// file's is not the series' any more. It owes the values (oweSearch) when
+// unread says they were not read because a storage did not answer, and so
+// does one whose row was read from an instance hidden since, whose values
+// are no more its own, or not the lowest any more.
+func (k Sending) applyDeleteSearch(ctx context.Context, tx SendingTx, correction string, r targetRows, rows map[string]search.Row, unread bool, now time.Time) error {
 	id := r.instance.seriesID
 	prior, held, err := keepSearch(ctx, tx, id)
 	if err != nil || !held || prior.Source != r.instance.uid {
@@ -326,11 +395,36 @@ func applyDeleteSearch(ctx context.Context, tx SendingTx, correction string, r t
 		correction, seriesUID, string(text)); err != nil {
 		return err
 	}
-	row, ok := rows[seriesUID]
-	if !ok {
+	row, read := rows[seriesUID]
+	if read {
+		shows, err := exists(ctx, tx, `SELECT 1 FROM instances WHERE series_id = ? AND sop_instance_uid = ?`, id, row.Source)
+		if err != nil {
+			return err
+		}
+		if !shows {
+			read, unread = false, true
+		}
+	}
+	if !read {
 		row = search.Empty()
 	}
-	return WriteSearch(ctx, tx, id, row, search.Replace)
+	if err := WriteSearch(ctx, tx, id, row, search.Replace); err != nil {
+		return err
+	}
+	if !read {
+		if !unread {
+			return nil
+		}
+		return k.oweSearch(ctx, tx, id, now)
+	}
+	lowest, _, err := lowestHeld(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if lowest != row.Source {
+		return k.oweSearch(ctx, tx, id, now)
+	}
+	return settleSearch(ctx, tx, id, row.Source)
 }
 
 // showInstanceSearch gives the series the instance uid is shown in again, by
@@ -340,8 +434,9 @@ func applyDeleteSearch(ctx context.Context, tx SendingTx, correction string, r t
 // file. line is the instance's line of the series' metadata. Without one that
 // can be read, a row read from a file with a higher UID is emptied, as is a
 // series with no row, whose extra attributes may have been filled: none of it
-// is this file's.
-func showInstanceSearch(ctx context.Context, tx SendingTx, correction, uid string, line []byte) error {
+// is this file's. The series then owes its values when the line was not read
+// (tenant.ShownLine.Unread).
+func (k Sending) showInstanceSearch(ctx context.Context, tx SendingTx, correction, uid string, line tenant.ShownLine, now time.Time) error {
 	var id int64
 	var lowest string
 	found, err := tx.QueryRow(ctx, `SELECT p.id, coalesce(`+lowestHeldSQL+`, '') FROM series AS p
@@ -349,12 +444,18 @@ func showInstanceSearch(ctx context.Context, tx SendingTx, correction, uid strin
 	if err != nil || !found || lowest != uid {
 		return err
 	}
-	if row, ok := search.ExtractLine(line, uid); ok {
-		return WriteSearch(ctx, tx, id, row, search.LowestOrSame)
+	if row, ok := search.ExtractLine(line.Line, uid); ok {
+		if err := WriteSearch(ctx, tx, id, row, search.LowestOrSame); err != nil {
+			return err
+		}
+		return settleSearch(ctx, tx, id, uid)
 	}
 	current, held, err := ReadSearch(ctx, tx, id)
 	if err != nil || held && current.Source <= uid {
 		return err
 	}
-	return WriteSearch(ctx, tx, id, search.Empty(), search.Replace)
+	if err := WriteSearch(ctx, tx, id, search.Empty(), search.Replace); err != nil || !line.Unread {
+		return err
+	}
+	return k.oweSearch(ctx, tx, id, now)
 }

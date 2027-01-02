@@ -28,10 +28,11 @@ import (
 const RequestIDHeader = "Nopacs-Request-Id"
 
 // RefreshHeader is the request header, "1", by which a caller says it
-// repeats its reads on a timer (access.proto, "Repeated reads"): an
-// identical read that succeeds within a minute of the last one written is
+// repeats its reads on a timer (access.proto, "Repeated reads"): a read of
+// the same request that succeeds within an hour of the last one written is
 // folded into the next entry's count instead of written. It changes no
-// check and no answer; any other value is ignored.
+// check and no answer; any other value, and the header on a method not in
+// foldedReads, is ignored.
 const RefreshHeader = "Nopacs-Refresh"
 
 // ClientRunHeader is the request header by which a caller names the run its

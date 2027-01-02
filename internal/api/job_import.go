@@ -228,7 +228,9 @@ func hideImportPaths(d access.Decision, m *v1.Job) *v1.Job {
 }
 
 // withImportMap adds to m, GetJob's message of the import job j, its kept
-// map, for an operator or more only.
+// map, for an operator or more only. The map holds patients' names, so each
+// answer with one has its own audit entry, also for a caller that repeats the
+// read.
 func (s jobService) withImportMap(ctx context.Context, d access.Decision, p tenant.Pipeline, j tenant.Job, m *v1.Job) error {
 	if j.Kind != tenant.JobImport || !mayReadPaths(d) {
 		return nil
@@ -238,6 +240,9 @@ func (s jobService) withImportMap(ctx context.Context, d access.Decision, p tena
 		return err
 	}
 	if full.Import != nil && m.GetImportJob() != nil {
+		if len(full.Import.MapCSV) > 0 {
+			d.WriteInFull()
+		}
 		m.GetImportJob().MapCsv = full.Import.MapCSV
 	}
 	return nil

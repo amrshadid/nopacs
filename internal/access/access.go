@@ -235,32 +235,38 @@ func (c *accounts) add(kind string, n int) {
 	c.counts[kind] += uint64(n) //nolint:gosec // G115: n counts items, never negative.
 }
 
-// take records that the worker took one item from its queue. It reports
+// take records that the worker took one item from its queue, which stands
+// for n (readsOf; 1 for anything but an audit entry). It reports
 // false when the worker was given up on: the item is then counted as
 // dropped by Close's accounting and the worker must leave it.
-func (c *accounts) take(dropKind string) bool {
+func (c *accounts) take(dropKind string, n int) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.abandoned {
 		if c.counts == nil {
 			c.counts = map[string]uint64{}
 		}
-		c.counts[dropKind]++
+		c.counts[dropKind] += uint64(n) //nolint:gosec // G115: n counts items, never negative.
 		return false
 	}
-	c.held++
+	c.held += n
 	return true
 }
 
-// resolve records that the worker settled n items it held, as kind. After
-// the worker was given up on, it changes nothing: Close counted them.
-func (c *accounts) resolve(kind string, n int) {
+// giveUp is resolve for items that reached nothing, counted as all they
+// stand for.
+func (c *accounts) giveUp(kind string, held int) { c.resolve(kind, held, held) }
+
+// resolve records that the worker settled n items it held, which stand for
+// held, as kind. After the worker was given up on, it changes nothing: Close
+// counted them.
+func (c *accounts) resolve(kind string, n, held int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.abandoned {
 		return
 	}
-	c.held -= n
+	c.held -= held
 	if c.counts == nil {
 		c.counts = map[string]uint64{}
 	}
@@ -429,7 +435,11 @@ func (a *Access) Close(ctx context.Context) error {
 	queuedMarks := drainCount(a.marks)
 	a.markAcct.add(markDropped, queuedMarks)
 	marks += queuedMarks
-	queued := drainCount(a.refusals) + drainCount(a.records)
+	// The runs of repeated reads the writer did not get to end.
+	queued := drainCount(a.refusals)
+	for _, it := range append(drain(a.records), a.repeats.ended(a.clock, true)...) {
+		queued += readsOf(it.entry)
+	}
 	a.auditAcct.add(auditDroppedWrites, queued)
 	a.log.Error("access: Close's deadline passed before the workers finished; what they held is dropped",
 		"audit_entries", entries+queued, "marks", marks)
@@ -447,14 +457,17 @@ func waitDone(ctx context.Context, done chan struct{}) bool {
 }
 
 // drainCount takes everything queued on ch now and returns how many.
-func drainCount[T any](ch chan T) int {
-	n := 0
+func drainCount[T any](ch chan T) int { return len(drain(ch)) }
+
+// drain takes everything queued on ch now.
+func drain[T any](ch chan T) []T {
+	var out []T
 	for {
 		select {
-		case <-ch:
-			n++
+		case v := <-ch:
+			out = append(out, v)
 		default:
-			return n
+			return out
 		}
 	}
 }

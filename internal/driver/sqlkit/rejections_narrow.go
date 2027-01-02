@@ -67,7 +67,7 @@ func (k Sending) NarrowSeriesDelete(ctx context.Context, w tenant.SeriesWithdraw
 			if err := checkInstanceSeriesShown(ctx, tx, *c, "undone"); err != nil {
 				return err
 			}
-			if err := k.undoDeleteIn(ctx, tx, c, u.Line, w.Reason, "", w.Now); err != nil {
+			if err := k.undoDeleteIn(ctx, tx, c, u.ShownLine, w.Reason, "", w.Now); err != nil {
 				return err
 			}
 			if err := tx.Audited(ctx, u.Audit, u.Guard); err != nil {
@@ -75,7 +75,7 @@ func (k Sending) NarrowSeriesDelete(ctx context.Context, w tenant.SeriesWithdraw
 			}
 		}
 		if narrowed {
-			if err := searchAfterNarrow(ctx, tx, s, w, undo); err != nil {
+			if err := k.searchAfterNarrow(ctx, tx, s, w, undo); err != nil {
 				return err
 			}
 		}
@@ -99,8 +99,9 @@ func (k Sending) NarrowSeriesDelete(ctx context.Context, w tenant.SeriesWithdraw
 // lowest instance the step showed again, read from its line (undo holds the
 // deletes of w.Undo, in order); with no line that can be read, a row with no
 // value, as an instance's delete leaves a series whose next file was not
-// read (applyDeleteSearch): the hidden file's values are not the series'.
-func searchAfterNarrow(ctx context.Context, tx SendingTx, s tenant.Correction, w tenant.SeriesWithdrawal, undo []tenant.Correction) error {
+// read (applyDeleteSearch): the hidden file's values are not the series',
+// which owes its own when the line was not read.
+func (k Sending) searchAfterNarrow(ctx context.Context, tx SendingTx, s tenant.Correction, w tenant.SeriesWithdrawal, undo []tenant.Correction) error {
 	var seriesID int64
 	found, err := tx.QueryRow(ctx, `SELECT series_id FROM hidden_instances WHERE correction_id = ?`, []any{s.ID}, &seriesID)
 	if err != nil || !found {
@@ -111,17 +112,26 @@ func searchAfterNarrow(ctx context.Context, tx SendingTx, s tenant.Correction, w
 		return err
 	}
 	var lowest string
-	var line []byte
+	var line tenant.ShownLine
 	for i, c := range undo {
 		if uid := c.Target.Instance; lowest == "" || uid < lowest {
-			lowest, line = uid, w.Undo[i].Line
+			lowest, line = uid, w.Undo[i].ShownLine
 		}
 	}
-	row, ok := search.ExtractLine(line, lowest)
+	row, ok := search.ExtractLine(line.Line, lowest)
 	if !ok {
 		row = search.Empty()
 	}
-	return WriteSearch(ctx, tx, seriesID, row, search.Replace)
+	if err := WriteSearch(ctx, tx, seriesID, row, search.Replace); err != nil {
+		return err
+	}
+	switch {
+	case ok:
+		return settleSearch(ctx, tx, seriesID, lowest)
+	case line.Unread:
+		return k.oweSearch(ctx, tx, seriesID, w.Now)
+	}
+	return nil
 }
 
 // checkWithdrawable refuses, as a precondition, a delete c a withdrawal
@@ -230,7 +240,7 @@ func (k Sending) narrowIn(ctx context.Context, tx SendingTx, s *tenant.Correctio
 	if _, err := k.restoreParent(ctx, tx, id, "series", seriesID, nil); err != nil {
 		return err
 	}
-	shown := append(append([]string{"study_modalities", "reception_series"}, search.Tables()...), TopicTables()...)
+	shown := append(append([]string{"study_modalities", "reception_series"}, seriesSearchTables()...), TopicTables()...)
 	for _, table := range shown {
 		list, _, err := k.columnList(ctx, tx, table)
 		if err != nil {
@@ -258,7 +268,7 @@ func (k Sending) narrowIn(ctx context.Context, tx SendingTx, s *tenant.Correctio
 		len(patients), len(studies)); err != nil {
 		return err
 	}
-	for _, table := range append([]string{"series", "studies", "patients", "study_modalities", "reception_series"}, search.Tables()...) {
+	for _, table := range append([]string{"series", "studies", "patients", "study_modalities", "reception_series"}, seriesSearchTables()...) {
 		// #nosec G202 -- table is a constant.
 		if _, err := tx.Exec(ctx, `DELETE FROM hidden_`+table+` WHERE correction_id = ?`, id); err != nil {
 			return err

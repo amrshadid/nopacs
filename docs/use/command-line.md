@@ -727,9 +727,10 @@ Help: `?` on any screen opens a page about it, with its keys and the commands th
   (receptions, quarantine, jobs, a tenant's status), else every few seconds
   (tenants, receivers and senders, nodes, the home summary). The first line says
   `● live` with the time of the last answer; `ctrl+p` pauses every live screen
-  (`○ paused`) and resumes it, with a fresh read. With no key for 15 minutes the
-  program pauses them by itself (`○ paused (idle)`), so a window left open stops
-  reading the server; the next key resumes them. A refresh keeps the selected row
+  (`○ paused`) and resumes it, with a fresh read. With no key for 5 minutes they
+  refresh once a minute (`● live (slow)`), and with none for 15 the program pauses
+  them by itself (`○ paused (idle)`), so a window left open stops reading the
+  server; the next key reads at once and brings them back to their pace. A refresh keeps the selected row
   and its place on the screen when rows are added or move. Screens about things
   that do not change on their own have no timer.
 - **States.** Each state has a dot before its word: a filled dot for up, ready,

@@ -236,7 +236,14 @@ func searchAttributesPage(c *ctx, owner, gen int, tenant string) tea.Cmd {
 						ref: attrRef{a: a, level: v1.SearchLevel_SEARCH_LEVEL_INSTANCE}})
 				}
 			}
-			return pageMsg{gen: gen, rows: rows}
+			remark := ""
+			if n := r.GetSeriesOwing(); r.GetCountsWithheld() {
+				// Saying nothing would read as none.
+				remark = "How many series a search may miss for now is withheld from this key"
+			} else if n > 0 {
+				remark = "A search may miss " + itoa(n) + " series for now: a storage did not answer, and the server reads them again by itself"
+			}
+			return pageMsg{gen: gen, rows: rows, remark: remark}
 		})
 	})
 }

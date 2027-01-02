@@ -116,7 +116,7 @@ func (a *Access) ListKeyRequests(ctx context.Context, d Decision, filter Request
 	for i := range reqs {
 		reqs[i].Hash, reqs[i].CodeHash = nil, nil
 	}
-	a.appendRead(entry)
+	a.appendRead(d, entry)
 	return reqs, next, nil
 }
 

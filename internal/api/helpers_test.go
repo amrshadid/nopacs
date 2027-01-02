@@ -5,6 +5,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -628,6 +629,20 @@ var keylessProcedures = map[string]bool{
 	nopacsv1connect.AccessServiceKeyRequestStatusProcedure: true,
 }
 
+// refreshHeader marks a read its caller repeats. The stand-in heeds it on
+// every method, where the server does on those it folds only.
+const refreshHeader = "Nopacs-Refresh"
+
+// markedRepeated sends every call with refreshHeader.
+func markedRepeated(next connect.ClientFunc) connect.ClientFunc {
+	return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
+		if info, ok := connect.CallInfoForClientContext(ctx); ok {
+			info.RequestHeader().Set(refreshHeader, "1")
+		}
+		return next(ctx, spec)
+	}
+}
+
 // standIn is the test's stand-in for the server's path, and the only
 // middleware: it sets the request id, reads the credential, asks
 // api.Methods for the requirement and the audit facts, calls the real
@@ -671,9 +686,13 @@ func (e *env) standIn(next connect.ServerFunc) connect.ServerFunc {
 		if u := info.RequestHeader().Get(localHeader); u != "" {
 			cred = access.LocalOperator(u)
 		}
+		facts.RepeatedReads = info.RequestHeader().Get(refreshHeader) == "1"
 		d, err := e.access.Check(ctx, cred, need, facts)
 		if err != nil {
 			return codes.ToConnect(err)
+		}
+		if b, err := proto.Marshal(read); err == nil && read != nil {
+			d.RepeatOf(sha256.Sum256(b))
 		}
 		if hook := e.afterCheck.Swap(nil); hook != nil {
 			(*hook)()

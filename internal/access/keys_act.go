@@ -236,9 +236,10 @@ func (a *Access) failAfter(e master.AuditEntry, err error) error {
 // appendRead hands a read's audit entry to the audit writer. A read changes
 // nothing, so its entry does not need its own synced commit on the request's
 // path; it is written with the next batch (see the package documentation
-// for what that means when the server is overwhelmed or killed).
-func (a *Access) appendRead(e master.AuditEntry) {
-	a.enqueueRecord(a.store, e, nil)
+// for what that means when the server is overwhelmed or killed), or counted
+// when d marked its reads repeated and it is one (fold).
+func (a *Access) appendRead(d Decision, e master.AuditEntry) {
+	a.fold(d, auditItem{sink: a.store, entry: e})
 }
 
 // page returns a request's page with the contract's default and bounds

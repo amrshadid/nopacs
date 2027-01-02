@@ -122,7 +122,7 @@ func (l listScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 			every = slowRefresh(c)
 		}
 		cmd := tickAfter(c, l.id, every)
-		if c.topID != l.id || l.loading || c.paused {
+		if c.topID != l.id || l.loading || c.holds(l.id) {
 			return l, cmd
 		}
 		nl, fetch := l.pinned().reload(c)
@@ -131,11 +131,11 @@ func (l listScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		// An event of the tenant: follow on from it, and fetch the rows again
 		// when this list is the one in front and not paused or busy.
 		l.evCursor = msg.cursor
-		if c.paused {
-			// Paused, the list asks nothing of the server, the stream
-			// included: it follows on from this event's cursor when it
-			// reads again, its timer brought back for that (a timer reads
-			// nothing while paused).
+		if c.holds(l.id) {
+			// Paused, or slow and not its turn, the list asks nothing of
+			// the server, the stream included: it follows on from this
+			// event's cursor when it reads again, its timer brought back
+			// for that (a timer reads nothing meanwhile).
 			l.following = false
 			if l.live && !l.ticking {
 				l.ticking = true
@@ -175,12 +175,12 @@ func (l listScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 			l.ticking = true
 			fallback = tick(c, id)
 		}
-		if c.after != nil {
-			// A test counts the waits it is given and never sleeps.
-			return l, tea.Batch(fallback, c.after(id))
-		}
-		return l, tea.Batch(fallback, tea.Tick(followAgainAfter, func(time.Time) tea.Msg { return followMsg{to: id} }))
+		return l, tea.Batch(fallback, followAgain(c, id))
 	case followMsg:
+		if l.ticking && (c.paused || c.slow()) {
+			// The page its timer reads at its turn follows again.
+			return l, nil
+		}
 		return l.followEventsFrom(c)
 	case filterMsg:
 		// The bar's text, as it is typed over the list.
@@ -202,6 +202,7 @@ func (l listScreen) page(c *ctx, p pageMsg) (screen, tea.Cmd) {
 	if len(p.cols) > 0 {
 		l.cols = p.cols
 	}
+	l.remark = p.remark
 	for _, r := range p.rows {
 		for i := range r.cells {
 			r.cells[i] = clean(r.cells[i])

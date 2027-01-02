@@ -42,6 +42,27 @@ type searchData struct {
 	// version tags handed out.
 	saved map[string]*v1.SavedSearch
 	etags int
+	// owing is the series ListSearchAttributes says a search may miss.
+	owing int64
+	// countsWithheld says ListSearchAttributes leaves that number out.
+	countsWithheld bool
+}
+
+// SetSearchOwing sets how many series ListSearchAttributes says a search may
+// miss until the server has read their values again.
+func (s *Server) SetSearchOwing(n int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.srch.owing = n
+}
+
+// SetSearchCountsWithheld sets whether ListSearchAttributes leaves out how
+// many series a search may miss and says so, as the server does for a masked
+// key while the tenant's mask is off.
+func (s *Server) SetSearchCountsWithheld(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.srch.countsWithheld = on
 }
 
 // SetSearchAttributes sets the attributes ListSearchAttributes answers.
@@ -225,7 +246,10 @@ func (h searchHandler) ListSearchAttributes(_ context.Context, req *v1.ListSearc
 	if err != nil {
 		return nil, err
 	}
-	out := &v1.ListSearchAttributesResponse{}
+	out := &v1.ListSearchAttributesResponse{SeriesOwing: s.srch.owing}
+	if s.srch.countsWithheld {
+		out.SeriesOwing, out.CountsWithheld = 0, true
+	}
 	for _, a := range s.srch.attributes {
 		c := proto.Clone(a).(*v1.SearchAttribute)
 		c.Sortable = c.GetSortable() || catalogSortable(c.GetField(), "series")
