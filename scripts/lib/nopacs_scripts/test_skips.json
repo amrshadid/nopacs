@@ -458,6 +458,7 @@
   "why": "needs a Postgres server",
   "where": "make test-postgres-packages",
   "tests": [
+   "internal/api TestARequestCostsTheSameHoweverManyRows/postgres",
    "internal/receive TestACopyArchivedInTheOtherFormIsHeld",
    "internal/receive TestACopyOfAnArchivedFileIsRemovedAtStart",
    "internal/receive TestADiscardAfterAReleaseWithTheClockSetBackLetsTheFileGo",
@@ -478,6 +479,10 @@
    "internal/receive TestAnOlderReleaseLeavesALaterOneStanding",
    "internal/receive TestDefaceRuleModeWinsOverTheTenantsAndTheEventCountsIt",
    "internal/receive TestRestartLeavesALiveSendUnitOnPostgres",
+   "internal/servecmd TestACommitCostsTheSameHoweverManyRows/postgres",
+   "internal/servecmd TestALookCostsTheSameHoweverManyRows/postgres",
+   "internal/servecmd TestALookReadsEveryTransferEverMade/postgres",
+   "internal/servecmd TestAReceptionCostsTheSameHoweverManyRows/postgres",
    "internal/servecmd TestServeRefusesAnEarlierBuildMaster",
    "internal/testkit TestGenerateTenant"
   ]
@@ -551,7 +556,6 @@
   "tests": [
    "internal/correct TestScalePatientDelete",
    "internal/driver/postgres TestScaleCatalog",
-   "internal/driver/postgres TestScalePipelinePlans",
    "internal/driver/postgres TestScaleSearch",
    "internal/driver/sqlite TestScaleCatalog",
    "internal/driver/sqlite TestScaleEventFeed",
@@ -565,9 +569,10 @@
  },
  {
   "why": "needs a catalog of hundreds of thousands of rows",
-  "where": "the scale workflow, and the night run of the Postgres jobs",
+  "where": "the scale workflow, the night run of the Postgres jobs, and a pull request that touches the drivers",
   "tests": [
-   "internal/driver/postgres TestCatalogPlans"
+   "internal/driver/postgres TestCatalogPlans",
+   "internal/driver/postgres TestScalePipelinePlans"
   ]
  },
  {

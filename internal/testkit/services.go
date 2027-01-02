@@ -205,6 +205,41 @@ func PostgresQueryRow(tb testing.TB, address, query string, dest ...any) {
 	}
 }
 
+// PostgresPlans returns a function that answers the plan Postgres makes of a
+// statement for any values of its parameters, in JSON (EXPLAIN), over one
+// connection to the database at address, closed when tb ends. Scanning a
+// whole table is made its last choice, since in a test's small tables it is
+// the first whatever indexes there are. It answers nil for a statement that
+// has no plan: a setting, a lock.
+func PostgresPlans(tb testing.TB, address string) func(statement string) []byte {
+	tb.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	conn := connectAt(ctx, tb, address)
+	tb.Cleanup(func() {
+		_ = conn.Close(context.Background()) // A failed close of a test's connection hides nothing.
+		cancel()
+	})
+	if _, err := conn.Exec(ctx, `SET enable_seqscan = off`); err != nil {
+		tb.Fatal(err)
+	}
+	return func(statement string) []byte {
+		tb.Helper()
+		verb, _, _ := strings.Cut(strings.ToUpper(statement), " ")
+		switch verb {
+		case "SELECT", "WITH", "INSERT", "UPDATE", "DELETE":
+		default:
+			return nil
+		}
+		// By the simple protocol: only it sends a statement whose parameters
+		// have no value, which a plan for any value needs none of.
+		results, err := conn.PgConn().Exec(ctx, `EXPLAIN (GENERIC_PLAN, FORMAT JSON) `+statement).ReadAll()
+		if err != nil || len(results) != 1 || len(results[0].Rows) != 1 {
+			tb.Fatalf("no plan: %v\n%s", err, statement)
+		}
+		return results[0].Rows[0][0]
+	}
+}
+
 // connectAt connects to the database at address, the pool's parameters
 // dropped (pgx.Connect refuses them) and the search path kept.
 func connectAt(ctx context.Context, tb testing.TB, address string) *pgx.Conn {

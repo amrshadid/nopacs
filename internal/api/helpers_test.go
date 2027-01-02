@@ -110,6 +110,8 @@ func (s *syncBuffer) String() string {
 // address, as a database library's error might, so the tests show that the
 // cause reaches nothing a caller or the logs see.
 type fakePostgres struct {
+	// real, when set, is the driver it hands every call on to instead.
+	real registry.Driver
 	// secrets holds each S3 storage's sealed secret as its tenant's store
 	// was given it, by "<tenant>/<storage>", so the store can hand it back
 	// (pgStore.StorageSecret).
@@ -191,6 +193,9 @@ func (s pgStore) Ping(ctx context.Context) error {
 // Location returns a location with no user, password or host of the
 // address.
 func (f *fakePostgres) Location(name, address string) (string, error) {
+	if f.real != nil {
+		return f.real.Location(name, address)
+	}
 	if address == "" {
 		return "", fault.New(fault.Invalid, "a Postgres tenant needs an address")
 	}
@@ -204,6 +209,9 @@ func (f *fakePostgres) Location(name, address string) (string, error) {
 
 // Open opens the tenant's file, or fails while the tenant is down.
 func (f *fakePostgres) Open(ctx context.Context, id, name, address string) (tenant.Store, error) {
+	if f.real != nil {
+		return f.real.Open(ctx, id, name, address)
+	}
 	if f.isDown(name) {
 		return nil, noAnswer(address)
 	}
@@ -231,13 +239,19 @@ func (f *fakePostgres) Open(ctx context.Context, id, name, address string) (tena
 // the real driver does for its schema. It answers while the tenant is down:
 // the tests of a database that does not answer are of the open, which a
 // database going down just after the check fails, and of its undoing.
-func (f *fakePostgres) Occupied(ctx context.Context, name, _ string) (bool, string, []string, error) {
+func (f *fakePostgres) Occupied(ctx context.Context, name, address string) (bool, string, []string, error) {
+	if f.real != nil {
+		return f.real.Occupied(ctx, name, address)
+	}
 	return driver.SQLiteTenants{DataDir: f.dir}.Occupied(ctx, name, "")
 }
 
 // Discard removes the tenant's file, as the real driver drops what a failed
 // creation made in its schema.
-func (f *fakePostgres) Discard(ctx context.Context, id, name, _ string, before []string) error {
+func (f *fakePostgres) Discard(ctx context.Context, id, name, address string, before []string) error {
+	if f.real != nil {
+		return f.real.Discard(ctx, id, name, address, before)
+	}
 	return driver.SQLiteTenants{DataDir: f.dir}.Discard(ctx, id, name, "", before)
 }
 

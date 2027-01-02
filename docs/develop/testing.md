@@ -210,6 +210,60 @@ result: `testkit.Installation{}` answers the installation setting
 set), and a test that starts the server as a child process sets that setting
 after init.
 
+## An operation costs the same however many rows
+
+A page of a list, a look of a background loop or the commit of a series must
+not cost more because the tenant holds more. A benchmark does not show that:
+one machine's numbers differ too much from run to run, and a small tenant is
+fast whatever the code does. So these tests count instead of timing. Each
+operation runs on a tenant of n rows and again when it holds 4n, and its SQL
+statements, and its storage requests where the rig counts them, must be the
+same:
+
+| Test | What it counts |
+|---|---|
+| `TestARequestCostsTheSameHoweverManyRows` (`internal/api`) | a page of patients, studies, series and jobs, a series, a tenant's status, each also for a masked key; the DICOMweb searches at three levels and a series' metadata |
+| `TestALookCostsTheSameHoweverManyRows` (`internal/servecmd`) | one look of every background loop, with jobs of other kinds waiting |
+| `TestALookReadsEveryTransferEverMade` | the look for transfers, with ended transfers: a growth that is known |
+| `TestACommitCostsTheSameHoweverManyRows` | the commit of a series, by the series the tenant holds and by the instances of the series |
+| `TestAReceptionCostsTheSameHoweverManyRows` | a reception from its first file to archived |
+
+Each runs on SQLite everywhere and on Postgres in `make
+test-postgres-packages`. An operation states its number for SQLite, so a cost
+that rose without growing with the rows fails too; on Postgres, whose
+statements differ in number, only the growth is held, and the numbers are in the log
+(`-v`). `testkit.MeasureGrowth` runs each operation once uncounted and then
+three times, which must agree. A failure names the operation, both counts and
+the statements there are more of.
+
+- **To add an operation**, add a `testkit.GrowthOperation` to the table of the
+  test it belongs to: its name, what there are n of (rows the answer does not
+  hold), `Run`, and `Statements` and `Requests`. Run the test once with the
+  numbers left out; the failure prints them. Nothing may run beside it: `Run`
+  returns only when everything the operation started has sent its last
+  statement, waited for by what the code under test says is done and never by a
+  time, and what a request leaves to a worker (the first use of a key) is done
+  before the count. A statement whose number a timer decides, such as a
+  worker's look for work, is named in `Beside` and left out. "Not steady" in a failure
+  means one of these was missed; it lists the statements that came or went.
+- **A new loop** of a tenant (`startSet` in `internal/servecmd`) needs its
+  look in `growthRig.looks`: `TestEveryTenantLoopIsCounted` reads the code and
+  names a loop that has none. A new ticker anywhere else in `internal/servecmd`
+  needs an entry in `periodic` saying what its look reads
+  (`TestEveryPeriodicLookIsListed`). Loops of other packages are not found
+  this way.
+- **A number that changed** because the operation now does more is changed in
+  the table, in the same commit.
+- **To list a rise**, give the operation a `Rise` with the exact difference and
+  `Why`: the page or batch it comes from. When it is a growth that should not be there but
+  is not fixed yet, set `Known` as well and write its cause. The fix fails the test until the entry
+  is taken out.
+- **A statement that reads a whole table** is one statement at any size, so a
+  count does not show it. The looks' statements are therefore planned by the
+  database, and one that reads every row of `instances` or `series` fails
+  unless `wholeReads` (`internal/servecmd/growth_plan_test.go`) lists it with
+  its reason.
+
 ## How a slow test is marked
 
 The build tag `interrupt` adds a kill at each named durable step to the

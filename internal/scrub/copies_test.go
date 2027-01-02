@@ -11,7 +11,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,19 +22,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
-
-// countingStore counts the reads of a store's objects.
-type countingStore struct {
-	blob.Store
-	reads *atomic.Int64
-}
-
-// Read counts a read.
-func (c countingStore) Read(ctx context.Context, key string, offset, length int64) (io.ReadCloser, error) {
-	c.reads.Add(1)
-	return c.Store.Read(ctx, key, offset, length)
-}
 
 // named answers each storage by its name.
 type named map[string]blob.Store
@@ -57,13 +45,13 @@ type replicaRig struct {
 	*fixture
 	replicas map[string]blob.Store
 	// replicaReads counts the scrub's reads of each replica's objects.
-	replicaReads map[string]*atomic.Int64
+	replicaReads map[string]*testkit.StorageRequests
 }
 
 // newReplicaRig makes the fixture, with no replica yet.
 func newReplicaRig(t *testing.T) *replicaRig {
 	t.Helper()
-	return &replicaRig{fixture: newFixture(t), replicas: map[string]blob.Store{}, replicaReads: map[string]*atomic.Int64{}}
+	return &replicaRig{fixture: newFixture(t), replicas: map[string]blob.Store{}, replicaReads: map[string]*testkit.StorageRequests{}}
 }
 
 // addReplica adds a directory storage of that name and attaches it to
@@ -152,10 +140,10 @@ func (r *replicaRig) config() Config {
 	for name, s := range r.replicas {
 		n := r.replicaReads[name]
 		if n == nil {
-			n = &atomic.Int64{}
+			n = &testkit.StorageRequests{}
 			r.replicaReads[name] = n
 		}
-		stores[name] = readOnly{Store: countingStore{Store: s, reads: n}, writes: &r.writes}
+		stores[name] = readOnly{Store: testkit.CountingStore{Store: s, Requests: n}, writes: &r.writes}
 	}
 	c.OpenStorages = func(string, tenant.Pipeline) Storages { return stores }
 	return c
@@ -235,7 +223,7 @@ func TestReplicaDamageIsTheReplicasNeverTheInstances(t *testing.T) {
 		t.Errorf("the scrub counted %d sent, %d refused; want both instances read good on their primary", j.Counts.InstancesSent,
 			j.Counts.InstancesRefused)
 	}
-	if r.replicaReads["copy"].Load() == 0 {
+	if r.replicaReads["copy"].Reads.Load() == 0 {
 		t.Error("the scrub read nothing on the replica")
 	}
 

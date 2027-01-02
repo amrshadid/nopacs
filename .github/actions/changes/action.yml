@@ -29,6 +29,9 @@ outputs:
   postgres:
     description: "'true' when the change touches the database port or its drivers."
     value: ${{ steps.areas.outputs.postgres }}
+  plans:
+    description: "'true' when the change touches a database driver, its statements or its migrations, which decide the query plans."
+    value: ${{ steps.areas.outputs.plans }}
   s3:
     description: "'true' when the change touches the storage port or its drivers."
     value: ${{ steps.areas.outputs.s3 }}
@@ -102,6 +105,7 @@ runs:
           echo "full=$full"
           echo "release=$release"
           echo "postgres=$(area '^internal/(driver|tenant|master|registry)/')"
+          echo "plans=$(area '^internal/driver/')"
           echo "s3=$(area '^internal/blob/')"
           echo "contract=$(area '^(api/|gen/|clients/|internal/api/)')"
           echo "reception=$(area '^(internal/(receive|servecmd|server|core/reception)/|cmd/|scripts/prove/)')"

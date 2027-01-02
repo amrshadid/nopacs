@@ -55,6 +55,7 @@ jobs:
       full: ${{ steps.kind.outputs.full }}
       release: ${{ steps.kind.outputs.release }}
       postgres: ${{ steps.kind.outputs.postgres }}
+      plans: ${{ steps.kind.outputs.plans }}
       s3: ${{ steps.kind.outputs.s3 }}
       contract: ${{ steps.kind.outputs.contract }}
       reception: ${{ steps.kind.outputs.reception }}
@@ -532,9 +533,14 @@ jobs:
       # Every list, claim and lookup of the reception pipeline against a few
       # million rows, and every read of the catalog, read from the query plan. The tests leave themselves
       # out under the race detector and on 32 bits, where they would measure
-      # them, so they have a run of their own.
-      - name: Query plans at millions of rows, by night
-        if: github.event_name == 'workflow_dispatch'
+      # them, so they have a run of their own. By night on every server
+      # version; on a pull request into develop that touches the drivers, on
+      # the newest, as a statement that reads a whole table is found before
+      # the merge for under three minutes. A release is not held for it.
+      - name: Query plans at millions of rows
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          (matrix.postgres == '18' && needs.changes.outputs.plans == 'true' && needs.changes.outputs.release != 'true')
         run: NOPACS_TEST_SCALE=1 go test -count=1 -v -run '^(TestScalePipelinePlans|TestCatalogPlans)$' ./internal/driver/postgres
 
       - name: Outside check, the Postgres master read by psql and pg_dump
@@ -847,6 +853,12 @@ jobs:
         with:
           go-version: '1.27'
 
+      # Before the tools, as it needs none. A full run has it in the Linux
+      # job's step on bounded memory.
+      - name: Many files keep the heap flat
+        if: needs.changes.outputs.full != 'true'
+        run: make test-memory-files
+
       - name: Python tools
         id: python
         uses: ./.github/actions/python-tools
@@ -877,7 +889,9 @@ jobs:
 
   # Reception's speed against the branch a change goes into (make
   # bench-gate): the base's tree and this one measured in turns on the same
-  # runner, failing on a slowdown past the margin. The whole history is
+  # runner, failing on a slowdown past the margin. It stops a disaster, no
+  # more: what it cannot see is written in
+  # scripts/lib/nopacs_scripts/checks/bench_gate.py. The whole history is
   # fetched so the base commit is there.
   bench:
     name: 'Speed: reception against the base'

@@ -102,7 +102,7 @@ its own, against a tool that is not nopacs:
 | `make check-search`, `check-search-dicomweb` `PYTHON=...` | searching the archive against tools that are not nopacs: Search's rows, counts and facets against a reference filter over the same files read with pydicom, and QIDO-RS searches of a real server from dicomweb-client against `nopacs search` ([Testing](testing.md) names the tests) |
 | `make check-metadata`, `check-catalog`, `check-frames`, `check-dicomweb`, `check-stow` `PYTHON=...` | reading the archive against tools that are not nopacs: the Metadata service against pydicom's `to_json_dict`, the Catalog service against what pydicom reads of the received files, each file's frame table against pydicom's fragments, QIDO-RS and WADO-RS from dicomweb-client against pydicom, and STOW-RS from dicomweb-client into a real server process ([Testing](testing.md) names the packages) |
 | `make client-python-test`, `make client-ts-test` | the generated Python and TypeScript clients against a real server |
-| `make bench-gate` | reception's speed, files a second from landing to verified, measured on the tree of `BENCH_BASE` (a commit) and this one in turns on the same machine; fails when this one is slower by more than `BENCH_MARGIN` (20) percent, the median of 7 turns each |
+| `make bench-gate` | reception's speed, files a second from landing to verified, measured on the tree of `BENCH_BASE` (a commit) and this one in turns on the same machine; fails when this one is slower by more than `BENCH_MARGIN` (30) percent, the median of `BENCH_COUNT` (11) turns each. It stops a disaster only: it cannot see a loss under the margin, a cost that grows with the rows a tenant holds, or anything off the reception's path |
 | `make check-e2e` | the real program from `init` to a restart, each command a process (`NOPACS_E2E`) |
 | `make outside-services PYTHON=... DCMTK=dir OPENJPEG=dir PYDICOM_CORPUS=dir` | the outside checks of one service each (DICOMweb, query and retrieve, worklist, storage commitment, rejection notes, the assistant, FHIR, webhooks, links, packages, media and more), one after another with one interpreter; all run though one fails. `PYTHON` needs the packages of `prove-kinds.txt`, `prove-downloads.txt`, `check-webhook.txt` and `check-seal.txt` in `scripts/requirements` |
 | `make outside` | every outside check above that needs a tool that is not Go |
@@ -126,9 +126,13 @@ servers (Silo and RustFS). The branches require the checks' last job, which pass
 - **A pull request into `develop`** runs the fast lane: the static checks and
   the race tests of the packages the change can affect (as `make
   check-quick`), and the jobs of the areas it touches: the database drivers
-  against Postgres (`internal/driver`, `tenant`, `master`, `registry`), the
+  against Postgres (`internal/driver`, `tenant`, `master`, `registry`), with
+  the query plans at millions of rows on Postgres 18 when `internal/driver`
+  itself changes (`TestScalePipelinePlans` and `TestCatalogPlans`, about 160
+  seconds), the
   S3 driver against the S3 servers (`internal/blob`), the clients against the
-  contract (`api/`, `gen/`, `clients/`, `internal/api`), the reception proof
+  contract (`api/`, `gen/`, `clients/`, `internal/api`), the reception proof,
+  its heap over many files (`make test-memory-files`, about 16 seconds)
   and benchmark (`internal/receive`, `servecmd`, `server`, `cmd/`). Every
   change to code also runs the crash tests (`make test-interrupt`). The proof
   of the installed binary (`scripts/prove/run.sh`, about thirteen minutes)
@@ -151,6 +155,11 @@ machine runs what: a new package or test runs without being listed. To see the
 split, run `go list ./... | python3 scripts/check/test-parts.py --of 12 --plan`.
 When one machine runs much longer than the others, put the seconds its log
 prints for each part into that file.
+
+Whether a cost grows with the rows a tenant holds is not left to timing: the
+race tests count the statements of each listed operation at n and at 4n rows
+on SQLite, and `make test-postgres-packages` counts the same on Postgres
+([an operation costs the same however many rows](testing.md#an-operation-costs-the-same-however-many-rows)).
 
 A failure that only the full run finds shows on `develop` the next night, where it is fixed
 before other work. The release workflow publishes a merge only when `Release gate`
