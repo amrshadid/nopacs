@@ -283,12 +283,18 @@ func (f *fakeStore) StartQRJob(_ context.Context, s tenant.QRJobStart) (tenant.J
 }
 
 // Search answers a search of series from f.series, page by page, counting the
-// pages read.
+// pages read. A condition past the bounds of one is refused, as a database
+// refuses it (query.Check).
 func (f *fakeStore) Search(_ context.Context, q tenant.SearchQuery) (tenant.SearchResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.searches++
 	f.conditions = append(f.conditions, query.Print(q.Condition))
+	if q.Condition != nil {
+		if err := query.Check(q.Condition); err != nil {
+			return tenant.SearchResult{}, fault.Wrap(fault.Invalid, err, err.Error())
+		}
+	}
 	from := 0
 	if q.Page.Cursor != "" {
 		from, _ = strconv.Atoi(q.Page.Cursor)
@@ -583,8 +589,8 @@ func TestFindBoundsTheRowsItReads(t *testing.T) {
 
 // TestFindReadsTheSeriesOfAPageTogether guards that a study's answer that
 // needs a value held on its series (Patient's Sex) has it from one search
-// of the series of a page of studies, not one search a study, and that each
-// study is answered its own series' value.
+// of the series of as many studies of a page as one list holds, not one
+// search a study, and that each study is answered its own series' value.
 func TestFindReadsTheSeriesOfAPageTogether(t *testing.T) {
 	st := &fakeStore{studies: 300, maxMatches: 1000}
 	s := runService(t, st, 1)
@@ -603,8 +609,8 @@ func TestFindReadsTheSeriesOfAPageTogether(t *testing.T) {
 	if answered != 300 || withSex != 300 {
 		t.Errorf("answered %d studies, %d with their series' sex; want 300 and 300", answered, withSex)
 	}
-	if st.seriesSearches != 2 {
-		t.Errorf("searched series %d times for 2 pages of studies, want 2", st.seriesSearches)
+	if st.seriesSearches != 3 {
+		t.Errorf("searched series %d times for 300 studies, want 3, one for each list of %d", st.seriesSearches, query.MaxListValues)
 	}
 }
 

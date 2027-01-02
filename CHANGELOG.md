@@ -205,6 +205,10 @@ All notable changes to nopacs are written here. The form is
   UID is passed over in the header too, in the file's Device UID (0018,1002)
   where Retain Device Identity keeps it and no rule of your own names it. A dose
   report under Retain UIDs is still held.
+- A C-FIND for patients or studies that asked for a value held by their
+  series, such as the patient's name or the study's description, failed with
+  A700 ("the archive cannot answer now") when more than 100 matched, in every
+  release so far. Every match is now answered.
 - Merging two patients no longer ends a prepared study without saying so. When
   a study still waiting under the merged patient has a label the other patient
   already has, the preview lists it and the merge is refused until the prepared
