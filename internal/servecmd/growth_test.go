@@ -104,6 +104,7 @@ func (g *growthRig) looks() []loopLook {
 		job("tenantBatches.run", 1, (&tenantBatches{w: w, name: "lab", st: st, base: st, log: log}).once),
 		job("tenantRejections.run", 6, (&tenantRejections{w: w, name: "lab", st: st, base: st, log: log}).once),
 		job("tenantSearchFills.run", 1, (&tenantSearchFills{w: w, name: "lab", st: st, log: log}).once),
+		job("tenantSearchOwed.run", 1, (&tenantSearchOwed{w: w, name: "lab", st: st, log: log}).reader().Pass),
 		job("tenantTopicBatches.run", 1, (&tenantTopicBatches{w: w, name: "lab", st: st, log: log}).once),
 		job("tenantTransfers.run", 1, (&tenantTransfers{w: w, name: "lab", st: st, base: st, log: log}).once),
 		job("tenantRetrieves.run", 1, (&tenantRetrieves{w: w, name: "lab", st: st, log: log}).once),
