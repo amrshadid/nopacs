@@ -159,6 +159,11 @@ func (t *Tenant) RepairFindings(ctx context.Context, ids []string) ([]tenant.Scr
 	return t.sending().RepairFindings(ctx, ids)
 }
 
+// RepairStanding implements tenant.Repairs.
+func (t *Tenant) RepairStanding(ctx context.Context, storage string) (tenant.RepairStanding, error) {
+	return t.sending().RepairStanding(ctx, storage)
+}
+
 // RecordRepairOutcome implements tenant.Repairs.
 func (t *Tenant) RecordRepairOutcome(ctx context.Context, o tenant.RepairOutcome) (tenant.Job, error) {
 	return t.sending().RecordRepairOutcome(ctx, o)

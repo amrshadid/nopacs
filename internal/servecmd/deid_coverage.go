@@ -50,15 +50,13 @@ func (t *tenantDeidCoverages) once(ctx context.Context) (bool, error) {
 	busy := false
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
-		jobs, next, err := t.st.ListJobs(ctx, tenant.JobFilter{InProgress: true}, page)
+		jobs, next, err := t.st.ListJobs(ctx, tenant.JobFilter{InProgress: true, Kinds: []tenant.JobKind{tenant.JobDeidCoverage}}, page)
 		if err != nil {
 			return busy, err
 		}
 		for _, j := range jobs {
-			if j.Kind == tenant.JobDeidCoverage {
-				busy = true
-				errs = append(errs, t.work(ctx, j))
-			}
+			busy = true
+			errs = append(errs, t.work(ctx, j))
 		}
 		if next == "" {
 			break

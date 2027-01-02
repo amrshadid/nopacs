@@ -286,8 +286,18 @@ func (k Sending) jobBinding(f tenant.JobFilter) string {
 	for i, s := range f.States {
 		states[i] = string(s)
 	}
-	return k.Host.Binding(strings.Join(states, ","), strconv.FormatBool(f.InProgress), f.Sender, MicrosText(f.Since),
-		MicrosText(f.Until), strconv.FormatBool(f.HideUnmaskedTopicsBatch))
+	parts := []string{strings.Join(states, ","), strconv.FormatBool(f.InProgress), f.Sender, MicrosText(f.Since),
+		MicrosText(f.Until), strconv.FormatBool(f.HideUnmaskedTopicsBatch)}
+	// The kinds are added only when named, so a cursor of a list without
+	// them, as the API's, stays good across an upgrade.
+	if len(f.Kinds) > 0 {
+		kinds := make([]string, len(f.Kinds))
+		for i, kind := range f.Kinds {
+			kinds[i] = string(kind)
+		}
+		parts = append(parts, strings.Join(kinds, ","))
+	}
+	return k.Host.Binding(parts...)
 }
 
 // JobsQuery returns the statement and arguments of one page of ListJobs.
@@ -300,6 +310,13 @@ func (d SendingDialect) JobsQuery(f tenant.JobFilter, after *TimePosition, limit
 	var args []any
 	if f.Sender != "" {
 		where, args = append(where, "sender = ?"), append(args, f.Sender)
+	}
+	if len(f.Kinds) > 0 {
+		marks := make([]string, len(f.Kinds))
+		for i, kind := range f.Kinds {
+			marks[i], args = "?", append(args, string(kind))
+		}
+		where = append(where, "kind IN ("+strings.Join(marks, ", ")+")")
 	}
 	states, none := f.NarrowStates()
 	if none {

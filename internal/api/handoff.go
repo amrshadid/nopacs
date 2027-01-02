@@ -248,14 +248,12 @@ func exportPreconditions(ctx context.Context, st tenant.Store) error {
 	}
 	page := master.Page{Limit: master.MaxPageLimit}
 	for range maxWholeListPages {
-		jobs, next, err := p.ListJobs(ctx, tenant.JobFilter{InProgress: true}, page)
+		jobs, next, err := p.ListJobs(ctx, tenant.JobFilter{InProgress: true, Kinds: []tenant.JobKind{tenant.JobRebuild}}, page)
 		if err != nil {
 			return err
 		}
-		for _, j := range jobs {
-			if j.Kind == tenant.JobRebuild {
-				return fault.New(fault.Precondition, "a rebuild of the tenant is running (job "+j.ID+"); export it once the rebuild has ended")
-			}
+		if len(jobs) > 0 {
+			return fault.New(fault.Precondition, "a rebuild of the tenant is running (job "+jobs[0].ID+"); export it once the rebuild has ended")
 		}
 		if next == "" {
 			break

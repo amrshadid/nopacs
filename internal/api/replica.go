@@ -278,12 +278,12 @@ func sameRepair(j tenant.RepairJob, r *v1.RepairRequest) bool {
 func runningRepair(ctx context.Context, p tenant.Pipeline, storage string) (tenant.Job, bool, error) {
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
-		items, next, err := p.ListJobs(ctx, tenant.JobFilter{InProgress: true}, page)
+		items, next, err := p.ListJobs(ctx, tenant.JobFilter{InProgress: true, Kinds: []tenant.JobKind{tenant.JobRepair}}, page)
 		if err != nil {
 			return tenant.Job{}, false, err
 		}
 		for _, j := range items {
-			if j.Kind == tenant.JobRepair && j.Repair != nil && j.Repair.Storage == storage {
+			if j.Repair != nil && j.Repair.Storage == storage {
 				return j, true, nil
 			}
 		}

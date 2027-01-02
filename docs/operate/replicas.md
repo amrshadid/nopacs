@@ -186,7 +186,9 @@ worker that was cut off cannot land bytes after a delete has gone ahead. A lease
 for the largest object is therefore a repair that can never finish: a put cut short is tried
 again and cut short again.
 
-The server checks this before it runs any repair. It takes the larger of the largest
+The server checks this before it runs any repair, and only while a repair is queued or
+running: a tenant with none reads nothing for it, so the refusal appears in the log once a
+repair is asked for. It takes the larger of the largest
 instance the catalog holds and the largest file any receiver of the tenant accepts, assumes
 the storage puts 100 MiB a second (no real speed is measured yet), and refuses a lease that
 leaves less time than that. The refusal is in the server's log with the lease that would do,

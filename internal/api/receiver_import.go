@@ -147,13 +147,13 @@ func (c *core) checkImportReceiver(ctx context.Context, st tenant.Store, r tenan
 // name is queued or running in the tenant whose pipeline is p.
 func importJobInProgress(ctx context.Context, p tenant.Pipeline, name string) (bool, error) {
 	jobs, err := wholeList(ctx, "a tenant's jobs in progress", func(ctx context.Context, page master.Page) ([]tenant.Job, string, error) {
-		return p.ListJobs(ctx, tenant.JobFilter{InProgress: true}, page)
+		return p.ListJobs(ctx, tenant.JobFilter{InProgress: true, Kinds: []tenant.JobKind{tenant.JobImport}}, page)
 	})
 	if err != nil {
 		return false, err
 	}
 	for _, j := range jobs {
-		if j.Kind == tenant.JobImport && j.Receiver == name {
+		if j.Receiver == name {
 			return true, nil
 		}
 	}

@@ -31,7 +31,8 @@ type fakeJobs struct {
 func (j *fakeJobs) ListJobs(_ context.Context, filter tenant.JobFilter, _ master.Page) ([]tenant.Job, string, error) {
 	var out []tenant.Job
 	for _, job := range slices.Backward(j.jobs) {
-		if job.Created.Before(filter.Since) || (len(filter.States) > 0 && !slices.Contains(filter.States, job.State)) {
+		if job.Created.Before(filter.Since) || (len(filter.States) > 0 && !slices.Contains(filter.States, job.State)) ||
+			(len(filter.Kinds) > 0 && !slices.Contains(filter.Kinds, job.Kind)) {
 			continue
 		}
 		out = append(out, job)

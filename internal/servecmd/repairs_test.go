@@ -16,8 +16,8 @@ import (
 
 // pagedFindings is a tenant's database whose primary main holds two
 // findings, one a page: the first found before its last automatic repair
-// job, the second after; its jobs list that job, ended; the jobs it is
-// asked to make are counted, not written.
+// job, the second after; that job has ended; the jobs it is asked to make
+// are counted, not written.
 type pagedFindings struct {
 	tenantDB
 	last time.Time
@@ -36,10 +36,9 @@ func (p *pagedFindings) ListScrubFindings(_ context.Context, filter tenant.Scrub
 	return []tenant.ScrubFinding{{Storage: "main", Kind: tenant.FindingMissing, Found: p.last.Add(time.Hour)}}, "", nil
 }
 
-// ListJobs answers the last automatic repair job of main, ended.
-func (p *pagedFindings) ListJobs(context.Context, tenant.JobFilter, master.Page) ([]tenant.Job, string, error) {
-	return []tenant.Job{{ID: "j-1", Kind: tenant.JobRepair, State: tenant.JobDone, Created: p.last,
-		Repair: &tenant.RepairJob{Storage: "main", Automatic: true}}}, "", nil
+// RepairStanding answers that main's last automatic repair job has ended.
+func (p *pagedFindings) RepairStanding(context.Context, string) (tenant.RepairStanding, error) {
+	return tenant.RepairStanding{LastAutomatic: p.last}, nil
 }
 
 // CreateJob counts the job.
