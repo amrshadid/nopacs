@@ -31,7 +31,9 @@ func tenantSQLiteFile(t testing.TB, data, name string) string {
 // is made by it, so a test of it runs on every database driver.
 func openSQLite(t testing.TB, file string) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite", file+"?_pragma=busy_timeout(10000)")
+	// It waits beside the server's own writes, and SQLite's waiters have no
+	// queue: on a loaded machine ten seconds were once not enough.
+	db, err := sql.Open("sqlite", file+"?_pragma=busy_timeout(60000)")
 	if err != nil {
 		t.Fatal(err)
 	}
