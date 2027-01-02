@@ -270,6 +270,10 @@ All notable changes to nopacs are written here. The form is
   the log, asks another system, or answers a question asked once, and on a
   `GetJob` that answers an import's patient map: each such call is written. Refusals and failures are always written. `WhoAmI` and the lists of
   keys, grants and key requests are counted too, as the contract said.
+- A tenant's audit log takes about a tenth less disk: it kept an index by the
+  tenant's name, nearly the same in every entry, that no listing needed. On
+  Postgres 18, 100,000 entries take 102 MB instead of 114. The upgrade drops it
+  from every tenant database; the installation's log keeps its own.
 - The count of repeated reads is not lost when the audit log is slow: an entry
   that finds no room is carried by the next one, and one that is lost counts in
   `nopacs_audit_entries_dropped_*` and `nopacs_audit_entries_failed_total` as all

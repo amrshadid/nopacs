@@ -431,6 +431,7 @@ BLOCKS = {
         27: ("0027_node_pulls.sql", "CREATE TABLE node_pulls (in_the_way integer)", "DROP TABLE node_pulls"),
         28: ("0028_discards.sql", "CREATE TABLE discard_counts (in_the_way integer)", "DROP TABLE discard_counts"),
         29: ("0029_search_owed.sql", "CREATE TABLE search_owed (in_the_way integer)", "DROP TABLE search_owed"),
+        30: ("0030_audit_tenant_index.sql", "DROP INDEX audit_by_tenant", "CREATE INDEX audit_by_tenant ON audit (tenant_name, at, id)"),
     },
 }
 
