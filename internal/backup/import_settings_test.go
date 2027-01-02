@@ -19,6 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/snapshot"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // TestImportDropsTheSettingsTheInstallationDecides guards a tenant handed to
@@ -88,6 +89,49 @@ func TestImportDropsTheSettingsTheInstallationDecides(t *testing.T) {
 		if !dropped[name] {
 			t.Errorf("the tenant's log has no entry of %s dropped", name)
 		}
+	}
+}
+
+// TestImportKeepsWhatEachCallerMayDo guards the Query/Retrieve block of a tenant
+// handed to another installation: each caller's own destinations, an empty list,
+// which is no destination, its limit of associations, and the title a C-MOVE
+// calls as come with the receiver, since one lost would give a caller more on
+// the new installation than it had.
+func TestImportKeepsWhatEachCallerMayDo(t *testing.T) {
+	r := newRig(t, false)
+	now := time.Now()
+	if _, err := r.st.(tenant.Sending).CreateSender(r.ctx, tenant.Sender{Name: "viewer", Type: tenant.SenderDIMSE, Enabled: true,
+		DIMSE: tenant.DIMSESender{Host: "192.0.2.9", Port: 104, CalledAETitle: "VIEWER", CallingAETitle: "ARCHIVE"}}, now, r.audit(), nil); err != nil {
+		t.Fatal(err)
+	}
+	rule := func(ae string) tenant.CallerRule {
+		return tenant.CallerRule{CallingAETitle: ae, AddressRange: "192.0.2.0/24"}
+	}
+	want := &tenant.QueryRetrieve{Move: true, StudyRoot: true, MoveAsCalled: true, Destinations: []string{"viewer"}, Callers: []tenant.QRCaller{
+		{CallerRule: rule("ONE"), Destinations: &tenant.QRCallerDestinations{Senders: []string{"viewer"}}, MaxAssociations: 2},
+		{CallerRule: rule("NONE"), Destinations: &tenant.QRCallerDestinations{}}, {CallerRule: rule("ALL")}}}
+	if _, err := r.p.CreateReceiver(r.ctx, tenant.Receiver{Name: "qr", Type: tenant.ReceiverDIMSE, Storage: "main",
+		QuietPeriod: tenant.DefaultQuietPeriod, MaxOpenTime: tenant.DefaultMaxOpenTime, MaxFileBytes: tenant.DefaultMaxFileBytes,
+		DIMSE: tenant.DIMSEReceiver{Port: 11113, AETitle: "QR", QueryRetrieve: want}}, now, r.audit(), nil); err != nil {
+		t.Fatal(err)
+	}
+	path, _, key := r.export()
+	tg := newTarget(t, r)
+	if _, err := tg.importInto(r, path, key, false); err != nil {
+		t.Fatal(err)
+	}
+	row, err := tg.m.TenantByName(r.ctx, "lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := OpenTenant(r.ctx, tg.keys, tg.dataDir, row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	got, err := st.(tenant.Pipeline).Receiver(r.ctx, "qr")
+	if err != nil || !want.Equal(got.DIMSE.QueryRetrieve) {
+		t.Errorf("the imported receiver's block is %+v, %v; want %+v", got.DIMSE.QueryRetrieve, err, want)
 	}
 }
 

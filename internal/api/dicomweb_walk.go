@@ -102,7 +102,7 @@ func (none[T]) next(context.Context) (T, bool, error) {
 // walk returns the rows of it that keep keeps, after the first offset of
 // them, at most limit, and whether more remain. A search that turns down
 // more than maxPassed rows (webMaxPassed, or a test's smaller bound) is
-// errTooBroad.
+// errTooBroad, with the rows kept before it.
 func walk[T any](ctx context.Context, it iterator[T], keep func(T) (bool, error), offset, limit, maxPassed int) ([]T, bool, error) {
 	var (
 		out             []T
@@ -120,7 +120,7 @@ func walk[T any](ctx context.Context, it iterator[T], keep func(T) (bool, error)
 		switch {
 		case !kept:
 			if passed++; passed > maxPassed {
-				return nil, false, errTooBroad
+				return out, false, errTooBroad
 			}
 		case skipped < offset:
 			skipped++

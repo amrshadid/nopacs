@@ -1482,6 +1482,7 @@ var textFields = []string{
 	"nopacs.v1.QueryRetrieveJob.destination",
 	"nopacs.v1.QueryRetrieveJob.level",
 	"nopacs.v1.QueryRetrieve.destinations",
+	"nopacs.v1.CallerDestinations.senders",
 	"nopacs.v1.StorageCommitment.destinations",
 	"nopacs.v1.PauseJobRequest.tenant",
 	"nopacs.v1.PauseJobRequest.id",

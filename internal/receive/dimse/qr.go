@@ -155,7 +155,7 @@ func (l *Listener) narrow(_ context.Context, req *network.AssociationRequest) []
 			out = union(out, storageClasses())
 			out = union(out, l.unknown.list())
 		}
-	} else if q != nil && namesTitle(q.Callers, req.CallingAE) {
+	} else if q != nil && namesTitle(q.Rules(), req.CallingAE) {
 		refused(tenant.RefusedQueryRetrieve)
 	}
 	// The Storage Commitment Push Model only to the callers its block lists
@@ -565,10 +565,11 @@ func (h *handler) SendCGet(ctx context.Context, req *network.CGetRequest, out ch
 
 // resolveOutbound makes a C-MOVE's association as the tenant's sender whose
 // called AE title the move names, among those the block lists (PS3.4
-// C.4.2.1.3), through the sender's own way of connecting (its calling AE,
-// TLS, timeouts, rate, and sender.destinations). Anything else is refused,
-// which the library answers A801. A storage commitment report goes only
-// where sendReport resolved it, to the requestor's sender.
+// C.4.2.1.3), through the sender's own way of connecting (its calling AE, or
+// the title called when the block says so, TLS, timeouts, rate, and
+// sender.destinations). Anything else is refused, which the library answers
+// A801. A storage commitment report goes only where sendReport resolved it, to
+// the requestor's sender.
 func (l *Listener) resolveOutbound(ctx context.Context, req network.OutboundRequest) (*network.OutboundTarget, error) {
 	if req.Purpose == network.OutboundCommitment {
 		if t := reportTarget(ctx); t != nil {
@@ -602,5 +603,13 @@ func (l *Listener) outbound(ctx context.Context, req network.OutboundRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	return senders.Outbound(l.cfg.Tenant, row)
+	target, err := senders.Outbound(l.cfg.Tenant, row)
+	if err != nil || !l.cfg.Receiver.DIMSE.QueryRetrieve.MoveAsCalled {
+		return target, err
+	}
+	// The title the requestor called is the receiver's own, whichever of the
+	// receivers of a shared port it is: admission takes no other.
+	named := *target
+	named.CallingAE = l.cfg.Receiver.DIMSE.AETitle
+	return &named, nil
 }

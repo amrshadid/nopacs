@@ -88,15 +88,17 @@ func (t *tenantTransfers) once(ctx context.Context) (bool, error) {
 	busy := false
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
-		jobs, next, err := t.st.ListTransfers(ctx, page)
+		jobs, next, err := t.st.ListJobs(ctx, tenant.JobFilter{InProgress: true, Kinds: []tenant.JobKind{tenant.JobTransfer}}, page)
 		if err != nil {
 			return busy, err
 		}
-		for _, tj := range jobs {
-			if !tj.Job.State.Ended() {
-				busy = true
-				errs = append(errs, t.work(ctx, deps, tj))
+		for _, j := range jobs {
+			busy = true
+			tj, err := t.st.TransferJob(ctx, j.ID)
+			if err == nil && !tj.Job.State.Ended() {
+				err = t.work(ctx, deps, tj)
 			}
+			errs = append(errs, err)
 		}
 		if next == "" {
 			break

@@ -5523,7 +5523,8 @@ export enum QrRefusal {
   /**
    * A caller with more Query/Retrieve associations open than the setting
    * qr.caller-associations, answered Out of resources (A700 for a C-FIND,
-   * A702 for a retrieve).
+   * A702 for a retrieve); or one whose rule has as many open as its own
+   * max_associations, its association rejected as transient.
    *
    * @generated from enum value: QR_REFUSAL_CALLER_ASSOCIATIONS = 3;
    */

@@ -4,6 +4,7 @@ package qr
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/amrshadid/go-dicom/matching"
@@ -15,31 +16,43 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// firstSeriesPages bounds the pages of series firstSeries reads for one page
-// of rows; a row they did not reach is read alone.
+// firstSeriesPages bounds the pages of series firstSeries reads for one list
+// of a page's rows; a row they did not reach is read alone.
 const firstSeriesPages = 3
 
 // firstSeries returns one series of each of a page's rows, with its search
 // values, by the row's key (keyOf): the series whose attribute t is one of
 // values, in a few searches of all the rows together. Any series of a row
 // serves, since the attributes read from it are the same in each of its
-// files.
+// files. A page holds more rows than one list of a condition holds values
+// (query.MaxListValues), so the rows are searched for a list at a time.
 func (f *finder) firstSeries(ctx context.Context, t uint32, values []string, keyOf func(seriesAt) string) (map[string]seriesAt, error) {
+	out := map[string]seriesAt{}
+	for list := range slices.Chunk(values, query.MaxListValues) {
+		if err := f.firstSeriesOf(ctx, t, list, keyOf, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// firstSeriesOf is firstSeries for the rows of one list, added to out.
+func (f *finder) firstSeriesOf(ctx context.Context, t uint32, values []string, keyOf func(seriesAt) string, out map[string]seriesAt) error {
 	vals := make([]query.Value, len(values))
 	for i, v := range values {
 		vals[i] = query.Value{Kind: query.KindText, Text: v}
 	}
 	cond, _, ok := search.KeyCondition(query.LevelSeries, t, &query.Leaf{Op: query.OpIn, Values: vals})
 	if !ok {
-		return nil, nil
+		return nil
 	}
 	sq := tenant.SearchQuery{Level: query.LevelSeries, Condition: cond, Hide: f.hide, Now: f.s.cfg.Now(), Fields: seriesFields(),
 		Page: master.Page{Limit: searchPage}}
-	out := map[string]seriesAt{}
+	before := len(out)
 	for range firstSeriesPages {
 		res, err := f.p.Search(ctx, sq)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for i, sc := range res.Series {
 			a := seriesAt{series: sc}
@@ -52,12 +65,12 @@ func (f *finder) firstSeries(ctx context.Context, t uint32, values []string, key
 				}
 			}
 		}
-		if len(out) >= len(values) || res.Next == "" {
+		if len(out)-before >= len(values) || res.Next == "" {
 			break
 		}
 		sq.Page.Cursor = res.Next
 	}
-	return out, nil
+	return nil
 }
 
 // seriesOf returns a row's series and its search values when its answer needs

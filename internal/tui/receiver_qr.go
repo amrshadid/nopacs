@@ -32,6 +32,7 @@ const (
 	lblQROver    = "Q/R over"
 	lblQRIdent   = "Q/R as received"
 	lblQRTrans   = "Q/R transcoding"
+	lblQRCallAs  = "Q/R C-MOVE calls as"
 )
 
 // The words of the Query/Retrieve choices.
@@ -39,6 +40,7 @@ var (
 	qrServiceWords = []string{"C-FIND", "C-MOVE", "C-GET"}
 	qrModelWords   = []string{"patient root", "study root"}
 	qrOverWords    = []string{"plain TCP or TLS", "TLS only"}
+	qrCallAsWords  = []string{"the sender's calling AE title", "the title the caller called"}
 	qrIdentWords   = []string{"left out of every answer", "answered and sent too"}
 )
 
@@ -64,10 +66,15 @@ func qrPanel(c *ctx, dm *v1.DimseReceiver, adds string) panelSpec {
 	if q.GetAllowIdentified() {
 		ident = "answered and sent too (allow identified)"
 	}
+	callAs := qrCallAsWords[0]
+	if q.GetMoveAsCalled() {
+		callAs = qrCallAsWords[1]
+	}
 	ps := []pair{
 		{"Answers", strings.Join(qrServices(q), ", ")},
 		{"Models", strings.Join(qrModels(q), ", ")},
 		{"C-MOVE to", orWords(strings.Join(q.GetDestinations(), ", "), "no sender: a C-MOVE is answered A801")},
+		{"C-MOVE calls as", callAs},
 		{"Over", over},
 		{"Transcoding", transcodeWords(q.GetTranscode())},
 		{"As received", ident},
@@ -105,7 +112,9 @@ func qrModels(q *v1.QueryRetrieve) []string {
 }
 
 // qrCallerWords says who a Query/Retrieve caller rule admits: its AE title,
-// its address range and the certificate it must present, whichever it names.
+// its address range and the certificate it must present, whichever it names,
+// and what it has of its own: where it may move to, and how many associations
+// it holds.
 func qrCallerWords(r *v1.CallerRule) string {
 	who := "any AE title"
 	if t := r.GetCallingAeTitle(); t != "" {
@@ -118,6 +127,12 @@ func qrCallerWords(r *v1.CallerRule) string {
 	}
 	if d := r.GetCertificateSha256(); d != "" {
 		who += " with certificate sha256:" + d
+	}
+	if d := r.GetMoveDestinations(); d != nil {
+		who += "; C-MOVE to " + orWords(strings.Join(d.GetSenders(), ", "), "no sender") + " only"
+	}
+	if r.MaxAssociations != nil {
+		who += "; at most " + plural(int(r.GetMaxAssociations()), "association") + " at once"
 	}
 	return who
 }
@@ -195,7 +210,7 @@ func qrRefusalWord(r v1.QrRefusal) string {
 	case v1.QrRefusal_QR_REFUSAL_TLS_REQUIRED:
 		return "on plain TCP where the block requires TLS"
 	case v1.QrRefusal_QR_REFUSAL_CALLER_ASSOCIATIONS:
-		return "past qr.caller-associations open at once"
+		return "past its associations at once (its rule's own limit, or qr.caller-associations)"
 	case v1.QrRefusal_QR_REFUSAL_CALLER_FINDS:
 		return "past qr.caller-finds-per-minute"
 	}
@@ -360,10 +375,15 @@ func qrFields(c *ctx, set choiceSet, q *v1.QueryRetrieve) []formField {
 	if q.GetRequireTls() {
 		over = 1
 	}
+	callAs := 0
+	if q.GetMoveAsCalled() {
+		callAs = 1
+	}
 	fields := []formField{
 		multiOf(lblQRAnswers, "space marks what the receiver answers; none marked removes the Query/Retrieve service", qrServiceWords, nil, services),
 		multiOf(lblQRModels, "space marks the information models; none marked answers both", qrModelWords, nil, models),
-		filled(lblQRCallers, "who may query and retrieve, separated by commas: TITLE@CIDR, @CIDR, or TITLE+sha256:DIGEST for a client certificate; an AE title alone is refused; none: nobody", strings.Join(callers, ",")),
+		filled(lblQRCallers, "who may query and retrieve, separated by commas: TITLE@CIDR, @CIDR, or TITLE+sha256:DIGEST for a client certificate; an AE title alone is refused; none: nobody; "+
+			"add +to:SENDER for each C-MOVE destination of its own (+to: alone: none) and +max:N for its associations at once; the first rule that matches decides", strings.Join(callers, ",")),
 	}
 	if len(set.dimseSenders) == 0 && len(q.GetDestinations()) == 0 {
 		fields = append(fields, emptyChoice(lblQRDest, "the tenant has no DICOM sender a C-MOVE could send to: add one first (choose nodes on the tenant)"))
@@ -371,7 +391,8 @@ func qrFields(c *ctx, set choiceSet, q *v1.QueryRetrieve) []formField {
 		fields = append(fields, multiOf(lblQRDest, "space marks the DICOM senders a C-MOVE may send to, found by their called AE title", set.dimseSenders, nil, q.GetDestinations()))
 	}
 	fields = append(fields, formField{label: lblQROver, choices: qrOverWords, sel: over, hint: "TLS only needs the receiver's TLS"},
-		transcodeField(lblQRTrans, q.GetTranscode(), "the destination or caller"))
+		transcodeField(lblQRTrans, q.GetTranscode(), "the destination or caller"),
+		formField{label: lblQRCallAs, choices: qrCallAsWords, sel: callAs, hint: "the calling AE title a C-MOVE's destination sees"})
 	if mayMark(c) {
 		ident := 0
 		if q.GetAllowIdentified() {
@@ -390,14 +411,14 @@ func mayMark(c *ctx) bool {
 }
 
 // qrLabels are the labels of the fields qrChange reads.
-var qrLabels = []string{lblQRAnswers, lblQRModels, lblQRCallers, lblQRDest, lblQROver, lblQRIdent, lblQRTrans}
+var qrLabels = []string{lblQRAnswers, lblQRModels, lblQRCallers, lblQRDest, lblQROver, lblQRIdent, lblQRTrans, lblQRCallAs}
 
 // qrChange reads the block the form describes when one of its fields
 // changed, and says whether it differs from the block held: the block is
 // changed whole, so the path dimse.query_retrieve is named only then. No
-// service marked is no block. A caller rule that names neither a range nor a
-// certificate is refused here in the server's words; the rest is the
-// server's to check.
+// service marked is no block. A caller rule that cannot be read, or names
+// neither a range nor a certificate, is refused here; the rest is the server's
+// to check.
 func qrChange(f formScreen, changed func(string) bool, held *v1.QueryRetrieve) (*v1.QueryRetrieve, bool, error) {
 	touched := false
 	for _, l := range qrLabels {
@@ -416,7 +437,7 @@ func qrChange(f formScreen, changed func(string) bool, held *v1.QueryRetrieve) (
 	q := &v1.QueryRetrieve{Find: has(lblQRAnswers, "C-FIND"), Move: has(lblQRAnswers, "C-MOVE"), Get: has(lblQRAnswers, "C-GET"),
 		PatientRoot: has(lblQRModels, "patient root"), StudyRoot: has(lblQRModels, "study root"),
 		Destinations: commaList(f.valueOf(lblQRDest)), RequireTls: f.valueOf(lblQROver) == qrOverWords[1],
-		AllowIdentified: held.GetAllowIdentified()}
+		AllowIdentified: held.GetAllowIdentified(), MoveAsCalled: f.valueOf(lblQRCallAs) == qrCallAsWords[1]}
 	if i := f.index(lblQRTrans); i >= 0 {
 		q.Transcode = transcodeModes[f.fields[i].sel]
 	}
@@ -427,9 +448,9 @@ func qrChange(f formScreen, changed func(string) bool, held *v1.QueryRetrieve) (
 		q.AllowIdentified = f.valueOf(lblQRIdent) == qrIdentWords[1]
 	}
 	for _, text := range commaList(f.valueOf(lblQRCallers)) {
-		rule, ok := output.ParseQRCaller(text)
-		if !ok {
-			return nil, false, fault.New(fault.Invalid, clean(text)+": a query_retrieve caller names an address range (TITLE@CIDR or @CIDR) or a client certificate; an AE title alone may be sent by any program")
+		rule, err := output.ParseQRRule(text)
+		if err != nil {
+			return nil, false, fault.New(fault.Invalid, clean(text)+": "+err.Error())
 		}
 		q.Callers = append(q.Callers, rule)
 	}

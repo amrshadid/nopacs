@@ -1104,13 +1104,23 @@ message QueryRetrieve {
   // may send, and a rule of one alone is refused. A rule may name a
   // certificate (certificate_sha256) only on a receiver whose tls names a
   // client_ca_file.
+  //
+  // A rule may give the callers it admits less than the block has: its own
+  // move_destinations and its own max_associations. When several rules match a
+  // caller, the first in this order decides, whole: what a later one names is
+  // never added to it, so a narrow rule stands before a wide one. It holds its
+  // caller only if no later rule admits the same address without the title or
+  // the certificate it names: a caller that gives another title, or presents
+  // no certificate, is not matched by it and has all the later rule gives.
   repeated CallerRule callers = 6;
 
   // The tenant's DIMSE senders a C-MOVE may send to, by name, at most 64,
   // each once. A C-MOVE names its destination by AE title (PS3.4
   // C.4.2.1.3): the listed sender whose called_ae_title it is receives it,
   // sent as that sender sends (its calling AE title, TLS, timeouts, rate,
-  // and sender.destinations); any other title is answered A801. A name that
+  // and sender.destinations); any other title is answered A801 (PS3.4
+  // C.4.2.1.5). Every caller may name each of them, unless the rule that
+  // admits it lists its own (CallerRule.move_destinations). A name that
   // is not one of the tenant's DIMSE senders, and two senders of one
   // called AE title, are refused as a precondition failure, and a sender a
   // block lists cannot be removed.
@@ -1133,6 +1143,13 @@ message QueryRetrieve {
   // is TRANSCODE_LOSSLESS), within the server's transcode.max-bytes bound:
   // an instance past it fails alone. TRANSCODE_NEVER sends stored bytes only.
   Transcode transcode = 10;
+
+  // Make the association of a C-MOVE's sub-operations under the title its
+  // requestor called, which is this receiver's ae_title, in place of the
+  // calling AE title of the sender it goes to: for a destination that takes
+  // instances only from the title it asked. False, the default, calls as the
+  // sender does. Everything else of the sender holds either way.
+  bool move_as_called = 11;
 }
 
 // StowReceiver takes the instances stored over HTTP into the tenant's
@@ -1425,6 +1442,34 @@ message CallerRule {
   // never compared. Only a Query/Retrieve block's caller names one; a
   // receiver's allowed_callers refuse it. Empty for none.
   string certificate_sha256 = 3;
+
+  // The C-MOVE destinations of the callers this rule admits, a part of the
+  // destinations of its Query/Retrieve block. Absent gives them all of the
+  // block's. Present and empty gives none: every C-MOVE of such a caller is
+  // answered A801. A destination the block lists and the rule does not is
+  // answered as one that does not exist is, A801 with the same Error Comment
+  // (PS3.4 C.4.2.1.5); the audit entry says why. Only a Query/Retrieve
+  // block's caller has one; anywhere else it is refused as invalid.
+  CallerDestinations move_destinations = 4;
+
+  // How many associations that ask for Query/Retrieve the callers this rule
+  // admits hold open at once, all of them together, 1 to 64, which is what a
+  // receiver serves. One past it is rejected as transient,
+  // local-limit-exceeded (PS3.8 Table 9-21), and the caller may try again; an
+  // association that proposes no Query/Retrieve class is not counted. Absent
+  // for no limit of the rule's own: the receiver's, and the setting
+  // qr.caller-associations, hold either way. Zero is refused, never read as no
+  // limit. Only a Query/Retrieve block's caller has one; anywhere else it is
+  // refused as invalid.
+  optional int32 max_associations = 5;
+}
+
+// CallerDestinations is a caller rule's own list of C-MOVE destinations. It
+// is a message so that an empty list, which is no destination, is told apart
+// from no list.
+message CallerDestinations {
+  // Names of senders of the block's destinations, each once.
+  repeated string senders = 1;
 }
 
 // ReceiverTls is where a DIMSE receiver's TLS certificate and private key

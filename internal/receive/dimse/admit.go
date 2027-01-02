@@ -28,11 +28,17 @@ import (
 //     permanently, called-AE-title-not-recognized;
 //  3. while the archive cannot take files, or the listener is starting or
 //     stopping, an admitted caller is rejected as transient
-//     (temporary-congestion), so it keeps its copies and tries again.
+//     (temporary-congestion), so it keeps its copies and tries again;
+//  4. a caller that asks for Query/Retrieve while the callers its rule
+//     admits hold as many such associations as the rule lets them is
+//     rejected as transient too (local-limit-exceeded, as one past the
+//     receiver's own bound is, PS3.8 Table 9-21). An association that asks
+//     for none, such as the same host's stores, is neither counted nor
+//     refused. Last, so nothing refused for another reason holds a place.
 //
 // Each refusal but the start's and the stop's is reported with its reason;
 // those are the server's own doing and the receiver's health says so.
-func (l *Listener) admit(_ context.Context, req *network.AssociationRequest) *network.AssociationRejection {
+func (l *Listener) admit(ctx context.Context, req *network.AssociationRequest) *network.AssociationRejection {
 	addr, _ := hostOf(req.RemoteAddr)
 	d := l.cfg.Receiver.DIMSE
 	cert := certOf(req.VerifiedChains, req.RemoteAddr)
@@ -58,12 +64,18 @@ func (l *Listener) admit(_ context.Context, req *network.AssociationRequest) *ne
 		// A caller that only queries, or only asks for commitment, takes no
 		// file, so a full disk or the tenant's incoming limit is no reason
 		// to turn it away.
+		if r := l.holdRule(ctx, req, addr, cert, may); r != nil {
+			return r
+		}
 		l.trackAs(req.RemoteAddr, addr, cert, may.queries)
 		return nil
 	}
 	if f := l.cfg.Refusal(); f != "" {
 		l.cfg.Report(f, requestCaller(req))
 		return network.RejectBusy()
+	}
+	if r := l.holdRule(ctx, req, addr, cert, may); r != nil {
+		return r
 	}
 	if may.queries || may.commits || cert != "" {
 		// A storing caller's certificate is kept too: a rejection note it
@@ -137,7 +149,7 @@ func requestCaller(req *network.AssociationRequest) tenant.GroupCaller {
 // send, so it only says which list a person should look at; nothing is
 // admitted by it.
 func refusedService(d tenant.DIMSEReceiver, aeTitle string) tenant.RefusedService {
-	if d.QueryRetrieve != nil && namesTitle(d.QueryRetrieve.Callers, aeTitle) {
+	if d.QueryRetrieve != nil && namesTitle(d.QueryRetrieve.Rules(), aeTitle) {
 		return tenant.RefusedQueryRetrieve
 	}
 	if d.Worklist != nil {

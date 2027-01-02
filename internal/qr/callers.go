@@ -182,12 +182,24 @@ func (s *Service) checkCaller(ctx context.Context, p tenant.Pipeline, c Caller, 
 // Neither blocks the listener: the audit writer takes entries in batches,
 // and the event is queued.
 func (s *Service) RefusedAssociation(receiver tenant.Receiver, c Caller) {
+	s.refusedAssociation(receiver, c, &Refusal{Status: StatusUnableToProcess, Comment: commentNotPermitted, refusal: tenant.QRRefusedNotListed})
+}
+
+// RefusedOverLimit records, as RefusedAssociation does, an association the
+// listener turned away because the callers the caller's rule admits hold as
+// many as the rule lets them (tenant.QRCaller.MaxAssociations).
+func (s *Service) RefusedOverLimit(receiver tenant.Receiver, c Caller) {
+	s.refusedAssociation(receiver, c, &Refusal{Status: StatusOutOfResources, Comment: "the caller's rule has as many associations open as it allows",
+		refusal: tenant.QRRefusedAssociations})
+}
+
+// refusedAssociation audits and reports refusal as that of an association.
+func (s *Service) refusedAssociation(receiver tenant.Receiver, c Caller, refusal *Refusal) {
 	p, err := s.cfg.Store()
 	if err != nil {
 		return
 	}
 	r := Request{Receiver: receiver, Caller: c}
-	refusal := &Refusal{Status: StatusUnableToProcess, Comment: commentNotPermitted, refusal: tenant.QRRefusedNotListed}
 	s.cfg.Audit(p, s.entry(r, opAssociate, "", master.OutcomeRefused, refusal.Comment, nil))
 	s.report(p, r, opAssociate, refusal)
 }

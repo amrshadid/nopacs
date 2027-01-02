@@ -11,9 +11,11 @@ import (
 // The texts of the Warning headers a search or a retrieve answers with
 // (PS3.18 10.6.3.2, 8.3.4.4, 10.6.1.2.2, 10.4.3.1).
 const (
-	// WarnFuzzy is the answer to fuzzymatching=true: the matching was
-	// literal.
-	WarnFuzzy = "The fuzzymatching parameter is not supported. Only literal matching has been performed."
+	// WarnExamined says a search of a name matched fuzzily stopped at the
+	// most rows one search reads, so its answer may not be whole, and no
+	// offset reaches the rest: unlike WarnMore, asking again does not help.
+	WarnExamined = "The search stopped at the most rows one search reads, and results that match may be missing. " +
+		"Narrow it: give the family and the given name, a date or a PatientID."
 	// WarnMore says more results match than the answer holds. The catalog
 	// does not count matches, so the number left is not given.
 	WarnMore = "There are additional results that can be requested"

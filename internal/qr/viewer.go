@@ -265,7 +265,7 @@ func spacesInNames(ds *dataset.Dataset, fuzzy bool) {
 		ds.Remove(t)
 		name := strings.ReplaceAll(v, " ", "?")
 		if fuzzy {
-			name = spacesAsComponents(v)
+			name = search.FuzzyNameText(v)
 		}
 		_ = ds.Add(dataelem.NewDataElement(t, dataelem.PN, name))
 	}

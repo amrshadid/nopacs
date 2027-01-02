@@ -48,7 +48,7 @@ func accessPolicy(d tenant.DIMSEReceiver) *network.AccessPolicy {
 			// without it, and a C-STORE on one is refused by storeAllowed.
 			classes = append(classes, network.AccessStorage)
 		}
-		addAccess(p, "query/retrieve caller", q.Callers, classes)
+		addAccess(p, "query/retrieve caller", q.Rules(), classes)
 	}
 	if c := d.Commitment; c != nil {
 		addAccess(p, "commitment caller", c.Callers, services([]string{network.StorageCommitmentPushModelUID}))

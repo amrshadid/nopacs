@@ -100,7 +100,7 @@ func TestAnEmptyFindIsTheSameOnlyWhenAllOfItIs(t *testing.T) {
 		t.Helper()
 		r := findRequest(t, "STUDY", map[uint32]string{tagStudyInstanceUID: "", tagPatientID: "SYN-1", 0x00180015: "HEAD"})
 		r.Receiver.DIMSE.QueryRetrieve.PatientRoot = true
-		r.Receiver.DIMSE.QueryRetrieve.Callers = []tenant.CallerRule{{CallingAETitle: "VIEWER"}, {CallingAETitle: "VIEWER2"}}
+		r.Receiver.DIMSE.QueryRetrieve.Callers = []tenant.QRCaller{{CallerRule: tenant.CallerRule{CallingAETitle: "VIEWER"}}, {CallerRule: tenant.CallerRule{CallingAETitle: "VIEWER2"}}}
 		change(&r)
 		digests = nil
 		if err := s.Find(t.Context(), r, func(*dataset.Dataset, bool) error { return nil }); err != nil || len(digests) != 1 {

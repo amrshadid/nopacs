@@ -135,6 +135,7 @@ func (x *webRequest) searchInstances(ctx context.Context, q dicomweb.Query, ls *
 	if perr != nil {
 		return searchAnswer{}, perr
 	}
+	names := fuzzyConds(conds)
 	var it iterator[instanceRow]
 	switch {
 	case bySeries:
@@ -235,7 +236,7 @@ func (x *webRequest) searchInstances(ctx context.Context, q dicomweb.Query, ls *
 		// A key other than the UIDs is matched on the instance's line of its
 		// series' metadata file, read at the first such key.
 		var members map[string]json.RawMessage
-		return rowMatches(conds, skipStudy, func(t tag.Tag) ([]string, error) {
+		values := func(t tag.Tag) ([]string, error) {
 			switch t {
 			case dicomweb.TagSeriesInstanceUID:
 				return []string{row.series.SeriesUID}, nil
@@ -252,9 +253,14 @@ func (x *webRequest) searchInstances(ctx context.Context, q dicomweb.Query, ls *
 				}
 			}
 			return dicomweb.ElementValues(members[t.Hex()]), nil
-		})
+		}
+		if ok, err := rowMatches(conds, skipStudy, values); err != nil || !ok {
+			return false, err
+		}
+		return namesMatch(names, values)
 	}
 	rows, more, err := walk(ctx, it, keep, q.Offset, q.Limit, x.c.passedBound())
+	short, err := stoppedShort(names, err)
 	if err != nil {
 		return searchAnswer{}, err
 	}
@@ -274,7 +280,7 @@ func (x *webRequest) searchInstances(ctx context.Context, q dicomweb.Query, ls *
 	}
 	want := q.Returned()
 	all := q.AllAttributes()
-	return searchAnswer{n: len(rows), more: more, each: func(ctx context.Context, yield func(*dicomweb.Result) error) error {
+	return searchAnswer{n: len(rows), more: more, short: short, each: func(ctx context.Context, yield func(*dicomweb.Result) error) error {
 		for _, row := range rows {
 			s := row.series
 			sess, err := studies(ctx, s)

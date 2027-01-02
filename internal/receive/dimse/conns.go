@@ -3,6 +3,7 @@
 package dimse
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
@@ -14,6 +15,7 @@ import (
 	"github.com/amrshadid/go-dicom/network"
 
 	"github.com/amrshadid/nopacs/internal/qr"
+	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/worklist"
 )
 
@@ -25,12 +27,20 @@ import (
 // admitted with, by the connection's remote address
 // (host and port, one connection's at a time), and forgets it when the
 // connection closes. The same entry counts the caller's associations open
-// against qr.caller-associations.
+// against qr.caller-associations, and, for a rule of the block with a limit
+// of its own, against that.
 
 // conns are the connections of Query/Retrieve callers now open.
 type conns struct {
 	mu sync.Mutex
 	m  map[string]connCaller
+	// noQR are the connections whose association request proposed no
+	// Query/Retrieve class, kept when a rule of the block has a limit of its
+	// own; one not here is taken as asking for it.
+	noQR map[string]bool
+	// byRule counts the associations open that a rule's own limit counts, by
+	// the rule's place in the block's callers.
+	byRule map[int]int
 }
 
 // connCaller is one connection's caller; counted says its association is
@@ -43,6 +53,9 @@ type connCaller struct {
 	// wl says the association is counted against the worklist block's
 	// bounds (worklist.go).
 	wl bool
+	// rule is the place, plus one, of the block's rule whose own limit counts
+	// the association; 0 for none.
+	rule int
 }
 
 // leafSHA256 returns the SHA-256 of the leaf of the first chain the TLS
@@ -89,7 +102,7 @@ func (l *Listener) trackAs(remote net.Addr, addr netip.Addr, cert string, counte
 	}
 	prev := l.conns.m[remote.String()]
 	counted = counted || prev.counted
-	l.conns.m[remote.String()] = connCaller{addr: addr, cert: cert, counted: counted, wl: prev.wl}
+	l.conns.m[remote.String()] = connCaller{addr: addr, cert: cert, counted: counted, wl: prev.wl, rule: prev.rule}
 	l.conns.mu.Unlock()
 	if counted && !prev.counted {
 		l.qr.Opened(addr, cert)
@@ -99,8 +112,10 @@ func (l *Listener) trackAs(remote net.Addr, addr netip.Addr, cert string, counte
 // untrack forgets the connection from remote when it closes.
 func (l *Listener) untrack(remote string) {
 	l.conns.mu.Lock()
+	l.conns.giveRuleBack(remote)
 	c, had := l.conns.m[remote]
 	delete(l.conns.m, remote)
+	delete(l.conns.noQR, remote)
 	l.conns.mu.Unlock()
 	if had && c.counted && l.qr != nil {
 		l.qr.Closed(c.addr, c.cert)
@@ -108,6 +123,127 @@ func (l *Listener) untrack(remote string) {
 	if had && c.wl && l.wl != nil {
 		l.wl.Closed(worklist.Caller{Address: c.addr, CertificateSHA256: c.cert})
 	}
+}
+
+// giveRuleBack gives back the place the association on the connection from
+// remote holds of its rule's own limit, if it holds one: once, since the entry
+// then says it holds none. The caller holds mu.
+func (c *conns) giveRuleBack(remote string) {
+	e := c.m[remote]
+	if e.rule == 0 {
+		return
+	}
+	if c.byRule[e.rule-1]--; c.byRule[e.rule-1] <= 0 {
+		delete(c.byRule, e.rule-1)
+	}
+	e.rule = 0
+	c.m[remote] = e
+}
+
+// rejected gives back the place of an association that was rejected after it
+// was admitted: with no class it may use, or by a later check. Its caller may
+// keep the connection open for the ARTIM timer (PS3.8 9.1.5), and would keep
+// another caller out for as long.
+func (l *Listener) rejected(remote string) {
+	l.conns.mu.Lock()
+	defer l.conns.mu.Unlock()
+	l.conns.giveRuleBack(remote)
+}
+
+// proposed notes what an association request on the connection from remote
+// proposes, before it is admitted: the library shows admission who calls and
+// not what for (network.AssociationRequest).
+func (l *Listener) proposed(remote string, contexts []network.PresentationContextItem) {
+	if !ownLimits(l.cfg.Receiver.DIMSE.QueryRetrieve) {
+		return
+	}
+	for _, c := range contexts {
+		if _, asks := qrModels[strings.Trim(c.AbstractSyntax, "\x00 ")]; asks {
+			return
+		}
+	}
+	l.conns.mu.Lock()
+	defer l.conns.mu.Unlock()
+	if l.conns.noQR == nil {
+		l.conns.noQR = map[string]bool{}
+	}
+	l.conns.noQR[remote] = true
+}
+
+// ownLimits reports whether a rule of the block has a limit of associations of
+// its own.
+func ownLimits(q *tenant.QueryRetrieve) bool {
+	if q == nil {
+		return false
+	}
+	for _, c := range q.Callers {
+		if c.MaxAssociations != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// holdRule counts an association that asks for Query/Retrieve against the own
+// limit of the rule that admits its caller, or returns the rejection of one
+// past it. The count and its check are one step, so callers that come together
+// cannot pass it, and the place is given back once: when the association is
+// rejected after all (rejected), or when the connection closes (untrack),
+// however it does: a release, an abort by either side, a reset.
+func (l *Listener) holdRule(ctx context.Context, req *network.AssociationRequest, addr netip.Addr, cert string, may admission) *network.AssociationRejection {
+	q := l.cfg.Receiver.DIMSE.QueryRetrieve
+	if !may.queries || !ownLimits(q) {
+		return nil
+	}
+	rule, admitted := q.Rule(req.CallingAE, addr, cert)
+	if !admitted || q.Callers[rule].MaxAssociations == 0 {
+		return nil
+	}
+	if req.RemoteAddr == nil {
+		// Its end could not be told from another's, so it cannot be counted.
+		return rejectOverLimit()
+	}
+	remote := req.RemoteAddr.String()
+	l.conns.mu.Lock()
+	if l.conns.noQR[remote] {
+		l.conns.mu.Unlock()
+		return nil
+	}
+	// A limit that is not one, below zero, admits nobody.
+	if l.conns.byRule[rule] >= q.Callers[rule].MaxAssociations {
+		l.conns.mu.Unlock()
+		if l.qr != nil {
+			_, port := hostOf(req.RemoteAddr)
+			l.qr.RefusedOverLimit(l.cfg.Receiver, qr.Caller{CallingAE: req.CallingAE, Address: addr, Port: port, TLS: l.leaf != nil,
+				CertificateSHA256: cert})
+		}
+		return rejectOverLimit()
+	}
+	if l.conns.m == nil {
+		l.conns.m = map[string]connCaller{}
+	}
+	if l.conns.byRule == nil {
+		l.conns.byRule = map[int]int{}
+	}
+	c := l.conns.m[remote]
+	c.addr, c.cert, c.rule = addr, cert, rule+1
+	l.conns.m[remote] = c
+	l.conns.byRule[rule]++
+	l.conns.mu.Unlock()
+	if ctx.Err() != nil {
+		// The library gave up waiting for this answer, and the connection may
+		// have closed before the place was taken: no end would give it back.
+		l.untrack(remote)
+		return network.RejectBusy()
+	}
+	return nil
+}
+
+// rejectOverLimit is the rejection of an association past a rule's limit:
+// transient, so the caller tries again (PS3.8 Table 9-21).
+func rejectOverLimit() *network.AssociationRejection {
+	return &network.AssociationRejection{Result: network.RJResultRejectedTransient, Source: network.RJSourceServiceProviderPresentation,
+		Reason: network.RJReasonLocalLimitExceeded}
 }
 
 // trackWorklist keeps the caller of the connection from remote, admitted

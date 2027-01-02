@@ -82,7 +82,7 @@ func TestADayOfEmptyQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	receiver := tenant.Receiver{Name: "ct", Type: tenant.ReceiverDIMSE, DIMSE: tenant.DIMSEReceiver{
-		QueryRetrieve: &tenant.QueryRetrieve{Find: true, StudyRoot: true, Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "192.0.2.0/24"}}},
+		QueryRetrieve: &tenant.QueryRetrieve{Find: true, StudyRoot: true, Callers: []tenant.QRCaller{{CallerRule: tenant.CallerRule{CallingAETitle: "VIEWER", AddressRange: "192.0.2.0/24"}}}},
 		Worklist:      &tenant.Worklist{Find: true, Callers: []tenant.WorklistCaller{{Rule: tenant.CallerRule{CallingAETitle: "CT1", AddressRange: "192.0.2.0/24"}}}},
 	}}
 	add := func(ds *dataset.Dataset, at uint32, value string) {

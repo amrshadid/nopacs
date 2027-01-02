@@ -10,6 +10,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/dicomweb"
 	"github.com/amrshadid/nopacs/internal/query"
+	"github.com/amrshadid/nopacs/internal/search"
 )
 
 // Every key of a QIDO-RS search, at every level, is read into a condition
@@ -29,18 +30,36 @@ type keyCond struct {
 	key dicomweb.Key
 	// node is nil for a key that matches every row.
 	node query.Node
+	// fuzzy is a person's name the search matches fuzzily (PS3.18 8.3.4.2),
+	// and node is then nil; nil for any other key.
+	fuzzy *search.FuzzyName
 }
 
 // keyConditions returns the condition of each key of q, in its order.
 func keyConditions(q dicomweb.Query) ([]keyCond, *dicomweb.Error) {
 	out := make([]keyCond, 0, len(q.Keys))
 	for _, k := range q.Keys {
-		n, _, err := query.FromQIDO([]query.QIDOParam{{Key: k.Keyword, Value: keyText(k)}})
+		fuzzy, text := fuzzyKey(q, k), keyText(k)
+		if fuzzy {
+			// Its padding is taken off on both sides, as a C-FIND's is.
+			text = strings.TrimSpace(text)
+		}
+		n, _, err := query.FromQIDO([]query.QIDOParam{{Key: k.Keyword, Value: text}})
 		if err != nil {
 			// The message names the key, never its value (query.QIDOError).
 			return nil, &dicomweb.Error{Status: http.StatusBadRequest, Message: err.Error()}
 		}
-		out = append(out, keyCond{key: k, node: n})
+		c := keyCond{key: k, node: n}
+		if fuzzy && n != nil {
+			// The value was read above all the same, so what is refused is
+			// refused alike with fuzzy matching and without.
+			name, err := search.NewFuzzyName(uint32(k.Tag), text)
+			if err != nil {
+				return nil, &dicomweb.Error{Status: http.StatusBadRequest, Message: k.Keyword + " cannot be read as a person's name"}
+			}
+			c.node, c.fuzzy = nil, name
+		}
+		out = append(out, c)
 	}
 	return out, nil
 }

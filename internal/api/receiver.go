@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -204,6 +205,7 @@ func (s receiverService) serveCreateReceiver(ctx context.Context, req *v1.Create
 		if blockMarks(nil, q) {
 			guard = c.markGuard(d)
 		}
+		details[qrMoveAsCalled+"_after"] = strconv.FormatBool(q.MoveAsCalled)
 		details = withQRDetails(details, nil, q)
 	}
 	if w := in.DIMSE.Worklist; w != nil {
@@ -511,8 +513,11 @@ func (s receiverService) UpdateReceiver(ctx context.Context, req *v1.UpdateRecei
 		// says so though the request did not name it.
 		named = append(named, string(tenant.FieldAcceptGivenLabels))
 	}
-	details, changed := changeLists(maskWith(req.GetUpdateMask().GetPaths(), facts.Details),
-		changesOf(receiverMessage(stored, Health{}), receiverMessage(result, Health{}), in, named), 2*len(qr))
+	changes := changesOf(receiverMessage(stored, Health{}), receiverMessage(result, Health{}), in, named)
+	if slices.Contains(fields, tenant.FieldDIMSEQueryRetrieve) {
+		changes = append([]fieldChange{qrMoveAsCalledChange(stored.DIMSE.QueryRetrieve, result.DIMSE.QueryRetrieve)}, changes...)
+	}
+	details, changed := changeLists(maskWith(req.GetUpdateMask().GetPaths(), facts.Details), changes, 2*len(qr))
 	facts.Details = withIdentifyingLabels(access.WithLists(details, append(qr, changed...)...), identifying)
 	validate := req.GetValidateOnly()
 	out, err := p.UpdateReceiver(ctx, change, fields, c.now(), changeEntry(d, facts), guardFor(guard, validate))

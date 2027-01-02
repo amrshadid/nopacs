@@ -193,6 +193,8 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"SearchHidesWhatASubjectTotals", testSearchHidesWhatASubjectTotals},
 		{"SearchPagesHoldWhileArchiving", testSearchPagesHoldWhileArchiving},
 		{"SearchStudyScope", testSearchStudyScope},
+		{"SearchMixedStudies", testSearchMixedStudies},
+		{"SearchNewestFirst", testSearchNewestFirst},
 		{"SearchTextWithNUL", testSearchTextWithNUL},
 		{"SearchValuesInOrder", testSearchValuesInOrder},
 		{"SearchFractionsAndPatterns", testSearchFractionsAndPatterns},

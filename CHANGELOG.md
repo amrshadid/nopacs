@@ -8,6 +8,23 @@ All notable changes to nopacs are written here. The form is
 
 ### Added
 
+- A DICOMweb search with `fuzzymatching=true` matches person names as a C-FIND
+  that agreed to fuzzy names does (PS3.18 8.3.4.2): without accents or case,
+  family and given name in either order, each by its beginning, at the study,
+  series and instance level. Studies and series come newest first, and a
+  search that stops at the most rows one search reads answers what it found,
+  with a `Warning` header that says so.
+- A receiver's Query/Retrieve can give each caller its own C-MOVE destinations
+  and its own limit of associations at once: `--qr-caller
+  SITEB@10.30.0.0/24+to:site-b+max:2`, in the contract
+  `CallerRule.move_destinations` and `CallerRule.max_associations`, and in the
+  interactive program. The first rule that matches a caller decides, whole. A
+  destination that is not the caller's is answered `A801`, as one that does not
+  exist, and the audit log says why. `--qr-move-as-called` makes a C-MOVE call
+  its destination under the title the caller called. A receiver saved before
+  behaves as it did. Change a receiver's Query/Retrieve with this version's
+  command line and clients from now on: an earlier one writes the block whole
+  without these settings.
 - `nopacs catalog series --no-defacing-record` (`without_defacing_record` in
   `ListSeries`, in both clients and in the assistant's `list_series`) lists the
   CT and MR series with no defacing record: those archived while defacing was
@@ -150,6 +167,12 @@ All notable changes to nopacs are written here. The form is
   `keeps_base_change`), and its files no longer record the codes 113100 and
   113104 in De-identification Method Code Sequence. A rule by VR, group or value
   pattern counts too.
+- A masked key's DICOMweb search of series could be refused as too broad (413)
+  or answered depending on a value of series it may not see: those in a study
+  that holds another series archived as received. They now take no part in the
+  search.
+- A name asked with fuzzy matching in a C-FIND left out names where its last
+  letter joins the next one, as Bengali and Tamil vowel signs do.
 - A text in a structured report beside the value an item declares is now
   treated by its own kind. A Text Value (0040,A160) in an item whose Value Type
   is a number, a code, a name or a container, in an item with no Value Type, in
@@ -285,6 +308,10 @@ All notable changes to nopacs are written here. The form is
   UID is passed over in the header too, in the file's Device UID (0018,1002)
   where Retain Device Identity keeps it and no rule of your own names it. A dose
   report under Retain UIDs is still held.
+- A C-FIND for patients or studies that asked for a value held by their
+  series, such as the patient's name or the study's description, failed with
+  A700 ("the archive cannot answer now") when more than 100 matched, in every
+  release so far. Every match is now answered.
 - A window of the interactive program left open fills neither log. With no key
   for 5 minutes its live screens refresh once a minute (`● live (slow)`) instead
   of every few seconds or at every event; the next key does its work and the
@@ -307,6 +334,10 @@ All notable changes to nopacs are written here. The form is
   the log, asks another system, or answers a question asked once, and on a
   `GetJob` that answers an import's patient map: each such call is written. Refusals and failures are always written. `WhoAmI` and the lists of
   keys, grants and key requests are counted too, as the contract said.
+- The transfers' background loop reads only the transfers still going on. It read
+  every transfer a tenant had ever made, ended ones too, every few seconds.
+- The status of a tenant asked with a masked key counts the jobs in progress in
+  one read. It listed them and read several times for each send job waiting.
 - A tenant's audit log takes about a tenth less disk: it kept an index by the
   tenant's name, nearly the same in every entry, that no listing needed. On
   Postgres 18, 100,000 entries take 102 MB instead of 114. The upgrade drops it

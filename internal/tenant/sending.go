@@ -160,6 +160,10 @@ type Jobs interface {
 	// ListJobs returns a page of the jobs the filter keeps, newest first:
 	// by create time, then by id, both descending.
 	ListJobs(ctx context.Context, filter JobFilter, page master.Page) ([]Job, string, error)
+	// CountJobs counts the jobs the filter keeps, one entry per state that
+	// has any, in the contract's order: what ListJobs would return, read
+	// without reading each job.
+	CountJobs(ctx context.Context, filter JobFilter) ([]JobStateCount, error)
 	// CancelJob ends a queued or running job as canceled, and ends in the
 	// same transaction its units that are queued; a unit a worker holds
 	// is told at its next write, whose counts are kept, so the cancel

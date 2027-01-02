@@ -1682,7 +1682,7 @@ test-postgres:
 POSTGRES_PACKAGES = ./internal/auditseal ./internal/backup ./internal/correct \
 	./internal/dirimport ./internal/keyrotate ./internal/leaktest \
 	./internal/query ./internal/rebuild ./internal/search
-POSTGRES_NAMED = TestALookCostsTheSameHoweverManyRows|TestALookReadsEveryTransferEverMade|TestACommitCostsTheSameHoweverManyRows|TestAReceptionCostsTheSameHoweverManyRows|TestARequestCostsTheSameHoweverManyRows|TestGenerateTenant|TestDefaceRuleModeWinsOverTheTenantsAndTheEventCountsIt|TestRestartLeavesALiveSendUnitOnPostgres|TestServeRefusesAnEarlierBuildMaster|$(shell sed -n 's/^func \(Test[A-Za-z0-9_]*\)(t \*testing\.T).*/\1/p' internal/receive/recover_*_test.go | paste -sd'|' -)
+POSTGRES_NAMED = TestALookCostsTheSameHoweverManyRows|TestALookPassesOverTransfersEnded|TestACommitCostsTheSameHoweverManyRows|TestAReceptionCostsTheSameHoweverManyRows|TestARequestCostsTheSameHoweverManyRows|TestGenerateTenant|TestDefaceRuleModeWinsOverTheTenantsAndTheEventCountsIt|TestRestartLeavesALiveSendUnitOnPostgres|TestServeRefusesAnEarlierBuildMaster|$(shell sed -n 's/^func \(Test[A-Za-z0-9_]*\)(t \*testing\.T).*/\1/p' internal/receive/recover_*_test.go | paste -sd'|' -)
 test-postgres-packages:
 	@set -e; url="$${NOPACS_TEST_POSTGRES:-}"; \
 	if [ -z "$$url" ]; then \

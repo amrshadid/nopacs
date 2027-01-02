@@ -80,7 +80,9 @@ handles the association: its callers, SOP classes, transfer syntaxes, limits,
 profile, naming, storage, Query/Retrieve, commitment and worklist. A caller one
 receiver admits cannot reach another that does not list it. `receiver show`
 names the receivers that share the port, and `receiver list` shows each one's
-port and AE title.
+port and AE title. Callers of one receiver's Query/Retrieve need no receiver each to
+be given different C-MOVE destinations: a caller's rule names its own
+([Query/Retrieve](query-retrieve.md#giving-one-caller-less-than-another)).
 
 What a caller is told does not say which titles exist. A caller some receiver
 of the port admits is refused with "called AE title not recognized", both for a

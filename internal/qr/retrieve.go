@@ -165,7 +165,8 @@ type planned struct {
 // level it names, each with the SOP class and transfer syntax it is stored
 // in, read from its series' metadata file. It refuses, before anything is
 // read, a caller not permitted, an identifier the model does not allow
-// (A900), a C-MOVE destination the receiver's block does not list (A801),
+// (A900), a C-MOVE destination the receiver's block, or the caller's own
+// rule of it, does not list (A801),
 // and, once listed, a retrieve of more than qr.max-matches instances
 // (A700). A plan refused, or of nothing, is recorded in the audit as a
 // read; a plan that is run is recorded with its job (Run).
@@ -188,7 +189,7 @@ func (s *Service) Plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 
 // plan does Plan's work.
 func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, error) {
-	q, err := r.block(r.op())
+	q, rule, err := r.block(r.op())
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +207,7 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 	}
 	rv := &Retrieval{s: s, r: r, p: p, level: level}
 	if !r.Get {
-		if rv.Destination, err = destination(ctx, p, q, r.Destination); err != nil {
+		if rv.Destination, err = destination(ctx, p, q, rule, r.Destination); err != nil {
 			return rv, err
 		}
 	}
@@ -351,8 +352,12 @@ func (s *Service) metaOf(ctx context.Context, stores send.Storages, it planned) 
 
 // destination returns the sender of the receiver's block whose called AE
 // title is the Move Destination, or the refusal A801: a C-MOVE goes only to
-// a sender a person listed, never to an address the caller names.
-func destination(ctx context.Context, p tenant.Pipeline, q *tenant.QueryRetrieve, ae string) (tenant.Sender, error) {
+// a sender a person listed, never to an address the caller names. A sender of
+// the block that the caller's own rule leaves out is refused in the same words
+// and with the same status as a title nobody has (PS3.4 C.4.2.1.5), before
+// anything else of the sender is looked at, so the caller cannot learn that it
+// exists; the audit entry says why.
+func destination(ctx context.Context, p tenant.Pipeline, q *tenant.QueryRetrieve, rule tenant.QRCaller, ae string) (tenant.Sender, error) {
 	ae = strings.TrimSpace(ae)
 	for _, name := range q.Destinations {
 		s, err := p.Sender(ctx, name)
@@ -363,6 +368,10 @@ func destination(ctx context.Context, p tenant.Pipeline, q *tenant.QueryRetrieve
 			return tenant.Sender{}, err
 		}
 		if s.Type == tenant.SenderDIMSE && s.DIMSE.CalledAETitle == ae {
+			if !rule.MayMoveTo(name) {
+				return tenant.Sender{}, &Refusal{Status: StatusMoveDestinationUnknown, Comment: commentDestinationUnknown,
+					reason: "the caller's rule does not list the move destination " + name}
+			}
 			// Checked again at each move: a sender's mark cleared after the
 			// block was set leaves data archived as received nowhere to go.
 			if q.AllowIdentified && !s.AllowIdentified {
@@ -374,23 +383,29 @@ func destination(ctx context.Context, p tenant.Pipeline, q *tenant.QueryRetrieve
 			return s, nil
 		}
 	}
-	return tenant.Sender{}, &Refusal{Status: StatusMoveDestinationUnknown, Comment: "move destination unknown"}
+	return tenant.Sender{}, &Refusal{Status: StatusMoveDestinationUnknown, Comment: commentDestinationUnknown}
 }
+
+// commentDestinationUnknown is the Error Comment of a destination that no
+// listed sender has, and of one the caller may not use.
+const commentDestinationUnknown = "move destination unknown"
 
 // Destination returns the sender a C-MOVE of the caller to the receiver
 // sends to: the one of the block whose called AE title is ae, or the
-// refusal of a caller or a destination the block does not list. The
+// refusal of a caller the block does not list or of a destination its rule
+// does not give it. The
 // DICOM library asks it for the association it opens (PS3.4 C.4.2.1.3).
 func (s *Service) Destination(ctx context.Context, receiver tenant.Receiver, caller Caller, ae string) (tenant.Sender, error) {
 	q := receiver.DIMSE.QueryRetrieve
-	if q == nil || !q.Move || !q.Admits(caller.CallingAE, caller.Address, caller.CertificateSHA256) || (q.RequireTLS && !caller.TLS) {
+	rule, admitted := q.Rule(caller.CallingAE, caller.Address, caller.CertificateSHA256)
+	if !admitted || !q.Move || (q.RequireTLS && !caller.TLS) {
 		return tenant.Sender{}, &Refusal{Status: StatusUnableToProcess, Comment: commentNotPermitted}
 	}
 	p, err := s.store()
 	if err != nil {
 		return tenant.Sender{}, err
 	}
-	return destination(ctx, p, q, ae)
+	return destination(ctx, p, q, q.Callers[rule], ae)
 }
 
 // FailStale fails every retrieve of the receiver its database still holds

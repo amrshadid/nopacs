@@ -19,6 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/dicomweb"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/query"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -52,7 +53,11 @@ const instanceAvailability = "ONLINE"
 type searchAnswer struct {
 	n    int
 	more bool
-	each func(ctx context.Context, yield func(*dicomweb.Result) error) error
+	// short says the search met its bound on the rows read before it had
+	// read every one, so rows that match may be missing from it, whatever the
+	// offset (stoppedShort).
+	short bool
+	each  func(ctx context.Context, yield func(*dicomweb.Result) error) error
 }
 
 // search answers a search: its results as a JSON array streamed one result
@@ -120,14 +125,14 @@ func (x *webRequest) search(ctx context.Context) error {
 	// The Warnings are of a success: set with its status, so an answer
 	// that fails before it begins carries none.
 	warn := func() {
-		if q.Fuzzy {
-			h.Add("Warning", dicomweb.Warning(x.r, dicomweb.WarnFuzzy))
-		}
 		if q.Capped {
 			h.Add("Warning", dicomweb.Warning(x.r, dicomweb.WarnCapped))
 		}
 		if ans.more {
 			h.Add("Warning", dicomweb.Warning(x.r, dicomweb.WarnMore))
+		}
+		if ans.short {
+			h.Add("Warning", dicomweb.Warning(x.r, dicomweb.WarnExamined))
 		}
 		if masked {
 			h.Add("Warning", dicomweb.Warning(x.r, dicomweb.WarnMasked))
@@ -346,6 +351,10 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 		return searchAnswer{}, perr
 	}
 	ss := seriesSearchOf(q, conds)
+	names, matched := fuzzyConds(conds), map[string]bool{}
+	if err := x.namesFilled(ctx, names); err != nil {
+		return searchAnswer{}, err
+	}
 	viaSearch := ss.used && (ss.extended || !x.c.seams.seriesFromCatalog)
 	fromCatalog := func() (iterator[tenant.CatalogSeries], error) {
 		switch {
@@ -402,7 +411,11 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 			}
 			studyUID = studyKey.Value
 		}
-		it = x.searchedSeries(ss.cond, studyUID, pageSize(q))
+		if len(names) > 0 {
+			it = x.fuzzySeries(narrowedByNames(query.LevelSeries, ss.cond, names), studyUID, names, matched)
+		} else {
+			it = x.searchedSeries(ss.cond, studyUID, pageSize(q))
+		}
 	} else if it, err = fromCatalog(); err != nil {
 		return searchAnswer{}, err
 	}
@@ -411,12 +424,16 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 		if !x.opensRow(s.StudyID) {
 			return false, nil
 		}
+		if len(names) > 0 && !matched[s.ID] {
+			return false, nil
+		}
 		if x.d.Masked() {
 			// A series that holds an instance archived as received, or sits
 			// in a study that does, is left out of a masked key's search: the
 			// answer holds the study's values too. The list is cut in the
 			// query for the series' own flag (tenant.OriginalsOmitted, or the
-			// search tables' Hide); the study's is read here.
+			// search tables' Hide), and the search tables' for the study's too
+			// (HideMixed); the study's is read here for any path that is not.
 			if s.AsReceived {
 				return false, nil
 			}
@@ -454,11 +471,12 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 			rows, more, err = walk(ctx, it, keep, q.Offset, q.Limit, x.c.passedBound())
 		}
 	}
+	short, err := stoppedShort(names, err)
 	if err != nil {
 		return searchAnswer{}, err
 	}
 	want := q.Returned()
-	return searchAnswer{n: len(rows), more: more, each: func(ctx context.Context, yield func(*dicomweb.Result) error) error {
+	return searchAnswer{n: len(rows), more: more, short: short, each: func(ctx context.Context, yield func(*dicomweb.Result) error) error {
 		for _, s := range rows {
 			sess, err := studies(ctx, s)
 			if err != nil {

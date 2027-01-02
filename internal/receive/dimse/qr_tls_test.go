@@ -75,7 +75,7 @@ func TestQueryRetrieveCallerByCertificate(t *testing.T) {
 		Settings: func(tenant.Pipeline) qr.Settings { return nil },
 		NewID:    func() string { return "id1" },
 		Audit:    func(_ tenant.Pipeline, e master.AuditEntry) { entries = append(entries, e) }}
-	q := &tenant.QueryRetrieve{Find: true, StudyRoot: true, Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER", CertificateSHA256: sum}}}
+	q := &tenant.QueryRetrieve{Find: true, StudyRoot: true, Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", CertificateSHA256: sum}})}
 	r := tenant.Receiver{Name: "scanner", Type: tenant.ReceiverDIMSE, Storage: "main",
 		DIMSE: tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE", Callers: []tenant.CallerRule{{CallingAETitle: "STORESCU"}}, QueryRetrieve: q,
 			TLS: &tenant.ReceiverTLS{CertificateFile: "cert.pem", PrivateKeyFile: "key.pem", ClientCAFile: "clients.pem"}},

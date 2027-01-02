@@ -44,8 +44,8 @@ import (
 // quote, and a WADO-RS media type names its parts' type in quotes
 // (multipart/related; type="application/dicom", PS3.18 8.7.3), so such a
 // request is preflighted and Accept must be allowed. Warning is how a
-// QIDO-RS answer says that more results exist than it lists, or that
-// fuzzy matching is not done (PS3.18 10.6.3.2, 8.3.4.4, 10.6.1.2.2),
+// QIDO-RS answer says that more results exist than it lists, or that the
+// search stopped before it had read every row (PS3.18 10.6.3.2, 8.3.4.4),
 // which a page can read only when it is exposed. Nopacs-Client-Run names
 // the run a page's requests belong to in their audit entries
 // (access.WithClientRun); not being safelisted, it must be allowed for a

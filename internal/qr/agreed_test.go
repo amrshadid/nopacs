@@ -13,6 +13,7 @@ import (
 	"github.com/amrshadid/go-dicom/tag"
 
 	"github.com/amrshadid/nopacs/internal/query"
+	"github.com/amrshadid/nopacs/internal/search"
 )
 
 // The attributes the tests of agreed options name.
@@ -263,11 +264,11 @@ func TestAFuzzyNameIsNeverNarrowedTooFar(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var p part
+		var p query.Node
 		var served bool
 		for _, k := range keys {
 			if uint32(k.Tag()) == tagPatientName {
-				p, served = fuzzyNamePart(query.LevelSeries, tagPatientName, k.Values())
+				p, _, served = search.FuzzyNameCondition(query.LevelSeries, tagPatientName, k.Values())
 			}
 		}
 		if served {
@@ -286,9 +287,9 @@ func TestAFuzzyNameIsNeverNarrowedTooFar(t *testing.T) {
 				continue
 			}
 			// The search table holds each component group as a value.
-			r, err := query.Eval(p.node, query.Input{Values: func(query.Field) ([]string, error) { return strings.Split(name, "="), nil }})
+			r, err := query.Eval(p, query.Input{Values: func(query.Field) ([]string, error) { return strings.Split(name, "="), nil }})
 			if err != nil || r.Truth != query.True {
-				t.Errorf("%q matches %q, which its search %s leaves out (%v)", c.key, name, query.Print(p.node), err)
+				t.Errorf("%q matches %q, which its search %s leaves out (%v)", c.key, name, query.Print(p), err)
 			}
 		}
 		if strings.Join(got, "|") != strings.Join(c.matches, "|") {

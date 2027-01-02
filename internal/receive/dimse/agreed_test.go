@@ -24,7 +24,7 @@ func TestWhatAQueryAgreesTo(t *testing.T) {
 	block := func(find bool) func(*tenant.Receiver) {
 		return func(r *tenant.Receiver) {
 			r.DIMSE.QueryRetrieve = &tenant.QueryRetrieve{Find: find, Move: true, StudyRoot: true,
-				Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "127.0.0.0/8"}}}
+				Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "127.0.0.0/8"}})}
 		}
 	}
 	all := network.QueryExtendedNegotiation{RelationalQueries: true, CombinedDateTime: true, FuzzyNames: true, TimezoneAdjustment: true,

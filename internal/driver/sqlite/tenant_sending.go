@@ -173,6 +173,11 @@ func (t *Tenant) ListJobs(ctx context.Context, filter tenant.JobFilter, page mas
 	return t.sending().ListJobs(ctx, filter, page)
 }
 
+// CountJobs implements tenant.Jobs.
+func (t *Tenant) CountJobs(ctx context.Context, filter tenant.JobFilter) ([]tenant.JobStateCount, error) {
+	return t.sending().CountJobs(ctx, filter)
+}
+
 // CancelJob implements tenant.Jobs. A retrieve's sealed selection it
 // deletes leaves the write-ahead log with the change (forgetLog).
 func (t *Tenant) CancelJob(ctx context.Context, id string, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Job, error) {

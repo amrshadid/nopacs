@@ -271,7 +271,7 @@ class StorageCommitment(_message.Message):
     def __init__(self, callers: _Optional[_Iterable[_Union[CallerRule, _Mapping]]] = ..., require_tls: _Optional[bool] = ..., destinations: _Optional[_Iterable[str]] = ..., wait: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., protected: _Optional[bool] = ...) -> None: ...
 
 class QueryRetrieve(_message.Message):
-    __slots__ = ("find", "move", "get", "patient_root", "study_root", "callers", "destinations", "allow_identified", "require_tls", "transcode")
+    __slots__ = ("find", "move", "get", "patient_root", "study_root", "callers", "destinations", "allow_identified", "require_tls", "transcode", "move_as_called")
     FIND_FIELD_NUMBER: _ClassVar[int]
     MOVE_FIELD_NUMBER: _ClassVar[int]
     GET_FIELD_NUMBER: _ClassVar[int]
@@ -282,6 +282,7 @@ class QueryRetrieve(_message.Message):
     ALLOW_IDENTIFIED_FIELD_NUMBER: _ClassVar[int]
     REQUIRE_TLS_FIELD_NUMBER: _ClassVar[int]
     TRANSCODE_FIELD_NUMBER: _ClassVar[int]
+    MOVE_AS_CALLED_FIELD_NUMBER: _ClassVar[int]
     find: bool
     move: bool
     get: bool
@@ -292,7 +293,8 @@ class QueryRetrieve(_message.Message):
     allow_identified: bool
     require_tls: bool
     transcode: _sender_pb2.Transcode
-    def __init__(self, find: _Optional[bool] = ..., move: _Optional[bool] = ..., get: _Optional[bool] = ..., patient_root: _Optional[bool] = ..., study_root: _Optional[bool] = ..., callers: _Optional[_Iterable[_Union[CallerRule, _Mapping]]] = ..., destinations: _Optional[_Iterable[str]] = ..., allow_identified: _Optional[bool] = ..., require_tls: _Optional[bool] = ..., transcode: _Optional[_Union[_sender_pb2.Transcode, str]] = ...) -> None: ...
+    move_as_called: bool
+    def __init__(self, find: _Optional[bool] = ..., move: _Optional[bool] = ..., get: _Optional[bool] = ..., patient_root: _Optional[bool] = ..., study_root: _Optional[bool] = ..., callers: _Optional[_Iterable[_Union[CallerRule, _Mapping]]] = ..., destinations: _Optional[_Iterable[str]] = ..., allow_identified: _Optional[bool] = ..., require_tls: _Optional[bool] = ..., transcode: _Optional[_Union[_sender_pb2.Transcode, str]] = ..., move_as_called: _Optional[bool] = ...) -> None: ...
 
 class StowReceiver(_message.Message):
     __slots__ = ("key_ids", "max_request_bytes", "rejections")
@@ -333,14 +335,24 @@ class AllowedCallers(_message.Message):
     def __init__(self, rules: _Optional[_Iterable[_Union[CallerRule, _Mapping]]] = ...) -> None: ...
 
 class CallerRule(_message.Message):
-    __slots__ = ("calling_ae_title", "address_range", "certificate_sha256")
+    __slots__ = ("calling_ae_title", "address_range", "certificate_sha256", "move_destinations", "max_associations")
     CALLING_AE_TITLE_FIELD_NUMBER: _ClassVar[int]
     ADDRESS_RANGE_FIELD_NUMBER: _ClassVar[int]
     CERTIFICATE_SHA256_FIELD_NUMBER: _ClassVar[int]
+    MOVE_DESTINATIONS_FIELD_NUMBER: _ClassVar[int]
+    MAX_ASSOCIATIONS_FIELD_NUMBER: _ClassVar[int]
     calling_ae_title: str
     address_range: str
     certificate_sha256: str
-    def __init__(self, calling_ae_title: _Optional[str] = ..., address_range: _Optional[str] = ..., certificate_sha256: _Optional[str] = ...) -> None: ...
+    move_destinations: CallerDestinations
+    max_associations: int
+    def __init__(self, calling_ae_title: _Optional[str] = ..., address_range: _Optional[str] = ..., certificate_sha256: _Optional[str] = ..., move_destinations: _Optional[_Union[CallerDestinations, _Mapping]] = ..., max_associations: _Optional[int] = ...) -> None: ...
+
+class CallerDestinations(_message.Message):
+    __slots__ = ("senders",)
+    SENDERS_FIELD_NUMBER: _ClassVar[int]
+    senders: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, senders: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class ReceiverTls(_message.Message):
     __slots__ = ("certificate_file", "private_key_file", "client_ca_file")

@@ -405,6 +405,7 @@
    "internal/servecmd TestAReplicaIsFilledThroughServe",
    "internal/servecmd TestAnOnlineBackupRestoresLikeAnOfflineOne",
    "internal/servecmd TestCorrectionsThroughServe",
+   "internal/servecmd TestEachCallerMovesWhereItsRuleSaysWithDcmtk",
    "internal/servecmd TestHandoffThroughServe",
    "internal/servecmd TestPullUnderGivenLabels",
    "internal/servecmd TestQueryRetrieveLeavesOutWhatIsArchivedAsReceived",
@@ -481,7 +482,7 @@
    "internal/receive TestRestartLeavesALiveSendUnitOnPostgres",
    "internal/servecmd TestACommitCostsTheSameHoweverManyRows/postgres",
    "internal/servecmd TestALookCostsTheSameHoweverManyRows/postgres",
-   "internal/servecmd TestALookReadsEveryTransferEverMade/postgres",
+   "internal/servecmd TestALookPassesOverTransfersEnded/postgres",
    "internal/servecmd TestAReceptionCostsTheSameHoweverManyRows/postgres",
    "internal/servecmd TestServeRefusesAnEarlierBuildMaster",
    "internal/testkit TestGenerateTenant"

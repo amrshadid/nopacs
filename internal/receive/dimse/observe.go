@@ -46,6 +46,17 @@ func (l *Listener) observe(events *network.EventManager) {
 	observeFaults(events, l.cfg.Report, func() {
 		l.log.Error("receiver: an association was aborted because the server failed while serving it")
 	})
+	// The library raises it as the request is read, before admission.
+	events.On(network.EVTAssocRequested, func(e *network.Event) {
+		if rq, ok := e.PDU.(*network.AssociateRQ); ok && e.Role == "SCP" {
+			l.proposed(e.RemoteAddr, rq.PresentationContexts)
+		}
+	})
+	events.On(network.EVTAssocRejected, func(e *network.Event) {
+		if e.Role == "SCP" {
+			l.rejected(e.RemoteAddr)
+		}
+	})
 	// A Query/Retrieve caller's connection ending ends its association's
 	// count and the certificate kept for it (conns.go).
 	events.On(network.EVTConnClose, func(e *network.Event) {

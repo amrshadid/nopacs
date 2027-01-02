@@ -224,7 +224,7 @@ same:
 |---|---|
 | `TestARequestCostsTheSameHoweverManyRows` (`internal/api`) | a page of patients, studies, series and jobs, a series, a tenant's status, each also for a masked key; the DICOMweb searches at three levels and a series' metadata |
 | `TestALookCostsTheSameHoweverManyRows` (`internal/servecmd`) | one look of every background loop, with jobs of other kinds waiting |
-| `TestALookReadsEveryTransferEverMade` | the look for transfers, with ended transfers: a growth that is known |
+| `TestALookPassesOverTransfersEnded` | the look for transfers, with ended transfers: they cost it nothing |
 | `TestACommitCostsTheSameHoweverManyRows` | the commit of a series, by the series the tenant holds and by the instances of the series |
 | `TestAReceptionCostsTheSameHoweverManyRows` | a reception from its first file to archived |
 

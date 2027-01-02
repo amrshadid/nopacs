@@ -109,9 +109,17 @@ type seriesSearch struct {
 func seriesSearchOf(q dicomweb.Query, conds []keyCond) seriesSearch {
 	var out seriesSearch
 	var parts []query.Node
+	names := len(fuzzyConds(conds)) > 0
 	for _, c := range conds {
 		k := c.key
 		switch {
+		case k.Tag == dicomweb.TagSeriesInstanceUID && names:
+			// A fuzzy name may narrow nothing: the series named are then the
+			// rows read, not every series of the tenant.
+			if n, _, ok := search.KeyCondition(query.LevelSeries, uint32(k.Tag), c.node); ok {
+				parts = append(parts, n)
+			}
+			continue
 		case k.Tag == dicomweb.TagStudyInstanceUID, k.Tag == dicomweb.TagSeriesInstanceUID:
 			continue
 		case instanceKey(k):
@@ -131,7 +139,8 @@ func seriesSearchOf(q dicomweb.Query, conds []keyCond) seriesSearch {
 		out.extended = out.extended || !slices.Contains(catalogSeriesKeys, k.Tag)
 	}
 	if len(parts) == 0 {
-		return seriesSearch{}
+		// A fuzzy name is in no condition, and only the tables match it.
+		return seriesSearch{used: names, extended: names}
 	}
 	if _, byUID := q.Key(dicomweb.TagSeriesInstanceUID); byUID && !out.extended {
 		return seriesSearch{}
@@ -166,11 +175,12 @@ func seriesValues(s tenant.CatalogSeries) func(tag.Tag) ([]string, error) {
 // searchedSeries iterates the series the search tables answer for cond, in
 // order of their ids, of one study when studyUID is not empty. A key that
 // may not learn original values is never answered a series archived as
-// received.
+// received, nor one beside it in its study, whose number would otherwise
+// tell of its values by the bound on the rows passed over.
 func (x *webRequest) searchedSeries(cond query.Node, studyUID string, size int) iterator[tenant.CatalogSeries] {
 	return pagesOf(func(ctx context.Context, page master.Page) ([]tenant.CatalogSeries, string, error) {
 		got, err := x.p.Search(ctx, tenant.SearchQuery{Level: query.LevelSeries, Condition: cond, StudyUID: studyUID, Page: page,
-			Hide: originalsFor(x.d) == tenant.OriginalsHidden, Now: x.c.now()})
+			Hide: originalsFor(x.d) == tenant.OriginalsHidden, HideMixed: true, Now: x.c.now()})
 		return got.Series, got.Next, err
 	}, size)
 }

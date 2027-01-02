@@ -170,7 +170,14 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 		}
 		sq = StudyScoped(sq, r.Dialect, q.StudyUID)
 	}
+	if q.Newest && len(q.Order) > 0 {
+		return out, fault.New(fault.Invalid, "a search lists its rows newest first or in an order of its own, not both")
+	}
 	parts := []string{string(q.Level), query.Print(q.Condition), strconv.FormatBool(q.Hide), q.StudyUID}
+	if q.HideMixed || q.Newest {
+		// Added only when asked for, so a token given before stays good.
+		parts = append(parts, strconv.FormatBool(q.HideMixed), strconv.FormatBool(q.Newest))
+	}
 	var ids []int64
 	if len(q.Order) > 0 {
 		ids, out.Next, err = r.sortedPage(ctx, q, sq, parts)
@@ -270,12 +277,17 @@ func (r SearchReader[T]) compiled(ctx context.Context, q tenant.SearchQuery) (qu
 	if err != nil {
 		return query.SQL{}, nil, searchError(err)
 	}
+	if q.Hide && q.HideMixed && q.Level == query.LevelSeries {
+		// Each row's own study by its key, as Hidden reads its series.
+		sq.Where = "(" + sq.Where + ") AND NOT EXISTS (SELECT 1 FROM series AS xm JOIN studies AS xn ON xn.id = xm.study_id WHERE xm.id = " +
+			sq.Alias + ".series_id AND xn.as_received)"
+	}
 	return sq, reg, nil
 }
 
 // idPage reads the ids of one page of a search without an order, in the
-// order of the ids, and the cursor of the next page, empty after the last;
-// the cursor is bound to parts.
+// order of the ids, from the highest down for q.Newest, and the cursor of the
+// next page, empty after the last; the cursor is bound to parts.
 func (r SearchReader[T]) idPage(ctx context.Context, q tenant.SearchQuery, sq query.SQL, parts []string) ([]int64, string, error) {
 	reg, _ := search.Registry().Table(q.Level)
 	key := sq.Alias + "." + reg.Key
@@ -292,11 +304,15 @@ func (r SearchReader[T]) idPage(ctx context.Context, q tenant.SearchQuery, sq qu
 	}
 	args := slices.Clone(sq.Args)
 	where := sq.Where
+	past, way := " > ", ""
+	if q.Newest {
+		past, way = " < ", " DESC"
+	}
 	if after > 0 {
 		args = append(args, after)
-		where = "(" + where + ") AND " + key + " > " + r.Dialect.Placeholder(len(args))
+		where = "(" + where + ") AND " + key + past + r.Dialect.Placeholder(len(args))
 	}
-	text := "SELECT " + key + " FROM " + sq.From + " WHERE " + where + " ORDER BY " + key + " LIMIT " + strconv.Itoa(q.Page.Limit+1) // #nosec G202 -- the compiler's text: registry names and placeholders; the limit a validated int.
+	text := "SELECT " + key + " FROM " + sq.From + " WHERE " + where + " ORDER BY " + key + way + " LIMIT " + strconv.Itoa(q.Page.Limit+1) // #nosec G202 -- the compiler's text: registry names and placeholders; the limit a validated int.
 	ids, err := rows(ctx, r.Run, "the search cannot be run", CatalogRead{SQL: text, Args: args}, func(row Row, id *int64) error { return row.Scan(id) })
 	if err != nil {
 		return nil, "", err

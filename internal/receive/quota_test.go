@@ -316,27 +316,114 @@ func TestQuotaCanceledAcceptDoesNotWait(t *testing.T) {
 }
 
 // TestQuotaManyAtTheEdge guards the instance bound under load: fifty files
-// sent at once to a tenant with room for ten instances take exactly ten,
-// the use read held for a second between them and the files admitted in
-// memory not yet counted by it.
+// sent at once to a tenant with room for ten instances never take more than
+// ten, and take exactly ten when the use was read before they came. When it
+// was not, each file of the burst reads it, and a read that is slow may see
+// a row written since it began: that file counts twice until the next read,
+// so the burst may take fewer (TestQuotaLateReadOnlyRefusesEarly).
 func TestQuotaManyAtTheEdge(t *testing.T) {
-	r := newQuotaRig(t, tenant.QuotaBounds{Instances: 10, WarnPercent: 90})
 	names := make([]string, 50)
 	for i := range names {
 		names[i] = studyFiles[i%len(studyFiles)]
 	}
-	taken := 0
-	for _, out := range sendAtOnce(r.env, names) {
-		switch {
-		case out.Status == Received:
-			taken++
-		case out.Status == Refused && out.Reason == ReasonOverQuota:
-		default:
-			t.Errorf("a file sent at the edge answered %+v", out)
+	taken := func(r *quotaRig, names []string) int {
+		t.Helper()
+		n := 0
+		for _, out := range sendAtOnce(r.env, names) {
+			switch {
+			case out.Status == Received:
+				n++
+			case out.Status == Refused && out.Reason == ReasonOverQuota:
+			default:
+				t.Errorf("a file sent at the edge answered %+v", out)
+			}
+		}
+		return n
+	}
+	r := newQuotaRig(t, tenant.QuotaBounds{Instances: 10, WarnPercent: 90})
+	if n := taken(r, names); n < 1 || n > 10 {
+		t.Errorf("at a bound with room for ten instances, %d of 50 files were taken, want at least one and at most 10", n)
+	}
+	// The rig's clock stands still, so the use the first file read is the
+	// one the other forty-nine are decided on.
+	r = newQuotaRig(t, tenant.QuotaBounds{Instances: 10, WarnPercent: 90})
+	r.send(names[0])
+	if n := 1 + taken(r, names[1:]); n != 10 {
+		t.Errorf("at a bound with room for ten instances, the use already read, %d of 50 files were taken, want 10", n)
+	}
+}
+
+// gatedUse is a store whose reads of the use each wait to be let through.
+type gatedUse struct {
+	tenant.Pipeline
+	arrived chan chan struct{}
+}
+
+// QuotaUse hands the test a channel and reads once it is closed.
+func (g *gatedUse) QuotaUse(ctx context.Context) (tenant.QuotaUse, error) {
+	pass := make(chan struct{})
+	g.arrived <- pass
+	<-pass
+	return g.Pipeline.(tenant.Quotas).QuotaUse(ctx)
+}
+
+// TestQuotaLateReadOnlyRefusesEarly guards which way the quota errs when a
+// read of the use begins before a file's row is written and sees it: the
+// file counts twice, so the bound refuses early and is never passed, and
+// the next read of the use gives the room back. Without the last, a tenant
+// would stay short of its quota for good.
+func TestQuotaLateReadOnlyRefusesEarly(t *testing.T) {
+	r := newQuotaRig(t, tenant.QuotaBounds{Instances: 3, WarnPercent: 90})
+	if err := r.p.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	g := &gatedUse{arrived: make(chan chan struct{})}
+	r.dbWrap = func(s tenant.Pipeline) tenant.Pipeline { g.Pipeline = s; return g }
+	r.start()
+	send := func(name string) chan Outcome {
+		out := make(chan Outcome, 1)
+		body := corpus(t, name)
+		go func() {
+			out <- r.p.Accept(r.ctx, Arrival{Receiver: "dimse", Body: bytes.NewReader(body),
+				Caller: tenant.Caller{CallingAETitle: "SCANNER", Address: "192.0.2.7:40000"}})
+		}()
+		return out
+	}
+	// written waits until the gate has been told of n rows written.
+	written := func(n uint64) {
+		t.Helper()
+		for end := time.Now().Add(time.Minute); r.p.quota.clock.Load() != n; time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("the gate knows of %d rows written, want %d", r.p.quota.clock.Load(), n)
+			}
 		}
 	}
-	if taken != 10 {
-		t.Fatalf("at a bound with room for ten instances, %d of 50 files were taken, want 10", taken)
+	first := send(studyFiles[0])
+	early := <-g.arrived
+	second := send(studyFiles[1])
+	late := <-g.arrived
+	close(early)
+	if out := <-first; out.Status != Received {
+		t.Fatalf("the first file answered %+v, want received", out)
+	}
+	written(1)
+	// The second file's read began before that row and sees it.
+	close(late)
+	if out := <-second; out.Status != Received {
+		t.Fatalf("the second file answered %+v, want received", out)
+	}
+	written(2)
+	if out := <-send(studyFiles[2]); out.Status != Refused || out.Reason != ReasonOverQuota {
+		t.Fatalf("with a file counted twice, the third answered %+v, want refused for the quota", out)
+	}
+	r.clock.Advance(HeaderLimitInterval + time.Millisecond)
+	third := send(studyFiles[2])
+	close(<-g.arrived)
+	if out := <-third; out.Status != Received {
+		t.Fatalf("after the next read of the use, the third file answered %+v, want received", out)
+	}
+	if out := <-send(studyFiles[3]); out.Status != Refused || out.Reason != ReasonOverQuota {
+		t.Fatalf("a fourth file at a bound of three answered %+v, want refused for the quota", out)
 	}
 }
 

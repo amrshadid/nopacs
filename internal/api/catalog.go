@@ -171,11 +171,12 @@ func (s catalogService) ListPatients(ctx context.Context, req *v1.ListPatientsRe
 	if m != nil {
 		out.MaskNotice = m.notice()
 	}
+	msgs, err := patientMessagesFor(ctx, p, d.Masked(), m, got.Items)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	for i, it := range got.Items {
-		pm, err := patientMessageFor(ctx, p, d.Masked(), m, it)
-		if err != nil {
-			return nil, c.failIn(d, st, err)
-		}
+		pm := msgs[i]
 		unseen := false
 		if d.Masked() && len(rowTopics(got.Topics, i)) > 0 {
 			if unseen, err = noStudySeen(ctx, p, it.Label); err != nil {

@@ -49,6 +49,30 @@ func testJobsHideUnmaskedTopics(e *cenv) {
 	if len(pages) != 2 || !slices.Equal(pages[0], want[0]) || !slices.Equal(pages[1], want[1]) {
 		e.Errorf("with the filter, pages of 2 are %v, want %v: full pages, the unmasked job absent", pages, want)
 	}
+	// A count is of the jobs the same filter lists, and of no other.
+	for _, f := range []tenant.JobFilter{{}, {HideUnmaskedTopicsBatch: true}, {InProgress: true}, {InProgress: true, HideUnmaskedTopicsBatch: true},
+		{Kinds: []tenant.JobKind{tenant.JobDeidCoverage}}, {States: []tenant.JobState{tenant.JobQueued, tenant.JobDone}},
+		{InProgress: true, States: []tenant.JobState{tenant.JobDone}}} {
+		jobs, _, err := e.p.ListJobs(e.ctx, f, master.Page{Limit: 100})
+		e.ok("ListJobs", err)
+		var listed []tenant.JobStateCount
+		for _, s := range tenant.JobStates() {
+			n := int64(0)
+			for _, j := range jobs {
+				if j.State == s {
+					n++
+				}
+			}
+			if n > 0 {
+				listed = append(listed, tenant.JobStateCount{State: s, Jobs: n})
+			}
+		}
+		counted, err := e.p.CountJobs(e.ctx, f)
+		e.ok("CountJobs", err)
+		if !slices.Equal(counted, listed) {
+			e.Errorf("the jobs %+v keeps are counted as %v, want %v as they are listed", f, counted, listed)
+		}
+	}
 	all := list(tenant.JobFilter{}, 2)
 	if len(all) != 2 || !slices.Equal(all[1], []string{"tb-u", "cov-1"}) {
 		e.Errorf("without the filter, pages of 2 are %v, want every job, tb-u among them", all)

@@ -42,7 +42,7 @@ func TestEachReceiverOfAPortKeepsItsOwnServices(t *testing.T) {
 	})
 	p.add("two", "TWO", "CT", func(r *tenant.Receiver) {
 		r.DIMSE.QueryRetrieve = &tenant.QueryRetrieve{Find: true, Move: true, StudyRoot: true,
-			Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "127.0.0.0/8"}}}
+			Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "127.0.0.0/8"}})}
 	})
 	const find, move, commit, store = network.StudyRootQueryRetrieveFind, network.StudyRootQueryRetrieveMove,
 		network.StorageCommitmentPushModelUID, network.CTImageStorageUID
@@ -126,7 +126,7 @@ func TestASharedPortOverTLS(t *testing.T) {
 	one := p.add("one", "ONE", "CT", overTLS, files,
 		func(r *tenant.Receiver) {
 			r.DIMSE.QueryRetrieve = &tenant.QueryRetrieve{Find: true, StudyRoot: true,
-				Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER", CertificateSHA256: proven}}}
+				Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", CertificateSHA256: proven}})}
 		})
 	two := p.add("two", "TWO", "MR", overTLS, files)
 
@@ -213,7 +213,7 @@ func TestARevokedCAAdmitsNobodyWhoConnectedBefore(t *testing.T) {
 		return p.add(name, title, "CT", func(r *tenant.Receiver) {
 			r.DIMSE.TLS = &tenant.ReceiverTLS{CertificateFile: "cert.pem", PrivateKeyFile: "key.pem", ClientCAFile: "clients.pem"}
 			r.DIMSE.QueryRetrieve = &tenant.QueryRetrieve{Find: true, StudyRoot: true,
-				Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER", CertificateSHA256: proven}}}
+				Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", CertificateSHA256: proven}})}
 		}, func(c *dimse.Config) { c.TLSDir = dir })
 	}
 	one, two := add("one", "ONE"), add("two", "TWO")

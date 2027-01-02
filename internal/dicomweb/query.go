@@ -98,8 +98,8 @@ type Query struct {
 	// is answered as MaxLimit.
 	Limit, Offset int
 	Capped        bool
-	// Fuzzy says fuzzy matching was asked for, which is not done: the
-	// answer says so (PS3.18 10.6.1.2.2).
+	// Fuzzy says the names among the keys are matched fuzzily (PS3.18
+	// 8.3.4.2, PS3.4 C.2.2.2.1.1); every other key is matched as without it.
 	Fuzzy bool
 }
 
