@@ -2246,11 +2246,12 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--qr-allow-identified` | bool |  | answer and send what the tenant archived as received too; without it such data is left out of every answer |
-| `--qr-caller` | stringArray |  | admit to query and retrieve the caller written TITLE@CIDR or @CIDR, such as VIEWER@10.20.0.0/24, or by client certificate, adding +sha256:DIGEST (its SHA-256 in lowercase hexadecimal) with or without a range, such as VIEWER+sha256:3f2a...; an AE title alone is refused; repeat for more; none admits nobody |
+| `--qr-caller` | stringArray |  | admit to query and retrieve the caller written TITLE@CIDR or @CIDR, such as VIEWER@10.20.0.0/24, or by client certificate, adding +sha256:DIGEST (its SHA-256 in lowercase hexadecimal) with or without a range, such as VIEWER+sha256:3f2a...; an AE title alone is refused; repeat for more; none admits nobody. Add +to:SENDER for each C-MOVE destination this caller may name, of those --qr-destination lists (+to: with no name: none; without it: all), and +max:N for how many associations it holds open at once (default the receiver's limit), such as VIEWER@10.20.0.0/24+to:viewer+max:2; the first rule that matches a caller decides, whole |
 | `--qr-destination` | stringArray |  | the name of one of the tenant's DIMSE senders a C-MOVE may send to, found by its called AE title; repeat for more |
 | `--qr-find` | bool |  | answer C-FIND for the callers --qr-caller lists; any --qr-* flag sets the whole Query/Retrieve block, the flags left out off |
 | `--qr-get` | bool |  | answer C-GET, sent back on the caller's association as archived, decoded for a caller that does not take the stored syntax |
 | `--qr-move` | bool |  | answer C-MOVE, to the senders --qr-destination lists |
+| `--qr-move-as-called` | bool |  | call a C-MOVE's destination under the AE title the caller called, this receiver's, not the sender's calling AE title |
 | `--qr-patient-root` | bool |  | answer the Patient Root model (default, with neither model flag: both) |
 | `--qr-require-tls` | bool |  | refuse Query/Retrieve to a caller on plain TCP; needs the receiver's TLS |
 | `--qr-study-root` | bool |  | answer the Study Root model (default, with neither model flag: both) |
@@ -2466,11 +2467,12 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--qr-allow-identified` | bool |  | answer and send what the tenant archived as received too; without it such data is left out of every answer |
-| `--qr-caller` | stringArray |  | admit to query and retrieve the caller written TITLE@CIDR or @CIDR, such as VIEWER@10.20.0.0/24, or by client certificate, adding +sha256:DIGEST (its SHA-256 in lowercase hexadecimal) with or without a range, such as VIEWER+sha256:3f2a...; an AE title alone is refused; repeat for more; none admits nobody |
+| `--qr-caller` | stringArray |  | admit to query and retrieve the caller written TITLE@CIDR or @CIDR, such as VIEWER@10.20.0.0/24, or by client certificate, adding +sha256:DIGEST (its SHA-256 in lowercase hexadecimal) with or without a range, such as VIEWER+sha256:3f2a...; an AE title alone is refused; repeat for more; none admits nobody. Add +to:SENDER for each C-MOVE destination this caller may name, of those --qr-destination lists (+to: with no name: none; without it: all), and +max:N for how many associations it holds open at once (default the receiver's limit), such as VIEWER@10.20.0.0/24+to:viewer+max:2; the first rule that matches a caller decides, whole |
 | `--qr-destination` | stringArray |  | the name of one of the tenant's DIMSE senders a C-MOVE may send to, found by its called AE title; repeat for more |
 | `--qr-find` | bool |  | answer C-FIND for the callers --qr-caller lists; any --qr-* flag sets the whole Query/Retrieve block, the flags left out off |
 | `--qr-get` | bool |  | answer C-GET, sent back on the caller's association as archived, decoded for a caller that does not take the stored syntax |
 | `--qr-move` | bool |  | answer C-MOVE, to the senders --qr-destination lists |
+| `--qr-move-as-called` | bool |  | call a C-MOVE's destination under the AE title the caller called, this receiver's, not the sender's calling AE title |
 | `--qr-patient-root` | bool |  | answer the Patient Root model (default, with neither model flag: both) |
 | `--qr-require-tls` | bool |  | refuse Query/Retrieve to a caller on plain TCP; needs the receiver's TLS |
 | `--qr-study-root` | bool |  | answer the Study Root model (default, with neither model flag: both) |

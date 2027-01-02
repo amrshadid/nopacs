@@ -40,11 +40,17 @@ nopacs receiver update lab1 scanner --qr-find --qr-move --qr-get \
   to. A C-MOVE names its destination by AE title alone (PS3.4 C.4.2.1.3): the
   listed sender whose *called AE title* it is receives the instances, sent as
   that sender sends (its calling AE title, its TLS, its timeouts, its rate,
-  and only to an address `sender.destinations` allows). Any other title is
+  and only to an address `sender.destinations` allows). A caller may be given
+  fewer of them ([one caller less than another](#giving-one-caller-less-than-another)).
+  Any other title is
   answered `A801`, move destination unknown: the archive never sends to an
   address a caller names. Two listed senders may not share a called AE title,
   and a sender a block lists cannot be removed until the block no longer
   names it.
+- `--qr-move-as-called` makes a C-MOVE call its destination under the AE
+  title the caller called, which is the receiver's own (`--aet`), in place of
+  the sender's calling AE title: for a destination that takes instances only
+  from the title it asked. Everything else of the sender holds either way.
 - `nopacs receiver update lab1 scanner --no-qr` removes the block.
 
 The block is refused, as a precondition, while one of the search attributes
@@ -130,14 +136,15 @@ studies. So who may ask is decided more strictly than who may store:
   `allow_identified` as destinations (checked again at each C-MOVE), and
   each keeps that mark's guard: it is pointed elsewhere only by whoever may
   set the mark. Each change's audit entry names the block's callers and
-  destinations before and after; a list too long for one detail is recorded
+  destinations, and whether it moves as called, before and after; a list too long for one detail is recorded
   by its count and the SHA-256 of the whole list (its items joined by `,`),
   with as much of it as the entry holds in numbered details.
-- **Several sites.** A receiver has one list of callers and one of C-MOVE
-  destinations, so every caller it lists may move to every destination it
-  lists (always the tenant's own senders, never an address a caller names).
-  To give each site only its own destinations, give each site a receiver of
-  its own: on one port with an AE title each
+- **Several sites.** Every caller a receiver lists may move to every
+  destination it lists (always the tenant's own senders, never an address a
+  caller names), unless the caller's rule names its own
+  ([below](#giving-one-caller-less-than-another)). To keep more than the
+  destinations apart, such as the services each site may use, give each site a
+  receiver of its own: on one port with an AE title each
   ([several receivers on one port](receiving.md#several-receivers-on-one-port)),
   or on a port each.
 - **Bounds per caller.** One caller (by its certificate when it presents
@@ -145,7 +152,8 @@ studies. So who may ask is decided more strictly than who may store:
   `qr.caller-associations` (8) Query/Retrieve associations open and make
   `qr.caller-finds-per-minute` (600) C-FINDs a minute. Past them a C-FIND
   is answered `A700` and a retrieve `A702`. Both settings are the
-  installation's admin's to set on a tenant.
+  installation's admin's to set on a tenant. A rule may have a limit of its
+  own beside them ([below](#giving-one-caller-less-than-another)).
 - **Seen.** Every refused attempt (a caller not listed, plain TCP where TLS
   is required, a bound passed) is an entry of the tenant's audit log and an
   event `qr_refused` (`nopacs tenant watch lab1 --type qr_refused`, and webhooks):
@@ -161,6 +169,68 @@ studies. So who may ask is decided more strictly than who may store:
   way once it has taken nothing for 60 seconds: for a retrieve, no byte of
   the instance being sent, and ten minutes while an instance decoded for it
   is sent from memory.
+
+### Giving one caller less than another
+
+A caller's rule may name its own C-MOVE destinations and its own limit of
+associations. Write them after the caller in `--qr-caller`:
+
+```sh
+nopacs receiver update lab1 scanner --qr-find --qr-move \
+    --qr-destination site-a --qr-destination site-b \
+    --qr-caller SITEA@10.20.0.0/24+to:site-a \
+    --qr-caller SITEB@10.30.0.0/24+to:site-b+max:2 \
+    --qr-caller KIOSK@10.40.0.5/32+to: \
+    --qr-caller ADMIN@10.50.0.5/32
+```
+
+| Written | The callers the rule admits |
+|---|---|
+| no `+to:` | may move to every `--qr-destination` of the block |
+| `+to:NAME`, repeated for more | may move to those alone, each one of the block's |
+| `+to:` with no name | may move nowhere: every C-MOVE is answered `A801` |
+| no `+max:` | have no limit but the receiver's (64) and `qr.caller-associations` |
+| `+max:N`, 1 to 64 | hold at most N associations that ask for Query/Retrieve, all of them together |
+
+- **The first rule that matches decides, whole.** When several rules match a
+  caller, the first in the order given says where it may move and how many
+  associations it holds; what a later rule says is never added. Put a narrow
+  rule before a wide one, and read below who it holds: after `@10.0.0.0/8`, a rule for `SITEA@10.20.0.0/24`
+  decides nothing.
+- **A destination that is not the caller's own is answered as one that does not
+  exist**, `A801` with the same Error Comment (PS3.4 C.4.2.1.5), so the caller
+  does not learn that another site's is there. The tenant's audit log says
+  which it was.
+- **An association past `+max:N` is rejected** before anything is negotiated, as
+  transient, local limit exceeded (PS3.8 Table 9-21): the caller may try again.
+  It is counted from when it is admitted until its connection ends, whether it
+  is released, aborted or dropped, or until it is rejected for another reason.
+  An association that proposes no Query/Retrieve class, such as the same host's
+  stores, is not counted.
+- **A narrow rule holds a caller only if no later rule admits the same address
+  without that rule's certificate or title.** With `SITEA+sha256:3f2a...+to:site-a`
+  followed by `@10.0.0.0/8`, the holder of that certificate calls from 10.20.0.7
+  without presenting it, or under another AE title, and has all the second rule
+  gives. So does a caller of `SITEA@10.20.0.0/24+to:site-a` under another title:
+  any program may send any AE title. To hold a caller, leave every address it can
+  call from out of the rules that give more, or name every caller by its
+  certificate.
+- **The limit is the rule's, not each caller's.** One host in a rule's range can
+  use up all its places. Give `+max:N` to a rule of one host (`/32`, or an IPv6
+  `/128`) or of a certificate where callers must not crowd each other out.
+- **An association that proposes storage and Query/Retrieve together** is counted,
+  and past the limit is refused whole, its storage with it.
+- In the contract these are `CallerRule.move_destinations` and
+  `CallerRule.max_associations`. A `move_destinations` that is present and empty
+  is no destination; one left out is all of the block's. A `max_associations` of
+  0 is refused.
+
+The block is always written whole, so a command line, client or program from
+before these settings (1.2.0 or earlier) that changes the block removes them from
+it, and its callers then have all the block has: change it with the version the
+server runs. A server of 1.2.0 or earlier never reads them: it does not open a
+tenant's database, or restore a backup of it, once a newer version has changed it
+([upgrading](../operate/upgrading.md)).
 
 ### Mutual TLS, step by step
 
@@ -475,6 +545,14 @@ counts. A retrieve's entry is written with its job's end, in the same
 transaction; a C-FIND's, and a retrieve refused before it sent anything, is a
 read's, written in batches. The server's log names no AE title, address or
 UID.
+
+With `--qr-move-as-called`, the entry of a C-MOVE that ran has the calling AE
+title its destination was called under (`calling_as`) beside the title of the
+caller who asked (`calling_ae`). The entry of a change of the block has the switch
+before and after (`qr_move_as_called_before`, `qr_move_as_called_after`: `true`,
+`false`, or `none` for no block), beside its callers and destinations; the entry
+of a receiver added with a block has the after alone. An entry
+with no room for the two has the change in its one list of `fields_changed`.
 
 ## Checking it
 

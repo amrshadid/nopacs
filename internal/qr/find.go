@@ -93,7 +93,7 @@ func (s *Service) Find(ctx context.Context, r Request, emit func(answer *dataset
 
 // find does Find's work, counting the matches handed over.
 func (s *Service) find(ctx context.Context, r Request, emit func(*dataset.Dataset, bool) error, matches *int) (matching.Level, error) {
-	q, err := r.block(opFind)
+	q, _, err := r.block(opFind)
 	if err != nil {
 		return "", err
 	}

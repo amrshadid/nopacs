@@ -3,6 +3,7 @@
 package api
 
 import (
+	"strconv"
 	"strings"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -21,13 +22,18 @@ func worklistValues(field string, wm *v1.ModalityWorklist) (*tenant.Worklist, er
 		return nil, invalid(field+".dimse.worklist.callers", "holds at most 256 rules")
 	}
 	w := &tenant.Worklist{Find: wm.GetFind(), MPPS: wm.GetMpps(), RequireTLS: wm.GetRequireTls()}
-	for _, c := range wm.GetCallers() {
+	for i, c := range wm.GetCallers() {
 		if len(c.GetStations()) > tenant.MaxWorklistStations {
 			return nil, invalid(field+".dimse.worklist.callers.stations", "names at most 64 stations")
 		}
-		r := c.GetRule()
-		w.Callers = append(w.Callers, tenant.WorklistCaller{Rule: tenant.CallerRule{CallingAETitle: trimAE(r.GetCallingAeTitle()),
-			AddressRange: r.GetAddressRange(), CertificateSHA256: r.GetCertificateSha256()}, Stations: c.GetStations()})
+		rule := tenant.CallerRule{}
+		if c.GetRule() != nil {
+			var err error
+			if rule, err = plainCallerRule(field+".dimse.worklist.callers["+strconv.Itoa(i)+"].rule", c.GetRule()); err != nil {
+				return nil, err
+			}
+		}
+		w.Callers = append(w.Callers, tenant.WorklistCaller{Rule: rule, Stations: c.GetStations()})
 	}
 	return w, nil
 }
@@ -40,8 +46,7 @@ func worklistMessage(w *tenant.Worklist) *v1.ModalityWorklist {
 	}
 	m := &v1.ModalityWorklist{Find: w.Find, Mpps: w.MPPS, RequireTls: w.RequireTLS}
 	for _, c := range w.Callers {
-		m.Callers = append(m.Callers, &v1.WorklistCaller{Rule: &v1.CallerRule{CallingAeTitle: c.Rule.CallingAETitle,
-			AddressRange: c.Rule.AddressRange, CertificateSha256: c.Rule.CertificateSHA256}, Stations: c.Stations})
+		m.Callers = append(m.Callers, &v1.WorklistCaller{Rule: callerRuleMessage(c.Rule), Stations: c.Stations})
 	}
 	return m
 }

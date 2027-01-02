@@ -5,6 +5,7 @@ package tenant
 import (
 	"net/netip"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,13 +34,13 @@ func TestQueryRetrieveValidate(t *testing.T) {
 	for what, q := range map[string]*QueryRetrieve{
 		"no service":                        {StudyRoot: true},
 		"no model":                          {Find: true},
-		"an empty caller rule":              {Find: true, StudyRoot: true, Callers: []CallerRule{{}}},
-		"a bad range":                       {Find: true, StudyRoot: true, Callers: []CallerRule{{AddressRange: "10.0.0.1/8"}}},
-		"a bad title":                       {Find: true, StudyRoot: true, Callers: []CallerRule{{CallingAETitle: `A\B`, AddressRange: "10.0.0.0/8"}}},
-		"a title alone":                     {Find: true, StudyRoot: true, Callers: []CallerRule{{CallingAETitle: "VIEWER"}}},
-		"a bad certificate":                 {Find: true, StudyRoot: true, Callers: []CallerRule{{CertificateSHA256: "ABCD"}}},
+		"an empty caller rule":              {Find: true, StudyRoot: true, Callers: QRCallers([]CallerRule{{}})},
+		"a bad range":                       {Find: true, StudyRoot: true, Callers: QRCallers([]CallerRule{{AddressRange: "10.0.0.1/8"}})},
+		"a bad title":                       {Find: true, StudyRoot: true, Callers: QRCallers([]CallerRule{{CallingAETitle: `A\B`, AddressRange: "10.0.0.0/8"}})},
+		"a title alone":                     {Find: true, StudyRoot: true, Callers: QRCallers([]CallerRule{{CallingAETitle: "VIEWER"}})},
+		"a bad certificate":                 {Find: true, StudyRoot: true, Callers: QRCallers([]CallerRule{{CertificateSHA256: "ABCD"}})},
 		"TLS without TLS":                   {Find: true, StudyRoot: true, RequireTLS: true},
-		"a certificate without a client CA": {Find: true, StudyRoot: true, Callers: []CallerRule{{CertificateSHA256: testCert}}},
+		"a certificate without a client CA": {Find: true, StudyRoot: true, Callers: QRCallers([]CallerRule{{CertificateSHA256: testCert}})},
 		"a bad sender name":                 {Move: true, StudyRoot: true, Destinations: []string{"Not A Name"}},
 		"a sender twice":                    {Move: true, StudyRoot: true, Destinations: []string{"viewer", "viewer"}},
 		"too many senders":                  {Move: true, StudyRoot: true, Destinations: many},
@@ -71,16 +72,16 @@ func TestQueryRetrieveCallersAreMoreThanATitle(t *testing.T) {
 		return r
 	}
 	for what, r := range map[string]Receiver{
-		"a title and a range": qrReceiver(&QueryRetrieve{Find: true, StudyRoot: true, Callers: []CallerRule{{CallingAETitle: "VIEWER", AddressRange: "10.0.0.0/8"}}}),
-		"a range alone":       qrReceiver(&QueryRetrieve{Find: true, StudyRoot: true, Callers: []CallerRule{{AddressRange: "10.0.0.0/8"}}}),
+		"a title and a range": qrReceiver(&QueryRetrieve{Find: true, StudyRoot: true, Callers: QRCallers([]CallerRule{{CallingAETitle: "VIEWER", AddressRange: "10.0.0.0/8"}})}),
+		"a range alone":       qrReceiver(&QueryRetrieve{Find: true, StudyRoot: true, Callers: QRCallers([]CallerRule{{AddressRange: "10.0.0.0/8"}})}),
 		"a certificate from any address": withTLS(&QueryRetrieve{Find: true, StudyRoot: true, RequireTLS: true,
-			Callers: []CallerRule{{CallingAETitle: "VIEWER", CertificateSHA256: testCert}}}, "ca.pem"),
+			Callers: QRCallers([]CallerRule{{CallingAETitle: "VIEWER", CertificateSHA256: testCert}})}, "ca.pem"),
 	} {
 		if err := r.Validate(); err != nil {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
-	if err := withTLS(&QueryRetrieve{Find: true, StudyRoot: true, Callers: []CallerRule{{CertificateSHA256: testCert}}}, "").Validate(); fault.KindOf(err) != fault.Invalid {
+	if err := withTLS(&QueryRetrieve{Find: true, StudyRoot: true, Callers: QRCallers([]CallerRule{{CertificateSHA256: testCert}})}, "").Validate(); fault.KindOf(err) != fault.Invalid {
 		t.Errorf("a certificate on TLS without a client CA: %v, want invalid", err)
 	}
 	stores := qrReceiver(nil)
@@ -89,7 +90,7 @@ func TestQueryRetrieveCallersAreMoreThanATitle(t *testing.T) {
 		t.Errorf("a storing caller named by certificate: %v, want invalid", err)
 	}
 	addr := netip.MustParseAddr("198.51.100.1")
-	q := &QueryRetrieve{Find: true, StudyRoot: true, Callers: []CallerRule{{CallingAETitle: "VIEWER", CertificateSHA256: testCert}}}
+	q := &QueryRetrieve{Find: true, StudyRoot: true, Callers: QRCallers([]CallerRule{{CallingAETitle: "VIEWER", CertificateSHA256: testCert}})}
 	switch {
 	case !q.Admits("VIEWER", addr, testCert):
 		t.Error("the caller with its certificate is refused")
@@ -108,7 +109,7 @@ func TestQueryRetrieveCallersAreMoreThanATitle(t *testing.T) {
 // matched as the IPv4 address it is.
 func TestQueryRetrieveAdmits(t *testing.T) {
 	addr := netip.MustParseAddr("192.0.2.7")
-	q := &QueryRetrieve{Find: true, StudyRoot: true, Callers: []CallerRule{{CallingAETitle: "VIEWER", AddressRange: "192.0.2.0/24"}}}
+	q := &QueryRetrieve{Find: true, StudyRoot: true, Callers: QRCallers([]CallerRule{{CallingAETitle: "VIEWER", AddressRange: "192.0.2.0/24"}})}
 	switch {
 	case !q.Admits("VIEWER", addr, ""):
 		t.Error("the listed caller is refused")
@@ -131,7 +132,7 @@ func TestQueryRetrieveAdmits(t *testing.T) {
 // change leaves it as stored.
 func TestApplyReceiverQueryRetrieve(t *testing.T) {
 	stored := qrReceiver(&QueryRetrieve{Find: true, StudyRoot: true})
-	next := &QueryRetrieve{Move: true, PatientRoot: true, Destinations: []string{"viewer"}, Callers: []CallerRule{{CallingAETitle: "VIEWER", AddressRange: "10.0.0.0/8"}}}
+	next := &QueryRetrieve{Move: true, PatientRoot: true, Destinations: []string{"viewer"}, Callers: QRCallers([]CallerRule{{CallingAETitle: "VIEWER", AddressRange: "10.0.0.0/8"}})}
 	out, err := ApplyReceiver(stored, Receiver{DIMSE: DIMSEReceiver{QueryRetrieve: next}}, []ReceiverField{FieldDIMSEQueryRetrieve})
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +211,7 @@ func TestQRJobStartValidate(t *testing.T) {
 // and destinations in order, and nil equals only nil.
 func TestQueryRetrieveEqual(t *testing.T) {
 	base := func() *QueryRetrieve {
-		return &QueryRetrieve{Find: true, StudyRoot: true, Callers: []CallerRule{{CallingAETitle: "A"}}, Destinations: []string{"v"}}
+		return &QueryRetrieve{Find: true, StudyRoot: true, Callers: QRCallers([]CallerRule{{CallingAETitle: "A"}}), Destinations: []string{"v"}}
 	}
 	if !base().Equal(base()) || !(*QueryRetrieve)(nil).Equal(nil) {
 		t.Fatal("equal blocks compare unequal")
@@ -219,8 +220,14 @@ func TestQueryRetrieveEqual(t *testing.T) {
 		"move":             func(q *QueryRetrieve) { q.Move = true },
 		"patient root":     func(q *QueryRetrieve) { q.PatientRoot = true },
 		"allow_identified": func(q *QueryRetrieve) { q.AllowIdentified = true },
-		"a caller":         func(q *QueryRetrieve) { q.Callers = append(q.Callers, CallerRule{AddressRange: "10.0.0.0/8"}) },
+		"a caller": func(q *QueryRetrieve) {
+			q.Callers = append(q.Callers, QRCaller{CallerRule: CallerRule{AddressRange: "10.0.0.0/8"}})
+		},
 		"a destination":    func(q *QueryRetrieve) { q.Destinations = nil },
+		"move_as_called":   func(q *QueryRetrieve) { q.MoveAsCalled = true },
+		"a caller's limit": func(q *QueryRetrieve) { q.Callers[0].MaxAssociations = 2 },
+		// No list and an empty one are opposite answers.
+		"a caller's empty list": func(q *QueryRetrieve) { q.Callers[0].Destinations = &QRCallerDestinations{} },
 	} {
 		q := base()
 		change(q)
@@ -238,13 +245,13 @@ func TestQueryRetrieveEqual(t *testing.T) {
 // with a certificate.
 func TestQueryRetrieveRangesNameASite(t *testing.T) {
 	for _, r := range []string{"0.0.0.0/0", "::/0", "10.0.0.0/7", "2001:d00::/24"} {
-		q := &QueryRetrieve{Find: true, StudyRoot: true, Callers: []CallerRule{{CallingAETitle: "VIEWER", AddressRange: r}}}
+		q := &QueryRetrieve{Find: true, StudyRoot: true, Callers: QRCallers([]CallerRule{{CallingAETitle: "VIEWER", AddressRange: r}})}
 		if err := q.validate(); fault.KindOf(err) != fault.Invalid {
 			t.Errorf("VIEWER@%s without a certificate: %v, want invalid", r, err)
 		}
 	}
 	for _, c := range []CallerRule{{AddressRange: "10.0.0.0/8"}, {AddressRange: "2001:db8::/32"}, {AddressRange: "0.0.0.0/0", CertificateSHA256: testCert}} {
-		q := &QueryRetrieve{Find: true, StudyRoot: true, Callers: []CallerRule{c}}
+		q := &QueryRetrieve{Find: true, StudyRoot: true, Callers: QRCallers([]CallerRule{c})}
 		if err := q.validate(); err != nil {
 			t.Errorf("%+v: %v", c, err)
 		}
@@ -268,5 +275,86 @@ func TestAnIdentifiedBlockSendsToMarkedSendersOnly(t *testing.T) {
 	q.AllowIdentified = false
 	if err := CheckQRDestinations(q, map[string]Sender{"viewer": sender(false)}); err != nil {
 		t.Errorf("an unmarked sender in a block without allow_identified: %v", err)
+	}
+}
+
+// own returns a rule's own list of destinations.
+func own(senders ...string) *QRCallerDestinations { return &QRCallerDestinations{Senders: senders} }
+
+// TestTheFirstRuleDecidesForACaller guards which rule of a block decides for
+// a caller several rules match: the first, whole, so what a wider rule after
+// it has is never added; a rule whose range cannot be read admits nobody and
+// does not leave its caller to a later one.
+func TestTheFirstRuleDecidesForACaller(t *testing.T) {
+	q := &QueryRetrieve{Move: true, StudyRoot: true, Destinations: []string{"a", "b"}, Callers: []QRCaller{
+		{CallerRule: CallerRule{CallingAETitle: "WS", CertificateSHA256: testCert}, Destinations: own("b")},
+		{CallerRule: CallerRule{CallingAETitle: "WS", AddressRange: "10.1.0.0/16"}, Destinations: own("a"), MaxAssociations: 1},
+		{CallerRule: CallerRule{CallingAETitle: "BAD", AddressRange: "10.1.0.0"}},
+		{CallerRule: CallerRule{AddressRange: "10.0.0.0/8"}},
+	}}
+	inside := netip.MustParseAddr("10.1.2.3")
+	for _, c := range []struct {
+		title, addr, cert string
+		rule              int
+		admitted          bool
+	}{
+		{"WS", "10.1.2.3", testCert, 0, true}, {"WS", "10.1.2.3", "", 1, true}, {"WS", "10.2.0.1", "", 3, true},
+		{"OTHER", "10.1.2.3", "", 3, true}, {"BAD", "10.1.2.3", "", 0, false}, {"WS", "192.0.2.1", "", 0, false},
+	} {
+		if i, ok := q.Rule(c.title, netip.MustParseAddr(c.addr), c.cert); i != c.rule || ok != c.admitted {
+			t.Errorf("%s from %s (certificate %q): rule %d, %v; want %d, %v", c.title, c.addr, c.cert, i, ok, c.rule, c.admitted)
+		}
+	}
+	i, _ := q.Rule("WS", inside, "")
+	if r := q.Callers[i]; !r.MayMoveTo("a") || r.MayMoveTo("b") || r.MaxAssociations != 1 {
+		t.Errorf("the rule that decides has %+v, want its own settings and none of the later rule's", r)
+	}
+	if none := (QRCaller{Destinations: own()}); none.MayMoveTo("a") || !(QRCaller{}).MayMoveTo("a") {
+		t.Error("an empty list is not told apart from no list")
+	}
+	if _, ok := (*QueryRetrieve)(nil).Rule("WS", inside, ""); ok {
+		t.Error("no block admits a caller")
+	}
+}
+
+// TestACallersOwnSettingsArePartOfTheBlock guards what a caller rule may
+// have of its own: destinations of the block's list, each once, and a limit
+// from 1 to what a receiver serves. Each refusal names the field's path.
+func TestACallersOwnSettingsArePartOfTheBlock(t *testing.T) {
+	block := func(c QRCaller) *QueryRetrieve {
+		c.CallerRule = CallerRule{AddressRange: "10.0.0.0/8"}
+		return &QueryRetrieve{Move: true, StudyRoot: true, Destinations: []string{"a", "b"},
+			Callers: []QRCaller{{CallerRule: CallerRule{AddressRange: "192.0.2.0/24"}}, c}}
+	}
+	for _, c := range []QRCaller{{}, {Destinations: own()}, {Destinations: own("b", "a"), MaxAssociations: MaxReceiverAssociations}, {MaxAssociations: 1}} {
+		if err := qrReceiver(block(c)).Validate(); err != nil {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
+	for path, c := range map[string]QRCaller{
+		"move_destinations.senders[1]: is one of":  {Destinations: own("a", "c")},
+		"move_destinations.senders[1]: a caller's": {Destinations: own("a", "a")},
+		"max_associations: is 1 to 64":             {MaxAssociations: MaxReceiverAssociations + 1},
+		"max_associations: is 1 to 64, the assoc":  {MaxAssociations: -1},
+	} {
+		err := qrReceiver(block(c)).Validate()
+		if fault.KindOf(err) != fault.Invalid || !strings.Contains(fault.Message(err), "dimse.query_retrieve.callers[1]."+path) {
+			t.Errorf("%+v: %v, want invalid at callers[1].%s", c, err, path)
+		}
+	}
+}
+
+// TestACloneSharesNoCallersList guards that a copy of a block does not share
+// a rule's own list: a change of the copy would otherwise open the stored
+// one, and an empty list stays one.
+func TestACloneSharesNoCallersList(t *testing.T) {
+	q := &QueryRetrieve{Callers: []QRCaller{{Destinations: own("a")}, {Destinations: own()}}}
+	c := q.Clone()
+	if !c.Equal(q) || c.Callers[1].Destinations == nil {
+		t.Fatalf("the copy is %+v", c)
+	}
+	c.Callers[0].Destinations.Senders[0] = "b"
+	if q.Callers[0].Destinations.Senders[0] != "a" {
+		t.Error("a change of the copy's list changed the block's")
 	}
 }

@@ -414,7 +414,8 @@ admits only the callers it lists, and "open to all" is something a person writes
 from storing: only the callers its Query/Retrieve block lists may, whatever it admits
 to store, and never with "any caller". Such a caller holds no key, so nothing it
 reads can be masked: what was archived as received is answered only when the block
-says `allow_identified`, and a C-MOVE goes only to a sender the block lists. Every
+says `allow_identified`, and a C-MOVE goes only to a sender the block lists, or to fewer
+of them when the caller's rule names its own. Every
 query and retrieve is audited, with its key tags and never their values
 ([Query/Retrieve](../use/query-retrieve.md)).
 

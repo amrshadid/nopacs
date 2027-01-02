@@ -156,7 +156,7 @@ func endlessListener(t *testing.T, stall time.Duration) (*dimse.Listener, func()
 			mu.Unlock()
 		}}
 	q := &tenant.QueryRetrieve{Find: true, StudyRoot: true, AllowIdentified: true,
-		Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "127.0.0.0/8"}}}
+		Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "127.0.0.0/8"}})}
 	r := tenant.Receiver{Name: "scanner", Type: tenant.ReceiverDIMSE, Storage: "main", Enabled: true,
 		DIMSE:       tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE", Callers: []tenant.CallerRule{{CallingAETitle: "STORESCU"}}, QueryRetrieve: q},
 		QuietPeriod: tenant.DefaultQuietPeriod, MaxOpenTime: tenant.DefaultMaxOpenTime, MaxFileBytes: tenant.DefaultMaxFileBytes}

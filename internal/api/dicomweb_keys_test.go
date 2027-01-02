@@ -93,7 +93,7 @@ func (f *finder) find(t *testing.T, level string, keys map[uint32]string, want u
 	}
 	r := qr.Request{Model: matching.StudyRoot, Identifier: ds, Agreed: f.agreed, Caller: qr.Caller{CallingAE: "VIEWER"},
 		Receiver: tenant.Receiver{Name: "scanner1", DIMSE: tenant.DIMSEReceiver{QueryRetrieve: &tenant.QueryRetrieve{
-			Find: true, StudyRoot: true, AllowIdentified: true, Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER"}}}}}}
+			Find: true, StudyRoot: true, AllowIdentified: true, Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER"}})}}}}
 	var out []string
 	err := f.svc.Find(t.Context(), r, func(answer *dicomds.Dataset, _ bool) error {
 		v, err := answer.GetTextValue(tag.Tag(want))

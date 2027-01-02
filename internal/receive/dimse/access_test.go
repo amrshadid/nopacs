@@ -26,7 +26,7 @@ func TestTheAccessPolicyNeverRefusesAListedCaller(t *testing.T) {
 	d := tenant.DIMSEReceiver{AETitle: "ARCHIVE",
 		Callers: []tenant.CallerRule{{CallingAETitle: "CT1"}, {AddressRange: "10.1.0.0/16"}, {CallingAETitle: "MR1", AddressRange: "2001:db8::/32"}},
 		QueryRetrieve: &tenant.QueryRetrieve{Find: true, Move: true, Get: true, StudyRoot: true, PatientRoot: true,
-			Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "192.0.2.0/24"}, {CallingAETitle: "WS", CertificateSHA256: "ab"}}},
+			Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "192.0.2.0/24"}, {CallingAETitle: "WS", CertificateSHA256: "ab"}})},
 		Commitment: &tenant.Commitment{Callers: []tenant.CallerRule{{CallingAETitle: "CT2", AddressRange: "192.0.2.0/24"}}},
 		Worklist:   &tenant.Worklist{Find: true, MPPS: true, Callers: []tenant.WorklistCaller{{Rule: tenant.CallerRule{CallingAETitle: "US1", AddressRange: "192.0.2.0/24"}}}}}
 	p := dimse.AccessPolicy(d)
@@ -67,7 +67,7 @@ func TestTheAccessPolicyClosesWhatTheListenerMisses(t *testing.T) {
 	py := python(t)
 	s := listenSeams(t, row(func(r *tenant.Receiver) {
 		r.DIMSE.SOPClasses = []string{ctImageStorage}
-		r.DIMSE.QueryRetrieve = &tenant.QueryRetrieve{Find: true, StudyRoot: true, Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "127.0.0.0/8"}}}
+		r.DIMSE.QueryRetrieve = &tenant.QueryRetrieve{Find: true, StudyRoot: true, Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "127.0.0.0/8"}})}
 	}), &fakeSink{}, nil, dimse.SetAccessAlone)
 	for i, c := range []struct{ caller, class string }{{"SCANNER", network.StudyRootQueryRetrieveFind}, {"VIEWER", ctImageStorage}} {
 		if res := scu(t, py, s, "propose", c.caller, "ARCHIVE", c.class, explicitLE); len(res.Accepted) != 0 {

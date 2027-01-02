@@ -156,15 +156,15 @@ func TestEntryHoldsTagsNotValues(t *testing.T) {
 // list, a service or a model it does not turn on, and a receiver with no
 // block, are each refused "not permitted" before anything is read.
 func TestRequestBlockIsClosed(t *testing.T) {
-	q := &tenant.QueryRetrieve{Find: true, StudyRoot: true, Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER"}}}
+	q := &tenant.QueryRetrieve{Find: true, StudyRoot: true, Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER"}})}
 	r := Request{Receiver: tenant.Receiver{DIMSE: tenant.DIMSEReceiver{QueryRetrieve: q}}, Model: matching.StudyRoot}
 	r.Caller.CallingAE = "VIEWER"
-	if _, err := r.block(opFind); err != nil {
+	if _, _, err := r.block(opFind); err != nil {
 		t.Fatalf("the listed caller's C-FIND: %v", err)
 	}
 	refused := func(what string, r Request, op string) {
 		t.Helper()
-		_, err := r.block(op)
+		_, _, err := r.block(op)
 		var rf *Refusal
 		if !errors.As(err, &rf) || rf.Status != StatusUnableToProcess || rf.Comment != commentNotPermitted {
 			t.Errorf("%s: %v, want not permitted", what, err)
@@ -455,11 +455,38 @@ func TestRunRecordsWhatWent(t *testing.T) {
 	}
 }
 
+// TestAMoveRecordsTheTitleItCallsUnder guards the audit entry of a C-MOVE
+// under move_as_called: it names the title its destination was called under,
+// the receiver's, beside the caller's own. A move without the switch, and a
+// C-GET, which calls nobody, name none.
+func TestAMoveRecordsTheTitleItCallsUnder(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		get, asCalled bool
+		want          string
+	}{{"move as called", false, true, "ARCHIVE"}, {"move as the sender", false, false, ""}, {"get", true, true, ""}} {
+		st := &fakeStore{}
+		s := runService(t, st, 1)
+		rv := plannedRetrieval(s, st, 1)
+		if c.get {
+			rv.r.Get, rv.Destination = true, tenant.Sender{}
+		}
+		rv.r.Receiver.DIMSE = tenant.DIMSEReceiver{AETitle: "ARCHIVE", QueryRetrieve: &tenant.QueryRetrieve{Move: true, Get: true, MoveAsCalled: c.asCalled}}
+		if err := s.Run(t.Context(), rv, func(Item) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		d := st.audits[0].Details
+		if got, has := d["calling_as"]; got != c.want || has != (c.want != "") || d["calling_ae"] != "VIEWER" {
+			t.Errorf("%s: the entry says calling_as %q and calling_ae %q, want %q and VIEWER", c.name, got, d["calling_ae"], c.want)
+		}
+	}
+}
+
 // getRequest is a C-GET in Patient Root of the identifier, from a caller
 // the block lists.
 func getRequest(t *testing.T, level string, keys map[uint32]string) RetrieveRequest {
 	t.Helper()
-	q := &tenant.QueryRetrieve{Get: true, PatientRoot: true, AllowIdentified: true, Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER"}}}
+	q := &tenant.QueryRetrieve{Get: true, PatientRoot: true, AllowIdentified: true, Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER"}})}
 	r := RetrieveRequest{Get: true, Request: Request{Receiver: tenant.Receiver{Name: "scanner", DIMSE: tenant.DIMSEReceiver{QueryRetrieve: q}},
 		Model: matching.PatientRoot, Identifier: identifier(t, level, keys)}}
 	r.Caller.CallingAE = "VIEWER"
@@ -530,7 +557,7 @@ func TestANameIsAnsweredOfALongHeader(t *testing.T) {
 func TestAnUnmatchedKeyFiltersNothing(t *testing.T) {
 	st := &fakeStore{}
 	s := runService(t, st, 1)
-	q := &tenant.QueryRetrieve{Find: true, StudyRoot: true, AllowIdentified: true, Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER"}}}
+	q := &tenant.QueryRetrieve{Find: true, StudyRoot: true, AllowIdentified: true, Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER"}})}
 	r := Request{Receiver: tenant.Receiver{Name: "scanner", DIMSE: tenant.DIMSEReceiver{QueryRetrieve: q}}, Model: matching.StudyRoot,
 		Identifier: identifier(t, "STUDY", map[uint32]string{tagStudyInstanceUID: "", 0x00180015: "HEAD", 0x00080020: "20240101"})}
 	r.Caller.CallingAE = "VIEWER"
@@ -562,7 +589,7 @@ func TestPlanStopsAtItsBound(t *testing.T) {
 // the receiver's block admits.
 func findRequest(t *testing.T, level string, keys map[uint32]string) Request {
 	t.Helper()
-	q := &tenant.QueryRetrieve{Find: true, StudyRoot: true, AllowIdentified: true, Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER"}}}
+	q := &tenant.QueryRetrieve{Find: true, StudyRoot: true, AllowIdentified: true, Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER"}})}
 	r := Request{Receiver: tenant.Receiver{Name: "scanner", DIMSE: tenant.DIMSEReceiver{QueryRetrieve: q}}, Model: matching.StudyRoot,
 		Identifier: identifier(t, level, keys)}
 	r.Caller.CallingAE = "VIEWER"
@@ -743,7 +770,7 @@ func TestCallerBounds(t *testing.T) {
 	addr := netip.MustParseAddr("192.0.2.7")
 	find := func() error {
 		r := findRequest(t, "STUDY", map[uint32]string{tagStudyInstanceUID: ""})
-		r.Receiver.DIMSE.QueryRetrieve.Callers = []tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "192.0.2.0/24"}}
+		r.Receiver.DIMSE.QueryRetrieve.Callers = tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "192.0.2.0/24"}})
 		r.Caller.Address = addr
 		return s.Find(t.Context(), r, func(*dataset.Dataset, bool) error { return nil })
 	}
@@ -776,7 +803,7 @@ func TestCallerBounds(t *testing.T) {
 		t.Errorf("a C-FIND with two associations open: %#x, want A700", got)
 	}
 	get := getRequest(t, "PATIENT", map[uint32]string{tagPatientID: "S1"})
-	get.Receiver.DIMSE.QueryRetrieve.Callers = []tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "192.0.2.0/24"}}
+	get.Receiver.DIMSE.QueryRetrieve.Callers = tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "192.0.2.0/24"}})
 	get.Caller.Address = addr
 	if _, err := s.Plan(t.Context(), get); status(err) != StatusOutOfResourcesSubOperations {
 		t.Errorf("a C-GET with two associations open: %v, want A702", err)
@@ -816,7 +843,7 @@ func TestRefusedCallersAreSeen(t *testing.T) {
 	s := runService(t, st, 1)
 	cert := strings.Repeat("ab", 32)
 	r := findRequest(t, "STUDY", map[uint32]string{tagStudyInstanceUID: ""})
-	r.Receiver.DIMSE.QueryRetrieve.Callers = []tenant.CallerRule{{CallingAETitle: "VIEWER", CertificateSHA256: cert}}
+	r.Receiver.DIMSE.QueryRetrieve.Callers = tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", CertificateSHA256: cert}})
 	r.Receiver.DIMSE.QueryRetrieve.RequireTLS = true
 	r.Caller.Address = netip.MustParseAddr("198.51.100.4")
 	emit := func(*dataset.Dataset, bool) error { return nil }
@@ -1062,13 +1089,70 @@ func TestAnIdentifiedMoveGoesToAMarkedSenderOnly(t *testing.T) {
 	q := &tenant.QueryRetrieve{Move: true, StudyRoot: true, AllowIdentified: true, Destinations: []string{"viewer"}}
 	st := senderStore{fakeStore: &fakeStore{}, senders: map[string]tenant.Sender{"viewer": viewer}}
 	var r *Refusal
-	if _, err := destination(t.Context(), st, q, "VIEWER"); !errors.As(err, &r) || r.Status != StatusMoveDestinationUnknown {
+	if _, err := destination(t.Context(), st, q, tenant.QRCaller{}, "VIEWER"); !errors.As(err, &r) || r.Status != StatusMoveDestinationUnknown {
 		t.Errorf("an unmarked destination of a block with allow_identified: %v, want A801", err)
 	}
 	viewer.AllowIdentified = true
 	st.senders["viewer"] = viewer
-	if s, err := destination(t.Context(), st, q, "VIEWER"); err != nil || s.Name != "viewer" {
+	if s, err := destination(t.Context(), st, q, tenant.QRCaller{}, "VIEWER"); err != nil || s.Name != "viewer" {
 		t.Errorf("a marked destination: %+v, %v", s, err)
+	}
+}
+
+// TestACallerMovesToItsRulesDestinationsOnly guards the destinations of a
+// caller whose rule lists its own: another of the block's is refused with the
+// status, and the words, of a title nobody has (PS3.4 C.4.2.1.5), whatever
+// else is true of that sender, so the caller cannot learn that it exists,
+// and only the audit entry says why; a rule with an empty list moves
+// nowhere, one without a list to every destination of the block; and the
+// destination is decided so both when a move is planned and when its
+// association is made.
+func TestACallerMovesToItsRulesDestinationsOnly(t *testing.T) {
+	sender := func(name, title string) tenant.Sender {
+		return tenant.Sender{Name: name, Type: tenant.SenderDIMSE, Enabled: true, DIMSE: tenant.DIMSESender{CalledAETitle: title}}
+	}
+	off := sender("off", "OFF")
+	off.Enabled = false
+	st := senderStore{fakeStore: &fakeStore{}, senders: map[string]tenant.Sender{"a": sender("a", "WSA"), "b": sender("b", "WSB"), "off": off}}
+	at := func(title string, own *tenant.QRCallerDestinations) tenant.QRCaller {
+		return tenant.QRCaller{CallerRule: tenant.CallerRule{CallingAETitle: title, AddressRange: "192.0.2.0/24"}, Destinations: own}
+	}
+	list := func(names ...string) *tenant.QRCallerDestinations {
+		return &tenant.QRCallerDestinations{Senders: names}
+	}
+	q := &tenant.QueryRetrieve{Move: true, StudyRoot: true, Destinations: []string{"a", "b", "off"},
+		Callers: []tenant.QRCaller{at("ONE", list("a")), at("TWO", list("b")), at("NONE", list()), at("ALL", nil)}}
+	s := runService(t, st.fakeStore, 1)
+	var entries []master.AuditEntry
+	s.cfg.Audit = func(_ tenant.Pipeline, e master.AuditEntry) { entries = append(entries, e) }
+	s.cfg.Store = func() (tenant.Pipeline, error) { return st, nil }
+	receiver := tenant.Receiver{Name: "scanner", DIMSE: tenant.DIMSEReceiver{QueryRetrieve: q}}
+	const listed = "the caller's rule does not list the move destination "
+	for _, c := range []struct{ caller, dest, sender, audited string }{
+		{"ONE", "WSA", "a", ""}, {"ONE", "WSB", "", listed + "b"}, {"ONE", "OFF", "", listed + "off"}, {"ONE", "NOBODY", "", "move destination unknown"},
+		{"TWO", "WSA", "", listed + "a"}, {"TWO", "WSB", "b", ""}, {"NONE", "WSA", "", listed + "a"}, {"ALL", "WSA", "a", ""}, {"ALL", "WSB", "b", ""},
+	} {
+		caller := Caller{CallingAE: c.caller, Address: netip.MustParseAddr("192.0.2.7")}
+		got, err := s.Destination(t.Context(), receiver, caller, c.dest)
+		if c.sender != "" {
+			if err != nil || got.Name != c.sender {
+				t.Errorf("%s to %s: %q, %v; want the sender %s", c.caller, c.dest, got.Name, err, c.sender)
+			}
+			continue
+		}
+		var r *Refusal
+		if !errors.As(err, &r) || r.DIMSEStatus() != 0xA801 || r.Error() != "move destination unknown" {
+			t.Errorf("%s to %s is told %v, want A801 as for a title nobody has", c.caller, c.dest, err)
+		}
+		entries = nil
+		_, err = s.Plan(t.Context(), RetrieveRequest{Request: Request{Receiver: receiver, Model: matching.StudyRoot, Caller: caller,
+			Identifier: identifier(t, "STUDY", map[uint32]string{tagStudyInstanceUID: "1.2.3"})}, Destination: c.dest})
+		if !errors.As(err, &r) || r.DIMSEStatus() != 0xA801 || r.Error() != "move destination unknown" {
+			t.Errorf("a move of %s to %s is told %v, want A801 as for a title nobody has", c.caller, c.dest, err)
+		}
+		if len(entries) != 1 || entries[0].Outcome != master.OutcomeRefused || entries[0].Reason != c.audited {
+			t.Errorf("%s to %s is audited as %+v, want refused: %s", c.caller, c.dest, entries, c.audited)
+		}
 	}
 }
 

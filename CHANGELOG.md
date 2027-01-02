@@ -14,6 +14,17 @@ All notable changes to nopacs are written here. The form is
   series and instance level. Studies and series come newest first, and a
   search that stops at the most rows one search reads answers what it found,
   with a `Warning` header that says so.
+- A receiver's Query/Retrieve can give each caller its own C-MOVE destinations
+  and its own limit of associations at once: `--qr-caller
+  SITEB@10.30.0.0/24+to:site-b+max:2`, in the contract
+  `CallerRule.move_destinations` and `CallerRule.max_associations`, and in the
+  interactive program. The first rule that matches a caller decides, whole. A
+  destination that is not the caller's is answered `A801`, as one that does not
+  exist, and the audit log says why. `--qr-move-as-called` makes a C-MOVE call
+  its destination under the title the caller called. A receiver saved before
+  behaves as it did. Change a receiver's Query/Retrieve with this version's
+  command line and clients from now on: an earlier one writes the block whole
+  without these settings.
 - `nopacs catalog series --no-defacing-record` (`without_defacing_record` in
   `ListSeries`, in both clients and in the assistant's `list_series`) lists the
   CT and MR series with no defacing record: those archived while defacing was

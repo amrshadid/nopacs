@@ -97,7 +97,7 @@ func TestUnknownClassesAreTakenOnlyWhereAsked(t *testing.T) {
 		"default list": func(*tenant.Receiver) {},
 		"own list":     func(r *tenant.Receiver) { r.DIMSE.SOPClasses = []string{ctImageStorage} },
 		"query block": func(r *tenant.Receiver) {
-			r.DIMSE.QueryRetrieve = &tenant.QueryRetrieve{Find: true, StudyRoot: true, Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "127.0.0.0/8"}}}
+			r.DIMSE.QueryRetrieve = &tenant.QueryRetrieve{Find: true, StudyRoot: true, Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "127.0.0.0/8"}})}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -136,7 +136,7 @@ func TestACallerThatOnlyQueriesStoresNoUnknownClass(t *testing.T) {
 	py := python(t)
 	s := listen(t, row(func(r *tenant.Receiver) {
 		r.DIMSE.AcceptUnknownClasses, r.DIMSE.AcceptUnknownSyntaxes = true, true
-		r.DIMSE.QueryRetrieve = &tenant.QueryRetrieve{Find: true, StudyRoot: true, Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "127.0.0.0/8"}}}
+		r.DIMSE.QueryRetrieve = &tenant.QueryRetrieve{Find: true, StudyRoot: true, Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "127.0.0.0/8"}})}
 	}), &fakeSink{}, nil)
 	// The scanner's proposal comes first, so the class is one the listener
 	// has accepted before.
@@ -177,7 +177,7 @@ func TestStoreAllowedHoldsAClassToTheReceiversSet(t *testing.T) {
 	} {
 		l, err := dimse.New(dimse.Config{Sink: &fakeSink{}, Receiver: row(func(r *tenant.Receiver) {
 			r.DIMSE.AcceptUnknownClasses, r.DIMSE.AcceptUnknownSyntaxes = c.unknownClass, c.unknownS
-			r.DIMSE.QueryRetrieve = &tenant.QueryRetrieve{Get: true, StudyRoot: true, Callers: []tenant.CallerRule{{CallingAETitle: "SCANNER", AddressRange: "127.0.0.0/8"}}}
+			r.DIMSE.QueryRetrieve = &tenant.QueryRetrieve{Get: true, StudyRoot: true, Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "SCANNER", AddressRange: "127.0.0.0/8"}})}
 		})})
 		if err != nil {
 			t.Fatal(err)
@@ -221,7 +221,7 @@ func TestUnknownSyntaxesAreTakenOnlyWhereAsked(t *testing.T) {
 // negotiate the retired Storage SOP classes too.
 func TestRetrieveCallersNegotiateRetiredClasses(t *testing.T) {
 	d := row(func(r *tenant.Receiver) {
-		r.DIMSE.QueryRetrieve = &tenant.QueryRetrieve{Get: true, StudyRoot: true, Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "127.0.0.0/8"}}}
+		r.DIMSE.QueryRetrieve = &tenant.QueryRetrieve{Get: true, StudyRoot: true, Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "127.0.0.0/8"}})}
 	})
 	l, err := dimse.New(dimse.Config{Sink: &fakeSink{}, Receiver: d})
 	if err != nil {

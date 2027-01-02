@@ -35,7 +35,7 @@ const (
 	// DefaultMaxAssociations bounds the associations one receiver serves at
 	// once; a caller past it is rejected as transient, local-limit-exceeded
 	// (PS3.8 Table 9-21), and tries again.
-	DefaultMaxAssociations = 64
+	DefaultMaxAssociations = tenant.MaxReceiverAssociations
 	// maxNonStoreDataSet bounds the data set of every request that is not a
 	// C-STORE: a C-FIND, C-MOVE or C-GET identifier, an N-ACTION, N-CREATE
 	// or N-SET attribute list. The library reads such a data set whole

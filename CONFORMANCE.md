@@ -303,7 +303,7 @@ associations of other receivers on the port alone.
 |---|---|---|
 | Receiver AE | one per DIMSE receiver: Storage SCP and Verification SCP always; Query/Retrieve SCP, Storage Commitment SCP, Modality Worklist SCP and MPPS SCP when the receiver's blocks turn them on | the receiver's own (`--aet`); a caller must call it |
 | Sender AE | one per DIMSE sender: Storage SCU and Verification SCU | the sender's calling AE title; it calls the peer's called AE title |
-| C-MOVE sub-operation SCU | sends the instances of a C-MOVE the receiver answers, as the tenant's sender the move names | that sender's calling AE title |
+| C-MOVE sub-operation SCU | sends the instances of a C-MOVE the receiver answers, as the tenant's sender the move names | that sender's calling AE title, or the title the requestor called, the receiver's, when the block's `move_as_called` says so |
 | Commitment report SCU | sends a deferred N-EVENT-REPORT on a new association, keeping the SCP role of Storage Commitment | that sender's calling AE title, or the receiver's when the sender names none |
 | Node Query/Retrieve SCU | asks a node by C-ECHO, C-FIND, C-MOVE and C-GET; takes C-GET sub-operations back as a Storage SCP on the same association | the node's calling AE title |
 
@@ -365,6 +365,7 @@ requestor (checked with dcmtk's `echoscu -d`).
 | Item | Value |
 |---|---|
 | Associations one receiver serves at once | 64; one more is rejected transient, local-limit-exceeded |
+| Associations that propose a Query/Retrieve class and are held at once by the callers of one rule of the Query/Retrieve block | the rule's own `max_associations` (1 to 64), when it has one; one more is rejected transient, local-limit-exceeded |
 | Query/Retrieve associations one caller holds on one receiver | `qr.caller-associations` (8 by default, 1 to 64); past it a C-FIND is answered A700 and a retrieve A702 |
 
 A receiver reads each C-STORE's data set one PDU at a time and streams it to
@@ -442,6 +443,7 @@ stranger learns nothing of what the receiver accepts:
 | On a port that receivers share: no receiver of the port admits the caller, whatever title it called | the same as for a receiver alone, calling-AE-title-not-recognized (1, 1, 3) |
 | An admitted caller none of whose proposed SOP classes is one it may use (every context for a class its lists do not admit it to, or that the receiver does not take) | rejected-permanent, service-user, no-reason-given (1, 1, 1) |
 | The receiver serves 64 associations already | rejected-transient, service-provider (presentation), local-limit-exceeded (2, 3, 2) |
+| A caller proposes a Query/Retrieve class while the callers of its rule hold as many such associations as the rule's own limit | the same, local-limit-exceeded (2, 3, 2) |
 | A caller admitted to store while the archive cannot take files (disk or storage below the reserve, the tenant over its incoming limit or its database not ready), or the listener starting or stopping | rejected-transient, service-provider (presentation), temporary-congestion (2, 3, 1) |
 | On a port that receivers share: the receiver called is enabled, admits the caller and does not listen now, since it starts again or cannot start | the same, temporary-congestion (2, 3, 1) |
 
@@ -1040,7 +1042,10 @@ that the retrieve is refused C000 before anything is read.
 
 - **C-MOVE destinations.** Only a DIMSE sender of the tenant that the block
   lists, found by its called AE title, which must be the Move Destination.
-  Any other title is answered A801. The sub-operations go on a new
+  Any other title is answered A801. A caller's rule may list fewer of them,
+  or none; the first rule that matches a caller decides, whole, and another
+  destination of the block is answered as a title nobody has, A801 with the
+  same Error Comment (PS3.4 C.4.2.1.5). The sub-operations go on a new
   association made as that sender connects
   ([4.2.3](#423-c-move-sub-operation-scu-ae)). The archive never sends to an
   address a caller names.
@@ -1080,7 +1085,7 @@ values).
 | FE00 Cancel | a C-CANCEL came; the instances not sent are reported remaining |
 | A700 Out of resources | more than `qr.max-matches` instances, or too many reads open |
 | A702 Out of resources, unable to perform sub-operations | no instance could be sent (where PS3.4 Table C.4-2 gives Cxxx, "Sub-operations Complete - All yielding Failure"; nopacs answers A702, which carries the counts of sub-operations); more than `qr.max-retrieves` (4) retrieves of the receiver at once; the caller past `qr.caller-associations`; a destination disabled |
-| A801 Move destination unknown | a destination the block does not list, or one not marked to receive data archived as received when the block answers such data |
+| A801 Move destination unknown | a destination the block does not list, one the caller's own rule does not list, or one not marked to receive data archived as received when the block answers such data |
 | A900 Identifier does not match SOP Class | as above |
 | C000 Unable to process | a caller not listed, TLS required, the archive not ready, a metadata file that cannot be read |
 
@@ -1270,7 +1275,8 @@ A Sender AE accepts no association.
 #### 4.2.3 C-MOVE sub-operation SCU AE
 
 Sends the instances of a C-MOVE the receiver answers as the tenant's sender
-the move names: its calling AE title, its TLS, its timeouts and rate, and
+the move names: its calling AE title (or the title the requestor called, when
+the block's `move_as_called` says so), its TLS, its timeouts and rate, and
 only to an address the installation's `sender.destinations` allows. The
 association proposes one presentation context for each SOP class and
 transfer syntax the retrieve holds, as SCU, with no extended negotiation; the
@@ -1360,7 +1366,7 @@ certificate. A node is reached with the node's TLS.
 | AE | AE title | Address |
 |---|---|---|
 | Receiver AE | the receiver's `--aet`, its own on its port | the receiver's port, which other receivers of the tenant may share, one of the installation's `receiver.ports` for the tenant |
-| Sender AE, C-MOVE sub-operation SCU, Commitment report SCU | the sender's calling AE title; the peer's called AE title | the sender's host and port, which `sender.destinations` must allow |
+| Sender AE, C-MOVE sub-operation SCU, Commitment report SCU | the sender's calling AE title (the receiver's own for a C-MOVE of a block with `move_as_called`); the peer's called AE title | the sender's host and port, which `sender.destinations` must allow |
 | Node Query/Retrieve SCU | the node's calling AE title; the node's called AE title | the node's host and port, which `sender.destinations` must allow |
 
 #### 4.4.2 Parameters

@@ -22,7 +22,7 @@ func qrSender(name, ae string) tenant.Sender {
 // qrBlock returns a Query/Retrieve block that lists destinations.
 func qrBlock(destinations ...string) *tenant.QueryRetrieve {
 	return &tenant.QueryRetrieve{Find: true, Move: true, StudyRoot: true,
-		Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "10.20.0.0/24"}}, Destinations: destinations}
+		Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "10.20.0.0/24"}}), Destinations: destinations}
 }
 
 // testQueryRetrieveConfig guards a DIMSE receiver's Query/Retrieve block in
@@ -48,7 +48,13 @@ func testQueryRetrieveConfig(e *penv) {
 	r.DIMSE.TLS = &tenant.ReceiverTLS{CertificateFile: "server.pem", PrivateKeyFile: "server.key", ClientCAFile: "clients.pem"}
 	r.DIMSE.QueryRetrieve.RequireTLS = true
 	r.DIMSE.QueryRetrieve.Callers = append(r.DIMSE.QueryRetrieve.Callers,
-		tenant.CallerRule{CallingAETitle: "WS1", CertificateSHA256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"})
+		tenant.QRCaller{CallerRule: tenant.CallerRule{CallingAETitle: "WS1", CertificateSHA256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}},
+		// Settings of a rule's own: a part of the list, and a list that is
+		// empty, which is not none.
+		tenant.QRCaller{CallerRule: tenant.CallerRule{CallingAETitle: "WS2", AddressRange: "10.21.0.0/24"},
+			Destinations: &tenant.QRCallerDestinations{Senders: []string{"other"}}, MaxAssociations: 2},
+		tenant.QRCaller{CallerRule: tenant.CallerRule{AddressRange: "10.22.0.0/24"}, Destinations: &tenant.QRCallerDestinations{Senders: []string{}}})
+	r.DIMSE.QueryRetrieve.MoveAsCalled = true
 	got, err := e.p.CreateReceiver(e.ctx, r, at(1), e.audit(), nil)
 	e.ok("CreateReceiver with a Query/Retrieve block", err)
 	read, err := e.p.Receiver(e.ctx, "qr")

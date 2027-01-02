@@ -66,8 +66,7 @@ func TestReceiverScreenShowsQueryRetrieve(t *testing.T) {
 // Q on the receiver's screen: it starts at what the receiver holds, a change
 // sends the whole block named dimse.query_retrieve and nothing else, the
 // receiver's form holds no field of it and its change leaves the block out
-// of the mask, an AE title alone is refused before any call in the server's
-// words, and marking no service removes the block.
+// of the mask, an AE title alone is refused before any call, and marking no service removes the block.
 func TestEditReceiverQueryRetrieveBlock(t *testing.T) {
 	r := newRig(t, 120, 50, func(f *fakeserver.Server) {
 		qrSetup(f)
@@ -109,7 +108,7 @@ func TestEditReceiverQueryRetrieveBlock(t *testing.T) {
 	r.key("Q")
 	r.replace(lblQRCallers, "VIEWER")
 	r.submit()
-	r.expectWhole("VIEWER: a query_retrieve caller names an address range")
+	r.expectWhole("VIEWER: names neither a range nor a certificate")
 	if r.calls("UpdateReceiver") != n {
 		t.Error("a caller of an AE title alone was sent")
 	}
@@ -123,6 +122,39 @@ func TestEditReceiverQueryRetrieveBlock(t *testing.T) {
 	if req.GetReceiver().GetDimse().GetQueryRetrieve() != nil || strings.Join(req.GetUpdateMask().GetPaths(), ",") != "dimse.query_retrieve" {
 		t.Errorf("no service marked did not remove the block: %v %v", req.GetUpdateMask().GetPaths(), req.GetReceiver().GetDimse())
 	}
+}
+
+// TestEditReceiverQueryRetrieveOwnSettings guards what one caller has of its own
+// in the block's form and panel: destinations, none of them, and a limit are
+// sent as typed with the choice of the title a C-MOVE calls as, said in words
+// on the receiver's screen, and kept by the form when another field is changed.
+func TestEditReceiverQueryRetrieveOwnSettings(t *testing.T) {
+	r := newRig(t, 140, 50, func(f *fakeserver.Server) {
+		qrSetup(f)
+		f.CheckQueryRetrieve()
+	})
+	r.key("1", "enter", "N", "enter", "Q")
+	r.replace(lblQRCallers, "VIEWER@10.20.0.0/24+to:pacs1+max:2,WS@10.20.0.0/24+to:")
+	r.pick(lblQRCallAs, "the title the caller called")
+	r.submit()
+	r.saveChange()
+	r.expectWhole("C-MOVE to pacs1 only; at most 2 associations at once", "C-MOVE to no sender only")
+	r.expectRow("C-MOVE calls as", "the title the caller called")
+	r.key("Q")
+	r.mark(lblQRAnswers, "C-GET")
+	r.submit()
+	r.saveChange()
+	var req v1.UpdateReceiverRequest
+	lastRequest(t, r, "UpdateReceiver", &req)
+	q := req.GetReceiver().GetDimse().GetQueryRetrieve()
+	if c := q.GetCallers(); !q.GetGet() || !q.GetMoveAsCalled() || len(c) != 2 || strings.Join(c[0].GetMoveDestinations().GetSenders(), ",") != "pacs1" ||
+		c[0].GetMaxAssociations() != 2 || c[1].GetMoveDestinations() == nil || len(c[1].GetMoveDestinations().GetSenders()) != 0 || c[1].MaxAssociations != nil {
+		t.Errorf("a change of another field sent the block as %v", q)
+	}
+	r.key("Q")
+	r.replace(lblQRCallers, "VIEWER@10.20.0.0/24+max:65")
+	r.submit()
+	r.expectWhole("max_associations: is 1 to 64")
 }
 
 // TestEditReceiverQueryRetrieveRefusalInTheServersWords guards a block the

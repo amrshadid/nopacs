@@ -153,6 +153,9 @@ func (s *Service) Run(ctx context.Context, rv *Retrieval, emit func(Item) error)
 	if t := transcoded(c.syntaxes); t != "" {
 		details[detailTranscoded] = t
 	}
+	if d := rv.r.Receiver.DIMSE; !rv.r.Get && d.QueryRetrieve != nil && d.QueryRetrieve.MoveAsCalled {
+		details[detailCallingAs] = d.AETitle
+	}
 	rv.studies(details)
 	audit := s.entry(rv.r.Request, rv.r.op(), rv.level, auditOf(state), reason, details)
 	if _, err := rv.p.EndQRJob(end, tenant.QRJobEnd{ID: job.ID, State: state, Reason: reason, Now: s.cfg.Now()}, audit); err != nil {
@@ -183,7 +186,7 @@ func (s *Service) Unreached(rv *Retrieval, err error) {
 	reason := "the move destination could not be reached"
 	var r *Refusal
 	if errors.As(err, &r) {
-		reason = r.Comment
+		reason = r.audited()
 	}
 	details := map[string]string{detailInstances: strconv.Itoa(rv.Count()), detailSent: "0", detailDestination: rv.Destination.Name}
 	rv.studies(details)

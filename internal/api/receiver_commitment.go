@@ -31,9 +31,9 @@ func commitmentValues(field string, cm *v1.StorageCommitment) (*tenant.Commitmen
 		}
 		c.Wait = w.AsDuration()
 	}
-	for _, cr := range cm.GetCallers() {
-		c.Callers = append(c.Callers, tenant.CallerRule{CallingAETitle: trimAE(cr.GetCallingAeTitle()), AddressRange: cr.GetAddressRange(),
-			CertificateSHA256: cr.GetCertificateSha256()})
+	var err error
+	if c.Callers, err = plainCallerRules(field+".dimse.commitment.callers", cm.GetCallers()); err != nil {
+		return nil, err
 	}
 	return c, nil
 }
@@ -49,8 +49,7 @@ func commitmentMessage(c *tenant.Commitment) *v1.StorageCommitment {
 		m.Wait = durationpb.New(c.Wait.Truncate(time.Second))
 	}
 	for _, cr := range c.Callers {
-		m.Callers = append(m.Callers, &v1.CallerRule{CallingAeTitle: cr.CallingAETitle, AddressRange: cr.AddressRange,
-			CertificateSha256: cr.CertificateSHA256})
+		m.Callers = append(m.Callers, callerRuleMessage(cr))
 	}
 	return m
 }

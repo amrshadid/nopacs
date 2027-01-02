@@ -89,16 +89,35 @@ type dimseConfig struct {
 // qrConfig is a DIMSE receiver's Query/Retrieve block
 // (tenant.QueryRetrieve).
 type qrConfig struct {
-	Find            bool               `json:"find,omitempty"`
-	Move            bool               `json:"move,omitempty"`
-	Get             bool               `json:"get,omitempty"`
-	PatientRoot     bool               `json:"patient_root,omitempty"`
-	StudyRoot       bool               `json:"study_root,omitempty"`
-	Callers         []callerRuleConfig `json:"callers,omitempty"`
-	Destinations    []string           `json:"destinations,omitempty"`
-	RequireTLS      bool               `json:"require_tls,omitempty"`
-	AllowIdentified bool               `json:"allow_identified,omitempty"`
-	TranscodeNever  bool               `json:"transcode_never,omitempty"`
+	Find            bool             `json:"find,omitempty"`
+	Move            bool             `json:"move,omitempty"`
+	Get             bool             `json:"get,omitempty"`
+	PatientRoot     bool             `json:"patient_root,omitempty"`
+	StudyRoot       bool             `json:"study_root,omitempty"`
+	Callers         []qrCallerConfig `json:"callers,omitempty"`
+	Destinations    []string         `json:"destinations,omitempty"`
+	RequireTLS      bool             `json:"require_tls,omitempty"`
+	AllowIdentified bool             `json:"allow_identified,omitempty"`
+	TranscodeNever  bool             `json:"transcode_never,omitempty"`
+	MoveAsCalled    bool             `json:"move_as_called,omitempty"`
+}
+
+// qrCallerConfig is one caller rule of a Query/Retrieve block
+// (tenant.QRCaller): the rule's own members, as they were before a rule had
+// settings of its own, and those settings, each absent when not given, so a
+// row written before them reads and writes back the same.
+type qrCallerConfig struct {
+	callerRuleConfig
+	// MoveDestinations is an object and not a list, so a rule whose list is
+	// empty, which moves nowhere, is never read as one that has none.
+	MoveDestinations *qrCallerDestinationsConfig `json:"move_destinations,omitempty"`
+	MaxAssociations  int                         `json:"max_associations,omitempty"`
+}
+
+// qrCallerDestinationsConfig is a caller rule's own list of C-MOVE
+// destinations.
+type qrCallerDestinationsConfig struct {
+	Senders []string `json:"senders"`
 }
 
 // qrConfigOf returns q as the config column keeps it; nil for none.
@@ -107,9 +126,13 @@ func qrConfigOf(q *tenant.QueryRetrieve) *qrConfig {
 		return nil
 	}
 	c := &qrConfig{Find: q.Find, Move: q.Move, Get: q.Get, PatientRoot: q.PatientRoot, StudyRoot: q.StudyRoot,
-		Destinations: slices.Clone(q.Destinations), RequireTLS: q.RequireTLS, AllowIdentified: q.AllowIdentified, TranscodeNever: q.TranscodeNever}
+		Destinations: slices.Clone(q.Destinations), RequireTLS: q.RequireTLS, AllowIdentified: q.AllowIdentified, TranscodeNever: q.TranscodeNever, MoveAsCalled: q.MoveAsCalled}
 	for _, cr := range q.Callers {
-		c.Callers = append(c.Callers, callerRuleConfig(cr))
+		cc := qrCallerConfig{callerRuleConfig: callerRuleConfig(cr.CallerRule), MaxAssociations: cr.MaxAssociations}
+		if cr.Destinations != nil {
+			cc.MoveDestinations = &qrCallerDestinationsConfig{Senders: append([]string{}, cr.Destinations.Senders...)}
+		}
+		c.Callers = append(c.Callers, cc)
 	}
 	return c
 }
@@ -120,9 +143,13 @@ func queryRetrieveOf(c *qrConfig) *tenant.QueryRetrieve {
 		return nil
 	}
 	q := &tenant.QueryRetrieve{Find: c.Find, Move: c.Move, Get: c.Get, PatientRoot: c.PatientRoot, StudyRoot: c.StudyRoot,
-		Destinations: slices.Clone(c.Destinations), RequireTLS: c.RequireTLS, AllowIdentified: c.AllowIdentified, TranscodeNever: c.TranscodeNever}
+		Destinations: slices.Clone(c.Destinations), RequireTLS: c.RequireTLS, AllowIdentified: c.AllowIdentified, TranscodeNever: c.TranscodeNever, MoveAsCalled: c.MoveAsCalled}
 	for _, cr := range c.Callers {
-		q.Callers = append(q.Callers, tenant.CallerRule(cr))
+		caller := tenant.QRCaller{CallerRule: tenant.CallerRule(cr.callerRuleConfig), MaxAssociations: cr.MaxAssociations}
+		if cr.MoveDestinations != nil {
+			caller.Destinations = &tenant.QRCallerDestinations{Senders: cr.MoveDestinations.Senders}
+		}
+		q.Callers = append(q.Callers, caller)
 	}
 	return q
 }

@@ -2036,12 +2036,22 @@ type QueryRetrieve struct {
 	// may send, and a rule of one alone is refused. A rule may name a
 	// certificate (certificate_sha256) only on a receiver whose tls names a
 	// client_ca_file.
+	//
+	// A rule may give the callers it admits less than the block has: its own
+	// move_destinations and its own max_associations. When several rules match a
+	// caller, the first in this order decides, whole: what a later one names is
+	// never added to it, so a narrow rule stands before a wide one. It holds its
+	// caller only if no later rule admits the same address without the title or
+	// the certificate it names: a caller that gives another title, or presents
+	// no certificate, is not matched by it and has all the later rule gives.
 	Callers []*CallerRule `protobuf:"bytes,6,rep,name=callers,proto3" json:"callers,omitempty"`
 	// The tenant's DIMSE senders a C-MOVE may send to, by name, at most 64,
 	// each once. A C-MOVE names its destination by AE title (PS3.4
 	// C.4.2.1.3): the listed sender whose called_ae_title it is receives it,
 	// sent as that sender sends (its calling AE title, TLS, timeouts, rate,
-	// and sender.destinations); any other title is answered A801. A name that
+	// and sender.destinations); any other title is answered A801 (PS3.4
+	// C.4.2.1.5). Every caller may name each of them, unless the rule that
+	// admits it lists its own (CallerRule.move_destinations). A name that
 	// is not one of the tenant's DIMSE senders, and two senders of one
 	// called AE title, are refused as a precondition failure, and a sender a
 	// block lists cannot be removed.
@@ -2060,7 +2070,13 @@ type QueryRetrieve struct {
 	// stored syntax the destination did not accept (lossless only; unspecified
 	// is TRANSCODE_LOSSLESS), within the server's transcode.max-bytes bound:
 	// an instance past it fails alone. TRANSCODE_NEVER sends stored bytes only.
-	Transcode     Transcode `protobuf:"varint,10,opt,name=transcode,proto3,enum=nopacs.v1.Transcode" json:"transcode,omitempty"`
+	Transcode Transcode `protobuf:"varint,10,opt,name=transcode,proto3,enum=nopacs.v1.Transcode" json:"transcode,omitempty"`
+	// Make the association of a C-MOVE's sub-operations under the title its
+	// requestor called, which is this receiver's ae_title, in place of the
+	// calling AE title of the sender it goes to: for a destination that takes
+	// instances only from the title it asked. False, the default, calls as the
+	// sender does. Everything else of the sender holds either way.
+	MoveAsCalled  bool `protobuf:"varint,11,opt,name=move_as_called,json=moveAsCalled,proto3" json:"move_as_called,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2163,6 +2179,13 @@ func (x *QueryRetrieve) GetTranscode() Transcode {
 		return x.Transcode
 	}
 	return Transcode_TRANSCODE_UNSPECIFIED
+}
+
+func (x *QueryRetrieve) GetMoveAsCalled() bool {
+	if x != nil {
+		return x.MoveAsCalled
+	}
+	return false
 }
 
 // StowReceiver takes the instances stored over HTTP into the tenant's
@@ -2605,8 +2628,26 @@ type CallerRule struct {
 	// never compared. Only a Query/Retrieve block's caller names one; a
 	// receiver's allowed_callers refuse it. Empty for none.
 	CertificateSha256 string `protobuf:"bytes,3,opt,name=certificate_sha256,json=certificateSha256,proto3" json:"certificate_sha256,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The C-MOVE destinations of the callers this rule admits, a part of the
+	// destinations of its Query/Retrieve block. Absent gives them all of the
+	// block's. Present and empty gives none: every C-MOVE of such a caller is
+	// answered A801. A destination the block lists and the rule does not is
+	// answered as one that does not exist is, A801 with the same Error Comment
+	// (PS3.4 C.4.2.1.5); the audit entry says why. Only a Query/Retrieve
+	// block's caller has one; anywhere else it is refused as invalid.
+	MoveDestinations *CallerDestinations `protobuf:"bytes,4,opt,name=move_destinations,json=moveDestinations,proto3" json:"move_destinations,omitempty"`
+	// How many associations that ask for Query/Retrieve the callers this rule
+	// admits hold open at once, all of them together, 1 to 64, which is what a
+	// receiver serves. One past it is rejected as transient,
+	// local-limit-exceeded (PS3.8 Table 9-21), and the caller may try again; an
+	// association that proposes no Query/Retrieve class is not counted. Absent
+	// for no limit of the rule's own: the receiver's, and the setting
+	// qr.caller-associations, hold either way. Zero is refused, never read as no
+	// limit. Only a Query/Retrieve block's caller has one; anywhere else it is
+	// refused as invalid.
+	MaxAssociations *int32 `protobuf:"varint,5,opt,name=max_associations,json=maxAssociations,proto3,oneof" json:"max_associations,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *CallerRule) Reset() {
@@ -2660,6 +2701,68 @@ func (x *CallerRule) GetCertificateSha256() string {
 	return ""
 }
 
+func (x *CallerRule) GetMoveDestinations() *CallerDestinations {
+	if x != nil {
+		return x.MoveDestinations
+	}
+	return nil
+}
+
+func (x *CallerRule) GetMaxAssociations() int32 {
+	if x != nil && x.MaxAssociations != nil {
+		return *x.MaxAssociations
+	}
+	return 0
+}
+
+// CallerDestinations is a caller rule's own list of C-MOVE destinations. It
+// is a message so that an empty list, which is no destination, is told apart
+// from no list.
+type CallerDestinations struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Names of senders of the block's destinations, each once.
+	Senders       []string `protobuf:"bytes,1,rep,name=senders,proto3" json:"senders,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CallerDestinations) Reset() {
+	*x = CallerDestinations{}
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CallerDestinations) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CallerDestinations) ProtoMessage() {}
+
+func (x *CallerDestinations) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CallerDestinations.ProtoReflect.Descriptor instead.
+func (*CallerDestinations) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *CallerDestinations) GetSenders() []string {
+	if x != nil {
+		return x.Senders
+	}
+	return nil
+}
+
 // ReceiverTls is where a DIMSE receiver's TLS certificate and private key
 // are. Both are files the server reads; neither file's content ever crosses
 // the API. Each is named by a file name in the tenant's TLS directory on the
@@ -2686,7 +2789,7 @@ type ReceiverTls struct {
 
 func (x *ReceiverTls) Reset() {
 	*x = ReceiverTls{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[15]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2698,7 +2801,7 @@ func (x *ReceiverTls) String() string {
 func (*ReceiverTls) ProtoMessage() {}
 
 func (x *ReceiverTls) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[15]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2711,7 +2814,7 @@ func (x *ReceiverTls) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiverTls.ProtoReflect.Descriptor instead.
 func (*ReceiverTls) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{15}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ReceiverTls) GetCertificateFile() string {
@@ -2844,7 +2947,7 @@ type NamingRule struct {
 
 func (x *NamingRule) Reset() {
 	*x = NamingRule{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[16]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2856,7 +2959,7 @@ func (x *NamingRule) String() string {
 func (*NamingRule) ProtoMessage() {}
 
 func (x *NamingRule) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[16]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2869,7 +2972,7 @@ func (x *NamingRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NamingRule.ProtoReflect.Descriptor instead.
 func (*NamingRule) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{16}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *NamingRule) GetPatient() string {
@@ -2935,7 +3038,7 @@ type NamingExtractor struct {
 
 func (x *NamingExtractor) Reset() {
 	*x = NamingExtractor{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[17]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2947,7 +3050,7 @@ func (x *NamingExtractor) String() string {
 func (*NamingExtractor) ProtoMessage() {}
 
 func (x *NamingExtractor) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[17]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2960,7 +3063,7 @@ func (x *NamingExtractor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NamingExtractor.ProtoReflect.Descriptor instead.
 func (*NamingExtractor) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{17}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *NamingExtractor) GetAttribute() string {
@@ -2999,7 +3102,7 @@ type NamingPreset struct {
 
 func (x *NamingPreset) Reset() {
 	*x = NamingPreset{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[18]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3011,7 +3114,7 @@ func (x *NamingPreset) String() string {
 func (*NamingPreset) ProtoMessage() {}
 
 func (x *NamingPreset) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[18]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3024,7 +3127,7 @@ func (x *NamingPreset) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NamingPreset.ProtoReflect.Descriptor instead.
 func (*NamingPreset) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{18}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *NamingPreset) GetName() string {
@@ -3059,7 +3162,7 @@ type ListNamingPresetsRequest struct {
 
 func (x *ListNamingPresetsRequest) Reset() {
 	*x = ListNamingPresetsRequest{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[19]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3071,7 +3174,7 @@ func (x *ListNamingPresetsRequest) String() string {
 func (*ListNamingPresetsRequest) ProtoMessage() {}
 
 func (x *ListNamingPresetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[19]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3084,7 +3187,7 @@ func (x *ListNamingPresetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNamingPresetsRequest.ProtoReflect.Descriptor instead.
 func (*ListNamingPresetsRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{19}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListNamingPresetsRequest) GetTenant() string {
@@ -3105,7 +3208,7 @@ type ListNamingPresetsResponse struct {
 
 func (x *ListNamingPresetsResponse) Reset() {
 	*x = ListNamingPresetsResponse{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[20]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3117,7 +3220,7 @@ func (x *ListNamingPresetsResponse) String() string {
 func (*ListNamingPresetsResponse) ProtoMessage() {}
 
 func (x *ListNamingPresetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[20]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3130,7 +3233,7 @@ func (x *ListNamingPresetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNamingPresetsResponse.ProtoReflect.Descriptor instead.
 func (*ListNamingPresetsResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{20}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListNamingPresetsResponse) GetPresets() []*NamingPreset {
@@ -3174,7 +3277,7 @@ type TestNamingRequest struct {
 
 func (x *TestNamingRequest) Reset() {
 	*x = TestNamingRequest{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[21]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3186,7 +3289,7 @@ func (x *TestNamingRequest) String() string {
 func (*TestNamingRequest) ProtoMessage() {}
 
 func (x *TestNamingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[21]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3199,7 +3302,7 @@ func (x *TestNamingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestNamingRequest.ProtoReflect.Descriptor instead.
 func (*TestNamingRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{21}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *TestNamingRequest) GetTenant() string {
@@ -3255,7 +3358,7 @@ type NamingSample struct {
 
 func (x *NamingSample) Reset() {
 	*x = NamingSample{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[22]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3267,7 +3370,7 @@ func (x *NamingSample) String() string {
 func (*NamingSample) ProtoMessage() {}
 
 func (x *NamingSample) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[22]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3280,7 +3383,7 @@ func (x *NamingSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NamingSample.ProtoReflect.Descriptor instead.
 func (*NamingSample) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{22}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *NamingSample) GetValues() map[string]string {
@@ -3301,7 +3404,7 @@ type TestNamingResponse struct {
 
 func (x *TestNamingResponse) Reset() {
 	*x = TestNamingResponse{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[23]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3313,7 +3416,7 @@ func (x *TestNamingResponse) String() string {
 func (*TestNamingResponse) ProtoMessage() {}
 
 func (x *TestNamingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[23]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3326,7 +3429,7 @@ func (x *TestNamingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestNamingResponse.ProtoReflect.Descriptor instead.
 func (*TestNamingResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{23}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *TestNamingResponse) GetResults() []*NamingResult {
@@ -3365,7 +3468,7 @@ type NamingResult struct {
 
 func (x *NamingResult) Reset() {
 	*x = NamingResult{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[24]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3377,7 +3480,7 @@ func (x *NamingResult) String() string {
 func (*NamingResult) ProtoMessage() {}
 
 func (x *NamingResult) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[24]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3390,7 +3493,7 @@ func (x *NamingResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NamingResult.ProtoReflect.Descriptor instead.
 func (*NamingResult) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{24}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *NamingResult) GetPatientLabel() string {
@@ -3482,7 +3585,7 @@ type NamingFault struct {
 
 func (x *NamingFault) Reset() {
 	*x = NamingFault{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[25]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3494,7 +3597,7 @@ func (x *NamingFault) String() string {
 func (*NamingFault) ProtoMessage() {}
 
 func (x *NamingFault) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[25]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3507,7 +3610,7 @@ func (x *NamingFault) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NamingFault.ProtoReflect.Descriptor instead.
 func (*NamingFault) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{25}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *NamingFault) GetField() string {
@@ -3579,7 +3682,7 @@ type RefusedCaller struct {
 
 func (x *RefusedCaller) Reset() {
 	*x = RefusedCaller{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[26]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3591,7 +3694,7 @@ func (x *RefusedCaller) String() string {
 func (*RefusedCaller) ProtoMessage() {}
 
 func (x *RefusedCaller) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[26]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3604,7 +3707,7 @@ func (x *RefusedCaller) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefusedCaller.ProtoReflect.Descriptor instead.
 func (*RefusedCaller) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{26}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *RefusedCaller) GetCallingAeTitle() string {
@@ -3670,7 +3773,7 @@ type ReceiverHealth struct {
 
 func (x *ReceiverHealth) Reset() {
 	*x = ReceiverHealth{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[27]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3682,7 +3785,7 @@ func (x *ReceiverHealth) String() string {
 func (*ReceiverHealth) ProtoMessage() {}
 
 func (x *ReceiverHealth) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[27]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3695,7 +3798,7 @@ func (x *ReceiverHealth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiverHealth.ProtoReflect.Descriptor instead.
 func (*ReceiverHealth) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{27}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ReceiverHealth) GetState() ReceiverState {
@@ -3767,7 +3870,7 @@ type CreateReceiverRequest struct {
 
 func (x *CreateReceiverRequest) Reset() {
 	*x = CreateReceiverRequest{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[28]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3779,7 +3882,7 @@ func (x *CreateReceiverRequest) String() string {
 func (*CreateReceiverRequest) ProtoMessage() {}
 
 func (x *CreateReceiverRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[28]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3792,7 +3895,7 @@ func (x *CreateReceiverRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateReceiverRequest.ProtoReflect.Descriptor instead.
 func (*CreateReceiverRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{28}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *CreateReceiverRequest) GetTenant() string {
@@ -3846,7 +3949,7 @@ type CreateReceiverResponse struct {
 
 func (x *CreateReceiverResponse) Reset() {
 	*x = CreateReceiverResponse{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[29]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3858,7 +3961,7 @@ func (x *CreateReceiverResponse) String() string {
 func (*CreateReceiverResponse) ProtoMessage() {}
 
 func (x *CreateReceiverResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[29]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3871,7 +3974,7 @@ func (x *CreateReceiverResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateReceiverResponse.ProtoReflect.Descriptor instead.
 func (*CreateReceiverResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{29}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *CreateReceiverResponse) GetReceiver() *Receiver {
@@ -3905,7 +4008,7 @@ type ReceiverCheck struct {
 
 func (x *ReceiverCheck) Reset() {
 	*x = ReceiverCheck{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[30]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3917,7 +4020,7 @@ func (x *ReceiverCheck) String() string {
 func (*ReceiverCheck) ProtoMessage() {}
 
 func (x *ReceiverCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[30]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3930,7 +4033,7 @@ func (x *ReceiverCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiverCheck.ProtoReflect.Descriptor instead.
 func (*ReceiverCheck) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{30}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ReceiverCheck) GetStep() ReceiverCheckStep {
@@ -3967,7 +4070,7 @@ type ReceiverChecks struct {
 
 func (x *ReceiverChecks) Reset() {
 	*x = ReceiverChecks{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[31]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3979,7 +4082,7 @@ func (x *ReceiverChecks) String() string {
 func (*ReceiverChecks) ProtoMessage() {}
 
 func (x *ReceiverChecks) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[31]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3992,7 +4095,7 @@ func (x *ReceiverChecks) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiverChecks.ProtoReflect.Descriptor instead.
 func (*ReceiverChecks) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{31}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ReceiverChecks) GetPassed() bool {
@@ -4022,7 +4125,7 @@ type GetReceiverRequest struct {
 
 func (x *GetReceiverRequest) Reset() {
 	*x = GetReceiverRequest{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[32]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4034,7 +4137,7 @@ func (x *GetReceiverRequest) String() string {
 func (*GetReceiverRequest) ProtoMessage() {}
 
 func (x *GetReceiverRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[32]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4047,7 +4150,7 @@ func (x *GetReceiverRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReceiverRequest.ProtoReflect.Descriptor instead.
 func (*GetReceiverRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{32}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *GetReceiverRequest) GetTenant() string {
@@ -4075,7 +4178,7 @@ type GetReceiverResponse struct {
 
 func (x *GetReceiverResponse) Reset() {
 	*x = GetReceiverResponse{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[33]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4087,7 +4190,7 @@ func (x *GetReceiverResponse) String() string {
 func (*GetReceiverResponse) ProtoMessage() {}
 
 func (x *GetReceiverResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[33]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4100,7 +4203,7 @@ func (x *GetReceiverResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReceiverResponse.ProtoReflect.Descriptor instead.
 func (*GetReceiverResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{33}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *GetReceiverResponse) GetReceiver() *Receiver {
@@ -4128,7 +4231,7 @@ type ListReceiversRequest struct {
 
 func (x *ListReceiversRequest) Reset() {
 	*x = ListReceiversRequest{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[34]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4140,7 +4243,7 @@ func (x *ListReceiversRequest) String() string {
 func (*ListReceiversRequest) ProtoMessage() {}
 
 func (x *ListReceiversRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[34]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4153,7 +4256,7 @@ func (x *ListReceiversRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReceiversRequest.ProtoReflect.Descriptor instead.
 func (*ListReceiversRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{34}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ListReceiversRequest) GetTenant() string {
@@ -4190,7 +4293,7 @@ type ListReceiversResponse struct {
 
 func (x *ListReceiversResponse) Reset() {
 	*x = ListReceiversResponse{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[35]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4202,7 +4305,7 @@ func (x *ListReceiversResponse) String() string {
 func (*ListReceiversResponse) ProtoMessage() {}
 
 func (x *ListReceiversResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[35]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4215,7 +4318,7 @@ func (x *ListReceiversResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReceiversResponse.ProtoReflect.Descriptor instead.
 func (*ListReceiversResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{35}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ListReceiversResponse) GetReceivers() []*Receiver {
@@ -4293,7 +4396,7 @@ type UpdateReceiverRequest struct {
 
 func (x *UpdateReceiverRequest) Reset() {
 	*x = UpdateReceiverRequest{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[36]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4305,7 +4408,7 @@ func (x *UpdateReceiverRequest) String() string {
 func (*UpdateReceiverRequest) ProtoMessage() {}
 
 func (x *UpdateReceiverRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[36]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4318,7 +4421,7 @@ func (x *UpdateReceiverRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateReceiverRequest.ProtoReflect.Descriptor instead.
 func (*UpdateReceiverRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{36}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *UpdateReceiverRequest) GetTenant() string {
@@ -4392,7 +4495,7 @@ type UpdateReceiverResponse struct {
 
 func (x *UpdateReceiverResponse) Reset() {
 	*x = UpdateReceiverResponse{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[37]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4404,7 +4507,7 @@ func (x *UpdateReceiverResponse) String() string {
 func (*UpdateReceiverResponse) ProtoMessage() {}
 
 func (x *UpdateReceiverResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[37]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4417,7 +4520,7 @@ func (x *UpdateReceiverResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateReceiverResponse.ProtoReflect.Descriptor instead.
 func (*UpdateReceiverResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{37}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *UpdateReceiverResponse) GetReceiver() *Receiver {
@@ -4447,7 +4550,7 @@ type DeleteReceiverRequest struct {
 
 func (x *DeleteReceiverRequest) Reset() {
 	*x = DeleteReceiverRequest{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[38]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4459,7 +4562,7 @@ func (x *DeleteReceiverRequest) String() string {
 func (*DeleteReceiverRequest) ProtoMessage() {}
 
 func (x *DeleteReceiverRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[38]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4472,7 +4575,7 @@ func (x *DeleteReceiverRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteReceiverRequest.ProtoReflect.Descriptor instead.
 func (*DeleteReceiverRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{38}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *DeleteReceiverRequest) GetTenant() string {
@@ -4500,7 +4603,7 @@ type DeleteReceiverResponse struct {
 
 func (x *DeleteReceiverResponse) Reset() {
 	*x = DeleteReceiverResponse{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[39]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4512,7 +4615,7 @@ func (x *DeleteReceiverResponse) String() string {
 func (*DeleteReceiverResponse) ProtoMessage() {}
 
 func (x *DeleteReceiverResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[39]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4525,7 +4628,7 @@ func (x *DeleteReceiverResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteReceiverResponse.ProtoReflect.Descriptor instead.
 func (*DeleteReceiverResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{39}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *DeleteReceiverResponse) GetReceiver() *Receiver {
@@ -4546,7 +4649,7 @@ type JobReceiver struct {
 
 func (x *JobReceiver) Reset() {
 	*x = JobReceiver{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[40]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4558,7 +4661,7 @@ func (x *JobReceiver) String() string {
 func (*JobReceiver) ProtoMessage() {}
 
 func (x *JobReceiver) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[40]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4571,7 +4674,7 @@ func (x *JobReceiver) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobReceiver.ProtoReflect.Descriptor instead.
 func (*JobReceiver) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{40}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{41}
 }
 
 // TryReceiverProfileRequest names the receiver and the profile version to try.
@@ -4592,7 +4695,7 @@ type TryReceiverProfileRequest struct {
 
 func (x *TryReceiverProfileRequest) Reset() {
 	*x = TryReceiverProfileRequest{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[41]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4604,7 +4707,7 @@ func (x *TryReceiverProfileRequest) String() string {
 func (*TryReceiverProfileRequest) ProtoMessage() {}
 
 func (x *TryReceiverProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[41]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4617,7 +4720,7 @@ func (x *TryReceiverProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TryReceiverProfileRequest.ProtoReflect.Descriptor instead.
 func (*TryReceiverProfileRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{41}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *TryReceiverProfileRequest) GetTenant() string {
@@ -4682,7 +4785,7 @@ type TryReceiverProfileResponse struct {
 
 func (x *TryReceiverProfileResponse) Reset() {
 	*x = TryReceiverProfileResponse{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[42]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4694,7 +4797,7 @@ func (x *TryReceiverProfileResponse) String() string {
 func (*TryReceiverProfileResponse) ProtoMessage() {}
 
 func (x *TryReceiverProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[42]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4707,7 +4810,7 @@ func (x *TryReceiverProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TryReceiverProfileResponse.ProtoReflect.Descriptor instead.
 func (*TryReceiverProfileResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{42}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *TryReceiverProfileResponse) GetProfile() string {
@@ -4805,7 +4908,7 @@ type ChangeElement struct {
 
 func (x *ChangeElement) Reset() {
 	*x = ChangeElement{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[43]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4817,7 +4920,7 @@ func (x *ChangeElement) String() string {
 func (*ChangeElement) ProtoMessage() {}
 
 func (x *ChangeElement) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[43]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4830,7 +4933,7 @@ func (x *ChangeElement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeElement.ProtoReflect.Descriptor instead.
 func (*ChangeElement) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{43}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ChangeElement) GetTag() string {
@@ -4867,7 +4970,7 @@ type ChangeHold struct {
 
 func (x *ChangeHold) Reset() {
 	*x = ChangeHold{}
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[44]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4879,7 +4982,7 @@ func (x *ChangeHold) String() string {
 func (*ChangeHold) ProtoMessage() {}
 
 func (x *ChangeHold) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_receiver_proto_msgTypes[44]
+	mi := &file_nopacs_v1_receiver_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4892,7 +4995,7 @@ func (x *ChangeHold) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeHold.ProtoReflect.Descriptor instead.
 func (*ChangeHold) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{44}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ChangeHold) GetReason() string {
@@ -5006,7 +5109,7 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"requireTls\x12\"\n" +
 	"\fdestinations\x18\x03 \x03(\tR\fdestinations\x12-\n" +
 	"\x04wait\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\x04wait\x12\x1c\n" +
-	"\tprotected\x18\x05 \x01(\bR\tprotected\"\xe0\x02\n" +
+	"\tprotected\x18\x05 \x01(\bR\tprotected\"\x86\x03\n" +
 	"\rQueryRetrieve\x12\x12\n" +
 	"\x04find\x18\x01 \x01(\bR\x04find\x12\x12\n" +
 	"\x04move\x18\x02 \x01(\bR\x04move\x12\x10\n" +
@@ -5020,7 +5123,8 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\vrequire_tls\x18\t \x01(\bR\n" +
 	"requireTls\x122\n" +
 	"\ttranscode\x18\n" +
-	" \x01(\x0e2\x14.nopacs.v1.TranscodeR\ttranscode\"\x8f\x01\n" +
+	" \x01(\x0e2\x14.nopacs.v1.TranscodeR\ttranscode\x12$\n" +
+	"\x0emove_as_called\x18\v \x01(\bR\fmoveAsCalled\"\x8f\x01\n" +
 	"\fStowReceiver\x12\x17\n" +
 	"\akey_ids\x18\x01 \x03(\tR\x06keyIds\x12*\n" +
 	"\x11max_request_bytes\x18\x02 \x01(\x03R\x0fmaxRequestBytes\x12:\n" +
@@ -5039,12 +5143,17 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\rmap_key_parts\x18\b \x03(\tR\vmapKeyParts\x12\x1b\n" +
 	"\tmap_gives\x18\t \x01(\tR\bmapGives\"=\n" +
 	"\x0eAllowedCallers\x12+\n" +
-	"\x05rules\x18\x01 \x03(\v2\x15.nopacs.v1.CallerRuleR\x05rules\"\x8a\x01\n" +
+	"\x05rules\x18\x01 \x03(\v2\x15.nopacs.v1.CallerRuleR\x05rules\"\x9b\x02\n" +
 	"\n" +
 	"CallerRule\x12(\n" +
 	"\x10calling_ae_title\x18\x01 \x01(\tR\x0ecallingAeTitle\x12#\n" +
 	"\raddress_range\x18\x02 \x01(\tR\faddressRange\x12-\n" +
-	"\x12certificate_sha256\x18\x03 \x01(\tR\x11certificateSha256\"\x88\x01\n" +
+	"\x12certificate_sha256\x18\x03 \x01(\tR\x11certificateSha256\x12J\n" +
+	"\x11move_destinations\x18\x04 \x01(\v2\x1d.nopacs.v1.CallerDestinationsR\x10moveDestinations\x12.\n" +
+	"\x10max_associations\x18\x05 \x01(\x05H\x00R\x0fmaxAssociations\x88\x01\x01B\x13\n" +
+	"\x11_max_associations\".\n" +
+	"\x12CallerDestinations\x12\x18\n" +
+	"\asenders\x18\x01 \x03(\tR\asenders\"\x88\x01\n" +
 	"\vReceiverTls\x12)\n" +
 	"\x10certificate_file\x18\x01 \x01(\tR\x0fcertificateFile\x12(\n" +
 	"\x10private_key_file\x18\x02 \x01(\tR\x0eprivateKeyFile\x12$\n" +
@@ -5263,7 +5372,7 @@ func file_nopacs_v1_receiver_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_receiver_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_nopacs_v1_receiver_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
+var file_nopacs_v1_receiver_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
 var file_nopacs_v1_receiver_proto_goTypes = []any{
 	(JoinUnknown)(0),                   // 0: nopacs.v1.JoinUnknown
 	(DefaceMode)(0),                    // 1: nopacs.v1.DefaceMode
@@ -5287,131 +5396,133 @@ var file_nopacs_v1_receiver_proto_goTypes = []any{
 	(*ImportReceiver)(nil),             // 19: nopacs.v1.ImportReceiver
 	(*AllowedCallers)(nil),             // 20: nopacs.v1.AllowedCallers
 	(*CallerRule)(nil),                 // 21: nopacs.v1.CallerRule
-	(*ReceiverTls)(nil),                // 22: nopacs.v1.ReceiverTls
-	(*NamingRule)(nil),                 // 23: nopacs.v1.NamingRule
-	(*NamingExtractor)(nil),            // 24: nopacs.v1.NamingExtractor
-	(*NamingPreset)(nil),               // 25: nopacs.v1.NamingPreset
-	(*ListNamingPresetsRequest)(nil),   // 26: nopacs.v1.ListNamingPresetsRequest
-	(*ListNamingPresetsResponse)(nil),  // 27: nopacs.v1.ListNamingPresetsResponse
-	(*TestNamingRequest)(nil),          // 28: nopacs.v1.TestNamingRequest
-	(*NamingSample)(nil),               // 29: nopacs.v1.NamingSample
-	(*TestNamingResponse)(nil),         // 30: nopacs.v1.TestNamingResponse
-	(*NamingResult)(nil),               // 31: nopacs.v1.NamingResult
-	(*NamingFault)(nil),                // 32: nopacs.v1.NamingFault
-	(*RefusedCaller)(nil),              // 33: nopacs.v1.RefusedCaller
-	(*ReceiverHealth)(nil),             // 34: nopacs.v1.ReceiverHealth
-	(*CreateReceiverRequest)(nil),      // 35: nopacs.v1.CreateReceiverRequest
-	(*CreateReceiverResponse)(nil),     // 36: nopacs.v1.CreateReceiverResponse
-	(*ReceiverCheck)(nil),              // 37: nopacs.v1.ReceiverCheck
-	(*ReceiverChecks)(nil),             // 38: nopacs.v1.ReceiverChecks
-	(*GetReceiverRequest)(nil),         // 39: nopacs.v1.GetReceiverRequest
-	(*GetReceiverResponse)(nil),        // 40: nopacs.v1.GetReceiverResponse
-	(*ListReceiversRequest)(nil),       // 41: nopacs.v1.ListReceiversRequest
-	(*ListReceiversResponse)(nil),      // 42: nopacs.v1.ListReceiversResponse
-	(*UpdateReceiverRequest)(nil),      // 43: nopacs.v1.UpdateReceiverRequest
-	(*UpdateReceiverResponse)(nil),     // 44: nopacs.v1.UpdateReceiverResponse
-	(*DeleteReceiverRequest)(nil),      // 45: nopacs.v1.DeleteReceiverRequest
-	(*DeleteReceiverResponse)(nil),     // 46: nopacs.v1.DeleteReceiverResponse
-	(*JobReceiver)(nil),                // 47: nopacs.v1.JobReceiver
-	(*TryReceiverProfileRequest)(nil),  // 48: nopacs.v1.TryReceiverProfileRequest
-	(*TryReceiverProfileResponse)(nil), // 49: nopacs.v1.TryReceiverProfileResponse
-	(*ChangeElement)(nil),              // 50: nopacs.v1.ChangeElement
-	(*ChangeHold)(nil),                 // 51: nopacs.v1.ChangeHold
-	nil,                                // 52: nopacs.v1.NamingSample.ValuesEntry
-	nil,                                // 53: nopacs.v1.NamingResult.PartsEntry
-	(*durationpb.Duration)(nil),        // 54: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil),      // 55: google.protobuf.Timestamp
-	(*ProfileCondition)(nil),           // 56: nopacs.v1.ProfileCondition
-	(*RejectionPolicy)(nil),            // 57: nopacs.v1.RejectionPolicy
-	(Transcode)(0),                     // 58: nopacs.v1.Transcode
-	(*fieldmaskpb.FieldMask)(nil),      // 59: google.protobuf.FieldMask
+	(*CallerDestinations)(nil),         // 22: nopacs.v1.CallerDestinations
+	(*ReceiverTls)(nil),                // 23: nopacs.v1.ReceiverTls
+	(*NamingRule)(nil),                 // 24: nopacs.v1.NamingRule
+	(*NamingExtractor)(nil),            // 25: nopacs.v1.NamingExtractor
+	(*NamingPreset)(nil),               // 26: nopacs.v1.NamingPreset
+	(*ListNamingPresetsRequest)(nil),   // 27: nopacs.v1.ListNamingPresetsRequest
+	(*ListNamingPresetsResponse)(nil),  // 28: nopacs.v1.ListNamingPresetsResponse
+	(*TestNamingRequest)(nil),          // 29: nopacs.v1.TestNamingRequest
+	(*NamingSample)(nil),               // 30: nopacs.v1.NamingSample
+	(*TestNamingResponse)(nil),         // 31: nopacs.v1.TestNamingResponse
+	(*NamingResult)(nil),               // 32: nopacs.v1.NamingResult
+	(*NamingFault)(nil),                // 33: nopacs.v1.NamingFault
+	(*RefusedCaller)(nil),              // 34: nopacs.v1.RefusedCaller
+	(*ReceiverHealth)(nil),             // 35: nopacs.v1.ReceiverHealth
+	(*CreateReceiverRequest)(nil),      // 36: nopacs.v1.CreateReceiverRequest
+	(*CreateReceiverResponse)(nil),     // 37: nopacs.v1.CreateReceiverResponse
+	(*ReceiverCheck)(nil),              // 38: nopacs.v1.ReceiverCheck
+	(*ReceiverChecks)(nil),             // 39: nopacs.v1.ReceiverChecks
+	(*GetReceiverRequest)(nil),         // 40: nopacs.v1.GetReceiverRequest
+	(*GetReceiverResponse)(nil),        // 41: nopacs.v1.GetReceiverResponse
+	(*ListReceiversRequest)(nil),       // 42: nopacs.v1.ListReceiversRequest
+	(*ListReceiversResponse)(nil),      // 43: nopacs.v1.ListReceiversResponse
+	(*UpdateReceiverRequest)(nil),      // 44: nopacs.v1.UpdateReceiverRequest
+	(*UpdateReceiverResponse)(nil),     // 45: nopacs.v1.UpdateReceiverResponse
+	(*DeleteReceiverRequest)(nil),      // 46: nopacs.v1.DeleteReceiverRequest
+	(*DeleteReceiverResponse)(nil),     // 47: nopacs.v1.DeleteReceiverResponse
+	(*JobReceiver)(nil),                // 48: nopacs.v1.JobReceiver
+	(*TryReceiverProfileRequest)(nil),  // 49: nopacs.v1.TryReceiverProfileRequest
+	(*TryReceiverProfileResponse)(nil), // 50: nopacs.v1.TryReceiverProfileResponse
+	(*ChangeElement)(nil),              // 51: nopacs.v1.ChangeElement
+	(*ChangeHold)(nil),                 // 52: nopacs.v1.ChangeHold
+	nil,                                // 53: nopacs.v1.NamingSample.ValuesEntry
+	nil,                                // 54: nopacs.v1.NamingResult.PartsEntry
+	(*durationpb.Duration)(nil),        // 55: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil),      // 56: google.protobuf.Timestamp
+	(*ProfileCondition)(nil),           // 57: nopacs.v1.ProfileCondition
+	(*RejectionPolicy)(nil),            // 58: nopacs.v1.RejectionPolicy
+	(Transcode)(0),                     // 59: nopacs.v1.Transcode
+	(*fieldmaskpb.FieldMask)(nil),      // 60: google.protobuf.FieldMask
 }
 var file_nopacs_v1_receiver_proto_depIdxs = []int32{
 	13, // 0: nopacs.v1.Receiver.dimse:type_name -> nopacs.v1.DimseReceiver
 	18, // 1: nopacs.v1.Receiver.stow:type_name -> nopacs.v1.StowReceiver
 	19, // 2: nopacs.v1.Receiver.importer:type_name -> nopacs.v1.ImportReceiver
-	47, // 3: nopacs.v1.Receiver.job:type_name -> nopacs.v1.JobReceiver
-	23, // 4: nopacs.v1.Receiver.naming:type_name -> nopacs.v1.NamingRule
-	54, // 5: nopacs.v1.Receiver.quiet_period:type_name -> google.protobuf.Duration
-	54, // 6: nopacs.v1.Receiver.max_open_time:type_name -> google.protobuf.Duration
-	34, // 7: nopacs.v1.Receiver.health:type_name -> nopacs.v1.ReceiverHealth
-	33, // 8: nopacs.v1.Receiver.refused_lately:type_name -> nopacs.v1.RefusedCaller
-	55, // 9: nopacs.v1.Receiver.create_time:type_name -> google.protobuf.Timestamp
-	55, // 10: nopacs.v1.Receiver.update_time:type_name -> google.protobuf.Timestamp
+	48, // 3: nopacs.v1.Receiver.job:type_name -> nopacs.v1.JobReceiver
+	24, // 4: nopacs.v1.Receiver.naming:type_name -> nopacs.v1.NamingRule
+	55, // 5: nopacs.v1.Receiver.quiet_period:type_name -> google.protobuf.Duration
+	55, // 6: nopacs.v1.Receiver.max_open_time:type_name -> google.protobuf.Duration
+	35, // 7: nopacs.v1.Receiver.health:type_name -> nopacs.v1.ReceiverHealth
+	34, // 8: nopacs.v1.Receiver.refused_lately:type_name -> nopacs.v1.RefusedCaller
+	56, // 9: nopacs.v1.Receiver.create_time:type_name -> google.protobuf.Timestamp
+	56, // 10: nopacs.v1.Receiver.update_time:type_name -> google.protobuf.Timestamp
 	11, // 11: nopacs.v1.Receiver.as_received:type_name -> nopacs.v1.AsReceived
 	12, // 12: nopacs.v1.Receiver.profile:type_name -> nopacs.v1.ProfileVersionRef
 	8,  // 13: nopacs.v1.Receiver.routing:type_name -> nopacs.v1.ReceiverRouting
 	1,  // 14: nopacs.v1.Receiver.deface:type_name -> nopacs.v1.DefaceMode
 	0,  // 15: nopacs.v1.Receiver.join_unknown:type_name -> nopacs.v1.JoinUnknown
 	9,  // 16: nopacs.v1.ReceiverRouting.routes:type_name -> nopacs.v1.Route
-	56, // 17: nopacs.v1.Route.conditions:type_name -> nopacs.v1.ProfileCondition
+	57, // 17: nopacs.v1.Route.conditions:type_name -> nopacs.v1.ProfileCondition
 	12, // 18: nopacs.v1.Route.profile:type_name -> nopacs.v1.ProfileVersionRef
 	10, // 19: nopacs.v1.Route.forward_to:type_name -> nopacs.v1.RouteForwardTo
 	1,  // 20: nopacs.v1.Route.deface:type_name -> nopacs.v1.DefaceMode
 	20, // 21: nopacs.v1.DimseReceiver.allowed_callers:type_name -> nopacs.v1.AllowedCallers
-	22, // 22: nopacs.v1.DimseReceiver.tls:type_name -> nopacs.v1.ReceiverTls
+	23, // 22: nopacs.v1.DimseReceiver.tls:type_name -> nopacs.v1.ReceiverTls
 	17, // 23: nopacs.v1.DimseReceiver.query_retrieve:type_name -> nopacs.v1.QueryRetrieve
 	16, // 24: nopacs.v1.DimseReceiver.commitment:type_name -> nopacs.v1.StorageCommitment
 	14, // 25: nopacs.v1.DimseReceiver.worklist:type_name -> nopacs.v1.ModalityWorklist
-	57, // 26: nopacs.v1.DimseReceiver.rejections:type_name -> nopacs.v1.RejectionPolicy
+	58, // 26: nopacs.v1.DimseReceiver.rejections:type_name -> nopacs.v1.RejectionPolicy
 	15, // 27: nopacs.v1.ModalityWorklist.callers:type_name -> nopacs.v1.WorklistCaller
 	21, // 28: nopacs.v1.WorklistCaller.rule:type_name -> nopacs.v1.CallerRule
 	21, // 29: nopacs.v1.StorageCommitment.callers:type_name -> nopacs.v1.CallerRule
-	54, // 30: nopacs.v1.StorageCommitment.wait:type_name -> google.protobuf.Duration
+	55, // 30: nopacs.v1.StorageCommitment.wait:type_name -> google.protobuf.Duration
 	21, // 31: nopacs.v1.QueryRetrieve.callers:type_name -> nopacs.v1.CallerRule
-	58, // 32: nopacs.v1.QueryRetrieve.transcode:type_name -> nopacs.v1.Transcode
-	57, // 33: nopacs.v1.StowReceiver.rejections:type_name -> nopacs.v1.RejectionPolicy
+	59, // 32: nopacs.v1.QueryRetrieve.transcode:type_name -> nopacs.v1.Transcode
+	58, // 33: nopacs.v1.StowReceiver.rejections:type_name -> nopacs.v1.RejectionPolicy
 	2,  // 34: nopacs.v1.ImportReceiver.layout:type_name -> nopacs.v1.ImportLayout
 	21, // 35: nopacs.v1.AllowedCallers.rules:type_name -> nopacs.v1.CallerRule
-	24, // 36: nopacs.v1.NamingRule.extractors:type_name -> nopacs.v1.NamingExtractor
-	23, // 37: nopacs.v1.NamingPreset.rule:type_name -> nopacs.v1.NamingRule
-	25, // 38: nopacs.v1.ListNamingPresetsResponse.presets:type_name -> nopacs.v1.NamingPreset
-	23, // 39: nopacs.v1.TestNamingRequest.naming:type_name -> nopacs.v1.NamingRule
-	29, // 40: nopacs.v1.TestNamingRequest.samples:type_name -> nopacs.v1.NamingSample
-	52, // 41: nopacs.v1.NamingSample.values:type_name -> nopacs.v1.NamingSample.ValuesEntry
-	31, // 42: nopacs.v1.TestNamingResponse.results:type_name -> nopacs.v1.NamingResult
-	53, // 43: nopacs.v1.NamingResult.parts:type_name -> nopacs.v1.NamingResult.PartsEntry
-	55, // 44: nopacs.v1.RefusedCaller.last_time:type_name -> google.protobuf.Timestamp
-	3,  // 45: nopacs.v1.ReceiverHealth.state:type_name -> nopacs.v1.ReceiverState
-	4,  // 46: nopacs.v1.ReceiverHealth.down_reason:type_name -> nopacs.v1.ReceiverDownReason
-	55, // 47: nopacs.v1.ReceiverHealth.since:type_name -> google.protobuf.Timestamp
-	7,  // 48: nopacs.v1.CreateReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
-	7,  // 49: nopacs.v1.CreateReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	38, // 50: nopacs.v1.CreateReceiverResponse.checks:type_name -> nopacs.v1.ReceiverChecks
-	5,  // 51: nopacs.v1.ReceiverCheck.step:type_name -> nopacs.v1.ReceiverCheckStep
-	6,  // 52: nopacs.v1.ReceiverCheck.outcome:type_name -> nopacs.v1.ReceiverCheckOutcome
-	37, // 53: nopacs.v1.ReceiverChecks.results:type_name -> nopacs.v1.ReceiverCheck
-	7,  // 54: nopacs.v1.GetReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	7,  // 55: nopacs.v1.ListReceiversResponse.receivers:type_name -> nopacs.v1.Receiver
-	7,  // 56: nopacs.v1.UpdateReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
-	59, // 57: nopacs.v1.UpdateReceiverRequest.update_mask:type_name -> google.protobuf.FieldMask
-	7,  // 58: nopacs.v1.UpdateReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	38, // 59: nopacs.v1.UpdateReceiverResponse.checks:type_name -> nopacs.v1.ReceiverChecks
-	7,  // 60: nopacs.v1.DeleteReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	55, // 61: nopacs.v1.TryReceiverProfileResponse.tried:type_name -> google.protobuf.Timestamp
-	50, // 62: nopacs.v1.TryReceiverProfileResponse.elements:type_name -> nopacs.v1.ChangeElement
-	51, // 63: nopacs.v1.TryReceiverProfileResponse.holds:type_name -> nopacs.v1.ChangeHold
-	35, // 64: nopacs.v1.ReceiverService.CreateReceiver:input_type -> nopacs.v1.CreateReceiverRequest
-	39, // 65: nopacs.v1.ReceiverService.GetReceiver:input_type -> nopacs.v1.GetReceiverRequest
-	41, // 66: nopacs.v1.ReceiverService.ListReceivers:input_type -> nopacs.v1.ListReceiversRequest
-	43, // 67: nopacs.v1.ReceiverService.UpdateReceiver:input_type -> nopacs.v1.UpdateReceiverRequest
-	45, // 68: nopacs.v1.ReceiverService.DeleteReceiver:input_type -> nopacs.v1.DeleteReceiverRequest
-	48, // 69: nopacs.v1.ReceiverService.TryReceiverProfile:input_type -> nopacs.v1.TryReceiverProfileRequest
-	28, // 70: nopacs.v1.ReceiverService.TestNaming:input_type -> nopacs.v1.TestNamingRequest
-	26, // 71: nopacs.v1.ReceiverService.ListNamingPresets:input_type -> nopacs.v1.ListNamingPresetsRequest
-	36, // 72: nopacs.v1.ReceiverService.CreateReceiver:output_type -> nopacs.v1.CreateReceiverResponse
-	40, // 73: nopacs.v1.ReceiverService.GetReceiver:output_type -> nopacs.v1.GetReceiverResponse
-	42, // 74: nopacs.v1.ReceiverService.ListReceivers:output_type -> nopacs.v1.ListReceiversResponse
-	44, // 75: nopacs.v1.ReceiverService.UpdateReceiver:output_type -> nopacs.v1.UpdateReceiverResponse
-	46, // 76: nopacs.v1.ReceiverService.DeleteReceiver:output_type -> nopacs.v1.DeleteReceiverResponse
-	49, // 77: nopacs.v1.ReceiverService.TryReceiverProfile:output_type -> nopacs.v1.TryReceiverProfileResponse
-	30, // 78: nopacs.v1.ReceiverService.TestNaming:output_type -> nopacs.v1.TestNamingResponse
-	27, // 79: nopacs.v1.ReceiverService.ListNamingPresets:output_type -> nopacs.v1.ListNamingPresetsResponse
-	72, // [72:80] is the sub-list for method output_type
-	64, // [64:72] is the sub-list for method input_type
-	64, // [64:64] is the sub-list for extension type_name
-	64, // [64:64] is the sub-list for extension extendee
-	0,  // [0:64] is the sub-list for field type_name
+	22, // 36: nopacs.v1.CallerRule.move_destinations:type_name -> nopacs.v1.CallerDestinations
+	25, // 37: nopacs.v1.NamingRule.extractors:type_name -> nopacs.v1.NamingExtractor
+	24, // 38: nopacs.v1.NamingPreset.rule:type_name -> nopacs.v1.NamingRule
+	26, // 39: nopacs.v1.ListNamingPresetsResponse.presets:type_name -> nopacs.v1.NamingPreset
+	24, // 40: nopacs.v1.TestNamingRequest.naming:type_name -> nopacs.v1.NamingRule
+	30, // 41: nopacs.v1.TestNamingRequest.samples:type_name -> nopacs.v1.NamingSample
+	53, // 42: nopacs.v1.NamingSample.values:type_name -> nopacs.v1.NamingSample.ValuesEntry
+	32, // 43: nopacs.v1.TestNamingResponse.results:type_name -> nopacs.v1.NamingResult
+	54, // 44: nopacs.v1.NamingResult.parts:type_name -> nopacs.v1.NamingResult.PartsEntry
+	56, // 45: nopacs.v1.RefusedCaller.last_time:type_name -> google.protobuf.Timestamp
+	3,  // 46: nopacs.v1.ReceiverHealth.state:type_name -> nopacs.v1.ReceiverState
+	4,  // 47: nopacs.v1.ReceiverHealth.down_reason:type_name -> nopacs.v1.ReceiverDownReason
+	56, // 48: nopacs.v1.ReceiverHealth.since:type_name -> google.protobuf.Timestamp
+	7,  // 49: nopacs.v1.CreateReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
+	7,  // 50: nopacs.v1.CreateReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	39, // 51: nopacs.v1.CreateReceiverResponse.checks:type_name -> nopacs.v1.ReceiverChecks
+	5,  // 52: nopacs.v1.ReceiverCheck.step:type_name -> nopacs.v1.ReceiverCheckStep
+	6,  // 53: nopacs.v1.ReceiverCheck.outcome:type_name -> nopacs.v1.ReceiverCheckOutcome
+	38, // 54: nopacs.v1.ReceiverChecks.results:type_name -> nopacs.v1.ReceiverCheck
+	7,  // 55: nopacs.v1.GetReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	7,  // 56: nopacs.v1.ListReceiversResponse.receivers:type_name -> nopacs.v1.Receiver
+	7,  // 57: nopacs.v1.UpdateReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
+	60, // 58: nopacs.v1.UpdateReceiverRequest.update_mask:type_name -> google.protobuf.FieldMask
+	7,  // 59: nopacs.v1.UpdateReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	39, // 60: nopacs.v1.UpdateReceiverResponse.checks:type_name -> nopacs.v1.ReceiverChecks
+	7,  // 61: nopacs.v1.DeleteReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	56, // 62: nopacs.v1.TryReceiverProfileResponse.tried:type_name -> google.protobuf.Timestamp
+	51, // 63: nopacs.v1.TryReceiverProfileResponse.elements:type_name -> nopacs.v1.ChangeElement
+	52, // 64: nopacs.v1.TryReceiverProfileResponse.holds:type_name -> nopacs.v1.ChangeHold
+	36, // 65: nopacs.v1.ReceiverService.CreateReceiver:input_type -> nopacs.v1.CreateReceiverRequest
+	40, // 66: nopacs.v1.ReceiverService.GetReceiver:input_type -> nopacs.v1.GetReceiverRequest
+	42, // 67: nopacs.v1.ReceiverService.ListReceivers:input_type -> nopacs.v1.ListReceiversRequest
+	44, // 68: nopacs.v1.ReceiverService.UpdateReceiver:input_type -> nopacs.v1.UpdateReceiverRequest
+	46, // 69: nopacs.v1.ReceiverService.DeleteReceiver:input_type -> nopacs.v1.DeleteReceiverRequest
+	49, // 70: nopacs.v1.ReceiverService.TryReceiverProfile:input_type -> nopacs.v1.TryReceiverProfileRequest
+	29, // 71: nopacs.v1.ReceiverService.TestNaming:input_type -> nopacs.v1.TestNamingRequest
+	27, // 72: nopacs.v1.ReceiverService.ListNamingPresets:input_type -> nopacs.v1.ListNamingPresetsRequest
+	37, // 73: nopacs.v1.ReceiverService.CreateReceiver:output_type -> nopacs.v1.CreateReceiverResponse
+	41, // 74: nopacs.v1.ReceiverService.GetReceiver:output_type -> nopacs.v1.GetReceiverResponse
+	43, // 75: nopacs.v1.ReceiverService.ListReceivers:output_type -> nopacs.v1.ListReceiversResponse
+	45, // 76: nopacs.v1.ReceiverService.UpdateReceiver:output_type -> nopacs.v1.UpdateReceiverResponse
+	47, // 77: nopacs.v1.ReceiverService.DeleteReceiver:output_type -> nopacs.v1.DeleteReceiverResponse
+	50, // 78: nopacs.v1.ReceiverService.TryReceiverProfile:output_type -> nopacs.v1.TryReceiverProfileResponse
+	31, // 79: nopacs.v1.ReceiverService.TestNaming:output_type -> nopacs.v1.TestNamingResponse
+	28, // 80: nopacs.v1.ReceiverService.ListNamingPresets:output_type -> nopacs.v1.ListNamingPresetsResponse
+	73, // [73:81] is the sub-list for method output_type
+	65, // [65:73] is the sub-list for method input_type
+	65, // [65:65] is the sub-list for extension type_name
+	65, // [65:65] is the sub-list for extension extendee
+	0,  // [0:65] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_receiver_proto_init() }
@@ -5434,14 +5545,15 @@ func file_nopacs_v1_receiver_proto_init() {
 		(*DimseReceiver_AllowedCallers)(nil),
 		(*DimseReceiver_AnyCaller)(nil),
 	}
-	file_nopacs_v1_receiver_proto_msgTypes[25].OneofWrappers = []any{}
+	file_nopacs_v1_receiver_proto_msgTypes[14].OneofWrappers = []any{}
+	file_nopacs_v1_receiver_proto_msgTypes[26].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_receiver_proto_rawDesc), len(file_nopacs_v1_receiver_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   47,
+			NumMessages:   48,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

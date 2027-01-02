@@ -58,7 +58,7 @@ func TestCFindAnswersMoreRowsThanAListHolds(t *testing.T) {
 		}
 		r := qr.Request{Model: matching.PatientRoot, Identifier: ds, Caller: qr.Caller{CallingAE: "VIEWER"},
 			Receiver: tenant.Receiver{Name: "scanner1", DIMSE: tenant.DIMSEReceiver{QueryRetrieve: &tenant.QueryRetrieve{
-				Find: true, PatientRoot: true, AllowIdentified: true, Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER"}}}}}}
+				Find: true, PatientRoot: true, AllowIdentified: true, Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER"}})}}}}
 		if c.level == "STUDY" {
 			r.Model = matching.StudyRoot
 			r.Receiver.DIMSE.QueryRetrieve.StudyRoot = true
