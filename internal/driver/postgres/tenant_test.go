@@ -546,7 +546,7 @@ func TestTenantRequestPathPlans(t *testing.T) {
 	mustExec(t, conn,
 		`INSERT INTO settings (name, value) SELECT 'setting.' || lpad(n::text, 5, '0'), 'v' FROM generate_series(1, 5000) n`,
 		`INSERT INTO audit (id, at, key_id, local_user, remote_addr, method, tenant_name, object, outcome, reason, details, request_id)
-		 SELECT 'a' || lpad(n::text, 7, '0'), timestamptz '2026-11-01' + n * interval '8 seconds', 'Key' || lpad((n % 1000)::text, 6, '0'), '', '', 'M' || (n % 40), 'tenant' || (n % 50),
+		 SELECT 'a' || lpad(n::text, 7, '0'), timestamptz '2026-11-01' + n * interval '8 seconds', 'Key' || lpad((n % 1000)::text, 6, '0'), '', '', 'M' || (n % 40), 't1',
 		        'pat-' || (n % 5000) || '/st-' || (n % 3) || '/se-' || (n % 7), CASE WHEN n % 200 = 0 THEN 'failed' WHEN n % 20 = 0 THEN 'refused' ELSE 'done' END, '', '{}', 'r' FROM generate_series(1, 100000) n`,
 		`ANALYZE`)
 	type planCase struct {
@@ -568,14 +568,16 @@ func TestTenantRequestPathPlans(t *testing.T) {
 	}{
 		{"no filter", master.AuditFilter{}, nil, "audit_by_time"},
 		{"no filter, next page", master.AuditFilter{}, after, "audit_by_time"},
-		{"tenant", master.AuditFilter{TenantName: "tenant7"}, nil, "audit_by_tenant"},
+		// Nearly every entry of a tenant's log holds its own name, so the log
+		// has no index by it.
+		{"tenant", master.AuditFilter{TenantName: "t1"}, nil, "audit_by_time"},
 		{"key", master.AuditFilter{KeyID: "Key000007"}, nil, "audit_by_key"},
 		{"outcome failed", master.AuditFilter{Outcome: master.OutcomeFailed}, nil, "audit_by_outcome"},
 		{"outcome failed, next page", master.AuditFilter{Outcome: master.OutcomeFailed}, after, "audit_by_outcome"},
 		{"time range", master.AuditFilter{Since: since, Until: until}, nil, "audit_by_time"},
-		{"tenant and key", master.AuditFilter{TenantName: "tenant7", KeyID: "Key000007"}, nil, "audit_by_"},
+		{"tenant and key", master.AuditFilter{TenantName: "t1", KeyID: "Key000007"}, nil, "audit_by_"},
 		{"key and outcome", master.AuditFilter{KeyID: "Key000007", Outcome: master.OutcomeFailed}, nil, "audit_by_"},
-		{"tenant, key and outcome", master.AuditFilter{TenantName: "tenant7", KeyID: "Key000007", Outcome: master.OutcomeFailed}, nil, "audit_by_"},
+		{"tenant, key and outcome", master.AuditFilter{TenantName: "t1", KeyID: "Key000007", Outcome: master.OutcomeFailed}, nil, "audit_by_"},
 		{"outcome failed and a time range", master.AuditFilter{Outcome: master.OutcomeFailed, Since: since, Until: until}, nil, "audit_by_"},
 		// Who read or changed one patient, study or series: a range of
 		// audit_by_object, a few rows among the many, never a walk of the

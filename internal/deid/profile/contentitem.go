@@ -63,6 +63,74 @@ func IsContentValue(valueType string, tag uint32) bool {
 	return false
 }
 
+// contentValueTypes are the value types the value elements of contentValues
+// belong to. Of several types of one element (a reference to an instance,
+// coordinates) any says the same of it here: what it holds is no text.
+var contentValueTypes = func() map[uint32]contentValueType {
+	out := map[uint32]contentValueType{}
+	for _, vt := range ValueTypes() {
+		for _, v := range contentValues[vt] {
+			if _, ok := out[v.tag]; !ok {
+				out[v.tag] = contentValueType{vt, v.vr}
+			}
+		}
+	}
+	return out
+}()
+
+// contentValueType is a value type a value element belongs to, and the
+// element's VR.
+type contentValueType struct{ valueType, vr string }
+
+// ContentValueType returns the value type the element t is a value element of
+// (PS3.3 C.17.3.3), whatever item it stands in; empty for any other element.
+func ContentValueType(t uint32) string { return contentValueTypes[t].valueType }
+
+// selectorBytes are the Selector Attribute values of bytes, and their VRs: a
+// cell may hold none of them (PS3.3 C.18.10). Selector OB Value has a row of
+// PS3.15 Table E.1-1, which gives it a dummy, and the others none.
+var selectorBytes = map[uint32]string{
+	0x00720067: "OF",
+	0x00720069: "OW",
+	0x00720073: "OD",
+	0x00720075: "OL",
+	0x00720081: "OV",
+}
+
+// IsSelectorBytes reports whether t is a Selector Attribute value of bytes
+// that PS3.15 Table E.1-1 has no row for.
+func IsSelectorBytes(t uint32) bool { return selectorBytes[t] != "" }
+
+// TagTextValue is Text Value (0040,A160). TagTabulatedValues is Tabulated Values Sequence (0040,A801), the value of a
+// TABLE content item, whose cells hold theirs in the Selector Attribute
+// elements (PS3.3 C.18.10). SelectorUCValue and SelectorUIValue are the two of
+// them that can hold a text or a UID and that PS3.15 Table E.1-1 has no row
+// for.
+const (
+	TagTextValue       = 0x0040A160
+	TagTabulatedValues = 0x0040A801
+	SelectorUCValue    = 0x0072006F
+	SelectorUIValue    = 0x0072007F
+)
+
+// ContentElementVR returns the VR PS3.6 gives an element of a structured
+// report's content that the content table may decide: a content item's value, a
+// cell's text or UID, the Code Meaning of a concept; empty for any other.
+func ContentElementVR(t uint32) string {
+	switch t {
+	case SelectorUCValue:
+		return "UC"
+	case SelectorUIValue:
+		return "UI"
+	case tagCodeMeaning:
+		return "LO"
+	}
+	if vr := selectorBytes[t]; vr != "" {
+		return vr
+	}
+	return contentValueTypes[t].vr
+}
+
 // contentValueVRs returns the VRs of a value type's value elements, each
 // once, in byte order; nil for no value type, which says nothing of the
 // VR.

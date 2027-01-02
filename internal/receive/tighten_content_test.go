@@ -162,7 +162,11 @@ func contentTexts(t *testing.T, b []byte) []string {
 		if err != nil {
 			return out
 		}
-		code, _ := it.GetSequenceDataset(tag.New(0x0040, 0xA043), 0)
+		// An item by reference has no concept.
+		code, err := it.GetSequenceDataset(tag.New(0x0040, 0xA043), 0)
+		if err != nil {
+			code = it
+		}
 		text := "-"
 		if v := dsUID(it, tag.New(0x0040, 0xA160)); it.Contains(tag.New(0x0040, 0xA160)) {
 			text = v

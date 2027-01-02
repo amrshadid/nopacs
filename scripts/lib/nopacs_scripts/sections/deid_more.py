@@ -189,15 +189,16 @@ def check_memory(p):
     more is held as check_too_large with its bytes; raised to 2 GiB, its
     release archives it. The check reads pixel data as a stream, so what it
     needs is set by the longest text and by the forms it searches for: a 5
-    MiB Text Value (UT) in TIS 620, which the archive writes as 15 MiB of
-    UTF-8 (under the 16 MiB a value may hold), and long names whose forms
-    the search builds automata of."""
+    MiB Track Set Description (UT) in TIS 620, which no row of PS3.15 Table
+    E.1-1 removes and the archive writes as 15 MiB of UTF-8 (under the 16 MiB
+    a value may hold), and long names whose forms the search builds automata
+    of."""
     d = p.build("memory")
 
     def heavy(ds):
         ds.SpecificCharacterSet = "ISO_IR 166"
         # 0xA1 is the Thai letter KO KAI in TIS 620.
-        ds.add_new((0x0040, 0xA160), "UT", b"\xa1" * (5 << 20))
+        ds.add_new((0x0066, 0x0107), "UT", b"\xa1" * (5 << 20))
         items = []
         for i in range(NAMES):
             item = Dataset()

@@ -13,6 +13,10 @@ built from the fetched ones into the cache's built/ directory.
                                   annotation holding a planted name
   pet-planted.dcm, sr-planted.dcm the public PET and report with a planted word in a
                                   value a profile may keep, for the text-list holds
+  sr-beside.dcm, sr-untyped.dcm, sr-table.dcm, sr-references.dcm
+                                  reports with a name typed beside an item's own
+                                  value and in a table's cell, and with items by
+                                  reference (nopacs_scripts.srbuild)
 
 UIDs are derived from names, so two builds name the same objects alike. The
 video files are checked by properties (syntax, frames, size, ffprobe decoding
@@ -25,7 +29,7 @@ import os
 import subprocess
 import tempfile
 
-from nopacs_scripts import corpus
+from nopacs_scripts import corpus, srbuild
 from nopacs_scripts.report import Failure
 
 ROOT_UID = "2.25."
@@ -255,6 +259,11 @@ def build_planted(cache):
     return [p1, p2]
 
 
+def build_reports(cache):
+    """The reports of nopacs_scripts.srbuild. Returns their paths."""
+    return srbuild.build(lambda name: _out(cache, name), uid)
+
+
 def build_all(cache, ffmpeg="ffmpeg"):
     """Builds every generated file that can be built here; returns the lines
     to print. A video file whose coder ffmpeg lacks is not built, and the
@@ -265,7 +274,7 @@ def build_all(cache, ffmpeg="ffmpeg"):
             lines.append("built %s" % build_video(cache, ffmpeg, codec))
         except (Failure, OSError) as err:
             lines.append("NOT built video-%s.dcm: %s" % (codec, getattr(err, "message", err)))
-    for fn in (build_wsi_concatenation, build_wsi_label, build_key_objects, build_presentation_state, build_planted):
+    for fn in (build_wsi_concatenation, build_wsi_label, build_key_objects, build_presentation_state, build_planted, build_reports):
         out = fn(cache)
         for p in (out if isinstance(out, list) else [out]):
             lines.append("built %s" % p)
