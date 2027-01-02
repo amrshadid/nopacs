@@ -110,7 +110,11 @@ type auditItem struct {
 // writer since New: refusals, and the allowed requests' entries given to
 // Record and RecordTo. The entries of changes are not here: each is written
 // in its change's transaction. Every entry handed in is in exactly one of
-// Written, Failed, DroppedRefusals, DroppedRecords and DroppedWrites.
+// Written, Failed, DroppedRefusals, DroppedRecords and DroppedWrites. A read
+// folded into its run (repeat.go) is not handed in; the entry that carries
+// its count is. Such an entry counts as one in Written, and as one and the
+// reads it carries in the others: no later entry makes their count good, so
+// the reads a log does not show are all here.
 type AuditStats struct {
 	// Written is how many entries a log took.
 	Written uint64
@@ -122,7 +126,9 @@ type AuditStats struct {
 	// or came after Close began.
 	DroppedRefusals uint64
 	// DroppedRecords is how many allowed requests' entries found their
-	// queue full or came after Close began.
+	// queue full or came after Close began. The entry of a repeated read
+	// is not one while its run goes on: it goes back into the run, whose
+	// next entry counts it.
 	DroppedRecords uint64
 	// DroppedWrites is how many entries were taken by the writer and then
 	// given up: the master did not answer after the retries, an append ran
@@ -164,12 +170,11 @@ func (a *Access) AuditStats() AuditStats {
 // the change, in one transaction. Record never fails; with audit.reads
 // counted it never blocks, and an entry it cannot queue is dropped and
 // counted (AuditStats); with audit.reads durable it waits for room in the
-// queue until the request checked into d ends (enqueueRecord).
+// queue until the request checked into d ends (enqueueRecord). A read that
+// repeats one the caller marked repeated is counted in place of an entry of
+// its own (fold).
 func (a *Access) Record(d Decision, outcome master.Outcome, reason string, facts Facts) {
-	e, write := a.fold(d, outcome, d.Entry(outcome, reason, facts))
-	if write {
-		a.enqueueRecord(a.store, e, d.done)
-	}
+	a.fold(d, auditItem{sink: a.store, entry: d.Entry(outcome, reason, facts)})
 }
 
 // RecordTo is Record for an allowed request that concerned a tenant: its
@@ -178,12 +183,9 @@ func (a *Access) Record(d Decision, outcome master.Outcome, reason string, facts
 // instead, with the detail DetailRerouted and the tenant's name. A sink that
 // is not comparable is refused: the entry is counted as failed and logged.
 func (a *Access) RecordTo(sink Sink, d Decision, outcome master.Outcome, reason string, facts Facts) {
-	e, write := a.fold(d, outcome, d.Entry(outcome, reason, facts))
-	if !write {
-		return
-	}
+	e := d.Entry(outcome, reason, facts)
 	if sink == nil {
-		a.enqueueRecord(a.store, e, d.done)
+		a.fold(d, auditItem{sink: a.store, entry: e})
 		return
 	}
 	if !reflect.TypeOf(sink).Comparable() {
@@ -191,7 +193,7 @@ func (a *Access) RecordTo(sink Sink, d Decision, outcome master.Outcome, reason 
 		a.log.Error("access: an audit sink is not comparable; the entry was not written", "audit_id", e.ID, "method", e.Method)
 		return
 	}
-	a.enqueueRecord(sink, e, d.done)
+	a.fold(d, auditItem{sink: sink, entry: e})
 }
 
 // RecordEntryTo is RecordTo for a read that no key made and no check
@@ -241,7 +243,7 @@ func (a *Access) FlushAudit(ctx context.Context) error {
 // join a batch it would fail, and reports whether e is valid.
 func (a *Access) valid(e master.AuditEntry) bool {
 	if err := e.Validate(); err != nil {
-		a.auditAcct.add(auditFailed, 1)
+		a.auditAcct.add(auditFailed, readsOf(e))
 		a.log.Error("access: an audit entry is not valid and was not written", "audit_id", e.ID, "method", e.Method, "error", err)
 		return false
 	}
@@ -284,41 +286,47 @@ func (a *Access) enqueueRefusal(e master.AuditEntry) {
 // whose wait ends so is dropped and counted, as is any entry once Close
 // has begun.
 func (a *Access) enqueueRecord(sink Sink, e master.AuditEntry, done <-chan struct{}) {
-	if !a.valid(e) {
-		return
+	if !a.offer(auditItem{sink: sink, entry: e}, done) {
+		a.auditAcct.add(auditDroppedRecords, readsOf(e))
+	}
+}
+
+// offer is enqueueRecord that leaves an entry it did not queue to its caller:
+// it reports whether the entry is settled, queued or, when it is not valid,
+// counted as failed.
+func (a *Access) offer(it auditItem, done <-chan struct{}) bool {
+	if !a.valid(it.entry) {
+		return true
 	}
 	a.sendMu.RLock()
 	defer a.sendMu.RUnlock()
 	if a.closed {
-		a.auditAcct.add(auditDroppedRecords, 1)
-		return
+		return false
 	}
-	it := auditItem{sink: sink, entry: e}
 	// Room is tried first, without waiting: a request whose context has
 	// already ended still queues its entry when there is room, since
 	// select picks at random among ready cases.
 	select {
 	case a.records <- it:
-		return
+		return true
 	default:
 	}
-	if !a.reads.durable.Load() || e.Outcome == master.OutcomeRefused {
-		a.auditAcct.add(auditDroppedRecords, 1)
-		return
+	if !a.reads.durable.Load() || it.entry.Outcome == master.OutcomeRefused {
+		return false
 	}
 	select {
 	case a.records <- it:
+		return true
 	case <-done:
-		a.auditAcct.add(auditDroppedRecords, 1)
 	case <-a.closing:
-		a.auditAcct.add(auditDroppedRecords, 1)
 	}
+	return false
 }
 
 // auditWriter is the audit writer: it gathers queued entries into a batch
 // per sink and appends a batch when it is full, when the interval ticks,
 // when FlushAudit asks, and when Close stops it, after taking what is
-// queued.
+// queued. It also ends the runs of repeated reads that have stopped.
 func (a *Access) auditWriter() {
 	defer close(a.auditDone)
 	w := &batchWriter{a: a}
@@ -331,15 +339,18 @@ func (a *Access) auditWriter() {
 		case it := <-a.records:
 			w.add(it.sink, it.entry)
 		case <-tick.C:
+			w.endRuns(false)
 			w.flushAll()
 			w.notice(false)
 		case reply := <-a.auditFlush:
 			w.drain()
+			w.endRuns(false)
 			w.flushAll()
 			w.notice(false)
 			close(reply)
 		case <-a.stop:
 			w.drain()
+			w.endRuns(true)
 			w.flushAll()
 			w.notice(true)
 			return
@@ -363,7 +374,7 @@ type batchWriter struct {
 
 // add puts e in its sink's batch, and writes the batch when it is full.
 func (w *batchWriter) add(sink Sink, e master.AuditEntry) {
-	if !w.a.auditAcct.take(auditDroppedWrites) {
+	if !w.a.auditAcct.take(auditDroppedWrites, readsOf(e)) {
 		return
 	}
 	var b *sinkBatch
@@ -395,6 +406,17 @@ func (w *batchWriter) drain() {
 			w.add(it.sink, it.entry)
 		default:
 			return
+		}
+	}
+}
+
+// endRuns takes the entries that end the runs of repeated reads that are
+// over, or with all every run's, so a count is written when its reads stop
+// and when the server does.
+func (w *batchWriter) endRuns(all bool) {
+	for _, it := range w.a.repeats.ended(w.a.clock, all) {
+		if w.a.valid(it.entry) {
+			w.add(it.sink, it.entry)
 		}
 	}
 }
@@ -433,13 +455,13 @@ func (w *batchWriter) write(sink Sink, entries []master.AuditEntry) {
 	backoff := a.auditBackoff
 	for attempt := 0; ; attempt++ {
 		if a.workCtx.Err() != nil {
-			a.auditAcct.resolve(auditDroppedWrites, len(entries))
+			a.auditAcct.giveUp(auditDroppedWrites, readsOfAll(entries))
 			return
 		}
 		timedOut, err := a.appendWithin(sink, entries...)
 		switch {
 		case err == nil:
-			a.auditAcct.resolve(auditWritten, len(entries))
+			a.auditAcct.resolve(auditWritten, len(entries), readsOfAll(entries))
 			return
 		case entryFailure(err):
 			w.oneByOne(sink, entries)
@@ -464,15 +486,15 @@ func (w *batchWriter) oneByOne(sink Sink, entries []master.AuditEntry) {
 	a := w.a
 	for i, e := range entries {
 		if a.workCtx.Err() != nil {
-			a.auditAcct.resolve(auditDroppedWrites, len(entries)-i)
+			a.auditAcct.giveUp(auditDroppedWrites, readsOfAll(entries[i:]))
 			return
 		}
 		_, err := a.appendWithin(sink, e)
 		switch {
 		case err == nil:
-			a.auditAcct.resolve(auditWritten, 1)
+			a.auditAcct.resolve(auditWritten, 1, readsOf(e))
 		case entryFailure(err):
-			a.auditAcct.resolve(auditFailed, 1)
+			a.auditAcct.giveUp(auditFailed, readsOf(e))
 			a.log.Error("access: an audit entry could not be written", "audit_id", e.ID, "method", e.Method,
 				"outcome", string(e.Outcome), "reason", e.Reason, "kind", fault.KindOf(err).String(), "error", err)
 		default:
@@ -490,7 +512,7 @@ func (w *batchWriter) giveUp(sink Sink, entries []master.AuditEntry, err error) 
 	if a.workCtx.Err() != nil {
 		// Close's deadline cut the batch short: it is dropped, not moved
 		// to the master's log, which Close no longer waits for either.
-		a.auditAcct.resolve(auditDroppedWrites, len(entries))
+		a.auditAcct.giveUp(auditDroppedWrites, readsOfAll(entries))
 		return
 	}
 	if !w.isMaster(sink) {
@@ -511,7 +533,7 @@ func (w *batchWriter) giveUp(sink Sink, entries []master.AuditEntry, err error) 
 		w.write(a.store, moved)
 		return
 	}
-	a.auditAcct.resolve(auditDroppedWrites, len(entries))
+	a.auditAcct.giveUp(auditDroppedWrites, readsOfAll(entries))
 	a.log.Error("access: the installation's audit log did not take a batch; its entries are dropped",
 		"entries", len(entries), "kind", fault.KindOf(err).String(), "error", err)
 }

@@ -176,26 +176,36 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.syncChrome()
 		return m, nil
 	case tea.KeyPressMsg:
-		m, woke, wake := m.woken()
+		woke := m.c.woken()
 		if woke && msg.String() == "ctrl+p" {
 			// The key that resumes a paused screen resumes this one too,
 			// and must not pause it again.
 			m.note = "live refresh resumed"
-			return m, wake
+			return m.freshen()
 		}
 		next, cmd := m.key(msg)
-		if nm, ok := next.(model); ok && woke && nm.note == "" && nm.err == nil {
-			nm.note = "live refresh resumed"
-			next = nm
+		nm, ok := next.(model)
+		if !ok {
+			return next, cmd
 		}
-		return next, tea.Batch(wake, cmd)
+		if woke && nm.note == "" && nm.err == nil {
+			nm.note = "live refresh resumed"
+		}
+		if msg.String() == "esc" && cmd != nil {
+			// The screen is being left: the one under it is read instead,
+			// once it is on top (leave).
+			return nm, cmd
+		}
+		nm, wake := nm.freshen()
+		return nm, tea.Batch(cmd, wake)
 	case tea.PasteMsg:
-		m, woke, wake := m.woken()
+		woke := m.c.woken()
 		m, cmd := m.deliver(m.top().sid(), msg)
 		if woke && m.note == "" {
 			m.note = "live refresh resumed"
 		}
-		return m, tea.Batch(wake, cmd)
+		m, wake := m.freshen()
+		return m, tea.Batch(cmd, wake)
 	case doneMsg:
 		return m.done(msg)
 	case pushMsg:
@@ -353,9 +363,11 @@ func (m model) leave(b backMsg) (tea.Model, tea.Cmd) {
 	}
 	if b.reload {
 		m, cmd := m.deliver(m.top().sid(), reloadMsg{seek: b.seek})
+		m.c.stale = false
 		return m, tea.Batch(cmd, b.then)
 	}
-	return m, b.then
+	m, wake := m.freshen()
+	return m, tea.Batch(wake, b.then)
 }
 
 // versionWarning is the line "whoami" warns with when the server's build is not
@@ -517,24 +529,6 @@ func (m model) idleCheck() model {
 	c.paused, c.idlePaused = true, true
 	m.note = "live refresh paused: no key for 15 minutes; any key resumes it"
 	return m
-}
-
-// woken notes a key or a paste, and resumes the live screens when the
-// program paused them for being idle, reporting it did: the screen on top,
-// when it is live, reads fresh data at once, as on ctrl+p. The key then does
-// what it does.
-func (m model) woken() (model, bool, tea.Cmd) {
-	c := m.c
-	c.lastInput = c.now()
-	if !c.idlePaused {
-		return m, false, nil
-	}
-	c.paused, c.idlePaused = false, false
-	if lv, ok := m.top().(liver); !ok || !lv.isLive() {
-		return m, true, nil
-	}
-	m, cmd := m.deliver(m.top().sid(), reloadMsg{})
-	return m, true, cmd
 }
 
 // quit stops every call and ends the program.

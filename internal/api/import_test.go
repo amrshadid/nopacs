@@ -180,6 +180,44 @@ func TestImportReceiverRules(t *testing.T) {
 		connect.CodeFailedPrecondition, "import job")
 }
 
+// TestEveryAnswerWithAnImportsMapIsWritten guards the log of who was handed
+// patients' names: a marked GetJob that answers an import's map has its own
+// entry every time, while the same read by a reader, whose answer has no map,
+// is counted after its first.
+func TestEveryAnswerWithAnImportsMapIsWritten(t *testing.T) {
+	t.Parallel()
+	f := newImportFixture(t)
+	made := mustCall[*v1.CreateJobResponse](t, "an import with a map", call(f.as(f.lab1Operator).jobs.CreateJob, importJob("proj1", nil)))
+	const each = 4
+	entries := func(c caller, withMap bool) int {
+		t.Helper()
+		count := func() (n int) {
+			f.flush()
+			for _, e := range mustCall[*v1.ListAuditEntriesResponse](t, "the log", call(f.as(f.lab1Admin).audit.ListAuditEntries,
+				&v1.ListAuditEntriesRequest{Scope: tenantScope("lab1")})).GetEntries() {
+				if strings.HasSuffix(e.GetMethod(), "JobService/GetJob") {
+					n++
+				}
+			}
+			return n
+		}
+		before := count()
+		for range each {
+			got := mustCall[*v1.GetJobResponse](t, "GetJob", call(f.clientsAs(c, markedRepeated).jobs.GetJob, &v1.GetJobRequest{Tenant: "lab1", Id: made.GetJob().GetId()}))
+			if (len(got.GetJob().GetImportJob().GetMapCsv()) > 0) != withMap {
+				t.Fatalf("the answer's map: %q, want one: %v", got.GetJob().GetImportJob().GetMapCsv(), withMap)
+			}
+		}
+		return count() - before
+	}
+	if got := entries(f.lab1Operator, true); got != each {
+		t.Errorf("%d answers with patients' names have %d entries", each, got)
+	}
+	if got := entries(f.lab1Reader, false); got != 1 {
+		t.Errorf("%d answers without the map have %d entries, want 1", each, got)
+	}
+}
+
 // TestImportJobRules guards CreateJob of an import: the map file is read
 // when the job is made and kept with it, so a later change of the file
 // changes nothing; a path that is not a directory, a map file and an inline

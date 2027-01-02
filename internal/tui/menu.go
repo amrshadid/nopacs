@@ -101,7 +101,7 @@ func (m menuScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return m.start(c)
 	case tickMsg:
 		cmd := tick(c, m.id)
-		if c.topID != m.id || m.loading || c.paused {
+		if c.topID != m.id || m.loading || c.holds(m.id) {
 			return m, cmd
 		}
 		nm, fetch := m.start(c)

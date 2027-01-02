@@ -137,7 +137,8 @@ func New(cfg Config) (*Endpoint, error) {
 func (e *Endpoint) Receiver() tenant.Receiver { return e.cfg.Receiver }
 
 // Start makes the endpoint found in its Directory. An endpoint is started
-// once; a second Start, or a Start after Stop, is refused.
+// once; a second Start, or a Start after Stop, is refused. Whoever runs it
+// logs that the receiver started, as for a receiver of any type.
 func (e *Endpoint) Start(context.Context) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -146,7 +147,6 @@ func (e *Endpoint) Start(context.Context) error {
 	}
 	e.started = true
 	e.cfg.Directory.add(e)
-	e.log.Info("receiver: started")
 	return nil
 }
 

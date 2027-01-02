@@ -140,6 +140,18 @@ func (p instParams) withEvent(e *v1.Event) instParams {
 	return p
 }
 
+// instRelease shows the events held while the screen was not to change.
+func instRelease(c *ctx, l listScreen, p instParams) (listScreen, instParams) {
+	for i := len(p.held) - 1; i >= 0; i-- {
+		p = p.withEvent(p.held[i])
+	}
+	p.held = nil
+	l.params = p
+	l.rows, l.loaded, l.updated = instRows(c, p), true, c.now()
+	l.cursor = max(min(l.cursor, len(l.visible())-1), 0)
+	return l, p
+}
+
 // instOnMsg takes the feed's events, follows on, steps the kind shown, and
 // lets the events held while paused in when the screen reads again.
 func instOnMsg(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {
@@ -149,15 +161,16 @@ func instOnMsg(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {
 		if msg.cursor != "" {
 			p.cursor = msg.cursor
 		}
-		if c.paused {
-			// Held while paused, as many as the screen keeps at most.
+		if c.holdsFeed(l.id, feedBurst) {
+			// Held while paused, or slow and not its turn, as many as the
+			// screen keeps at most.
 			p.held = append([]*v1.Event{msg.ev}, p.held...)
 			if len(p.held) > maxInstEvents {
 				p.held = p.held[:maxInstEvents]
 			}
-			// The stream is not opened again while paused, so the screen
-			// asks nothing of the server: its timer follows on from this
-			// cursor once the pause ends.
+			// The stream is not opened again meanwhile, so the screen asks
+			// nothing of the server: its timer follows on from this cursor
+			// once it may.
 			p.following = false
 			l.params = p
 			return l, tickAfter(c, l.id, followAgainAfter), true
@@ -194,20 +207,18 @@ func instOnMsg(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {
 		if p.following {
 			return l, nil, true
 		}
-		if c.paused {
+		slow := c.slow()
+		if c.holdsFeed(l.id, feedBurst) {
 			return l, tickAfter(c, l.id, followAgainAfter), true
+		}
+		if slow {
+			l, p = instRelease(c, l, p)
 		}
 		p.following = true
 		l.params = p
 		return l, followInstallation(c, l.id, p.cursor), true
 	case reloadMsg:
-		for i := len(p.held) - 1; i >= 0; i-- {
-			p = p.withEvent(p.held[i])
-		}
-		p.held = nil
-		l.params = p
-		l.rows, l.loaded, l.updated = instRows(c, p), true, c.now()
-		l.cursor = max(min(l.cursor, len(l.visible())-1), 0)
+		l, _ = instRelease(c, l, p)
 		return l, nil, true
 	case auditFoundMsg:
 		s, cmd := newAuditDetail(c, msg.entry, msg.scope, nil)

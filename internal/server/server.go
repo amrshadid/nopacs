@@ -357,10 +357,10 @@ func (s *Server) counters() []obs.Counter {
 	}
 	return append([]obs.Counter{
 		c("audit_entries_written", "Audit entries of refusals and reads that a log took.", a.Written),
-		c("audit_entries_failed", "Audit entries a log refused one by one, or that were not valid.", a.Failed),
+		c("audit_entries_failed", "Audit entries a log refused one by one, or that were not valid. An entry of repeated reads counts as all the reads it stands for.", a.Failed),
 		c("audit_entries_dropped_refusals", "Audit entries of refusals dropped because their queue was full or the server was closing.", a.DroppedRefusals),
-		c("audit_entries_dropped_records", "Audit entries of allowed requests dropped because their queue was full or the server was closing.", a.DroppedRecords),
-		c("audit_entries_dropped_writes", "Audit entries the writer gave up on: the database did not answer after the retries, or the close deadline passed.", a.DroppedWrites),
+		c("audit_entries_dropped_records", "Audit entries of allowed requests dropped because their queue was full or the server was closing. An entry of repeated reads counts as all the reads it stands for.", a.DroppedRecords),
+		c("audit_entries_dropped_writes", "Audit entries the writer gave up on: the database did not answer after the retries, or the close deadline passed. An entry of repeated reads counts as all the reads it stands for.", a.DroppedWrites),
 		c("audit_entries_rerouted", "Audit entries for a tenant's log written to the master's because the tenant's did not answer.", a.Rerouted),
 		c("audit_entries_notices", "Audit entries the writer wrote to say entries were dropped.", a.Notices),
 		c("key_last_use_marks_written", "Last-use marks of keys the database took.", m.Written),

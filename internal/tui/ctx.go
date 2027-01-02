@@ -69,8 +69,14 @@ type ctx struct {
 	// idlePaused says the program paused itself, idlePause after the last
 	// key; the next key resumes it.
 	idlePaused bool
+	// stale says a key ended a slow or paused time and the screen on top has
+	// yet to be read again (freshen).
+	stale bool
 	// lastInput is when the person last pressed a key or pasted.
 	lastInput time.Time
+	// turns is when each screen, by its id, last read by itself while the
+	// program was slow (holds); the next key forgets them.
+	turns map[int]time.Time
 	// server is the build of the server the program is connected to, from
 	// who-am-I; its version is empty until the answer arrives.
 	server version.Info

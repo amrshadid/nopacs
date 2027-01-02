@@ -214,14 +214,26 @@
 //
 // Repeated reads. A caller that reads the same thing again on a timer (a
 // screen that refreshes itself) sends the request header "Nopacs-Refresh: 1".
-// A read so marked that succeeds, identical to one whose entry was written
-// less than a minute before (the same key or local user, method, tenant,
-// object and audit details), writes no entry of its own: it is counted, and
-// the next entry of that read written carries the detail repeated_reads
-// with how many were folded. A change, a refusal and a failure are always
-// written, marked or not, and the header changes no check and no answer.
-// The counts live in the server's memory; those of reads not repeated
-// before a restart are lost with it.
+// A read so marked that succeeds, the same as one whose entry was written
+// less than an hour before (the same key or local user, network address,
+// method and request, every value of it, with the same audit entry), writes
+// no entry of its own: it is counted, and the next entry of that read written
+// carries the detail repeated_reads with how many were folded, not counting
+// itself. Of a Watch, which cursor it starts at is not compared. When no such
+// read has come for five minutes the run is over: its last read is written,
+// with the count of those before it, and a read after that is a first read
+// with its own entry. That last entry has the read's own time and is written
+// minutes after it, behind entries of a later time: a collector that asks by
+// time overlaps its windows by more than five minutes, or follows the log with
+// ExportAudit, from the seq after the last it has. A change, a refusal and a
+// failure are always written, marked or not. The header counts on the methods
+// a screen reads again (lists, single things, states, Search and Watch) and is
+// ignored on every other: one that changes something, hands out data of files
+// (ReadFiles, the metadata, a held file, a worklist step) or an import's
+// patient map (GetJob, when it answers one), a backup or the log itself, asks
+// another system, or answers a question asked once. It changes no check and no
+// answer. The counts live in the server's memory: a server stopped in order
+// writes them, one that is killed loses them.
 //
 // Reads and retries. Every Get and List method, WhoAmI, Watch and ReadFiles
 // is marked NO_SIDE_EFFECTS, and the changes that may be repeated safely are

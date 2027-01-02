@@ -230,9 +230,10 @@ type Request struct {
 	// answer.
 	Details map[string]string
 	// RepeatedReads reports that the caller marked the request as one it
-	// repeats on a timer (the header Nopacs-Refresh): a read it makes again,
-	// identical, within RepeatWindow is folded into the next entry's count
-	// instead of written (Access.Record). It never changes what is checked,
+	// repeats on a timer (the header Nopacs-Refresh), on a method that may be
+	// folded: a read it makes again within RepeatWindow, of the same request
+	// (Decision.RepeatOf), is folded into the next entry's count instead of
+	// written (Access.Record). It never changes what is checked,
 	// nor the entry of a change, a refusal or a failure.
 	RepeatedReads bool
 }

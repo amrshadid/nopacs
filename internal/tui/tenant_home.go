@@ -84,7 +84,7 @@ func (s tenantScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		// The tenant's counts, nodes and space are read again while it is the
 		// screen in front and the refresh is not paused.
 		again := tick(c, s.id)
-		if c.topID != s.id || s.loading || c.paused {
+		if c.topID != s.id || s.loading || c.holds(s.id) {
 			return s, again
 		}
 		next, fetch := s.update(c, reloadMsg{})
