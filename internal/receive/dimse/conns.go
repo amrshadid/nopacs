@@ -117,11 +117,8 @@ func (l *Listener) untrack(remote string) {
 	delete(l.conns.m, remote)
 	delete(l.conns.noQR, remote)
 	l.conns.mu.Unlock()
-	if had && c.counted && l.qr != nil {
-		l.qr.Closed(c.addr, c.cert)
-	}
-	if had && c.wl && l.wl != nil {
-		l.wl.Closed(worklist.Caller{Address: c.addr, CertificateSHA256: c.cert})
+	if had {
+		l.giveBack(c)
 	}
 }
 
@@ -140,14 +137,36 @@ func (c *conns) giveRuleBack(remote string) {
 	c.m[remote] = e
 }
 
-// rejected gives back the place of an association that was rejected after it
-// was admitted: with no class it may use, or by a later check. Its caller may
-// keep the connection open for the ARTIM timer (PS3.8 9.1.5), and would keep
-// another caller out for as long.
+// rejected gives back the places of an association that was rejected after it
+// was admitted, with no class it may use or by a later check: its rule's, and
+// those it holds of qr.caller-associations. Its caller may keep the connection
+// open for the ARTIM timer (PS3.8 9.1.5), and would be refused its next
+// association, or keep another caller out, for as long. The connection's own
+// entry stays until it closes, and then gives back nothing more.
 func (l *Listener) rejected(remote string) {
 	l.conns.mu.Lock()
-	defer l.conns.mu.Unlock()
 	l.conns.giveRuleBack(remote)
+	c, had := l.conns.m[remote]
+	if had {
+		kept := c
+		kept.counted, kept.wl = false, false
+		l.conns.m[remote] = kept
+	}
+	l.conns.mu.Unlock()
+	if had {
+		l.giveBack(c)
+	}
+}
+
+// giveBack tells the services that count a caller's associations that the one
+// c stands for no longer counts.
+func (l *Listener) giveBack(c connCaller) {
+	if c.counted && l.qr != nil {
+		l.qr.Closed(c.addr, c.cert)
+	}
+	if c.wl && l.wl != nil {
+		l.wl.Closed(worklist.Caller{Address: c.addr, CertificateSHA256: c.cert})
+	}
 }
 
 // proposed notes what an association request on the connection from remote

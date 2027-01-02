@@ -290,8 +290,14 @@ func TestABlockChangeRecordsTheTitleItsMovesCallUnder(t *testing.T) {
 	}
 	pair := func(when, method, before, after string) {
 		t.Helper()
-		if d := last(method); d["qr_move_as_called_before"] != before || d["qr_move_as_called_after"] != after {
-			t.Errorf("%s: the entry says %q before and %q after, want %q and %q", when, d["qr_move_as_called_before"], d["qr_move_as_called_after"], before, after)
+		text := func(v string) string {
+			if v == "true" || v == "false" {
+				return "find=false move=true get=false patient_root=false study_root=true require_tls=false allow_identified=false transcode=lossless move_as_called=" + v
+			}
+			return v
+		}
+		if d := last(method); d["qr_block_before"] != text(before) || d["qr_block_after"] != text(after) {
+			t.Errorf("%s: the entry says %q before and %q after, want %q and %q", when, d["qr_block_before"], d["qr_block_after"], text(before), text(after))
 		}
 	}
 	change := func(dm *v1.DimseReceiver, paths ...string) {
@@ -309,8 +315,25 @@ func TestABlockChangeRecordsTheTitleItsMovesCallUnder(t *testing.T) {
 	change(&v1.DimseReceiver{QueryRetrieve: block(false, 60), Worklist: worklist(60)}, "dimse.query_retrieve", "dimse.worklist")
 	change(&v1.DimseReceiver{QueryRetrieve: block(true, 61), Worklist: worklist(61), AeTitle: "OTHER"}, "dimse.query_retrieve", "dimse.worklist", "dimse.ae_title")
 	d := last("UpdateReceiver")
-	if !strings.Contains(d["fields_changed"], "qr_move_as_called: false -> true") || d["qr_callers_before_sha256"] == "" || d["qr_destinations_before_sha256"] == "" {
+	// Every list is there by its count and digest, and the change of the
+	// switches and of the title beside them: nothing is left out.
+	for _, l := range []string{"qr_callers", "qr_destinations", "worklist_callers"} {
+		for _, when := range []string{"_before", "_after"} {
+			if d[l+when+"_count"] == "" || d[l+when+"_sha256"] == "" {
+				t.Errorf("an entry of long lists lacks %s: %v", l+when, d)
+			}
+		}
+	}
+	if all := fmt.Sprint(d); !strings.Contains(all, "move_as_called=false") || !strings.Contains(all, "move_as_called=true") || !strings.Contains(all, "OTHER") ||
+		d["details_left_out"] != "" {
 		t.Errorf("an entry of long lists says %v", d)
+	}
+	block2 := block(true, 1)
+	block2.AllowIdentified, block2.RequireTls, block2.Find = false, false, true
+	change(&v1.DimseReceiver{QueryRetrieve: block2, Worklist: &v1.ModalityWorklist{Find: true, Mpps: true, Callers: worklist(1).Callers}}, "dimse.query_retrieve", "dimse.worklist")
+	if d := last("UpdateReceiver"); !strings.Contains(d["qr_block_after"], "find=true") || d["worklist_block_before"] != "find=true mpps=false require_tls=false" ||
+		d["worklist_block_after"] != "find=true mpps=true require_tls=false" {
+		t.Errorf("a change of what the blocks turn on says %v", d)
 	}
 }
 

@@ -46,8 +46,10 @@ const (
 	MaxAuditFieldLength = 256
 	// MaxAuditReasonLength bounds an audit entry's reason.
 	MaxAuditReasonLength = 1 << 10
-	// MaxAuditDetails bounds the number of pairs in an audit entry's details.
-	MaxAuditDetails = 16
+	// MaxAuditDetails bounds the number of pairs in an audit entry's details:
+	// room for the largest change one request makes, a receiver's with a count
+	// and a digest for each of its six lists of callers and destinations.
+	MaxAuditDetails = 24
 	// MaxAuditDetailKeyLength bounds a key of an audit entry's details.
 	MaxAuditDetailKeyLength = 64
 	// MaxAuditDetailValueLength bounds a value of an audit entry's details.

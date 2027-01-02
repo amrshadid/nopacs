@@ -21,8 +21,8 @@ All notable changes to nopacs are written here. The form is
   interactive program. The first rule that matches a caller decides, whole. A
   destination that is not the caller's is answered `A801`, as one that does not
   exist, and the audit log says why. `--qr-move-as-called` makes a C-MOVE call
-  its destination under the title the caller called. A receiver saved before
-  behaves as it did. Change a receiver's Query/Retrieve with this version's
+  its destination under the title the caller called, which the audit log names
+  in both its forms. A receiver saved before behaves as it did. Change a receiver's Query/Retrieve with this version's
   command line and clients from now on: an earlier one writes the block whole
   without these settings.
 - `nopacs catalog series --no-defacing-record` (`without_defacing_record` in
@@ -34,6 +34,17 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- The audit entry of a change to a receiver's Query/Retrieve or worklist block
+  says everything the block turns on, before and after: `allow_identified`,
+  `require_tls`, `transcode`, and which services it answers. It named the
+  callers and destinations only, so who let a receiver answer identified data
+  was not in the log.
+- An audit entry of a large change keeps the count and digest of each of its
+  lists, and one that still cannot hold every detail says how many it left out
+  (`details_left_out`). Some were dropped without a word.
+- A caller whose association is rejected after it was admitted is not refused
+  its next one while the first connection is still open: the rejected one no
+  longer counts against `qr.caller-associations`.
 - Background work and requests that look for jobs of one kind read only those
   jobs, so many sends waiting for a system that is down no longer slow them.
   Automatic repair finds a storage's earlier repairs however old they are. The

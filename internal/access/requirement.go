@@ -246,6 +246,10 @@ type Request struct {
 // be: such a request changes nothing.
 const MaxRequestDetails = master.MaxAuditDetails - 4
 
+// DetailLeftOut is the detail of an entry given more details than it holds:
+// how many were left out, so a reader never takes a cut entry for a whole one.
+const DetailLeftOut = "details_left_out"
+
 // DetailMasked is the detail every audit entry a masked key makes carries,
 // "true", so the log shows what an outside service read and was refused,
 // and a store tells a masked key's work by it (master.AuditEntry.MaskedCaller).

@@ -119,6 +119,7 @@ var rows = []row{
 	{"node-query", entry("/nopacs.v1.NodeService/Query", detail("node", "peer1")), "110112", "E", ""},
 	{"cmove", entry("dimse.CMove", object("recv"), dicomCaller("VIEWER"), detail("destination", "peer1", "job", "j1", "instances", "4", "sent", "4",
 		"studies", "pat-1/st-1,pat-1/st-2", "studies_total", "2")), "110104", "R", ""},
+	{"cmove-as-called", entry("dimse.CMove", object("recv"), dicomCaller("VIEWER"), detail("destination", "peer1", "calling_as", "ARCHIVE2", "job", "j1", "instances", "4", "sent", "4")), "110104", "R", ""},
 	{"cget", entry("dimse.CGet", object("recv"), dicomCaller("VIEWER"), detail("job", "j2", "instances", "2", "sent", "2")), "110104", "R", ""},
 	{"send-job", entry("/nopacs.v1.JobService/CreateJob", detail("kind", "send", "sender", "peer1", "target", "pat-1/st-1")), "110102", "E", ""},
 	{"create-transfer", entry("/nopacs.v1.TransferService/CreateTransfer", detail("target_tenant", "lab2")), "110102", "E", ""},

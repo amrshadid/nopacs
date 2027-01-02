@@ -34,6 +34,10 @@ func TestAFuzzyNameMatchesARowsNames(t *testing.T) {
 		{"smith^john", []string{"Doe^Ann", "Smith^John"}, true},
 		{"smith^anne", []string{"Smith^Ann=Smith^Anne"}, true},
 		{"smith^anne", []string{"Smith^Ann", "Smith^Anne"}, true},
+		// A web viewer wraps what a person types in wildcards.
+		{"*john smi*", []string{"SMITH^Jöhn"}, true},
+		{"*john*", []string{"SMITH^Jöhn"}, true},
+		{"*mary smi*", []string{"SMITH^Jöhn"}, false},
 	} {
 		n, err := search.NewFuzzyName(0x00100010, c.key)
 		if err != nil {

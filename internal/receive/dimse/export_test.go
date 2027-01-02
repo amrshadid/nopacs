@@ -108,6 +108,20 @@ func Tracked(l *Listener) int {
 	return len(l.conns.m)
 }
 
+// Counted returns how many of them have an association counted against
+// qr.caller-associations.
+func Counted(l *Listener) int {
+	l.conns.mu.Lock()
+	defer l.conns.mu.Unlock()
+	n := 0
+	for _, c := range l.conns.m {
+		if c.counted || c.wl {
+			n++
+		}
+	}
+	return n
+}
+
 // RuleAssociations returns how many associations l counts against the own
 // limit of the rule at that place of the block's callers.
 func RuleAssociations(l *Listener, rule int) int {

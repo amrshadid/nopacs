@@ -5,7 +5,6 @@ package api
 import (
 	"context"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -205,10 +204,11 @@ func (s receiverService) serveCreateReceiver(ctx context.Context, req *v1.Create
 		if blockMarks(nil, q) {
 			guard = c.markGuard(d)
 		}
-		details[qrMoveAsCalled+"_after"] = strconv.FormatBool(q.MoveAsCalled)
+		details[detailQRBlock+"_after"] = qrBlockText(q)
 		details = withQRDetails(details, nil, q)
 	}
 	if w := in.DIMSE.Worklist; w != nil {
+		details[detailWorklistBlock+"_after"] = worklistBlockText(w)
 		details = access.WithLists(details, worklistLists(nil, w)...)
 	}
 	validate := req.GetValidateOnly()
@@ -514,9 +514,7 @@ func (s receiverService) UpdateReceiver(ctx context.Context, req *v1.UpdateRecei
 		named = append(named, string(tenant.FieldAcceptGivenLabels))
 	}
 	changes := changesOf(receiverMessage(stored, Health{}), receiverMessage(result, Health{}), in, named)
-	if slices.Contains(fields, tenant.FieldDIMSEQueryRetrieve) {
-		changes = append([]fieldChange{qrMoveAsCalledChange(stored.DIMSE.QueryRetrieve, result.DIMSE.QueryRetrieve)}, changes...)
-	}
+	changes = append(blockChanges(stored.DIMSE, result.DIMSE, fields), changes...)
 	details, changed := changeLists(maskWith(req.GetUpdateMask().GetPaths(), facts.Details), changes, 2*len(qr))
 	facts.Details = withIdentifyingLabels(access.WithLists(details, append(qr, changed...)...), identifying)
 	validate := req.GetValidateOnly()

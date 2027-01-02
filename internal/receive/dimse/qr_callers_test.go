@@ -12,7 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amrshadid/go-dicom/dataelem"
+	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/network"
+	"github.com/amrshadid/go-dicom/tag"
 
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -174,6 +177,67 @@ func TestARejectedAssociationGivesItsPlaceBackOnce(t *testing.T) {
 	}
 	if _, err := call(p.addr, "VIEWER", "ONE", find); !overLimit(err) {
 		t.Errorf("a second association: %v, want it past the limit", err)
+	}
+}
+
+// matchlessStore answers every search with nothing found.
+type matchlessStore struct{ endlessStore }
+
+func (matchlessStore) Search(context.Context, tenant.SearchQuery) (tenant.SearchResult, error) {
+	return tenant.SearchResult{}, nil
+}
+
+// findStatus returns the final status of a C-FIND of every study over scu.
+func findStatus(t *testing.T, scu *network.SCU) uint16 {
+	t.Helper()
+	ds := dataset.NewDataset()
+	_ = ds.Add(dataelem.NewDataElement(tag.Tag(0x00080052), dataelem.CS, "STUDY"))
+	_ = ds.Add(dataelem.NewDataElement(tag.Tag(0x0020000D), dataelem.UI, ""))
+	res, err := scu.FindEach(t.Context(), network.StudyRootQueryRetrieveFind, ds, network.FindOptions{}, func(network.FindMatch) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.Status
+}
+
+// oneAssociation are bounds that give each caller one association at once.
+type oneAssociation struct{ openSettings }
+
+func (oneAssociation) QRCallerAssociations(context.Context) (int, error) { return 1, nil }
+
+// TestARejectedAssociationLeavesItsCallersBound guards the same for the bound
+// every caller has, qr.caller-associations: an association rejected after it
+// was admitted, its connection still open, does not refuse its caller's next
+// one, and that connection's later end gives back nothing more, so a second
+// association open at once is still past the bound.
+func TestARejectedAssociationLeavesItsCallersBound(t *testing.T) {
+	const find = network.StudyRootQueryRetrieveFind
+	p := newSharedPort(t)
+	one := p.add("one", "ONE", "VIEWER", func(r *tenant.Receiver) { r.DIMSE.QueryRetrieve = ownLimit(0) }, func(c *dimse.Config) {
+		c.QR = &qr.Config{Tenant: "lab", Store: func() (tenant.Pipeline, error) { return matchlessStore{}, nil },
+			Stores:   func(tenant.Pipeline) *checkedread.Stores { return nil },
+			Settings: func(tenant.Pipeline) qr.Settings { return oneAssociation{} },
+			NewID:    func() string { return "id1" }, Audit: func(tenant.Pipeline, master.AuditEntry) {}}
+	})
+	conn, pdu := proposed(t, p.addr, "VIEWER", "ONE", network.StudyRootQueryRetrieveMove)
+	if _, ok := pdu.(*network.AssociateRJ); !ok {
+		t.Fatalf("a C-MOVE alone is answered %T, want a rejection", pdu)
+	}
+	// Given back just after the rejection is written; the time allowed is far
+	// below ARTIM's.
+	for end := time.Now().Add(2 * time.Second); dimse.Counted(one.l) != 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("a rejected association counts against its caller while the connection stays open")
+		}
+	}
+	first := p.open("VIEWER", "ONE", find)
+	if got := findStatus(t, first); got != 0 {
+		t.Errorf("a caller whose last association was rejected is answered %04X with one open, want success", got)
+	}
+	_ = conn.Close()
+	waitFor(t, "the rejected one's connection to end", func() bool { return dimse.Tracked(one.l) == 1 })
+	if got := findStatus(t, p.open("VIEWER", "ONE", find)); got != statusOutOfResources {
+		t.Errorf("a second association open at once is answered %04X, want %04X", got, statusOutOfResources)
 	}
 }
 
