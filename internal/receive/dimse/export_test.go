@@ -108,6 +108,14 @@ func Tracked(l *Listener) int {
 	return len(l.conns.m)
 }
 
+// AdmitLate exposes l's decision of an association the library has stopped
+// waiting for.
+func AdmitLate(l *Listener, req *network.AssociationRequest) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	l.admit(ctx, req)
+}
+
 // Counted returns how many of them have an association counted against
 // qr.caller-associations.
 func Counted(l *Listener) int {

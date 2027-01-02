@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -479,19 +480,6 @@ const (
 	detailQRDestinationsAfter  = "qr_destinations_after"
 )
 
-// withQRDetails returns details with the callers and destinations of a
-// receiver's Query/Retrieve block before and after a change, so the log
-// says who could read the archive, and where it could be sent, on each side
-// of it; a copy, never details itself. A caller is written with what its rule
-// has of its own (qrCallerText); "none" is no block. A list longer than one
-// detail's value is recorded as access.WithLists records it: its count, the
-// SHA-256 of the whole list (its items joined by ","), and numbered pieces as
-// far as a request's bound of details allows, so every caller is named, or the
-// digest stands for those that are not.
-func withQRDetails(details map[string]string, before, after *tenant.QueryRetrieve) map[string]string {
-	return access.WithLists(details, qrLists(before, after)...)
-}
-
 // The audit details, with _before and _after, of what a receiver's
 // Query/Retrieve and worklist blocks turn on, besides who may call and where a
 // study may go. A receiver's first entry has the after alone: there was no
@@ -524,23 +512,31 @@ func worklistBlockText(w *tenant.Worklist) string {
 	return fmt.Sprintf("find=%t mpps=%t require_tls=%t", w.Find, w.MPPS, w.RequireTLS)
 }
 
-// blockChanges are the changes of what the two blocks turn on, of those fields
-// names. They are recorded with the receiver's other fields and not among the
-// lists of callers, so an entry whose lists are long still holds them within
-// its bound of details.
-func blockChanges(before, after tenant.DIMSEReceiver, fields []tenant.ReceiverField) []fieldChange {
-	var out []fieldChange
+// withBlocks returns a copy of details with what the two blocks turn on before
+// and after a change, of those fields names. Each is a detail of its own, so an
+// entry whose lists are long still holds it whole.
+func withBlocks(details map[string]string, before, after tenant.DIMSEReceiver, fields []tenant.ReceiverField) map[string]string {
+	out := maps.Clone(details)
+	if out == nil {
+		out = map[string]string{}
+	}
 	if slices.Contains(fields, tenant.FieldDIMSEQueryRetrieve) {
-		out = append(out, fieldChange{path: detailQRBlock, before: qrBlockText(before.QueryRetrieve), after: qrBlockText(after.QueryRetrieve)})
+		out[detailQRBlock+"_before"], out[detailQRBlock+"_after"] = qrBlockText(before.QueryRetrieve), qrBlockText(after.QueryRetrieve)
 	}
 	if slices.Contains(fields, tenant.FieldDIMSEWorklist) {
-		out = append(out, fieldChange{path: detailWorklistBlock, before: worklistBlockText(before.Worklist), after: worklistBlockText(after.Worklist)})
+		out[detailWorklistBlock+"_before"], out[detailWorklistBlock+"_after"] = worklistBlockText(before.Worklist), worklistBlockText(after.Worklist)
 	}
 	return out
 }
 
-// qrLists returns the four lists withQRDetails records, for an entry that
-// records other lists beside them.
+// qrLists returns the callers and destinations of a receiver's Query/Retrieve
+// block before and after a change, for access.WithLists to record, so the log
+// says who could read the archive, and where it could be sent, on each side of
+// it. A caller is written with what its rule has of its own (qrCallerText);
+// "none" is no block. A list longer than one detail's value is recorded by its
+// count, the SHA-256 of the whole list (its items joined by ",") and numbered
+// pieces as far as the entry allows, so every caller is named, or the digest
+// stands for those that are not.
 func qrLists(before, after *tenant.QueryRetrieve) []access.DetailList {
 	callers := func(q *tenant.QueryRetrieve) []string {
 		if q == nil {

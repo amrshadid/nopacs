@@ -559,8 +559,7 @@ patient_root=false study_root=true require_tls=true allow_identified=false
 transcode=lossless move_as_called=false`, or `none` for no block), beside its
 callers and destinations; the entry of a receiver added with a block has the after
 alone. A worklist block is recorded the same way (`worklist_block_before`,
-`worklist_block_after`). An entry with no room for these has the change in its one
-list of `fields_changed`. One given more than it can hold says how many details it
+`worklist_block_after`). An entry given more than it can hold says how many details it
 left out (`details_left_out`).
 
 ## Checking it

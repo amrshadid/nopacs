@@ -198,6 +198,7 @@ func (s receiverService) serveCreateReceiver(ctx context.Context, req *v1.Create
 		guard = c.markGuard(d)
 	}
 	details := withIdentifyingLabels(receiverDetails(in, true), identifying)
+	var lists []access.DetailList
 	if q := in.DIMSE.QueryRetrieve; q != nil {
 		// A block that marks was allowed above; its change is written under
 		// the guard that checks the marking right again.
@@ -205,12 +206,15 @@ func (s receiverService) serveCreateReceiver(ctx context.Context, req *v1.Create
 			guard = c.markGuard(d)
 		}
 		details[detailQRBlock+"_after"] = qrBlockText(q)
-		details = withQRDetails(details, nil, q)
+		lists = qrLists(nil, q)
 	}
 	if w := in.DIMSE.Worklist; w != nil {
 		details[detailWorklistBlock+"_after"] = worklistBlockText(w)
-		details = access.WithLists(details, worklistLists(nil, w)...)
+		lists = append(lists, worklistLists(nil, w)...)
 	}
+	// Together, so that the callers of one block never take the room of the
+	// other's count and digest.
+	details = access.WithLists(details, lists...)
 	validate := req.GetValidateOnly()
 	out, err := p.CreateReceiver(ctx, in, c.now(), changeEntry(d, access.Facts{Details: details}), guardFor(guard, validate))
 	if validate {
@@ -514,9 +518,11 @@ func (s receiverService) UpdateReceiver(ctx context.Context, req *v1.UpdateRecei
 		named = append(named, string(tenant.FieldAcceptGivenLabels))
 	}
 	changes := changesOf(receiverMessage(stored, Health{}), receiverMessage(result, Health{}), in, named)
-	changes = append(blockChanges(stored.DIMSE, result.DIMSE, fields), changes...)
-	details, changed := changeLists(maskWith(req.GetUpdateMask().GetPaths(), facts.Details), changes, 2*len(qr))
-	facts.Details = withIdentifyingLabels(access.WithLists(details, append(qr, changed...)...), identifying)
+	// What the blocks turn on is never in the one list of changes, which is cut
+	// to an entry's values: a new allow_identified would be what is lost.
+	base := withBlocks(maskWith(req.GetUpdateMask().GetPaths(), facts.Details), stored.DIMSE, result.DIMSE, fields)
+	details, changed := changeLists(withIdentifyingLabels(base, identifying), changes, 2*len(qr))
+	facts.Details = access.WithLists(details, append(changed, qr...)...)
 	validate := req.GetValidateOnly()
 	out, err := p.UpdateReceiver(ctx, change, fields, c.now(), changeEntry(d, facts), guardFor(guard, validate))
 	if validate {

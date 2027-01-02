@@ -142,7 +142,7 @@ func TestSettingRules(t *testing.T) {
 }
 
 // TestAuditEntryValidate guards the bounds of an audit entry: the reason at
-// most 1 KiB, at most 16 details with keys of 64 bytes and values of 256, a
+// most 1 KiB, at most MaxAuditDetails details with keys of 64 bytes and values of 256, a
 // key or a local user but not both, and a tenant name that need not be a
 // valid name, since it records what a request said.
 func TestAuditEntryValidate(t *testing.T) {

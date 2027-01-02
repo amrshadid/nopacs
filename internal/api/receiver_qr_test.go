@@ -337,6 +337,82 @@ func TestABlockChangeRecordsTheTitleItsMovesCallUnder(t *testing.T) {
 	}
 }
 
+// TestWhatABlockTurnsOnIsAlwaysInTheEntry guards the switches of a receiver's
+// two blocks against the room long lists take: a block opened to identified
+// data beside twelve storing callers, both blocks of sixty callers changed with
+// other fields, and a receiver added with a hundred callers and a worklist.
+func TestWhatABlockTurnsOnIsAlwaysInTheEntry(t *testing.T) {
+	t.Parallel()
+	f := newSenderFixture(t)
+	mustCall[*v1.CreateStorageResponse](t, "add storage", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	mustCall[*v1.CreateSenderResponse](t, "add a marked sender", createSender("lab1", marked("viewer"))(f.as(local)))
+	rules := func(title string, n int) []*v1.CallerRule {
+		var out []*v1.CallerRule
+		for i := range n {
+			out = append(out, &v1.CallerRule{CallingAeTitle: fmt.Sprintf("%s%03d", title, i), AddressRange: "10.20.0.0/24"})
+		}
+		return out
+	}
+	block := func(identified bool, n int) *v1.QueryRetrieve {
+		return &v1.QueryRetrieve{Find: true, Move: true, StudyRoot: true, Destinations: []string{"viewer"}, AllowIdentified: identified, Callers: rules("VIEWER", n)}
+	}
+	worklist := func(n int) *v1.ModalityWorklist {
+		w := &v1.ModalityWorklist{Find: true, Mpps: true}
+		for _, r := range rules("CT", n) {
+			w.Callers = append(w.Callers, &v1.WorklistCaller{Rule: r})
+		}
+		return w
+	}
+	says := func(when, method string, want map[string]string, present ...string) {
+		t.Helper()
+		for _, e := range f.tenantLog("lab1") { // newest first
+			if e.Method != "/nopacs.v1.ReceiverService/"+method || e.Outcome != master.OutcomeDone {
+				continue
+			}
+			for k, v := range want {
+				if !strings.Contains(e.Details[k], v) {
+					t.Errorf("%s: %s is %q, want it to say %q", when, k, e.Details[k], v)
+				}
+			}
+			for _, k := range present {
+				if e.Details[k] == "" {
+					t.Errorf("%s: the entry lacks %s", when, k)
+				}
+			}
+			if n := e.Details["details_left_out"]; n != "" {
+				t.Errorf("%s: %s details were left out", when, n)
+			}
+			return
+		}
+		t.Fatalf("%s: no entry", when)
+	}
+	change := func(dm *v1.DimseReceiver, paths ...string) {
+		t.Helper()
+		mustCall[*v1.UpdateReceiverResponse](t, "change", call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1",
+			Receiver: &v1.Receiver{Name: "scanner1", MaxFileBytes: 1 << 30, Type: &v1.Receiver_Dimse{Dimse: dm}}, UpdateMask: mask(paths...)}))
+	}
+	storing := func(n int) *v1.DimseReceiver_AllowedCallers {
+		return &v1.DimseReceiver_AllowedCallers{AllowedCallers: &v1.AllowedCallers{Rules: rules("SCAN", n)}}
+	}
+	mustCall[*v1.CreateReceiverResponse](t, "add", createReceiver("lab1", receiverWith(func(r *v1.Receiver) {
+		r.GetDimse().QueryRetrieve, r.GetDimse().Worklist = block(false, 100), worklist(1)
+	}))(f.as(local)))
+	says("added with a hundred callers", "CreateReceiver",
+		map[string]string{"qr_block_after": "allow_identified=false", "worklist_block_after": "mpps=true", "worklist_callers_after": "CT000"},
+		"type", "qr_callers_after_sha256")
+	change(&v1.DimseReceiver{QueryRetrieve: block(false, 1)}, "dimse.query_retrieve")
+	change(&v1.DimseReceiver{QueryRetrieve: block(true, 1), Callers: storing(12)}, "dimse.query_retrieve", "dimse.allowed_callers")
+	says("opened to identified data", "UpdateReceiver",
+		map[string]string{"qr_block_before": "allow_identified=false", "qr_block_after": "allow_identified=true"}, "fields_changed_sha256")
+	change(&v1.DimseReceiver{QueryRetrieve: block(false, 60), Worklist: worklist(60)}, "dimse.query_retrieve", "dimse.worklist")
+	change(&v1.DimseReceiver{QueryRetrieve: block(true, 61), Worklist: worklist(61), AeTitle: "OTHER", Callers: storing(13)},
+		"dimse.query_retrieve", "dimse.worklist", "dimse.ae_title", "dimse.allowed_callers", "max_file_bytes")
+	says("both blocks and other fields", "UpdateReceiver",
+		map[string]string{"qr_block_after": "allow_identified=true", "worklist_block_after": "find=true mpps=true"},
+		"qr_callers_before_sha256", "qr_callers_after_sha256", "worklist_callers_before_sha256", "worklist_callers_after_sha256",
+		"fields_changed_sha256", "fields_changed_1")
+}
+
 // TestABlockChangeLosesNoCaller guards the entry of a change of a block
 // whose callers do not fit one detail: their count and the SHA-256 of the
 // whole list are recorded, and the list is split over numbered details as

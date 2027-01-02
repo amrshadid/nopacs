@@ -241,6 +241,27 @@ func TestARejectedAssociationLeavesItsCallersBound(t *testing.T) {
 	}
 }
 
+// TestAnAdmissionTooLateHoldsNoPlace guards an admission that ends after the
+// library gave up waiting and the connection closed: nothing will give its
+// places back later, so it keeps none.
+func TestAnAdmissionTooLateHoldsNoPlace(t *testing.T) {
+	p := newSharedPort(t)
+	one := p.add("one", "ONE", "VIEWER", func(r *tenant.Receiver) { r.DIMSE.QueryRetrieve = ownLimit(0) }, func(c *dimse.Config) {
+		c.QR = &qr.Config{Tenant: "lab", Store: func() (tenant.Pipeline, error) { return matchlessStore{}, nil },
+			Stores:   func(tenant.Pipeline) *checkedread.Stores { return nil },
+			Settings: func(tenant.Pipeline) qr.Settings { return oneAssociation{} },
+			NewID:    func() string { return "id1" }, Audit: func(tenant.Pipeline, master.AuditEntry) {}}
+	})
+	dimse.AdmitLate(one.l, &network.AssociationRequest{CallingAE: "VIEWER", CalledAE: "ONE",
+		RemoteAddr: net.TCPAddrFromAddrPort(netip.MustParseAddrPort("127.0.0.1:4000"))})
+	if n := dimse.Tracked(one.l); n != 0 {
+		t.Errorf("%d connections are kept of an admission nobody waited for", n)
+	}
+	if got := findStatus(t, p.open("VIEWER", "ONE", network.StudyRootQueryRetrieveFind)); got != 0 {
+		t.Errorf("its caller's next association is answered %04X, want success", got)
+	}
+}
+
 // TestCallersTogetherDoNotPassTheirLimit guards that a rule's count and its
 // check are one step: of many associations asked for at the same time, as
 // many as the limit are taken and no more.
