@@ -12,8 +12,13 @@ official Playwright image), which opens each study in OHIF, waits for the
 viewport, takes a screenshot and records every request made to the archive.
 The host reads the result with Pillow and numpy and prints, for each study,
 whether its picture is blank and every request that failed (path, status,
-Accept), and the most requests the viewer kept open at once. Exit status 1
-when a picture is blank or a request failed.
+Accept), and the most requests the viewer kept open at once. The study list is
+then searched as a person types a name, the given name first, in lower case
+and by beginnings, with OHIF's fuzzy matching on (PS3.18 8.3.4.2): the
+studies answered must be those whose name pydicom reads so. OHIF 3.13's list
+filters the answer again by the text as it was typed, so its rows are compared
+only for a part of one name; for the others they are printed.
+Exit status 1 when a picture is blank, a request failed or a search is wrong.
 
   viewer.py --go GO --dcmtk DIR --docker-host UNIX-SOCKET-URL [--keep-shots DIR]
             [--bind ADDRESS] [--thumbnail-rendering wadors|thumbnail]
@@ -135,7 +140,7 @@ def config_js(api_root, key, thumbnail_rendering, omit_quotes):
                 "imageRendering": "wadors",
                 "thumbnailRendering": thumbnail_rendering,
                 "enableStudyLazyLoad": True,
-                "supportsFuzzyMatching": False,
+                "supportsFuzzyMatching": True,
                 "supportsWildcard": True,
                 "omitQuotationForMultipartRequest": omit_quotes,
                 "bulkDataURI": {"enabled": True},
@@ -432,6 +437,43 @@ def closed(study):
     return "; ".join("%s -> %s %s" % (r["url"], r["status"], r.get("body")) for r in told)
 
 
+# What a person types in the study list's patient name: the given name first,
+# a beginning, part of a name alone, and a name nobody has.
+SEARCHES = ("ct1 compressed", "MR1 comp", "mr1", "nobody here")
+
+
+def named(typed, studies):
+    """The UIDs of the studies a fuzzy search for what was typed finds: each
+    word begins the family or the given name, in either order, without case."""
+    out = set()
+    for path, uid, _ in studies.values():
+        parts = str(pydicom.dcmread(path, stop_before_pixels=True).get("PatientName", "")).lower().split("^")
+        words = typed.lower().split()
+        pairs = [parts[:2], parts[:2][::-1]]
+        if any(all(w in p for w, p in zip(words, pair)) and len(pair) >= len(words) for pair in pairs):
+            out.add(uid)
+    return out
+
+
+def searched(s, studies):
+    """What is wrong with a search of the study list, or nothing."""
+    asked = [r for r in s["requests"] if "PatientName=" in r["url"] and r["method"] != "OPTIONS"]
+    if not asked:
+        return "the viewer searched for no name"
+    if any("fuzzymatching=true" not in r["url"] for r in asked):
+        return "the viewer did not ask for fuzzy matching: " + asked[-1]["url"]
+    # A search the page dropped for the next letter's is no failure.
+    bad = [r for r in s["requests"] if "ABORTED" not in r["failed"] and (r["failed"] or (r["status"] or 999) >= 400)]
+    if bad:
+        return "; ".join("%s -> %s %s" % (r["url"], r["status"], r["failed"]) for r in bad)
+    want, got = named(s["typed"], studies), {d["0020000D"]["Value"][0] for d in json.loads(asked[-1]["body"] or "[]")}
+    if got != want:
+        return "%s answered %d studies, want %d" % (asked[-1]["url"], len(got), len(want))
+    if " " not in s["typed"] and s["rows"] != len(want):
+        return "the list draws %d rows, want %d" % (s["rows"], len(want))
+    return ""
+
+
 def analyse(png):
     """Variance of the grey levels and the share of pixels that are not
     near-black, of a screenshot: a blank viewport has neither (the overlay's
@@ -486,7 +528,8 @@ def main(argv):
             f.write(config_js(api_root, key, args.thumbnail_rendering, args.omit_quotes))
         shutil.copy(os.path.join(PROVE, "viewer_driver.py"), share)
         plan = {"viewer": viewer_origin, "api": api_root, "key": key, "timeout": args.timeout,
-                "studies": [{"name": k, "uid": v[1], "closed": args.study_link and k != "ct"} for k, v in studies.items()]}
+                "studies": [{"name": k, "uid": v[1], "closed": args.study_link and k != "ct"} for k, v in studies.items()],
+                "searches": [] if args.study_link else list(SEARCHES)}
         with open(os.path.join(share, "plan.json"), "w") as f:
             json.dump(plan, f)
         os.chmod(os.path.join(share, "plan.json"), 0o600)
@@ -543,6 +586,14 @@ def main(argv):
                 print("       failed: %s %s -> %s %s (Accept: %s)" % (r["method"], r["url"].replace(token, "{token}") if token else r["url"], r["status"], r["failed"], r["accept"]))
             for c in s["console_errors"][:5]:
                 print("       console: %s" % c)
+        for s in res["searches"]:
+            why = s["error"] if "error" in s else searched(s, studies)
+            if why:
+                failures.append("search " + repr(s["typed"]))
+            print("%-4s study list searched for %r: %s" % ("FAIL" if why else "ok", s["typed"], why or
+                  "the %d studies pydicom reads so, %d rows drawn" % (len(named(s["typed"], studies)), s["rows"])))
+        if not args.study_link and len(res["searches"]) != len(SEARCHES):
+            failures.append("the searches of the study list")
         print("peak concurrent reads to the archive over all studies: %d" % peak)
         if args.keep_shots:
             os.makedirs(args.keep_shots, exist_ok=True)
@@ -559,6 +610,6 @@ def main(argv):
     if failures:
         print("FAIL studies: %s" % ", ".join(failures))
         return 1
-    print("ok   %s drew and no request failed" % ("the link's study" if args.study_link else "every study"))
+    print("ok   %s drew and no request failed" % ("the link's study" if args.study_link else "every study, every search found its studies,"))
     return 0
 

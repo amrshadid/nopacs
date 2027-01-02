@@ -39,6 +39,7 @@ needs.
 | Faces are removed from head MR and CT, and the brain is kept; **check a sample from each scanner** | `make check-deface` | an independent measure on public scans | By hand |
 | A masked key never reads an original value | `make check-mcp`, and tests that plant identifiers and search every answer | an MCP client | Release; change |
 | Stored secrets and backups are encrypted in a published form | `make check-seal`, `make check-backup-cipher` | Python's cryptography | Change; release |
+| The audit log in DICOM's format follows the schema of PS3.15 | `make check-audit-dicom` | jing, xmllint | Release |
 | A later change of the audit log shows | `make check-auditchain` | a verifier that shares no code with nopacs | Release |
 
 ## Serving
@@ -53,7 +54,7 @@ needs.
 | What is sent on arrives whole, though the server is killed midway | `make prove-sending` | Orthanc, pydicom | Release |
 | Packages, snapshots and download links hold the files they say | `make prove-downloads`, `make check-download-package`, `make check-links` | tar, unzip, bagit, curl | Release |
 | Webhooks are signed by Standard Webhooks; FHIR notifications are valid | `make check-webhook-signature`, `make check-fhir` | the reference library, a FHIR validator | Release |
-| Studies open in the OHIF viewer | `make prove-viewer` | OHIF in a browser | By hand |
+| Studies open in the OHIF viewer, and its study list finds a patient typed in any order | `make prove-viewer` | OHIF in a browser, pydicom | Release |
 
 ## Installing and using
 

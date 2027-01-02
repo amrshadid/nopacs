@@ -96,6 +96,13 @@ jobs:
             requirements: prove-kinds prove-downloads check-webhook check-seal
             corpus: true
             dcm4che: true
+          # jing and trang are Java, and the schema is read from the
+          # standard's own page.
+          - step: 3 Serve the right version
+            target: check-audit-dicom
+            requirements: check-seal
+            schema: true
+            args: JING=jing TRANG=trang
           - step: 4 Correct and withdraw
             target: prove-whole
             requirements: prove-whole
@@ -184,6 +191,11 @@ jobs:
           bash scripts/tools/apt-install.sh dcmtk ffmpeg jq libopenjp2-tools rsync sqlite3
           /usr/bin/storescu --version | head -1
           bash scripts/tools/install-grpcurl.sh v1.9.4 "$RUNNER_TEMP/grpcurl/grpcurl"
+
+      - name: The schema's validators
+        if: matrix.schema
+        timeout-minutes: 10
+        run: bash scripts/tools/apt-install.sh jing trang libxml2-utils
 
       - name: The files of each kind of imaging
         if: matrix.corpus

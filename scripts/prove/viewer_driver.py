@@ -10,7 +10,9 @@ many of them were open at once. It writes result.json and the screenshots to
 the directory it is given and judges nothing: the host reads them with its
 own tools. With no plan["key"] the address itself opens the archive. A study
 marked closed is one the archive must not show: the wait for it is short, and
-the text of its short answers is kept.
+the text of its short answers is kept. Each text of plan["searches"] is then
+typed into the patient name of the study list, and the answer and the rows
+drawn are kept.
 
   viewer_driver.py <directory holding plan.json>
 """
@@ -120,12 +122,45 @@ def open_study(browser, plan, study, shots):
     return out
 
 
+def search_list(browser, plan, typed, shots, n):
+    """One name typed in the study list: the requests it made, with their
+    answers, and the rows the list draws once the archive is quiet."""
+    api_origin = "{0.scheme}://{0.netloc}".format(urlparse(plan["api"]))
+    ctx = browser.new_context(viewport={"width": 1600, "height": 1000})
+    page = ctx.new_page()
+    reqs = {}
+
+    def on_request(r):
+        if r.url.startswith(api_origin):
+            reqs[id(r)] = (r, {"method": r.method, "url": r.url[len(api_origin):], "status": None, "failed": "", "body": ""})
+
+    page.on("request", on_request)
+    page.on("requestfailed", lambda r: reqs[id(r)][1].update(failed=r.failure or "failed") if id(r) in reqs else None)
+    page.goto(plan["viewer"].rstrip("/") + "/", wait_until="networkidle", timeout=60000)
+    reqs.clear()
+    # The list's first filter is the patient's name.
+    page.locator("[data-filter-row] input").first.press_sequentially(typed, delay=30)
+    page.wait_for_timeout(1500)
+    page.wait_for_load_state("networkidle", timeout=60000)
+    page.wait_for_timeout(1500)
+    page.screenshot(path=os.path.join(shots, "search-%d.png" % n))
+    for r, e in reqs.values():
+        answer = r.response() if not e["failed"] else None
+        if answer is not None:
+            e["status"] = answer.status
+            if r.method == "GET":
+                e["body"] = answer.text()
+    rows = page.locator("tr[aria-selected]").count()
+    ctx.close()
+    return {"typed": typed, "requests": [e for _, e in reqs.values()], "rows": rows}
+
+
 def main():
     d = sys.argv[1]
     with open(os.path.join(d, "plan.json")) as f:
         plan = json.load(f)
     ok, why = reachable(plan["api"], plan["key"])
-    result = {"reachable": ok, "reachable_error": why, "studies": []}
+    result = {"reachable": ok, "reachable_error": why, "studies": [], "searches": []}
     if ok:
         shots = os.path.join(d, "shots")
         os.makedirs(shots, exist_ok=True)
@@ -137,6 +172,11 @@ def main():
                     result["studies"].append(open_study(browser, plan, study, shots))
                 except Exception as e:  # noqa: BLE001 - one study failing is one entry
                     result["studies"].append({"name": study["name"], "uid": study["uid"], "error": "%s: %s" % (type(e).__name__, e)})
+            for n, typed in enumerate(plan["searches"]):
+                try:
+                    result["searches"].append(search_list(browser, plan, typed, shots, n))
+                except Exception as e:  # noqa: BLE001 - one search failing is one entry
+                    result["searches"].append({"typed": typed, "error": "%s: %s" % (type(e).__name__, e)})
             browser.close()
     with open(os.path.join(d, "result.json"), "w") as f:
         json.dump(result, f, indent=1)
