@@ -131,6 +131,35 @@ func (s *Supervisor) remove(ctx context.Context, name string, r receive.Removal)
 	return nil
 }
 
+// unwritten is what a running pipeline answers of the files it took that the
+// tenant's database does not show yet (receive.Pipeline.MintedFiles).
+type unwritten interface {
+	MintedFiles(uid tenant.PreparedUID) tenant.MintedFiles
+}
+
+// The reception pipeline knows of them.
+var _ unwritten = (*receive.Pipeline)(nil)
+
+// MintedFiles returns where files of the UID made for a prepared study of the
+// tenant named name are that its database does not show yet. ok is false when
+// no pipeline of it runs: what the one before it took may still be on the disk
+// alone. It reads memory only, so a transaction may call it.
+func (s *Supervisor) MintedFiles(name string, uid tenant.PreparedUID) (at tenant.MintedFiles, ok bool) {
+	t := s.tenant(name)
+	if t == nil {
+		return tenant.MintedNone, false
+	}
+	v := t.view.Load()
+	if v == nil {
+		return tenant.MintedNone, false
+	}
+	p, ok := v.pipeline.(unwritten)
+	if !ok {
+		return tenant.MintedNone, false
+	}
+	return p.MintedFiles(uid), true
+}
+
 // Held reads the header of a file held in the incoming area, through the
 // tenant's running pipeline, which owns that area. The reception pipeline
 // (receive.Pipeline) is one.

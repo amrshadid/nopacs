@@ -302,6 +302,35 @@ func TestADecisionNeverReachesAStoppingPipeline(t *testing.T) {
 	}
 }
 
+// TestMintedFilesAreUnknownWithoutAPipeline guards the question whether files
+// of a prepared study's made UID arrived: the running pipeline answers it, and
+// for a tenant with none, or while it stops, the answer is not
+// known, never that there are none.
+func TestMintedFilesAreUnknownWithoutAPipeline(t *testing.T) {
+	r := newRig(t)
+	ask := func() (tenant.MintedFiles, bool) { return r.sup.MintedFiles("lab", tenant.PreparedUID{}) }
+	r.add("ct", 11112, true)
+	r.start()
+	if at, ok := r.sup.MintedFiles("other", tenant.PreparedUID{}); ok {
+		t.Errorf("a tenant with no pipeline: %d, want no answer", at)
+	}
+	r.waitFor("a pipeline's answer", func() bool { at, ok := ask(); return ok && at == tenant.MintedArriving })
+	r.mu.Lock()
+	first := r.pipelines[0]
+	r.mu.Unlock()
+	var answered, stopped atomic.Bool
+	first.duringStop = func() {
+		_, ok := ask()
+		answered.Store(ok)
+		stopped.Store(true)
+	}
+	r.ts.reopen(t)
+	r.waitFor("the pipeline stopped", stopped.Load)
+	if answered.Load() {
+		t.Error("a tenant whose pipeline was stopping had an answer")
+	}
+}
+
 // TestRemovalsAreQueuedAsWorkOfTheTenant guards the removal of bytes after a
 // rejection, a discard or a purge: each is a unit of work in the tenant's
 // database, kept while no pipeline runs and not limited in number (more than

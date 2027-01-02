@@ -124,6 +124,15 @@ func (u PreparedUID) MarshalJSON() ([]byte, error) { return json.Marshal(uidWith
 // MintedUID returns the UID the server made for the prepared study of the id.
 // It is made from the id with the tenant's key and kept nowhere, so the caller
 // that has the key supplies it (prepared.Mint).
+//
+// A driver calls it once the study is about to take another UID and before it
+// looks for files of this one. Its error refuses the change: the caller looks
+// there for files the server took and no database shows yet, and those leave
+// the server's memory only once the database shows them, so looked for in this
+// order none of them is missed. A file that is in neither is not seen: one the
+// disk could not give when the server started, or one whose quarantine record
+// could not be written since its id was taken. It waits on the disk for the
+// next start.
 type MintedUID func(id string) (PreparedUID, error)
 
 // NewPreparedPatient is a prepared patient as its maker gives it.

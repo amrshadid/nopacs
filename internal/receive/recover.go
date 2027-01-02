@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"runtime"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -479,7 +480,7 @@ func (p *Pipeline) intakeNow(ctx context.Context, l landed) {
 	d, err := p.decide(ctx, &l)
 	if err != nil {
 		p.log.Warn("a landed file found at start could not be checked yet; it is kept and checked again", "reason", safe(err))
-		p.batch.later(l)
+		p.batch.later(l, time.Time{})
 		return
 	}
 	// Counted while it is written, so a row the write leaves unwritten waits

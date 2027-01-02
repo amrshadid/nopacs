@@ -30,8 +30,9 @@ import (
 //     senders were answered and whose rows are not written yet, queued or
 //     on its retry list after a failed write (batcher.awaiting): closing it
 //     first would split the study. A file whose check could not decide yet
-//     has no reception, so the receptions of its receiver wait for it too
-//     (those of another study its source named, not). Neither wait lasts
+//     has no reception, so the receptions of its receiver wait for it too,
+//     but those of a study it is known not to be of: the check that failed
+//     had read its header, or its source named its study. Neither wait lasts
 //     past Config.RetryGrace from the file's first failure: a reception
 //     closed after that refuses the file when it is decided, and it opens
 //     the next arrival. The wait is kept in memory only: Start runs Recover before the
@@ -79,6 +80,9 @@ func (p *Pipeline) quiet(ctx context.Context, w tenant.Work) error {
 		case fault.KindOf(err) != fault.NotFound:
 			return err
 		}
+		// A receiver that is gone is taken as one that may de-identify, which
+		// waits for more files, never fewer (batcher.awaiting).
+		deidentifies := err != nil || rcv.Deidentifies()
 		now := p.now()
 		last := r.LastFile
 		if last.Before(p.started) {
@@ -105,7 +109,7 @@ func (p *Pipeline) quiet(ctx context.Context, w tenant.Work) error {
 		// database) make a reception whose sender never stops look quiet,
 		// and a fresh mark at each run would then hold it for ever.
 		timedOut := !now.Before(d.Opened.Add(maxOpen))
-		if p.batch.awaiting(r.ID, r.Receiver, r.StudyUID, timedOut) {
+		if p.batch.awaiting(r.ID, r.Receiver, r.StudyUID, deidentifies, timedOut) {
 			waiting = timedOut
 			next := unitFor(kindQuiet, r.ID, now.Add(p.cfg.BatchInterval))
 			return p.complete(ctx, w, &next)
