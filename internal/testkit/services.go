@@ -224,8 +224,11 @@ func PostgresPlans(tb testing.TB, address string) func(statement string) []byte 
 	}
 	return func(statement string) []byte {
 		tb.Helper()
-		verb, _, _ := strings.Cut(strings.ToUpper(statement), " ")
-		switch verb {
+		words := strings.Fields(statement) // A statement may be written over several lines.
+		if len(words) == 0 {
+			return nil
+		}
+		switch strings.ToUpper(words[0]) {
 		case "SELECT", "WITH", "INSERT", "UPDATE", "DELETE":
 		default:
 			return nil

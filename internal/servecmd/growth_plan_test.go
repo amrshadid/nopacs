@@ -38,9 +38,11 @@ var wholeReads = []wholeRead{
 // read here.
 func (g *growthRig) checkPlans(t *testing.T, results []testkit.GrowthResult) {
 	t.Helper()
-	plan := g.sqlitePlan(t)
+	var plan func(statement string) string
 	if g.postgres != "" {
 		plan = g.postgresPlan(t)
+	} else {
+		plan = g.sqlitePlan(t)
 	}
 	used := make([]bool, len(wholeReads))
 	seen := map[string]bool{}
