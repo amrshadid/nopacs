@@ -4,6 +4,7 @@ package qr
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"log/slog"
 	"net/netip"
@@ -114,6 +115,12 @@ type Config struct {
 	// Audit hands a read's audit entry to the server's writer of entries
 	// in batches, which never blocks and may drop it under load.
 	Audit func(p tenant.Pipeline, e master.AuditEntry)
+	// AuditEmpty is Audit for a C-FIND that ended normally and matched
+	// nothing, which may be counted with the same one asked just before
+	// instead of written; query is the digest that says it is the same
+	// (querydigest.Of), to be kept in memory only. Nil writes each through
+	// Audit.
+	AuditEmpty func(p tenant.Pipeline, e master.AuditEntry, query [sha256.Size]byte)
 	// NewID makes ids for jobs and audit entries.
 	NewID func() string
 	// Now is the clock.
@@ -168,6 +175,10 @@ func New(cfg Config) (*Service, error) {
 	}
 	if cfg.Audit == nil {
 		cfg.Audit = func(tenant.Pipeline, master.AuditEntry) {}
+	}
+	if cfg.AuditEmpty == nil {
+		audit := cfg.Audit
+		cfg.AuditEmpty = func(p tenant.Pipeline, e master.AuditEntry, _ [sha256.Size]byte) { audit(p, e) }
 	}
 	if cfg.Stopping == nil {
 		cfg.Stopping = func() bool { return false }

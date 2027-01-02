@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	connect "connectrpc.com/connect/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/backup"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -53,6 +55,8 @@ type testHandoffs struct {
 	survey        []backup.StorageSurvey
 	surveyEntered chan struct{}
 	surveyRelease chan struct{}
+	// sealing, when set, is run where an export seals the tenant's log.
+	sealing func(st tenant.Store)
 }
 
 var _ api.Handoffs = (*testHandoffs)(nil)
@@ -68,6 +72,17 @@ func (h *testHandoffs) Drain(_ context.Context, name string) error {
 		<-gate
 	}
 	return err
+}
+
+// SealForExport runs sealing; the fixture seals no log.
+func (h *testHandoffs) SealForExport(_ context.Context, _, _ string, st tenant.Store) (func(), error) {
+	h.mu.Lock()
+	sealing := h.sealing
+	h.mu.Unlock()
+	if sealing != nil {
+		sealing(st)
+	}
+	return func() {}, nil
 }
 
 // Advance implements api.Handoffs: through owners when set; otherwise the
@@ -401,6 +416,50 @@ func TestAnExportGivesItsTenantBackWhenItsKeyIsRevoked(t *testing.T) {
 	if back.Outcome != master.OutcomeFailed || back.KeyID != f.instAdminID || back.Details["given_back_by"] != "server" ||
 		back.Details[master.DetailOldState] != "moved" {
 		t.Fatalf("the entry that gave the tenant back: %+v", back)
+	}
+}
+
+// TestAnExportTakesTheCountsOfRepeatedReads guards the log an export hands
+// over: the count of a tenant's repeated reads is in it when it is sealed,
+// and a read made from then until the export is over is written, not counted,
+// so none waits in memory to be added to the log left behind. After the
+// export reads are counted again.
+func TestAnExportTakesTheCountsOfRepeatedReads(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	st, err := f.registry.Store("lab1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := 0
+	ask := func() (counted bool) {
+		asked++
+		return f.access.RecordRepeatTo(st, master.AuditEntry{ID: fmt.Sprintf("find-%d", asked), Time: time.Now(), RemoteAddress: "192.0.2.7:104",
+			Method: "dimse.CFind", TenantName: "lab1", Object: "ct", Outcome: master.OutcomeDone}, sha256.Sum256([]byte("the query")))
+	}
+	for range 4 {
+		ask()
+	}
+	sealed := false
+	f.handoffs.mu.Lock()
+	f.handoffs.sealing = func(st tenant.Store) {
+		sealed = true
+		entries, _, err := st.ListAudit(context.Background(), master.AuditFilter{Method: "dimse.CFind"}, master.Page{Limit: 10})
+		if err != nil || len(entries) != 2 || entries[0].Details[access.DetailRepeated]+entries[1].Details[access.DetailRepeated] != "2" {
+			t.Errorf("the log as it is sealed: %+v %v, want the first of 4 queries and the last with the 2 between", entries, err)
+		}
+		for range 2 {
+			if ask() {
+				t.Error("a query made while the tenant is exported was counted")
+			}
+		}
+	}
+	f.handoffs.mu.Unlock()
+	if x := export(f.as(f.instAdmin), "lab1"); x.err != nil || !sealed {
+		t.Fatalf("the export: %v, sealed %v", x.err, sealed)
+	}
+	if ask() || !ask() {
+		t.Error("after the export queries are not counted as before")
 	}
 }
 

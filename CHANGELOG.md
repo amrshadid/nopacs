@@ -183,6 +183,22 @@ All notable changes to nopacs are written here. The form is
   of its source while it checks, before the delete, that the source is what
   was copied: it holds a page at a time. A source that changes during that
   check is checked again before anything is deleted.
+- A received file that could not be checked yet, because the database did not
+  answer, no longer keeps every study of its receiver open for up to ten
+  minutes: once its header was read, only its own study waits for it. At a
+  receiver that de-identifies, a study sent by STOW-RS no longer closes
+  without such a file, and a file whose quarantine record cannot be written no
+  longer holds receptions open without end.
+- A study prepared without a Study Instance UID is not given another one while
+  a file that arrived for it waits to be checked or recorded. The file was
+  archived under the naming rule's labels instead of the prepared ones, and
+  nothing said so. The upload or the pull is refused and can be tried again
+  shortly.
+- A file waiting to be checked when its receiver is removed is held in
+  quarantine (`unrouted`, cause `receiver_removed`) instead of being tried
+  again without end. A study past its max open time no longer closes just
+  before the row of a file it waited for is written, which split the study in
+  two receptions.
 - A rejection note (IHE IOCM) that cannot be read, or that names more than
   100,000 instances, was archived as an ordinary document and nothing said that
   the images it names stay shown. It is now recorded as an ignored rejection
@@ -190,6 +206,19 @@ All notable changes to nopacs are written here. The form is
   title cannot be read leaves an audit entry that names its reception, and a
   warning in the server's log. A discard rule no longer drops such a note from a
   caller the receiver's rejection policy lists.
+- A scanner that asks its worklist, or a viewer its study list, again and
+  again and finds nothing no longer fills the audit log with the same entry:
+  a C-FIND that ends normally with no match and is the same as the one before
+  (the same receiver, caller, address and whole identifier) is counted in
+  `repeated_reads`, as a screen's repeated reads are. Asked every 30 seconds,
+  it writes 25 entries a day instead of 2,880. A query that matched, was
+  refused, failed or was canceled is always written.
+- The audit entry of a worklist query says how many steps the server could not
+  open and so left out (`steps_unread`), and says `station_refused` also when
+  the query lists several stations, none of which its caller may see.
+- The counts of repeated reads (`repeated_reads`) are in the log a tenant's
+  export hands over, are not carried over to a tenant made again under the
+  same name, and are in the messages of `nopacs audit export --format dicom`.
 - A new rejection note waited behind older ones whose images had not arrived:
   with 100 of those it was not applied until they expired, an hour by default
   and up to 24. New notes are now worked first, and the waiting ones in turn. A

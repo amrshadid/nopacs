@@ -48,6 +48,9 @@ type landed struct {
 	found bool
 	// ruled says its receiver had a discard rule when the file came.
 	ruled bool
+	// study is the study a check read in the file's header, kept for the wait
+	// of one that could not decide (decide, studyKnown).
+	study fileStudy
 }
 
 // decision is what the check of a landed file decided: a received file to
@@ -60,19 +63,35 @@ type decision struct {
 	// unjudged are the discard rules that could not be evaluated over the
 	// file.
 	unjudged []tenant.UnjudgedFile
+	// study is the study the file's header names, set beside an error too when
+	// the check failed after the header was read, and not known before that.
+	study fileStudy
 }
 
 // check reads a landed file's header and decides whether it is recorded as
 // received, dropped by a discard rule (discard.go), or held, and with which
 // reason: not DICOM, a SOP class the
-// receiver does not take, a placing UID missing or not well formed; and a
+// receiver does not take, a placing UID missing or not well formed; a file
+// whose receiver was removed since it landed (receiverless); and a
 // file whose release put it back in line, its released record made
 // de-identified, at a receiver that archives as received (deid_failed,
 // no_profile). A file that passes is given its reception, opened if need
 // be. An error is a failure to read the file or to reach the database,
-// which decides nothing: the file stays landed and is checked again.
+// which decides nothing but the file's study, if it got that far
+// (decision.study): the file stays landed and is checked again.
 func (p *Pipeline) check(ctx context.Context, l landed) (out decision, err error) {
+	var study fileStudy
+	defer func() {
+		if study.known() {
+			out.study = study
+		}
+	}()
 	rcv, err := p.receivers.get(ctx, l.receiver)
+	if fault.KindOf(err) == fault.NotFound {
+		// Removed since the file landed: no later check could decide it. Its
+		// hold is the one a start makes of such a file.
+		return p.receiverless(ctx, l)
+	}
 	if err != nil {
 		return decision{}, err
 	}
@@ -141,6 +160,9 @@ func (p *Pipeline) check(ctx context.Context, l landed) (out decision, err error
 		// details.
 		return holdAtReceive(l, tenant.QuarantineHeaderTooLarge, map[string]string{"limit": strconv.FormatInt(big.Limit, 10)}, nil), nil
 	}
+	if err == nil {
+		study = headerStudy(h, deidentifies, keys)
+	}
 	if err == nil && h.Outline() && (deidentifies || !rcv.Routing.IsZero()) {
 		// A header past the bound whose outline fits (an enhanced
 		// multi-frame object with very many frames, PS3.3 C.7.6.16) is
@@ -186,7 +208,7 @@ func (p *Pipeline) check(ctx context.Context, l landed) (out decision, err error
 			if now.Routing.Version != rcv.Routing.Version || !now.RejectionsOf().Equal(rcv.RejectionsOf()) {
 				return p.check(ctx, l)
 			}
-			at, err := p.place(ctx, rcv, l, h, keys)
+			at, err := p.place(ctx, rcv, l, h, study, keys)
 			if err != nil {
 				return decision{}, err
 			}
@@ -209,7 +231,7 @@ func (p *Pipeline) check(ctx context.Context, l landed) (out decision, err error
 		return holdAtReceive(l, tenant.QuarantineLandingUnfinished, map[string]string{"cause": tenant.LandingCauseNoPixelData}, h), nil
 	}
 	class, _ := h.UID(header.SOPClassUID)
-	at, err := p.place(ctx, rcv, l, h, keys)
+	at, err := p.place(ctx, rcv, l, h, study, keys)
 	if err != nil {
 		return decision{}, err
 	}

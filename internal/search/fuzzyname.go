@@ -140,12 +140,14 @@ func sureStart(c string) string {
 // joins with a character after it that folding keeps (query.Fold drops the
 // nonspacing marks): the Hangul consonants, vowels and syllables, and the
 // vowels and vowel signs of the scripts of India and its neighbors written in
-// two parts.
+// two parts. The list is that of Unicode 17, which Go 1.27 composes by: a
+// letter Go 1.26 does not compose costs a wider read and no name.
 func joinsNext(r rune) bool {
 	switch r {
 	case 0x09C7, 0x0B47, 0x0B92, 0x0BC6, 0x0BC7, 0x0CCA, 0x0D46, 0x0D47, 0x0DD9,
 		0x1B05, 0x1B07, 0x1B09, 0x1B0B, 0x1B0D, 0x1B11, 0x1B3E, 0x1B3F,
-		0x11347, 0x114B9, 0x115B8, 0x115B9, 0x11935:
+		0x11347, 0x11382, 0x1138B, 0x11390, 0x113C2, 0x114B9, 0x115B8, 0x115B9, 0x11935,
+		0x16D63, 0x16D67, 0x16D69:
 		return true
 	}
 	return r >= 0x1100 && r <= 0x11FF || r >= 0xAC00 && r <= 0xD7A3

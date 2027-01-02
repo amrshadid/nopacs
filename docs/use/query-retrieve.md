@@ -537,14 +537,16 @@ starts again or the server starts, with its audit entry.
 
 ## What is recorded
 
-Every C-FIND, C-MOVE and C-GET has an entry in the tenant's audit log
+Every C-FIND, C-MOVE and C-GET is in the tenant's audit log
 (`nopacs audit list --tenant lab1`): the method (`dimse.CFind`, `dimse.CMove`,
 `dimse.CGet`), the receiver, the caller's AE title and address, the level,
 the model, the tags of the identifier's keys (never their values) and the
 counts. A retrieve's entry is written with its job's end, in the same
 transaction; a C-FIND's, and a retrieve refused before it sent anything, is a
-read's, written in batches. The server's log names no AE title, address or
-UID.
+read's, written in batches. The same C-FIND asked again that ends normally with
+no match is counted, not written: the next entry says how many in
+`repeated_reads` ([when](../concepts/security.md#audit-and-sealing)). The
+server's log names no AE title, address or UID.
 
 With `--qr-move-as-called`, the entry of a C-MOVE that ran has the calling AE
 title its destination was called under (`calling_as`) beside the title of the

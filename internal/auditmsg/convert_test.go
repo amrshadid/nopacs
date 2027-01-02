@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/core/reception"
 )
 
@@ -114,6 +115,7 @@ var rows = []row{
 	{"catalog-list", entry("/nopacs.v1.CatalogService/ListStudies", detail("keys", "")), "110112", "E", ""},
 	{"search", entry("/nopacs.v1.SearchService/Search"), "110112", "E", ""},
 	{"cfind", entry("dimse.CFind", object("recv"), dicomCaller("SCANNER"), detail("model", "study_root", "level", "study", "keys", "00080020,0020000D")), "110112", "E", ""},
+	{"cfind-repeated", entry("dimse.CFind", object("recv"), dicomCaller("SCANNER"), detail("service", "find", "keys", "00100020", "matches", "0", "repeated_reads", "119")), "110112", "E", ""},
 	{"node-query", entry("/nopacs.v1.NodeService/Query", detail("node", "peer1")), "110112", "E", ""},
 	{"cmove", entry("dimse.CMove", object("recv"), dicomCaller("VIEWER"), detail("destination", "peer1", "job", "j1", "instances", "4", "sent", "4",
 		"studies", "pat-1/st-1,pat-1/st-2", "studies_total", "2")), "110104", "R", ""},
@@ -375,6 +377,25 @@ func TestMessageNamesTheSealedEntry(t *testing.T) {
 	for _, want := range []string{`type="seq" value="Nw=="`, `type="checkpoint-digest" value="YWIxMg=="`, `ParticipantObjectID="inst-1/lab1/7"`, `AuditSourceID="inst-1"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the trace lacks %s: %s", want, out)
+		}
+	}
+}
+
+// TestAMessageSaysHowManyReadsItStandsFor guards the count of an entry that
+// stands for several identical reads, of a query, a list and a screen's read
+// of one study alike: the message says it beside the entry's seq, or a
+// collector would take one message for one read. One that stands for itself
+// alone says none.
+func TestAMessageSaysHowManyReadsItStandsFor(t *testing.T) {
+	c := New(Options{InstallationID: "inst-1"})
+	for _, method := range []string{"dimse.CFind", "/nopacs.v1.CatalogService/ListStudies", "/nopacs.v1.CatalogService/GetStudy", "/nopacs.v1.AuditService/ListAuditEntries"} {
+		e := entry(method, object("pat-1/st-1"))
+		if out := string(convert(t, c, e)); strings.Contains(out, detailRepeated) {
+			t.Errorf("%s: a message of one read says it stands for more: %s", method, out)
+		}
+		e = entry(method, object("pat-1/st-1"), detail(access.DetailRepeated, "119"))
+		if out := string(convert(t, c, e)); strings.Count(out, `type="repeated_reads" value="MTE5"`) != 1 {
+			t.Errorf("%s: the message does not say it stands for 119 more reads: %s", method, out)
 		}
 	}
 }

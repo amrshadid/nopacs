@@ -1620,7 +1620,8 @@ audited and reported as an event.
   block says `--qr-allow-identified`.
 - **What is logged.** Logs carry no AE title, address or UID; audit entries
   and events carry the caller's AE title and address and the key tags of a
-  query, never a value of a file.
+  query, never a value of a file. A C-FIND that ends normally with no match
+  and repeats the one before is counted in an entry, not written as its own.
 - **Audit Trail Messages (PS3.15 A.5).** `nopacs audit export --format
   dicom` writes XML Audit Trail Messages built from the audit log: DICOM
   Instances Accessed, Query, DICOM Instances Transferred, Begin Transferring
@@ -1631,7 +1632,11 @@ audited and reported as an event.
   labels, the archived Study Instance UID when readable, key id and holder,
   AE titles as `AETITLES=`, address) and never an original identifier,
   secret, disk path or query value. Differences: the Query participant
-  carries the keys of the search as text, not the encoded query data set.
+  carries the keys of the search as text, not the encoded query data set;
+  and one message may stand for several identical queries or reads, those
+  the audit log counted instead of writing: the Participant Object of the
+  audit entry then carries their number, not counting this one, as the
+  detail `repeated_reads`.
   Per A.5.3: a DIMSE C-MOVE or C-GET names each study it planned as a
   Participant Object (the Study Instance UID label, then its patient), at
   most what one detail holds, with the total; a STOW-RS request is DICOM

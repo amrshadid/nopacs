@@ -410,6 +410,16 @@ func (d pipelineDecisions) Retry(ctx context.Context, tenantName string, _ tenan
 	return p.Retry(ctx, id, newReceptionID, receiver, audit, guard)
 }
 
+// MintedFiles asks the tenant's pipeline. With none running the answer is not
+// known, so the change that asks is refused.
+func (d pipelineDecisions) MintedFiles(tenantName string, uid tenant.PreparedUID) (tenant.MintedFiles, error) {
+	at, ok := d.s.MintedFiles(tenantName, uid)
+	if !ok {
+		return tenant.MintedNone, errNoPipeline
+	}
+	return at, nil
+}
+
 // RemoveDiscarded queues the removal as work of the tenant.
 func (d pipelineDecisions) RemoveDiscarded(ctx context.Context, tenantName, receptionID string) error {
 	return d.s.RemoveDiscarded(ctx, tenantName, receptionID)

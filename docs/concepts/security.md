@@ -416,8 +416,9 @@ to store, and never with "any caller". Such a caller holds no key, so nothing it
 reads can be masked: what was archived as received is answered only when the block
 says `allow_identified`, and a C-MOVE goes only to a sender the block lists, or to fewer
 of them when the caller's rule names its own. Every
-query and retrieve is audited, with its key tags and never their values
-([Query/Retrieve](../use/query-retrieve.md)).
+query and retrieve is written in the audit log, or counted there when it is an empty
+query asked again ([below](#audit-and-sealing)), with its key tags and never their
+values ([Query/Retrieve](../use/query-retrieve.md)).
 
 ## Audit and sealing
 
@@ -458,6 +459,18 @@ that hand out data of files (`ReadFiles`, the metadata, a held file, a worklist
 step) or an import's patient map (`GetJob`, each time it answers one), a backup or the log itself, that ask another system, and that answer a
 question asked once.
 
+A scanner asks a receiver for its worklist, and a viewer for its studies, again every
+few seconds or minutes, and DICOM has no header to say so. Such a query (C-FIND) is
+counted the same way, without being marked, when it **ended normally and matched
+nothing** and is the same as the one before: the same receiver, AE title, client
+certificate and network address, the same model and agreed options, and the same
+identifier, every value of it. The server compares a SHA-256 of these, kept in memory
+only. Always written: the first query, every one that matched something, was refused,
+failed or was canceled, a worklist query that names only stations its caller may not
+see or that left out a step the server could not open, and every retrieve. A scanner
+that asks every 30 seconds and finds nothing writes 25 entries a day instead of 2,880;
+one that asks every five minutes or less often has an entry for each query.
+
 What this costs: while a run goes on, the log shows when it began and not yet that
 it goes on, for an hour at most. **The entry that ends a run is written minutes after
 its own time**, behind entries of a later time. A collector that asks the log by time
@@ -465,9 +478,11 @@ must overlap its windows by more than five minutes, or follow the log with
 `nopacs audit export --from-seq N`, N being the `seq` after the last it has, which
 misses nothing (it gives the entries sealed so far, from the start of N's
 checkpoint, so some may come twice). The counts are in memory until they
-are written; a server stopped in order writes them, and one that is killed loses
-them. When the log is too slow to take a repeated read's entry, the next one carries
-its count; an entry that is lost all the same is counted in the metrics, and in the
+are written, for an hour at most; a server stopped in order writes them, and one that
+is killed loses them, with `audit.reads` set to `durable` too. The export of a tenant
+writes that tenant's counts before it seals the log it hands over, and counts none of
+its reads until it is over. When the log is too slow to take a repeated read's entry,
+the next one carries its count; an entry that is lost all the same is counted in the metrics, and in the
 log's own notice, as all the reads it stood for.
 
 A caller may name the run its requests belong to, an assistant's session or a

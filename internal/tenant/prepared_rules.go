@@ -339,6 +339,9 @@ const (
 	// MintedReleased is a file released from quarantine into no reception,
 	// which its receiver's rules have not checked again yet.
 	MintedReleased
+	// MintedUndecided is a file the server took whose study it could not tell
+	// yet, so it may be one of them. Only the reception pipeline knows of it.
+	MintedUndecided
 )
 
 // MaxReleasedWait is how long after its release, by the server's clock, a file
@@ -365,6 +368,9 @@ func (f MintedFiles) Refusal() error {
 		return Precondition(files + "held in quarantine, so it does not take another; release them to a receiver that accepts given labels, or reject them, first")
 	case MintedReleased:
 		return Precondition(files + "released from quarantine and being checked again now, so it does not take another; try again shortly")
+	case MintedUndecided:
+		return Precondition("a file that arrived could not be checked yet and may be one sent with the Study Instance UID made for this prepared study, " +
+			"so it does not take another; try again shortly")
 	}
 	return fault.New(fault.Internal, "the files of a prepared study are at a place that has no name")
 }

@@ -297,3 +297,148 @@ func TestADayOfAnIdleWindow(t *testing.T) {
 		}
 	}
 }
+
+// TestARepeatedReadNoKeyMadeIsFolded guards the folding of a read a caller
+// that holds no key makes again, such as a scanner that finds its worklist
+// empty: the same one is counted, from another port too, and its count is
+// written when the server stops; one of another request, AE title or address
+// has its own entry, and so has each that was refused or failed, which are
+// never counted. One that found something, written between two of a run, does
+// not end it. The digest of what was asked is in no entry.
+func TestARepeatedReadNoKeyMadeIsFolded(t *testing.T) {
+	e := newEnv(t)
+	e.reset()
+	id := ids("find-")
+	asked := 0
+	for _, r := range []struct {
+		request, ae, address string
+		outcome              master.Outcome
+		folded               bool
+	}{
+		{"SMITH", "CT1", here, master.OutcomeDone, false},
+		{"SMITH", "CT1", here, master.OutcomeDone, true},
+		{"SMITH", "CT1", "192.0.2.7:51001", master.OutcomeDone, true},
+		{"JONES", "CT1", here, master.OutcomeDone, false},
+		{"SMITH", "CT2", here, master.OutcomeDone, false},
+		{"SMITH", "CT1", "192.0.2.8:51000", master.OutcomeDone, false},
+		{"SMITH", "CT1", here, master.OutcomeRefused, false},
+		{"SMITH", "CT1", here, master.OutcomeRefused, false},
+		{"SMITH", "CT1", here, master.OutcomeFailed, false},
+		{"SMITH", "CT1", here, master.OutcomeFailed, false},
+		{"SMITH", "CT1", here, master.OutcomeDone, true},
+	} {
+		asked++
+		entry := func(matches string) master.AuditEntry {
+			return master.AuditEntry{ID: id(), Time: e.clock.Now(), RemoteAddress: r.address, Method: "dimse.CFind",
+				Object: "ct", Outcome: r.outcome, Details: map[string]string{"calling_ae": r.ae, "matches": matches}}
+		}
+		if asked == 11 {
+			e.access.RecordEntryTo(nil, entry("2"))
+		}
+		got := e.access.RecordRepeatTo(nil, entry("0"), sha256.Sum256([]byte(r.request)))
+		if got != r.folded {
+			t.Errorf("query %d, %+v: folded %v", asked, r, got)
+		}
+	}
+	if err := e.access.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	_, got := e.store.snapshot()
+	if len(got) != 10 || stoodFor(t, got) != asked+1 {
+		t.Errorf("%d entries for %d queries, want the 8 not folded, the one that found 2 and the end of the run, for all %d: %+v",
+			len(got), stoodFor(t, got), asked+1, got)
+	}
+	for _, en := range got {
+		for k := range en.Details {
+			if k != "calling_ae" && k != "matches" && k != access.DetailRepeated {
+				t.Errorf("an entry holds %s beside what its caller gave: %+v", k, en)
+			}
+		}
+	}
+}
+
+// labLog is the log of the tenant with this id, as one opening of its
+// database gives it.
+type labLog struct {
+	memSink
+	id string
+}
+
+// TenantID implements access.TenantLog.
+func (l *labLog) TenantID() string { return l.id }
+
+// queries makes one query for an empty worklist after another, all the same,
+// by a caller that holds no key.
+func (e *env) queries() func(log access.Sink) (folded bool) {
+	id := ids("find-")
+	return func(log access.Sink) bool {
+		return e.access.RecordRepeatTo(log, master.AuditEntry{ID: id(), Time: e.clock.Now(), RemoteAddress: here, Method: "dimse.CFind",
+			TenantName: "lab", Object: "ct", Outcome: master.OutcomeDone}, sha256.Sum256([]byte("SMITH")))
+	}
+}
+
+// TestATenantMadeAgainStartsItsOwnRun guards a tenant removed and made again
+// under its name while a screen or a scanner reads on: the first read of the
+// new one is written in the new log, and the reads of the old one are counted
+// in the old log. A tenant whose database was only opened again goes on with
+// its run.
+func TestATenantMadeAgainStartsItsOwnRun(t *testing.T) {
+	e := newEnv(t)
+	ask := e.queries()
+	old, made, reopened := &labLog{id: "t-1"}, &labLog{id: "t-2"}, &labLog{id: "t-2"}
+	for i, r := range []struct {
+		log    *labLog
+		folded bool
+	}{{old, false}, {old, true}, {old, true}, {made, false}, {made, true}, {reopened, true}} {
+		if got := ask(r.log); got != r.folded {
+			t.Errorf("read %d: folded %v, want %v", i, got, r.folded)
+		}
+	}
+	if err := e.access.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := stoodFor(t, old.entries); n != 3 {
+		t.Errorf("the old tenant's log stands for %d reads, want its 3: %+v", n, old.entries)
+	}
+	if n := stoodFor(t, slices.Concat(made.entries, reopened.entries)); n != 3 {
+		t.Errorf("the new tenant's log stands for %d reads, want its 3: %+v %+v", n, made.entries, reopened.entries)
+	}
+}
+
+// TestCountsAreWrittenBeforeALogIsHandedOver guards what an export asks
+// before it seals a tenant's log: the counts of that tenant's reads are in
+// the log as it is open now when WriteRepeatsInFull returns, each later read
+// is written and none counted until resume, and another tenant's reads are
+// counted all the while.
+func TestCountsAreWrittenBeforeALogIsHandedOver(t *testing.T) {
+	e := newEnv(t)
+	ask := e.queries()
+	before, log, other := &labLog{id: "t-1"}, &labLog{id: "t-1"}, &labLog{id: "t-2"}
+	for range 4 {
+		ask(before)
+		ask(other)
+	}
+	resume, err := e.access.WriteRepeatsInFull(e.ctx, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before.entries) != 1 || len(log.entries) != 1 || log.entries[0].Details[access.DetailRepeated] != "2" {
+		t.Fatalf("the log handed over: %+v and then %+v, want the first read, and the last with the 2 between", before.entries, log.entries)
+	}
+	if len(other.entries) != 1 {
+		t.Errorf("another tenant's run was ended: %+v", other.entries)
+	}
+	for range 2 {
+		if ask(log) {
+			t.Error("a read was counted while the log is handed over")
+		}
+	}
+	if !ask(other) {
+		t.Error("another tenant's read was not counted")
+	}
+	resume()
+	resume()
+	if ask(log) || !ask(log) {
+		t.Error("after it, reads are not counted as before")
+	}
+}
