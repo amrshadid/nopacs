@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -24,15 +25,15 @@ import (
 const halfSpilled = 2 << 20
 
 // killMigrations are a first file and a second that makes a table, fills it
-// with 6 MB, then computes for a while before its last row, so a process can
-// be killed inside its transaction with much of it on disk.
-func killMigrations(t *testing.T) []sqlkit.Migration {
+// with 6 MB, then counts to last before its last row, so a process can be
+// killed inside its transaction with much of it on disk.
+func killMigrations(t *testing.T, last int) []sqlkit.Migration {
 	t.Helper()
 	ms, err := sqlkit.Load(fstest.MapFS{
 		"m/0001_log.sql": {Data: []byte("CREATE TABLE log (version INTEGER NOT NULL) STRICT;\nINSERT INTO log VALUES (1);\n")},
 		"m/0002_half.sql": {Data: []byte("CREATE TABLE half (data BLOB NOT NULL) STRICT;\n" +
 			"WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 3000) INSERT INTO half SELECT zeroblob(2000) FROM c;\n" +
-			"WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 50000) INSERT INTO log SELECT 2 FROM c WHERE x = 50000;\n")},
+			"WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < " + strconv.Itoa(last) + ") INSERT INTO log SELECT 2 FROM c WHERE x = " + strconv.Itoa(last) + ";\n")},
 	}, "m")
 	if err != nil {
 		t.Fatal(err)
@@ -67,14 +68,17 @@ const killMigrateEnv = "NOPACS_MIGRATE_KILL"
 func TestKillDuringMigration(t *testing.T) {
 	ctx := context.Background()
 	if path := os.Getenv(killMigrateEnv); path != "" {
-		_, err := migrateFile(ctx, path, killMigrations(t))
+		// A count of many minutes: the file never ends before the kill,
+		// however late a slow machine makes it. At 50,000 the file was once
+		// committed whole first.
+		_, err := migrateFile(ctx, path, killMigrations(t, 2_000_000_000))
 		t.Fatalf("the migration ended before the kill: %v", err)
 	}
 	if testing.Short() {
 		t.Skip("starts a process")
 	}
 	path := filepath.Join(t.TempDir(), "m.db")
-	ms := killMigrations(t)
+	ms := killMigrations(t, 10)
 	if _, err := migrateFile(ctx, path, ms[:1]); err != nil {
 		t.Fatal(err)
 	}
