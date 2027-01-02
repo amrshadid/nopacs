@@ -65,7 +65,7 @@ flowchart TB
 
 `nopacs mcp` lets an AI assistant browse the catalog, search, look at a series' images and, previewing each change, help run the archive. It runs only with a **masked key**: the server answers it de-identified values alone and refuses whatever chooses where data goes, whatever the client asks. Every call it makes is in the audit under its key, marked masked. A test seeds identifiers and searches every surface a masked key can reach.
 
-![The same catalog listing twice: a plain key sees the modality and description of a study kept as received; the masked key sees withheld](docs/images/screens/masked-catalog.svg)
+![The same list of patients twice: a plain key sees the counts and size of a patient kept as received; the masked key sees withheld](docs/images/screens/masked-catalog.svg)
 
 What the assistant reads goes to its model's vendor. Masking keeps that to the de-identified archive; whether the vendor may see even that is your decision. [What an assistant sees](docs/use/ask-your-archive.md) · [AI assistants over MCP](docs/use/mcp.md)
 

@@ -213,7 +213,7 @@ class Showcase(Scene):
 # the catalog withholds from a masked key.
 FORBIDDEN = SEEDED + SEEDED_HELD + (STUDY_DESCRIPTION, "Seeded sagittal series", STUDY_DATE)
 MCP_NAME = "mcp-session"
-# The width of every picture: the widest table the scenes print fits, and a longer line of JSON wraps at a space.
+# The width of a picture whose scene names none ("cols"): the widest table the scenes print fits, and a longer line of JSON wraps at a space.
 COLS = 140
 
 
@@ -291,9 +291,9 @@ def compare(path, text):
         path, n + 1, (a[n] if n < len(a) else "(end)")[:200], (b[n] if n < len(b) else "(end)")[:200])
 
 
-def emit(name, title, lines, out_dir, compare_dir, failures, text_too=False):
+def emit(name, title, lines, out_dir, compare_dir, failures, text_too=False, cols=COLS):
     """Writes the picture of lines (and its text) to out_dir, or compares them with compare_dir's; a difference is appended to failures."""
-    screen = screensvg.Transcript(lines, cols=COLS)
+    screen = screensvg.Transcript(lines, cols=cols)
     files = {name + ".svg": screensvg.render(screen, title=title)}
     if text_too:
         files[name + ".txt"] = screen.text() + "\n"
@@ -331,7 +331,7 @@ def run(args, out_dir, compare_dir, only=()):
                 failures.append("scene %s: %s" % (scene["name"], why.message))
                 print("FAIL  %s" % scene["name"], flush=True)
                 continue
-            emit(scene["name"], scene["title"], lines, out_dir, compare_dir, failures)
+            emit(scene["name"], scene["title"], lines, out_dir, compare_dir, failures, cols=scene.get("cols", COLS))
         if not only or MCP_NAME in only:
             try:
                 lines, raw = mcptranscript.record(inst, MASKED, lambda: showstable.Stable(inst))
