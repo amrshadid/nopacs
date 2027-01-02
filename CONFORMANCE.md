@@ -1584,12 +1584,24 @@ audited and reported as an event.
   cleaned, a name a dummy, a date by the date option, a UID remapped); the
   value of a removed item that names a person, an organization, a device or
   a place, or identifies, is searched for in what the file keeps; code 113104
-  is recorded beside 113100. Concepts are matched under their current codes and
-  the retired ones PS3.16 gives an equivalence for (Annex O, Table O-1; Annex
+  is recorded beside 113100. A value element an item holds beside the one its
+  Value Type (0040,A040) declares, or in an item with none, and every one of the
+  root, is processed by its own kind in the same way; a Text Value (0040,A160) in
+  no content item, the items of sequences other than Content Sequence,
+  Acquisition Context Sequence and Specimen Preparation Step Content Item
+  Sequence among them (Protocol Context Sequence (0040,0440)), is cleaned, or
+  removed without the option; in the cells of a
+  TABLE item (PS3.3 C.18.10) Selector UC Value (0072,006F) is cleaned, or emptied
+  without the option, and Selector UI Value (0072,007F) remapped. Referenced Content Item
+  Identifier (0040,DB73) is rewritten when the removal of items moves the item
+  it names, and a content item or table cell whose identifier names no item left
+  in the report is removed (from any other item the identifier alone).
+  Concepts are matched under their current codes and the retired ones PS3.16 gives an equivalence for (Annex O, Table O-1; Annex
   D, Table D-1), NCDR's by Coding Scheme Version 2.0b or none. No code of CID
   7050 is recorded when a person's own rule keeps, or only cleans, the value of
-  an item the table removes or replaces, keeps the year of its date, or cleans a
-  report the basic profile alone gives a dummy. Under the basic profile alone, a report's items
+  an item the table removes or replaces or the text, UID or bytes of a table's
+  cell, keeps the year of its date, or cleans a report the basic profile alone gives
+  a dummy. Under the basic profile alone, a report's items
   are kept as dummies of themselves and an item the table does not list is
   removed unless it is a container. UIDs are remapped by a key of the tenant (`2.25.`
   UIDs). The result is read again for every name, identifier, date and UID

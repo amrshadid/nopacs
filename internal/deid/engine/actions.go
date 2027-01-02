@@ -228,16 +228,11 @@ func (r *run) walkSequence(c *target, dummies []bool) error {
 	if c.seqVR != "" {
 		r.ops = append(r.ops, op{kind: opSequence, ds: c.ds, tag: c.tag, seq: c.seq, vr: c.seqVR})
 	}
-	removed, err := r.items(c.seq, c.seqs, c.tag, c.path, c.sc, dummies)
+	removed, err := r.items(c.seq, c.seqs, c.tag, c.path, c.sc, dummies, r.place(c))
 	if err != nil || len(removed) == 0 {
 		return err
 	}
-	kept := make([]sequence.Item, 0, c.seq.Length()-len(removed))
-	for i, it := range c.seq.Items() {
-		if !slices.Contains(removed, i) {
-			kept = append(kept, it)
-		}
-	}
+	kept := without(c.seq.Items(), removed)
 	vr := c.seqVR
 	if vr == "" {
 		vr = c.elem.GetVR()
@@ -247,6 +242,20 @@ func (r *run) walkSequence(c *target, dummies []bool) error {
 	// (receive.TightenFile), never the whole sequence.
 	r.ops = append(r.ops, op{kind: opSequence, ds: c.ds, tag: c.tag, seq: sequence.NewFromItems(kept...), vr: vr})
 	return nil
+}
+
+// without returns items less those at the indexes removed, each once and in
+// order: one pass, as a file may hold a great many of both.
+func without(items []sequence.Item, removed []int) []sequence.Item {
+	kept := make([]sequence.Item, 0, len(items)-len(removed))
+	for i, it := range items {
+		if len(removed) > 0 && removed[0] == i {
+			removed = removed[1:]
+			continue
+		}
+		kept = append(kept, it)
+	}
+	return kept
 }
 
 // actKeep keeps an element, refusing a value it cannot judge: one of VR

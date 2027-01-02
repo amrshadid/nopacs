@@ -5,7 +5,6 @@ package receive
 import (
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/amrshadid/go-dicom/dataset"
 
@@ -31,7 +30,7 @@ type covered struct {
 	// made are the newer run's entries that changed their element, by path.
 	made map[string]engine.Entry
 	// gone are the items the newer run removed; after the data set it left.
-	gone  []string
+	gone  goneItems
 	after *dataset.Dataset
 }
 
@@ -57,7 +56,7 @@ func coveredBy(o TightenOptions, r, newer *engine.Record, after *dataset.Dataset
 // older version's there. A clean in the place of a removal, or of a redact
 // by another pattern, may leave what the older version takes out.
 func (c covered) has(path string) bool {
-	if slices.ContainsFunc(c.gone, func(g string) bool { return strings.HasPrefix(path, g+"/") }) {
+	if c.gone.around(path) {
 		return true
 	}
 	e, changed := c.made[path]
@@ -65,7 +64,7 @@ func (c covered) has(path string) bool {
 		if removedItem(path) {
 			return false
 		}
-		parent, at, ok := locate(c.after, compacted(path, c.gone))
+		parent, at, ok := locate(c.after, c.gone.compacted(path))
 		if ok {
 			_, ok = parent.Get(at)
 		}

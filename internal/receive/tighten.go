@@ -565,14 +565,15 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	// A content item newer removes from its sequence (PS3.15 Table E.3.4-1)
 	// is a change whose path ends in the item's index. The newer run's file
 	// no longer holds it, so the items after it there are found one place
-	// earlier (compacted); the archived file's items are removed last, the
-	// last first, so every other path still finds its element.
+	// earlier (goneItems.compacted); the archived file's items are removed last,
+	// so every other path still finds its element.
 	var removed []string
 	for _, c := range t.Changes {
 		if removedItem(c.Path) {
 			removed = append(removed, c.Path)
 		}
 	}
+	taken := goneOf(removed)
 	for _, c := range t.Changes {
 		if removedItem(c.Path) {
 			continue
@@ -582,7 +583,7 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 			continue
 		}
 		parent.Remove(at)
-		if sp, sat, sok := locate(scratch, compacted(c.Path, removed)); sok {
+		if sp, sat, sok := locate(scratch, taken.compacted(c.Path)); sok {
 			if elem, has := sp.Get(sat); has {
 				if err := parent.Add(elem); err != nil {
 					return t, fault.Wrap(fault.Internal, err, "a tightened element cannot be set")
@@ -590,10 +591,8 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 			}
 		}
 	}
-	for i := len(removed) - 1; i >= 0; i-- {
-		if err := removeItemAt(ds, removed[i]); err != nil {
-			return held(tenant.QuarantineDeidFailed, map[string]string{"cause": "unwritable"})
-		}
+	if err := taken.removeFrom(ds); err != nil {
+		return held(tenant.QuarantineDeidFailed, map[string]string{"cause": "unwritable"})
 	}
 	px.dropOffsetTable(ds)
 	// A Patient ID no change touched but archived empty or a dummy (a label
@@ -727,14 +726,16 @@ func patientIDOf(ds *dataset.Dataset) (string, bool) {
 // it tightens, and its text lists: the other values the run removed or
 // replaced are the archived file's own, kept by the older version's decision.
 func tightenNeedles(all engine.Needles, changes []Tightening) engine.Needles {
+	changed := make(map[string]bool, len(changes))
+	for _, c := range changes {
+		changed[c.Path] = true
+	}
 	var out engine.Needles
 	for _, n := range all {
-		keep := n.Kind == engine.NeedleList
-		for _, c := range changes {
-			if n.Path == c.Path || strings.HasPrefix(n.Path, c.Path+"/") || strings.HasPrefix(n.Path, c.Path+"[") {
-				keep = true
-				break
-			}
+		keep := n.Kind == engine.NeedleList || changed[n.Path]
+		// Or what holds its element changed.
+		for i := 0; i < len(n.Path) && !keep; i++ {
+			keep = (n.Path[i] == '/' || n.Path[i] == '[') && changed[n.Path[:i]]
 		}
 		if keep {
 			out = append(out, n)
