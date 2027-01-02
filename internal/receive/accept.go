@@ -5,6 +5,7 @@ package receive
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -187,7 +188,7 @@ func (p *Pipeline) intake(ctx context.Context, l landed) Outcome {
 		// kept, so no discard rule drops it later; nor does a start that
 		// finds it (Pipeline.toldKept).
 		l.kept = l.told.ReportConflict
-		p.batch.later(l)
+		p.batch.later(l, time.Time{})
 		return Outcome{Status: Received}
 	}
 	out := Outcome{Status: Received}

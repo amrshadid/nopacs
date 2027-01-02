@@ -91,9 +91,24 @@ func (c *core) retrieveLabels(ctx context.Context, d access.Decision, p tenant.P
 }
 
 // mintedUID returns the function that makes again the UID the server made for a
-// prepared study of the tenant whose UID key is given. The key is opened before
+// prepared study of the tenant, whose UID key is given, and refuses while the
+// reception pipeline holds a file of that UID the database does not show yet.
+// The key is opened before
 // the transaction that calls it, which must not read the database another way,
 // and is the caller's to clear.
-func mintedUID(uidKey []byte) func(id string) (tenant.PreparedUID, error) {
-	return func(id string) (tenant.PreparedUID, error) { return prepared.UID(uidKey, prepared.Mint(uidKey, id)) }
+func (c *core) mintedUID(tenantName string, uidKey []byte) tenant.MintedUID {
+	return func(id string) (tenant.PreparedUID, error) {
+		uid, err := prepared.UID(uidKey, prepared.Mint(uidKey, id))
+		if err != nil {
+			return tenant.PreparedUID{}, err
+		}
+		at, err := c.incoming.MintedFiles(tenantName, uid)
+		if err == nil {
+			err = at.Refusal()
+		}
+		if err != nil {
+			return tenant.PreparedUID{}, err
+		}
+		return uid, nil
+	}
 }

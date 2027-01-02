@@ -30,7 +30,7 @@ func TestQuietWaitsForFilesWhoseCheckCannotDecide(t *testing.T) {
 	e, _ := quietEnv(t, nil)
 	id, w := e.openedWith(studyFiles[0])
 	b := e.landChecked(studyFiles[1])
-	e.p.batch.later(b.l)
+	e.p.batch.later(b.l, time.Time{})
 	if err := e.p.quiet(e.ctx, w); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestQuietStopsWaitingForAnUndecidedFileAfterTheGrace(t *testing.T) {
 	e, _ := quietEnv(t, nil)
 	id, w := e.openedWith(studyFiles[0])
 	b := e.landChecked(studyFiles[1])
-	e.p.batch.later(b.l)
+	e.p.batch.later(b.l, time.Time{})
 	e.clock.Advance(2 * time.Minute) // past the max open time, 1 min
 	if err := e.p.quiet(e.ctx, w); err != nil {
 		t.Fatal(err)
