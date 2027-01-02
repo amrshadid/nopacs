@@ -155,22 +155,21 @@ func meaningsOf(items []itemDecision) []bool {
 
 // contentDecision returns the decision for an element of a structured
 // report's content that a table may decide: the value element of a content
-// item, or the meaning of a kept container's concept. dec is the rules'
-// decision for the element at loc. byTable says that a table made the one
+// item, one beside it, a cell of a table, or the meaning of a kept
+// container's concept. dec is the rules' decision for the element at loc.
+// byTable says that a table made the one
 // returned; dec comes back as it is for any other element. What the other
 // layers' rules would have cut out is not lost with them (layerNeedles).
 func (r *run) contentDecision(loc profile.Location, sc scope, dec Decision) (out Decision, byTable bool) {
-	value, meaning := contentElement(loc, sc)
-	if !value && !meaning {
+	value, other := contentElement(loc, sc)
+	if r.en.content == nil || !value && !other {
 		return dec, false
 	}
 	for k, d := range r.en.content.decisions(loc, r.facts, dec) {
-		table := false
-		switch r.en.content.tableTakes(k, d, sc, value, meaning) {
-		case takesValue:
-			d, table = tableDecision(*sc.items[k].value, sc.items[k].reason), true
-		case takesMeaning:
-			d, table = tableDecision(Action{Kind: ActDummy}, "the meaning of the concept of a container kept as the frame of a report the basic profile gives a dummy, a text its template's author wrote (PS3.15 E.3.4)"), true
+		a, reason := r.en.content.tableTakes(k, d, loc, sc)
+		table := a != nil
+		if table {
+			d = tableDecision(*a, reason)
 		}
 		if k == 0 {
 			out, byTable = d, table
@@ -181,32 +180,46 @@ func (r *run) contentDecision(loc profile.Location, sc scope, dec Decision) (out
 	return out, byTable
 }
 
-// What a layer's table decides of an element in place of the layer's rules.
-const (
-	takesNothing = iota
-	takesValue   // the value of a content item, by itemDecision.value
-	takesMeaning // the meaning of a container's concept, a dummy
-)
-
-// tableTakes returns what the table of layer k decides, in place of d, the
-// decision of that layer's rules, of an element of a data set of the scope
-// sc; value and meaning say which it is (contentElement).
-func (cl *contentLayers) tableTakes(k int, d Decision, sc scope, value, meaning bool) int {
-	switch {
-	case value && sc.items[k].value != nil && (tableDecides(d, *sc.items[k].value) || cl.saysNothing(k, d)):
-		return takesValue
-	case meaning && sc.meanings[k] && (tableDecides(d, Action{Kind: ActDummy}) || cl.saysNothing(k, d)):
-		return takesMeaning
+// tableTakes returns what the table of layer k does, in place of d, the
+// decision of that layer's rules, to the element at loc in a data set of the
+// scope sc, and why; nil when d stands.
+func (cl *contentLayers) tableTakes(k int, d Decision, loc profile.Location, sc scope) (*Action, string) {
+	var a *Action
+	var reason string
+	over := tableDecides
+	switch value, other := contentElement(loc, sc); {
+	case value:
+		a, reason = sc.items[k].value, sc.items[k].reason
+	case !other:
+	case sc.meanings != nil && loc.Tag == tagCodeMeaning:
+		if sc.meanings[k] {
+			a, reason = &Action{Kind: ActDummy}, "the meaning of the concept of a container kept as the frame of a report the basic profile gives a dummy, a text its template's author wrote (PS3.15 E.3.4)"
+		}
+	case sc.besides[loc.Tag] != nil:
+		a, reason = sc.besides[loc.Tag][k].value, sc.besides[loc.Tag][k].reason
+		over = tableOver
+	default:
+		a, reason = cl.tables[k].loose(loc.Tag)
+		over = tableOver
 	}
-	return takesNothing
+	if a == nil || !over(d, *a) && !cl.saysNothing(k, d) &&
+		(!misreadVR(loc, d) || profile.AtLeastAsStrict(d.lang, tableDecision(*a, "").lang)) {
+		return nil, ""
+	}
+	return a, reason
 }
 
 // contentElement reports whether the element at loc, in a data set of the
-// scope sc, is the value of a content item the tables decide, or the meaning
-// of a container's concept one gives a dummy.
-func contentElement(loc profile.Location, sc scope) (value, meaning bool) {
-	return loc.Creator == "" && sc.items != nil && profile.IsContentValue(sc.valueType, loc.Tag),
-		loc.Creator == "" && sc.meanings != nil && loc.Tag == tagCodeMeaning
+// scope sc, is the value of a content item the tables decide, or another
+// element they do: the meaning of a container's concept one gives a dummy, a
+// value the item does not declare, a cell of a table or a text in no content item
+// (content_beside.go).
+func contentElement(loc profile.Location, sc scope) (value, other bool) {
+	if loc.Creator != "" {
+		return false, false
+	}
+	return sc.items != nil && profile.IsContentValue(sc.valueType, loc.Tag),
+		sc.meanings != nil && loc.Tag == tagCodeMeaning || sc.besides[loc.Tag] != nil || isLoose(loc)
 }
 
 // layerNeedles keeps as needles what the rules of the layers whose decision
@@ -225,10 +238,14 @@ func (r *run) layerNeedles(loc profile.Location, sc scope, taken int, nvr, value
 	if r.en.layers == nil {
 		return nil
 	}
-	val, meaning := contentElement(loc, sc)
 	for k, d := range r.en.layers.DecideLayers(loc, r.facts) {
-		if d.Rule < 0 || d.Rule == taken || r.en.content.tableTakes(k, d, sc, val, meaning) != takesNothing {
+		if d.Rule < 0 || d.Rule == taken {
 			continue
+		}
+		if r.en.content != nil {
+			if a, _ := r.en.content.tableTakes(k, d, loc, sc); a != nil {
+				continue
+			}
 		}
 		if d.PatternOver {
 			return &Failure{Cause: CauseTooManyMatches, Path: path, Rule: ruleLabel(d)}
@@ -248,6 +265,10 @@ func (r *run) layerNeedles(loc profile.Location, sc scope, taken int, nvr, value
 func tableDecision(a Action, reason string) Decision {
 	d := Decision{Rule: -1, Action: a, Reason: reason}
 	switch a.Kind {
+	case ActRemove:
+		d.lang = &v1.ProfileAction{Kind: &v1.ProfileAction_Remove{Remove: &v1.RemoveAction{}}}
+	case ActEmpty:
+		d.lang = &v1.ProfileAction{Kind: &v1.ProfileAction_Empty{Empty: &v1.EmptyAction{}}}
 	case ActKeep:
 		d.lang = &v1.ProfileAction{Kind: &v1.ProfileAction_Keep{Keep: &v1.KeepAction{}}}
 	case ActClean:
@@ -392,6 +413,7 @@ func (r *run) reportNeedles(seq *sequence.Sequence, loc profile.Location, path s
 				break
 			}
 		}
+		r.besideNeedles(item, at, sc.valueType, dummies)
 		r.nestedNeedles(item, seqs, sc, at, depth)
 	}
 }

@@ -87,7 +87,9 @@ func TestTheContentTableIsFrozen(t *testing.T) {
 // table removes or replaces, by whichever selector, under a retired code
 // too; a generalize of a date it does, whose year stays; a clean of a sequence
 // of items the basic profile removes or gives a dummy, but not where an
-// option of the version cleans it itself; not a rule that takes the value out or writes another, one on an item
+// option of the version cleans it itself; a keep of the text or the UID of a
+// table's cell (PS3.3 C.18.10) or of a text in the report's root, which no
+// row lists; not a rule that takes the value out or writes another, one on an item
 // the table does not list or keeps, nor one over a version without the basic
 // profile, which the table does not decide.
 func TestARuleThatKeepsATableItemIsWarnedOf(t *testing.T) {
@@ -144,6 +146,17 @@ func TestARuleThatKeepsATableItemIsWarnedOf(t *testing.T) {
 		{"clean the report by path", []string{basic}, path("ContentSequence"), cleans, "0040A730 (annex-e/basic:"},
 		{"clean the acquisition context", []string{basic}, kw("AcquisitionContextSequence"), cleans, "00400555 (annex-e/basic:"},
 		{"keep the report", []string{basic}, kw("ContentSequence"), keepAction, "0040A730 (annex-e/basic:"},
+		{"keep the text of the root", both, path("TextValue"), keepAction, "in no content item (0040A160, clean)"},
+		{"keep a text of a table", both, path("**/TabulatedValuesSequence[*]/TextValue"), keepAction, "in no content item (0040A160, clean)"},
+		{"clean the text of the root under the basic profile alone", []string{basic}, path("TextValue"), cleans, "(0040A160, remove)"},
+		{"keep the bytes of every cell", both, kw("SelectorOWValue"), keepAction, "the bytes of a cell of a structured report's table (00720069, empty)"},
+		{"keep the bytes of every cell by their VR", both, vr("OF"), keepAction, "(00720067, empty)"},
+		{"keep every cell's text", both, kw("SelectorUCValue"), keepAction, "a structured report's table (0072006F, clean)"},
+		{"keep every cell's text by its VR", both, vr("UC"), keepAction, "(0072006F, clean)"},
+		{"keep the cells' group", both, &v1.ProfileSelector{Kind: &v1.ProfileSelector_Group{Group: "0072"}}, keepAction, "(0072007F, uid)"},
+		{"keep the cells' text by path", both, path("**/CellValuesSequence[*]/SelectorUCValue"), keepAction, "(0072006F, clean)"},
+		{"clean every cell's text under the basic profile alone", []string{basic}, kw("SelectorUCValue"), cleans, "(0072006F, empty)"},
+		{"keep every cell's UID", both, kw("SelectorUIValue"), keepAction, "(0072007F, uid)"},
 		{"generalize every date", both, kw("Date"), generalizes, "DATE (PS3.15 Table E.3.4-1, remove)"},
 		{"generalize a removed date", both, item("DCM", "111060", "DATE"), generalizes, "keeps the year"},
 		{"generalize a date of a dummied report", []string{basic}, item("99LOCAL", "X1", "DATE"), generalizes, "does not list"},
@@ -162,7 +175,14 @@ func TestARuleThatKeepsATableItemIsWarnedOf(t *testing.T) {
 		{"keep a reference the table dummies", both, item("DCM", "121233", "IMAGE"), keepAction, ""},
 		{"hash a removed item", both, item("DCM", "121106", "TEXT"), hashes, ""},
 		{"remove every text", both, kw("TextValue"), removes, ""},
-		{"keep a text outside a report", both, path("TextValue"), keepAction, ""},
+		{"clean the text of the root", both, path("TextValue"), cleans, ""},
+		{"remove the bytes of every cell", both, kw("SelectorOWValue"), removes, ""},
+		{"keep a selector's bytes outside a report", both, path("00720022[*]/SelectorOWValue"), keepAction, ""},
+		{"clean every cell's text", both, kw("SelectorUCValue"), cleans, ""},
+		{"remove every cell's text by its VR", both, vr("UC"), removes, ""},
+		{"keep the UIDs of cells an option keeps", []string{basic, option, AnnexE("retain-uids")}, kw("SelectorUIValue"), keepAction, ""},
+		{"keep a selector's text outside a report", both, path("00720022[*]/SelectorUCValue"), keepAction, ""},
+		{"keep the numbers of cells", both, kw("SelectorDSValue"), keepAction, ""},
 		{"keep another element", both, kw("KVP"), keepAction, ""},
 		{"keep a text without the basic profile", []string{option}, item("DCM", "121106", "TEXT"), keepAction, ""},
 	} {

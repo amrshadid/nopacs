@@ -106,9 +106,9 @@ type Config struct {
 	// DurableReads returns whether the installation's audit.reads is
 	// durable (settings.ParseAuditReads); with it set, New starts a
 	// goroutine that reads it every ReadsInterval, and while it is durable
-	// Record, RecordTo and RecordEntryTo wait for room in their queue
-	// instead of dropping the entry. Nil is counted: every entry is handed
-	// over without waiting.
+	// Record, RecordTo, RecordEntryTo and RecordRepeatTo wait for room in
+	// their queue instead of dropping the entry. Nil is counted: every entry
+	// is handed over without waiting.
 	DurableReads func(ctx context.Context) (bool, error)
 	// ReadsInterval is how often DurableReads is called; zero is
 	// DefaultReadsInterval.

@@ -175,7 +175,8 @@ the entries they cover (`pruned`), and `audit_anchors` holds the latest checkpoi
 another log this one keeps. `request_repeats` holds the idempotency keys callers gave their
 creates (in its column `request_id`), claimed in the change's transaction with its entry and let go
 after a day; a tenant database has the same table. The audit index `audit_by_request`
-finds one request's entries.
+finds one request's entries. `audit_by_tenant` is the installation's alone: nearly
+every entry of a tenant's log holds the same name.
 
 `key_requests` holds a key asked for by a person who holds none, kept apart from `api_keys`
 until an admin approves it, so no check of a key ever meets a pending one; on approval the key

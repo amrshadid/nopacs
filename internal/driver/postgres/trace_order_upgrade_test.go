@@ -17,7 +17,7 @@ import (
 // the indexes of the rows archived as received, the columns of a rejection
 // caller's certificate, then the trigger and its function, then the order's
 // columns, whose defaults name the sequence, then the sequence.
-var undoTraceOrder = []string{`DROP TABLE search_owed`, `DROP TABLE hidden_search_owed`, `DROP TABLE discard_counts`, `DROP TABLE discard_places`, `DROP TABLE discard_traces`,
+var undoTraceOrder = []string{`CREATE INDEX audit_by_tenant ON audit (tenant_name, at, id)`, `DROP TABLE search_owed`, `DROP TABLE hidden_search_owed`, `DROP TABLE discard_counts`, `DROP TABLE discard_places`, `DROP TABLE discard_traces`,
 	`ALTER TABLE retrieve_studies DROP COLUMN dropped_before, DROP COLUMN dropped`,
 	`DROP TABLE node_pulls`, `DROP TABLE prepared_studies`, `DROP TABLE prepared_patients`,
 	`DROP INDEX receptions_arriving_labels`, `DROP INDEX receptions_of_prepared_study`, `DROP INDEX receptions_of_prepared_patient`,

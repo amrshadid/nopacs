@@ -200,12 +200,12 @@ func labelStands(archived, after *dataset.Dataset, dummies []string, patientLabe
 // dummy the run wrote there, or nothing. gone are the items the run removed
 // (removedItems). An element the run took out, emptied or left with no
 // items held a value.
-func heldDummy(archived, after *dataset.Dataset, path string, gone []string) bool {
+func heldDummy(archived, after *dataset.Dataset, path string, gone goneItems) bool {
 	had, ok := valueAt(archived, path)
 	if ok && len(had) == 0 {
 		return true
 	}
-	now, still := valueAt(after, compacted(path, gone))
+	now, still := valueAt(after, gone.compacted(path))
 	// Without the padding of an even length (PS3.5 6.2).
 	return ok && still && bytes.Equal(bytes.TrimRight(had, "\x00 "), bytes.TrimRight(now, "\x00 "))
 }
@@ -224,16 +224,16 @@ func valueAt(ds *dataset.Dataset, path string) ([]byte, bool) {
 	return elem.Bytes()
 }
 
-// removedItems are the paths of the sequence items a run removed, in the
-// file as it was before the run (compacted).
-func removedItems(r *engine.Record) []string {
+// removedItems are the sequence items a run removed, in the file as it was
+// before the run.
+func removedItems(r *engine.Record) goneItems {
 	var out []string
 	for _, e := range r.Entries {
 		if e.Changed && removedItem(e.Path) {
 			out = append(out, e.Path)
 		}
 	}
-	return out
+	return goneOf(out)
 }
 
 // outcomeAction is the action an entry's element was given: its own, but
@@ -243,11 +243,11 @@ func removedItems(r *engine.Record) []string {
 // the items it removed (removedItems); dummies are those the run wrote, which
 // that action's dummy fallback leaves. A UID made so is keyed, as every
 // other, and must not be made again from itself.
-func outcomeAction(after *dataset.Dataset, e engine.Entry, gone, dummies []string) string {
+func outcomeAction(after *dataset.Dataset, e engine.Entry, gone goneItems, dummies []string) string {
 	if e.Action != "remove_unless_required" || e.VR != "UI" || !e.Changed {
 		return e.Action
 	}
-	if parent, at, ok := locate(after, compacted(e.Path, gone)); ok {
+	if parent, at, ok := locate(after, gone.compacted(e.Path)); ok {
 		if u := dsUID(parent, at); u != "" && !slices.Contains(dummies, u) {
 			return "uid"
 		}
@@ -393,9 +393,13 @@ func undecided(ctx context.Context, newer *engine.Engine, o TightenOptions, olde
 	if err != nil {
 		return nil, err
 	}
+	asked := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		asked[p] = true
+	}
 	var out []string
 	for _, x := range explained {
-		if !slices.Contains(paths, x.Entry.Path) {
+		if !asked[x.Entry.Path] {
 			continue
 		}
 		if unknown[x.Entry.Rule] || slices.ContainsFunc(x.Others, func(other engine.Other) bool {

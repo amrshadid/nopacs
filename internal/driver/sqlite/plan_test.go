@@ -184,6 +184,43 @@ func TestAuditObjectPlans(t *testing.T) {
 	}
 }
 
+// TestOnlyTheInstallationsAuditHasAnIndexByTenant guards the index a tenant's
+// audit log paid for with every entry and no listing needed: a listing by the
+// tenant's own name reads a tenant's log by time, with no sort, and the
+// installation's log, which holds every tenant's name, by its index.
+func TestOnlyTheInstallationsAuditHasAnIndexByTenant(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	m, err := OpenMaster(ctx, filepath.Join(dir, "master.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = m.Close() }()
+	if err := m.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tn, err := OpenTenant(ctx, filepath.Join(dir, "t1.db"), "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tn.Close() }()
+	if err := tn.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{"master.db": "audit_by_tenant", "t1.db": "audit_by_time"} {
+		db, err := sql.Open("sqlite", filepath.Join(dir, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		query, args := auditQuery(master.AuditFilter{TenantName: "t1"}, nil, 101)
+		plan := explainSQLite(t, db, query, args...)
+		if !strings.Contains(plan, "USING INDEX "+want) || strings.Contains(plan, "TEMP B-TREE") {
+			t.Errorf("%s: a listing by the tenant's name does not read %s, or sorts:\n%s", path, want, plan)
+		}
+		_ = db.Close()
+	}
+}
+
 // explainSQLite returns SQLite's plan of query with args, one step a line.
 func explainSQLite(t *testing.T, db *sql.DB, query string, args ...any) string {
 	t.Helper()

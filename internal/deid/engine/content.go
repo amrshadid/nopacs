@@ -7,6 +7,7 @@ import (
 
 	"github.com/amrshadid/go-dicom/anonymize"
 	"github.com/amrshadid/go-dicom/dataset"
+	"github.com/amrshadid/go-dicom/tag"
 
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
@@ -63,6 +64,10 @@ import (
 // same way; the meaning of its concept name, a free text a template's
 // author wrote ("Report on" and a name), is given a dummy. A report all of
 // whose items go keeps a Content Sequence of no items, as before.
+//
+// A value an item holds beside the one its Value Type declares and the cells
+// of its tables are decided in content_beside.go, and an item that names
+// another by its position in content_reference.go.
 
 // tagContentSequence is Content Sequence (0040,A730).
 const tagContentSequence = 0x0040A730
@@ -395,11 +400,12 @@ func (r *run) siteDecides(item *dataset.Dataset, seqs []uint32, sc scope, layer 
 // needle is dropped when the file keeps the same value whole at its top level
 // (keptItemNeedles); one that names a device or an institution is passed over
 // where the table keeps it in another item (content_kept.go).
-func (r *run) removeItem(item *dataset.Dataset, seqs []uint32, path string, d itemDecision, valueType string) error {
+func (r *run) removeItem(item *dataset.Dataset, seqs []uint32, path string, d itemDecision, valueType string, dummies []bool) error {
 	last := seqs[len(seqs)-1]
 	r.record.Entries = append(r.record.Entries, Entry{Path: path, Tag: last, VR: "SQ", Action: "remove", Rule: -1,
 		Reason: d.reason, Changed: true})
 	r.identifyingNeedles(item, path, d, valueType)
+	r.besideNeedles(item, path, valueType, dummies)
 	sc := scope{valueType: valueType}
 	sc.concept, _ = contentItemOf(item)
 	r.nestedNeedles(item, seqs, sc, path, len(seqs))
@@ -412,33 +418,40 @@ func (r *run) identifyingNeedles(item *dataset.Dataset, path string, d itemDecis
 	if !d.identifies {
 		return
 	}
-	src := r.sourceOf(item)
 	for _, t := range item.Tags() {
-		elem, ok := item.Get(t)
-		if !ok || !profile.IsContentValue(valueType, uint32(t)) {
-			continue
+		if profile.IsContentValue(valueType, uint32(t)) {
+			r.identifyingNeedle(item, t, path+"/"+formatTag(uint32(t)), d)
 		}
-		raw, ok := elementText(item, t)
-		if !ok {
-			continue
-		}
-		vr := effectiveVR(t, elem)
-		nvr := needleVR(t, vr, raw, src)
-		kind := needleKindOf(uint32(t), nvr, basisPlace)
-		switch {
-		case nvr == "PN" || nvr == "UI" || d.twin == 0:
-		case d.twin == identifierTwin:
-			kind = NeedleText
-		case d.twin == nameTwin:
-			kind = NeedleName
-		default:
-			kind = needleKindOf(d.twin, nvr, basisPlace)
-		}
-		from := len(r.record.Needles)
-		r.needle(kind, nvr, vr, naming.TrimValue(vr, raw), path+"/"+formatTag(uint32(t)), src)
-		for i := from; i < len(r.record.Needles); i++ {
-			r.itemNeedles = append(r.itemNeedles, i)
-		}
+	}
+}
+
+// identifyingNeedle is identifyingNeedles for the element t of item, at path.
+func (r *run) identifyingNeedle(item *dataset.Dataset, t tag.Tag, path string, d itemDecision) {
+	elem, ok := item.Get(t)
+	if !ok {
+		return
+	}
+	raw, ok := elementText(item, t)
+	if !ok {
+		return
+	}
+	src := r.sourceOf(item)
+	vr := effectiveVR(t, elem)
+	nvr := needleVR(t, vr, raw, src)
+	kind := needleKindOf(uint32(t), nvr, basisPlace)
+	switch {
+	case nvr == "PN" || nvr == "UI" || d.twin == 0:
+	case d.twin == identifierTwin:
+		kind = NeedleText
+	case d.twin == nameTwin:
+		kind = NeedleName
+	default:
+		kind = needleKindOf(d.twin, nvr, basisPlace)
+	}
+	from := len(r.record.Needles)
+	r.needle(kind, nvr, vr, naming.TrimValue(vr, raw), path, src)
+	for i := from; i < len(r.record.Needles); i++ {
+		r.itemNeedles = append(r.itemNeedles, i)
 	}
 }
 

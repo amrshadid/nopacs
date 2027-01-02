@@ -112,7 +112,9 @@ func TestIdleConnectionsAreClosedAndOpenedAgain(t *testing.T) {
 func TestPingLeavesAClosedWriteConnectionClosed(t *testing.T) {
 	ctx := context.Background()
 	const idle = 100 * time.Millisecond
-	s, err := OpenTenantIdle(ctx, filepath.Join(t.TempDir(), "tenant.db"), "t1", idle)
+	// Nothing is let go until the test says so: a slow machine takes longer
+	// than any short idle time between the write and the ping.
+	s, err := OpenTenantIdle(ctx, filepath.Join(t.TempDir(), "tenant.db"), "t1", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,6 +128,8 @@ func TestPingLeavesAClosedWriteConnectionClosed(t *testing.T) {
 	if n := s.p.write.Stats().OpenConnections; n != 1 {
 		t.Fatalf("%d write connections open after a write and a ping, want 1", n)
 	}
+	s.p.read.SetConnMaxIdleTime(idle)
+	s.p.write.SetConnMaxIdleTime(idle)
 	deadline := time.Now().Add(10 * time.Second)
 	for s.p.read.Stats().OpenConnections > 0 || s.p.write.Stats().OpenConnections > 0 {
 		if time.Now().After(deadline) {
@@ -133,6 +137,8 @@ func TestPingLeavesAClosedWriteConnectionClosed(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	s.p.read.SetConnMaxIdleTime(time.Hour)
+	s.p.write.SetConnMaxIdleTime(time.Hour)
 	if err := s.Ping(ctx); err != nil {
 		t.Fatalf("a ping of a store with no connection open: %v", err)
 	}

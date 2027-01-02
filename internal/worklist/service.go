@@ -4,6 +4,7 @@ package worklist
 
 import (
 	"context"
+	"crypto/sha256"
 	"log/slog"
 	"net/netip"
 	"strconv"
@@ -64,6 +65,12 @@ type Config struct {
 	// under load. The entries of an N-CREATE and an N-SET are written with
 	// them.
 	Audit func(p tenant.Pipeline, e master.AuditEntry)
+	// AuditEmpty is Audit for a query that ended normally and matched
+	// nothing, which may be counted with the same one asked just before
+	// instead of written; query is the digest that says it is the same
+	// (querydigest.Of), to be kept in memory only. Nil writes each through
+	// Audit.
+	AuditEmpty func(p tenant.Pipeline, e master.AuditEntry, query [sha256.Size]byte)
 	// NewID makes ids for MPPS records, audit entries and events.
 	NewID func() string
 	// Now is the clock.
@@ -116,6 +123,10 @@ func New(cfg Config) (*Service, error) {
 	}
 	if cfg.Audit == nil {
 		cfg.Audit = func(tenant.Pipeline, master.AuditEntry) {}
+	}
+	if cfg.AuditEmpty == nil {
+		audit := cfg.Audit
+		cfg.AuditEmpty = func(p tenant.Pipeline, e master.AuditEntry, _ [sha256.Size]byte) { audit(p, e) }
 	}
 	log := cfg.Logger
 	if log == nil {
@@ -260,15 +271,18 @@ const (
 	detailService   = "service"
 	detailKeys      = "keys"
 	detailMatches   = "matches"
-	// detailStationRefused says a query named a station the caller may not
-	// see, so it matched nothing.
+	// detailStationRefused says a query named a station, or several, and the
+	// caller may see none of them.
 	detailStationRefused = "station_refused"
-	detailRefusal        = "refusal"
-	detailMPPS           = "mpps"
-	detailOld            = "old_status"
-	detailNew            = "new_status"
-	detailStep           = "step"
-	detailStatus         = "status"
+	// detailStepsUnread is how many steps a query did not show because they
+	// could not be opened, so nobody knows whether they matched.
+	detailStepsUnread = "steps_unread"
+	detailRefusal     = "refusal"
+	detailMPPS        = "mpps"
+	detailOld         = "old_status"
+	detailNew         = "new_status"
+	detailStep        = "step"
+	detailStatus      = "status"
 )
 
 // admit refuses a request of service of the caller unless the receiver's

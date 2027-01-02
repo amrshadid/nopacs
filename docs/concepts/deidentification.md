@@ -72,7 +72,11 @@ comment goes, and an option the profile is built on keeps or cleans what it
 says. With the Clean Structured Content option the report keeps its other
 items, each treated by its value type (a text cleaned, a name a dummy, a date
 by the date option); with the basic profile alone it keeps only a dummy of each
-listed item and the containers that hold them. Where profiles stack, a
+listed item and the containers that hold them. A text an item holds beside the
+value it declares, one in the report's root and one in no content item are
+cleaned with the option and removed without it, and a text cell of a table is
+cleaned, or emptied without it. An item that refers to another by position still
+names it after others are removed, or goes when its target does. Where profiles stack, a
 receiver's or a destination's rule never keeps an item the profile below it
 removes
 ([profiles](../use/profiles.md#structured-reports-text-a-person-typed)).
