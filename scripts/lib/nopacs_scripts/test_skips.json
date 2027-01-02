@@ -481,7 +481,7 @@
    "internal/receive TestRestartLeavesALiveSendUnitOnPostgres",
    "internal/servecmd TestACommitCostsTheSameHoweverManyRows/postgres",
    "internal/servecmd TestALookCostsTheSameHoweverManyRows/postgres",
-   "internal/servecmd TestALookReadsEveryTransferEverMade/postgres",
+   "internal/servecmd TestALookPassesOverTransfersEnded/postgres",
    "internal/servecmd TestAReceptionCostsTheSameHoweverManyRows/postgres",
    "internal/servecmd TestServeRefusesAnEarlierBuildMaster",
    "internal/testkit TestGenerateTenant"
