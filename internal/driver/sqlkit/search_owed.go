@@ -61,6 +61,12 @@ func lowestHeld(ctx context.Context, tx SendingTx, seriesID int64) (uid, key str
 const searchOwedDueSQL = `SELECT series_id, since, attempts, next_try FROM search_owed WHERE next_try <= ? AND (next_try, series_id) > (?, ?)
 	ORDER BY next_try, series_id LIMIT ?`
 
+// lowestOwed returns the SQL of a column of the lowest instance the series of
+// a due row holds, empty when it holds none: instances_by_series.
+func lowestOwed(column string) string {
+	return `coalesce((SELECT i.` + column + ` FROM instances AS i WHERE i.series_id = p.id ORDER BY i.sop_instance_uid LIMIT 1), '')`
+}
+
 // SearchOwedDue implements tenant.SearchOwing.
 func (k Sending) SearchOwedDue(ctx context.Context, after tenant.SearchOwed, now time.Time, limit int) ([]tenant.SearchOwed, error) {
 	if limit < 1 || limit > tenant.MaxSearchOwedPage {
@@ -72,13 +78,14 @@ func (k Sending) SearchOwedDue(ctx context.Context, after tenant.SearchOwed, now
 	var out []tenant.SearchOwed
 	err := k.Host.Read(ctx, "the series whose search values are owed cannot be listed", func(tx SendingTx) error {
 		out = nil
-		// The page is read from the index alone, then each of its series and
-		// its lowest instance by their keys.
+		// The page is read from the index alone, then each of its series by
+		// its key. The lowest instance is looked up for each row and not
+		// joined: a join lets Postgres read every instance of the tenant
+		// instead, when it expects many series to be due.
 		err := tx.Query(ctx, `SELECT o.series_id, o.since, o.attempts, o.next_try, p.patient_label, p.study_label, p.label, p.storage,
-				p.manifest_sha256, coalesce(i.sop_instance_uid, ''), coalesce(i.storage_key, '')
+				p.manifest_sha256, `+lowestOwed("sop_instance_uid")+`, `+lowestOwed("storage_key")+`
 			FROM (`+searchOwedDueSQL+`) AS o
 			JOIN series AS p ON p.id = o.series_id
-			LEFT JOIN instances AS i ON i.series_id = p.id AND i.sop_instance_uid = `+lowestHeldSQL+`
 			ORDER BY o.next_try, o.series_id`, []any{k.D.Time(now), k.D.Time(after.NextTry), after.ID, limit}, func(r Row) error {
 			var s tenant.SearchOwed
 			var manifest []byte
