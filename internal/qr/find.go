@@ -5,6 +5,7 @@ package qr
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/query"
+	"github.com/amrshadid/nopacs/internal/querydigest"
 	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -75,7 +77,8 @@ func held(level matching.Level, t uint32) bool {
 // error when the requestor canceled, or with a refusal before any match is
 // read: a caller not permitted, an identifier the model does not allow
 // (A900). The operation's audit entry is handed to the writer of entries
-// in batches.
+// in batches; that of a query that ended normally with no match may be
+// counted with the same one asked just before (auditFind).
 func (s *Service) Find(ctx context.Context, r Request, emit func(answer *dataset.Dataset, unserved bool) error) error {
 	matches := 0
 	level, err := s.find(ctx, r, emit, &matches)
@@ -85,10 +88,29 @@ func (s *Service) Find(ctx context.Context, r Request, emit func(answer *dataset
 		outcome, reason = master.OutcomeDone, "canceled by the requestor"
 	}
 	if p, perr := s.cfg.Store(); perr == nil {
-		s.cfg.Audit(p, s.entry(r, opFind, level, outcome, reason, map[string]string{detailMatches: strconv.Itoa(matches)}))
+		s.auditFind(p, r, s.entry(r, opFind, level, outcome, reason, map[string]string{detailMatches: strconv.Itoa(matches)}),
+			err == nil && ctx.Err() == nil && matches == 0)
 		s.report(p, r, opFind, err)
 	}
 	return err
+}
+
+// auditFind hands over the audit entry e of the C-FIND r. A viewer asks the
+// same query again on a timer, so one that is empty (ended normally, with no
+// match) may be counted instead of written when it is the same: from the same
+// caller, connected the same way, in the same model with the same agreed
+// options, for the same whole identifier. e cannot tell that, as it names the
+// keys and never their values. Every other is written: what was shown,
+// refused, failed or canceled, and when, is what the log is read for.
+func (s *Service) auditFind(p tenant.Pipeline, r Request, e master.AuditEntry, empty bool) {
+	if empty {
+		if digest, ok := querydigest.Of(r.Identifier, "Query/Retrieve", fmt.Sprintf("%v %+v", r.Model, r.Agreed),
+			r.Caller.CallingAE, r.Caller.CertificateSHA256, strconv.FormatBool(r.Caller.TLS)); ok {
+			s.cfg.AuditEmpty(p, e, digest)
+			return
+		}
+	}
+	s.cfg.Audit(p, e)
 }
 
 // find does Find's work, counting the matches handed over.

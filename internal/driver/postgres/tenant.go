@@ -154,6 +154,9 @@ func (t *Tenant) claim(ctx context.Context) error {
 	})
 }
 
+// TenantID implements tenant.Store.
+func (t *Tenant) TenantID() string { return t.id }
+
 // Migrate implements tenant.Store: the migrations, then the claim of the
 // schema for this tenant.
 func (t *Tenant) Migrate(ctx context.Context) error {

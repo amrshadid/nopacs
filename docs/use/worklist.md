@@ -211,8 +211,13 @@ UID ([Events](../reference/events.md)).
 
 - Each worklist query is a read (written in batches, may be dropped under
   load): the receiver, the caller's AE title and address, the tags of its
-  keys (never their values), how many steps were answered, and whether the
-  query named a station the caller may not see (`station_refused`).
+  keys (never their values), how many steps were answered, whether the query
+  named only stations the caller may not see (`station_refused`), and how many
+  steps it left out because the server could not open them (`steps_unread`,
+  only when there were any). The same query asked again that ends normally
+  with no step, none left out, is counted, not written:
+  the next entry says how many in `repeated_reads`
+  ([when](../concepts/security.md#audit-and-sealing)).
 - A refused N-CREATE or N-SET of an admitted caller is a refusal entry
   (in batches) with the MPPS's record id when one was reached and the
   status answered.

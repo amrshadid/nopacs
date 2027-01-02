@@ -3,6 +3,7 @@
 package access
 
 import (
+	"context"
 	"crypto/sha256"
 	"maps"
 	"net"
@@ -16,10 +17,11 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 )
 
-// RepeatWindow is how long a read of the same request, from a caller that marked it
-// repeated (Request.RepeatedReads), is folded after the one written: a
-// screen that reads a status every few seconds writes one entry an hour for
-// it, with the count of the reads folded since.
+// RepeatWindow is how long a read of the same request, from a caller that
+// marked it repeated (Request.RepeatedReads) or given by a service that says
+// it may be one (RecordRepeatTo), is folded after the one written: a screen
+// that reads a status every few seconds writes one entry an hour for it, with
+// the count of the reads folded since.
 const RepeatWindow = time.Hour
 
 // PollWindow is RepeatWindow for the polls of a key request's status
@@ -76,6 +78,9 @@ type repeatFolds struct {
 	// They do not go through the queue of the request that came upon them,
 	// which another caller may have made.
 	over []auditItem
+	// inFull counts, by a tenant's id, the callers that have that tenant's
+	// reads written and none folded now (WriteRepeatsInFull).
+	inFull map[string]int
 	// closed is set once the writer has taken the last runs: nothing would
 	// write a read folded after that, so none is.
 	closed bool
@@ -83,6 +88,9 @@ type repeatFolds struct {
 
 // repeatRun is a run of one read being folded.
 type repeatRun struct {
+	// tenant is the id of the tenant whose log the run is written to, empty
+	// for the installation's.
+	tenant string
 	// written is when the run's last entry was written, last when it was
 	// last read.
 	written, last time.Time
@@ -210,10 +218,11 @@ func (f *repeatFolds) add(clock func() time.Time, it auditItem, request []byte, 
 		// No room to say how many were folded, so none is.
 		return toWrite{it: it}, false
 	}
-	key := keyOf(it.entry, request)
+	id := tenantOf(it.sink)
+	key := keyOf(it.entry, id, request)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.closed {
+	if f.closed || f.inFull[id] > 0 {
 		return toWrite{it: it}, false
 	}
 	if f.reads == nil {
@@ -234,7 +243,7 @@ func (f *repeatFolds) add(clock func() time.Time, it auditItem, request []byte, 
 		f.evict()
 	}
 	if over || !seen {
-		r = &repeatRun{written: now, last: now}
+		r = &repeatRun{tenant: id, written: now, last: now}
 		f.reads[key] = r
 		return toWrite{it: it, key: key, run: r}, false
 	}
@@ -309,6 +318,70 @@ func (f *repeatFolds) ended(clock func() time.Time, all bool) []auditItem {
 	return out
 }
 
+// TenantLog is a tenant's audit log that says whose it is, as every tenant's
+// database does.
+type TenantLog interface {
+	Sink
+	TenantID() string
+}
+
+// tenantOf returns the id of the tenant whose log sink is, empty for the
+// installation's.
+func tenantOf(sink Sink) string {
+	if t, ok := sink.(TenantLog); ok {
+		return t.TenantID()
+	}
+	return ""
+}
+
+// WriteRepeatsInFull ends every run of repeated reads of log's tenant, waits
+// until their counts are written to log, and has each read of that tenant
+// written, none counted, until resume is called. An export calls it before
+// it seals the log it takes: a count still in memory would be added to the
+// log left behind, and the one handed over would lack those reads. The runs
+// end and the folding stops under one lock, so no read is counted between
+// the two. When it fails, folding goes on as before.
+func (a *Access) WriteRepeatsInFull(ctx context.Context, log TenantLog) (resume func(), err error) {
+	id := log.TenantID()
+	a.repeats.stop(id, log)
+	resume = sync.OnceFunc(func() { a.repeats.resume(id) })
+	if err := a.FlushAudit(ctx); err != nil {
+		resume()
+		return nil, err
+	}
+	return resume, nil
+}
+
+// stop ends the runs of the tenant id, their last entries to go to sink, and
+// folds no read of it until resume. A run may hold the log as it was before
+// the tenant's database was opened again, which takes no entry any more.
+func (f *repeatFolds) stop(id string, sink Sink) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.inFull == nil {
+		f.inFull = make(map[string]int)
+	}
+	f.inFull[id]++
+	before := len(f.over)
+	for k, r := range f.reads {
+		if r.tenant == id {
+			f.end(k)
+		}
+	}
+	for i := range f.over[before:] {
+		f.over[before+i].sink = sink
+	}
+}
+
+// resume undoes one stop.
+func (f *repeatFolds) resume(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.inFull[id]--; f.inFull[id] <= 0 {
+		delete(f.inFull, id)
+	}
+}
+
 // wallClock reads clock without its monotonic reading, which stands still on
 // some systems while the host sleeps: two sittings with a night of sleep
 // between them would read as one.
@@ -353,11 +426,12 @@ func withRepeated(e master.AuditEntry, n uint64) master.AuditEntry {
 type repeatKey [sha256.Size]byte
 
 // keyOf returns the repeatKey of a request with the digest request and the
-// entry e: who, from where, the request, the method, the tenant, the object,
+// entry e: who, from where, the request, the method, the tenant, by its id
+// too since a tenant may be made again under the name of one removed, the object,
 // every detail and the outcome, each length-prefixed so no two different
 // reads write the same bytes. The address is without its port: a
 // client that connects again has another port and is the same machine.
-func keyOf(e master.AuditEntry, request []byte) repeatKey {
+func keyOf(e master.AuditEntry, tenantID string, request []byte) repeatKey {
 	var b strings.Builder
 	part := func(s string) {
 		b.WriteString(strconv.Itoa(len(s)))
@@ -375,6 +449,7 @@ func keyOf(e master.AuditEntry, request []byte) repeatKey {
 	part(string(request))
 	part(e.Method)
 	part(e.TenantName)
+	part(tenantID)
 	part(e.Object)
 	part(string(e.Outcome))
 	part(e.Reason)

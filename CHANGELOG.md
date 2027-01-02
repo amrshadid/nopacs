@@ -195,6 +195,19 @@ All notable changes to nopacs are written here. The form is
   title cannot be read leaves an audit entry that names its reception, and a
   warning in the server's log. A discard rule no longer drops such a note from a
   caller the receiver's rejection policy lists.
+- A scanner that asks its worklist, or a viewer its study list, again and
+  again and finds nothing no longer fills the audit log with the same entry:
+  a C-FIND that ends normally with no match and is the same as the one before
+  (the same receiver, caller, address and whole identifier) is counted in
+  `repeated_reads`, as a screen's repeated reads are. Asked every 30 seconds,
+  it writes 25 entries a day instead of 2,880. A query that matched, was
+  refused, failed or was canceled is always written.
+- The audit entry of a worklist query says how many steps the server could not
+  open and so left out (`steps_unread`), and says `station_refused` also when
+  the query lists several stations, none of which its caller may see.
+- The counts of repeated reads (`repeated_reads`) are in the log a tenant's
+  export hands over, are not carried over to a tenant made again under the
+  same name, and are in the messages of `nopacs audit export --format dicom`.
 - A new rejection note waited behind older ones whose images had not arrived:
   with 100 of those it was not applied until they expired, an hour by default
   and up to 24. New notes are now worked first, and the waiting ones in turn. A

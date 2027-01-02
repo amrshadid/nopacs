@@ -153,6 +153,14 @@ func (s backupService) ExportTenant(ctx context.Context, req *v1.ExportTenantReq
 	if err := c.handoffs.Drain(ctx, name); err != nil {
 		return giveBack("its writers did not stop: "+fault.Message(err), err)
 	}
+	// The reads counted in memory are written before the log is sealed, and
+	// until the export has its snapshot each read is written, none counted:
+	// a count written later would be in the log left here alone.
+	resumeFolds, err := c.access.WriteRepeatsInFull(ctx, st)
+	if err != nil {
+		return giveBack("the counts of its repeated reads could not be written: "+fault.Message(err), fault.Wrap(fault.Unavailable, err, "the export ended before its summary"))
+	}
+	defer resumeFolds()
 	// The log is sealed to its end before the export checks it, so no entry
 	// travels outside a checkpoint the target can hold the file to, and no
 	// pass seals it again between the check and the snapshot.
