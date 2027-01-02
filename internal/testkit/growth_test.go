@@ -222,3 +222,30 @@ func TestCountPostgresReadsTheWire(t *testing.T) {
 		t.Errorf("recorded %q, want %q", got, want)
 	}
 }
+
+// TestAStatementIsCountedWhereverTheWireIsCut guards the count against the
+// network: a connection's first message, or any after it, that comes in two
+// parts, cut at any byte, is read as the one that comes whole. Read before its
+// end, the first message made the rest of the connection count nothing.
+func TestAStatementIsCountedWhereverTheWireIsCut(t *testing.T) {
+	sent := binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, 8), 80877103)
+	var err error
+	for _, m := range []pgproto3.FrontendMessage{
+		&pgproto3.StartupMessage{ProtocolVersion: pgproto3.ProtocolVersionNumber, Parameters: map[string]string{"user": "u"}},
+		&pgproto3.Parse{Name: "s1", Query: "SELECT 1"},
+		&pgproto3.Bind{PreparedStatement: "s1"},
+		&pgproto3.Execute{},
+		&pgproto3.Sync{},
+		&pgproto3.Query{String: "SELECT 2"},
+	} {
+		if sent, err = m.Encode(sent); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{"SELECT 1", "SELECT 2"}
+	for cut := range len(sent) + 1 {
+		if got := testkit.ReadFrontend(sent[:cut], sent[cut:]); !slices.Equal(got, want) {
+			t.Errorf("cut after %d of %d bytes: recorded %q, want %q", cut, len(sent), got, want)
+		}
+	}
+}

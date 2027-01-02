@@ -313,10 +313,12 @@ var receptionBeside = []string{
 func TestAReceptionCostsTheSameHoweverManyRows(t *testing.T) {
 	onEachDatabase(t, func(t *testing.T, g *growthRig) {
 		g.addSeries(growthSeries)
-		// The pipeline's clock runs twenty times as fast as the machine's: with
-		// the longest lease no step is renewed, or lost and taken again, for
-		// being slow on a loaded machine.
-		g.lease = tenant.MaxLease
+		// The pipeline's clock moves only past each study's quiet period: on a
+		// slow machine a reception would else write its progress event, which it
+		// owes after five seconds at a step, in one run and not in the next. With
+		// the longest lease no step is renewed, or lost and taken again, either.
+		clock := &stillClock{start: time.Now()}
+		g.clock, g.lease = clock, tenant.MaxLease
 		p := g.pipeline()
 		// A pipeline that starts passes once over the series archived before it,
 		// beside the receptions; the last of its passes is marked when it ends.
@@ -337,6 +339,18 @@ func TestAReceptionCostsTheSameHoweverManyRows(t *testing.T) {
 					if out.Status != receive.Received {
 						return fmt.Errorf("the file was answered %v (%s)", out.Status, out.Reason)
 					}
+					// The file is recorded after it is answered, and its study's quiet
+					// period, 20 s, begins then.
+					if err := g.waitRecorded(received); err != nil {
+						return err
+					}
+					// The first look whether the study is quiet comes after the least
+					// quiet period there is, and puts the next off to the receiver's.
+					clock.skip(tenant.MinQuietPeriod)
+					if err := g.waitSteps(p, receptionSteps*(received-1)+1); err != nil {
+						return err
+					}
+					clock.skip(time.Minute)
 					if err := g.waitReceptions(received); err != nil {
 						return err
 					}

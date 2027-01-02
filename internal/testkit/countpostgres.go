@@ -151,10 +151,7 @@ func (f *frontendReader) Write(b []byte) (int, error) {
 			return n, nil
 		}
 		size := head - 4 + int(binary.BigEndian.Uint32(f.pending[head-4:head]))
-		if !f.started {
-			const version3 = 3 // The protocol's major version, in the code's high half.
-			f.started = binary.BigEndian.Uint16(f.pending[4:6]) == version3
-		} else if !strings.ContainsRune("PBEQ", rune(f.pending[0])) {
+		if f.started && !strings.ContainsRune("PBEQ", rune(f.pending[0])) {
 			// A row of a copy, a password, a sync: of no interest, and of any
 			// size.
 			if size > len(f.pending) {
@@ -167,8 +164,13 @@ func (f *frontendReader) Write(b []byte) (int, error) {
 		if size > len(f.pending) {
 			return n, nil
 		}
-		if head == 5 {
+		if f.started {
 			f.message(f.pending[0], f.pending[head:size])
+		} else {
+			// Only once it is whole: the rest of a first message that comes in
+			// parts would be read as messages of their own.
+			const version3 = 3 // The protocol's major version, in the code's high half.
+			f.started = binary.BigEndian.Uint16(f.pending[4:6]) == version3
 		}
 		f.pending = f.pending[size:]
 	}
