@@ -139,6 +139,22 @@ All notable changes to nopacs are written here. The form is
   of its source while it checks, before the delete, that the source is what
   was copied: it holds a page at a time. A source that changes during that
   check is checked again before anything is deleted.
+- A received file that could not be checked yet, because the database did not
+  answer, no longer keeps every study of its receiver open for up to ten
+  minutes: once its header was read, only its own study waits for it. At a
+  receiver that de-identifies, a study sent by STOW-RS no longer closes
+  without such a file, and a file whose quarantine record cannot be written no
+  longer holds receptions open without end.
+- A study prepared without a Study Instance UID is not given another one while
+  a file that arrived for it waits to be checked or recorded. The file was
+  archived under the naming rule's labels instead of the prepared ones, and
+  nothing said so. The upload or the pull is refused and can be tried again
+  shortly.
+- A file waiting to be checked when its receiver is removed is held in
+  quarantine (`unrouted`, cause `receiver_removed`) instead of being tried
+  again without end. A study past its max open time no longer closes just
+  before the row of a file it waited for is written, which split the study in
+  two receptions.
 - A rejection note (IHE IOCM) that cannot be read, or that names more than
   100,000 instances, was archived as an ordinary document and nothing said that
   the images it names stay shown. It is now recorded as an ignored rejection

@@ -226,12 +226,23 @@ func (p *Pipeline) takeInAgain(ctx context.Context, e incoming.Entry, l landed, 
 	p.intakeNow(ctx, l)
 }
 
-// holdReceiverless holds a file whose receiver is not there as unrouted,
+// receiverless decides a file whose receiver is not there: held as unrouted,
 // receiver_removed, its bytes kept, for a person to release through a
 // receiver that exists or to reject. Whether the receiver de-identified is
 // not known, so the record is protected as one that did.
+func (p *Pipeline) receiverless(ctx context.Context, l landed) (decision, error) {
+	return p.protectedHold(ctx, l, tenant.QuarantineUnrouted, tenant.UnroutedReceiverRemoved)
+}
+
+// holdReceiverless holds a file with no row whose receiver is not there
+// (receiverless).
 func (p *Pipeline) holdReceiverless(ctx context.Context, l landed) error {
-	return p.holdProtected(ctx, l, tenant.QuarantineUnrouted, tenant.UnroutedReceiverRemoved)
+	d, err := p.receiverless(ctx, l)
+	if err != nil {
+		return err
+	}
+	p.batch.flush(ctx, []batchItem{{l: l, d: d}})
+	return nil
 }
 
 // holdOtherForm holds a file whose instance the archive holds in the other
@@ -251,28 +262,37 @@ func (p *Pipeline) holdOtherForm(ctx context.Context, l landed, rcv tenant.Recei
 	if rcv.Deidentifies() {
 		cause = "recorded_as_received"
 	}
-	return p.holdProtected(ctx, l, tenant.QuarantineDeidFailed, cause)
-}
-
-// holdProtected holds a file with no row for reason and cause, its bytes
-// kept, its record protected: it keeps no UID of the original, and is
-// released only through a receiver that de-identifies. A tenant with no
-// keys never had such a receiver, and its record is as received.
-func (p *Pipeline) holdProtected(ctx context.Context, l landed, reason tenant.QuarantineReason, cause string) error {
-	h, _, err := p.outlineOf(ctx, l.file.Path)
+	d, err := p.protectedHold(ctx, l, tenant.QuarantineDeidFailed, cause)
 	if err != nil {
-		return err
-	}
-	d := p.holdAtReceive(l, reason, map[string]string{"cause": cause}, h)
-	keys, err := p.deidKeys(ctx)
-	switch {
-	case err == nil:
-		protect(d.hold, keys)
-	case !errors.Is(err, errNoKeys):
 		return err
 	}
 	p.batch.flush(ctx, []batchItem{{l: l, d: d}})
 	return nil
+}
+
+// protectedHold decides a file held for reason and cause, its bytes
+// kept, its record protected: it keeps no UID of the original, and is
+// released only through a receiver that de-identifies. A tenant with no
+// keys never had such a receiver, and its record is as received, but for a
+// file whose source required it de-identified: that one is not decided, since
+// its record would name the original's UIDs.
+func (p *Pipeline) protectedHold(ctx context.Context, l landed, reason tenant.QuarantineReason, cause string) (decision, error) {
+	h, _, err := p.outlineOf(ctx, l.file.Path)
+	if err != nil {
+		return decision{}, err
+	}
+	d := p.holdAtReceive(l, reason, map[string]string{"cause": cause}, h)
+	keys, err := p.deidKeys(ctx)
+	if err != nil && (!errors.Is(err, errNoKeys) || l.told.RequireDeidentified) {
+		return decision{}, err
+	}
+	if err == nil {
+		protect(d.hold, keys)
+	}
+	if h != nil {
+		d.study = headerStudy(h, err == nil, keys)
+	}
+	return d, nil
 }
 
 // outlineOf reads the outline of a file's header, and false for a file that

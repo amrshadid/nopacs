@@ -221,6 +221,9 @@ func (p *pipeline) Retry(context.Context, string, string, string, master.AuditEn
 	return tenant.Reception{}, tenant.Reception{}, nil
 }
 
+// The fake says of every made UID that its files are arriving.
+func (p *pipeline) MintedFiles(tenant.PreparedUID) tenant.MintedFiles { return tenant.MintedArriving }
+
 // rig is a supervisor over one tenant with fake listeners and pipelines.
 type rig struct {
 	t       *testing.T

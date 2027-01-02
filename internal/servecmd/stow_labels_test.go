@@ -81,6 +81,32 @@ func (s *stowSite) curlStore(studyUID, file string, headers ...string) (head, bo
 	return head, body
 }
 
+// TestALabeledUploadFillsAStudyPreparedWithoutAUID guards, against the real
+// server and with curl, a study prepared without a Study Instance UID that an
+// upload of its labels gives one: the server asks the running reception
+// pipeline, in the transaction that changes the study, for files of the UID it
+// made, finds none, and the upload's file is archived under the labels.
+func TestALabeledUploadFillsAStudyPreparedWithoutAUID(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs a server process; left out under -short")
+	}
+	s := newLabelSite(t, true)
+	post(t, s.hc, "/nopacs.v1.PreparedService/CreatePreparedStudy", `{"tenant":"`+s.tenant+`","patientLabel":"P-001","studyLabel":"V1"}`)
+	head, body := s.curlStore(ctSmallStudyUID, "CT_small.dcm", "Nopacs-Patient-Label: P-001", "Nopacs-Study-Label: V1")
+	if !strings.HasPrefix(head, "HTTP/1.1 200 ") || !strings.Contains(head, "\r\nNopacs-Labels: accepted") {
+		t.Fatalf("the labeled request: %s\n%s", head, body)
+	}
+	if n := s.waitArchived(); n != 1 {
+		t.Fatalf("%d files archived, want 1", n)
+	}
+	if got, want := s.studiesOf(), []string{"P-001/V1"}; !slices.Equal(got, want) {
+		t.Errorf("the catalog holds %v, want %v", got, want)
+	}
+	if got := post(t, s.hc, "/nopacs.v1.PreparedService/ListPreparedStudies", `{"tenant":"`+s.tenant+`"}`); !bytes.Contains(got, []byte(`PREPARED_STATE_FILLED`)) {
+		t.Errorf("the prepared study is not filled: %s", got)
+	}
+}
+
 // TestUploadUnderGivenLabels guards "nopacs upload --patient-label
 // --study-label" against the real server through a receiver that
 // de-identifies: refused with nothing sent while the receiver takes no given

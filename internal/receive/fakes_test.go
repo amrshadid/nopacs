@@ -121,6 +121,37 @@ type faultyDB struct {
 	markMust atomic.Bool
 	// stepFails fails that many next StepReception calls as Unavailable.
 	stepFails atomic.Int64
+	// openFails, holdFails, receiverFails and lookupFails fail that many next
+	// OpenReception, HoldFiles, Receiver and ArchivedUIDs calls as Unavailable.
+	openFails, holdFails, receiverFails, lookupFails atomic.Int64
+}
+
+func (d *faultyDB) OpenReception(ctx context.Context, receiver, studyUID, id string, at time.Time) (tenant.Reception, bool, error) {
+	if d.openFails.Add(-1) >= 0 {
+		return tenant.Reception{}, false, fault.New(fault.Unavailable, "the test database refuses to open a reception")
+	}
+	return d.Pipeline.OpenReception(ctx, receiver, studyUID, id, at)
+}
+
+func (d *faultyDB) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, fence *tenant.WorkFence) (int, error) {
+	if d.holdFails.Add(-1) >= 0 {
+		return 0, fault.New(fault.Unavailable, "the test database refuses these holds")
+	}
+	return d.Pipeline.HoldFiles(ctx, files, fence)
+}
+
+func (d *faultyDB) Receiver(ctx context.Context, name string) (tenant.Receiver, error) {
+	if d.receiverFails.Add(-1) >= 0 {
+		return tenant.Receiver{}, fault.New(fault.Unavailable, "the test database refuses to read a receiver")
+	}
+	return d.Pipeline.Receiver(ctx, name)
+}
+
+func (d *faultyDB) ArchivedUIDs(ctx context.Context, uids []string) ([]tenant.ArchivedUID, error) {
+	if d.lookupFails.Add(-1) >= 0 {
+		return nil, fault.New(fault.Unavailable, "the test database refuses to look up UIDs")
+	}
+	return d.Pipeline.ArchivedUIDs(ctx, uids)
 }
 
 func (d *faultyDB) StepReception(ctx context.Context, s tenant.ReceptionStep, h tenant.StepHook) (tenant.Reception, error) {

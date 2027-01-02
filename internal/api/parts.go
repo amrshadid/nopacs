@@ -121,6 +121,12 @@ type Incoming interface {
 	// store has recorded the rejection; as RemoveDiscarded, it may finish
 	// later.
 	RemoveRejected(ctx context.Context, tenantName, recordID, incoming string) error
+	// MintedFiles returns where files of the UID made for a prepared study are
+	// that the pipeline took and the tenant's database does not show yet
+	// (receive.Pipeline.MintedFiles). It is called in the transaction that
+	// gives the study another UID, so it reads memory only. An error refuses
+	// the change: the answer is not known.
+	MintedFiles(tenantName string, uid tenant.PreparedUID) (tenant.MintedFiles, error)
 }
 
 // leaveForPipeline is the Incoming of a server that runs no reception
@@ -146,6 +152,11 @@ func (leaveForPipeline) RemoveDiscarded(context.Context, string, string) error {
 
 // RemoveRejected removes nothing.
 func (leaveForPipeline) RemoveRejected(context.Context, string, string, string) error { return nil }
+
+// MintedFiles answers none: no pipeline took a file.
+func (leaveForPipeline) MintedFiles(string, tenant.PreparedUID) (tenant.MintedFiles, error) {
+	return tenant.MintedNone, nil
+}
 
 // MaxHeaderBytes is the longest header a quarantined file's answer holds,
 // the contract's 1 MiB; a longer one is left out, never cut.
