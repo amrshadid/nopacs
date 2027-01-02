@@ -163,6 +163,157 @@ func TestQueryRetrieveBlockIsAnAdminsChoice(t *testing.T) {
 	}
 }
 
+// TestACallersOwnSettingsThroughTheAPI guards what one caller's rule has of its
+// own through the API: destinations of the block's list, an empty list, which
+// is no destination, answered as given and apart from no list, and a limit of
+// associations, each kept, answered and named in the change's entry; and each
+// that is not a part of the block's or of what a receiver serves, or is given
+// to a rule of another list, refused as invalid with the path of its field,
+// where a server that took it and dropped it would leave a caller wider than
+// what was asked.
+func TestACallersOwnSettingsThroughTheAPI(t *testing.T) {
+	t.Parallel()
+	f := newSenderFixture(t)
+	mustCall[*v1.CreateStorageResponse](t, "add storage", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	for _, n := range []string{"viewer", "other"} {
+		s := dimseTo(n, "pacs.lab.example", 104)
+		s.GetDimse().CalledAeTitle = strings.ToUpper(n)
+		mustCall[*v1.CreateSenderResponse](t, "add sender", createSender("lab1", s)(f.as(local)))
+	}
+	to := func(names ...string) *v1.CallerDestinations { return &v1.CallerDestinations{Senders: names} }
+	rule := func(title string, d *v1.CallerDestinations, limit *int32) *v1.CallerRule {
+		return &v1.CallerRule{CallingAeTitle: title, AddressRange: "10.20.0.0/24", MoveDestinations: d, MaxAssociations: limit}
+	}
+	block := &v1.QueryRetrieve{Move: true, StudyRoot: true, Destinations: []string{"viewer", "other"}, MoveAsCalled: true, Transcode: v1.Transcode_TRANSCODE_LOSSLESS,
+		Callers: []*v1.CallerRule{rule("ONE", to("viewer"), proto.Int32(2)), rule("NONE", to(), nil), rule("ALL", nil, proto.Int32(64))}}
+	mustCall[*v1.CreateReceiverResponse](t, "add", createReceiver("lab1", receiverWith(func(r *v1.Receiver) { r.GetDimse().QueryRetrieve = block }))(f.as(local)))
+	got := mustCall[*v1.GetReceiverResponse](t, "get", call(f.as(local).receivers.GetReceiver, &v1.GetReceiverRequest{Tenant: "lab1", Name: "scanner1"}))
+	if q := got.GetReceiver().GetDimse().GetQueryRetrieve(); !proto.Equal(q, block) {
+		t.Errorf("the block is answered as\n%v, want\n%v", q, block)
+	}
+	named := ""
+	for _, e := range f.tenantLog("lab1") {
+		if e.Method == "/nopacs.v1.ReceiverService/CreateReceiver" {
+			named = e.Details["qr_callers_after"]
+		}
+	}
+	if want := "ONE@10.20.0.0/24+to:viewer+max:2,NONE@10.20.0.0/24+to:,ALL@10.20.0.0/24+max:64"; named != want {
+		t.Errorf("the entry names the callers as %q, want %q", named, want)
+	}
+
+	many := make([]string, 65)
+	for i := range many {
+		many[i] = "s" + strconv.Itoa(i)
+	}
+	const callers = "dimse.query_retrieve.callers[1]"
+	for _, c := range []struct {
+		rule *v1.CallerRule
+		says string
+	}{
+		{rule("A", to("viewer", "absent"), nil), callers + ".move_destinations.senders[1]"},
+		{rule("A", to("viewer", "viewer"), nil), callers + ".move_destinations.senders[1]"},
+		{rule("A", to(many...), nil), callers + ".move_destinations.senders"},
+		{rule("A", nil, proto.Int32(0)), callers + ".max_associations"},
+		{rule("A", nil, proto.Int32(-1)), callers + ".max_associations"},
+		{rule("A", nil, proto.Int32(65)), callers + ".max_associations"},
+	} {
+		q := proto.Clone(block).(*v1.QueryRetrieve)
+		q.Callers[1] = c.rule
+		o := call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1",
+			Receiver: &v1.Receiver{Name: "scanner1", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{QueryRetrieve: q}}}, UpdateMask: mask("dimse.query_retrieve")})
+		if connect.CodeOf(o.err) != connect.CodeInvalidArgument || !strings.Contains(o.err.Error(), c.says) {
+			t.Errorf("the rule %v: %v, want it invalid at %s", c.rule, o.err, c.says)
+		}
+	}
+	for _, r := range []*v1.CallerRule{rule("A", to("viewer"), nil), rule("A", nil, proto.Int32(1))} {
+		for path, dm := range map[string]*v1.DimseReceiver{
+			"dimse.allowed_callers": {Callers: &v1.DimseReceiver_AllowedCallers{AllowedCallers: &v1.AllowedCallers{Rules: []*v1.CallerRule{r}}}},
+			"dimse.commitment":      {Commitment: &v1.StorageCommitment{Callers: []*v1.CallerRule{r}, Destinations: []string{"viewer"}}},
+			"dimse.worklist":        {Worklist: &v1.ModalityWorklist{Find: true, Callers: []*v1.WorklistCaller{{Rule: r}}}},
+		} {
+			o := call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1",
+				Receiver: &v1.Receiver{Name: "scanner1", Type: &v1.Receiver_Dimse{Dimse: dm}}, UpdateMask: mask(path)})
+			if connect.CodeOf(o.err) != connect.CodeInvalidArgument || !strings.Contains(o.err.Error(), path) || !strings.Contains(o.err.Error(), "query_retrieve caller only") {
+				t.Errorf("the rule %v in %s: %v, want it refused as a query_retrieve caller's", r, path, o.err)
+			}
+		}
+	}
+}
+
+// TestABlockChangeRecordsTheTitleItsMovesCallUnder guards the entry of a
+// change of a block: it says before and after whether a C-MOVE calls as the
+// title called, "none" where there is no block, and a new receiver's the
+// after alone; and with callers and
+// destinations too long for one detail on both sides, and a worklist and
+// another field changed with them, the change is still made and its entry
+// still says it, within the bound of details.
+func TestABlockChangeRecordsTheTitleItsMovesCallUnder(t *testing.T) {
+	t.Parallel()
+	f := newSenderFixture(t)
+	mustCall[*v1.CreateStorageResponse](t, "add storage", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	var names []string
+	for i := range 12 {
+		s := dimseTo(strings.Repeat("viewer", 9)+strconv.Itoa(i), "pacs.lab.example", 104)
+		s.GetDimse().CalledAeTitle = "V" + strconv.Itoa(i)
+		names = append(names, s.GetName())
+		mustCall[*v1.CreateSenderResponse](t, "add sender", createSender("lab1", s)(f.as(local)))
+	}
+	block := func(asCalled bool, n int) *v1.QueryRetrieve {
+		q := &v1.QueryRetrieve{Move: true, StudyRoot: true, Destinations: names[:1], MoveAsCalled: asCalled}
+		if n > 1 {
+			q.Destinations = names
+		}
+		for i := range n {
+			q.Callers = append(q.Callers, &v1.CallerRule{CallingAeTitle: fmt.Sprintf("VIEWER%03d", i), AddressRange: "10.20.0.0/24"})
+		}
+		return q
+	}
+	worklist := func(n int) *v1.ModalityWorklist {
+		w := &v1.ModalityWorklist{Find: true}
+		for i := range n {
+			w.Callers = append(w.Callers, &v1.WorklistCaller{Rule: &v1.CallerRule{CallingAeTitle: fmt.Sprintf("CT%03d", i), AddressRange: "10.20.0.0/24"}})
+		}
+		return w
+	}
+	last := func(method string) map[string]string {
+		t.Helper()
+		var d map[string]string
+		for _, e := range f.tenantLog("lab1") {
+			if e.Method == "/nopacs.v1.ReceiverService/"+method && e.Outcome == master.OutcomeDone && d == nil { // newest first
+				d = e.Details
+			}
+		}
+		if d == nil || len(d) > master.MaxAuditDetails {
+			t.Fatalf("the entry of %s: %d details %v", method, len(d), d)
+		}
+		return d
+	}
+	pair := func(when, method, before, after string) {
+		t.Helper()
+		if d := last(method); d["qr_move_as_called_before"] != before || d["qr_move_as_called_after"] != after {
+			t.Errorf("%s: the entry says %q before and %q after, want %q and %q", when, d["qr_move_as_called_before"], d["qr_move_as_called_after"], before, after)
+		}
+	}
+	change := func(dm *v1.DimseReceiver, paths ...string) {
+		t.Helper()
+		mustCall[*v1.UpdateReceiverResponse](t, "change", call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1",
+			Receiver: &v1.Receiver{Name: "scanner1", Type: &v1.Receiver_Dimse{Dimse: dm}}, UpdateMask: mask(paths...)}))
+	}
+	mustCall[*v1.CreateReceiverResponse](t, "add", createReceiver("lab1", receiverWith(func(r *v1.Receiver) { r.GetDimse().QueryRetrieve = block(true, 1) }))(f.as(local)))
+	pair("a block added", "CreateReceiver", "", "true")
+	change(&v1.DimseReceiver{QueryRetrieve: block(false, 1)}, "dimse.query_retrieve")
+	pair("turned off", "UpdateReceiver", "true", "false")
+	change(&v1.DimseReceiver{}, "dimse.query_retrieve")
+	pair("the block removed", "UpdateReceiver", "false", "none")
+
+	change(&v1.DimseReceiver{QueryRetrieve: block(false, 60), Worklist: worklist(60)}, "dimse.query_retrieve", "dimse.worklist")
+	change(&v1.DimseReceiver{QueryRetrieve: block(true, 61), Worklist: worklist(61), AeTitle: "OTHER"}, "dimse.query_retrieve", "dimse.worklist", "dimse.ae_title")
+	d := last("UpdateReceiver")
+	if !strings.Contains(d["fields_changed"], "qr_move_as_called: false -> true") || d["qr_callers_before_sha256"] == "" || d["qr_destinations_before_sha256"] == "" {
+		t.Errorf("an entry of long lists says %v", d)
+	}
+}
+
 // TestABlockChangeLosesNoCaller guards the entry of a change of a block
 // whose callers do not fit one detail: their count and the SHA-256 of the
 // whole list are recorded, and the list is split over numbered details as

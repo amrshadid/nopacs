@@ -25,7 +25,8 @@ const (
 	// QRRefusedTLSRequired is a caller on plain TCP where the block
 	// requires TLS.
 	QRRefusedTLSRequired QRRefusal = "tls_required"
-	// QRRefusedAssociations is a caller past qr.caller-associations.
+	// QRRefusedAssociations is a caller past qr.caller-associations, or past
+	// its own rule's limit (QRCaller.MaxAssociations).
 	QRRefusedAssociations QRRefusal = "caller_associations"
 	// QRRefusedFinds is a caller past qr.caller-finds-per-minute.
 	QRRefusedFinds QRRefusal = "caller_finds"

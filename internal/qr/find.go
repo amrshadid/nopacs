@@ -21,6 +21,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/query"
 	"github.com/amrshadid/nopacs/internal/querydigest"
+	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -114,7 +115,7 @@ func (s *Service) auditFind(p tenant.Pipeline, r Request, e master.AuditEntry, e
 
 // find does Find's work, counting the matches handed over.
 func (s *Service) find(ctx context.Context, r Request, emit func(*dataset.Dataset, bool) error, matches *int) (matching.Level, error) {
-	q, err := r.block(opFind)
+	q, _, err := r.block(opFind)
 	if err != nil {
 		return "", err
 	}
@@ -278,8 +279,8 @@ func (s *Service) find(ctx context.Context, r Request, emit func(*dataset.Datase
 	for _, k := range keys {
 		t := uint32(k.Tag())
 		if fuzzy[t] && k.Kind() != matching.KeyUniversal {
-			if p, ok := fuzzyNamePart(at, t, k.Values()); ok {
-				parts = append(parts, p)
+			if cond, field, ok := search.FuzzyNameCondition(at, t, k.Values()); ok {
+				parts = append(parts, part{field: field, node: cond, hint: true})
 			}
 		}
 		// A key of the images leaves out the series none of whose images

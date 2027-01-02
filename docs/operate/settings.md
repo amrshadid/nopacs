@@ -88,7 +88,9 @@ association of its own. `qr.caller-associations` (8) and `qr.caller-finds-per-mi
 bound one caller, by its address: the Query/Retrieve associations it holds open on a
 receiver, and the C-FINDs it makes of one a minute; past them it is answered out of
 resources, audited and reported by the event `qr_refused`. The installation's admin sets
-them too. All are read at each request. See [Query/Retrieve](../use/query-retrieve.md).
+them too. All are read at each request. A receiver may also hold the callers of one rule to
+a number of associations of its own, part of the receiver and no setting: a change of it
+starts the receiver's listener again. See [Query/Retrieve](../use/query-retrieve.md).
 
 ## Reads, de-identification and memory
 

@@ -121,7 +121,7 @@ window.config = {
       qidoSupportsIncludeField: false,
       imageRendering: 'wadors',
       thumbnailRendering: 'wadors',
-      supportsFuzzyMatching: false,
+      supportsFuzzyMatching: true,
       bulkDataURI: { enabled: true },
     },
   }],

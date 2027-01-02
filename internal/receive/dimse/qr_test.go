@@ -47,7 +47,7 @@ func request(calling string) *network.AssociationRequest {
 	return &network.AssociationRequest{CallingAE: calling, CalledAE: "ARCHIVE", RemoteAddr: &net.TCPAddr{IP: net.ParseIP("192.0.2.7"), Port: 4000}}
 }
 
-var qrBlock = &tenant.QueryRetrieve{Find: true, Move: true, Get: true, StudyRoot: true, Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "192.0.2.0/24"}}}
+var qrBlock = &tenant.QueryRetrieve{Find: true, Move: true, Get: true, StudyRoot: true, Callers: tenant.QRCallers([]tenant.CallerRule{{CallingAETitle: "VIEWER", AddressRange: "192.0.2.0/24"}})}
 
 // TestQueryRetrieveIsClosedApartFromStoring guards the negotiation of a
 // receiver with a Query/Retrieve block (PS3.8 9.3.3.2): a caller admitted
@@ -101,9 +101,9 @@ func TestRefusedCallersNameTheService(t *testing.T) {
 	r := tenant.Receiver{Name: "scanner", Type: tenant.ReceiverDIMSE, Storage: "main",
 		DIMSE: tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE", Callers: []tenant.CallerRule{{CallingAETitle: "STORESCU"}, {CallingAETitle: "CT1"}},
 			SOPClasses: []string{network.CTImageStorageUID}, TransferSyntaxes: []string{network.ExplicitVRLittleEndianUID},
-			QueryRetrieve: &tenant.QueryRetrieve{Find: true, StudyRoot: true, Callers: []tenant.CallerRule{
+			QueryRetrieve: &tenant.QueryRetrieve{Find: true, StudyRoot: true, Callers: tenant.QRCallers([]tenant.CallerRule{
 				{CallingAETitle: "VIEWER", AddressRange: "10.20.0.0/24"}, {CallingAETitle: "CT1", AddressRange: "10.20.0.0/24"},
-				{CallingAETitle: "WS", AddressRange: "192.0.2.0/24"}}},
+				{CallingAETitle: "WS", AddressRange: "192.0.2.0/24"}})},
 			Worklist: &tenant.Worklist{Find: true, Callers: []tenant.WorklistCaller{{Rule: tenant.CallerRule{CallingAETitle: "MR1", AddressRange: "10.20.0.0/24"}}}}},
 		QuietPeriod: tenant.DefaultQuietPeriod, MaxOpenTime: tenant.DefaultMaxOpenTime, MaxFileBytes: tenant.DefaultMaxFileBytes}
 	l, err := dimse.New(dimse.Config{Receiver: r, Sink: nopSink{}, Refused: func(s tenant.RefusedService, c tenant.GroupCaller) {

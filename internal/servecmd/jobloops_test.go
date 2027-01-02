@@ -21,6 +21,13 @@ func TestEachJobLoopWorksItsOwnKind(t *testing.T) {
 	r.start()
 	r.accept(r.pipeline(), workStudy...)
 	r.waitFor("the reception to be archived", time.Minute, func() bool { return r.archived(1) })
+	// The loops r.start began look for the same jobs, and on a slow machine
+	// one of them takes a job before the loop under test does.
+	stop, cancel := context.WithTimeout(r.ctx, time.Minute)
+	defer cancel()
+	if err := r.w.Stop(stop); err != nil {
+		t.Fatal(err)
+	}
 	r.w.setEngines(retentionEngines(t, r))
 
 	series, err := r.db.ListSeries(r.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 10})

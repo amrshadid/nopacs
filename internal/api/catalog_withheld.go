@@ -144,6 +144,29 @@ func patientMessageFor(ctx context.Context, p tenant.StudyReads, masked bool, m 
 	return patientMessageHeld(masked, m, s, held), nil
 }
 
+// patientMessagesFor is patientMessageFor for the rows of a page, which one
+// read judges together whatever their number. It is made after the rows were
+// read: a patient that can no longer be read (deleted or merged since) is not
+// among those without originals, so its totals are withheld.
+func patientMessagesFor(ctx context.Context, p tenant.PatientReads, masked bool, m *readMask, page []tenant.CatalogPatient) ([]*v1.Patient, error) {
+	var clean map[string]bool
+	if m == nil && masked {
+		ids := make([]string, len(page))
+		for i, s := range page {
+			ids[i] = s.ID
+		}
+		var err error
+		if clean, err = p.PatientsWithoutOriginals(ctx, ids); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]*v1.Patient, len(page))
+	for i, s := range page {
+		out[i] = patientMessageHeld(masked, m, s, !clean[s.ID])
+	}
+	return out, nil
+}
+
 // patientMessageHeld is patientMessageFor for a caller that already knows
 // whether a study of the patient was archived as received (held, read only
 // for a masked key with the mask off).

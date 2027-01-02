@@ -69,7 +69,7 @@ func (c *Commitment) Admits(aeTitle string, addr netip.Addr, cert string) bool {
 	if c == nil {
 		return false
 	}
-	return (&QueryRetrieve{Callers: c.Callers}).Admits(aeTitle, addr, cert)
+	return (&QueryRetrieve{Callers: QRCallers(c.Callers)}).Admits(aeTitle, addr, cert)
 }
 
 // Clone returns a copy of c that shares nothing with it; nil for nil.
@@ -101,7 +101,7 @@ func (c *Commitment) validate() error {
 	// The callers follow the Query/Retrieve block's rules: a request names
 	// instances by UID and is told whether the archive holds them, which an
 	// AE title anyone may send must not open.
-	if err := (&QueryRetrieve{Find: true, StudyRoot: true, Callers: c.Callers}).validate(); err != nil {
+	if err := (&QueryRetrieve{Find: true, StudyRoot: true, Callers: QRCallers(c.Callers)}).validate(); err != nil {
 		return err
 	}
 	if c.Wait < 0 || c.Wait > MaxCommitmentWait || c.Wait%time.Second != 0 {

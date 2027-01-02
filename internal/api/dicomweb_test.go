@@ -247,8 +247,9 @@ func TestDICOMwebSearchAnswersTheCatalog(t *testing.T) {
 		!strings.Contains(string(a.body), "AccessionNumber") {
 		t.Errorf("a key not served: %d %q, want 400 naming it and the keys served", a.status, a.body)
 	}
-	if a := w.get(t, "studies?fuzzymatching=true"); !strings.Contains(a.header.Get("Warning"), "fuzzymatching") {
-		t.Errorf("fuzzy matching: Warning %q", a.header.Get("Warning"))
+	// Fuzzy matching is done (PS3.18 8.3.4.2), so nothing warns of it.
+	if a := w.get(t, "studies?fuzzymatching=true"); a.status != http.StatusOK || len(a.header.Values("Warning")) != 0 {
+		t.Errorf("fuzzy matching: %d, Warnings %q, want 200 and none", a.status, a.header.Values("Warning"))
 	}
 	if a := w.get(t, "studies", "Accept", "application/dicom+xml"); a.status != http.StatusNotAcceptable {
 		t.Errorf("an XML search: %d", a.status)

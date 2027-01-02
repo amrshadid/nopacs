@@ -33,7 +33,7 @@ const (
 	// qr.max-retrieves, or one whose sub-operations cannot be performed.
 	StatusOutOfResourcesSubOperations uint16 = 0xA702
 	// StatusMoveDestinationUnknown is A801: a C-MOVE destination the
-	// receiver's block does not list.
+	// receiver's block, or the caller's own rule of it, does not list.
 	StatusMoveDestinationUnknown uint16 = 0xA801
 	// StatusUnableToProcess is C000: a caller not permitted, or a request
 	// the archive cannot answer now.
@@ -56,6 +56,17 @@ type Refusal struct {
 	// refusal is the kind of a refused attempt the event qr_refused
 	// reports; empty for a refusal of what was asked, not of who asked.
 	refusal tenant.QRRefusal
+	// reason is what the operation's audit entry says in place of Comment,
+	// when the caller is not told it; empty for the same.
+	reason string
+}
+
+// audited returns why, as an audit entry records it.
+func (r *Refusal) audited() string {
+	if r.reason != "" {
+		return r.reason
+	}
+	return r.Comment
 }
 
 // Error returns the comment.
@@ -221,25 +232,28 @@ type Request struct {
 	Caller Caller
 }
 
-// block returns the receiver's Query/Retrieve block, or the refusal of a
-// caller it does not admit, of a model it does not answer, or of a
-// receiver with none.
-func (r Request) block(op string) (*tenant.QueryRetrieve, error) {
+// block returns the receiver's Query/Retrieve block and the rule of it that
+// decides for the caller (tenant.QueryRetrieve.Rule), or the refusal of a
+// caller it does not admit, of a model it does not answer, or of a receiver
+// with none.
+func (r Request) block(op string) (*tenant.QueryRetrieve, tenant.QRCaller, error) {
+	var none tenant.QRCaller
 	q := r.Receiver.DIMSE.QueryRetrieve
 	notPermitted := &Refusal{Status: StatusUnableToProcess, Comment: commentNotPermitted, refusal: tenant.QRRefusedNotListed}
-	if q == nil || !q.Admits(r.Caller.CallingAE, r.Caller.Address, r.Caller.CertificateSHA256) {
-		return nil, notPermitted
+	rule, admitted := q.Rule(r.Caller.CallingAE, r.Caller.Address, r.Caller.CertificateSHA256)
+	if !admitted {
+		return nil, none, notPermitted
 	}
 	if q.RequireTLS && !r.Caller.TLS {
-		return nil, &Refusal{Status: StatusUnableToProcess, Comment: "TLS is required", refusal: tenant.QRRefusedTLSRequired}
+		return nil, none, &Refusal{Status: StatusUnableToProcess, Comment: "TLS is required", refusal: tenant.QRRefusedTLSRequired}
 	}
 	switch {
 	case op == opFind && !q.Find, op == opMove && !q.Move, op == opGet && !q.Get:
-		return nil, notPermitted
+		return nil, none, notPermitted
 	case r.Model == matching.PatientRoot && !q.PatientRoot, r.Model == matching.StudyRoot && !q.StudyRoot:
-		return nil, notPermitted
+		return nil, none, notPermitted
 	}
-	return q, nil
+	return q, q.Callers[rule], nil
 }
 
 // The operations, as an audit entry's method names them.
@@ -271,7 +285,11 @@ const (
 	// "syntax=count" joined by commas: UIDs of the standard, no value.
 	detailTranscoded  = "transcoded"
 	detailDestination = "destination"
-	detailJob         = "job"
+	// detailCallingAs is the title a C-MOVE called its destination under when
+	// the block has it call as the title its requestor called, which is not
+	// the sender's own; the entry of any other C-MOVE has none.
+	detailCallingAs = "calling_as"
+	detailJob       = "job"
 	// detailStudies names the studies a retrieve planned by the archive's
 	// labels, "patient/study" joined by commas in the order planned, as many
 	// as one detail holds; detailStudiesTotal counts them all. The DICOM
@@ -342,7 +360,7 @@ func outcomeOf(err error) (master.Outcome, string) {
 	}
 	var r *Refusal
 	if errors.As(err, &r) {
-		return master.OutcomeRefused, r.Comment
+		return master.OutcomeRefused, r.audited()
 	}
 	var h *matching.HierarchyError
 	if errors.As(err, &h) {

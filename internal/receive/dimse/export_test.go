@@ -101,6 +101,21 @@ func Track(l *Listener, remote net.Addr, addr netip.Addr, cert string) { l.track
 // Untrack forgets the connection from remote.
 func Untrack(l *Listener, remote string) { l.untrack(remote) }
 
+// Tracked returns how many connections of Query/Retrieve callers l keeps.
+func Tracked(l *Listener) int {
+	l.conns.mu.Lock()
+	defer l.conns.mu.Unlock()
+	return len(l.conns.m)
+}
+
+// RuleAssociations returns how many associations l counts against the own
+// limit of the rule at that place of the block's callers.
+func RuleAssociations(l *Listener, rule int) int {
+	l.conns.mu.Lock()
+	defer l.conns.mu.Unlock()
+	return l.conns.byRule[rule]
+}
+
 // CallerOn exposes the Query/Retrieve caller of an association.
 func CallerOn(l *Listener, info *network.AssociationInfo) qr.Caller { return l.callerOn(info) }
 

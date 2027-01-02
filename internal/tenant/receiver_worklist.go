@@ -90,7 +90,7 @@ func (w *Worklist) Admits(aeTitle string, addr netip.Addr, cert string) (Worklis
 	}
 	admitted := false
 	for _, c := range w.Callers {
-		if !(&QueryRetrieve{Callers: []CallerRule{c.Rule}}).Admits(aeTitle, addr, cert) {
+		if !(&QueryRetrieve{Callers: QRCallers([]CallerRule{c.Rule})}).Admits(aeTitle, addr, cert) {
 			continue
 		}
 		admitted = true
@@ -160,7 +160,7 @@ func (w *Worklist) validate() error {
 	// The callers follow the Query/Retrieve block's rules: a worklist
 	// answer holds patients' names and identifiers as ordered, which an AE
 	// title anyone may send must not open.
-	if err := (&QueryRetrieve{Find: true, StudyRoot: true, Callers: w.Rules()}).validate(); err != nil {
+	if err := (&QueryRetrieve{Find: true, StudyRoot: true, Callers: QRCallers(w.Rules())}).validate(); err != nil {
 		return err
 	}
 	for _, c := range w.Callers {

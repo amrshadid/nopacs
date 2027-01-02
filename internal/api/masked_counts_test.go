@@ -187,7 +187,7 @@ var maskedNumbers = map[string]string{
 	"ResolvedInstance.current_revision": notCount, "RetentionPeriod.days": notCount, "RetentionPeriod.years": notCount,
 	"RouteHit.version": notCount, "RuleSet.version": notCount, "S3Storage.recall_days": notCount, "SampledObject.revision": notCount,
 	"ScrubFinding.expected_size": notCount, "ScrubFinding.found_size": notCount, "ScrubFinding.revision": notCount,
-	"ScrubFinding.switch_generation": notCount, "Sender.max_associations": notCount, "Sender.max_bytes_per_second": notCount,
+	"ScrubFinding.switch_generation": notCount, "CallerRule.max_associations": notCount, "Sender.max_associations": notCount, "Sender.max_bytes_per_second": notCount,
 	"Series.run_number": notCount, "Series.series_number": notCount,
 	"Series.echo_time": notCount, "Series.magnetic_field_strength": notCount, "Series.repetition_time": notCount,
 	"Series.slice_thickness": notCount, "Storage.capacity_bytes": notCount,

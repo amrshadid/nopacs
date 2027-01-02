@@ -806,7 +806,8 @@ const (
 	QrRefusal_QR_REFUSAL_TLS_REQUIRED QrRefusal = 2
 	// A caller with more Query/Retrieve associations open than the setting
 	// qr.caller-associations, answered Out of resources (A700 for a C-FIND,
-	// A702 for a retrieve).
+	// A702 for a retrieve); or one whose rule has as many open as its own
+	// max_associations, its association rejected as transient.
 	QrRefusal_QR_REFUSAL_CALLER_ASSOCIATIONS QrRefusal = 3
 	// A caller past qr.caller-finds-per-minute, answered Out of resources
 	// (A700).

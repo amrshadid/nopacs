@@ -3,6 +3,7 @@
 package cli_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -57,6 +58,46 @@ func TestReceiverQueryRetrieveFlags(t *testing.T) {
 	for _, want := range []string{"Q/R callers:       WS1+sha256:" + cert + "\n", "Q/R over:          TLS only\n"} {
 		if res.code != 0 || !strings.Contains(res.stdout, want) {
 			t.Errorf("a caller named by certificate, TLS required: missing %q:\n%+v", want, res)
+		}
+	}
+}
+
+// TestReceiverQueryRetrieveOwnSettings guards what one caller's rule has of its
+// own on the command line: its C-MOVE destinations, one that moves nowhere told
+// from one with no list, its associations at once, and the title a C-MOVE calls
+// as; each sent as written and shown as it is written, so what show prints can
+// be given back; and a setting that cannot be read refused before a call.
+func TestReceiverQueryRetrieveOwnSettings(t *testing.T) {
+	r := newRig(t)
+	r.must("tenant", "create", "lab1")
+	r.must("storage", "add", "lab1", "main", "--type", "dir", "--root", "fast")
+	r.must("receiver", "add", "lab1", "scanner1", "--storage", "main", "--port", "11112", "--aet", "NOPACS")
+	callers := []string{"VIEWER@10.20.0.0/24+to:a+to:b+max:2", "WS1@10.20.0.31/32+to:", "@192.0.2.0/24"}
+	args := []string{"receiver", "set", "lab1", "scanner1", "--qr-move", "--qr-destination", "a", "--qr-destination", "b", "--qr-move-as-called"}
+	for _, c := range callers {
+		args = append(args, "--qr-caller", c)
+	}
+	set := r.run(args...)
+	for _, want := range []string{"Q/R callers:", strings.Join(callers, ", ") + "\n", "the title the caller called\n"} {
+		if set.code != 0 || !strings.Contains(set.stdout, want) {
+			t.Errorf("set wrote, missing %q:\n%+v", want, set)
+		}
+	}
+	doc := document(t, r.run("receiver", "show", "lab1", "scanner1", "--json"))
+	q, _ := doc["receiver"].(map[string]any)["dimse"].(map[string]any)["queryRetrieve"].(map[string]any)
+	got, _ := json.Marshal(q["callers"])
+	const want = `[{"addressRange":"10.20.0.0/24","callingAeTitle":"VIEWER","certificateSha256":"","maxAssociations":2,"moveDestinations":{"senders":["a","b"]}},` +
+		`{"addressRange":"10.20.0.31/32","callingAeTitle":"WS1","certificateSha256":"","moveDestinations":{"senders":[]}},` +
+		`{"addressRange":"192.0.2.0/24","callingAeTitle":"","certificateSha256":"","moveDestinations":null}]`
+	if string(got) != want || q["moveAsCalled"] != true {
+		t.Errorf("the block sent has callers\n%s, move as called %v; want\n%s", got, q["moveAsCalled"], want)
+	}
+	for _, c := range []struct{ caller, says string }{
+		{"VIEWER@10.20.0.0/24+max:0", "at least 1"}, {"VIEWER@10.20.0.0/24+max:two", "at least 1"}, {"VIEWER@10.20.0.0/24+max:2+max:3", "twice"},
+		{"VIEWER@10.20.0.0/24+to:+to:a", "both no destination"}, {"VIEWER+to:a", "an AE title alone"},
+	} {
+		if res := r.run("receiver", "set", "lab1", "scanner1", "--qr-move", "--qr-caller", c.caller); res.code != 2 || !strings.Contains(res.stderr, c.says) {
+			t.Errorf("--qr-caller %s: %+v, want it refused: %s", c.caller, res, c.says)
 		}
 	}
 }

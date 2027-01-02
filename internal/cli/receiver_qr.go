@@ -22,13 +22,13 @@ type qrFlags struct {
 	patientRoot, studyRoot   bool
 	callers, destinations    []string
 	allowIdentified, removed bool
-	requireTLS               bool
+	requireTLS, moveAsCalled bool
 	transcode                string
 }
 
 // qrFlagNames are the flags that give the block.
 var qrFlagNames = []string{"qr-find", "qr-move", "qr-get", "qr-patient-root", "qr-study-root", "qr-caller", "qr-destination", "qr-allow-identified",
-	"qr-require-tls", "qr-transcode"}
+	"qr-require-tls", "qr-transcode", "qr-move-as-called"}
 
 // add registers the flags; --no-qr on set only.
 func (f *qrFlags) add(cmd *cobra.Command, forSet bool) {
@@ -39,9 +39,12 @@ func (f *qrFlags) add(cmd *cobra.Command, forSet bool) {
 	fl.BoolVar(&f.patientRoot, "qr-patient-root", false, "answer the Patient Root model (default, with neither model flag: both)")
 	fl.BoolVar(&f.studyRoot, "qr-study-root", false, "answer the Study Root model (default, with neither model flag: both)")
 	fl.StringArrayVar(&f.callers, "qr-caller", nil, "admit to query and retrieve the caller written TITLE@CIDR or @CIDR, such as VIEWER@10.20.0.0/24, or by client certificate, "+
-		"adding +sha256:DIGEST (its SHA-256 in lowercase hexadecimal) with or without a range, such as VIEWER+sha256:3f2a...; an AE title alone is refused; repeat for more; none admits nobody")
+		"adding +sha256:DIGEST (its SHA-256 in lowercase hexadecimal) with or without a range, such as VIEWER+sha256:3f2a...; an AE title alone is refused; repeat for more; none admits nobody. "+
+		"Add +to:SENDER for each C-MOVE destination this caller may name, of those --qr-destination lists (+to: with no name: none; without it: all), and +max:N for how many associations it holds open at once "+
+		"(default the receiver's limit), such as VIEWER@10.20.0.0/24+to:viewer+max:2; the first rule that matches a caller decides, whole")
 	fl.BoolVar(&f.requireTLS, "qr-require-tls", false, "refuse Query/Retrieve to a caller on plain TCP; needs the receiver's TLS")
 	fl.StringArrayVar(&f.destinations, "qr-destination", nil, "the name of one of the tenant's DIMSE senders a C-MOVE may send to, found by its called AE title; repeat for more")
+	fl.BoolVar(&f.moveAsCalled, "qr-move-as-called", false, "call a C-MOVE's destination under the AE title the caller called, this receiver's, not the sender's calling AE title")
 	fl.BoolVar(&f.allowIdentified, "qr-allow-identified", false, "answer and send what the tenant archived as received too; without it such data is left out of every answer")
 	fl.StringVar(&f.transcode, "qr-transcode", "", "whether a C-MOVE or C-GET converts an instance without loss for a destination or caller that does not take its stored syntax (lossless, the default) or sends stored bytes only, an instance of another syntax failing with syntax_not_accepted (never)")
 	_ = cmd.RegisterFlagCompletionFunc("qr-transcode", cobra.FixedCompletions([]string{"lossless", "never"}, cobra.ShellCompDirectiveNoFileComp))
@@ -77,7 +80,7 @@ func (f *qrFlags) block(cmd *cobra.Command) (*v1.QueryRetrieve, bool, error) {
 		return nil, true, nil
 	}
 	q := &v1.QueryRetrieve{Find: f.find, Move: f.move, Get: f.get, PatientRoot: f.patientRoot, StudyRoot: f.studyRoot,
-		Destinations: nonEmpty(f.destinations), AllowIdentified: f.allowIdentified, RequireTls: f.requireTLS}
+		Destinations: nonEmpty(f.destinations), AllowIdentified: f.allowIdentified, RequireTls: f.requireTLS, MoveAsCalled: f.moveAsCalled}
 	switch f.transcode {
 	case "", "lossless":
 	case "never":
@@ -92,10 +95,9 @@ func (f *qrFlags) block(cmd *cobra.Command) (*v1.QueryRetrieve, bool, error) {
 		q.PatientRoot, q.StudyRoot = true, true
 	}
 	for _, c := range f.callers {
-		rule, ok := output.ParseQRCaller(c)
-		if !ok {
-			return nil, true, fault.New(fault.Invalid, fmt.Sprintf("--qr-caller %q names neither a range nor a certificate; write TITLE@CIDR, @CIDR or TITLE+sha256:DIGEST: "+
-				"an AE title alone may be sent by any program", output.Clean(c)))
+		rule, err := output.ParseQRRule(c)
+		if err != nil {
+			return nil, true, fault.New(fault.Invalid, fmt.Sprintf("--qr-caller %q %v", output.Clean(c), err))
 		}
 		q.Callers = append(q.Callers, rule)
 	}
@@ -138,6 +140,9 @@ func qrDetails(q *v1.QueryRetrieve) []output.Pair {
 	}
 	if q.GetRequireTls() {
 		pairs = append(pairs, output.Pair{Label: "Q/R over", Value: "TLS only"})
+	}
+	if q.GetMoveAsCalled() {
+		pairs = append(pairs, output.Pair{Label: "Q/R C-MOVE calls as", Value: "the title the caller called"})
 	}
 	if q.GetTranscode() == v1.Transcode_TRANSCODE_NEVER {
 		pairs = append(pairs, output.Pair{Label: "Q/R transcoding", Value: "never (stored bytes only)"})

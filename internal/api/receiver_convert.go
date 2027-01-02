@@ -91,9 +91,8 @@ func receiverValues(field string, m *v1.Receiver) (r tenant.Receiver, quiet, ope
 			if len(rules) > tenant.MaxCallerRules {
 				return r, false, false, invalid(field+".dimse.allowed_callers.rules", "holds at most 256 rules")
 			}
-			for _, cr := range rules {
-				r.DIMSE.Callers = append(r.DIMSE.Callers, tenant.CallerRule{CallingAETitle: trimAE(cr.GetCallingAeTitle()), AddressRange: cr.GetAddressRange(),
-					CertificateSHA256: cr.GetCertificateSha256()})
+			if r.DIMSE.Callers, err = plainCallerRules(field+".dimse.allowed_callers.rules", rules); err != nil {
+				return r, false, false, err
 			}
 		}
 		if t := dm.GetTls(); t != nil {
@@ -109,10 +108,9 @@ func receiverValues(field string, m *v1.Receiver) (r tenant.Receiver, quiet, ope
 			}
 			q := &tenant.QueryRetrieve{Find: qm.GetFind(), Move: qm.GetMove(), Get: qm.GetGet(), PatientRoot: qm.GetPatientRoot(),
 				StudyRoot: qm.GetStudyRoot(), Destinations: qm.GetDestinations(), AllowIdentified: qm.GetAllowIdentified(),
-				RequireTLS: qm.GetRequireTls(), TranscodeNever: qm.GetTranscode() == v1.Transcode_TRANSCODE_NEVER}
-			for _, cr := range qm.GetCallers() {
-				q.Callers = append(q.Callers, tenant.CallerRule{CallingAETitle: trimAE(cr.GetCallingAeTitle()), AddressRange: cr.GetAddressRange(),
-					CertificateSHA256: cr.GetCertificateSha256()})
+				RequireTLS: qm.GetRequireTls(), TranscodeNever: qm.GetTranscode() == v1.Transcode_TRANSCODE_NEVER, MoveAsCalled: qm.GetMoveAsCalled()}
+			if q.Callers, err = qrCallerValues(field+".dimse.query_retrieve.callers", qm.GetCallers()); err != nil {
+				return r, false, false, err
 			}
 			r.DIMSE.QueryRetrieve = q
 		}
@@ -384,8 +382,7 @@ func receiverMessage(r tenant.Receiver, h Health) *v1.Receiver {
 		} else {
 			rules := make([]*v1.CallerRule, 0, len(r.DIMSE.Callers))
 			for _, cr := range r.DIMSE.Callers {
-				rules = append(rules, &v1.CallerRule{CallingAeTitle: cr.CallingAETitle, AddressRange: cr.AddressRange,
-					CertificateSha256: cr.CertificateSHA256})
+				rules = append(rules, callerRuleMessage(cr))
 			}
 			d.Callers = &v1.DimseReceiver_AllowedCallers{AllowedCallers: &v1.AllowedCallers{Rules: rules}}
 		}
@@ -396,10 +393,9 @@ func receiverMessage(r tenant.Receiver, h Health) *v1.Receiver {
 		if q := r.DIMSE.QueryRetrieve; q != nil {
 			qm := &v1.QueryRetrieve{Find: q.Find, Move: q.Move, Get: q.Get, PatientRoot: q.PatientRoot, StudyRoot: q.StudyRoot,
 				Destinations: q.Destinations, AllowIdentified: q.AllowIdentified, RequireTls: q.RequireTLS,
-				Transcode: transcodeMessage(q.TranscodeNever)}
+				Transcode: transcodeMessage(q.TranscodeNever), MoveAsCalled: q.MoveAsCalled}
 			for _, cr := range q.Callers {
-				qm.Callers = append(qm.Callers, &v1.CallerRule{CallingAeTitle: cr.CallingAETitle, AddressRange: cr.AddressRange,
-					CertificateSha256: cr.CertificateSHA256})
+				qm.Callers = append(qm.Callers, qrCallerMessage(cr))
 			}
 			d.QueryRetrieve = qm
 		}
@@ -484,15 +480,33 @@ const (
 // withQRDetails returns details with the callers and destinations of a
 // receiver's Query/Retrieve block before and after a change, so the log
 // says who could read the archive, and where it could be sent, on each side
-// of it; a copy, never details itself. A caller is written TITLE@CIDR with
-// "+sha256:" and its certificate's digest when it names one; "none" is no
-// block. A list longer than one detail's value is recorded as
-// access.WithLists records it: its count, the SHA-256 of the whole list
-// (its items joined by ","), and numbered pieces as far as a request's
-// bound of details allows, so every caller is named, or the digest stands
-// for those that are not.
+// of it; a copy, never details itself. A caller is written with what its rule
+// has of its own (qrCallerText); "none" is no block. A list longer than one
+// detail's value is recorded as access.WithLists records it: its count, the
+// SHA-256 of the whole list (its items joined by ","), and numbered pieces as
+// far as a request's bound of details allows, so every caller is named, or the
+// digest stands for those that are not.
 func withQRDetails(details map[string]string, before, after *tenant.QueryRetrieve) map[string]string {
 	return access.WithLists(details, qrLists(before, after)...)
+}
+
+// qrMoveAsCalled is the audit detail, with _before and _after, of a block's
+// move_as_called. A receiver's first entry has the after alone: there was no
+// block before, and the entry's room is its callers' and destinations'.
+const qrMoveAsCalled = "qr_move_as_called"
+
+// qrMoveAsCalledChange is the change of whether a block's C-MOVEs call their
+// destination as the title called, "none" for no block. It is recorded with
+// the receiver's other fields and not among qrLists, so an entry whose lists
+// are long still holds it within its bound of details.
+func qrMoveAsCalledChange(before, after *tenant.QueryRetrieve) fieldChange {
+	text := func(q *tenant.QueryRetrieve) string {
+		if q == nil {
+			return "none"
+		}
+		return strconv.FormatBool(q.MoveAsCalled)
+	}
+	return fieldChange{path: qrMoveAsCalled, before: text(before), after: text(after)}
 }
 
 // qrLists returns the four lists withQRDetails records, for an entry that
@@ -504,10 +518,7 @@ func qrLists(before, after *tenant.QueryRetrieve) []access.DetailList {
 		}
 		items := make([]string, len(q.Callers))
 		for i, c := range q.Callers {
-			items[i] = c.CallingAETitle + "@" + c.AddressRange
-			if c.CertificateSHA256 != "" {
-				items[i] += "+sha256:" + c.CertificateSHA256
-			}
+			items[i] = qrCallerText(c)
 		}
 		return items
 	}

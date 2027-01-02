@@ -152,6 +152,26 @@ groups, a number by its value. A value the attribute cannot take (a date that is
 `YYYYMMDD`, a pattern in a number or a UID, several values separated by `\`) is refused
 with `400` at every level.
 
+With `fuzzymatching=true` (PS3.18 8.3.4.2), a person's name is matched the way a
+C-FIND that agreed to fuzzy names matches it: without case or accents, the family and
+the given name in either order, each by its beginning. `smith^john`, `john^smith` and
+`jo^smi` all find `SMITH^Jöhn`. It applies to `PatientName` at every level, to the
+other names a search of series or studies takes (`OperatorsName`), and to any person's
+name in a search of instances. Names are not compared by how they sound, and the other
+keys of the search are matched as always. With `false`, or without the parameter,
+nothing changes.
+
+A single name (`smith`), or one typed with a space (`john smith`), may be a given name,
+which no index finds, so it is compared with every row the other keys leave. Such a
+search reads at most 10,000 rows that do not match, studies and series from the one
+archived last, instances in the order of their labels. One that stops there answers
+`200` with what it found and a `Warning` header that says it stopped; what was archived
+before is then not searched, and no `offset` reaches it. Give the family and the given
+name, a `StudyDate` or a `PatientID`; or, for a family name over a large archive, leave
+`fuzzymatching` out and ask `PatientName=smith*`, which an index serves however many
+studies there are. A masked key gets the same answer for a name held only by studies
+archived as received as for a name nobody has.
+
 | Level | Keys |
 |---|---|
 | Studies | `StudyInstanceUID`, `PatientID` (the patient's label), `StudyDate`, `ModalitiesInStudy` from the catalog; `PatientName`, `PatientSex`, `PatientAge`, `StudyDescription`, `StudyTime`, `AccessionNumber`, `StudyID` from the [search tables](../use/searching.md), on the same columns a C-FIND's keys are matched on, so one identifier finds the same studies by both |
@@ -159,7 +179,8 @@ with `400` at every level.
 | Instances | any attribute, matched on each instance's line of its series' metadata file |
 
 A search of studies by a key only the search tables hold lists its studies in the
-order they were archived; one by the catalog's keys alone, newest first.
+order they were archived; one by the catalog's keys alone, or by a name matched
+fuzzily, newest first.
 
 ## Rendered pictures, thumbnails and decoded frames
 
@@ -336,14 +357,13 @@ Refused:
   `transcode.max-bytes` is left out the same way, and `413` when it was the only
   cause. The audit entry's `transcoded_to` detail lists the syntaxes and how many
   instances went in each.
-- **No fuzzy matching of person names.** A request that asks for it is matched
-  as any other (without regard to case), and a `Warning` header says so.
 - **No matching inside a sequence.** A key with a dotted path is refused with `400`.
 - A tenant that de-identifies answers a stored instance by the SOP Instance UID it
   was sent with and gives no Retrieve URL: the archive holds it under remapped UIDs,
   and a URL by them would hand the sender the mapping.
 
-A search that would be too large is refused (`413`). A read past the open-read bounds
+A search that would be too large is refused (`413`), but one with a name matched
+fuzzily that [stops at its bound](#what-a-search-matches) answers what it found. A read past the open-read bounds
 (`read.per-caller`, `read.per-server`) waits up to 10 seconds for one of the reads
 ahead of it to end, since a viewer asks for a series' frames all at once; one still
 waiting then, or past four waiting for each place, is refused with `429` and

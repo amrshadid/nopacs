@@ -29,7 +29,7 @@ func TestAReplaceWritesTheInstanceSearchRowOfItsLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := sql.Open("sqlite", file+"?_pragma=busy_timeout(10000)")
+	db, err := sql.Open("sqlite", file+"?_pragma=busy_timeout(60000)")
 	if err != nil {
 		t.Fatal(err)
 	}

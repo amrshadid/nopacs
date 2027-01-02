@@ -425,7 +425,7 @@ func (f *receiverFlags) receiver(cmd *cobra.Command, name string) (*v1.Receiver,
 var dimseFlags = []string{
 	"port", "bind-address", "aet", "allow-aet", "allow-from", "allow-aet-from", "any-caller", "no-callers",
 	"tls-certificate-file", "tls-private-key-file", "tls-client-ca-file", "no-tls", "sop-class", "transfer-syntax",
-	"accept-unknown-classes", "accept-unknown-syntaxes", "qr-find", "qr-move", "qr-get", "qr-patient-root", "qr-study-root", "qr-caller", "qr-destination", "qr-allow-identified", "qr-require-tls", "qr-transcode", "no-qr",
+	"accept-unknown-classes", "accept-unknown-syntaxes", "qr-find", "qr-move", "qr-get", "qr-patient-root", "qr-study-root", "qr-caller", "qr-destination", "qr-allow-identified", "qr-require-tls", "qr-transcode", "qr-move-as-called", "no-qr",
 }
 
 // isStow reports whether the flags describe a stow receiver: its --type on
