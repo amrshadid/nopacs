@@ -89,7 +89,7 @@ func (k Sending) adoptIn(ctx context.Context, tx SendingTx, rec corr.Correction,
 			if err != nil {
 				return err
 			}
-			if err := k.undoDeleteIn(ctx, tx, &c, nil, reasonUndoneByRecord, tenant.StateReasonFromRecord, now); err != nil {
+			if err := k.undoDeleteIn(ctx, tx, &c, tenant.ShownLine{Unread: true}, reasonUndoneByRecord, tenant.StateReasonFromRecord, now); err != nil {
 				return err
 			}
 			_, err = tx.Exec(ctx, `UPDATE corrections SET records_state = ? WHERE id = ?`, string(rec.State), rec.ID)
@@ -346,16 +346,18 @@ func (k Sending) HideDeletes(ctx context.Context, deletes []tenant.DeleteToHide)
 			if err := k.hideTarget(ctx, tx, id, r, d.Snapshots); err != nil {
 				return err
 			}
+			// The restore's step carries no time; values owed and a
+			// replica's backfill are recorded at the clock's.
+			now := time.Now().UTC().Truncate(time.Microsecond)
 			if r.instance != nil {
-				if err := applyDeleteSearch(ctx, tx, id, r, d.Search); err != nil {
+				if err := k.applyDeleteSearch(ctx, tx, id, r, d.Search, d.SearchUnread, now); err != nil {
 					return err
 				}
 			}
 			// As the delete's publish does: a series hidden whole leaves the
 			// replicas' rows, one an instance delete changed is queued
-			// again. The restore's step carries no time; a replica's
-			// backfill is recorded done at the clock's.
-			if err := k.QueueCorrectionCopies(ctx, tx, id, time.Now().UTC().Truncate(time.Microsecond), nil); err != nil {
+			// again.
+			if err := k.QueueCorrectionCopies(ctx, tx, id, now, nil); err != nil {
 				return err
 			}
 			var whole, part int64

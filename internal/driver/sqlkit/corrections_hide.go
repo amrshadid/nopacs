@@ -5,6 +5,7 @@ package sqlkit
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/search"
@@ -107,9 +108,10 @@ func (k Sending) hideTarget(ctx context.Context, tx SendingTx, id string, r targ
 	if _, err := k.hideRows(ctx, tx, id, "reception_series", in, arg); err != nil {
 		return err
 	}
-	// The series' search rows leave with them: a search never finds what a
-	// delete hid, and an undo puts them back.
-	for _, t := range search.Tables() {
+	// The series' search rows leave with them, and the values the series
+	// owes: a search never finds what a delete hid, and an undo puts them
+	// back.
+	for _, t := range seriesSearchTables() {
 		if _, err := k.hideRows(ctx, tx, id, t, in, arg); err != nil {
 			return err
 		}
@@ -394,8 +396,9 @@ func checkFree(ctx context.Context, tx SendingTx, id string) error {
 
 // showTarget puts back every row a delete hid, and moves the running
 // totals back. line is the line of the series' metadata of the instance a
-// delete of one hid, nil for another delete or a line not read.
-func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correction, line []byte) error {
+// delete of one hid, none for another delete or a line not read; now is the
+// undo's time.
+func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correction, line tenant.ShownLine, now time.Time) error {
 	id := c.ID
 	if err := checkFree(ctx, tx, id); err != nil {
 		return err
@@ -427,14 +430,14 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 	for _, s := range seriesList {
 		children := [][2]string{{"instances", "series_id"}, {"reception_series", "series_id"}, {search.InstanceTable, "series_id"},
 			{"series_topics", "series_id"}}
-		for _, t := range search.Tables() {
+		for _, t := range seriesSearchTables() {
 			children = append(children, [2]string{t, "series_id"})
 		}
 		if _, err := k.restoreParent(ctx, tx, id, "series", s, children); err != nil {
 			return err
 		}
 	}
-	shown := append(append([]string{"instances", "study_modalities", "reception_series"}, search.Tables()...), TopicTables()...)
+	shown := append(append([]string{"instances", "study_modalities", "reception_series"}, seriesSearchTables()...), TopicTables()...)
 	for _, table := range append(shown, search.InstanceTables()...) {
 		list, _, err := k.columnList(ctx, tx, table)
 		if err != nil {
@@ -494,14 +497,14 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 	// The series' values are read again from the file shown again, when the
 	// delete took the series' row from it.
 	var restored map[string][]byte
-	if line != nil {
-		restored = map[string][]byte{c.Target.Instance: line}
+	if line.Line != nil {
+		restored = map[string][]byte{c.Target.Instance: line.Line}
 	}
-	if err := RestoreEditSearch(ctx, tx, id, restored); err != nil {
+	if err := k.RestoreEditSearch(ctx, tx, id, restored, line.Unread, now); err != nil {
 		return err
 	}
 	if len(seriesList) == 0 && c.Target.Instance != "" {
-		if err := showInstanceSearch(ctx, tx, id, c.Target.Instance, line); err != nil {
+		if err := k.showInstanceSearch(ctx, tx, id, c.Target.Instance, line, now); err != nil {
 			return err
 		}
 	}
@@ -554,7 +557,7 @@ func dropHidden(ctx context.Context, tx SendingTx, id string) error {
 	if err := dropHiddenSeriesRowsInTx(ctx, tx, id); err != nil {
 		return err
 	}
-	tables := append([]string{"instances", "reception_series", "series", "study_modalities", "studies", "patients"}, search.Tables()...)
+	tables := append([]string{"instances", "reception_series", "series", "study_modalities", "studies", "patients"}, seriesSearchTables()...)
 	for _, table := range append(tables, search.InstanceTables()...) {
 		// #nosec G202 -- table is a constant.
 		if _, err := tx.Exec(ctx, `DELETE FROM hidden_`+table+` WHERE correction_id = ?`, id); err != nil {

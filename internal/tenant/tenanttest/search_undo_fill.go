@@ -217,7 +217,7 @@ func testSearchDeleteUndoAfterFill(builtIn, withLine bool) func(*penv, SearchHoo
 		if withLine {
 			line = instanceLine(first, u.files[undoSeriesUID])
 		}
-		_, err = e.p.UndoDelete(e.ctx, d.ID, "the wrong instance", line, at(720), e.audit(), nil)
+		_, err = e.p.UndoDelete(e.ctx, d.ID, "the wrong instance", tenant.ShownLine{Line: line}, at(720), e.audit(), nil)
 		e.ok("UndoDelete", err)
 		e.wantExtraFound("the delete undone", other)
 		if withLine {
@@ -260,7 +260,7 @@ func testSearchDeleteKeptNoRow(noRow, withLine bool) func(*penv, SearchHooks) {
 		if withLine {
 			line = instanceLine(first, u.files[undoSeriesUID])
 		}
-		_, err = e.p.UndoDelete(e.ctx, d.ID, "the wrong instance", line, at(720), e.audit(), nil)
+		_, err = e.p.UndoDelete(e.ctx, d.ID, "the wrong instance", tenant.ShownLine{Line: line}, at(720), e.audit(), nil)
 		e.ok("UndoDelete", err)
 		e.wantExtraFound("the delete undone", other)
 		if withLine {

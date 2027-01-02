@@ -40,7 +40,11 @@ INSTANCE ATTRIBUTES lists the fields of an instance's own row, searched
 with --level instance and inside has instance (...); they share one state: until
 the instance rows of files archived earlier are built ("search backfill <tenant> instance"),
 a search at that level, or reaching it, is refused, and every one is shown as
-filling. It needs the reader role on the tenant.`,
+filling. A line above the fields says how many series a search may miss for now,
+when a storage did not answer as a delete or its undo had to read a series' values
+again; the server reads them by itself, and nothing has to be run. To a masked key
+the line says the number is withheld while the tenant's mask is off.
+It needs the reader role on the tenant.`,
 		Example: `  nopacs search attributes lab1
   nopacs search attributes lab1 --json`,
 		Args: exactArgs(1),
@@ -65,6 +69,11 @@ filling. It needs the reader role on the tenant.`,
 // first, then each attribute, with the other names a condition may give it
 // and its state.
 func searchAttributesTable(a *app, w io.Writer, res *v1.ListSearchAttributesResponse) error {
+	if line := seriesOwingLine(res); line != "" {
+		if _, err := fmt.Fprintln(w, line+"\n"); err != nil {
+			return err
+		}
+	}
 	var rows [][]string
 	for _, f := range res.GetCatalogFields() {
 		rows = append(rows, []string{output.Clean(f.GetField()), aliasesCell(f.GetAliases(), ""), output.Clean(f.GetKind()), output.Clean(f.GetExample()),
@@ -124,6 +133,21 @@ func searchAttributesTable(a *app, w io.Writer, res *v1.ListSearchAttributesResp
 		return err
 	}
 	return output.Table(w, a.style(), header, rows)
+}
+
+// seriesOwingLine says how many series a search may miss until the server has
+// read their values again, and nothing when there are none. To a key the
+// server withholds the number from, it says so: saying nothing would read as
+// none.
+func seriesOwingLine(res *v1.ListSearchAttributesResponse) string {
+	if res.GetCountsWithheld() {
+		return "how many series a search may miss for now is withheld from this key"
+	}
+	n := res.GetSeriesOwing()
+	if n <= 0 {
+		return ""
+	}
+	return "a search may miss " + nounCount(n, "series", "series") + " for now: a storage did not answer after a delete or its undo, and the server reads the values again by itself"
 }
 
 // sortableCell says whether a search may be sorted by a field (--order), and

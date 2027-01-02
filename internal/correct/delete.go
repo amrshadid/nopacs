@@ -175,9 +175,9 @@ func (e *Engine) Delete(ctx context.Context, r DeleteRequest) (tenant.Correction
 	if c.Level == record.LevelInstance {
 		// The series' search row, when it was read from the instance deleted,
 		// is read again from the next lowest instance the series holds.
-		rows := e.searchAfterInstanceDelete(ctx, c)
+		rows, unread := e.searchAfterInstanceDelete(ctx, c)
 		return e.published(ctx, c, func() (tenant.Correction, string, error) {
-			return e.commit(ctx, tenant.CorrectionCommit{ID: c.ID, Search: rows})
+			return e.commit(ctx, tenant.CorrectionCommit{ID: c.ID, Search: rows, SearchUnread: unread})
 		}, func() {})
 	}
 	return e.publish(ctx, c, nil, snapshots)
@@ -424,7 +424,7 @@ func (e *Engine) Undo(ctx context.Context, id, reason string, audit master.Audit
 	if err == nil && cur.Kind == record.KindEdit {
 		return e.UndoEdit(ctx, id, reason, audit, guard)
 	}
-	var line []byte
+	line := tenant.ShownLine{Unread: true}
 	if err == nil {
 		line = e.lineShownAgain(ctx, cur)
 	}

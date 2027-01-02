@@ -218,12 +218,15 @@ class PostgresDatabases:
         """Starts the server while another session reads table of the
         database (the tenant, or the master), so the file after version
         target, which alters it, stops half way, not committed, waiting for
-        that session; kills the server there (SIGKILL) and lets the session
-        go. Returns what was seen."""
+        that session (schema_migrations is not altered but written, at the end
+        of every file: a session that lets others only read it holds that up);
+        kills the server there (SIGKILL) and lets the session go. Returns what
+        was seen."""
         name = self.names[which]
+        mode = "SHARE" if table == "schema_migrations" else "ACCESS SHARE"
         waiting = "SELECT count(*) AS n FROM pg_locks WHERE NOT granted AND relation = '%s'::regclass" % table
         reader = subprocess.Popen([*self.command, "-X", "-q", "-d", name, "-c", "SET application_name = 'nopacs_upgrade_reader'", "-c",
-                                   "BEGIN; LOCK TABLE %s IN ACCESS SHARE MODE; SELECT pg_sleep(120)" % table], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                   "BEGIN; LOCK TABLE %s IN %s MODE; SELECT pg_sleep(120)" % (table, mode)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             self._until("SELECT count(*) AS n FROM pg_locks WHERE granted AND relation = '%s'::regclass" % table, "the reading session took no lock", which)
             self.p.start()
@@ -235,7 +238,7 @@ class PostgresDatabases:
             reader.wait(60)
         if at != target:
             raise Failure("the file that waited follows version %d, not %d" % (at, target))
-        return "killed inside the file after version %d, its ALTER TABLE %s waiting (pg_locks)" % (at, table)
+        return "killed inside the file after version %d, its change of %s waiting (pg_locks)" % (at, table)
 
     def _until(self, sql, why, which="tenant"):
         """Waits until a query of a database (the tenant's by default)

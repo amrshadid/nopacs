@@ -134,7 +134,7 @@ func (t *mcpTools) readTools() []mcp.Tool {
 		},
 		{
 			Name: "search_attributes", Title: "Search fields",
-			Description: "List every field a search condition can name in a tenant: the DICOM attributes it indexes (and, as instanceAttributes, those of an instance row, for level instance, with whether the instance rows are ready) and the catalog fields, each with its kind, an example value, whether it is ready, whether it can sort a search (sortable, for the order argument of search and export_search), and the other names (DICOM keywords and tags, such as StudyInstanceUID for study.study_uid) a condition may give it.",
+			Description: "List every field a search condition can name in a tenant: the DICOM attributes it indexes (and, as instanceAttributes, those of an instance row, for level instance, with whether the instance rows are ready) and the catalog fields, each with its kind, an example value, whether it is ready, whether it can sort a search (sortable, for the order argument of search and export_search), and the other names (DICOM keywords and tags, such as StudyInstanceUID for study.study_uid) a condition may give it. seriesOwing, when present, is how many series a search may miss for now: a storage did not answer as their values were read, and the server reads them again by itself (countsWithheld says the number is left out of this answer).",
 			InputSchema: schema([]string{"tenant"}, schemaTenant),
 			Call:        t.searchAttributes,
 		},

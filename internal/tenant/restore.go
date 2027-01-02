@@ -213,11 +213,13 @@ type Hidden struct {
 // Search is, for a delete of one instance, by Series Instance UID, the
 // search row read from the lowest instance the series still holds once the
 // deletes are hidden, as CorrectionCommit.Search is for a publish; a series
-// it does not name is left with no search value of the hidden file.
+// it does not name is left with no search value of the hidden file, and owes
+// its own when SearchUnread, as CorrectionCommit.SearchUnread says.
 type DeleteToHide struct {
-	ID        string
-	Snapshots map[string]SeriesSnapshot
-	Search    map[string]search.Row
+	ID           string
+	Snapshots    map[string]SeriesSnapshot
+	Search       map[string]search.Row
+	SearchUnread bool
 }
 
 // Adopted is what AdoptCorrection did.

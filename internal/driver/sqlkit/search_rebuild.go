@@ -26,9 +26,9 @@ const searchShadowPage = 500
 // instance the new catalog holds is given the row the build read from its
 // own line (copyShadowInstanceSearch): a row kept from before could name an
 // instance the catalog no longer holds, or one whose file the build found
-// changed.
+// changed. What a series owed goes too: the build read its values again.
 func (k Rebuild) copyShadowSearch(ctx context.Context, tx SendingTx, sp string) error {
-	for _, t := range append(search.Tables(), search.InstanceTables()...) {
+	for _, t := range append(seriesSearchTables(), search.InstanceTables()...) {
 		// #nosec G202 -- the table names are the registry's.
 		if _, err := tx.Exec(ctx, `DELETE FROM `+t); err != nil {
 			return err
