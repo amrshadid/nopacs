@@ -85,7 +85,7 @@ func serveSTOWAs(t *testing.T, e *env, change func(*tenant.Receiver), keys ...st
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ep.Stop(context.Background()) })
-	h, err := api.New(api.Config{Access: e.access, Registry: e.registry, Master: e.faulty, NewID: e.newID, Settings: e.known, Keys: e.keys, Now: e.now, STOW: dir, Log: e.logger})
+	h, err := api.New(api.Config{Access: e.access, Registry: e.registry, Master: e.faulty, NewID: e.newID, Settings: e.known, Keys: e.keys, Now: e.now, STOW: dir, Log: e.logger, Incoming: e.parts})
 	if err != nil {
 		t.Fatal(err)
 	}
