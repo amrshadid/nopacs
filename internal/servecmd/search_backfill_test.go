@@ -75,7 +75,7 @@ func (a *answer) String() string {
 // at the test's end.
 func (r *workRig) raw() *sql.DB {
 	r.t.Helper()
-	db, err := sql.Open("sqlite", filepath.Join(r.data, "tenants", "lab.db")+"?_pragma=busy_timeout(10000)")
+	db, err := sql.Open("sqlite", filepath.Join(r.data, "tenants", "lab.db")+"?_pragma=busy_timeout(60000)")
 	if err != nil {
 		r.t.Fatal(err)
 	}

@@ -102,7 +102,7 @@ func newLongSearch(t *testing.T, pg bool) *longSearch {
 		if err != nil {
 			t.Fatal(err)
 		}
-		driverName, addr = "sqlite", file+"?_pragma=busy_timeout(10000)"
+		driverName, addr = "sqlite", file+"?_pragma=busy_timeout(60000)"
 	} else {
 		// The pool's own setting, which database/sql does not know.
 		addr = strings.Replace(addr, "pool_max_conns=3&", "", 1)

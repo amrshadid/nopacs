@@ -136,6 +136,10 @@ func TestARootRevokedWhileAUnitRunsStopsIt(t *testing.T) {
 	cfg := e.config()
 	cfg.Roots = root
 	cfg.seams.rootCheck = time.Nanosecond // read again before every file handed in
+	// A clock that reads later each time: the system's may stand still for
+	// milliseconds (Windows), and the root would not be read again meanwhile.
+	var reads atomic.Int64
+	cfg.Now = func() time.Time { return time.Now().Add(time.Duration(reads.Add(1))) }
 	var mu sync.Mutex
 	var failedFolders []string
 	cfg.seams.judged = func(string) {

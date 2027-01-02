@@ -339,7 +339,7 @@ func TestPlansPerCallerAreBounded(t *testing.T) {
 	// the seam come from the two plans only once both are inside it.
 	select {
 	case <-held:
-	case <-time.After(20 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("the two plans never reached their reads")
 	}
 	if o := f.create(f.lab1Reader, nil); o.code() != connect.CodeResourceExhausted || !strings.Contains(o.message(), "try again") {

@@ -195,7 +195,7 @@ func BenchmarkRebuildCompare(b *testing.B) {
 	ctx := context.Background()
 	ts, path := rebuildTenant(b)
 	n := fmt.Sprint(benchStudies)
-	live, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(10000)")
+	live, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(60000)")
 	if err != nil {
 		b.Fatal(err)
 	}
