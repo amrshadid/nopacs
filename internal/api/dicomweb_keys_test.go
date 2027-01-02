@@ -46,6 +46,8 @@ func (qrSettings) QRCallerFindsPerMinute(context.Context) (int, error) {
 // archived as received, as lab1's reader is.
 type finder struct {
 	svc *qr.Service
+	// agreed is what its caller proposed by Extended Negotiation.
+	agreed qr.Agreed
 }
 
 // newFinder makes the service.
@@ -89,7 +91,7 @@ func (f *finder) find(t *testing.T, level string, keys map[uint32]string, want u
 			t.Fatal(err)
 		}
 	}
-	r := qr.Request{Model: matching.StudyRoot, Identifier: ds, Caller: qr.Caller{CallingAE: "VIEWER"},
+	r := qr.Request{Model: matching.StudyRoot, Identifier: ds, Agreed: f.agreed, Caller: qr.Caller{CallingAE: "VIEWER"},
 		Receiver: tenant.Receiver{Name: "scanner1", DIMSE: tenant.DIMSEReceiver{QueryRetrieve: &tenant.QueryRetrieve{
 			Find: true, StudyRoot: true, AllowIdentified: true, Callers: []tenant.CallerRule{{CallingAETitle: "VIEWER"}}}}}}
 	var out []string

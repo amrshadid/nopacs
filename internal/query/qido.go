@@ -36,9 +36,12 @@ func (e *QIDOError) Error() string { return "query: parameter " + strconv.Quote(
 func (e *QIDOError) Unwrap() error { return ErrInvalid }
 
 // WarningFuzzy is the warning FromQIDO returns when a search asks for fuzzy
-// matching of person names, which this mapping does not do: names match as
-// PS3.4 C.2.2.2.1 matches them, without regard to case. The service sends it
-// as a "Warning: 299" header (PS3.18 8.3.4.1).
+// matching of person names (PS3.18 8.3.4.2), which a condition cannot say:
+// this mapping matches names as PS3.4 C.2.2.2.1 does, without regard to
+// case. A service that matches names fuzzily, as the DICOMweb search does,
+// matches them on the rows (search.FuzzyName) and maps each key alone, so
+// it never meets this warning; one that only maps sends it as a
+// "Warning: 299" header.
 const WarningFuzzy = "fuzzy matching is not supported; person names are matched as written, without regard to case"
 
 // qidoReserved are the query parameters that are not matching keys
@@ -68,7 +71,8 @@ var qidoReserved = map[string]bool{
 //   - with emptyvaluematching=true, the value `""` matches an absent or
 //     empty attribute; with multiplevaluematching=true, values separated by
 //     "\" match any of them; both are refused without the parameter;
-//   - fuzzymatching=true is answered with WarningFuzzy.
+//   - fuzzymatching=true changes no condition and is answered with
+//     WarningFuzzy, for a caller that does not match names fuzzily itself.
 //
 // The keys are joined by "and" in the order given; no key gives a nil
 // condition, every row. Parameters that are not matching keys (limit,

@@ -8,6 +8,12 @@ All notable changes to nopacs are written here. The form is
 
 ### Added
 
+- A DICOMweb search with `fuzzymatching=true` matches person names as a C-FIND
+  that agreed to fuzzy names does (PS3.18 8.3.4.2): without accents or case,
+  family and given name in either order, each by its beginning, at the study,
+  series and instance level. Studies and series come newest first, and a
+  search that stops at the most rows one search reads answers what it found,
+  with a `Warning` header that says so.
 - `nopacs catalog series --no-defacing-record` (`without_defacing_record` in
   `ListSeries`, in both clients and in the assistant's `list_series`) lists the
   CT and MR series with no defacing record: those archived while defacing was
@@ -136,6 +142,12 @@ All notable changes to nopacs are written here. The form is
   `keeps_base_change`), and its files no longer record the codes 113100 and
   113104 in De-identification Method Code Sequence. A rule by VR, group or value
   pattern counts too.
+- A masked key's DICOMweb search of series could be refused as too broad (413)
+  or answered depending on a value of series it may not see: those in a study
+  that holds another series archived as received. They now take no part in the
+  search.
+- A name asked with fuzzy matching in a C-FIND left out names where its last
+  letter joins the next one, as Bengali and Tamil vowel signs do.
 - An instance transferred into a tenant, purged there and transferred again
   from another tenant names the tenant it came from last. Its provenance goes
   when its delete's purge ends, or when a rebuilt catalog that did not find

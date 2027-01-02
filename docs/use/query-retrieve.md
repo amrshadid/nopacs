@@ -256,6 +256,8 @@ one that does not.
   `^` (`john doe`), is compared with every study the other keys leave: in an
   archive of more than ten times `qr.max-matches` studies, add a date, or the
   query ends `A700` asking to narrow it. The search narrows `doe^john` first.
+  A DICOMweb search with [`fuzzymatching=true`](../api/dicomweb.md#what-a-search-matches)
+  matches names by the same rules.
 
 Every refusal carries an Error Comment (0000,0902) that says why; a viewer
 shows it as the reason.

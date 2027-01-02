@@ -108,6 +108,14 @@ type SearchQuery struct {
 	// received are left out of its Values. An instance is hidden with its
 	// series: every instance of a series holding one archived as received.
 	Hide bool
+	// HideMixed, with Hide, keeps from a search of series those archived
+	// de-identified in a study that holds another as received: for an answer
+	// that gives the study's values beside the series'. Without it such a
+	// series is found, its study's fields left out of its Values.
+	HideMixed bool
+	// Newest lists the rows by id from the highest, the one archived last,
+	// down. It is refused as Invalid with an Order, which says its own way.
+	Newest bool
 	// Now is when the search runs: relative dates count back from its day.
 	Now time.Time
 	// PatientFloor, when above zero, asks how many patients the rows a count

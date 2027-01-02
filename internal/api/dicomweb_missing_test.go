@@ -124,25 +124,25 @@ func TestDICOMwebRetrieveCutAfterItBeganEndsShort(t *testing.T) {
 // whose results need a series' metadata file that is missing from its
 // storage: the failure is known before any byte reaches the client, so the
 // client is answered 500 with the reason, never a connection closed with
-// no answer, with none of the Warnings a success carries (a fuzzy
-// matching asked for), and the request is audited as failed with that
+// no answer, with none of the Warnings a success carries (a limit past
+// what one answer holds), and the request is audited as failed with that
 // reason. It
 // holds whether the series is the first result's or a later one's, whose
 // earlier results were made but not yet sent.
 func TestDICOMwebSearchWithoutAScansMetadataAnswersAnError(t *testing.T) {
 	t.Parallel()
 	w := newWebFixture(t)
-	whole := w.get(t, "studies?fuzzymatching=true")
+	whole := w.get(t, "studies?limit=5000")
 	all := results(t, whole)
 	if len(all) < 3 {
 		t.Fatalf("%d studies, want at least 3", len(all))
 	}
 	if len(whole.header.Values("Warning")) != 1 {
-		t.Fatalf("a whole fuzzy search carries Warnings %q, want its one", whole.header.Values("Warning"))
+		t.Fatalf("a whole search past the limit carries Warnings %q, want its one", whole.header.Values("Warning"))
 	}
 	for _, at := range []int{len(all) - 1, 0} {
 		w.removeMetadata(t, value(all[at], "0020000D"))
-		got, err := w.tryGet(t, "studies?fuzzymatching=true")
+		got, err := w.tryGet(t, "studies?limit=5000")
 		if err != nil {
 			t.Fatalf("with the metadata of result %d missing, the search was not answered: %v", at, err)
 		}

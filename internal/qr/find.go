@@ -19,6 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/query"
+	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -256,8 +257,8 @@ func (s *Service) find(ctx context.Context, r Request, emit func(*dataset.Datase
 	for _, k := range keys {
 		t := uint32(k.Tag())
 		if fuzzy[t] && k.Kind() != matching.KeyUniversal {
-			if p, ok := fuzzyNamePart(at, t, k.Values()); ok {
-				parts = append(parts, p)
+			if cond, field, ok := search.FuzzyNameCondition(at, t, k.Values()); ok {
+				parts = append(parts, part{field: field, node: cond, hint: true})
 			}
 		}
 		// A key of the images leaves out the series none of whose images

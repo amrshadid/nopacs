@@ -1400,7 +1400,15 @@ series, studies, metadata, frames, bulk data, rendered resources and
 thumbnails) and STOW-RS (PS3.18 10.5) under `/tenants/<tenant>/dicom-web`,
 with the API's keys, roles and audit. Searches match as C-FIND does; a
 search of series or studies also takes SOP Class UID and Instance Number,
-matched through the instance rows;
+matched through the instance rows. A search with fuzzymatching=true (PS3.18
+8.3.4.2) matches every person's name among its keys by the rules of fuzzy
+semantic matching in 4.2.1.4.3, at the study, series and instance level; a
+study matches when a series of it holds the name. Such a search reads
+studies and series from the one archived last, passes over at most 10,000
+rows that do not match, and reads the names of at most 100,000 series for a
+search of studies; past that it is answered 200 with the matches
+found and a Warning 299 header that says it stopped. fuzzymatching=false, or
+none, matches as above;
 instances are answered as stored, or converted without loss into a syntax
 the request names; one that cannot be (no lossless target, a header marking
 it lossy for a compressed target, its pixels decoded past

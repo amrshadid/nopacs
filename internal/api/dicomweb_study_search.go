@@ -171,10 +171,18 @@ func (x *webRequest) searchStudies(ctx context.Context, q dicomweb.Query, ls *li
 		return searchAnswer{}, perr
 	}
 	cond, viaSearch := studySearchOf(conds)
+	names, matched := fuzzyConds(conds), map[string]bool{}
+	if err := x.namesFilled(ctx, names); err != nil {
+		return searchAnswer{}, err
+	}
 	var it iterator[tenant.CatalogStudy]
-	if viaSearch {
+	switch {
+	case len(names) > 0:
+		// A name is a key only the search tables hold of a study.
+		it = x.fuzzyStudies(narrowedByNames(query.LevelStudy, cond, names), names, matched)
+	case viaSearch:
 		it = x.searchedStudies(cond, pageSize(q))
-	} else {
+	default:
 		var err error
 		if it, err = x.studiesFromCatalog(ctx, q); err != nil {
 			return searchAnswer{}, err
@@ -193,12 +201,14 @@ func (x *webRequest) searchStudies(ctx context.Context, q dicomweb.Query, ls *li
 			return false, nil
 		}
 		if viaSearch {
-			// Every key was matched by the search tables.
-			return true, nil
+			// Every key was matched by the search tables, and the names
+			// matched fuzzily as the page was read.
+			return len(names) == 0 || matched[s.ID], nil
 		}
 		return rowMatches(conds, nil, studyValues(s))
 	}
 	rows, more, err := walk(ctx, it, keep, q.Offset, q.Limit, x.c.passedBound())
+	short, err := stoppedShort(names, err)
 	if err != nil && viaSearch {
 		// No index serves what was asked (a 400 that says what to ask
 		// instead), or a column is still being filled (a 503 that ends by
@@ -211,7 +221,7 @@ func (x *webRequest) searchStudies(ctx context.Context, q dicomweb.Query, ls *li
 		return searchAnswer{}, err
 	}
 	want := q.Returned()
-	return searchAnswer{n: len(rows), more: more, each: func(ctx context.Context, yield func(*dicomweb.Result) error) error {
+	return searchAnswer{n: len(rows), more: more, short: short, each: func(ctx context.Context, yield func(*dicomweb.Result) error) error {
 		for _, s := range rows {
 			r := dicomweb.NewResult()
 			x.studyAttributes(r, s, want)
