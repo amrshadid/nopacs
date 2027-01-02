@@ -64,11 +64,12 @@ SCENES = [
 # title, and steps: "as" is the saved context that runs the command (none: the person at the server's machine), "args" its
 # arguments with {NAME} for what this run named (see Showcase.values), "exit" the status it must end with, "head" the number of
 # lines of its output to show, "wait" and "until" to repeat it up to that many seconds until its output matches (the audit log
-# writes a read a moment after it is answered), "hidden" to run it without showing it. "words" must all be in the picture.
+# writes a read a moment after it is answered), "hidden" to run it without showing it. "words" must all be in the picture. "cols" is
+# its width in characters, for one whose rows are short: a narrower picture is read at a larger size.
 SHOWCASE = [
     {"name": "masked-catalog", "title": "nopacs: one listing, a plain key and a masked key",
-     "steps": [{"as": "reviewer", "args": ["catalog", "series", "demo"]}, {"as": "assistant", "args": ["catalog", "series", "demo"]}],
-     "words": ["Seeded sagittal series", "withheld", "--context reviewer", "--context assistant"]},
+     "cols": 88, "steps": [{"as": "reviewer", "args": ["catalog", "patients", "demo"]}, {"as": "assistant", "args": ["catalog", "patients", "demo"]}],
+     "words": ["28.9 KiB", "withheld  withheld   withheld", "--context reviewer", "--context assistant"]},
     {"name": "masked-study", "title": "nopacs: one study, a plain key and a masked key",
      "steps": [{"as": "reviewer", "args": ["study", "show", "demo", "{RAW_STUDY_PATH}"]},
                {"as": "assistant", "args": ["study", "show", "demo", "{RAW_STUDY_PATH}"]}],

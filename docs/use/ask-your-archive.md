@@ -21,11 +21,11 @@ decision ([what masking protects, and what it does not](mcp.md#what-masking-prot
 ## A plain key and a masked key, side by side
 
 The same listing, first with a reader's plain key, then with the assistant's
-masked key. The study archived as received shows its modality and
-description to the plain key and reads "withheld" to the masked key. The
+masked key. The patient archived as received shows its counts and size to
+the plain key and reads "withheld" to the masked key. The patient of the
 de-identified chest CT reads the same to both.
 
-![The same catalog listing twice: a plain key sees the modality and description of a study kept as received; the masked key sees withheld](../images/screens/masked-catalog.svg)
+![The same list of patients twice: a plain key sees the counts and size of a patient kept as received; the masked key sees withheld](../images/screens/masked-catalog.svg)
 
 One study, shown in full to each key: its date, its UID and its series'
 descriptions are withheld from the masked key, and so are its counts and
