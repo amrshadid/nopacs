@@ -51,6 +51,9 @@ type Options struct {
 	// Exit ends the process at once on a second stop signal; os.Exit when
 	// nil.
 	Exit func(code int)
+	// closeWithin is how long the server's stop gives each part to close
+	// (server.Config.Close); zero keeps the server's own. Only tests set it.
+	closeWithin time.Duration
 }
 
 // withDefaults fills what a caller left unset.

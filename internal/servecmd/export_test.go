@@ -41,6 +41,13 @@ func ServedRoutes(ctx context.Context, dir string) (routes []string, err error) 
 	return srv.Routes(), srv.Stop()
 }
 
+// openedClose is how long OpenedHandler's stop gives each part to close. The
+// server's own few seconds are for a stop a service manager waits for; the
+// last close of a SQLite file flushes it to the disk, which a shared Windows
+// test machine has taken longer than that to answer, and a test of requests
+// is not a test of its disk.
+const openedClose = time.Minute
+
 // OpenedHandler opens the installation in dir as serve does, with the
 // binary's own services, without serving it on any listener: it returns the
 // handler every listener would serve, a key made admin on the installation
@@ -60,7 +67,7 @@ func OpenedHandler(ctx context.Context, dir string) (h http.Handler, adminKey st
 	opts := Options{Services: func(d Deps) (Built, error) {
 		deps = d
 		return APIServices(d)
-	}}.withDefaults()
+	}, closeWithin: openedClose}.withDefaults()
 	srv, reception, err := open(ctx, opts, serveFlags{dataDir: dir}, dir, filepath.Join(dir, KeyFileName), lock, outputs.Logger, outputs)
 	if err != nil {
 		_ = outputs.Close()
