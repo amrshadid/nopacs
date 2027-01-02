@@ -592,3 +592,61 @@ func testDeleteKeepsSentTo(e *senv) {
 		e.Fatalf("a delete of a study no job sent names the senders %+v", c.SentTo)
 	}
 }
+
+// testJobListKinds guards listing jobs of given kinds: alone, several, with
+// states and with those in progress, paged across kinds, with a cursor bound
+// to its kinds, an unknown kind and too many of them refused.
+func testJobListKinds(e *senv) {
+	_, target := e.setup("orthanc", 1, 1)
+	mk := func(i int, kind tenant.JobKind) {
+		j := tenant.NewJob{ID: fmt.Sprintf("j%d", i), Kind: kind, Created: at(100 + i)}
+		switch kind {
+		case tenant.JobSend:
+			j.Sender, j.Target = "orthanc", target
+		case tenant.JobDeid:
+			j.Mode = tenant.DeidCheck
+		}
+		_, err := e.p.CreateJob(e.ctx, j, e.audit(), nil)
+		e.ok("CreateJob of "+string(kind), err)
+	}
+	for i, kind := range []tenant.JobKind{tenant.JobSend, tenant.JobDeid, tenant.JobScrub, tenant.JobDeid, tenant.JobSend, tenant.JobDeid} {
+		mk(i, kind)
+	}
+	for _, id := range []string{"j1", "j4"} {
+		_, err := e.p.CancelJob(e.ctx, id, at(200), e.audit(), nil)
+		e.ok("CancelJob", err)
+	}
+	deid := []tenant.JobKind{tenant.JobDeid}
+	two := []tenant.JobKind{tenant.JobDeid, tenant.JobScrub}
+	for _, c := range []struct {
+		f    tenant.JobFilter
+		want string
+	}{
+		{tenant.JobFilter{Kinds: deid}, "[j5 j3 j1]"},
+		{tenant.JobFilter{Kinds: two}, "[j5 j3 j2 j1]"},
+		{tenant.JobFilter{Kinds: two, InProgress: true}, "[j5 j3 j2]"},
+		{tenant.JobFilter{Kinds: deid, States: []tenant.JobState{tenant.JobCanceled}}, "[j1]"},
+		{tenant.JobFilter{Kinds: two, States: []tenant.JobState{tenant.JobCanceled, tenant.JobQueued}}, "[j5 j3 j2 j1]"},
+		{tenant.JobFilter{Kinds: []tenant.JobKind{tenant.JobSend}, Sender: "orthanc", InProgress: true}, "[j0]"},
+		{tenant.JobFilter{Kinds: []tenant.JobKind{tenant.JobImport}}, "[]"},
+		{tenant.JobFilter{Kinds: tenant.JobKinds()[:tenant.MaxJobKinds]}, "[j5 j4 j3 j2 j1 j0]"},
+	} {
+		var got []string
+		for _, j := range allPages(e.penv, 1, func(p master.Page) ([]tenant.Job, string, error) { return e.p.ListJobs(e.ctx, c.f, p) }) {
+			got = append(got, j.ID)
+		}
+		if fmt.Sprint(got) != c.want {
+			e.Errorf("ListJobs %+v = %v, want %s", c.f, got, c.want)
+		}
+	}
+	_, next, err := e.p.ListJobs(e.ctx, tenant.JobFilter{Kinds: two}, master.Page{Limit: 1})
+	e.ok("ListJobs", err)
+	for _, other := range []tenant.JobFilter{{Kinds: deid}, {}} {
+		_, _, err = e.p.ListJobs(e.ctx, other, master.Page{Limit: 1, Cursor: next})
+		e.wantKind("ListJobs with a cursor of other kinds", err, fault.Invalid)
+	}
+	for _, kinds := range [][]tenant.JobKind{{"lost"}, tenant.JobKinds()[:tenant.MaxJobKinds+1]} {
+		_, _, err = e.p.ListJobs(e.ctx, tenant.JobFilter{Kinds: kinds}, master.Page{Limit: 1})
+		e.wantKind("ListJobs of kinds it refuses", err, fault.Invalid)
+	}
+}

@@ -67,15 +67,13 @@ func (b *tenantBatches) once(ctx context.Context) (bool, error) {
 	busy := false
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
-		jobs, next, err := b.st.ListJobs(ctx, tenant.JobFilter{InProgress: true}, page)
+		jobs, next, err := b.st.ListJobs(ctx, tenant.JobFilter{InProgress: true, Kinds: []tenant.JobKind{tenant.JobDeleteBatch}}, page)
 		if err != nil {
 			return busy, err
 		}
 		for _, j := range jobs {
-			if j.Kind == tenant.JobDeleteBatch {
-				busy = true
-				errs = append(errs, b.work(ctx, es, j))
-			}
+			busy = true
+			errs = append(errs, b.work(ctx, es, j))
 		}
 		if next == "" {
 			break

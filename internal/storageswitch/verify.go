@@ -38,8 +38,8 @@ type Jobs interface {
 type CompareFrom func(j tenant.Job) string
 
 // maxJobPages bounds the pages of jobs a check of verification reads: the
-// jobs done since a backfill ended, newest first, of which the newest
-// scrub of the replica and the newest compare from it are wanted.
+// scrub and rebuild jobs done since a backfill ended, newest first, of which
+// the newest scrub of the replica and the newest compare from it are wanted.
 const maxJobPages = 20
 
 // verification returns the blockers of verification that hold for a switch
@@ -61,7 +61,8 @@ func verification(ctx context.Context, jobs Jobs, from CompareFrom, replica stri
 	for range maxJobPages {
 		// Newest first: the first job of each kind met is the one that
 		// decides.
-		list, next, err := jobs.ListJobs(ctx, tenant.JobFilter{States: []tenant.JobState{tenant.JobDone}, Since: since}, page)
+		list, next, err := jobs.ListJobs(ctx, tenant.JobFilter{States: []tenant.JobState{tenant.JobDone},
+			Kinds: []tenant.JobKind{tenant.JobScrub, tenant.JobRebuild}, Since: since}, page)
 		if err != nil {
 			return nil, err
 		}

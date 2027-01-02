@@ -17,6 +17,13 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- Background work and requests that look for jobs of one kind read only those
+  jobs, so many sends waiting for a system that is down no longer slow them.
+  Automatic repair finds a storage's earlier repairs however old they are. The
+  largest instance a tenant holds, a read of its whole instance table, is read
+  only while a repair is queued or running, no longer every hour for every
+  tenant; a `replica.repair-lease` that is too short is therefore logged once a
+  repair is asked for.
 - **More is held, and more is changed, where face removal is on.** Face removal
   now looks for a head whatever the series is labeled, and looks at its own
   result before a series is recorded as defaced. Look through the quarantine

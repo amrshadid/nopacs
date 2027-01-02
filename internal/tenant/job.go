@@ -26,6 +26,15 @@ const (
 	JobDeid JobKind = "deid"
 )
 
+// JobKinds returns every kind of job.
+func JobKinds() []JobKind {
+	return []JobKind{JobSend, JobDeid, JobDeidCoverage, JobImport, JobScrub, JobRebuild, JobRepair, JobReplicate, JobTransfer,
+		JobSearchBackfill, JobRetrieve, JobRejection, JobTopicsBatch, JobDeleteBatch, JobDispose, JobQRMove, JobQRGet}
+}
+
+// Valid reports whether k is one of JobKinds.
+func (k JobKind) Valid() bool { return slices.Contains(JobKinds(), k) }
+
 // JobState is where a job is, the contract's JobState in lowercase without
 // its prefix. A job goes forward only; done, partial, failed and canceled
 // are ends nothing leaves.
@@ -93,6 +102,8 @@ const (
 	DefaultFailuresKept = 10000
 	// MaxJobStates is the most states a list's filter names.
 	MaxJobStates = 16
+	// MaxJobKinds is the most kinds a list's filter names.
+	MaxJobKinds = 16
 	// MaxJobFailureBatch is the most failures one progress write records.
 	MaxJobFailureBatch = 1000
 	// MaxJobProgressBatch is the most instances one progress write moves
@@ -394,6 +405,10 @@ func (j NewJob) KindOrSend() JobKind {
 type JobFilter struct {
 	// States keeps the jobs in one of these states, at most MaxJobStates.
 	States []JobState
+	// Kinds keeps the jobs of one of these kinds, at most MaxJobKinds; none
+	// keeps every kind. A caller that works one kind names it, so it does
+	// not read, and fill in, every other job.
+	Kinds []JobKind
 	// InProgress keeps the jobs that have not ended.
 	InProgress bool
 	// Sender keeps the send jobs to the sender of this name.
@@ -416,6 +431,14 @@ func (f JobFilter) Validate() error {
 	for _, s := range f.States {
 		if !s.Valid() {
 			return invalid("a job state is one of queued, running, done, partial, failed, canceled")
+		}
+	}
+	if len(f.Kinds) > MaxJobKinds {
+		return invalid("a filter names at most " + strconv.Itoa(MaxJobKinds) + " job kinds")
+	}
+	for _, k := range f.Kinds {
+		if !k.Valid() {
+			return invalid("a filter names a job kind the server does not have")
 		}
 	}
 	if f.Sender != "" {

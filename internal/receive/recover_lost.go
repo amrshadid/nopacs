@@ -166,17 +166,17 @@ func (p *Pipeline) unkept(ctx context.Context, files []incoming.Entry, rep *Reco
 // copy is kept as it is, neither archived beside it nor held for a person,
 // and a later start removes it once the catalog holds its bytes
 // (archivedAs), or takes it in once no job of the receiver is left to hand
-// it in. Only jobs that have not ended are listed, which a tenant has few
-// of.
+// it in. Only import jobs that have not ended are listed, which a tenant has
+// few of.
 func (p *Pipeline) importWillHandIn(ctx context.Context, name string) (bool, error) {
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
-		jobs, next, err := p.store.ListJobs(ctx, tenant.JobFilter{InProgress: true}, page)
+		jobs, next, err := p.store.ListJobs(ctx, tenant.JobFilter{InProgress: true, Kinds: []tenant.JobKind{tenant.JobImport}}, page)
 		if err != nil {
 			return false, err
 		}
 		for _, j := range jobs {
-			if j.Kind == tenant.JobImport && j.Receiver == name {
+			if j.Receiver == name {
 				return true, nil
 			}
 		}

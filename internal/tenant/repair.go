@@ -37,6 +37,10 @@ import (
 // RecordRepairOutcome counts one no replica holds good, each finding once a
 // job; EndRepairJob ends the job and its unit together.
 type Repairs interface {
+	// RepairStanding answers what the tenant's repair jobs say of the
+	// storage named: whether one has not ended, and when the newest
+	// automatic one was made. Every repair job counts, however old.
+	RepairStanding(ctx context.Context, storage string) (RepairStanding, error)
 	// RecordRepair records r, under r.Fence when given (the repair job's
 	// unit), and answers it as stored and whether this call made it. The
 	// finding must hold, be on r.Storage, and be of a kind a repair mends
@@ -110,6 +114,15 @@ type Repairs interface {
 	// job ended already (canceled) is answered as it stands, its unit
 	// completed. A unit not of a repair job is a precondition failure.
 	EndRepairJob(ctx context.Context, fence WorkFence, now time.Time) (Job, error)
+}
+
+// RepairStanding is what the repair jobs of one storage say.
+type RepairStanding struct {
+	// Running says a repair job of the storage is queued or running.
+	Running bool
+	// LastAutomatic is when the newest automatic repair job of the storage
+	// was made; zero when it never had one.
+	LastAutomatic time.Time
 }
 
 // MaxFindingRepairs is the most repairs FindingRepairs answers.

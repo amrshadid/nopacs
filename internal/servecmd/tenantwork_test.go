@@ -5,6 +5,7 @@ package servecmd
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/correct"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/repair"
 	"github.com/amrshadid/nopacs/internal/storageswitch"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -173,7 +175,8 @@ func TestRepairLeaseRefusedWhenTooShort(t *testing.T) {
 	}
 	rep := &tenantRepairs{w: r.w, name: "lab", st: r.db, log: r.w.log, wake: make(chan struct{}, 1),
 		open: func(context.Context, string) (blob.Store, error) { return nil, errors.New("not opened") }}
-	if run, err := rep.runner(r.ctx); err == nil || run != nil {
+	r.queueRepair("rj-1")
+	if run, err := rep.runner(r.ctx); fault.KindOf(err) != fault.Invalid || run != nil {
 		t.Fatalf("the worker made a runner with a lease too short: %v", err)
 	}
 	if err := r.db.SetSetting(r.ctx, "replica.repair-lease", "2m", r.audit(), nil); err != nil {
@@ -181,6 +184,70 @@ func TestRepairLeaseRefusedWhenTooShort(t *testing.T) {
 	}
 	if _, err := rep.runner(r.ctx); err != nil {
 		t.Fatalf("a lease long enough: %v", err)
+	}
+}
+
+// queueRepair queues a repair job of everything found on "main".
+func (r *workRig) queueRepair(id string) {
+	r.t.Helper()
+	if _, err := r.db.CreateJob(r.ctx, tenant.NewJob{ID: id, Kind: tenant.JobRepair, Created: time.Now(),
+		Repair: &tenant.RepairJob{Storage: "main", All: true}}, r.audit(), nil); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// sizesCounted is a tenant's database that counts how often the largest
+// instance is asked for.
+type sizesCounted struct {
+	tenantDB
+	asked int
+}
+
+// LargestInstance counts the call.
+func (s *sizesCounted) LargestInstance(ctx context.Context) (int64, error) {
+	s.asked++
+	return s.tenantDB.LargestInstance(ctx)
+}
+
+// TestTheLargestInstanceIsReadOnlyForARepairWaiting guards the repair
+// worker's reads: with no repair job queued or running, whatever other jobs
+// there are, it neither asks the largest instance held, which reads every
+// instance row, nor refuses a lease, and still looks for work a canceled job
+// left; once a repair waits it does both.
+func TestTheLargestInstanceIsReadOnlyForARepairWaiting(t *testing.T) {
+	r := newWorkRig(t)
+	if err := r.db.SetSetting(r.ctx, "replica.repair-lease", "30s", r.audit(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.db.CreateReceiver(r.ctx, tenant.Receiver{Name: "big", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
+		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 32,
+		DIMSE: tenant.DIMSEReceiver{Port: 11113, AETitle: "BIG", AnyCaller: true}}, time.Now(), r.audit(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.db.CreateJob(r.ctx, tenant.NewJob{ID: "sj-1", Kind: tenant.JobScrub, Storage: "main", Created: time.Now()},
+		r.audit(), nil); err != nil {
+		t.Fatal(err)
+	}
+	var log strings.Builder
+	db := &sizesCounted{tenantDB: r.db}
+	rep := &tenantRepairs{w: r.w, name: "lab", st: db, log: slog.New(slog.NewTextHandler(&log, nil)), wake: make(chan struct{}, 1),
+		open: func(context.Context, string) (blob.Store, error) { return nil, errors.New("not opened") }}
+	run, err := rep.runner(r.ctx)
+	if err != nil {
+		t.Fatalf("with no repair job: %v; want a runner, which ends what a canceled job left", err)
+	}
+	if _, err := run.Run(r.ctx); !errors.Is(err, repair.ErrNotDue) {
+		t.Fatalf("with no repair job the runner answered %v, want none due", err)
+	}
+	if db.asked != 0 || log.Len() != 0 {
+		t.Fatalf("with no repair job the largest instance was asked %d times, and the log holds %q", db.asked, log.String())
+	}
+	r.queueRepair("rj-1")
+	if run, err := rep.runner(r.ctx); fault.KindOf(err) != fault.Invalid || run != nil {
+		t.Fatalf("with a repair waiting and a lease too short: runner %v, %v", run, err)
+	}
+	if db.asked != 1 || !strings.Contains(log.String(), "replica.repair-lease is refused") {
+		t.Fatalf("with a repair waiting the largest instance was asked %d times, and the log holds %q", db.asked, log.String())
 	}
 }
 
