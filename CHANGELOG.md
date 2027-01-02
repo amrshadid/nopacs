@@ -257,6 +257,10 @@ All notable changes to nopacs are written here. The form is
   the log, asks another system, or answers a question asked once, and on a
   `GetJob` that answers an import's patient map: each such call is written. Refusals and failures are always written. `WhoAmI` and the lists of
   keys, grants and key requests are counted too, as the contract said.
+- The transfers' background loop reads only the transfers still going on. It read
+  every transfer a tenant had ever made, ended ones too, every few seconds.
+- The status of a tenant asked with a masked key counts the jobs in progress in
+  one read. It listed them and read several times for each send job waiting.
 - The count of repeated reads is not lost when the audit log is slow: an entry
   that finds no room is carried by the next one, and one that is lost counts in
   `nopacs_audit_entries_dropped_*` and `nopacs_audit_entries_failed_total` as all

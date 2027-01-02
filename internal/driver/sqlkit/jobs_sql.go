@@ -158,6 +158,8 @@ func (d SendingDialect) Plans() []SendingPlan {
 	add("ListJobs in progress", "jobs_in_progress", tenant.JobFilter{InProgress: true})
 	add("ListJobs of a kind in progress", "jobs_in_progress",
 		tenant.JobFilter{InProgress: true, Kinds: []tenant.JobKind{tenant.JobDeid}})
+	csql, cargs := d.CountJobsQuery(tenant.JobFilter{InProgress: true, HideUnmaskedTopicsBatch: true})
+	out = append(out, q("the jobs in progress a masked key may read, by state", "_in_progress", csql, cargs))
 	// The repair jobs of storages "cold<n>", a few each.
 	out = append(out, q("whether a storage's repair runs", "repair_jobs_by_storage", d.repairRunningSQL(), []any{"cold7"}),
 		q("a storage's newest automatic repair", "repair_jobs_by_storage", lastAutomaticRepairSQL, []any{"cold7", d.Bool(true)}))

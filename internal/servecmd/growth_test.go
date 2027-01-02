@@ -216,10 +216,10 @@ func TestALookCostsTheSameHoweverManyRows(t *testing.T) {
 	})
 }
 
-// TestALookReadsEveryTransferEverMade guards the one growth known among the
-// looks from growing further: the transfer loop lists every transfer job,
-// those ended too, and reads each one's rows on their own.
-func TestALookReadsEveryTransferEverMade(t *testing.T) {
+// TestALookPassesOverTransfersEnded guards the look of the transfer loop
+// against the transfers a tenant ever made: it reads those not ended alone,
+// so the ones that ended cost it nothing.
+func TestALookPassesOverTransfersEnded(t *testing.T) {
 	onEachDatabase(t, func(t *testing.T, g *growthRig) {
 		g.addSeries(1)
 		g.looks() // For what the loop is given; its looks are not counted here.
@@ -245,9 +245,8 @@ func TestALookReadsEveryTransferEverMade(t *testing.T) {
 		add(growthTransfers)
 		transfers := &tenantTransfers{w: g.w, name: "lab", st: g.db, base: g.db, log: slog.New(slog.DiscardHandler)}
 		g.check(t, testkit.MeasureGrowth(g.ctx, t, g.counters, func() { add(3 * growthTransfers) }, []testkit.GrowthOperation{
-			{Name: "a look of tenantTransfers.run over ended transfers", Rows: "transfer jobs ended", Statements: 31,
-				Rise: testkit.GrowthRise{Statements: 9 * growthTransfers, Known: true, Why: "the loop lists every transfer job ever made and fills in each"},
-				Run:  func(ctx context.Context) error { _, err := transfers.once(ctx); return err }},
+			{Name: "a look of tenantTransfers.run over ended transfers", Rows: "transfer jobs ended", Statements: 1,
+				Run: func(ctx context.Context) error { _, err := transfers.once(ctx); return err }},
 		}))
 	})
 }

@@ -300,14 +300,13 @@ func (k Sending) jobBinding(f tenant.JobFilter) string {
 	return k.Host.Binding(parts...)
 }
 
-// JobsQuery returns the statement and arguments of one page of ListJobs.
-// It is put together from fixed fragments by which filters are set, so each
-// reads the index named for it in the jobs' migration; every value is a
-// parameter. after is the (created, id) of the last row returned, or nil.
-// The empty statement means no job can match.
-func (d SendingDialect) JobsQuery(f tenant.JobFilter, after *TimePosition, limit int) (string, []any) {
-	var where []string
-	var args []any
+// jobsWhere returns the conditions of f and their arguments, but for the
+// states it keeps, which are returned beside them: a page of several states
+// is read state by state. none says no job can match.
+func (d SendingDialect) jobsWhere(f tenant.JobFilter) (where []string, args []any, states []tenant.JobState, none bool) {
+	if states, none = f.NarrowStates(); none {
+		return nil, nil, nil, true
+	}
 	if f.Sender != "" {
 		where, args = append(where, "sender = ?"), append(args, f.Sender)
 	}
@@ -317,10 +316,6 @@ func (d SendingDialect) JobsQuery(f tenant.JobFilter, after *TimePosition, limit
 			marks[i], args = "?", append(args, string(kind))
 		}
 		where = append(where, "kind IN ("+strings.Join(marks, ", ")+")")
-	}
-	states, none := f.NarrowStates()
-	if none {
-		return "", nil
 	}
 	if f.InProgress && len(states) == 0 {
 		where = append(where, d.NotEnded)
@@ -342,6 +337,19 @@ func (d SendingDialect) JobsQuery(f tenant.JobFilter, after *TimePosition, limit
 		// the list hides changes of topics by search, so it is masked).
 		where = append(where, "kind <> 'rejection'")
 	}
+	return where, args, states, false
+}
+
+// JobsQuery returns the statement and arguments of one page of ListJobs.
+// It is put together from fixed fragments by which filters are set, so each
+// reads the index named for it in the jobs' migration; every value is a
+// parameter. after is the (created, id) of the last row returned, or nil.
+// The empty statement means no job can match.
+func (d SendingDialect) JobsQuery(f tenant.JobFilter, after *TimePosition, limit int) (string, []any) {
+	where, args, states, none := d.jobsWhere(f)
+	if none {
+		return "", nil
+	}
 	if after != nil {
 		where, args = append(where, "(created, id) < (?, ?)"), append(args, d.Time(after.At), after.ID)
 	}
@@ -349,7 +357,7 @@ func (d SendingDialect) JobsQuery(f tenant.JobFilter, after *TimePosition, limit
 	page := func(where []string) string {
 		query := "SELECT " + jobColumns + " FROM jobs"
 		if len(where) > 0 {
-			query += " WHERE " + strings.Join(where, " AND ") // #nosec G202 -- every fragment is a constant above; values are parameters.
+			query += " WHERE " + strings.Join(where, " AND ") // #nosec G202 -- every fragment is a constant of jobsWhere or of this function; values are parameters.
 		}
 		return query + order
 	}
@@ -369,6 +377,60 @@ func (d SendingDialect) JobsQuery(f tenant.JobFilter, after *TimePosition, limit
 		all = append(append(append(all, string(s)), args...), limit)
 	}
 	return strings.Join(parts, " UNION ALL ") + order, append(all, limit)
+}
+
+// CountJobsQuery returns the statement and arguments that count the jobs f
+// keeps by state, read from the index a page of the same filter reads. The
+// empty statement means no job can match.
+func (d SendingDialect) CountJobsQuery(f tenant.JobFilter) (string, []any) {
+	where, args, states, none := d.jobsWhere(f)
+	if none {
+		return "", nil
+	}
+	if len(states) > 0 {
+		marks := make([]string, len(states))
+		for i, s := range states {
+			marks[i], args = "?", append(args, string(s))
+		}
+		where = append(where, "state IN ("+strings.Join(marks, ", ")+")")
+	}
+	query := "SELECT state, count(*) FROM jobs"
+	if len(where) > 0 {
+		query += " WHERE " + strings.Join(where, " AND ") // #nosec G202 -- every fragment is a constant of jobsWhere; values are parameters.
+	}
+	return query + " GROUP BY state", args
+}
+
+// CountJobs implements tenant.Jobs.
+func (k Sending) CountJobs(ctx context.Context, filter tenant.JobFilter) ([]tenant.JobStateCount, error) {
+	if err := filter.Validate(); err != nil {
+		return nil, err
+	}
+	query, args := k.D.CountJobsQuery(filter)
+	counts := map[tenant.JobState]int64{}
+	err := k.Host.Read(ctx, "the jobs cannot be counted", func(tx SendingTx) error {
+		clear(counts)
+		if query == "" {
+			return nil
+		}
+		return tx.Query(ctx, query, args, func(r Row) error {
+			var state string
+			var n int64
+			err := r.Scan(&state, &n)
+			counts[tenant.JobState(state)] = n
+			return err
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	var out []tenant.JobStateCount
+	for _, s := range tenant.JobStates() {
+		if n := counts[s]; n > 0 {
+			out = append(out, tenant.JobStateCount{State: s, Jobs: n})
+		}
+	}
+	return out, nil
 }
 
 // ListJobs implements tenant.Jobs.

@@ -297,7 +297,7 @@ func requestsCounted(t *testing.T, g *growthRig) {
 		cost [9]int
 	}{
 		{"", reader, [9]int{9, 11, 12, 10, 14, 43, 44, 38, 25}},
-		{", masked key", masked, [9]int{31, 13, 14, 12, 16, 76, 9, 9, 9}},
+		{", masked key", masked, [9]int{31, 13, 14, 12, 16, 46, 9, 9, 9}},
 	} {
 		c := g.as(k.c)
 		operations = append(operations,
@@ -335,8 +335,6 @@ func requestsCounted(t *testing.T, g *growthRig) {
 	for i := range operations {
 		if operations[i].Name == "the status of a tenant, masked key" {
 			operations[i].Rows = "send jobs waiting"
-			operations[i].Rise = testkit.GrowthRise{Statements: 3 * growthJobs, Known: true,
-				Why: "a masked key's jobs in progress are counted from the list of them, which reads for each send job whether it is paused"}
 		}
 	}
 	results := testkit.MeasureGrowth(ctx, t, g.counters, func() {
