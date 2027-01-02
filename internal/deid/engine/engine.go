@@ -475,10 +475,13 @@ func (en *Engine) apply(ctx context.Context, ds *dataset.Dataset, rec Reception,
 			r.received[t] = v
 		}
 	}
-	if err := r.walk(ds, nil, "", scope{charset: charsetOf(ds, charsetAbsent), source: r.source}); err != nil {
+	if err := r.walk(ds, nil, "", scope{charset: charsetOf(ds, charsetAbsent), source: r.source, besides: r.rootBesides()}); err != nil {
 		return nil, err
 	}
 	if err := r.planSets(); err != nil {
+		return nil, err
+	}
+	if err := r.planReferences(); err != nil {
 		return nil, err
 	}
 	r.keptItemNeedles()

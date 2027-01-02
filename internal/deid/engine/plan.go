@@ -158,16 +158,22 @@ func contentItemOf(item *dataset.Dataset) (*profile.Concept, string) {
 	if !ok || vt == "" {
 		return nil, ""
 	}
+	return conceptOf(item), vt
+}
+
+// conceptOf returns the concept name of a content item, whether or not it
+// has a Value Type; nil when it has none.
+func conceptOf(item *dataset.Dataset) *profile.Concept {
 	code := conceptCodeOf(item)
 	if code == nil {
-		return nil, vt
+		return nil
 	}
 	scheme, _ := topText(code, tagCodingScheme)
 	value := strings.TrimSpace(dataset.CodeValueOf(code))
 	if scheme == "" || value == "" {
-		return nil, vt
+		return nil
 	}
-	return &profile.Concept{Scheme: scheme, Value: value}, vt
+	return &profile.Concept{Scheme: scheme, Value: value}
 }
 
 // conceptCodeOf returns the first item of a content item's Concept Name Code
@@ -181,7 +187,8 @@ func conceptCodeOf(item *dataset.Dataset) *dataset.Dataset {
 	if !ok || seq.Length() == 0 {
 		return nil
 	}
-	code, _ := seq.Items()[0].(*dataset.Dataset)
+	first, _ := seq.Get(0) // Items copies them all
+	code, _ := first.(*dataset.Dataset)
 	return code
 }
 

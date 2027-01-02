@@ -374,6 +374,37 @@ and the items inside it, follow the profile's rules.
   item) goes with it and is searched for the same way.
 - The meaning of an unlisted container's concept, a text its template's author
   wrote, is given a dummy.
+- A value an item holds beside the one its Value Type (0040,A040) declares, such
+  as a Text Value in an item typed NUM or CODE, or in one with no Value Type, is
+  treated by its own kind, as in an item the table does not list: with the option
+  a text is cleaned, with the basic profile alone it is removed. So is every
+  value in the report's root, the one its Value Type declares too. Where the
+  table removes or replaces that kind of value for the concept, it does so here
+  too; the rest of the item stays.
+- A Text Value that is in no content item (in a table, its cell or a column's
+  definition, in the item of a code, a measured value or a reference, or in a
+  file that is no report) is cleaned with the option and removed without it. A
+  name, a date, a time or a UID there follows its row of Table E.1-1. The
+  content items of a sequence that is not Content Sequence, Acquisition Context
+  Sequence or Specimen Preparation Step Content Item Sequence count here too: a
+  text item of a CT's Protocol Context Sequence (0040,0440) keeps its name and
+  Value Type and, without the option, loses its text. A content item rule of
+  your own that keeps it applies there.
+- In the cells of a TABLE item (PS3.3 C.18.10) a text (Selector UC Value
+  (0072,006F)) is cleaned with the option and emptied without it, a UID (Selector
+  UI Value (0072,007F)) is remapped, or kept under Retain UIDs, and bytes nopacs
+  does not read (OW, OF, OD, OL, OV) are emptied. Names, dates and short texts
+  follow their rows of Table E.1-1; numbers and codes stay.
+- An item that refers to another names it by its position (Referenced Content
+  Item Identifier (0040,DB73)). When items before the target are removed the
+  identifier is written again, so it names the same item. When the target itself
+  is gone, or the identifier names no item or cannot be read, the content item or
+  the table's cell that holds it is removed, with what it holds: a wrong
+  reference is worse than none. In any other item (of a Referenced SOP Sequence)
+  the identifier goes alone. `profile try` shows each. A version not built on the
+  basic profile leaves an identifier that named nothing; where a rule of it took
+  the target out, the item by reference goes, or the identifier alone from an
+  item that has a Value Type.
 - With the basic profile alone, Table E.1-1 gives Content Sequence (0040,A730) a
   dummy: each item becomes a dummy of itself by the table's basic column, and
   an item of a concept the table does not list is removed, since PS3.15 E.3.4
@@ -385,7 +416,9 @@ and the items inside it, follow the profile's rules.
   selector, a path, or a tag such as Text Value) stands over the table: it
   keeps, replaces or holds as it says. A rule over a whole VR, a group or a
   value pattern does not keep an item the table removes: it was not written for
-  that item. A version that removes every element no rule
+  that item. Nor does a rule by VR keep or clean a value the table replaces when
+  the file wrote it in another VR than the element's own (a Text Value as LT). A
+  version that removes every element no rule
   names (`nopacs/strict:1`) keeps removing a text the table would only clean.
 - A rule of your own that names the value and keeps, cleans or redacts what the
   table removes or replaces, or keeps or redacts what it cleans, is warned of
@@ -394,13 +427,20 @@ and the items inside it, follow the profile's rules.
   113100 nor 113104 is true of them. A rule by VR, group or value pattern counts
   where it leaves more of a value the table replaces or cleans, and so does one
   that keeps the meaning of the concept of a container the table does not list
-  (Code Meaning (0008,0104)). Two more count: a clean of Content Sequence
+  (Code Meaning (0008,0104)), that keeps the text, the UID or the bytes of a table's
+  cell, or a Text Value that is in no content item, by its path (a clean of
+  either text counts only over the basic profile alone). Two more count: a clean
+  of Content Sequence
   (0040,A730) or Acquisition Context Sequence (0040,0555) where your bases
   remove it or give it a dummy, as the basic profile alone does, since the
   items of concepts the table does not list then stay; and a `generalize` of a date the table removes
   or replaces, whose true year stays. A rule that removes or empties the value,
   or writes one that holds nothing of it (a dummy, a constant, a hash, a shifted
   date), leaves the codes.
+- With the option, a rule of your own over an item the table does not list (a
+  `contentItem` selector of your own code, with `keep` or `redact`) decides that
+  item's text alone: what it leaves there stays, with no warning, and the files
+  still record their codes.
 - Where profiles stack (the tenant's base profile, a receiver's, a route's, a
   destination's), each layer's table and own rules decide an item as that
   profile alone would, and the strictest decision stands. A receiver's clean of
@@ -824,6 +864,18 @@ the archive wrote itself (a hash, a remapped UID, a shifted date, a code, a
 constant, a dummy, the patient label) is never taken for a value received: it is
 not hashed, remapped or shifted again, and `clean` does not cut it from a text
 (but a value a template of hashes makes, which is not told from one received).
+
+A `clean` in a re-run finds only what the archived file and the text lists still
+tell it. The patient's name is no longer in the file, so a name an earlier nopacs
+left in a report's text or a table's cell is not found by it, and the file counts
+as unchanged. Where that matters, run a version whose rules remove those elements
+(Text Value, Selector UC Value) or whose text list holds the names.
+
+Nor does a re-run take back the codes a file already records (De-identification
+Method Code Sequence, 0012,0064), whether or not it changes the file. A version
+whose own rule keeps a text or a UID of a table's cell, or a text in no content
+item, records no code in the files it receives from now on, and those archived
+before keep the codes they have.
 
 Run the version that archived the files first, and a newer version that dropped
 a rule after it. Where a file still holds something its own version takes out and

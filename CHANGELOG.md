@@ -150,6 +150,43 @@ All notable changes to nopacs are written here. The form is
   `keeps_base_change`), and its files no longer record the codes 113100 and
   113104 in De-identification Method Code Sequence. A rule by VR, group or value
   pattern counts too.
+- A text in a structured report beside the value an item declares is now
+  treated by its own kind. A Text Value (0040,A160) in an item whose Value Type
+  is a number, a code, a name or a container, in an item with no Value Type, in
+  the report's root, or in no content item (a table, its cell, the item of a code
+  or a measured value, the name of a container's concept, another file's header)
+  stayed in the file as typed, a name in it too. With the Clean Structured
+  Content option it is cleaned, with the basic profile alone it is removed, and
+  where PS3.15 Table E.3.4-1 removes or replaces the text of an item's concept it
+  does so here. The text items of sequences such as Protocol Context Sequence
+  (0040,0440), in images too, count as in no content item.
+- The text in a cell of a structured report's table (Selector UC Value
+  (0072,006F), PS3.3 C.18.10) stayed as typed: PS3.15 Table E.1-1 has no row for
+  it. It is cleaned with the Clean Structured Content option and emptied with the
+  basic profile alone. A UID in a cell (Selector UI Value) is remapped unless
+  Retain UIDs is taken, and cells of bytes are emptied.
+- An item of a structured report that refers to another by its position
+  (Referenced Content Item Identifier (0040,DB73)) named the wrong item once
+  de-identification had removed one before it. The identifier is written again,
+  and a content item or table cell whose target is gone, or whose identifier
+  names nothing, is removed; from any other item the identifier goes alone. A
+  version not built on the basic profile takes out only an identifier whose
+  target a rule of its own removed.
+- A re-run or a reception of a report with very many items no longer takes time
+  by the square of their number.
+- A rule by VR or value pattern that matched a report's Text Value only because
+  the file wrote it in another VR (LT for UT) kept text PS3.15 Table E.3.4-1
+  takes out, in a file that still recorded the codes 113100 and 113104. The
+  table now stands there. A profile version whose own rule keeps the text, the
+  UID or the bytes of a table's cell, or by its path a Text Value in no content
+  item, says so (`keeps_base_change`) and its files record no code. Run the
+  profile version again over reports already archived (`deid rerun`): what it
+  removes or empties goes. Four things a re-run cannot mend: a text it only
+  cleans may hold the patient's name, which the archived file no longer knows, so
+  a version that removes Text Value and Selector UC Value is the way to take it
+  out; a UID left in a cell holds the file (`rerun_needs_original`); a reference
+  that already names another item cannot be told from a true one; and a file whose
+  version now records no code keeps the codes it has.
 - An instance transferred into a tenant, purged there and transferred again
   from another tenant names the tenant it came from last. Its provenance goes
   when its delete's purge ends, or when a rebuilt catalog that did not find

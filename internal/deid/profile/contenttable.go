@@ -295,8 +295,48 @@ func (w *contentWarner) weakened(r rule) []string {
 			}
 		}
 	}
+	out = append(out, w.leftInContent(r, kind)...)
 	if w.keepsMeaning(r) {
 		out = append(out, "the meaning of the concept of a container PS3.15 Table E.3.4-1 does not list (dummy)")
+	}
+	return out
+}
+
+// leftInContent returns what a rule of kind kind leaves more of than the layer
+// does, of the values no row of a table lists: the text, the UID or the bytes of
+// a table's cell (PS3.3 C.18.10), and a Text Value that is in no content item
+// (the report's root, a table, a code's item), which a path names. A rule that
+// names every Text Value is judged by the rows of its items already.
+func (w *contentWarner) leftInContent(r rule, kind string) []string {
+	if r.sel.concept != nil || kind == "generalize" {
+		return nil
+	}
+	var out []string
+	cleans := slices.Contains(w.options, anonymize.ColumnCleanStructuredContent)
+	leaves := kind != "clean" || !cleans
+	does := func(without string) string {
+		if cleans {
+			return "clean"
+		}
+		return without
+	}
+	inCell := !r.sel.path || slices.ContainsFunc(r.sel.steps, func(s step) bool {
+		return s.anyDepth || s.tag == TagTabulatedValues || contentItemSequences[s.tag]
+	})
+	if inCell && leaves && w.decides(r, SelectorUCValue, "UC") {
+		out = append(out, "the text of a cell of a structured report's table (0072006F, "+does("empty")+")")
+	}
+	if inCell && !slices.Contains(w.options, anonymize.ColumnRetainUIDs) && w.decides(r, SelectorUIValue, "UI") {
+		out = append(out, "the UID of a cell of a structured report's table (0072007F, uid)")
+	}
+	for _, t := range slices.Sorted(maps.Keys(selectorBytes)) {
+		// A clean of bytes removes them, or refuses the file.
+		if inCell && kind == "keep" && w.decides(r, t, selectorBytes[t]) {
+			out = append(out, fmt.Sprintf("the bytes of a cell of a structured report's table (%08X, empty)", t))
+		}
+	}
+	if r.sel.path && !inContentItem(r.sel) && leaves && w.decides(r, TagTextValue, "UT") {
+		out = append(out, "a text that is in no content item (0040A160, "+does("remove")+")")
 	}
 	return out
 }

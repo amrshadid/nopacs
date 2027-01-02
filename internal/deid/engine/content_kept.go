@@ -322,8 +322,8 @@ func (r *run) identitySources(s identities) {
 // (foldKept), that an element of a content item not in known has too, or one
 // of a sequence in it, in any sequence of content items at any depth: the
 // table gives some identifiers a dummy (Subject ID, 121030), which makes no
-// needle of the value, and an item with no Value Type is not decided by it at
-// all. A text has a value it holds anywhere in it; a UID only one it is,
+// needle of the value, and a code, a number or a reference it leaves to the
+// rules. A text has a value it holds anywhere in it; a UID only one it is,
 // whole, for a UID another is made from (an irradiation event's from its
 // device's) is another. It returns false when some item could not be read, a
 // sequence held as UN bytes among them, or the values are too many: none is

@@ -85,6 +85,12 @@ type run struct {
 	archived map[string]bool
 	// own are Reception.Own: paths whose value is the archive's own.
 	own map[string]bool
+	// placed are the sequences of a file that holds a structured report, in
+	// the order they were walked, content its root's Content Sequence and
+	// references its Referenced Content Item Identifiers (content_reference.go).
+	placed     []*placedSequence
+	content    *placedSequence
+	references []*itemReference
 }
 
 // opKind is what an op does.
@@ -177,6 +183,13 @@ type scope struct {
 	// data set is (content.go), by each layer of the profile; nil for any
 	// other data set.
 	items []itemDecision
+	// besides are what the tables decide for the value elements of a content
+	// item that its Value Type does not declare, by tag and by each layer
+	// (content_beside.go); nil when it has none.
+	besides map[uint32][]itemDecision
+	// place is the item this data set is, in a file that holds a structured
+	// report (content_reference.go); nil for the top of the data set.
+	place *placedItem
 	// meanings are set for an item of the Concept Name Code Sequence of a
 	// container, by each layer whose table gives the concept's meaning a
 	// dummy (itemDecision.meaning); nil when none does.
@@ -397,7 +410,15 @@ func (r *run) element(ds *dataset.Dataset, t tag.Tag, elem *dataelem.DataElement
 	}
 	r.record.Entries = append(r.record.Entries, e)
 	r.patternNeedles(dec, act, vr, loc.Value, path)
-	if _, meaning := contentElement(loc, sc); meaning || creator == "" && profile.IsContentValue(sc.valueType, uint32(t)) {
+	if tabled && act.Kind == ActRemove {
+		for _, d := range sc.besides[uint32(t)] {
+			if d.identifies {
+				r.identifyingNeedle(ds, t, path, d)
+				break
+			}
+		}
+	}
+	if _, other := contentElement(loc, sc); other || creator == "" && profile.IsContentValue(sc.valueType, uint32(t)) {
 		if err := r.layerNeedles(loc, sc, dec.Rule, nvr, naming.TrimValue(vr, raw), path, sc.source); err != nil {
 			return false, err
 		}
@@ -405,6 +426,9 @@ func (r *run) element(ds *dataset.Dataset, t tag.Tag, elem *dataelem.DataElement
 	if act.Kind == ActKeep && !c.floor && c.seq == nil && c.unItems == nil {
 		r.noteKeptValue(ds, t, loc, sc, raw)
 		r.noteKeptDevice(ds, t, loc, dec, raw)
+	}
+	if uint32(t) == tagReferencedContentItem && c.seq == nil && (act.Kind == ActKeep || act.Kind == ActClean || act.Kind == ActRedact) {
+		r.references = append(r.references, &itemReference{at: sc.place, ds: ds, elem: elem, vr: vr, entry: c.entry})
 	}
 	return r.act(c, act, dec.VRs)
 }
@@ -437,8 +461,9 @@ func checkText(elem *dataelem.DataElement, vr string, cs charsetKind) error {
 
 // items plans the changes inside a sequence's items, and returns the items
 // PS3.15 Table E.3.4-1 removes, by index (content.go); dummies says which
-// layers of the profile give a Content Sequence a dummy, nil for none.
-func (r *run) items(seq *sequence.Sequence, seqs []uint32, t tag.Tag, path string, sc scope, dummies []bool) ([]int, error) {
+// layers of the profile give a Content Sequence a dummy, nil for none. placed
+// is the sequence's place in a report (place), nil for none.
+func (r *run) items(seq *sequence.Sequence, seqs []uint32, t tag.Tag, path string, sc scope, dummies []bool, placed *placedSequence) ([]int, error) {
 	if seq.Length() == 0 {
 		return nil, nil
 	}
@@ -448,6 +473,10 @@ func (r *run) items(seq *sequence.Sequence, seqs []uint32, t tag.Tag, path strin
 	inner := slices.Concat(seqs, []uint32{uint32(t)})
 	var removed []int
 	for i, it := range seq.Items() {
+		// An item that is removed is not walked, where the context is read.
+		if err := r.ctx.Err(); err != nil {
+			return nil, err
+		}
 		item, ok := it.(*dataset.Dataset)
 		if !ok {
 			return nil, &Failure{Cause: CauseBadValue, Path: path}
@@ -460,18 +489,25 @@ func (r *run) items(seq *sequence.Sequence, seqs []uint32, t tag.Tag, path strin
 		if uint32(t) == tagConceptNameCode {
 			isc.meanings = meaningsOf(sc.items)
 		}
+		if placed != nil {
+			isc.place = placed.items[i]
+		}
 		at := path + "[" + strconv.Itoa(i) + "]"
-		if r.en.content != nil && profile.IsContentItemSequence(uint32(t)) && (isc.valueType != "" || dummies != nil) {
+		if r.en.content != nil && profile.IsContentItemSequence(uint32(t)) {
 			isc.version = conceptVersionOf(item)
 			decided, gone := r.decideItem(item, inner, isc, dummies)
 			if gone != nil {
-				if err := r.removeItem(item, inner, at, *gone, isc.valueType); err != nil {
+				if err := r.removeItem(item, inner, at, *gone, isc.valueType, dummies); err != nil {
 					return nil, err
 				}
 				removed = append(removed, i)
+				if placed != nil {
+					placed.items[i].gone = true
+				}
 				continue
 			}
 			isc.items = decided
+			isc.besides = r.besides(item, isc.valueType, dummies)
 		}
 		if err := r.walk(item, inner, at+"/", isc); err != nil {
 			return nil, err

@@ -5,8 +5,11 @@ presentation states. What they refer to is sent beside them, so a reference
 that de-identification must remap can be seen to resolve."""
 
 import json
+import os
+import subprocess
 
-from nopacs_scripts import kindsweb as web
+from nopacs_scripts import kindsweb as web, srbuild
+from nopacs_scripts.checks import sr_items
 from nopacs_scripts.sections.kinds_common import ARCHIVED, Kind, held, label, route, stored, where
 from nopacs_scripts.sections.kinds_images import CT2
 from nopacs_scripts.sections import kinds_own as own
@@ -40,6 +43,48 @@ def planted_text(p, k):
     p.result(label(k, 8, "planted word cut or held with Clean Structured Content and a text list"),
              not left and (all(h["reason"] == "residual_value" for h in held_) if held_ else True),
              "held as %s" % (held_[0]["reason"] + " " + held_[0]["details"] if held_ else "archived without the word"), left)
+
+
+def _dsrdump(p, path):
+    return subprocess.run([os.path.join(p.args.dcmtk, "dsrdump") if p.args.dcmtk else "dsrdump", path], capture_output=True, text=True,
+                          errors="replace", timeout=120)
+
+
+def report_parts(p, k):
+    """With the structured content option the patient's name leaves a text
+    beside the value an item declares, one in no content item and a table's
+    cell, and the rest of the
+    text stays; every identifier names the concept it named in the report
+    sent, and the one that named a removed comment is gone. pydicom reads the
+    reports, and dcmtk's dsrdump each it reads as it was sent."""
+    content_removed(p, k)
+    bad, kept, named = [], 0, 0
+    pairs = own.archived_pairs(k, "lists")
+    bad += ["%s: %s" % (os.path.basename(e["source"]), o.get("why", "missing")) for e, o in k.subjects("lists") if o["state"] != "archived"]
+    for e, sent, arch in pairs:
+        name = os.path.basename(e["source"])
+        for _, kw, v in sr_items.besides(arch) + sr_items.loose(arch) + [c for c in sr_items.cells(arch) if c[1] == "SelectorUCValue"]:
+            if srbuild.KEPT_WORDS in v:
+                kept += 1
+            else:
+                bad.append("%s: %s is %r, want the words beside the name kept" % (name, kw, v))
+        comment = "121106^DCM"
+        want = [c for _, _, c in sr_items.references(sent) if c != comment]
+        got = [c for _, _, c in sr_items.references(arch)]
+        named += len(got)
+        if got != want:
+            bad.append("%s: the identifiers name %s, want %s" % (name, got, want))
+    bad += own.word_gone(p, k, "lists", tuple(srbuild.REPORT_NAME.split("^")))
+    read = 0
+    for e, o in k.subjects("lists"):
+        if o["state"] != "archived" or _dsrdump(p, e["path"]).returncode != 0:
+            continue
+        r = _dsrdump(p, o["path"])
+        read += r.returncode == 0
+        if r.returncode != 0:
+            bad.append("%s: dsrdump exit %d: %s" % (os.path.basename(e["source"]), r.returncode, r.stderr.strip()[:200]))
+    p.result(label(k, 8, "values beside the declared ones, cells and references with Clean Structured Content"), not bad and kept > 0 and named > 0 and read > 0,
+             "%d texts kept without the name, %d identifiers name the item they named, %d reports read by dsrdump" % (kept, named, read), bad)
 
 
 def pdf_bytes(p, k):
@@ -110,6 +155,8 @@ KINDS = [
     Kind("sr", ["public:sr"], frames="none", via={"basic": held("residual_value", "name", key="kind")}, keep_names=True, note="comprehensive report with deep nesting; its patient name Test is a word its own codes repeat"),
     Kind("sr-rider", ["public:sr-rider"], frames="none", own=content_removed, note="19 TEXT items, free text"),
     Kind("sr-text", ["built:sr-planted.dcm"], frames="none", via={"lists": ("custom",)}, own=planted_text, note="a planted word in a TEXT item"),
+    Kind("sr-parts", ["built:" + f for f in srbuild.FILES], frames="none", via={"lists": ("custom",)}, own=report_parts, keep_names=True,
+         note="a name beside a declared value and in a table's cell, and items by reference"),
     # The basic profile dummies Encapsulated Document (PS3.15 Table E.1-1,
     # D), and the text-list profile is built on it, so no PDF reaches the
     # check there: the copy is archived with the dummy, and the hold of a
