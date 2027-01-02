@@ -268,9 +268,14 @@ func (c *Converter) holder(keyID string) string {
 	return ""
 }
 
+// detailRepeated is the detail of an entry that stands for several identical
+// reads: how many were counted before it (access.DetailRepeated).
+const detailRepeated = "repeated_reads"
+
 // trace is the participant object that ties a message to the sealed entry:
 // the entry's seq in its log, the digest of the checkpoint that covers it, and
-// the method the entry was written under.
+// the method the entry was written under; and, for an entry that stands for
+// several identical reads, how many were counted before it.
 func (c *Converter) trace(e *v1.AuditEntry, method string, seq int64, checkpoint string) participantObject {
 	log := e.GetTenant()
 	if log == "" {
@@ -282,6 +287,7 @@ func (c *Converter) trace(e *v1.AuditEntry, method string, seq int64, checkpoint
 	if checkpoint != "" {
 		o.Details = append(o.Details, pair("checkpoint-digest", checkpoint))
 	}
+	o.Details = append(o.Details, keep(e, detailRepeated)...)
 	return o
 }
 

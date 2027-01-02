@@ -4,6 +4,7 @@ package servecmd
 
 import (
 	"context"
+	"crypto/sha256"
 	"sync/atomic"
 
 	"github.com/amrshadid/nopacs/internal/checkedread"
@@ -64,6 +65,11 @@ func (w qrWiring) config(tenantName string) *qr.Config {
 		Audit: func(p tenant.Pipeline, e master.AuditEntry) {
 			if w.d.Access != nil {
 				w.d.Access.RecordEntryTo(p, e)
+			}
+		},
+		AuditEmpty: func(p tenant.Pipeline, e master.AuditEntry, query [sha256.Size]byte) {
+			if w.d.Access != nil {
+				w.d.Access.RecordRepeatTo(p, e, query)
 			}
 		},
 		// The listener gives the service its own logger, which names the

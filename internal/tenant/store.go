@@ -63,6 +63,10 @@ type Store interface {
 	Version(ctx context.Context) (int, error)
 	// Ping reports whether the database answers, as Unavailable if not.
 	Ping(ctx context.Context) error
+	// TenantID returns the id of the tenant the database was opened for. A
+	// tenant made again under a name has another id, and a database opened
+	// again the same one.
+	TenantID() string
 	// Close releases the database. Calls made after it, and calls in flight
 	// when it is called, fail as Unavailable; a second Close does nothing.
 	Close() error
