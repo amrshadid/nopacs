@@ -13,6 +13,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/api"
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -132,6 +133,46 @@ func TestSTOWPreparesTheLabelsGiven(t *testing.T) {
 	}
 	if n, w := f.stow.kept(), f.waiting(t); n != 4 || len(w) != 1 {
 		t.Errorf("the pipeline got %d files and %d studies wait, want 4 and the first study alone", n, len(w))
+	}
+}
+
+// TestSTOWAsksThePipelineForFilesOfAMintedUID guards labels that would give a
+// study prepared without a Study Instance UID the one of an upload: while the
+// pipeline holds a file of the UID made for the study, or cannot say, the upload is
+// refused with no file kept and the study is left as it was, and once it holds
+// none the upload is taken.
+func TestSTOWAsksThePipelineForFilesOfAMintedUID(t *testing.T) {
+	t.Parallel()
+	f := newLabelFixture(t)
+	made := mustCall[*v1.CreatePreparedStudyResponse](t, "prepare", call(f.as(f.writer).prepared.CreatePreparedStudy,
+		&v1.CreatePreparedStudyRequest{Tenant: "lab1", PatientLabel: "Pat-01", StudyLabel: "stu-01"}))
+	for _, c := range []struct {
+		name   string
+		at     tenant.MintedFiles
+		err    error
+		status int
+		given  bool
+	}{
+		{"a file arriving", tenant.MintedArriving, nil, http.StatusConflict, false},
+		{"a file of no known study", tenant.MintedUndecided, nil, http.StatusConflict, false},
+		{"no pipeline", tenant.MintedNone, fault.New(fault.Unavailable, "not running"), http.StatusServiceUnavailable, false},
+		{"none", tenant.MintedNone, nil, http.StatusOK, true},
+	} {
+		asked := ""
+		answer := func(tenantName string, uid tenant.PreparedUID) (tenant.MintedFiles, error) {
+			if _, asReceived := uid.ArchivedForms(); asReceived == made.GetStudyInstanceUid() {
+				asked = tenantName
+			}
+			return c.at, c.err
+		}
+		f.parts.minted.Store(&answer)
+		status, body := f.stow.postWith(t, f.sender, "studies/"+labeledStudy, labelsGiven("Pat-01", "stu-01"), labeledFile)
+		if status != c.status || asked != "lab1" {
+			t.Errorf("%s: %d %s, asked of tenant %q, want %d and lab1 asked for the made UID", c.name, status, body, asked, c.status)
+		}
+		if w := f.waiting(t); len(w) != 1 || w[0].GetUidGiven() != c.given || (f.stow.kept() == 1) != c.given {
+			t.Errorf("%s: %v wait and %d files were kept, want the UID given and a file kept: %v", c.name, w, f.stow.kept(), c.given)
+		}
 	}
 }
 

@@ -44,6 +44,16 @@ type testParts struct {
 	// heldFile, when set, answers HeldFile; otherwise no held file can be
 	// read.
 	heldFile atomic.Pointer[func(f tenant.QuarantinedFile) ([]byte, error)]
+	// minted, when set, answers MintedFiles; otherwise there are none.
+	minted atomic.Pointer[func(tenantName string, uid tenant.PreparedUID) (tenant.MintedFiles, error)]
+}
+
+// MintedFiles answers as minted says.
+func (p *testParts) MintedFiles(tenantName string, uid tenant.PreparedUID) (tenant.MintedFiles, error) {
+	if m := p.minted.Load(); m != nil {
+		return (*m)(tenantName, uid)
+	}
+	return tenant.MintedNone, nil
 }
 
 // HeldFile answers as heldFile says, or ErrNoHeldFile.

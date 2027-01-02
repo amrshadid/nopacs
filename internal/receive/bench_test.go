@@ -133,7 +133,7 @@ func BenchmarkLand(b *testing.B) {
 // taken when it is handed over (track) and given back once its row is
 // written (done), with eight senders at once over four receptions.
 func BenchmarkBatchCount(b *testing.B) {
-	bt := &batcher{open: map[string]map[uint64]struct{}{}, marks: map[string]uint64{}}
+	bt := &batcher{open: map[string]map[uint64]string{}, marks: map[string]uint64{}}
 	ids := []string{"r1", "r2", "r3", "r4"}
 	var n atomic.Int64
 	b.SetParallelism(8)

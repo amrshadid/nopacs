@@ -157,8 +157,7 @@ func (c *core) giveLabels(ctx context.Context, d access.Decision, p tenant.Pipel
 		}
 		n.MaxOfMaker = tenant.MaxStudiesOfUploader
 	}
-	minted := func(id string) (tenant.PreparedUID, error) { return prepared.UID(key, prepared.Mint(key, id)) }
-	return p.GiveStudyLabels(ctx, n, rcv.Deidentifies(), minted, changeEntry(d, access.Facts{Object: n.ID}), c.roleGuard(d, role))
+	return p.GiveStudyLabels(ctx, n, rcv.Deidentifies(), c.mintedUID(tenantName, key), changeEntry(d, access.Facts{Object: n.ID}), c.roleGuard(d, role))
 }
 
 // failGivenLabels records and answers a request whose labels were refused.

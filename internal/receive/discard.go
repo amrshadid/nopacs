@@ -148,13 +148,14 @@ type placing struct {
 	refused                 string
 }
 
-// place returns the placing UIDs of the file whose header is h as the rows of
-// the receiver hold them: as received, or remapped with keys at a receiver
-// that de-identifies, but for the study of a result it joins.
-func (p *Pipeline) place(ctx context.Context, rcv tenant.Receiver, l landed, h *header.Header, keys engine.Keys) (placing, error) {
+// place returns the placing UIDs of the file whose header is h, of the study
+// given (headerStudy), as the rows of the receiver hold them: as received, or
+// remapped with keys at a receiver that de-identifies, but for the study of a
+// result it joins.
+func (p *Pipeline) place(ctx context.Context, rcv tenant.Receiver, l landed, h *header.Header, study fileStudy, keys engine.Keys) (placing, error) {
 	class, _ := h.UID(header.SOPClassUID)
 	var at placing
-	at.study, _ = h.UID(header.StudyUID)
+	at.study = study.asReceived
 	at.series, _ = h.UID(header.SeriesUID)
 	at.instance, _ = h.UID(header.SOPInstanceUID)
 	if !rcv.Deidentifies() {
@@ -177,7 +178,7 @@ func (p *Pipeline) place(ctx context.Context, rcv tenant.Receiver, l landed, h *
 		at.refused, joined = j.Cause, j.Cause == ""
 	}
 	if !joined {
-		at.study = remapPlacingUID(keys, at.study)
+		at.study = study.remapped
 	}
 	at.series, at.instance = remapPlacingUID(keys, at.series), remapPlacingUID(keys, at.instance)
 	return at, nil
@@ -204,6 +205,10 @@ func (p *Pipeline) decide(ctx context.Context, l *landed) (decision, error) {
 		return decision{drop: l.drop}, nil
 	}
 	d, err := p.check(ctx, *l)
+	if d.study.known() {
+		// Kept when a later check learns less: the file's bytes do not change.
+		l.study = d.study
+	}
 	if err != nil {
 		return decision{}, err
 	}
@@ -274,7 +279,7 @@ func (b *batcher) writeDrops(ctx context.Context, items []batchItem) {
 		p.log.Error("the record of a dropped file was refused by the database; the file is kept", "reason", safe(err))
 		l := items[0].l
 		l.drop, l.kept = nil, true
-		b.later(l)
+		b.later(l, items[0].since)
 		return
 	}
 	if err != nil {

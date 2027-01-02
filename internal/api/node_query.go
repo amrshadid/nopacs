@@ -340,7 +340,7 @@ func (s nodeService) serveRetrieve(ctx context.Context, req *v1.RetrieveRequest)
 	job, err := rdb.QueueRetrieve(ctx, tenant.RetrieveQueue{ID: id, Node: n.Name, Receiver: n.Receiver, Method: n.Method(),
 		Verify: req.GetVerifyInstances(), Reason: req.GetReason(), KeyID: callerKeyID(d), Selection: sealed, Expected: expected,
 		StudyKeys: keys, AsReceived: !rcv.Deidentifies(), Labels: labels,
-		Minted: mintedUID(uidKey), Now: c.now()}, changeEntry(d, facts), c.roleGuard(d, master.RoleOperator))
+		Minted: c.mintedUID(req.GetTenant(), uidKey), Now: c.now()}, changeEntry(d, facts), c.roleGuard(d, master.RoleOperator))
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}

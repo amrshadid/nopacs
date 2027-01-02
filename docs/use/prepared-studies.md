@@ -104,6 +104,8 @@ sent for:
 - files held in quarantine: release them, to a receiver that accepts given labels,
   or reject them (`nopacs quarantine release`, `nopacs quarantine reject`);
 - files just released from quarantine and being checked again: try again shortly;
+- a file that arrived and whose study the server could not tell yet, since it may be
+  one of them: try again shortly;
 - a reception that failed: retry or discard it (`nopacs reception retry`,
   `nopacs reception discard`).
 
