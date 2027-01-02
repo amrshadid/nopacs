@@ -2275,6 +2275,11 @@ next say who the patient is. When the patient itself was deleted its id is not u
 studies wait under a new record. When every one of them has passed its expiry, the record expires
 just after the purge, and the next sweep removes them together.
 
+A prepared patient with nothing archived and nothing waiting is removed by the purge. One whose id a
+reception still open was given stays for that reception's commit: if it archives nothing, the sweep
+removes the record after it ends, with an audit entry of the cause `data_purged`, unless a study waits
+under it, a correction can still be undone or a rebuild has not ended.
+
 At most 1000 studies wait under one patient, since a new label for the patient changes them all in
 one transaction.
 

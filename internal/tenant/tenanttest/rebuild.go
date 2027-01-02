@@ -54,6 +54,7 @@ func runRebuilding(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"RebuildHoldsPurges", testRebuildHoldsPurges},
 		{"QuotaRebuilt", testQuotaRebuilt},
 		{"RebuildDropsGoneIdentities", testRebuildDropsGoneIdentities},
+		{"RebuildHoldsPurgedPrepared", testRebuildHoldsPurgedPrepared},
 		{"RebuildEndsPackages", testRebuildEndsPackages},
 		{"RebuildKeepsStudyLinks", testRebuildKeepsStudyLinks},
 		{"RebuildKeepsPrepared", testRebuildKeepsPrepared},

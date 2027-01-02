@@ -124,27 +124,124 @@ func dropPurgedStudies(ctx context.Context, tx SendingTx, id string) ([]string, 
 	return patients, err
 }
 
+// unusedPatientsSQL is the condition of a filled prepared patient that nothing
+// needs: neither its own row nor that of a patient it was merged into is in
+// the catalog, no undo of a correction can bring either back or a study of
+// them, no study waits under the record, and no reception not ended was given
+// its id, whose commit compares its files with the record
+// (KeepCommitIdentity). A reception that failed needs no record: a retry of
+// it, like a release of a held file, is a reception that looks for its labels
+// anew.
+const unusedPatientsSQL = `state = 'filled'
+	AND NOT EXISTS (SELECT 1 FROM prepared_studies AS w WHERE w.patient_id = prepared_patients.id AND w.state = 'waiting')
+	AND NOT EXISTS (SELECT 1 FROM receptions AS r WHERE r.prepared_patient_id = prepared_patients.id AND NOT r.ended
+		AND r.prepared_patient_id <> '')
+	AND NOT EXISTS (WITH RECURSIVE of_data (ref) AS (SELECT prepared_patients.id
+			UNION SELECT m.into_ref FROM merged_refs AS m JOIN of_data ON m.ref = of_data.ref)
+		SELECT 1 FROM of_data AS d WHERE EXISTS (SELECT 1 FROM patients AS s WHERE s.ref = d.ref)
+			OR d.ref IN (SELECT h.ref FROM hidden_patients AS h)
+			OR d.ref IN (SELECT h.patient_ref FROM hidden_studies AS h)
+			OR EXISTS (SELECT 1 FROM merged_refs AS m JOIN corrections AS c ON c.id = m.correction_id WHERE m.ref = d.ref AND c.state <> 'purged'))`
+
 // dropPurgedPatients removes the records of the prepared patients among ids
-// that a purge left with nothing, and of the patients merged into them for
-// good, once its hidden rows are gone and waitAgain set back to waiting those
-// studies wait under. A patient stays while the catalog has it, while the undo
-// of another correction can bring it or a study of it back, while a study
-// waits under its record, and while a reception not ended was given its id:
-// the commit compares its files with the record (KeepCommitIdentity).
+// that a purge left with nothing (unusedPatientsSQL), and of the patients
+// merged into them for good, once its hidden rows are gone and waitAgain set
+// back to waiting those studies wait under. One it leaves for a reception not
+// ended is RemovePurgedPrepared's.
 func dropPurgedPatients(ctx context.Context, tx SendingTx, ids []string) error {
 	for _, id := range ids {
-		if _, err := tx.Exec(ctx, `DELETE FROM prepared_patients WHERE state = 'filled'
-			AND (id = ? OR id IN (WITH RECURSIVE same (ref) AS (SELECT f.ref FROM merged_refs AS f WHERE f.into_ref = ? UNION
+		if _, err := tx.Exec(ctx, `DELETE FROM prepared_patients WHERE (id = ? OR id IN (WITH RECURSIVE same (ref) AS (
+				SELECT f.ref FROM merged_refs AS f WHERE f.into_ref = ? UNION
 				SELECT m.ref FROM merged_refs AS m JOIN same ON m.into_ref = same.ref) SELECT ref FROM same))
-			AND NOT EXISTS (SELECT 1 FROM patients WHERE ref = ?)
-			AND NOT EXISTS (SELECT 1 FROM hidden_patients WHERE ref = ?)
-			AND NOT EXISTS (SELECT 1 FROM hidden_studies WHERE patient_ref = ?)
-			AND NOT EXISTS (SELECT 1 FROM merged_refs WHERE ref = ?)
-			AND NOT EXISTS (SELECT 1 FROM prepared_studies AS w WHERE w.patient_id = prepared_patients.id AND w.state = 'waiting')
-			AND NOT EXISTS (SELECT 1 FROM receptions AS r WHERE r.prepared_patient_id = prepared_patients.id AND NOT r.ended
-				AND r.prepared_patient_id <> '')`, id, id, id, id, id, id); err != nil {
+			AND `+unusedPatientsSQL, id, id); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// PurgedLeftSQL finds, between two ids, the prepared patients a purge left for
+// a reception and nothing needs any more. It asks that some delete of data of
+// the patient, or of the patient it was merged into, was purged. One that no
+// delete touched, lost to a rebuild from a storage with files missing, may be
+// brought back by the next rebuild, and its record is then what says a person
+// gave its label. One of which a study was purged and the rest then lost so is
+// not told from one purged whole, and its record goes. The tables with no
+// index by patient are read once for the statement, not once for each record.
+const PurgedLeftSQL = `id > ? AND id <= ? AND ` + unusedPatientsSQL + `
+	AND EXISTS (WITH RECURSIVE of_data (ref) AS (SELECT prepared_patients.id
+			UNION SELECT m.into_ref FROM merged_refs AS m JOIN of_data ON m.ref = of_data.ref)
+		SELECT 1 FROM of_data AS d WHERE d.ref IN (SELECT c.target_patient_ref FROM corrections AS c WHERE c.kind = 'delete' AND c.state = 'purged'))
+	ORDER BY id`
+
+// RemovePurgedPrepared implements tenant.Prepared, looking first in a read as
+// ReconcilePrepared does. It walks the records by their key, so a pass reads
+// at most limit of them however many are filled.
+func (k Sending) RemovePurgedPrepared(ctx context.Context, after string, now time.Time, limit int, audit tenant.PreparedAudit) (int, string, error) {
+	if err := tenant.ValidatePreparedSweep(now, limit); err != nil {
+		return 0, "", err
+	}
+	if after != "" {
+		if err := tenant.ValidateCatalogID("patient", after); err != nil {
+			return 0, "", err
+		}
+	}
+	var last string
+	var left []tenant.PreparedPatient
+	look := func(tx SendingTx) error {
+		left = nil
+		// The shadow of a rebuild may hold what the catalog does not.
+		rebuilding, err := exists(ctx, tx, rebuildNotEnded+k.D.NotEnded)
+		if err != nil || rebuilding {
+			return err
+		}
+		left, err = preparedPatients(ctx, tx, PurgedLeftSQL, after, last)
+		return err
+	}
+	read := 0
+	if err := k.Host.Read(ctx, "the prepared patients a purge left cannot be looked for", func(tx SendingTx) error {
+		last, read = "", 0
+		if err := tx.Query(ctx, `SELECT id FROM prepared_patients WHERE id > ? ORDER BY id LIMIT ?`, []any{after, limit}, func(r Row) error {
+			read++
+			return r.Scan(&last)
+		}); err != nil || read == 0 {
+			return err
+		}
+		return look(tx)
+	}); err != nil {
+		return 0, after, err
+	}
+	next := last
+	if read < limit {
+		next = ""
+	}
+	if len(left) == 0 {
+		return 0, next, nil
+	}
+	removed := 0
+	err := k.Host.Write(ctx, "the prepared patients a purge left cannot be removed", func(tx SendingTx) error {
+		removed = 0
+		if err := lockPrepared(ctx, tx); err != nil {
+			return err
+		}
+		if err := look(tx); err != nil {
+			return err
+		}
+		var notes preparedNotes
+		for _, p := range left {
+			n, err := tx.Exec(ctx, `DELETE FROM prepared_patients WHERE id = ? AND `+unusedPatientsSQL, p.ID)
+			if err != nil {
+				return err
+			}
+			if n > 0 {
+				removed++
+				notes.ends = append(notes.ends, tenant.PreparedEnd{ID: p.ID, Cause: tenant.PreparedDataPurged, Source: p.Source})
+			}
+		}
+		return notes.write(ctx, tx, audit)
+	})
+	if err != nil {
+		return 0, after, err
+	}
+	return removed, next, nil
 }

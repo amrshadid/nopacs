@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -133,6 +134,8 @@ func TestPipelinePlans(t *testing.T) {
 	for i := range labeled {
 		labeled[i] = ""
 	}
+	made := []any{"2.25.1.5", "2.25.1.6"}
+	minted := slices.Concat([]any{"stu_5"}, made, made, made, []any{1}, made, []any{5000, 9000}, made, []any{5000})
 	severalTypes, severalArgs := eventsQuery([]tenant.EventType{tenant.EventReceiverHealth, tenant.EventStorageSpace}, 5000, 1000)
 	rq := func(f tenant.ReceptionFilter) (string, []any) { return receptionsQuery(f, after, 101) }
 	qq := func(f tenant.QuarantineFilter) (string, []any) { return quarantineQuery(f, after, 101) }
@@ -179,6 +182,9 @@ func TestPipelinePlans(t *testing.T) {
 		{"the labels of a study to prepare, among the arriving", "receptions_arriving_labels", sqlkit.ArrivingLabelsSQL, []any{"pat-5", "stu-5"}},
 		{"the prepared studies due, but those arriving", "receptions_of_prepared_study", `SELECT id FROM prepared_studies WHERE ` + sqlkit.PreparedStudiesDueSQL(sendingDialect.NotEnded), []any{5000, 100}},
 		{"the prepared patients due, but those arriving", "receptions_of_prepared_patient", `SELECT id FROM prepared_patients WHERE ` + sqlkit.PreparedPatientsDueSQL(sendingDialect.NotEnded), []any{5000, 5000, 100}},
+		{"the released files of a made UID", "quarantine_by_study", sqlkit.MintedFilesSQL, minted},
+		{"the released files of a made UID, held again", "quarantine_by_receiver", sqlkit.MintedFilesSQL, minted},
+		{"the released files of a made UID, in a reception", "receptions_by_study", sqlkit.MintedFilesSQL, minted},
 		{"the waiting studies of a retrieve's UIDs", "prepared_studies_by_join ", sqlkit.LabeledStudiesSQL, labeled},
 		{"the waiting studies of a retrieve's labels", "prepared_studies_waiting ", sqlkit.LabeledStudiesSQL, labeled},
 		{"the oldest file held", "quarantine_by_state", sqlkit.QuarantineOldestSQL, nil},

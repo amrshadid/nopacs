@@ -336,7 +336,18 @@ const (
 	// MintedHeld is a file held in quarantine with its bytes: a release
 	// archives it.
 	MintedHeld
+	// MintedReleased is a file released from quarantine into no reception,
+	// which its receiver's rules have not checked again yet.
+	MintedReleased
 )
+
+// MaxReleasedWait is how long after its release, by the server's clock, a file
+// released into no reception is taken to be still on its way to one. The check
+// follows the release within moments, or at the next start after a crash, and
+// leaves a reception or another quarantine record; where neither shows, the
+// file is lost from the disk or a clock was set back, and the study would
+// otherwise be refused another UID for good.
+const MaxReleasedWait = time.Hour
 
 // Refusal is the precondition failure of giving the study another UID while
 // its files are at f, with what a person does about them, and nil for none:
@@ -352,6 +363,8 @@ func (f MintedFiles) Refusal() error {
 		return Precondition(files + "in a reception that failed, so it does not take another; retry or discard that reception first")
 	case MintedHeld:
 		return Precondition(files + "held in quarantine, so it does not take another; release them to a receiver that accepts given labels, or reject them, first")
+	case MintedReleased:
+		return Precondition(files + "released from quarantine and being checked again now, so it does not take another; try again shortly")
 	}
 	return fault.New(fault.Internal, "the files of a prepared study are at a place that has no name")
 }
@@ -400,4 +413,14 @@ func PreparedHoldsMoved() error {
 	return fault.Wrap(fault.Conflict, &LabelConflict{Label: "study", Fault: FaultHeldByPrepared},
 		"a study prepared under the patient to move to has the label of a study that moves, and waits for its files: "+
 			"change the label of the prepared study or remove it (nopacs prepared study), or relabel the study that moves first")
+}
+
+// PreparedWouldEnd is the Conflict of a merge while a study that waits under
+// the patient merged has a label the other patient has: it follows its patient
+// there, and with its label taken it would be ended, its files left to the
+// naming rule.
+func PreparedWouldEnd() error {
+	return fault.Wrap(fault.Conflict, &LabelConflict{Label: "study", Fault: FaultHeldByPrepared},
+		"a study prepared under the patient merged waits for its files, and the patient merged into has a study of its label: "+
+			"change the label of the prepared study or remove it (nopacs prepared study) first")
 }

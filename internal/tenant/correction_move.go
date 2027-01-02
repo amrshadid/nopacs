@@ -134,8 +134,9 @@ type MovePreview struct {
 	Holds []string
 	// Clashes are the labels of the studies that move which the
 	// destination holds already (case folded), archived or prepared and
-	// waiting for its files, in order; a move is refused
-	// while any is.
+	// waiting for its files; and, for a merge, those of the studies prepared
+	// under the patient merged, still waiting, that the destination has, by
+	// files arriving there too. In order; a move is refused while any is.
 	Clashes []string
 	// Series are the catalog's id and manifest SHA-256 of every series that
 	// moves, and ToID the destination's id: what names the rows and their
