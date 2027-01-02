@@ -156,8 +156,20 @@ func (g *growthRig) addSends(n int) {
 }
 
 // waitReceptions waits until want receptions of the rig's own receiver are
-// archived, reading through the database that is not counted.
+// archived.
 func (g *growthRig) waitReceptions(want int) error {
+	return g.waitDimse(want, "archived", func(rc tenant.Reception) bool { return rc.State == reception.Done })
+}
+
+// waitRecorded waits until want receptions of the rig's own receiver have a
+// file recorded.
+func (g *growthRig) waitRecorded(want int) error {
+	return g.waitDimse(want, "recorded", func(rc tenant.Reception) bool { return rc.Counts.FilesReceived > 0 })
+}
+
+// waitDimse waits until want receptions of the rig's own receiver are as is
+// says, in a word what, reading through the database that is not counted.
+func (g *growthRig) waitDimse(want int, what string, is func(tenant.Reception) bool) error {
 	deadline := time.Now().Add(minWait)
 	for {
 		rs, _, err := g.plain.ListReceptions(g.ctx, tenant.ReceptionFilter{Receiver: "dimse"}, master.Page{Limit: 1000})
@@ -166,7 +178,7 @@ func (g *growthRig) waitReceptions(want int) error {
 		}
 		done := 0
 		for _, rc := range rs {
-			if rc.State == reception.Done {
+			if is(rc) {
 				done++
 			} else if rc.State.Ended() {
 				return fmt.Errorf("a reception ended %v: %s", rc.State, rc.Failure)
@@ -176,7 +188,7 @@ func (g *growthRig) waitReceptions(want int) error {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("%d of %d receptions are archived", done, want)
+			return fmt.Errorf("%d of %d receptions are %s", done, want, what)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
