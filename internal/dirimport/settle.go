@@ -29,7 +29,7 @@ func (t *tenantRun) settle(p tenant.Pipeline) {
 		// whole pass would leave the jobs after a slow page or job unread,
 		// every pass, on a tenant with many jobs in progress.
 		ctx, cancel := context.WithTimeout(t.sup.hard, opTimeout)
-		jobs, next, err := p.ListJobs(ctx, tenant.JobFilter{InProgress: true}, page)
+		jobs, next, err := p.ListJobs(ctx, tenant.JobFilter{InProgress: true, Kinds: []tenant.JobKind{tenant.JobImport}}, page)
 		cancel()
 		if err != nil {
 			if t.sup.hard.Err() == nil {
@@ -41,11 +41,9 @@ func (t *tenantRun) settle(p tenant.Pipeline) {
 			if t.sup.hard.Err() != nil {
 				return
 			}
-			if j.Kind == tenant.JobImport {
-				ctx, cancel := context.WithTimeout(t.sup.hard, opTimeout)
-				t.settleJob(ctx, p, j.ID)
-				cancel()
-			}
+			ctx, cancel := context.WithTimeout(t.sup.hard, opTimeout)
+			t.settleJob(ctx, p, j.ID)
+			cancel()
 		}
 		if next == "" {
 			return

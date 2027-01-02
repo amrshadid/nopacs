@@ -455,7 +455,9 @@ type CorrectionServiceClient interface {
 	// Errors: those of Move, but for a study: invalid (also a destination
 	// that is the patient itself), conflict (the destination holds a study
 	// of the label of one of the patient's, or one prepared under it waits by
-	// that label), precondition (a hold covers the
+	// that label; or a study prepared under the patient, still waiting, has a
+	// label the destination has: the merge would end it, so change its label
+	// or remove it first), precondition (a hold covers the
 	// patient or the destination; a correction on either is prepared or not
 	// yet purged; a reception of the patient is in progress).
 	Merge(context.Context, *v1.MergeRequest) (*v1.MergeResponse, error)
@@ -874,7 +876,9 @@ type CorrectionServiceHandler interface {
 	// Errors: those of Move, but for a study: invalid (also a destination
 	// that is the patient itself), conflict (the destination holds a study
 	// of the label of one of the patient's, or one prepared under it waits by
-	// that label), precondition (a hold covers the
+	// that label; or a study prepared under the patient, still waiting, has a
+	// label the destination has: the merge would end it, so change its label
+	// or remove it first), precondition (a hold covers the
 	// patient or the destination; a correction on either is prepared or not
 	// yet purged; a reception of the patient is in progress).
 	Merge(context.Context, *v1.MergeRequest) (*v1.MergeResponse, error)

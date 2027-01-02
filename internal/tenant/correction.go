@@ -147,8 +147,10 @@ type Corrections interface {
 	// failure, as is a correction while a switch of the storage of a series
 	// it touches runs (Switching). A relabel or a move to a label that a
 	// prepared record waiting for its files holds, whatever the case of its
-	// letters, is a Conflict (PreparedHoldsLabel, PreparedHoldsMoved): the
-	// files it waits for would lose the labels they were promised.
+	// letters, is a Conflict (PreparedHoldsLabel, PreparedHoldsMoved), as is a
+	// merge of a patient under which a study waits by a label the other
+	// patient has (PreparedWouldEnd): the files the record waits for would
+	// lose the labels they were promised.
 	PrepareCorrection(ctx context.Context, p CorrectionPrepare, audit master.AuditEntry, guard Guard) (Correction, bool, error)
 	// CorrectionSeries returns the series the correction touches, by the
 	// labels they had when it was made, in order of storage then Series

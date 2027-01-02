@@ -287,14 +287,12 @@ func (r *tenantRetention) workDisposals(ctx context.Context, es *correct.Engines
 	var errs []error
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
-		jobs, next, err := r.st.ListJobs(ctx, tenant.JobFilter{InProgress: true}, page)
+		jobs, next, err := r.st.ListJobs(ctx, tenant.JobFilter{InProgress: true, Kinds: []tenant.JobKind{tenant.JobDispose}}, page)
 		if err != nil {
 			return err
 		}
 		for _, j := range jobs {
-			if j.Kind == tenant.JobDispose {
-				errs = append(errs, r.workDisposal(ctx, es, j.ID))
-			}
+			errs = append(errs, r.workDisposal(ctx, es, j.ID))
 		}
 		if next == "" {
 			break

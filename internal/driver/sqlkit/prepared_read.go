@@ -212,6 +212,14 @@ func (k Sending) WaitingPreparedPatient(ctx context.Context, patientLabel string
 	return got[0], true, nil
 }
 
+// WaitingStudyOfSQL finds the waiting studies of two folded labels: the
+// patient's, the study's, then both again. The second part finds one that
+// waits under a patient merged into the patient, or relabeled to it, and is
+// still written with its old label.
+const WaitingStudyOfSQL = `id IN (SELECT w.id FROM prepared_studies AS w WHERE w.patient_folded = ? AND w.folded = ? AND w.state = 'waiting' AND w.folded <> ''
+	UNION ALL SELECT w.id FROM prepared_studies AS w WHERE w.patient_id IN (` + samePatientSQL + `SELECT ref FROM same)
+		AND w.folded = ? AND w.state = 'waiting' AND w.folded <> '')`
+
 // WaitingPreparedStudyOf implements tenant.Prepared.
 func (k Sending) WaitingPreparedStudyOf(ctx context.Context, patientLabel, studyLabel string, now time.Time) (tenant.PreparedStudy, bool, error) {
 	if err := tenant.ValidateLabel("patient", patientLabel); err != nil {
@@ -226,8 +234,8 @@ func (k Sending) WaitingPreparedStudyOf(ctx context.Context, patientLabel, study
 	var got []tenant.PreparedStudy
 	err := k.Host.Read(ctx, "the prepared study cannot be looked for", func(tx SendingTx) error {
 		var err error
-		if got, err = preparedStudies(ctx, tx, `state = 'waiting' AND folded <> '' AND patient_folded = ? AND folded = ?`,
-			label.Fold(patientLabel), label.Fold(studyLabel)); err != nil {
+		patient, study := label.Fold(patientLabel), label.Fold(studyLabel)
+		if got, err = preparedStudies(ctx, tx, WaitingStudyOfSQL, patient, study, patient, study); err != nil {
 			return err
 		}
 		got, err = k.unexpiredStudies(ctx, tx, got, now)

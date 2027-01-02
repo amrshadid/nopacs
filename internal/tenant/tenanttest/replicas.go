@@ -56,6 +56,7 @@ func runReplication(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"RepairWaitsForEarlierAttempt", testRepairWaitsForEarlierAttempt},
 		{"RepairRefusedWhileSwitching", testRepairRefusedWhileSwitching},
 		{"RepairJobCounts", testRepairJobCounts},
+		{"RepairStanding", testRepairStanding},
 		{"CorrectionRecordsOwed", testCorrectionRecordsOwed},
 		{"CorrectionPurgeCopies", testCorrectionPurgeCopies},
 		{"RelabelKeepsReplicaInStep", testRelabelKeepsReplicaInStep},

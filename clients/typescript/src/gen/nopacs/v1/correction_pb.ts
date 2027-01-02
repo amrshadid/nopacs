@@ -2034,8 +2034,11 @@ export type MovePreview = Message<"nopacs.v1.MovePreview"> & {
   /**
    * The labels of the studies that move which the destination holds
    * already, by an archived study or one prepared that waits for its files,
-   * compared case folded, ordered by label. The move is refused
-   * while any is listed (conflict): relabel one first.
+   * compared case folded, ordered by label. For a merge, also the labels of
+   * the studies prepared under the patient, still waiting, that the
+   * destination has, by files arriving there too. The move is refused while
+   * any is listed (conflict): relabel one, or change or remove the prepared
+   * study, first.
    *
    * @generated from field: repeated string clashes = 5;
    */
@@ -3919,7 +3922,9 @@ export const CorrectionService: GenService<{
    * Errors: those of Move, but for a study: invalid (also a destination
    * that is the patient itself), conflict (the destination holds a study
    * of the label of one of the patient's, or one prepared under it waits by
-   * that label), precondition (a hold covers the
+   * that label; or a study prepared under the patient, still waiting, has a
+   * label the destination has: the merge would end it, so change its label
+   * or remove it first), precondition (a hold covers the
    * patient or the destination; a correction on either is prepared or not
    * yet purged; a reception of the patient is in progress).
    *

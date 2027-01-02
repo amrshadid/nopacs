@@ -74,10 +74,7 @@ func (k Sending) checkRepairJob(ctx context.Context, tx SendingTx, r tenant.Repa
 	if switching {
 		return tenant.Precondition("a switch of the storage " + r.Storage + " is in progress")
 	}
-	// The condition on ended is written as the dialect writes it (only jobs
-	// has the column), so it matches the partial index of jobs not ended.
-	busy, err := exists(ctx, tx, `SELECT 1 FROM repair_jobs AS rj JOIN jobs AS j ON j.id = rj.job_id WHERE rj.storage = ?
-		AND `+k.D.NotEnded+` LIMIT 1`, r.Storage)
+	busy, err := exists(ctx, tx, k.D.repairRunningSQL(), r.Storage)
 	if err != nil {
 		return err
 	}
@@ -85,6 +82,41 @@ func (k Sending) checkRepairJob(ctx context.Context, tx SendingTx, r tenant.Repa
 		return tenant.Precondition("another repair of the storage " + r.Storage + " is queued or running")
 	}
 	return nil
+}
+
+// repairRunningSQL asks whether a repair job of a storage has not ended:
+// repair_jobs_by_storage. The condition on ended is written as the dialect
+// writes it (only jobs has the column), so it matches the partial index of
+// jobs not ended.
+func (d SendingDialect) repairRunningSQL() string {
+	return `SELECT 1 FROM repair_jobs AS rj JOIN jobs AS j ON j.id = rj.job_id WHERE rj.storage = ? AND ` + d.NotEnded + ` LIMIT 1`
+}
+
+// lastAutomaticRepairSQL reads when the newest automatic repair job of a
+// storage was made, NULL for none: the storage's rows by
+// repair_jobs_by_storage, each job by its key.
+const lastAutomaticRepairSQL = `SELECT max(j.created) FROM repair_jobs AS rj JOIN jobs AS j ON j.id = rj.job_id
+	WHERE rj.storage = ? AND rj.automatic = ?`
+
+// RepairStanding implements tenant.Repairs.
+func (k Sending) RepairStanding(ctx context.Context, storage string) (tenant.RepairStanding, error) {
+	if err := tenant.ValidateName("storage", storage); err != nil {
+		return tenant.RepairStanding{}, err
+	}
+	var out tenant.RepairStanding
+	err := k.Host.Read(ctx, "the storage's repair jobs cannot be read", func(tx SendingTx) error {
+		running, err := exists(ctx, tx, k.D.repairRunningSQL(), storage)
+		if err != nil {
+			return err
+		}
+		var last DBTime
+		if _, err := tx.QueryRow(ctx, lastAutomaticRepairSQL, []any{storage, k.D.Bool(true)}, &last); err != nil {
+			return err
+		}
+		out = tenant.RepairStanding{Running: running, LastAutomatic: last.T}
+		return nil
+	})
+	return out, err
 }
 
 // insertRepairJob writes the repair row of the job of id, before the job's

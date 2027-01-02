@@ -16,7 +16,7 @@ import (
 // failed, a tenth running; 20,000
 // series of jobs; 20,000 failures, half of them of job j1, one in seven
 // refused; 20,000 instances owed; 20,000 tallies of 200 jobs; 40,000 rows
-// of a replica's queue; 40,000 studies' retention times.
+// of a replica's queue; 40,000 studies' retention times; 2,000 repair jobs.
 func fillSending(tb testing.TB, path string) {
 	tb.Helper()
 	db, err := sql.Open("sqlite", path)
@@ -64,6 +64,9 @@ func fillSending(tb testing.TB, path string) {
 		   CASE WHEN i % 10 = 0 THEN '' ELSE 'review' END, '', CASE WHEN i % 10 IN (0, 1) THEN '' ELSE 'r' || (i % 4) END FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
 		 INSERT INTO search_owed SELECT i, 0, 1, i * 1000000 FROM n`,
+		// Repair jobs of 200 storages, ten each, one in three automatic.
+		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+		 INSERT INTO repair_jobs SELECT 'j' || i, 'cold' || (i % 200), '', '[]', 0, CASE WHEN i % 3 = 0 THEN 1 ELSE 0 END FROM n`,
 		`ANALYZE`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {

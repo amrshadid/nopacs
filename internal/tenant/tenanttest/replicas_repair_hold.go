@@ -459,3 +459,50 @@ func testRepairJobCounts(e *renv) {
 		e.Errorf("a repair of the storage once the last ended: %v", err)
 	}
 }
+
+// testRepairStanding guards what the repair jobs of a storage say: nothing
+// for a storage with none; a job made by a person is running and no
+// automatic one; an ended automatic job gives its time, which later jobs made
+// by a person, ended or running, do not move; another storage's jobs are not
+// counted.
+func testRepairStanding(e *renv) {
+	e.replicaSetup()
+	e.createStorage("other")
+	want := func(when, storage string, running bool, last time.Time) {
+		e.Helper()
+		got, err := e.p.RepairStanding(e.ctx, storage)
+		e.ok("RepairStanding", err)
+		if got.Running != running || !got.LastAutomatic.Equal(last) {
+			e.Errorf("%s: RepairStanding of %s = %+v, want running %v, last automatic %v", when, storage, got, running, last)
+		}
+	}
+	mk := func(id, storage string, s int, automatic bool) {
+		e.Helper()
+		_, err := e.p.CreateJob(e.ctx, tenant.NewJob{ID: id, Kind: tenant.JobRepair, Created: at(s),
+			Repair: &tenant.RepairJob{Storage: storage, All: !automatic, Automatic: automatic}}, e.audit(), nil)
+		e.ok("CreateJob of a repair", err)
+	}
+	end := func(id string, s int) {
+		e.Helper()
+		_, err := e.p.CancelJob(e.ctx, id, at(s), e.audit(), nil)
+		e.ok("CancelJob", err)
+	}
+	want("with no job", "store", false, time.Time{})
+	mk("rj-1", "store", 100, true)
+	want("with an automatic one queued", "store", true, at(100))
+	end("rj-1", 101)
+	want("with it ended", "store", false, at(100))
+	mk("rj-2", "store", 110, false)
+	end("rj-2", 111)
+	mk("rj-3", "store", 120, true)
+	end("rj-3", 121)
+	mk("rj-4", "store", 130, false)
+	want("with one by hand running after two automatic", "store", true, at(120))
+	mk("rj-5", "other", 140, true)
+	want("with another storage's newer job", "store", true, at(120))
+	want("of the other storage", "other", true, at(140))
+	end("rj-4", 150)
+	want("once the running one ended", "store", false, at(120))
+	_, err := e.p.RepairStanding(e.ctx, "")
+	e.wantKind("RepairStanding of no name", err, fault.Invalid)
+}

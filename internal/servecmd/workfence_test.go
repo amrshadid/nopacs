@@ -564,6 +564,10 @@ func TestAFencedDatabaseRefusesEveryWorkWrite(t *testing.T) {
 			_, err := db.RemoveExpiredPrepared(r.ctx, now, 1, endPreparedAudit("lab", now))
 			return err
 		},
+		"prepared patients a purge left removed": func() error {
+			_, _, err := db.RemovePurgedPrepared(r.ctx, "", now, 1, endPreparedAudit("lab", now))
+			return err
+		},
 		"retention clock": func() error {
 			_, err := db.CheckRetentionClock(r.ctx, tenant.RetentionClockCheck{Now: now, MaxStep: time.Hour, Notice: time.Hour})
 			return err

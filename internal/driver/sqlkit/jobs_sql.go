@@ -137,7 +137,7 @@ type SendingPlan struct {
 // table that grows, with arguments a plan test fills the tables to match:
 // jobs "j<n>" made at n seconds, few of them of sender "s1" or failed;
 // job_series of job "j1" keyed by series; failures of job "j1"; owed
-// instances of job "j1".
+// instances of job "j1"; repair jobs of the storages "cold<n>".
 func (d SendingDialect) Plans() []SendingPlan {
 	at := time.Unix(5000, 0).UTC()
 	after := &TimePosition{At: at, ID: "j5000"}
@@ -156,6 +156,11 @@ func (d SendingDialect) Plans() []SendingPlan {
 	add("ListJobs of a sender", "jobs_by_sender", tenant.JobFilter{Sender: "s1"})
 	add("ListJobs without unmasked topics changes", "jobs_by_created", tenant.JobFilter{HideUnmaskedTopicsBatch: true})
 	add("ListJobs in progress", "jobs_in_progress", tenant.JobFilter{InProgress: true})
+	add("ListJobs of a kind in progress", "jobs_in_progress",
+		tenant.JobFilter{InProgress: true, Kinds: []tenant.JobKind{tenant.JobDeid}})
+	// The repair jobs of storages "cold<n>", a few each.
+	out = append(out, q("whether a storage's repair runs", "repair_jobs_by_storage", d.repairRunningSQL(), []any{"cold7"}),
+		q("a storage's newest automatic repair", "repair_jobs_by_storage", lastAutomaticRepairSQL, []any{"cold7", d.Bool(true)}))
 	fsql, fargs := d.FailuresQuery("j1", false, []string{"pat-1", "stu-1", "ser-1", "2.25.3.5"}, 101)
 	// The refused alone: job_failures_by_kind, or the key with the warnings
 	// filtered out where most of a job's failures are refusals; both are a

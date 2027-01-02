@@ -30,6 +30,9 @@ type tenantPrepared struct {
 	// cursor is where the receptions settled were last read to; the zero one,
 	// after a start, begins at the oldest study waiting.
 	cursor tenant.SettledCursor
+	// purged is the prepared patient the look for those a purge left goes on
+	// after (tenant.Prepared.RemovePurgedPrepared), empty to start again.
+	purged string
 }
 
 // run sweeps each preparedSweepEvery until ctx ends.
@@ -59,11 +62,22 @@ func (t *tenantPrepared) sweep(ctx context.Context) {
 		return
 	}
 	defer clear(key)
-	now := t.w.now().UTC().Truncate(time.Microsecond)
-	t.cursor, err = prepared.Sweep(ctx, t.st, key, now, t.cursor, endPreparedAudit(t.name, now))
-	if err != nil && ctx.Err() == nil {
+	if err := t.sweepBy(ctx, key); err != nil && ctx.Err() == nil {
 		t.w.log.Warn("tenant work: the sweep of prepared patients and studies failed", "tenant", t.name, "kind", fault.KindOf(err).String())
 	}
+}
+
+// sweepBy brings the records in step, the studies found by the tenant's UID
+// key, and removes one pass of those a purge left.
+func (t *tenantPrepared) sweepBy(ctx context.Context, key []byte) error {
+	now := t.w.now().UTC().Truncate(time.Microsecond)
+	audit := endPreparedAudit(t.name, now)
+	var err error
+	if t.cursor, err = prepared.Sweep(ctx, t.st, key, now, t.cursor, audit); err != nil {
+		return err
+	}
+	_, t.purged, err = t.st.RemovePurgedPrepared(ctx, t.purged, now, tenant.MaxPreparedSweep, audit)
+	return err
 }
 
 // endPreparedAudit makes the audit entries of the records of the tenant ended
@@ -98,4 +112,12 @@ func (d fencedDB) RemoveExpiredPrepared(ctx context.Context, now time.Time, limi
 		return 0, err
 	}
 	return d.tenantDB.RemoveExpiredPrepared(ctx, now, limit, audit)
+}
+
+// RemovePurgedPrepared asks the fence, then removes the records a purge left.
+func (d fencedDB) RemovePurgedPrepared(ctx context.Context, after string, now time.Time, limit int, audit tenant.PreparedAudit) (int, string, error) {
+	if err := d.fence(); err != nil {
+		return 0, after, err
+	}
+	return d.tenantDB.RemovePurgedPrepared(ctx, after, now, limit, audit)
 }

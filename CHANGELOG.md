@@ -17,6 +17,13 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- Background work and requests that look for jobs of one kind read only those
+  jobs, so many sends waiting for a system that is down no longer slow them.
+  Automatic repair finds a storage's earlier repairs however old they are. The
+  largest instance a tenant holds, a read of its whole instance table, is read
+  only while a repair is queued or running, no longer every hour for every
+  tenant; a `replica.repair-lease` that is too short is therefore logged once a
+  repair is asked for.
 - **More is held, and more is changed, where face removal is on.** Face removal
   now looks for a head whatever the series is labeled, and looks at its own
   result before a series is recorded as defaced. Look through the quarantine
@@ -212,6 +219,18 @@ All notable changes to nopacs are written here. The form is
   UID is passed over in the header too, in the file's Device UID (0018,1002)
   where Retain Device Identity keeps it and no rule of your own names it. A dose
   report under Retain UIDs is still held.
+- Merging two patients no longer ends a prepared study without saying so. When
+  a study still waiting under the merged patient has a label the other patient
+  already has, the preview lists it and the merge is refused until the prepared
+  study gets another label or is removed. Until the merge is purged, files
+  of another study that the naming rule gives the label of such a prepared
+  study, under the other patient, are held instead of archived in its place.
+- The record of a prepared patient whose data was purged while files were
+  arriving for it no longer stays for good when those files are not archived.
+  The server removes it, with an audit entry of the cause `data_purged`.
+- A prepared study is no longer given another Study Instance UID while a file
+  sent with the one the server made has just been released from quarantine and
+  is being checked again. Its files keep the labels they were sent for.
 
 ## [1.2.0] - 2026-12-31
 

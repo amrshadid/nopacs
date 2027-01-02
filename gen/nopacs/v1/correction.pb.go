@@ -3625,8 +3625,11 @@ type MovePreview struct {
 	Holds []string `protobuf:"bytes,4,rep,name=holds,proto3" json:"holds,omitempty"`
 	// The labels of the studies that move which the destination holds
 	// already, by an archived study or one prepared that waits for its files,
-	// compared case folded, ordered by label. The move is refused
-	// while any is listed (conflict): relabel one first.
+	// compared case folded, ordered by label. For a merge, also the labels of
+	// the studies prepared under the patient, still waiting, that the
+	// destination has, by files arriving there too. The move is refused while
+	// any is listed (conflict): relabel one, or change or remove the prepared
+	// study, first.
 	Clashes []string `protobuf:"bytes,5,rep,name=clashes,proto3" json:"clashes,omitempty"`
 	// When the preview was made.
 	IssueTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=issue_time,json=issueTime,proto3" json:"issue_time,omitempty"`
