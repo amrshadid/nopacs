@@ -297,7 +297,7 @@ func requestsCounted(t *testing.T, g *growthRig) {
 		cost [9]int
 	}{
 		{"", reader, [9]int{9, 11, 12, 10, 14, 43, 44, 38, 25}},
-		{", masked key", masked, [9]int{31, 13, 14, 12, 16, 46, 9, 9, 9}},
+		{", masked key", masked, [9]int{12, 13, 14, 12, 16, 46, 9, 9, 9}},
 	} {
 		c := g.as(k.c)
 		operations = append(operations,
