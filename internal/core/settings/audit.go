@@ -28,7 +28,9 @@ const (
 	// entry is dropped for a full queue, at the price of requests slowed
 	// to the pace the audit log takes them. Refusals stay droppable either
 	// way: a flood of refusals is what an attacker controls, and waiting
-	// on them would let it slow every caller. Installation-only: the
+	// on them would let it slow every caller. Neither value changes how a
+	// repeated read is counted: its count is in memory for up to an hour,
+	// and lost if the server is killed. Installation-only: the
 	// queue is the server's, which every tenant shares.
 	AuditReads = "audit.reads"
 )

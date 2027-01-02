@@ -17,6 +17,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/querydigest"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -73,7 +74,8 @@ func spsStatusWord(s tenant.WorklistStepStatus) string {
 // step (PS3.4 K.6.1.2.1). Past worklist.max-matches it ends with a
 // *Refusal A700 asking to narrow the query; a refused caller with a
 // *Refusal of its own. Each query is audited as a read, with its keys'
-// tags and its counts.
+// tags and its counts; one that matched nothing may be counted with the same
+// one asked just before (auditFind).
 func (s *Service) Find(ctx context.Context, r FindRequest, emit func(*dataset.Dataset) error) error {
 	p, err := s.cfg.Store()
 	if err != nil {
@@ -87,15 +89,52 @@ func (s *Service) Find(ctx context.Context, r FindRequest, emit func(*dataset.Da
 		}
 		return &Refusal{Status: statusUnableToProcess, Comment: "the archive is not ready; try again later"}
 	}
-	matches, refused, err := s.find(ctx, p, r, stations, emit)
+	found, err := s.find(ctx, p, r, stations, emit)
 	outcome, reason := master.OutcomeDone, ""
 	if err != nil {
 		outcome, reason = master.OutcomeFailed, fault.Message(err)
 	}
-	s.cfg.Audit(p, s.entry(r.Receiver.Name, r.Caller.addrPort(), opFind, outcome, reason, map[string]string{
+	details := map[string]string{
 		detailCallingAE: r.Caller.callingAE(), detailService: string(tenant.WorklistServiceFind), detailKeys: keyTags(r.Query),
-		detailMatches: itoa(matches), detailStationRefused: strconv.FormatBool(refused)}))
+		detailMatches: itoa(found.matches), detailStationRefused: strconv.FormatBool(found.refused)}
+	if found.unread > 0 {
+		details[detailStepsUnread] = itoa(found.unread)
+	}
+	s.auditFind(p, r, s.entry(r.Receiver.Name, r.Caller.addrPort(), opFind, outcome, reason, details),
+		err == nil && ctx.Err() == nil && found == findCounts{})
 	return err
+}
+
+// findCounts is what a query came to, as its audit entry says it. The zero
+// value is a query that was empty: every step it read was opened and none
+// matched.
+type findCounts struct {
+	// matches is how many steps were answered.
+	matches int
+	// unread is how many steps could not be opened, so were not matched.
+	unread int
+	// refused says the query named stations and its caller may see none.
+	refused bool
+}
+
+// auditFind hands over the audit entry e of the query r. A scanner asks its
+// worklist again every few seconds, so a query that is empty (ended normally,
+// with no step, could open each it read, and did not name only stations its
+// caller may not see) may be counted
+// instead of written when it is the same: from the same caller, connected the
+// same way, for the same whole identifier. e cannot tell that, as it names
+// the keys and never their values, nor an AE title that is not valid. Every
+// other is written: what was shown, refused, failed or canceled, and when, is
+// what the log is read for.
+func (s *Service) auditFind(p tenant.Pipeline, r FindRequest, e master.AuditEntry, empty bool) {
+	if empty {
+		if digest, ok := querydigest.Of(r.Query, "Modality Worklist", r.Caller.CallingAE, r.Caller.CalledAE, r.Caller.CertificateSHA256,
+			strconv.FormatBool(r.Caller.TLS)); ok {
+			s.cfg.AuditEmpty(p, e, digest)
+			return
+		}
+	}
+	s.cfg.Audit(p, e)
 }
 
 // errScanBound ends a query that read MaxWorklistScan steps without being
@@ -103,36 +142,45 @@ func (s *Service) Find(ctx context.Context, r FindRequest, emit func(*dataset.Da
 var errScanBound = &Refusal{Status: statusOutOfResources, Comment: "too many steps to match; name a station, a modality or a date"}
 
 // find matches and answers a query, reading the candidate steps one at a
-// time and stopping at worklist.max-matches; it returns how many it
-// answered and whether the query named a station the caller may not see.
+// time and stopping at worklist.max-matches, and returns what it came to. A
+// step that cannot be opened is left out and counted: one broken step must
+// not hide the others from a scanner.
 func (s *Service) find(ctx context.Context, p tenant.Pipeline, r FindRequest, stations tenant.WorklistStations,
-	emit func(*dataset.Dataset) error) (int, bool, error) {
+	emit func(*dataset.Dataset) error) (findCounts, error) {
+	var found findCounts
 	st := s.cfg.Settings(p)
 	maxMatches, err := st.WorklistMaxMatches(ctx)
 	if err != nil {
-		return 0, false, err
+		return found, err
 	}
 	charset, err := st.WorklistCharset(ctx)
 	if err != nil {
-		return 0, false, err
+		return found, err
 	}
 	tid, err := s.cfg.TenantID(ctx)
 	if err != nil {
-		return 0, false, err
+		return found, err
 	}
 	q, err := prepare(r.Query)
 	if err != nil {
-		return 0, false, err
+		return found, err
 	}
 	f := tenant.WorklistPrefilter{Stations: stations}
 	if sps := spsQuery(q); sps != nil {
-		if v, _ := Text(sps, tagStationAETitle); v != "" && !strings.Contains(v, `\`) {
-			// A station named the caller may not see matches nothing: no
-			// key widens what a rule lets a caller see.
-			if !stations.Sees([]string{v}) {
-				return 0, true, nil
+		if v, _ := Text(sps, tagStationAETitle); v != "" {
+			names := stationNames(v)
+			found.refused = len(names) > 0 && !stations.Sees(names)
+			if !strings.Contains(v, `\`) {
+				// A station named the caller may not see matches nothing: no
+				// key widens what a rule lets a caller see.
+				if found.refused {
+					return found, nil
+				}
+				f.Stations = tenant.WorklistStations{Names: []string{v}}
 			}
-			f.Stations = tenant.WorklistStations{Names: []string{v}}
+			// The key is matched by a single value (PS3.4 Table K.6-1), so
+			// a list matches no step, whoever asks; what was asked is for
+			// the audit entry alone to say.
 		}
 		if v, _ := Text(sps, tagModality); v != "" && !strings.Contains(v, `\`) {
 			f.Modality = v
@@ -147,9 +195,9 @@ func (s *Service) find(ctx context.Context, p tenant.Pipeline, r FindRequest, st
 	}
 	id, err := matching.Compile(q, opts)
 	if err != nil {
-		return 0, false, &Refusal{Status: 0xA900, Comment: "the identifier does not match the worklist model"}
+		return found, &Refusal{Status: 0xA900, Comment: "the identifier does not match the worklist model"}
 	}
-	matches, scanned := 0, 0
+	scanned := 0
 	err = p.WorklistCandidates(ctx, f, func(step tenant.WorklistStep) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -160,12 +208,13 @@ func (s *Service) find(ctx context.Context, p tenant.Pipeline, r FindRequest, st
 		cand, err := s.candidate(tid, step)
 		if err != nil {
 			s.log.Warn("worklist: a step could not be opened", "kind", fault.KindOf(err).String())
+			found.unread++
 			return nil
 		}
 		if !id.MatchDataset(cand) {
 			return nil
 		}
-		if matches >= maxMatches {
+		if found.matches >= maxMatches {
 			return &Refusal{Status: statusOutOfResources, Comment: "too many matches; narrow the query"}
 		}
 		answer, err := matching.Response(q, cand, opts)
@@ -184,14 +233,27 @@ func (s *Service) find(ctx context.Context, p tenant.Pipeline, r FindRequest, st
 		if err := emit(answer); err != nil {
 			return err
 		}
-		matches++
+		found.matches++
 		return nil
 	})
 	var rf *Refusal
 	if errors.As(err, &rf) {
-		return matches, false, rf
+		return found, rf
 	}
-	return matches, false, err
+	return found, err
+}
+
+// stationNames returns the AE titles a query's Scheduled Station AE Title
+// value lists, without the spaces around them, which an AE title does not
+// mean (PS3.5 6.2), and without the empty ones.
+func stationNames(v string) []string {
+	var out []string
+	for _, name := range strings.Split(v, `\`) {
+		if name = strings.Trim(name, " "); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // dateBounds returns the start dates a query's SPS Start Date value bounds

@@ -203,6 +203,7 @@ Each part is documented where it lives:
 - **Small shared rules**:
   [localsock](../../internal/localsock/localsock.go) (the rule about the path of the server's local socket),
   [notices](../../internal/notices/notices.go) (the third-party notices of the two binaries),
+  [querydigest](../../internal/querydigest/querydigest.go) (says whether two DICOM queries are the same one),
   [retryafter](../../internal/retryafter/retryafter.go) (reads an HTTP `Retry-After` header),
   [tenantkey](../../internal/tenantkey/tenantkey.go) (derives the keys a tenant's own data is sealed with) and
   [upload](../../internal/upload/doc.go) (a person's upload of files to a tenant, shared by the command and the interactive program).

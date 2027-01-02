@@ -167,7 +167,11 @@ func (e *env) ok(what string, err error) {
 
 // testSchema guards Migrate and Version: a migrated store is at a version
 // above 0, migrating again changes nothing, and the store answers a ping.
+// A store says which tenant it was opened for.
 func testSchema(e *env) {
+	if id := e.s.TenantID(); id != SuiteTenant {
+		e.Errorf("TenantID = %q, want %q", id, SuiteTenant)
+	}
 	v, err := e.s.Version(e.ctx)
 	e.ok("Version", err)
 	if v < 1 {

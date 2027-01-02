@@ -22,7 +22,8 @@ import (
 // the receiver de-identifies), the tenant's UID key that an MPPS's study
 // is joined to its step by, the installation key that opens a step's
 // sealed value, the tenant's settings read at each request, and the writer
-// of audit entries in batches for queries and refusals.
+// of audit entries in batches for queries and refusals, with
+// Query/Retrieve's for a query that matched nothing.
 func worklistConfig(w qrWiring, pipes *runningPipelines, tenantName string) *worklist.Config {
 	values := settingvalue.Reader{Master: w.d.Master}
 	q := w.config(tenantName)
@@ -58,7 +59,8 @@ func worklistConfig(w qrWiring, pipes *runningPipelines, tenantName string) *wor
 				w.d.Access.RecordEntryTo(p, e)
 			}
 		},
-		NewID: randid.ID,
+		AuditEmpty: q.AuditEmpty,
+		NewID:      randid.ID,
 	}
 }
 
