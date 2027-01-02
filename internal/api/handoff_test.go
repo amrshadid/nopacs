@@ -448,8 +448,10 @@ func TestAnExportTakesTheCountsOfRepeatedReads(t *testing.T) {
 		if err != nil || len(entries) != 2 || entries[0].Details[access.DetailRepeated]+entries[1].Details[access.DetailRepeated] != "2" {
 			t.Errorf("the log as it is sealed: %+v %v, want the first of 4 queries and the last with the 2 between", entries, err)
 		}
-		if ask() || ask() {
-			t.Error("a query made while the tenant is exported was counted")
+		for range 2 {
+			if ask() {
+				t.Error("a query made while the tenant is exported was counted")
+			}
 		}
 	}
 	f.handoffs.mu.Unlock()

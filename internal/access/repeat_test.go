@@ -428,8 +428,10 @@ func TestCountsAreWrittenBeforeALogIsHandedOver(t *testing.T) {
 	if len(other.entries) != 1 {
 		t.Errorf("another tenant's run was ended: %+v", other.entries)
 	}
-	if ask(log) || ask(log) {
-		t.Error("a read was counted while the log is handed over")
+	for range 2 {
+		if ask(log) {
+			t.Error("a read was counted while the log is handed over")
+		}
 	}
 	if !ask(other) {
 		t.Error("another tenant's read was not counted")
