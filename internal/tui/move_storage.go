@@ -312,7 +312,7 @@ func (s moveScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		}
 		cmd := tick(c, s.id)
 		sr, _ := s.ref.(storageRef)
-		if m := deriveMove(sr); c.topID != s.id || s.loading || c.paused || (m.step != moveWait && m.step != moveSwitching && m.step != moveBackfill) {
+		if m := deriveMove(sr); c.topID != s.id || s.loading || (m.step != moveWait && m.step != moveSwitching && m.step != moveBackfill) || c.holds(s.id) {
 			return s, cmd
 		}
 		s.loading = true

@@ -299,7 +299,7 @@ func (c *Client) HTTP() *http.Client { return c.http }
 
 // RefreshHeader is the request header, "1", by which a caller tells the
 // server it repeats its reads on a timer, so the server records an
-// identical read once a minute with a count instead of each time.
+// identical read once an hour with a count instead of each time.
 const RefreshHeader = "Nopacs-Refresh"
 
 // repeatedReadsKey marks a context whose calls carry RefreshHeader.

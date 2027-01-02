@@ -116,21 +116,21 @@ func (a *Access) markWorker() {
 // request waits for it. Once Close has canceled the workers, what is left
 // is dropped without a call.
 func (a *Access) writeMark(m mark) {
-	if !a.markAcct.take(markDropped) {
+	if !a.markAcct.take(markDropped, 1) {
 		return
 	}
 	if a.workCtx.Err() != nil {
-		a.markAcct.resolve(markDropped, 1)
+		a.markAcct.resolve(markDropped, 1, 1)
 		return
 	}
 	ctx, cancel := context.WithTimeout(a.workCtx, markTimeout)
 	defer cancel()
 	if _, err := a.store.MarkKeyUsed(ctx, m.keyID, m.at, m.address); err != nil {
-		a.markAcct.resolve(markFailed, 1)
+		a.markAcct.resolve(markFailed, 1, 1)
 		if !errors.Is(err, context.Canceled) {
 			a.log.Warn("access: a key's last use was not recorded", "key_id", m.keyID, "kind", fault.KindOf(err).String(), "error", err)
 		}
 		return
 	}
-	a.markAcct.resolve(markWritten, 1)
+	a.markAcct.resolve(markWritten, 1, 1)
 }

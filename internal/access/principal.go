@@ -160,9 +160,10 @@ type Decision struct {
 	// by every copy, so the server can tell a request that ended without
 	// one (Entered).
 	entered *atomic.Bool
-	// repeats is Request.RepeatedReads: the caller asked that its identical
-	// reads within a minute be recorded once, with a count.
-	repeats bool
+	// repeats is set when the caller marked its reads repeated
+	// (Request.RepeatedReads): its identical reads within RepeatWindow are
+	// recorded once, with a count. Nil for any other request.
+	repeats *foldMarks
 	// requestID is the id the caller gave the request (WithClientRequestID),
 	// carried by every entry made from d.
 	requestID string

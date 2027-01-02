@@ -99,7 +99,7 @@ func IsTerminal(r any) bool {
 func newModel(ctxt context.Context, o Options) model {
 	c := &ctx{
 		// Every call tells the server its reads repeat: the screens read
-		// again on a timer, and an identical read is recorded once a minute,
+		// again on a timer, and an identical read is recorded once an hour,
 		// with a count, instead of an entry a tick.
 		base:    client.WithRepeatedReads(ctxt),
 		client:  o.Client,

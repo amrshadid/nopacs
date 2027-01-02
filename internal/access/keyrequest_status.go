@@ -49,7 +49,7 @@ type KeyAskStatus struct {
 //     counting its polls would block its address and everyone behind it.
 //
 // The entries of polls go through the queue of reads, identical ones folded
-// within RepeatWindow (foldRepeat): only a change of what is answered, or a
+// within PollWindow (foldPoll): only a change of what is answered, or a
 // failure, writes an entry sooner. An entry names the request as its
 // object, never the secret or the code.
 func (a *Access) KeyRequestStatus(ctx context.Context, cred Credential, facts Request) (KeyAskStatus, error) {
@@ -102,9 +102,7 @@ func (a *Access) KeyRequestStatus(ctx context.Context, cred Credential, facts Re
 	a.asks.mu.Unlock()
 	if soon {
 		entry.Outcome, entry.Reason = master.OutcomeRefused, reasonPolledTooSoon
-		if e, write := a.foldRepeat(entry); write {
-			a.enqueueRecord(a.store, e, nil)
-		}
+		a.foldPoll(entry)
 		noteKeyless(ctx, false)
 		return KeyAskStatus{}, fault.New(fault.Exhausted, MessageSlowDown)
 	}
@@ -128,9 +126,7 @@ func (a *Access) KeyRequestStatus(ctx context.Context, cred Credential, facts Re
 	}
 	entry.Outcome = master.OutcomeDone
 	entry.Details = map[string]string{master.DetailRequestState: string(st.State)}
-	if e, write := a.foldRepeat(entry); write {
-		a.enqueueRecord(a.store, e, nil)
-	}
+	a.foldPoll(entry)
 	noteKeyless(ctx, false)
 	return st, nil
 }

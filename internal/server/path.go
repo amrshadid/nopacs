@@ -91,8 +91,9 @@ type exchange struct {
 	// audit entry by design: the metrics, read every few seconds by a
 	// scraper, holding counts and no tenant's content.
 	unaudited bool
-	// repeats is the request's RefreshHeader: the caller repeats its reads
-	// on a timer (access.Request.RepeatedReads).
+	// repeats is the request's RefreshHeader on one of foldedReads:
+	// the caller repeats its reads on a timer
+	// (access.Request.RepeatedReads).
 	repeats bool
 }
 
@@ -412,6 +413,10 @@ var errPanic = fault.New(fault.Internal, "internal error")
 // with http.ErrAbortHandler alone, which names no cause.
 var errAborted = fault.New(fault.Unavailable, "the answer was cut before its last byte")
 
+// slowRequest is how long a repeated read may take and still have its line
+// at debug level: a read that took longer is one an operator looks for.
+const slowRequest = time.Second
+
 // finish logs the request's line and counts it in the metrics.
 func (s *Server) finish(ctx context.Context, x exchange, call *Call, start time.Time, err error) {
 	markPath(ctx)
@@ -448,6 +453,13 @@ func (s *Server) finish(ctx context.Context, x exchange, call *Call, start time.
 		}
 	}
 	level := slog.LevelInfo
+	if code == codeName(0) && took < slowRequest && call.Decision.Folded() {
+		// The audit log only counted this read, one of a run of the same:
+		// the caller's screen reads again on a timer. At info such lines
+		// pushed everything else out of a server's log. The first of a run,
+		// a failure and a slow answer are never said so low.
+		level = slog.LevelDebug
+	}
 	if err != nil {
 		attrs = append(attrs, slog.String("kind", s.kindOf(err)))
 		// The cause of a fault of the server goes to the log, never to the
