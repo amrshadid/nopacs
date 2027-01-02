@@ -103,7 +103,7 @@ VERSION ?=
 LDFLAGS := -s -w $(if $(VERSION),-X $(MODULE)/internal/version.Version=$(VERSION))
 
 .DEFAULT_GOAL := check
-.PHONY: check check-comments fmt vet lint vuln test test-memory test-scale bench-events build size check-seal fuzz check-fuzz-list
+.PHONY: check check-comments fmt vet lint vuln test test-memory test-memory-files test-scale bench-events build size check-seal fuzz check-fuzz-list
 
 check: check-comments fmt vet lint vuln test build size
 
@@ -292,6 +292,11 @@ test-left-out:
 test-memory:
 	NOPACS_TEST_SCALE=1 $(GO) test -count=1 -v -timeout 10m -run '^(TestScaleLargeFileInBoundedMemory|TestScaleManyFilesKeepTheHeapFlat)$$' ./internal/receive
 
+# The shorter of the two, about 16 seconds, for a pull request that touches
+# the reception.
+test-memory-files:
+	NOPACS_TEST_SCALE=1 $(GO) test -count=1 -v -timeout 10m -run '^TestScaleManyFilesKeepTheHeapFlat$$' ./internal/receive
+
 test-scale:
 	NOPACS_TEST_SCALE=1 $(GO) test -count=1 -v -run '^TestScaleThousandTenants$$' ./internal/registry
 	NOPACS_TEST_SCALE=1 NOPACS_TEST_ALL_SEEDS=1 $(GO) test -count=1 -v -timeout 30m -run '^(TestScale|TestPipelineModelAllSeeds$$)' ./internal/driver/sqlite
@@ -302,10 +307,12 @@ test-scale:
 # files a second from landing to verified for small slices on SQLite and a
 # directory, the base's tree and this one measured in turns on the same
 # machine; it fails when this one is slower by more than BENCH_MARGIN
-# percent. BENCH_BASE is the commit to compare with.
+# percent, the median of BENCH_COUNT turns each. BENCH_BASE is the commit to
+# compare with. It cannot see a loss under the margin, a cost that grows
+# with the rows a tenant holds, or anything off the reception's path.
 BENCH_BASE   ?= origin/develop
-BENCH_MARGIN ?= 20
-BENCH_COUNT  ?= 7
+BENCH_MARGIN ?= 30
+BENCH_COUNT  ?= 11
 .PHONY: bench-gate
 bench-gate:
 	python3 scripts/check/bench-gate.py --go "$(GO)" --base "$(BENCH_BASE)" --count $(BENCH_COUNT) --margin $(BENCH_MARGIN)
@@ -1666,14 +1673,16 @@ test-postgres:
 # NOPACS_TEST_POSTGRES is set: whole packages whose suites run once per
 # database (backups, rebuilds, corrections, key rotation, imports, search,
 # the audit seal, the leak tests), and the named Postgres tests of the
-# reception and of serve, whose packages are too long to run whole twice.
+# reception, of serve and of the API, whose packages are too long to run
+# whole twice; the CostsTheSame ones and the transfers' hold what an
+# operation costs as the rows grow.
 # Without this target they ran nowhere: every other job leaves the address
 # unset, so they skipped. No race detector: their SQLite runs are raced in
 # the race job, and this run proves the second database, not the scheduling.
 POSTGRES_PACKAGES = ./internal/auditseal ./internal/backup ./internal/correct \
 	./internal/dirimport ./internal/keyrotate ./internal/leaktest \
 	./internal/query ./internal/rebuild ./internal/search
-POSTGRES_NAMED = TestGenerateTenant|TestDefaceRuleModeWinsOverTheTenantsAndTheEventCountsIt|TestRestartLeavesALiveSendUnitOnPostgres|TestServeRefusesAnEarlierBuildMaster|$(shell sed -n 's/^func \(Test[A-Za-z0-9_]*\)(t \*testing\.T).*/\1/p' internal/receive/recover_*_test.go | paste -sd'|' -)
+POSTGRES_NAMED = TestALookCostsTheSameHoweverManyRows|TestALookReadsEveryTransferEverMade|TestACommitCostsTheSameHoweverManyRows|TestAReceptionCostsTheSameHoweverManyRows|TestARequestCostsTheSameHoweverManyRows|TestGenerateTenant|TestDefaceRuleModeWinsOverTheTenantsAndTheEventCountsIt|TestRestartLeavesALiveSendUnitOnPostgres|TestServeRefusesAnEarlierBuildMaster|$(shell sed -n 's/^func \(Test[A-Za-z0-9_]*\)(t \*testing\.T).*/\1/p' internal/receive/recover_*_test.go | paste -sd'|' -)
 test-postgres-packages:
 	@set -e; url="$${NOPACS_TEST_POSTGRES:-}"; \
 	if [ -z "$$url" ]; then \
@@ -1684,9 +1693,9 @@ test-postgres-packages:
 	echo "NOPACS_REQUIRE_POSTGRES=1 $(GO) test -count=1 -timeout 45m $(POSTGRES_PACKAGES)"; \
 	NOPACS_TEST_POSTGRES="$$url" NOPACS_REQUIRE_POSTGRES=1 NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" \
 		$(GO) test -count=1 -timeout 45m -v $(POSTGRES_PACKAGES); \
-	echo "the named Postgres tests of the reception and of serve"; \
+	echo "the named Postgres tests of the reception, of serve and of the API"; \
 	NOPACS_TEST_POSTGRES="$$url" NOPACS_REQUIRE_POSTGRES=1 NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" \
-		$(GO) test -count=1 -timeout 30m -v -run '^($(POSTGRES_NAMED))$$' ./internal/receive ./internal/servecmd ./internal/testkit
+		$(GO) test -count=1 -timeout 30m -v -run '^($(POSTGRES_NAMED))$$' ./internal/api ./internal/receive ./internal/servecmd ./internal/testkit
 
 # The two outside checks of Postgres against the same database. With pg-up's
 # container, psql and pg_dump are the ones inside it, so their version is the

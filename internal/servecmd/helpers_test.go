@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/reception"
@@ -49,6 +50,23 @@ func (c quickClock) Now() time.Time { return c.start.Add(time.Since(c.start) * 2
 // After answers a channel after d of the clock's time.
 func (c quickClock) After(d time.Duration) <-chan time.Time { return time.After(d / 20) }
 
+// stillClock stands still but for what a test moves it on, so what a pipeline
+// does by the time that passed does not depend on how fast the machine is.
+type stillClock struct {
+	start time.Time
+	by    atomic.Int64
+}
+
+// Now answers the clock's time.
+func (c *stillClock) Now() time.Time { return c.start.Add(time.Duration(c.by.Load())) }
+
+// After answers a channel after a twentieth of d of the machine's time: what
+// waits looks again, and finds it due once the clock was moved.
+func (c *stillClock) After(d time.Duration) <-chan time.Time { return time.After(d / 20) }
+
+// skip moves the clock on by d.
+func (c *stillClock) skip(d time.Duration) { c.by.Add(int64(d)) }
+
 // workRig is one tenant "lab" on SQLite with the directory storages "main"
 // (a primary, under <root>/lab/main) and "copy" (its replica, under
 // <root>/lab/copy), a DIMSE receiver into main, and the server's background
@@ -62,6 +80,13 @@ type workRig struct {
 	db   tenantDB
 	w    *tenantWork
 	seq  atomic.Int64
+	// requests, when not nil, counts what the pipeline asks of its storages.
+	requests *testkit.StorageRequests
+	// lease, when not zero, is the lease of the pipeline's work in place of
+	// the short one a crash test waits out.
+	lease time.Duration
+	// clock, when not nil, is the pipeline's in place of a quickClock.
+	clock receive.Clock
 }
 
 // newWorkRig makes the rig; its work is stopped at the test's end.
@@ -100,6 +125,19 @@ func releaseFiles(t *testing.T, dir string) {
 // reopening after the child stopped), changing none of it.
 func newWorkRigIn(t *testing.T, base string, fresh bool) *workRig {
 	t.Helper()
+	return newWorkRigOn(t, base, fresh, driver.SQLiteTenants{DataDir: filepath.Join(base, "data")}, "")
+}
+
+// tenantOpener opens a tenant's database at an address: one of the two
+// drivers (driver.SQLiteTenants, driver.PostgresTenants).
+type tenantOpener interface {
+	Open(ctx context.Context, id, name, address string) (tenant.Store, error)
+}
+
+// newWorkRigOn is newWorkRigIn with the tenant's database opened by tenants
+// at address.
+func newWorkRigOn(t *testing.T, base string, fresh bool, tenants tenantOpener, address string) *workRig {
+	t.Helper()
 	keyDir := filepath.Join(base, "keys")
 	for _, d := range []string{keyDir, filepath.Join(base, "data")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
@@ -121,7 +159,7 @@ func newWorkRigIn(t *testing.T, base string, fresh bool) *workRig {
 			t.Fatal(err)
 		}
 	}
-	st, err := (driver.SQLiteTenants{DataDir: r.data}).Open(r.ctx, workTenantID, "lab", "")
+	st, err := tenants.Open(r.ctx, workTenantID, "lab", address)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,8 +272,26 @@ func (r *workRig) pipeline() *receive.Pipeline {
 		r.t.Fatal(err)
 	}
 	storages := newTenantStorages(r.w.opener, oneTenant{}, "lab", r.db)
-	p, err := receive.New(receive.Config{Tenant: "lab", Store: r.db, Hasher: hasher, Clock: quickClock{start: time.Now()},
-		OpenStorage: storages.Open, IncomingRoot: filepath.Join(r.data, "incoming"), Workers: 2, Lease: 30 * time.Second,
+	open := storages.Open
+	if r.requests != nil {
+		open = func(ctx context.Context, name string) (blob.Store, error) {
+			st, err := storages.Open(ctx, name)
+			if err != nil {
+				return nil, err
+			}
+			return testkit.CountingStore{Store: st, Requests: r.requests}, nil
+		}
+	}
+	lease := 30 * time.Second
+	if r.lease != 0 {
+		lease = r.lease
+	}
+	var clock receive.Clock = quickClock{start: time.Now()}
+	if r.clock != nil {
+		clock = r.clock
+	}
+	p, err := receive.New(receive.Config{Tenant: "lab", Store: r.db, Hasher: hasher, Clock: clock,
+		OpenStorage: open, IncomingRoot: filepath.Join(r.data, "incoming"), Workers: 2, Lease: lease,
 		PollInterval: time.Second, BatchInterval: time.Second, RetryInterval: 5 * time.Second,
 		Pause: pause, Wake: committed, TenantID: workTenantID, Keys: r.keys})
 	if err != nil {

@@ -10,6 +10,15 @@ medians and exits 1 when the working tree's is below the base's by more
 than the margin. When the base has no such benchmark (it predates it), it
 says so and passes.
 
+It stops a disaster, no more. It cannot see:
+  - a loss smaller than the margin, nor several that add up to more over
+    several changes, as each is compared with the one before it;
+  - a cost that grows with the rows a tenant holds: every turn begins with an
+    empty tenant. The tests that count statements at n and at 4n rows hold
+    that (docs/develop/testing.md);
+  - anything off the reception's path: a page of a list, a search, a
+    background loop, Postgres, a bucket.
+
   bench-gate.py --base REF [--go GO] [--count N] [--margin PERCENT]
 
 Needs git and Go.
@@ -54,15 +63,13 @@ def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--base", required=True, help="the commit to compare with, such as origin/develop")
     ap.add_argument("--go", default="go")
-    ap.add_argument("--count", type=int, default=7)
-    # 20 percent with 7 turns: on a laptop with its load average near 100
-    # (many compiles and test runs at once), 40 runs of the benchmark ranged
-    # 17.5 to 32.6 files/s (median 27.9) and, drawn 7 against 7 at random from
-    # them, the medians differed by more than 20 percent in 0.6 percent of
-    # draws (more than 25 percent in none); a quiet machine spreads less, so
-    # the margin is what the worst load seen allows, and a slowdown past it is
-    # not noise.
-    ap.add_argument("--margin", type=float, default=20.0, help="the slowdown, in percent, that fails")
+    ap.add_argument("--count", type=int, default=11)
+    # 30 percent with 11 turns: on one hosted runner single turns of one
+    # commit ranged from 105.7 to 208.8 files/s, and with 7 turns the medians
+    # of two trees differed by 17 percent, so 20 percent was close to what
+    # the runner does by itself. More turns steady the median, and a slowdown
+    # past this margin is not noise.
+    ap.add_argument("--margin", type=float, default=30.0, help="the slowdown, in percent, that fails")
     args = ap.parse_args(argv)
 
     work = tempfile.mkdtemp(prefix="nopacs-bench-gate.")

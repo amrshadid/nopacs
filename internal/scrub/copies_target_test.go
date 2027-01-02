@@ -57,7 +57,7 @@ func TestScrubOfAReplicaReadsItsSeries(t *testing.T) {
 	if row := r.row("copy", seriesUID); row.State != tenant.ReplicaDamaged || row.Damaged != 1 {
 		t.Errorf("after the scrub of the replica its row is %s with %d damaged; want damaged with 1", row.State, row.Damaged)
 	}
-	if r.replicaReads["copy"].Load() == 0 {
+	if r.replicaReads["copy"].Reads.Load() == 0 {
 		t.Error("the scrub of the replica read nothing on it")
 	}
 }
