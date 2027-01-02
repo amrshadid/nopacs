@@ -338,6 +338,10 @@ linters:
             # transcoder (network.TranscodeStream) and its file reader; it
             # opens no association.
             - "!**/internal/transcode/**"
+            # The digest of a query is taken over its identifier as the
+            # library encodes one (network.EncodeDataset); it opens no
+            # association.
+            - "!**/internal/querydigest/**"
           deny:
             - pkg: github.com/amrshadid/go-dicom/network
               desc: only internal/receive/dimse, internal/send and internal/remote speak DICOM on the network

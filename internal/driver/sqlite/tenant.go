@@ -117,6 +117,9 @@ func OpenTenantIdle(ctx context.Context, path, tenantID string, idle time.Durati
 	return t, nil
 }
 
+// TenantID implements tenant.Store.
+func (t *Tenant) TenantID() string { return t.lists.owner }
+
 // Migrate implements tenant.Store.
 func (t *Tenant) Migrate(ctx context.Context) error {
 	if err := t.open(); err != nil {

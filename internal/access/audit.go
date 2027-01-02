@@ -4,6 +4,7 @@ package access
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"maps"
 	"reflect"
@@ -208,12 +209,37 @@ func (a *Access) RecordTo(sink Sink, d Decision, outcome master.Outcome, reason 
 // (enqueueRecord). A change never uses it: its entry is written in its
 // transaction.
 func (a *Access) RecordEntryTo(sink Sink, e master.AuditEntry) {
+	it := a.madeWhole(sink, e)
+	a.enqueueRecord(it.sink, it.entry, nil)
+}
+
+// RecordRepeatTo is RecordEntryTo for a read that may be the one its caller
+// has just made, such as a scanner asking an empty worklist again every few
+// seconds: one that succeeded, and is the same as one written less than
+// RepeatWindow before, is counted in its run as a screen's repeated read is
+// (repeat.go), and RecordRepeatTo then reports true. request is a digest of
+// all that was asked and of all that tells its caller from another, by the
+// rule of Decision.RepeatOf: what e leaves out must be in it. It is not for a
+// read that showed its caller something, which RecordEntryTo writes: the log
+// must say each time that was shown.
+func (a *Access) RecordRepeatTo(sink Sink, e master.AuditEntry, request [sha256.Size]byte) bool {
+	it := a.madeWhole(sink, e)
+	if e.Outcome != master.OutcomeDone {
+		a.enqueueRecord(it.sink, it.entry, nil)
+		return false
+	}
+	return a.foldInto(it, request[:], RepeatWindow, nil)
+}
+
+// madeWhole returns the entry e, made by a caller outside this package,
+// escaped and bounded as the check's are, and the log it goes to: sink, or
+// the master's when sink is none the writer can batch by.
+func (a *Access) madeWhole(sink Sink, e master.AuditEntry) auditItem {
 	e = Facts{Object: e.Object, TenantName: e.TenantName, Details: e.Details}.apply(e)
 	if sink == nil || !reflect.TypeOf(sink).Comparable() {
-		a.enqueueRecord(a.store, e, nil)
-		return
+		sink = a.store
 	}
-	a.enqueueRecord(sink, e, nil)
+	return auditItem{sink: sink, entry: e}
 }
 
 // FlushAudit waits until the audit writer has written, or given up, every
