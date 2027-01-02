@@ -169,9 +169,9 @@ func TestAuditEntryValidate(t *testing.T) {
 		"empty detail":    func(x *AuditEntry) { x.Details = map[string]string{"": "v"} },
 		"long detail key": func(x *AuditEntry) { x.Details = map[string]string{strings.Repeat("k", 65): "v"} },
 		"long detail val": func(x *AuditEntry) { x.Details = map[string]string{"k": strings.Repeat("v", 257)} },
-		"17 details": func(x *AuditEntry) {
+		"one detail too many": func(x *AuditEntry) {
 			x.Details = map[string]string{}
-			for i := range 17 {
+			for i := range MaxAuditDetails + 1 {
 				x.Details["k"+strconv.Itoa(i)] = "v"
 			}
 		},

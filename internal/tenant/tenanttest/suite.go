@@ -352,7 +352,7 @@ func testAudit(e *env) {
 	for i := range master.MaxAuditDetails + 1 {
 		tooMany.Details[fmt.Sprint(i)] = "v"
 	}
-	e.wantKind("AppendAudit, 17 details", e.s.AppendAudit(e.ctx, tooMany), fault.Invalid)
+	e.wantKind("AppendAudit, one detail too many", e.s.AppendAudit(e.ctx, tooMany), fault.Invalid)
 	e.ok("AppendAudit, nothing", e.s.AppendAudit(e.ctx))
 	batch := make([]master.AuditEntry, master.MaxAuditBatch+1)
 	for i := range batch {
